@@ -1,0 +1,29 @@
+version: 3
+specId: a057b992-104e-4dd8-acc7-b105ad7113a8
+archetype: feature
+taskTypes:
+  - "*"
+run:
+  workflow:
+    id: specification-standard
+    version: 1
+    revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
+  position:
+    state: ready
+    step: requirements
+  attempts:
+    - step: requirements
+      attempt: 1
+      sequence: 1
+      startedAt: 2026-11-24T16:11:59.651Z
+      actor:
+        class: human
+        details:
+          actorId: user:dominikczerwinski
+          trust: authenticated
+      endedAt: 2026-11-24T16:14:28.015Z
+      outcome:
+        kind: returned
+        to: requirements
+        feedback: I wanted the agent to gather the requirements, but Start workflow started the step for me. Restarting so the agent can do it.
+  returns: []

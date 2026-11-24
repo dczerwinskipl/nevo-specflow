@@ -8,17 +8,21 @@ describes it, and Run with agent stays as `product.specflow.ui.workflow-executio
 
 - **Method choice.** The project Create form starts with the method step the demo already has: two
   cards, **With an agent** and **On my own**. With an agent says what happens: "Creates the
-  Specification and starts an agent on its first step, <step title>." The card is shown only when that
-  first step is an agent's step (its executors include `agent`). Otherwise the form keeps today's
-  layout with no method step, and nothing shows disabled. **Change the way of working** keeps the
-  name, archetype, workspace and agent choice, as in the demo.
+  Specification and starts an agent on its first step." The method step is shown only when at least
+  one selectable archetype's first step is an agent's step (its executors include `agent`, D8).
+  Otherwise the form keeps today's layout with no method step, and nothing shows disabled.
+- **Archetypes with an agent.** With an agent lists only the archetypes whose first step is an
+  agent's step. Each one names that step ("First step: <step title>"). **Change the way of working**
+  keeps the name, workspace and agent choice, as in the demo. It keeps the archetype when it still
+  qualifies and clears it otherwise.
 - **Agent fields.** Provider tiles and the labelled Model and Effort fields, the same as the Run with
   agent dialog. There is no Work mode (an attempt always writes) and no note field. Provider facts come
   only from the provider registry, and unknown stays unknown. A provider that is not ready shows its
   reason and cannot be chosen. Without a ready provider, the card explains it and the choice falls
   back to On my own.
-- **Action.** The primary action reads **Create and run with agent**. While it runs, it shows
-  "Creating…" until Create completes, then "Starting the agent…". Cancel stays available only before
+- **Action.** The primary action reads **Create and run with agent**, with the chosen archetype's step
+  title beside it. While it runs, it shows "Creating…" until Create completes, then "Starting the
+  agent on <step title>…". Cancel stays available only before
   Create is sent.
 - **Success.** The user goes to the attempt's Session (`/sessions/:sessionId`) with the toast
   **Specification created · the agent is working on <step title>**. Nothing on any surface says

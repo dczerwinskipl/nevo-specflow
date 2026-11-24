@@ -4,7 +4,9 @@
 
 The owner took D1 to D4 on 2026-11-25 in Gather requirements, and D5 to D7 the same day in Write the
 Specification, when PR #189's Idea "Agent workflow entry points and portable SpecFlow skill" became
-this Specification. E6 (ADR 0026) had already delivered managed single-step agent execution.
+this Specification. E6 (ADR 0026) had already delivered managed single-step agent execution. D8 was
+taken in Design the solution. That step's design decisions (S1 to S9, with their alternatives) are in
+architecture.md, and the owner chose to leave internal design choices to it.
 
 ## Options
 
@@ -20,6 +22,8 @@ this Specification. E6 (ADR 0026) had already delivered managed single-step agen
   `definitions install`.
 - **Ad-hoc brief delivery.** Prepended to every ad-hoc write Turn and shown apart, through each
   provider's instructions channel, or prepended only on a fresh native context.
+- **First step at Create.** A `firstStep` per archetype on the archetype catalogue, a map of them on
+  `create-options`, or asking for the archetype before the method.
 
 ## Decision
 
@@ -44,6 +48,11 @@ this Specification. E6 (ADR 0026) had already delivered managed single-step agen
 - **D7 Ad-hoc brief.** Every ad-hoc write Turn sends a compact brief ahead of the owner's message. The
   transcript keeps the owner's text as their message and shows the brief as a separate, collapsed
   "SpecFlow brief" part.
+- **D8 First step at Create.** The workflow, and so its first step, comes from the archetype, and the
+  form asks for the method first. Each archetype in the catalogue carries its `firstStep`. The method
+  step is offered when at least one selectable archetype starts with an agent's step. **With an
+  agent** then lists only those archetypes, and the action names the step once one is picked. This
+  corrects C6, which had put a single `firstStep` on `create-options`.
 
 ## Consequences
 

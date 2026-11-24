@@ -13,8 +13,9 @@ change: agent-workflow-entry-points-and-portable-skill
 The source is the draft Idea `ideas.specflow-engine.agent-workflow-entrypoints` from PR #189 (Git ref
 gh/pr189). Only that Idea is in scope. E6 (ADR 0026) has since delivered managed single-step execution
 (Run with agent, broker, brief, `workflow context`, finish proposals, Confirm). The documents:
-research.md (what exists), decisions.md (D1 to D7), behaviour.md (rules and acceptance A1 to A11),
-skill.md (the portable skill), ux.md (Create form, transcript), backend.md (contracts C1 to C6).
+research.md (what exists), decisions.md (D1 to D8), behaviour.md (rules and acceptance A1 to A11),
+skill.md (the portable skill), ux.md (Create form, transcript), backend.md (contracts C1 to C6),
+architecture.md (solution design S1 to S9).
 
 ## Goal
 
@@ -64,10 +65,11 @@ request.
 
 ## Affected Areas
 
-- Engine: owner-decision marks in the step context, and the documents read for an ad-hoc brief.
+- Engine: owner-decision marks in the step context, the documents read for an ad-hoc brief, each
+  archetype's `firstStep` in the catalogue, and the project-file install that commits the wrappers.
 - CLI package: the skill source, `skill show` and `skill install`, `init`, the command table, packaging.
-- Runtime: the ad-hoc brief, its delivery and the Turn's `brief` fact, and `firstStep` in the Create
-  options.
+- Runtime: the ad-hoc brief, its delivery, its `brief` conversation entry and the Turn's `brief` fact,
+  and the catalogue ETag.
 - UI: the project Create method and agent fields, the chaining, and the transcript's SpecFlow brief
   part.
 - Docs: Create, CLI reference, agent step execution (ad-hoc brief), README trust note, the L131 open
@@ -78,6 +80,6 @@ request.
 A1 to A11 in behaviour.md, plus the UX acceptance in ux.md and the verification list in backend.md.
 A5, A9 and A10 confirm delivered E6 behaviour with tests. The rest is new work.
 
-Readiness: ready for solution design and breakdown. The owner decided every open contract (D5 to D7).
-Two choices are left to the solution design: where the skill source sits in the CLI package, and how
-the Turn read model carries `brief`.
+Readiness: ready for breakdown. The owner decided every open contract (D5 to D8). The solution design
+(architecture.md, S1 to S9) settles where the skill source sits (S1), how the Engine commits the
+wrappers (S3, S4), and how a Turn carries `brief` (a `brief` conversation entry, S5 and S6).

@@ -10,7 +10,7 @@ run:
     revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
   position:
     state: ready
-    step: solution
+    step: breakdown
   attempts:
     - step: requirements
       attempt: 1
@@ -120,5 +120,37 @@ run:
         kind: transition
         transition: written
         feedback: "Specification written. Owner decided D5 (UI chains Create and the existing agent-execution start, Create request unchanged), D6 (skill show / skill install, init runs install; corrects A4 since init refuses re-runs) and D7 (ad-hoc brief prepended to every ad-hoc write Turn, shown apart in the transcript). New docs: skill.md (behaviour), ux.md. backend.md has contracts C1-C6, including a gap found: the step context does not mark owner-decision results (C1), and Create options need firstStep (C6). Left to solution design: skill source location, how the Turn read model carries brief."
+        artifacts: []
+    - step: solution
+      attempt: 1
+      sequence: 6
+      startedAt: 2026-11-24T23:30:08.949Z
+      actor:
+        class: agent
+        details:
+          archetype: solution-designer
+          provider: claude
+          model: opus
+          sessionId: f15c5f1a-69ce-41bc-828d-e1572f2767b1
+      hostData:
+        kind: agent-attempt
+        attemptId: 85f7bab6-a857-4c6f-8385-c118cb4980e7
+        workspaceId: 13a66fb6-36e6-44f9-a7b3-e3bf040c0172
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-24T23:41:23.122Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: solution-designer
+          provider: claude
+          model: opus
+          sessionId: f15c5f1a-69ce-41bc-828d-e1572f2767b1
+      requestDigest: c984ee0a5530e053f56aa0fdbff1068fff63f00b2735a041daf304b22818853a
+      outcome:
+        kind: transition
+        transition: designed
+        feedback: "Solution designed in architecture.md (S1-S9, each with its alternatives). Owner decided S1 (skill source as a data file at packages/specflow/skill/, copied to dist/skill/), S3 (the Engine's installProjectFiles writes and commits the wrappers, per ADR 0013), S5 (a new 'brief' conversation entry, stored with the dispatch intent) and D8/S7 (firstStep per archetype on the archetype catalogue, because the workflow is bound per archetype). The owner left internal choices to the design: S2, S4 (init makes one project-init commit), S6, S8 (UUID v5 start requestId), S9. backend.md C2/C3/C5/C6, decisions.md (D8), ux.md (method card and archetype list) and overview.md were corrected. Open checks while implementing: Codex front matter and the provider input limit. Owner action: architecture.md was registered at a nested path (specs/active/<slug>/specs/active/<slug>/architecture.md) and must be moved to the Specification root, then the empty specs/ folder deleted."
         artifacts: []
   returns: []

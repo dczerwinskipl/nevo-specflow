@@ -10,7 +10,7 @@ run:
     revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
   position:
     state: ready
-    step: breakdown-review
+    step: breakdown
   attempts:
     - step: requirements
       attempt: 1
@@ -184,5 +184,48 @@ run:
         kind: transition
         transition: proposed
         feedback: "11 draft Tasks cover C1-C6 / S1-S9 and A1-A11. Roots (parallel): owner-decisions-in-step-context, engine-project-file-install, archetype-first-step, adhoc-brief-render, e6-confirmation-tests. Chains: skill-source-and-commands (after C1 and the Engine install) -> init-installs-skill; adhoc-brief-render -> adhoc-brief-delivery -> transcript-brief-part (UI); archetype-first-step -> create-with-agent (UI). acceptance-and-coverage closes it (after init-installs-skill, transcript-brief-part, create-with-agent). The Engine Task also owns the project-init commit function, because init commits through the Engine today (commitInstalledDefinitions). Open checks are assigned: Codex front matter in skill-source-and-commands, provider input limit in adhoc-brief-delivery. One small gap for review: the design adds ledger owner 'skill' to the manual-commit owners without naming the 'commit --scope' that reaches it. The Task requires 'all' to cover it and the CLI reference to record the choice. Each Task's task.md records its work kind and recommended profile. Owner action left: the empty nested folder specs/active/<slug>/specs/ can be deleted."
+        artifacts: []
+    - step: breakdown-review
+      attempt: 1
+      sequence: 8
+      startedAt: 2026-11-24T23:53:40.422Z
+      actor:
+        class: agent
+        details:
+          archetype: reviewer
+          provider: claude
+          model: opus
+          sessionId: 8b1f2b71-d97f-4057-857d-2406197d540c
+      hostData:
+        kind: agent-attempt
+        attemptId: 32d9cd4d-adf5-4c77-8be4-a8ae9481311a
+        workspaceId: 13a66fb6-36e6-44f9-a7b3-e3bf040c0172
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-24T23:57:52.067Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: reviewer
+          provider: claude
+          model: opus
+          sessionId: 8b1f2b71-d97f-4057-857d-2406197d540c
+      requestDigest: 37478c6076201694bbaae279495b46c9183db7daeb429d5fc015f65f7accc694
+      outcome:
+        kind: transition
+        transition: changes-requested
+        result: fail
+        feedback: |-
+          Coverage is complete: C1-C6, S1-S9 and A1-A11 each map to a Task, the dependency graph is sound, and every referenced doc id resolves. Two findings need changes. The owner decided both in this Session.
+
+          1. CONFLICT, detached HEAD (owner: refuse, like definitions). skill.md's edge case says that with no Git or a detached HEAD, install "writes and notes it did not commit, like definitions". In fact, with Git enabled, definitions install refuses COMMIT_BLOCKED (detached) before writing (assertDefinitionsCommittable -> commits.currentBranch). S3 step 3 and backend.md's errors already say this. Changes: correct skill.md's edge case to "Git disabled: writes, notes no commit. Detached HEAD or no commits: refused (COMMIT_BLOCKED) before writing". Record the decision in decisions.md (D9). In skill-source-and-commands, drop "detached HEAD" from the "notes when nothing was committed" line and make it the refusal. Add a COMMIT_BLOCKED (detached) test to engine-project-file-install.
+
+          2. GAP, ledger owner 'skill' has no commit route or Close display (owner: like definitions, CLI only). The hold's owner union (contracts documents/errors.ts), the CLI Close report (packages/specflow/src/documents/uncommitted-groups.ts) and the UI Close dialog (specflow-ui .../specification/RepositoryBlockers.tsx) each branch on 'definitions' and 'specification' only. A 'skill' owner would fall into the specification branch. Decision (record as D10, and in architecture.md S3 in place of the open scope note): no new commit scope. CLI 'commit --scope all' covers 'skill'. The HTTP 'all' leaves 'skill' out, as it does 'definitions' (resolveManualCommitTarget's allowDefinitions filter). The Close report in the CLI and the UI shows a 'Skill wrappers' group whose remedy is 'nevo-specflow skill install', which commits leftovers (S3). Changes: in engine-project-file-install, replace the 'which --scope' sentence with this rule and add the contracts hold-owner variant 'skill' plus tests (HTTP all excludes it, CLI all includes it). Put the CLI uncommitted-groups owner and remedy in a CLI Task (engine-project-file-install or skill-source-and-commands). Put the UI RepositoryBlockers group and its i18n in a ui-implementation Task with the implementer-ui profile (a new small Task after engine-project-file-install, and make acceptance-and-coverage depend on it).
+
+          Minor, fix while there:
+          - acceptance-and-coverage: A2 also needs a finish refused by a gate or an unmet dependency, naming it, with the attempt left active.
+          - create-with-agent verification: "none (no method step)" means no selectable archetype has firstStep.agent (S7). Say so, and align ux.md's acceptance line ("On an archetype whose first step is not an agent's step, the method step is absent"), which reads as if one archetype decides.
+          - Owner action still open: delete the empty nested folder specs/active/<slug>/specs/.
         artifacts: []
   returns: []

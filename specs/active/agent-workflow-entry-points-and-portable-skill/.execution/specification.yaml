@@ -10,7 +10,7 @@ run:
     revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
   position:
     state: ready
-    step: breakdown
+    step: breakdown-review
   attempts:
     - step: requirements
       attempt: 1
@@ -152,5 +152,37 @@ run:
         kind: transition
         transition: designed
         feedback: "Solution designed in architecture.md (S1-S9, each with its alternatives). Owner decided S1 (skill source as a data file at packages/specflow/skill/, copied to dist/skill/), S3 (the Engine's installProjectFiles writes and commits the wrappers, per ADR 0013), S5 (a new 'brief' conversation entry, stored with the dispatch intent) and D8/S7 (firstStep per archetype on the archetype catalogue, because the workflow is bound per archetype). The owner left internal choices to the design: S2, S4 (init makes one project-init commit), S6, S8 (UUID v5 start requestId), S9. backend.md C2/C3/C5/C6, decisions.md (D8), ux.md (method card and archetype list) and overview.md were corrected. Open checks while implementing: Codex front matter and the provider input limit. Owner action: architecture.md was registered at a nested path (specs/active/<slug>/specs/active/<slug>/architecture.md) and must be moved to the Specification root, then the empty specs/ folder deleted."
+        artifacts: []
+    - step: breakdown
+      attempt: 1
+      sequence: 7
+      startedAt: 2026-11-24T23:44:14.157Z
+      actor:
+        class: agent
+        details:
+          archetype: task-planner
+          provider: claude
+          model: opus
+          sessionId: 4eb1520c-3f82-4eea-8854-a4522bd7f748
+      hostData:
+        kind: agent-attempt
+        attemptId: 32e9ac8d-192a-4019-9299-f2aad9e82c1f
+        workspaceId: 13a66fb6-36e6-44f9-a7b3-e3bf040c0172
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-24T23:53:02.422Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: task-planner
+          provider: claude
+          model: opus
+          sessionId: 4eb1520c-3f82-4eea-8854-a4522bd7f748
+      requestDigest: 8e1c1e6de52edcd14655c394defc59c31b94fae51657a6c705bac8f6028a2922
+      outcome:
+        kind: transition
+        transition: proposed
+        feedback: "11 draft Tasks cover C1-C6 / S1-S9 and A1-A11. Roots (parallel): owner-decisions-in-step-context, engine-project-file-install, archetype-first-step, adhoc-brief-render, e6-confirmation-tests. Chains: skill-source-and-commands (after C1 and the Engine install) -> init-installs-skill; adhoc-brief-render -> adhoc-brief-delivery -> transcript-brief-part (UI); archetype-first-step -> create-with-agent (UI). acceptance-and-coverage closes it (after init-installs-skill, transcript-brief-part, create-with-agent). The Engine Task also owns the project-init commit function, because init commits through the Engine today (commitInstalledDefinitions). Open checks are assigned: Codex front matter in skill-source-and-commands, provider input limit in adhoc-brief-delivery. One small gap for review: the design adds ledger owner 'skill' to the manual-commit owners without naming the 'commit --scope' that reaches it. The Task requires 'all' to cover it and the CLI reference to record the choice. Each Task's task.md records its work kind and recommended profile. Owner action left: the empty nested folder specs/active/<slug>/specs/ can be deleted."
         artifacts: []
   returns: []

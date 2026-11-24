@@ -10,7 +10,7 @@ run:
     revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
   position:
     state: ready
-    step: specification
+    step: solution
   attempts:
     - step: requirements
       attempt: 1
@@ -89,5 +89,36 @@ run:
         kind: transition
         transition: agreed
         feedback: "Owner agreed the requirements. In scope: portable external skill (owner-attributed, finish on request only, init-generated wrappers), project-mode Create with an agent (first step as an E6 attempt, never prepared, Create never fails as a whole) and ad-hoc Session guidance. Out: P103, L140, MCP, the Now-block wording bug. Carry into Write the Specification: bound archetype never switches (A11) and confirm E6 regressions A9 and A10. Open contracts: Create request shape, skill version and update rule in init, print command name, ad-hoc brief budget."
+        artifacts: []
+    - step: specification
+      attempt: 1
+      sequence: 5
+      startedAt: 2026-11-24T23:19:25.626Z
+      actor:
+        class: agent
+        details:
+          archetype: spec-writer
+          provider: claude
+          model: claude-opus-5-5
+          sessionId: e56cb2e2-aecb-442c-87da-af00d2e1ccad
+      hostData:
+        kind: agent-attempt
+        attemptId: c648a28c-34f4-44d6-8d77-f4147fb6d6ab
+        workspaceId: 13a66fb6-36e6-44f9-a7b3-e3bf040c0172
+        launch:
+          session: reuse
+      endedAt: 2026-11-24T23:28:00.780Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: spec-writer
+          provider: claude
+          model: claude-opus-5-5
+          sessionId: e56cb2e2-aecb-442c-87da-af00d2e1ccad
+      requestDigest: dd80851e7f72a76d26cfca5d6b225084d17403774692d0f31b72e3209438f51a
+      outcome:
+        kind: transition
+        transition: written
+        feedback: "Specification written. Owner decided D5 (UI chains Create and the existing agent-execution start, Create request unchanged), D6 (skill show / skill install, init runs install; corrects A4 since init refuses re-runs) and D7 (ad-hoc brief prepended to every ad-hoc write Turn, shown apart in the transcript). New docs: skill.md (behaviour), ux.md. backend.md has contracts C1-C6, including a gap found: the step context does not mark owner-decision results (C1), and Create options need firstStep (C6). Left to solution design: skill source location, how the Turn read model carries brief."
         artifacts: []
   returns: []

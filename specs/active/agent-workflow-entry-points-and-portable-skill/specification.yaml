@@ -31,3 +31,9 @@ documents:
   - id: research
     path: research.md
     type: research
+  - id: behaviour-brcvm5
+    path: skill.md
+    type: behaviour
+  - id: ux
+    path: ux.md
+    type: ux

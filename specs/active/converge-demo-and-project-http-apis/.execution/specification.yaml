@@ -10,7 +10,7 @@ run:
     revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
   position:
     state: ready
-    step: breakdown-review
+    step: breakdown
   attempts:
     - step: requirements
       attempt: 1
@@ -148,5 +148,44 @@ run:
         kind: transition
         transition: proposed
         feedback: "11 Tasks in the design's delivery order (architecture.md section 8): documents (B), Create (C), Sessions (D), then removal, composition and docs (E). Each runtime batch is followed by its UI switch; /api/demo/** routes are deleted together in remove-demo-transport, after all three UI switches, so the demo keeps working between Tasks. backend.md section 2 re-checked against source (rows marked corrected) and section 4 updated with D5-D7/D9. Owner decided D12 (injectable seed clock). The three UI Tasks use type implementation because this Specification does not allow ui-implementation. architecture.md open questions 2 and 3 are assigned to create-in-memory-adapter and documents-write-routes-both-modes."
+        artifacts: []
+    - step: breakdown-review
+      attempt: 1
+      sequence: 6
+      startedAt: 2026-11-25T12:32:36.358Z
+      actor:
+        class: agent
+        details:
+          archetype: reviewer
+          provider: claude
+          model: opus
+          sessionId: f2f58627-7ac2-4a44-8a3f-0b10150b1753
+      hostData:
+        kind: agent-attempt
+        attemptId: a81d9bb5-49f0-46c4-b59d-8c29511ceef0
+        workspaceId: 1506418b-8354-4726-b698-82156507e3c2
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-25T12:38:10.661Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: reviewer
+          provider: claude
+          model: opus
+          sessionId: f2f58627-7ac2-4a44-8a3f-0b10150b1753
+      requestDigest: c04828a404d108309b2e9535ab258171ccea1cf38f887a0b7bdc2d9372e4a4c1
+      outcome:
+        kind: transition
+        transition: changes-requested
+        result: fail
+        feedback: |-
+          The order, scope and design references are mostly right. Four problems block approval, checked against source:
+          1. ORDER: documents-ui-one-client breaks the demo catalogue. projectDocumentsApi.catalogue reads GET /api/specs/archetypes (ui features/documents/api.project.ts:43). In demo that route answers 503 ENGINE_UNAVAILABLE until create-in-memory-adapter lands, but the Task depends only on documents-write-routes-both-modes. Batch B would then end with the demo documents screen missing its catalogue (architecture.md 8: each batch leaves both modes working). Fix: make it depend on create-in-memory-adapter too. Also remove DocumentsApi.emulated and its branch in DocumentsWorkspace.tsx:232, which is a mode branch no Task names.
+          2. GAP: no Task removes the UI's imports of @nevo/specflow-contracts/demo, yet remove-demo-transport (Runtime and contracts) deletes that entry point. Shared modules still import it: features/sessions/api.ts (SessionsApi typed with DemoSessionInput/Result/Detail), sessions/recovery/sessionRecoveryStore.ts (used by SessionStateProvider), sessions/start/catalogue/fromDemoCatalogue.ts (used by startCatalogue.ts), app/contracts/ConnectedConsistency.stories.tsx. So do demo-only modules: creation/form/createReadiness.ts, operation/creationPipeline.ts, options/CreateAgentSection.tsx, new-session/*.stories-support. Fix: give the UI Tasks a Done-when 'specflow-ui imports nothing from @nevo/specflow-contracts/demo', naming these files.
+          3. CONFLICT: remove-demo-transport's Done-when needs grep /api/demo over docs/ to find nothing. Those docs are only updated in docs-and-adr, which runs after it: architecture/ai/session-admission-and-providers.md:132, engineering/shared/code-organization.md:190, product/specflow/specification-creation.md:417, reference/api/openapi.md:40 (its statement about the exclusion becomes false), reference/api/specification-documents.md. Fix: move the docs/ grep to docs-and-adr and name these files there, or move these edits into remove-demo-transport.
+          4. VERIFICATION: the Sessions dual-mode suite (sessions-demo-composition-and-seed) skips these backend.md 2 rows: standalone POST /api/sessions; rename/archive/unarchive/DELETE; telemetry refresh; respond refused with PROVIDER_UNAVAILABLE; cancel/reconcile with the store's codes. It also skips body limits and partial failure from overview acceptance criterion 4. The Create suite should name CATALOGUE_STALE (its stale revision case) and failure after acceptance.
+          Smaller points, also fix: (a) D12: the store clock is inside the Worker (persistence/worker.ts:96), so a function cannot be passed. Say how the seed time crosses the Worker boundary, and which commands seed a settled Turn (start with ids, then the outcome). (b) sessions-demo-composition-and-seed removes demoList, demoReads and the references overlay while /api/demo/specs/:specId/sessions stays. Sessions started from the old demo screen then disappear from GET /api/sessions and associations until sessions-ui-project-start. Say this or avoid it. (c) create-in-memory-adapter: archetypes() must return the demo catalogue including the demo-only owner archetype (demo/catalogue.ts:22). (d) documents-write-routes-both-modes: also remove documentCommitLatencyMs (demo/index.ts:54).
         artifacts: []
   returns: []

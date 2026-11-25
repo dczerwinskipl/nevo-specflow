@@ -38,5 +38,5 @@ documents:
     path: ux.md
     type: ux
   - id: architecture
-    path: specs/active/agent-workflow-entry-points-and-portable-skill/architecture.md
+    path: architecture.md
     type: architecture

@@ -3,7 +3,7 @@ id: owner-decisions-in-step-context
 title: Owner decisions in the step context
 summary: workflow context marks every finish result that is an owner decision, with its reasons (C1).
 type: implementation
-status: draft
+status: ready
 dependsOn: []
 origin:
   kind: produced

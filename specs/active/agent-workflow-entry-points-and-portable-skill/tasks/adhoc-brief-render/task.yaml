@@ -3,7 +3,7 @@ id: adhoc-brief-render
 title: Ad-hoc brief rendering
 summary: readAgentSessionContext, renderAdHocBrief and mint returning the brief for an ad-hoc write Turn (C4, S6, S9).
 type: implementation
-status: draft
+status: ready
 dependsOn: []
 origin:
   kind: produced

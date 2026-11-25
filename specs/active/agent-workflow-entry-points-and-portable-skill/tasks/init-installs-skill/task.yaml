@@ -3,7 +3,7 @@ id: init-installs-skill
 title: init writes the skill wrappers
 summary: init writes both wrappers with the definitions and commits both in one project-init commit; --no-skill skips them (C3, S4).
 type: implementation
-status: draft
+status: ready
 dependsOn:
   - skill-source-and-commands
 origin:

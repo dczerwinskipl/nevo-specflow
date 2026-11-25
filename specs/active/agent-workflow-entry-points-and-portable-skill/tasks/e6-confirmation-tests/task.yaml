@@ -3,7 +3,7 @@ id: e6-confirmation-tests
 title: Confirm delivered E6 behaviour with tests
 summary: Prove A5, A9, A10 and A11 with named tests, adding only the missing ones; no E6 rule changes.
 type: implementation
-status: draft
+status: ready
 dependsOn: []
 origin:
   kind: produced

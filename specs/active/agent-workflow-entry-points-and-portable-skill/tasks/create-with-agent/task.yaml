@@ -3,7 +3,7 @@ id: create-with-agent
 title: Create with an agent in project mode
 summary: "Project Create offers With an agent: create, then start Run with agent on the first step with a derived request id, and land in its Session (L131, D4, D5, C6, S7, S8). Also see decisions.md, Task text changes."
 type: ui-implementation
-status: draft
+status: ready
 dependsOn:
   - archetype-first-step
 origin:

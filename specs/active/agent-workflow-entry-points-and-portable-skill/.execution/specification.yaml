@@ -9,9 +9,9 @@ run:
     version: 1
     revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
   position:
-    state: awaiting-confirmation
-    step: breakdown-review
-    attempt: 2
+    state: active
+    step: implementation
+    attempt: 1
   attempts:
     - step: requirements
       attempt: 1
@@ -295,5 +295,16 @@ run:
         feedback: "No gaps or conflicts remain between the Specification, the solution and the 12 Tasks. Coverage: A1-A4 and A6-A8 in acceptance-and-coverage, with A2 gate and dependency refusals and the A4 Close hold through decisions.md. A5 and A9-A11 are in e6-confirmation-tests. The UX lines are in create-with-agent, transcript-brief-part and close-skill-wrappers-group. The dependencies match the design, and decisions.md 'Task text changes (D9, D10)' is required context on the four Tasks it amends. The code facts behind D9 and D10 hold: assertDefinitionsCommittable refuses a detached HEAD, and resolveManualCommitTarget's allowDefinitions filter is CLI true and HTTP false. Fixed in this attempt, with the owner's approval and now that the move is committed (70a31c62): architecture.md S3 and the module map now carry D9 and D10, the decisions.md carry-over bullet for engine-project-file-install is marked as applied (that Task does not edit architecture.md), and overview.md cites D1 to D10. Owner approved finishing with the passing result."
         artifacts: []
       confirmation:
-        state: pending
+        state: confirmed
+        at: 2026-11-25T00:13:09.503Z
+        actor:
+          class: human
+          details:
+            actorId: user:dominikczerwinski
+            trust: authenticated
+        requestDigest: 3f9d13f2efbf90967c31e5349721bb1b98dbbe7489e1549fd5cbf3c1d8897cc0
+    - step: implementation
+      attempt: 1
+      sequence: 11
+      startedAt: 2026-11-25T00:13:09.503Z
   returns: []

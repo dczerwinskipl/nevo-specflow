@@ -3,7 +3,7 @@ id: adhoc-brief-delivery
 title: Ad-hoc brief delivery and its conversation entry
 summary: Send the brief ahead of the owner's message and store it as a brief entry with the dispatch intent (C5, S5, S6).
 type: implementation
-status: draft
+status: ready
 dependsOn:
   - adhoc-brief-render
 origin:

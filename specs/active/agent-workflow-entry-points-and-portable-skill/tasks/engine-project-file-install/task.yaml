@@ -3,7 +3,7 @@ id: engine-project-file-install
 title: Engine project-file install and commit
 summary: installProjectFiles/writeProjectFiles, commit kinds skill-install and project-init, ledger and hold owner skill, CLI-only commit through all (S3, S4, D9, D10). Also see decisions.md, Task text changes, which includes the architecture.md S3 update.
 type: implementation
-status: draft
+status: ready
 dependsOn: []
 origin:
   kind: produced

@@ -1,0 +1,47 @@
+version: 3
+specId: 794eee94-0373-4c6f-89a2-bf8590595a7c
+archetype: architecture
+taskTypes:
+  - implementation
+run:
+  workflow:
+    id: specification-standard
+    version: 1
+    revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
+  position:
+    state: ready
+    step: specification
+  attempts:
+    - step: requirements
+      attempt: 1
+      sequence: 1
+      startedAt: 2026-11-25T11:26:29.188Z
+      actor:
+        class: agent
+        details:
+          archetype: spec-writer
+          provider: claude
+          model: opus
+          sessionId: f8a23f30-d88a-41c5-85f2-175d43b05265
+      hostData:
+        kind: agent-attempt
+        attemptId: 8c5097f2-0504-4891-a2aa-5ca88c106a24
+        workspaceId: 1506418b-8354-4726-b698-82156507e3c2
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-25T11:33:06.323Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: spec-writer
+          provider: claude
+          model: opus
+          sessionId: f8a23f30-d88a-41c5-85f2-175d43b05265
+      requestDigest: 9e90c5fd6f800c12cd132210f963e264d7b8ca4b630db31c5f9972eacd9aa943
+      outcome:
+        kind: transition
+        transition: agreed
+        feedback: "Owner confirmed: full scope A-E in this Specification; demo Sessions are provider-free records on the shared route with Turn start refused as unavailable; new-worktree is an unavailable capability in demo; fault-injection scenarios move to a test-only injected port. Overview (goal, scope, non-goals, constraints, affected areas, acceptance) and decisions D0-D3 written. architecture.md is left for the Write step."
+        artifacts: []
+  returns: []

@@ -82,7 +82,7 @@ Everything else follows the proposal in `docs/ideas/demo-api-convergence.md`. `a
 - **D9: (a), design.** A capability of the driver, not of the mode, so no handler has a demo check. Option (b) refuses only after the Turn is admitted and stored, which breaks "no Turn is recorded". Option (c) changes project behaviour: a native provider whose readiness is still `unknown` before its first probe would be refused.
 - **D10: (a), design.** A test dependency of the Runtime, in a `*.test-support.ts` module that production code never imports. Option (b) would put a fault seam into the shipped demo environment, which is close to the scenario seam D3 removes.
 - **D11: (a), design.** The project Runtime is the definition of "Git-disabled". Copied values (b) go stale silently when the Engine changes.
-- **D12: (a), owner.** Seeded Sessions keep their catalogue times (`DEMO_SEEDED_AT`), so they read in the same past as the seeded workflow (ADR 0025). The clock is a Session store option that only the demo seed passes. Project composition never passes it, and it is not reachable over HTTP.
+- **D12: (a), owner.** Seeded Sessions keep their catalogue times (`DEMO_SEEDED_AT`), so they read in the same past as the seeded workflow (ADR 0025). The store clock runs inside the store Worker, so the seed time crosses the Worker boundary as data. The `create`, `start` and `fact` store commands take an optional in-process `at` time, like the existing in-process `create.sessionId` and `start.ids`. Only the demo seed sets it. Project composition never sends it, and no request schema carries it, so it is not reachable over HTTP. The owner accepted this mechanism at the breakdown review (2026-11-25).
 
 ## Consequences
 

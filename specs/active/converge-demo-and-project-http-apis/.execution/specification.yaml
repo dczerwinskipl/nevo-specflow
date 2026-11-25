@@ -9,8 +9,9 @@ run:
     version: 1
     revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
   position:
-    state: ready
+    state: awaiting-confirmation
     step: breakdown-review
+    attempt: 2
   attempts:
     - step: requirements
       attempt: 1
@@ -229,4 +230,47 @@ run:
           (c) archetypes() returns the demo catalogue including cross-module.
           (d) documentCommitLatencyMs is removed.
         artifacts: []
+    - step: breakdown-review
+      attempt: 2
+      sequence: 8
+      startedAt: 2026-11-25T16:03:59.200Z
+      actor:
+        class: agent
+        details:
+          archetype: reviewer
+          provider: claude
+          model: opus
+          sessionId: b654a11a-9c65-4a7a-82c0-a0402c512c55
+      hostData:
+        kind: agent-attempt
+        attemptId: 383e2c0a-8564-480f-97bc-083754fefdb8
+        workspaceId: 1506418b-8354-4726-b698-82156507e3c2
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-25T16:09:03.732Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: reviewer
+          provider: claude
+          model: opus
+          sessionId: b654a11a-9c65-4a7a-82c0-a0402c512c55
+      requestDigest: b6e8028cb0ad966c932fb7837d667e851da648989cd883b1834c41f056c54de7
+      outcome:
+        kind: transition
+        transition: approved
+        result: pass
+        feedback: |-
+          Approved. Attempt 2 resolves all four blocking points and (a)-(d) from attempt 1, checked against source:
+          1. documents-ui-one-client depends on create-in-memory-adapter and removes DocumentsApi.emulated.
+          2. Every specflow-ui importer of @nevo/specflow-contracts/demo (20 files) is deleted or retyped by create-ui-project-form or sessions-ui-project-start. remove-demo-transport names all Runtime importers or grep-gates them.
+          3. The doc lines named in remove-demo-transport match source (openapi.md:40, code-organization.md:190, specification-creation.md:417, session-admission-and-providers.md:132, the README and specification-documents links).
+          4. The Sessions and Create suites cover every backend.md section 2 row and acceptance criterion 4.
+          The seed sequence works with the store: fact (facts.ts) needs no dispatch-intent, only the Turn's invocationId and driverSeq 1. The `at` field follows the existing in-process create.sessionId and start.ids. The project Create form starts no Session, so batch C has no route gap.
+          D12: the owner accepted the per-command `at` mechanism. decisions.md D12 and architecture.md open question 1 now describe it.
+          Notes for implementers, none of them blocking: remove-demo-transport's grep exclusion says docs/adr/, but the ADRs are in docs/architecture/decisions/; the packages/specflow-runtime/tsconfig.json path alias for the demo entry point also goes; buildDemoSessions (sessions/demo/contribution.ts) is still used by seeded-conversation.ts and list.ts until remove-demo-transport, so move it rather than delete it with contribution.ts.
+        artifacts: []
+      confirmation:
+        state: pending
   returns: []

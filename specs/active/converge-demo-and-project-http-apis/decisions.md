@@ -18,7 +18,7 @@ The demo duplicates the Create, document-write and Session-allocation transport 
 
 - **D0: (a).** Full convergence in this Specification. The demo API reference is retired when the last demo route goes.
 - **D1: (a).** The demo creates real, provider-free Session records through `POST /api/specs/:specId/sessions` and serves them through the managed Session routes. Starting a Turn is refused on the same route with a typed `unavailable` capability. Nothing invents a prompt, response or Turn.
-- **D2: (a).** The demo creates Specifications only in its registered workspaces. `new-worktree` is unavailable with a reason (for example `no-repository`, as for Close under ADR 0025), and the demo-only `simulated-worktree` location schema is removed.
+- **D2: (a).** The demo creates Specifications only in its registered workspaces. `new-worktree` is unavailable with a reason, and the demo-only `simulated-worktree` location schema is removed. While writing the Specification, the reason was fixed to the existing Create options value (`newWorktree: { status: 'disabled', reason: 'git-disabled' }`) instead of a new one. The demo then reads as a Git-disabled project everywhere (see `backend.md` section 1).
 - **D3: (a).** Scenarios are reached only through an injected test port. No header or body field exists, and public schemas and OpenAPI carry nothing about scenarios.
 
 ## Consequences

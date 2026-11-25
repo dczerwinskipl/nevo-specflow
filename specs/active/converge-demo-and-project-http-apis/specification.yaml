@@ -24,3 +24,9 @@ documents:
     path: decisions.md
     type: decisions
     baselineRevision: dd02d2d9d47c442b13f3f97e21f0868fb9a1bab40ca9d43b59cce00f4343f7ca
+  - id: backend
+    path: backend.md
+    type: backend
+  - id: behaviour
+    path: behaviour.md
+    type: behaviour

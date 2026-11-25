@@ -12,7 +12,7 @@ change: converge-demo-and-project-http-apis
 
 [ADR 0025](../../../docs/architecture/decisions/0025-demo-runs-the-engine-in-memory.md) already runs the demo Workflow, Tasks, Task documents and document reads through the project routes over in-memory ports. Specification creation, Specification document writes and creation-time Session allocation still have their own `/api/demo/**` transport (GitHub issue #202), with separate TypeBox aliases (`packages/specflow-contracts/src/demo`), separate Runtime endpoints (`features/specs/demo`, `features/documents/demo`, `features/sessions/demo`) and separate UI clients and screens (`api.demo.ts`, `CreateDemoForm`, `useDemoStartSource`, `useCreateDemoSpecification`, `useDocumentsApi` picking `demoDocumentsApi`). The demo routes are left out of OpenAPI (`server/openapi/operations.ts`), and the project document write routes are switched off in demo mode (`server/app.ts`, `writeRoutes: false`).
 
-The proposal in [docs/ideas/demo-api-convergence.md](../../../docs/ideas/demo-api-convergence.md) is the starting point. This Specification adopts it with the owner decisions recorded in `decisions.md`.
+The proposal in [docs/ideas/demo-api-convergence.md](../../../docs/ideas/demo-api-convergence.md) is the starting point. This Specification adopts it with the owner decisions recorded in `decisions.md`. `backend.md` holds the route parity map and the exact Runtime and contract behaviour, `behaviour.md` what a demo user sees, and `architecture.md` (Design step) how the ports are composed.
 
 ## Goal
 
@@ -61,9 +61,8 @@ All migration batches of the proposal, in this one Specification:
 3. **One UI client.** The UI has one client per operation (Create, Create options, archetypes, operation inspection and progress, document writes, Session create). There is no `demoCreationApi`, `demoDocumentsApi`, `CreateDemoForm`, `useDemoStartSource` or `useCreateDemoSpecification`, and no `runtimeMode` branch for these operations. Verify: source search; UI tests and Storybook run the same components against both modes' fixtures.
 4. **Shared behaviour suite in both modes.** For document writes, Create and Session create, one HTTP test suite runs against a project Runtime and a demo Runtime. It covers success, 201/202, replay with the same operation id, a changed-input conflict, a stale revision, unknown ids, cross-Specification access, forbidden access per capability, and partial failure. Status codes and error codes match, except where the demo returns a documented capability refusal.
 5. **Honest capabilities.** In demo:
-   - Create options list `new-worktree` as unavailable with a reason, and `POST /api/specs` with that target returns a typed refusal.
-   - Document writes report the Git-off commit outcome.
-   - A provider-free Session is created and readable through the managed Session routes, has no invented prompts, responses or Turns, and `POST /api/sessions/:sessionId/turns` returns a typed unavailable refusal.
+   - The demo answers every Git-dependent route as a project Runtime with `git.enabled: false`: Create options report `newWorktree` `disabled` / `git-disabled`, a `new-worktree` target is refused, and document writes report commit state `not-applicable` / `git-disabled`.
+   - A provider-free Session is created and readable through the managed Session routes, has no invented prompts, responses or Turns, has `readiness: 'unavailable'` and `capabilities.start: false`, and `POST /api/sessions/:sessionId/turns` is refused with `PROVIDER_UNAVAILABLE`.
    - No Git command, provider process or filesystem write to a workspace happens.
 
    Verify: Runtime tests with spying Git, provider and filesystem ports; UI shows the unavailable reasons before the user acts.

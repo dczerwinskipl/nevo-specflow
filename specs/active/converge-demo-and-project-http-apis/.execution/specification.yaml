@@ -10,7 +10,7 @@ run:
     revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
   position:
     state: ready
-    step: specification
+    step: solution
   attempts:
     - step: requirements
       attempt: 1
@@ -43,5 +43,36 @@ run:
         kind: transition
         transition: agreed
         feedback: "Owner confirmed: full scope A-E in this Specification; demo Sessions are provider-free records on the shared route with Turn start refused as unavailable; new-worktree is an unavailable capability in demo; fault-injection scenarios move to a test-only injected port. Overview (goal, scope, non-goals, constraints, affected areas, acceptance) and decisions D0-D3 written. architecture.md is left for the Write step."
+        artifacts: []
+    - step: specification
+      attempt: 1
+      sequence: 2
+      startedAt: 2026-11-25T11:35:31.563Z
+      actor:
+        class: agent
+        details:
+          archetype: spec-writer
+          provider: claude
+          model: claude-opus-5-5
+          sessionId: f8a23f30-d88a-41c5-85f2-175d43b05265
+      hostData:
+        kind: agent-attempt
+        attemptId: c3b305ff-b021-4a02-9183-db1ec2368224
+        workspaceId: 1506418b-8354-4726-b698-82156507e3c2
+        launch:
+          session: reuse
+      endedAt: 2026-11-25T11:40:54.851Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: spec-writer
+          provider: claude
+          model: claude-opus-5-5
+          sessionId: f8a23f30-d88a-41c5-85f2-175d43b05265
+      requestDigest: bc0f87a27c5bdfb6d1a54b6767e7dc19f692b021a44cccf162374ec7aa4044cb
+      outcome:
+        kind: transition
+        transition: written
+        feedback: "Added backend.md (route parity map, demo = Git-disabled provider-free project using existing contract values: newWorktree disabled/git-disabled, commit not-applicable/git-disabled, Session readiness unavailable + PROVIDER_UNAVAILABLE on Turn start; Create/documents/Sessions/scenario/removal requirements; dual-mode verification) and behaviour.md (demo user-visible behaviour). Overview acceptance refined; decisions D2 reason pinned to existing git-disabled. Open for Design: Create port replacing SpecFlowEngine dependency, in-memory Session store/coordinator, how shared Session create admits a provider-free Runtime without a demo branch; architecture.md still template."
         artifacts: []
   returns: []

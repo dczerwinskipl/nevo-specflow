@@ -1,7 +1,7 @@
 schemaVersion: 1
 id: sessions-ui-project-start
 title: Use the project New Session screen in both modes
-summary: "UI: project start source in demo, PROVIDER_EXECUTION_DISABLED hint; useDemoStartSource, DemoNewSession and the demo Sessions client are deleted."
+summary: "UI: project start source in demo, PROVIDER_EXECUTION_DISABLED hint, Sessions UI off the demo contracts; useDemoStartSource, DemoNewSession and the demo Sessions client are deleted."
 type: implementation
 status: draft
 dependsOn:
@@ -9,7 +9,7 @@ dependsOn:
 origin:
   kind: produced
   step: breakdown
-  attempt: 1
+  attempt: 2
 documents:
   - id: task
     path: task.md

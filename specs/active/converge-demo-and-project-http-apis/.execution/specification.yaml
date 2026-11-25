@@ -10,7 +10,7 @@ run:
     revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
   position:
     state: ready
-    step: breakdown
+    step: breakdown-review
   attempts:
     - step: requirements
       attempt: 1
@@ -187,5 +187,46 @@ run:
           3. CONFLICT: remove-demo-transport's Done-when needs grep /api/demo over docs/ to find nothing. Those docs are only updated in docs-and-adr, which runs after it: architecture/ai/session-admission-and-providers.md:132, engineering/shared/code-organization.md:190, product/specflow/specification-creation.md:417, reference/api/openapi.md:40 (its statement about the exclusion becomes false), reference/api/specification-documents.md. Fix: move the docs/ grep to docs-and-adr and name these files there, or move these edits into remove-demo-transport.
           4. VERIFICATION: the Sessions dual-mode suite (sessions-demo-composition-and-seed) skips these backend.md 2 rows: standalone POST /api/sessions; rename/archive/unarchive/DELETE; telemetry refresh; respond refused with PROVIDER_UNAVAILABLE; cancel/reconcile with the store's codes. It also skips body limits and partial failure from overview acceptance criterion 4. The Create suite should name CATALOGUE_STALE (its stale revision case) and failure after acceptance.
           Smaller points, also fix: (a) D12: the store clock is inside the Worker (persistence/worker.ts:96), so a function cannot be passed. Say how the seed time crosses the Worker boundary, and which commands seed a settled Turn (start with ids, then the outcome). (b) sessions-demo-composition-and-seed removes demoList, demoReads and the references overlay while /api/demo/specs/:specId/sessions stays. Sessions started from the old demo screen then disappear from GET /api/sessions and associations until sessions-ui-project-start. Say this or avoid it. (c) create-in-memory-adapter: archetypes() must return the demo catalogue including the demo-only owner archetype (demo/catalogue.ts:22). (d) documents-write-routes-both-modes: also remove documentCommitLatencyMs (demo/index.ts:54).
+        artifacts: []
+    - step: breakdown
+      attempt: 2
+      sequence: 7
+      startedAt: 2026-11-25T12:39:06.040Z
+      actor:
+        class: agent
+        details:
+          archetype: task-planner
+          provider: claude
+          model: opus
+          sessionId: 44bf995e-4202-48c4-860e-59178dca0913
+      hostData:
+        kind: agent-attempt
+        attemptId: 4984e7d0-db6d-4407-855f-eb10c85b5935
+        workspaceId: 1506418b-8354-4726-b698-82156507e3c2
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-25T16:03:29.450Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: task-planner
+          provider: claude
+          model: opus
+          sessionId: 44bf995e-4202-48c4-860e-59178dca0913
+      requestDigest: d6646bed744d58dd2303e91f4909d5c77176123590753ac249099098889a821e
+      outcome:
+        kind: transition
+        transition: proposed
+        feedback: |-
+          Attempt 2 addresses every point of the review:
+          1. documents-ui-one-client now also depends on create-in-memory-adapter, and it removes DocumentsApi.emulated with its DocumentsWorkspace branch (demo-scope action, demo notice) and the stories that set it.
+          2. The UI Tasks remove the UI's imports of @nevo/specflow-contracts/demo and name the files. create-ui-project-form: createReadiness, creationPipeline, CreateAgentSection, the Create stories and fixtures. sessions-ui-project-start: sessions/api.ts, sessionRecoveryStore, fromDemoCatalogue, ConnectedConsistency.stories, the new-session stories-support and test. Each Task checks its own files. remove-demo-transport checks that nothing in packages/ imports the entry point.
+          3. remove-demo-transport now makes the doc edits its removal requires: it deletes the demo reference and fixes the links in reference/README, openapi.md, specification-documents.md and specification-creation.md, and it updates openapi.md:40, code-organization.md:190, specification-creation.md:417 and session-admission-and-providers.md:132. So its docs/ grep holds. docs-and-adr keeps the ADR, the references and a wider docs grep.
+          4. The Sessions suite now covers every Session row of backend.md section 2: standalone create, rename/archive/unarchive/DELETE, telemetry refresh, respond refused with PROVIDER_UNAVAILABLE, cancel/reconcile with the store's codes, body limit and partial failure. The Create suite names CATALOGUE_STALE and failure after acceptance, done with faultingCreation over each Runtime's port.
+          (a) D12 mechanism, a refinement for the owner to note: the seed time crosses the Worker boundary as an in-process `at` field on the create, start and fact store commands, the same pattern as create.sessionId and start.ids. The seed sends create(sessionId), then start(ids), then fact(driverSeq 1, outcome completed), with no dispatch-intent.
+          (b) The transitional gap is now stated in sessions-demo-composition-and-seed. sessions-ui-project-start closes it and checks that new Sessions show in the list and associations.
+          (c) archetypes() returns the demo catalogue including cross-module.
+          (d) documentCommitLatencyMs is removed.
         artifacts: []
   returns: []

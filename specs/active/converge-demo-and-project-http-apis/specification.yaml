@@ -1,0 +1,26 @@
+id: converge-demo-and-project-http-apis
+key: nevo-2
+title: Converge demo and project HTTP APIs
+status: draft
+priority: 10
+created: 2026-11-25
+spec_id: 794eee94-0373-4c6f-89a2-bf8590595a7c
+archetype:
+  id: architecture
+  version: 1
+  requirements:
+    - documentType: overview
+      minCount: 1
+documents:
+  - id: overview
+    path: overview.md
+    type: overview
+    baselineRevision: 75bfaa010da022e776da7cd5f37a7da1e4118dc1ecb2f1c82bbf81233103f457
+  - id: architecture
+    path: architecture.md
+    type: architecture
+    baselineRevision: 4f53160bc4ef2bde2d2821034c03dec9f0c8c53ca14da7e2505848c6fa67ec45
+  - id: decisions
+    path: decisions.md
+    type: decisions
+    baselineRevision: dd02d2d9d47c442b13f3f97e21f0868fb9a1bab40ca9d43b59cce00f4343f7ca

@@ -10,7 +10,7 @@ run:
     revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
   position:
     state: ready
-    step: breakdown
+    step: breakdown-review
   attempts:
     - step: requirements
       attempt: 1
@@ -116,5 +116,37 @@ run:
         kind: transition
         transition: designed
         feedback: 'Owner took over after the agent process was stopped three times by SpecFlow ("output SpecFlow does not support") while editing backend.md. architecture.md and decisions.md (D4-D11) are complete and accepted. Still open for the breakdown: apply the parity-map corrections from the design source check to backend.md section 2 (rows marked corrected) and the Session answers (D5-D7, seeded Sessions settled: only finished history, no active/attention signals).'
+        artifacts: []
+    - step: breakdown
+      attempt: 1
+      sequence: 5
+      startedAt: 2026-11-25T12:15:47.144Z
+      actor:
+        class: agent
+        details:
+          archetype: task-planner
+          provider: claude
+          model: opus
+          sessionId: a96f47ab-9d3d-455b-8b0d-431f8ab5d134
+      hostData:
+        kind: agent-attempt
+        attemptId: d9c53b15-68a5-4e83-9265-e507e28b38e5
+        workspaceId: 1506418b-8354-4726-b698-82156507e3c2
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-25T12:31:46.363Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: task-planner
+          provider: claude
+          model: opus
+          sessionId: a96f47ab-9d3d-455b-8b0d-431f8ab5d134
+      requestDigest: 5fefb58e230804533bb852c1b6dc2af2902615c143abdf40f2b68ab687a7891a
+      outcome:
+        kind: transition
+        transition: proposed
+        feedback: "11 Tasks in the design's delivery order (architecture.md section 8): documents (B), Create (C), Sessions (D), then removal, composition and docs (E). Each runtime batch is followed by its UI switch; /api/demo/** routes are deleted together in remove-demo-transport, after all three UI switches, so the demo keeps working between Tasks. backend.md section 2 re-checked against source (rows marked corrected) and section 4 updated with D5-D7/D9. Owner decided D12 (injectable seed clock). The three UI Tasks use type implementation because this Specification does not allow ui-implementation. architecture.md open questions 2 and 3 are assigned to create-in-memory-adapter and documents-write-routes-both-modes."
         artifacts: []
   returns: []

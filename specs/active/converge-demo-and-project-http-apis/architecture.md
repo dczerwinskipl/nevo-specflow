@@ -166,6 +166,6 @@ The dual-mode suite harness (one suite, a project Runtime with Git on and off, a
 
 These stay open for the Break-down or the implementer. None of them changes the structure above.
 
-1. **Seeded Session times.** The store Worker stamps `createdAt` and Turn times with its own clock, so seeded Sessions would read as the startup time instead of the seed run's time a few days before (ADR 0025). Either give the store an injectable seed clock (in-process only), or accept startup times. This needs a choice when the seed is implemented.
+1. **Seeded Session times.** The store Worker stamps `createdAt` and Turn times with its own clock, so seeded Sessions would read as the startup time instead of the seed run's time a few days before (ADR 0025). Settled by D12: the store gets an injectable seed clock (in-process only), and seeded Sessions keep their catalogue times.
 2. **Which stages the in-memory Create emits.** It must emit exactly the public steps a Git-disabled `existing` Create reports (`specificationCreateSteps('existing', false)`), and the 202 timing must match the project's `isAcceptedObservation`. The implementer pins the exact internal stage names from the Engine.
 3. **Git-disabled answers of the remaining document routes.** The exact bodies and codes of `uncommitted`, `commit`, `document-commits/flush`, `retry` and `abandon` in a Git-disabled project are taken from the dual-mode suite's project run (D11), and `backend.md` section 2 is updated with them. They are not fixed here.

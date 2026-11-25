@@ -1,0 +1,15 @@
+# Use the project documents client in both modes
+
+Batch B, UI side. Source: `architecture.md` section 7, `behaviour.md` "Documents".
+
+## Scope
+
+- `useDocumentsApi` always returns `projectDocumentsApi`. `DocumentsLayout` loses its mode key.
+- Delete `demoDocumentsApi` from `services/index.tsx` and every demo-only documents client code path.
+- Stories and UI tests render the documents screens from the same components, with demo fixtures served through the shared client.
+
+## Done when
+
+- A source search finds no `demoDocumentsApi` and no `runtimeMode` branch for document operations.
+- In `--demo`: save, add, rename, move, classify and delete work through the project controls. Commit state reads as in a Git-disabled project, and manual commit is not offered. Stale-revision and validation refusals show the project messages.
+- UI tests and Storybook pass.

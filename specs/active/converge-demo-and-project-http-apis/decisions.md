@@ -7,6 +7,7 @@ The demo duplicates the Create, document-write and Session-allocation transport 
 - **D0–D3.** The owner made these during requirements gathering (2026-11-25).
 - **D4–D7.** The owner made these during the Design step (2026-11-25), after the seams were traced in source.
 - **D8–D11.** The design chose these, following from D0–D7 and ADR 0025. Each one lists the alternatives it rejected.
+- **D12.** The owner made this during the Break-down (2026-11-25), settling `architecture.md` open question 1.
 
 Everything else follows the proposal in `docs/ideas/demo-api-convergence.md`. `architecture.md` says how each decision is built.
 
@@ -62,6 +63,11 @@ Everything else follows the proposal in `docs/ideas/demo-api-convergence.md`. `a
 - (a) The Git-disabled project Runtime, run by the dual-mode suite. The demo must equal it.
 - (b) Values copied from the Engine into the demo source and its own tests.
 
+**D12 – Times of the seeded Sessions.** The store Worker stamps `createdAt` and Turn times with its own clock.
+
+- (a) An injectable, in-process seed clock that the store uses only while the demo seed runs.
+- (b) Accept the Runtime start time as the seeded Sessions' times.
+
 ## Decision
 
 - **D0: (a).** Full convergence in this Specification. The demo API reference is retired when the last demo route goes.
@@ -76,6 +82,7 @@ Everything else follows the proposal in `docs/ideas/demo-api-convergence.md`. `a
 - **D9: (a), design.** A capability of the driver, not of the mode, so no handler has a demo check. Option (b) refuses only after the Turn is admitted and stored, which breaks "no Turn is recorded". Option (c) changes project behaviour: a native provider whose readiness is still `unknown` before its first probe would be refused.
 - **D10: (a), design.** A test dependency of the Runtime, in a `*.test-support.ts` module that production code never imports. Option (b) would put a fault seam into the shipped demo environment, which is close to the scenario seam D3 removes.
 - **D11: (a), design.** The project Runtime is the definition of "Git-disabled". Copied values (b) go stale silently when the Engine changes.
+- **D12: (a), owner.** Seeded Sessions keep their catalogue times (`DEMO_SEEDED_AT`), so they read in the same past as the seeded workflow (ADR 0025). The clock is a Session store option that only the demo seed passes. Project composition never passes it, and it is not reachable over HTTP.
 
 ## Consequences
 

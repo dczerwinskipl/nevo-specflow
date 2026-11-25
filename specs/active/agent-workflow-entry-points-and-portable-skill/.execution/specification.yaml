@@ -10,7 +10,7 @@ run:
     revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
   position:
     state: ready
-    step: breakdown
+    step: breakdown-review
   attempts:
     - step: requirements
       attempt: 1
@@ -227,5 +227,37 @@ run:
           - acceptance-and-coverage: A2 also needs a finish refused by a gate or an unmet dependency, naming it, with the attempt left active.
           - create-with-agent verification: "none (no method step)" means no selectable archetype has firstStep.agent (S7). Say so, and align ux.md's acceptance line ("On an archetype whose first step is not an agent's step, the method step is absent"), which reads as if one archetype decides.
           - Owner action still open: delete the empty nested folder specs/active/<slug>/specs/.
+        artifacts: []
+    - step: breakdown
+      attempt: 2
+      sequence: 9
+      startedAt: 2026-11-24T23:59:31.412Z
+      actor:
+        class: agent
+        details:
+          archetype: task-planner
+          provider: claude
+          model: opus
+          sessionId: 6a2f1394-2209-4183-865a-44da0518e465
+      hostData:
+        kind: agent-attempt
+        attemptId: ca701818-4bda-43cb-9d47-c2f92fe285a4
+        workspaceId: 13a66fb6-36e6-44f9-a7b3-e3bf040c0172
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-25T00:08:59.767Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: task-planner
+          provider: claude
+          model: opus
+          sessionId: 6a2f1394-2209-4183-865a-44da0518e465
+      requestDigest: 6a2333794ad0683aa7a7b1f24c44f05d15d9e18997a665d57bb6b2214f2dc2bf
+      outcome:
+        kind: transition
+        transition: proposed
+        feedback: "Attempt 2 applies the breakdown review. (1) Detached HEAD (D9): skill.md edge case now says Git disabled writes and notes no commit, while a detached HEAD or no commits is refused COMMIT_BLOCKED before writing. D9 is in decisions.md. (2) Ledger owner skill (D10, decisions.md): no new scope. CLI commit --scope all covers skill, and HTTP all excludes it like definitions. New ui-implementation Task close-skill-wrappers-group (implementer-ui, after engine-project-file-install) adds the RepositoryBlockers group and en/pl i18n, and acceptance-and-coverage depends on it. ux.md acceptance now says no selectable archetype has firstStep.agent (S7), and adds the Close group. Task texts: task.md cannot be saved in this Turn (AGENT_SCOPE_REFUSED), so at the owner's choice the changes for engine-project-file-install, skill-source-and-commands, acceptance-and-coverage and create-with-agent (COMMIT_BLOCKED tests, hold-owner variant skill with HTTP/CLI all tests, CLI uncommitted-groups Skill wrappers group, A2 gate/dependency refusals, firstStep.agent wording) are in decisions.md 'Task text changes (D9, D10)'. That section takes precedence over task.md, is required context on all four, and their summaries point to it. NOT DONE: architecture.md S3 and module map could not be saved, and the note could not be registered, both refused DOCUMENT_COMMITS_PENDING because the architecture.md move out of the nested folder is uncommitted. The exact architecture.md text is in that section under engine-project-file-install, which applies it. Owner: commit the architecture.md move after this Turn. The nested specs/ folder is already gone."
         artifacts: []
   returns: []

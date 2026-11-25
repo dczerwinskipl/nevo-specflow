@@ -1,14 +1,14 @@
 schemaVersion: 1
 id: engine-project-file-install
 title: Engine project-file install and commit
-summary: installProjectFiles/writeProjectFiles, commit kinds skill-install and project-init, ledger owner skill and the Close hold (S3, S4).
+summary: installProjectFiles/writeProjectFiles, commit kinds skill-install and project-init, ledger and hold owner skill, CLI-only commit through all (S3, S4, D9, D10). Also see decisions.md, Task text changes, which includes the architecture.md S3 update.
 type: implementation
 status: draft
 dependsOn: []
 origin:
   kind: produced
   step: breakdown
-  attempt: 1
+  attempt: 2
 documents:
   - id: task
     path: task.md
@@ -19,6 +19,9 @@ context:
     required: true
   - kind: specification-document
     id: backend
+    required: true
+  - kind: specification-document
+    id: decisions
     required: true
   - kind: project-document
     id: adr.0013-engine-owned-commits-and-protected-branches

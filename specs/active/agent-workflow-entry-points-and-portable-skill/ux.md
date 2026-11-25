@@ -49,7 +49,10 @@ describes it, and Run with agent stays as `product.specflow.ui.workflow-executio
 
 - Create with an agent on an archetype whose first step is an agent's step goes to the Session with the
   toast, and the Overview's Now shows the agent working on that step.
-- On an archetype whose first step is not an agent's step, the method step is absent.
+- When no selectable archetype's first step is an agent's step (none has `firstStep.agent`), the method
+  step is absent. When some do, **With an agent** lists only those archetypes.
+- The Close dialog's uncommitted changes show a **Skill wrappers** group, with the remedy
+  `nevo-specflow skill install`, while a wrapper is uncommitted.
 - A refused start lands on the Overview with the notice and Run with agent, and the Specification is
   listed.
 - An ad-hoc Turn shows the collapsed SpecFlow brief above the owner's unchanged message.

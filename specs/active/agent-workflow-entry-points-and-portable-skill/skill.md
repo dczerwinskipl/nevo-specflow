@@ -68,5 +68,7 @@ around a refusal.
 - The wrapper is a link or a special file: the whole install refuses before writing.
 - The CLI is older than the wrapper's version: `install` reports `kept` with the newer version and
   never downgrades it without `--force`.
-- No Git repository, or a detached HEAD: `install` writes, and like definitions it notes that it did not
+- Git disabled (no Git repository): `install` writes, and like definitions it notes that it did not
   commit.
+- A detached HEAD, or a repository with no commits: `install` is refused with `COMMIT_BLOCKED` before
+  writing, as `definitions install` is (D9).

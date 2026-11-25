@@ -1,7 +1,7 @@
 schemaVersion: 1
 id: skill-source-and-commands
 title: Skill source, wrappers and skill commands
-summary: Ship the provider-neutral nevo-specflow skill, render and classify its wrappers, and add skill show and skill install (S1, S2, C2, C3).
+summary: Ship the provider-neutral nevo-specflow skill, render and classify its wrappers, add skill show and skill install, and the CLI Skill wrappers Close group (S1, S2, C2, C3, D9, D10). Also see decisions.md, Task text changes.
 type: implementation
 status: draft
 dependsOn:
@@ -10,7 +10,7 @@ dependsOn:
 origin:
   kind: produced
   step: breakdown
-  attempt: 1
+  attempt: 2
 documents:
   - id: task
     path: task.md
@@ -24,6 +24,9 @@ context:
     required: true
   - kind: specification-document
     id: architecture
+    required: true
+  - kind: specification-document
+    id: decisions
     required: true
   - kind: project-document
     id: reference.cli.specflow-specification-commands

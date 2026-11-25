@@ -1,7 +1,7 @@
 schemaVersion: 1
 id: create-with-agent
 title: Create with an agent in project mode
-summary: "Project Create offers With an agent: create, then start Run with agent on the first step with a derived request id, and land in its Session (L131, D4, D5, C6, S7, S8)."
+summary: "Project Create offers With an agent: create, then start Run with agent on the first step with a derived request id, and land in its Session (L131, D4, D5, C6, S7, S8). Also see decisions.md, Task text changes."
 type: ui-implementation
 status: draft
 dependsOn:
@@ -9,7 +9,7 @@ dependsOn:
 origin:
   kind: produced
   step: breakdown
-  attempt: 1
+  attempt: 2
 documents:
   - id: task
     path: task.md
@@ -26,6 +26,9 @@ context:
     required: true
   - kind: specification-document
     id: behaviour
+    required: true
+  - kind: specification-document
+    id: decisions
     required: true
   - kind: project-document
     id: product.specflow.specification-creation

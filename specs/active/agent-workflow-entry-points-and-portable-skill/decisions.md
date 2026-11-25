@@ -103,20 +103,9 @@ Scope:
   records this.
 - Contracts `documents/errors.ts`: the uncommitted hold's owner union gains the variant
   `{ kind: 'skill' }` beside `definitions` and `specification`, with its count and paths.
-- **Specification architecture.md, carried over.** Its save was refused in the breakdown
-  (`DOCUMENT_COMMITS_PENDING`: the file's move out of a nested folder was uncommitted), so this Task
-  applies it. At the end of S3, after "as it does for definitions.", add:
-  "Step 3 also refuses a detached HEAD or a repository with no commits with `COMMIT_BLOCKED` before
-  writing (D9). No new manual-commit scope (D10). The hold's owner union in the contracts gains
-  `skill`. The CLI's `commit --scope all` covers `skill` paths, while the HTTP `all` leaves them out,
-  as `resolveManualCommitTarget`'s `allowDefinitions` filter does for `definitions`. The CLI Close
-  report (`documents/uncommitted-groups.ts`) and the UI Close dialog (`RepositoryBlockers.tsx`) show a
-  **Skill wrappers** group whose remedy is `nevo-specflow skill install`, which commits the
-  leftovers."
-  In the module map, add `documents/errors.ts` and "hold owner `skill` (S3, D10)" to the Contracts
-  row, and add the rows "CLI `src/documents/uncommitted-groups.ts` | The **Skill wrappers** group and
-  its remedy (S3, D10)" and "UI `features/tasks/execution/specification/RepositoryBlockers.tsx`, i18n |
-  The **Skill wrappers** Close group (S3, D10)".
+- **Specification architecture.md: already applied.** The breakdown could not save it
+  (`DOCUMENT_COMMITS_PENDING`). Review the breakdown (attempt 2) saved the S3 text and the module map
+  rows for D9 and D10 once the move was committed. This Task does not edit architecture.md.
 
 Verification, in addition:
 

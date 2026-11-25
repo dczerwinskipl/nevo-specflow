@@ -66,7 +66,13 @@ In this order, it:
 The paths still uncommitted from an earlier install are committed with it. With Git disabled, it
 writes without a commit. The ledger owner `skill` joins `LedgerOwner`, `ledgerOwnerOfKey`, the
 uncommitted holds and the manual-commit owners, so Close refuses while a wrapper is uncommitted, as it
-does for definitions.
+does for definitions. Step 3 also refuses a detached HEAD or a repository with no commits with
+`COMMIT_BLOCKED` before writing (D9). No new manual-commit scope (D10). The hold's owner union in the
+contracts gains `skill`. The CLI's `commit --scope all` covers `skill` paths, while the HTTP `all`
+leaves them out, as `resolveManualCommitTarget`'s `allowDefinitions` filter does for `definitions`.
+The CLI Close report (`documents/uncommitted-groups.ts`) and the UI Close dialog
+(`RepositoryBlockers.tsx`) show a **Skill wrappers** group whose remedy is `nevo-specflow skill
+install`, which commits the leftovers.
 Alternatives: the Engine owns the whole skill install, as definitions install does (against the
 constraint that the CLI owns the source), or the CLI runs Git itself (against ADR 0013).
 
@@ -152,13 +158,15 @@ It is a read: no claim and no lock.
 | Engine `workflow/agent/context/` | `readAgentSessionContext` (S9). |
 | Engine `project-files/` (new), `version-control/commits/port.ts`, `specs/durable/ledger/`, `specs/uncommitted/` | `installProjectFiles` and `writeProjectFiles`, the commit kinds `skill-install` and `project-init`, the ledger owner `skill` (S3, S4). |
 | Engine `specs/archetypes/projection.ts` | `firstStep` (S7). |
-| Contracts `documents/catalogue.ts`, `sessions/model.ts` | `ArchetypeInfo.firstStep`, entry kind `brief`. |
+| Contracts `documents/catalogue.ts`, `sessions/model.ts`, `documents/errors.ts` | `ArchetypeInfo.firstStep`, entry kind `brief`, hold owner `skill` (S3, D10). |
 | CLI `skill/nevo-specflow.md`, `src/skill/` (`source.ts`, `wrapper.ts`, `command.ts`), `packaging/bundle.ts` | Source, wrappers, `skill show` and `skill install` (S1, S2). |
 | CLI `src/init/`, `src/agent-broker/routing.ts` (command table) | `init` and `--no-skill` (S4), placements (C3). |
+| CLI `src/documents/uncommitted-groups.ts` | The **Skill wrappers** group and its remedy (S3, D10). |
 | Runtime `features/agent-execution/brief/render.ts`, `feature.ts` | `renderAdHocBrief`, mint returns the brief (C4, S6). |
 | Runtime `features/sessions/lifecycle/managed-invocation.ts`, `persistence/` | Composed input, `dispatch-intent` with brief, entry and `StoredTurn.brief` (S5, S6). |
 | Runtime `features/specs/create/catalogue-etag.ts` | ETag covers `firstStep` (S7). |
 | UI `features/specs/creation/` | Project method step, agent fields, chaining, request id (S7, S8). |
+| UI `features/tasks/execution/specification/RepositoryBlockers.tsx`, i18n | The **Skill wrappers** Close group (S3, D10). |
 | UI `features/sessions/managed/` | `brief` entry: a collapsed **SpecFlow brief** part above its Turn's request, with no copy action. |
 
 ## Architecture documents to update

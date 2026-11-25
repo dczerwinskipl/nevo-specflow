@@ -13,7 +13,7 @@ change: agent-workflow-entry-points-and-portable-skill
 The source is the draft Idea `ideas.specflow-engine.agent-workflow-entrypoints` from PR #189 (Git ref
 gh/pr189). Only that Idea is in scope. E6 (ADR 0026) has since delivered managed single-step execution
 (Run with agent, broker, brief, `workflow context`, finish proposals, Confirm). The documents:
-research.md (what exists), decisions.md (D1 to D8), behaviour.md (rules and acceptance A1 to A11),
+research.md (what exists), decisions.md (D1 to D10), behaviour.md (rules and acceptance A1 to A11),
 skill.md (the portable skill), ux.md (Create form, transcript), backend.md (contracts C1 to C6),
 architecture.md (solution design S1 to S9).
 
@@ -80,6 +80,6 @@ request.
 A1 to A11 in behaviour.md, plus the UX acceptance in ux.md and the verification list in backend.md.
 A5, A9 and A10 confirm delivered E6 behaviour with tests. The rest is new work.
 
-Readiness: ready for breakdown. The owner decided every open contract (D5 to D8). The solution design
+Readiness: ready for breakdown. The owner decided every open contract (D5 to D10). The solution design
 (architecture.md, S1 to S9) settles where the skill source sits (S1), how the Engine commits the
 wrappers (S3, S4), and how a Turn carries `brief` (a `brief` conversation entry, S5 and S6).

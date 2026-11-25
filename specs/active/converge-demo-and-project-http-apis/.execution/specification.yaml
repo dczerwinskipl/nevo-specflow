@@ -9,9 +9,9 @@ run:
     version: 1
     revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
   position:
-    state: awaiting-confirmation
-    step: breakdown-review
-    attempt: 2
+    state: active
+    step: implementation
+    attempt: 1
   attempts:
     - step: requirements
       attempt: 1
@@ -272,5 +272,16 @@ run:
           Notes for implementers, none of them blocking: remove-demo-transport's grep exclusion says docs/adr/, but the ADRs are in docs/architecture/decisions/; the packages/specflow-runtime/tsconfig.json path alias for the demo entry point also goes; buildDemoSessions (sessions/demo/contribution.ts) is still used by seeded-conversation.ts and list.ts until remove-demo-transport, so move it rather than delete it with contribution.ts.
         artifacts: []
       confirmation:
-        state: pending
+        state: confirmed
+        at: 2026-11-25T16:09:41.521Z
+        actor:
+          class: human
+          details:
+            actorId: user:dominikczerwinski
+            trust: authenticated
+        requestDigest: cbcf95fd15bed0b8322fd30cac9083b0841162484c91f57e371beff0a0f78178
+    - step: implementation
+      attempt: 1
+      sequence: 9
+      startedAt: 2026-11-25T16:09:41.521Z
   returns: []

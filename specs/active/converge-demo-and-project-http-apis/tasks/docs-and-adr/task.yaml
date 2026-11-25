@@ -3,7 +3,7 @@ id: docs-and-adr
 title: Record the convergence in the docs and ADR 0027
 summary: ADR 0027, superseded idea doc, shared references stating demo refusals, optional demo mode guide.
 type: implementation
-status: draft
+status: ready
 dependsOn:
   - remove-demo-transport
 origin:

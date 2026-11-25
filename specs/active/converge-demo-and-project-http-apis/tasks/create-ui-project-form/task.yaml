@@ -3,7 +3,7 @@ id: create-ui-project-form
 title: Use the project Create form in both modes
 summary: "UI: project Create form in demo; CreateDemoForm, api.demo.ts, useCreateDemoSpecification and demoCreationApi are deleted."
 type: implementation
-status: draft
+status: ready
 dependsOn:
   - create-in-memory-adapter
 origin:

@@ -3,7 +3,7 @@ id: create-port-engine-adapter
 title: Put Specification creation behind a SpecificationCreation port
 summary: Port plus Engine adapter; Create endpoint, runCreate and operation list take the port. No behaviour change.
 type: implementation
-status: draft
+status: ready
 dependsOn: []
 origin:
   kind: produced

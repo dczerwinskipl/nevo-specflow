@@ -3,7 +3,7 @@ id: sessions-ui-project-start
 title: Use the project New Session screen in both modes
 summary: "UI: project start source in demo, PROVIDER_EXECUTION_DISABLED hint, Sessions UI off the demo contracts; useDemoStartSource, DemoNewSession and the demo Sessions client are deleted."
 type: implementation
-status: draft
+status: ready
 dependsOn:
   - sessions-demo-composition-and-seed
 origin:

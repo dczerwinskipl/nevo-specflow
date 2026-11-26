@@ -19,5 +19,9 @@ Batch D, UI side. Source: `architecture.md` section 7, `behaviour.md` "New Sessi
 
 - A source search finds none of the deleted names, no `startSession.path` read, and no `runtimeMode` branch for Session create or the start screen.
 - None of the files named above, nothing under `features/sessions`, and no file under `features/specs/creation/new-session` or `app/contracts` imports `@nevo/specflow-contracts/demo`. With `create-ui-project-form`, this leaves `packages/specflow-ui` importing nothing from it, which `remove-demo-transport` checks.
-- In `--demo`: the provider, model, mode and effort choices list the demo fixtures, each marked as unable to run with its reason. Starting a Session opens its screen in the unavailable state, and the new Session shows in the Session list and in the Specification's Sessions. The seeded Sessions show as finished history.
+- In `--demo`: the provider, model, mode and effort choices list the demo fixtures, each marked as unable to run with its reason. Starting a Session opens its screen in the unavailable state, and the new Session shows in the Session list and in the Specification's Sessions. The seeded Sessions show their stored state (D7, owner 2026-11-26): a running agent, open questions and permission requests, errors and history, in the same components as a project. Acting on them (send, answer, cancel) shows the `PROVIDER_UNAVAILABLE` refusal with its reason, and nothing reads as a success.
 - UI tests and Storybook pass.
+
+## Owner acceptance notes (2026-11-26)
+
+- **O1, UI rules apply.** This is a UI Task. Its Task type does not exempt the agent from the frontend rules. The implementer follows the `implementer-ui` profile's rules (`.nevo/agents/definitions/implementer-ui.yaml`) and loads its required documents, among them `design-system.principles.ui-ux-guidelines`, `design-system.implementation.react.component-guidelines` and `design-system.implementation.storybook.guidelines`. The reviewer checks the change against them.

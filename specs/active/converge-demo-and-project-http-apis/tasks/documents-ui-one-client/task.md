@@ -16,3 +16,7 @@ It depends on `create-in-memory-adapter` as well as on the write routes. `projec
 - A source search finds no `demoDocumentsApi`, no `emulated` on the documents client, and no `runtimeMode` branch for document operations.
 - In `--demo`: the documents screen shows the archetype catalogue (including the demo owner archetype). Save, add, rename, move, classify and delete work through the project controls. Commit state reads as in a Git-disabled project, and manual commit is not offered. Stale-revision and validation refusals show the project messages.
 - UI tests and Storybook pass.
+
+## Owner acceptance notes (2026-11-26)
+
+- **O1, UI rules apply.** This is a UI Task. Its Task type does not exempt the agent from the frontend rules. The implementer follows the `implementer-ui` profile's rules (`.nevo/agents/definitions/implementer-ui.yaml`) and loads its required documents, among them `design-system.principles.ui-ux-guidelines`, `design-system.implementation.react.component-guidelines` and `design-system.implementation.storybook.guidelines`. The reviewer checks the change against them.

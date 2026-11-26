@@ -30,3 +30,7 @@ Batch C, step 2. Source: `architecture.md` sections 2 and 5, `backend.md` sectio
 - A refused or failed demo Create leaves the in-memory state unchanged (test).
 - Every migrated scenario test passes through the injected port. Each Git-shaping scenario removed from the demo has a named project-mode test for its rule.
 - The project Create tests pass without modification.
+
+## Owner acceptance notes (2026-11-26)
+
+- **O8, no duplicated Engine rules.** The `SpecificationCreation` port is confirmed on condition that it does not duplicate Engine rules. An adapter calls the Engine, or reuses its exported pure rules (fingerprints, check order, error classes and codes, templates, stage lists). It does not restate a rule in its own code. A rule the in-memory adapter needs and cannot import is reported as a gap, not copied. The reviewer checks this.

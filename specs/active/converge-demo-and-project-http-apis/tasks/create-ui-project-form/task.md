@@ -22,3 +22,7 @@ Batch C, UI side. Source: `architecture.md` section 7, `behaviour.md` "New Speci
 - No file under `features/specs/creation` outside `new-session/` imports `@nevo/specflow-contracts/demo`.
 - In `--demo`: the form offers the demo workspaces and archetypes, and "New worktree" shows as unavailable with the Git-disabled explanation. Progress, the Operations panel and replay behave as in a project. After Create, the new Specification opens.
 - UI tests and Storybook pass.
+
+## Owner acceptance notes (2026-11-26)
+
+- **O1, UI rules apply.** This is a UI Task. Its Task type does not exempt the agent from the frontend rules. The implementer follows the `implementer-ui` profile's rules (`.nevo/agents/definitions/implementer-ui.yaml`) and loads its required documents, among them `design-system.principles.ui-ux-guidelines`, `design-system.implementation.react.component-guidelines` and `design-system.implementation.storybook.guidelines`. The reviewer checks the change against them.

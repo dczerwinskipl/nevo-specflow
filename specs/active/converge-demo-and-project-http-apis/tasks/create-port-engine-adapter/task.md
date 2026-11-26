@@ -17,3 +17,7 @@ Batch C, step 1: a refactor with no behaviour change. Source: `architecture.md` 
 
 - The existing project Create, Create options, archetype, inspection, progress and operation-list tests pass without modification.
 - No file under `features/specs/create` except `engine-creation.ts` imports an Engine Create function.
+
+## Owner acceptance notes (2026-11-26)
+
+- **O8, no duplicated Engine rules.** The `SpecificationCreation` port is confirmed on condition that it does not duplicate Engine rules. An adapter calls the Engine, or reuses its exported pure rules (fingerprints, check order, error classes and codes, templates, stage lists). It does not restate a rule in its own code. A rule the in-memory adapter needs and cannot import is reported as a gap, not copied. The reviewer checks this.

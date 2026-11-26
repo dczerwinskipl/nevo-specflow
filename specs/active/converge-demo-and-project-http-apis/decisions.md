@@ -8,6 +8,7 @@ The demo duplicates the Create, document-write and Session-allocation transport 
 - **D4–D7.** The owner made these during the Design step (2026-11-25), after the seams were traced in source.
 - **D8–D11.** The design chose these, following from D0–D7 and ADR 0025. Each one lists the alternatives it rejected.
 - **D12.** The owner made this during the Break-down (2026-11-25), settling `architecture.md` open question 1.
+- **Owner confirmation (2026-11-26).** The owner re-confirmed the decisions a tester made while standing in for the owner, and reversed D7. See the last section.
 
 Everything else follows the proposal in `docs/ideas/demo-api-convergence.md`. `architecture.md` says how each decision is built.
 
@@ -77,7 +78,7 @@ Everything else follows the proposal in `docs/ideas/demo-api-convergence.md`. `a
 - **D4: (a), owner.** A Runtime port, with no Engine change. Option (b) is truer to ADR 0025 by construction, but it means refactoring a disk- and Git-bound pipeline for a demo, which is more risk than the demo is worth. Drift between the two adapters is caught by the dual-mode suite (D11). The in-memory adapter must follow the Engine's observable rules: project-wide `operationId` replay, admission order, error classes and codes, UUID ids, and the Git-disabled stage sequence.
 - **D5: (a), owner.** The demo gets the store's real rules, idempotency, reads and transactions. The only change to the store is a storage kind: the Worker opens `:memory:` instead of `<directory>/sessions.sqlite`. Option (b) would re-implement the store's rules and drift from them.
 - **D6: (a), owner.** `PROVIDER_EXECUTION_DISABLED` ("This Runtime does not run provider processes") is added to `ProviderDescriptor.reasonCode`. It is mode-neutral: any Runtime that composes catalogue-only drivers returns it. It is documented in the Sessions reference, and the UI gets one hint string for it.
-- **D7: (b), owner.** Seeded Sessions are written into the store as finished history: the request in a settled Turn, with no active Turn and no open interaction. The demo catalogue drops its Session-targeted `attention` signals and `active` Session status. Task execution facts (a Task in progress by an agent Session) stay, because they are the workflow's under ADR 0025.
+- **D7: (a), owner (2026-11-26).** This reverses the earlier (b), which the tester chose while standing in for the owner. Seeded Sessions are written into the store as their stored state, through store commands: a running agent (an active Turn), open questions and permission requests, failed Turns and finished history, each as the catalogue describes it. The demo catalogue keeps its Session-targeted `attention` signals and its `active` Session status, because the stored state now backs them. Task execution facts stay, because they are the workflow's under ADR 0025. The demo is a full product demo: it shows this state through the same components and contracts as a project. It never pretends to execute work and never returns a false success. Nothing advances a seeded Session. Turn start, an answer to a question or permission request, and cancel of a seeded running Turn are refused with `PROVIDER_UNAVAILABLE` through the driver capability (D9), and nothing is recorded. Reconcile and startup recovery leave a seeded Turn as stored.
 - **D8: (a), design.** The composition root keeps exactly one mode choice: which backend builder runs. Option (b) keeps the branches this Specification exists to remove, and it lets the two modes' feature options drift apart.
 - **D9: (a), design.** A capability of the driver, not of the mode, so no handler has a demo check. Option (b) refuses only after the Turn is admitted and stored, which breaks "no Turn is recorded". Option (c) changes project behaviour: a native provider whose readiness is still `unknown` before its first probe would be refused.
 - **D10: (a), design.** A test dependency of the Runtime, in a `*.test-support.ts` module that production code never imports. Option (b) would put a fault seam into the shipped demo environment, which is close to the scenario seam D3 removes.
@@ -87,10 +88,26 @@ Everything else follows the proposal in `docs/ideas/demo-api-convergence.md`. `a
 ## Consequences
 
 - The UI loses its demo-only creation, document and Session code paths and its `runtimeMode` branches for them. Demo UX now shows exactly the project screens, with capability refusals where the demo cannot act. `dataMode` in `GET /api/runtime/info` stays, for the shell's badge only.
-- The demo can no longer show a simulated new worktree, a live Session conversation, a seeded running Turn or open question, or a simulated commit. Those effects are reported unavailable instead (D2, D6, D7).
+- The demo can no longer show a simulated new worktree, a live Session conversation or a simulated commit. Those effects are reported unavailable instead (D2, D6). Seeded running Turns, questions, permission requests and errors still show, as stored state that cannot be acted on (D7).
 - The shared contracts gain one value (`PROVIDER_EXECUTION_DISABLED`, D6) and lose `StartSessionAction.path` and the whole `@nevo/specflow-contracts/demo` entry point. Create's new-worktree refusal and document commit states reuse existing values.
 - The project Create handlers depend on a port instead of the Engine (D4). The project document and operation lists take sources (`architecture.md` sections 2 and 3). Project behaviour does not change, and the existing project tests are the proof.
 - `SessionStorage` gains a `memory` kind and `SessionDriver` gains `executesTurns` (D5, D9). Both are available to project composition too, but nothing in project mode uses them yet.
 - Scenario-driven tests change from HTTP inputs to injected ports (D3, D10). The `demoScenarios` Runtime option and `DEMO_INVALID_SCENARIO` go away.
 - The decision is recorded as ADR 0027, which extends ADR 0025 to Create, document writes and Sessions.
 - A scripted mock provider (D1 b) is still possible as a separate, later change behind the driver port. It would be a driver with `executesTurns` left unset.
+
+## Owner confirmation (2026-11-26)
+
+A tester stood in for the owner during this Specification's preparation (O1–O20 in the dogfood report). The owner reviewed those choices on 2026-11-26:
+
+- **O1, archetype `architecture`: confirmed.** The Task type does not exempt an agent from the frontend rules. UI Tasks (`create-ui-project-form`, `documents-ui-one-client`, `sessions-ui-project-start`) follow the repository's UI implementation rules.
+- **O2, Opus 5.5 at high effort: confirmed.**
+- **O3, all batches A–E (D0): confirmed** as one coherent architectural change. The 11 Tasks deliver it in stages, so the Specification is not split.
+- **O4 (D1), O5/O7 (D2), O6 (D3, D10), O9 (D5): confirmed.** The fault simulation stays out of the public API.
+- **O8 (D4): confirmed, with a condition.** The `SpecificationCreation` port must not duplicate Engine rules. Adapters call or reuse the Engine's rules, and they do not restate them.
+- **O10 (D6): conditional.** Before `PROVIDER_EXECUTION_DISABLED` is added, the implementer checks whether an existing `reasonCode` already represents a Runtime that runs no provider processes. A new code is added only if none does.
+- **O11 (D7): reversed.** The seeded Sessions stay as stored state, not settled history. See D7.
+- **O12/O13, the take-over of "Design the solution": accepted.** `architecture.md` and D4–D11 stand. Finished stages are not reopened.
+- **O14/O19 (D12): confirmed, with a condition.** The seed clock must not affect the production execution path. Only the demo seed sets `at`.
+- **O15–O18: accepted as temporary workarounds by the tester.** They are not product decisions.
+- **O20, the 11 Tasks: confirmed.**

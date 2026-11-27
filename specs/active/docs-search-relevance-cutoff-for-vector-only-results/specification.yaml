@@ -1,0 +1,29 @@
+id: docs-search-relevance-cutoff-for-vector-only-results
+key: nevo-3
+title: Docs search relevance cutoff for vector-only results
+priority: 10
+created: 2026-11-27
+spec_id: b5ad984e-a072-4bed-a769-52cdc4ffc288
+archetype:
+  id: feature
+  version: 1
+  requirements:
+    - documentType: overview
+      minCount: 1
+documents:
+  - id: overview
+    path: overview.md
+    type: overview
+    baselineRevision: 085fc46027d253fa57238084f6353f33f58b5ef04c146519ee84a9b7c907d7b8
+  - id: behaviour
+    path: behaviour.md
+    type: behaviour
+    baselineRevision: c851ff15a8802871ccd50f662f7a20e8afd47e58d95686c18d422545ba645377
+  - id: ux
+    path: ux.md
+    type: ux
+    baselineRevision: 840bfc0cd00e2be1cd50c67fe186974f44cd4a52654a76b1f28b5821fa5116c4
+  - id: backend
+    path: backend.md
+    type: backend
+    baselineRevision: c0d1acc89df88d5ae5cf71d9151d9e08478cdd826646e0190ba809cb14d0072a

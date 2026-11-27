@@ -1,11 +1,3 @@
-import {
-  inspectCreateOptions,
-  inspectPublicCreateOperation,
-  loadProjectCatalogue,
-  toArchetypeCatalogue,
-  readPublicCreateOperationRow,
-  type SpecFlowEngine,
-} from '@nevo/specflow-engine';
 import { Type } from 'typebox';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import type { FastifyPluginCallback } from 'fastify';
@@ -36,6 +28,7 @@ import {
 import { matchesEtag, sendNotModified } from '../../../server/etag';
 import { catalogueEtag } from './catalogue-etag';
 import { createErrorCode, createErrorDetails, statusForCreateError } from './error-status';
+import type { SpecificationCreation } from './port';
 import { prefersRespondAsync } from './respond-async';
 import { createOperationPath, runCreate } from './run-create';
 import { contractRef } from '../../../server/shared-contracts';
@@ -48,7 +41,8 @@ const CREATE_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
 const DEFAULT_CLOSE_GRACE_MS = 30_000;
 
 export interface SpecsCreateEndpointOptions {
-  readonly engine?: SpecFlowEngine;
+  /** The Create backend; absent answers 503 `ENGINE_UNAVAILABLE`. */
+  readonly creation?: SpecificationCreation;
   /** Optional live progress (SSE) for operations that carry a client `operationId`. */
   readonly progress?: OperationProgressRegistry;
   readonly stream?: OperationEventsStreamOptions;
@@ -123,8 +117,8 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
     },
     async (request, reply) => {
       reply.header('Cache-Control', 'no-store');
-      const engine = options.engine;
-      if (!engine) {
+      const creation = options.creation;
+      if (!creation) {
         return reply.code(503).send({
           error: 'ENGINE_UNAVAILABLE',
           code: 'ENGINE_UNAVAILABLE',
@@ -132,12 +126,11 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
       }
 
       try {
-        const { commits, ...read } = await inspectCreateOptions(engine, {
-          // An invalid Git section degrades the answer (reason `git-policy-invalid`); the problem
-          // goes to the server log only, never into the response.
-          onPolicyProblem: (problem) =>
-            request.log.warn({ problem }, 'Invalid Git policy: create-options served without Git'),
-        });
+        // An invalid Git section degrades the answer (reason `git-policy-invalid`); the problem
+        // goes to the server log only, never into the response.
+        const { commits, ...read } = await creation.options((problem) =>
+          request.log.warn({ problem }, 'Invalid Git policy: create-options served without Git'),
+        );
 
         return reply.code(200).send({
           ...read,
@@ -207,12 +200,12 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
       },
     },
     async (request, reply) => {
-      const engine = options.engine;
-      if (!engine) {
+      const creation = options.creation;
+      if (!creation) {
         return reply.code(503).send({ error: 'ENGINE_UNAVAILABLE', code: 'ENGINE_UNAVAILABLE' });
       }
 
-      const catalogue = toArchetypeCatalogue(await loadProjectCatalogue(engine));
+      const catalogue = await creation.archetypes();
       const etag = catalogueEtag(catalogue);
       reply.header('ETag', etag).header('Cache-Control', 'private, no-cache');
       if (matchesEtag(request.headers['if-none-match'], etag)) {
@@ -251,8 +244,8 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
     },
     async (request, reply) => {
       reply.header('Cache-Control', 'no-store');
-      const engine = options.engine;
-      if (!engine) {
+      const creation = options.creation;
+      if (!creation) {
         return reply.code(503).send({
           code: 'ENGINE_UNAVAILABLE',
           error: 'ENGINE_UNAVAILABLE',
@@ -260,7 +253,7 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
       }
 
       try {
-        const result = await inspectPublicCreateOperation(engine, request.params.operationId);
+        const result = await creation.inspect(request.params.operationId);
         if (!result) {
           return reply.code(404).send({
             code: 'CREATE_NOT_FOUND',
@@ -275,7 +268,7 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
           return reply.code(200).send(result);
         }
 
-        const row = await readPublicCreateOperationRow(engine, request.params.operationId);
+        const row = await creation.row(request.params.operationId);
         if (!row) {
           return reply.code(200).send(result);
         }
@@ -384,8 +377,8 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
     },
     async (request, reply) => {
       reply.header('Cache-Control', 'no-store').header('Vary', 'Prefer');
-      const engine = options.engine;
-      if (!engine) {
+      const creation = options.creation;
+      if (!creation) {
         return reply.code(503).send({
           error: 'ENGINE_UNAVAILABLE',
           code: 'ENGINE_UNAVAILABLE',
@@ -394,7 +387,7 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
 
       try {
         const outcome = await runCreate({
-          engine,
+          creation,
           body: request.body,
           respondAsync: prefersRespondAsync(request.headers.prefer),
           progress: options.progress,

@@ -353,6 +353,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
               runningSessions: (workspaceId) => workspaceOccupancy.runningSessions(workspaceId),
             }),
           ),
+        ...(dependencies.specs?.creation ? { creation: dependencies.specs.creation } : {}),
         overviewRepository: dependencies.specs?.overviewRepository ?? demo?.overviewRepository,
         workspaceRepository: dependencies.specs?.workspaceRepository ?? demo?.workspaceRepository,
         contributions,

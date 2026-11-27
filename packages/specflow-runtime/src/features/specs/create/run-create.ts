@@ -1,22 +1,15 @@
 import { randomUUID } from 'node:crypto';
 
 import type { CreateSpecRequest, CreatedSpec } from '@nevo/specflow-contracts/specs';
-import {
-  createSpecificationFromRequest,
-  projectCreatedSpecification,
-  readRegistrySnapshot,
-  willCommitCreatedScaffold,
-  type CreateSpecificationRequest,
-  type CreateStageObservation,
-  type SpecFlowEngine,
-} from '@nevo/specflow-engine';
+import type { CreateStageObservation } from '@nevo/specflow-engine';
 
 import type { OperationProgressRegistry } from '../../operations';
 import { createErrorCode } from './error-status';
+import type { SpecificationCreation } from './port';
 import { startCreateProgress, type CreateProgress } from './progress';
 
 export interface RunCreateInput {
-  readonly engine: SpecFlowEngine;
+  readonly creation: SpecificationCreation;
   readonly body: CreateSpecRequest;
   /** `Prefer: respond-async`: answer as soon as the operation is validated and past its reservation. */
   readonly respondAsync: boolean;
@@ -45,7 +38,7 @@ export const createOperationPath = (operationId: string) =>
  * before the answer are thrown to the caller.
  */
 export async function runCreate(input: RunCreateInput): Promise<RunCreateOutcome> {
-  const { engine, body, respondAsync } = input;
+  const { creation, body, respondAsync } = input;
   // Async mode needs an id to answer with a Location; the client may have chosen its own.
   const operationId = body.operationId ?? (respondAsync ? randomUUID() : undefined);
 
@@ -56,7 +49,7 @@ export async function runCreate(input: RunCreateInput): Promise<RunCreateOutcome
           input.progress,
           operationId,
           body.target?.kind === 'new-worktree' ? 'new-worktree' : 'existing',
-          await willCommitCreatedScaffold(engine),
+          await creation.willCommit(),
         )
       : undefined;
 
@@ -66,11 +59,8 @@ export async function runCreate(input: RunCreateInput): Promise<RunCreateOutcome
   });
   const finished = (async () => {
     try {
-      // Resolve default from the verified Project Home (not the HTTP server
-      // process cwd or a user-provided, unverified root).
-      const target = await resolveCreateTarget(engine, body.target);
-      const result = await createSpecificationFromRequest(
-        engine,
+      const target = body.target ?? (await creation.defaultTarget());
+      const created = await creation.create(
         {
           operationId,
           title: body.title,
@@ -85,16 +75,13 @@ export async function runCreate(input: RunCreateInput): Promise<RunCreateOutcome
           ...(body.addedDocuments !== undefined ? { addedDocuments: body.addedDocuments } : {}),
           ...(body.folders !== undefined ? { folders: body.folders } : {}),
         },
-        {
-          onStage: (observation) => {
-            progress?.onStage(observation);
-            if (respondAsync && isAcceptedObservation(observation)) {
-              accept();
-            }
-          },
+        (observation) => {
+          progress?.onStage(observation);
+          if (respondAsync && isAcceptedObservation(observation)) {
+            accept();
+          }
         },
       );
-      const created = projectCreatedSpecification(result);
       progress?.complete(created);
 
       return created;
@@ -135,18 +122,4 @@ function isAcceptedObservation(observation: CreateStageObservation): boolean {
   }
 
   return observation.replayed === true || observation.stage !== 'reserved';
-}
-
-async function resolveCreateTarget(
-  engine: SpecFlowEngine,
-  target: CreateSpecRequest['target'],
-): Promise<CreateSpecificationRequest['target']> {
-  if (target === undefined) {
-    return {
-      kind: 'existing',
-      workspaceId: (await readRegistrySnapshot(engine)).primaryWorkspaceId,
-    };
-  }
-
-  return target;
 }

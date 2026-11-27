@@ -1,0 +1,49 @@
+version: 3
+specId: 794eee94-0373-4c6f-89a2-bf8590595a7c
+taskId: create-port-engine-adapter
+run:
+  workflow:
+    id: task-standard
+    version: 1
+    revision: d8f1dfadc18806683432c558886ca6f99de4d5311e46419a35ce19334549ce20
+  position:
+    state: ready
+    step: review
+  attempts:
+    - step: implement
+      attempt: 1
+      sequence: 1
+      startedAt: 2026-11-27T11:42:11.508Z
+      actor:
+        class: agent
+        details:
+          archetype: implementer
+          provider: claude
+          providerTitle: Claude Code
+          model: sonnet
+          modelTitle: Sonnet 5.5
+          sessionId: bf8dc0e0-b3a9-4153-88aa-7913b107c564
+      hostData:
+        kind: agent-attempt
+        attemptId: 2a8c3f40-b247-42e5-9c63-1367c298bea5
+        workspaceId: 1506418b-8354-4726-b698-82156507e3c2
+        contextDigest: 0e1dda7f0eac1113f04f286d4cf69fb70e975e3a2c0ea1ba4f5ad2cc3700e087
+        launch:
+          session: fresh
+      endedAt: 2026-11-27T12:28:54.616Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: implementer
+          provider: claude
+          providerTitle: Claude Code
+          model: sonnet
+          modelTitle: Sonnet 5.5
+          sessionId: bf8dc0e0-b3a9-4153-88aa-7913b107c564
+      requestDigest: 4e88ff55682a44b742ab5c74f97875ffe63c1caf1a54e03b333ddad2b60ec0c7
+      outcome:
+        kind: transition
+        transition: implemented
+        feedback: Port and Engine adapter added; endpoint, runCreate and operation list take the port. Typecheck clean. Non-Git create tests pass. Real-Git create tests (create-async, create.http) time out on this Windows machine, and create-async fails the same way on the unchanged baseline.
+        artifacts: []
+  returns: []

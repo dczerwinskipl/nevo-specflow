@@ -5,7 +5,9 @@ import type { RuntimeFeature } from '../runtime-feature';
 import type { ProjectIdSource } from './scope';
 import { defaultSpecsFeatureConfig, type SpecsFeatureConfig } from './configuration';
 import { specsCreateEndpoint } from './create/endpoint';
+import { createEngineSpecificationCreation } from './create/engine-creation';
 import { registerSpecsOperationList } from './create/operation-list';
+import type { SpecificationCreation } from './create/port';
 import { specsCloseEndpoint, type ReleaseWorkspace, type RunningSessions } from './close/endpoint';
 import { specsOverviewEndpoint } from './overview/endpoint';
 import type { SpecsOverviewRepository } from './overview/repository/read-repository';
@@ -25,6 +27,8 @@ import type { OperationEventsStreamOptions, OperationProgressRegistry } from '..
 export interface SpecsFeatureDependencies {
   readonly overviewRepository?: SpecsOverviewRepository;
   readonly engine?: SpecFlowEngine;
+  /** The Create backend; absent, the Engine's adapter is used when there is an Engine. */
+  readonly creation?: SpecificationCreation;
   readonly workspaceRepository?: SpecificationWorkspaceRepository;
   readonly contributions?: WorkspaceContributions;
   /** The Tasks owner's progress of each listed Specification (project mode Overview). */
@@ -73,11 +77,17 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
   const projectId: ProjectIdSource = () =>
     options.dependencies?.projectId?.() ?? options.dependencies?.engine?.context.project.projectId;
 
+  const creation: SpecificationCreation | undefined =
+    options.dependencies?.creation ??
+    (options.dependencies?.engine
+      ? createEngineSpecificationCreation(options.dependencies.engine)
+      : undefined);
+
   return {
     authorizationResources: [SpecCapabilities, ProjectGitCapabilities],
     register(app) {
       app.register(specsCreateEndpoint, {
-        engine: options.dependencies?.engine,
+        ...(creation ? { creation } : {}),
         ...(options.dependencies?.progress
           ? {
               progress: options.dependencies.progress.registry,
@@ -95,7 +105,8 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
       });
       if (options.dependencies?.progress) {
         registerSpecsOperationList(app, {
-          engine: options.dependencies.engine,
+          creation,
+          projectId,
           registry: options.dependencies.progress.registry,
           ...(options.dependencies.progress.now ? { now: options.dependencies.progress.now } : {}),
           ...(options.dependencies.progress.staleAfterMs !== undefined

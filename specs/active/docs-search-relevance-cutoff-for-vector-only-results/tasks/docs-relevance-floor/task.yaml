@@ -3,7 +3,7 @@ id: docs-relevance-floor
 title: "Docs: effective relevance floor, status and contracts"
 summary: effectiveRelevanceFloor with an injectable table, openDocsSearch wiring, DocsStatus.relevanceFloor and the status line, Runtime test.
 type: implementation
-status: draft
+status: ready
 dependsOn: []
 origin:
   kind: produced

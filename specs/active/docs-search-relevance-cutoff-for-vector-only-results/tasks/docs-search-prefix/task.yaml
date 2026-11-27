@@ -3,7 +3,7 @@ id: docs-search-prefix
 title: "Docs search: prefix matching in both rankings"
 summary: PREFIX_MAX_EXPANSIONS = 16 passed to the engine and to rankByContent; completions are word matches; find/context unchanged.
 type: implementation
-status: draft
+status: ready
 dependsOn:
   - engine-last-word-prefix
 origin:

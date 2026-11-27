@@ -3,7 +3,7 @@ id: reader-hybrid-empty-state
 title: "Reader: cover the hybrid empty answers"
 summary: searchStatusModel tests and DocsReader stories for hybrid answers with no results and with only proposals.
 type: ui-implementation
-status: draft
+status: ready
 dependsOn: []
 origin:
   kind: produced

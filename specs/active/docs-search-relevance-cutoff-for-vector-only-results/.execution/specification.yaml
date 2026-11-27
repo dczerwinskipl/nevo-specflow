@@ -9,8 +9,9 @@ run:
     version: 1
     revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
   position:
-    state: ready
-    step: breakdown-review
+    state: active
+    step: implementation
+    attempt: 1
   attempts:
     - step: requirements
       attempt: 1
@@ -156,4 +157,54 @@ run:
         transition: proposed
         feedback: "8 draft Tasks following decisions.md Sequencing. Parallel starts: engine-last-word-prefix, docs-relevance-floor (empty table, injected in tests), extend-holdout-questions, reader-hybrid-empty-state. Then docs-search-prefix (after engine), eval-floor-and-prefix (after engine, floor, prefix), calibrate-qwen3-default-floor (after eval and holdout; adds the table entry and report, does the manual Acceptance 1/8 checks, and stops for the owner if no value meets Acceptance 2 and 3 together), docs-and-adr-0021-amendment last. One deviation from Sequencing step 6: the removal of the zzzqqq literal from docs/ (D9) moves into extend-holdout-questions, before calibration. Otherwise the held-out zzzqqq would word-match during calibration and Acceptance 1 could not be measured. The full reader-search rewrite stays in the final docs Task. extend-holdout-questions has no dependency, so it can be written before any code or result exists."
         artifacts: []
+    - step: breakdown-review
+      attempt: 1
+      sequence: 5
+      startedAt: 2026-11-27T11:34:04.966Z
+      actor:
+        class: agent
+        details:
+          archetype: reviewer
+          provider: claude
+          providerTitle: Claude Code
+          model: opus
+          modelTitle: Opus 5.5
+          sessionId: 69ec69ea-6db5-44c8-8140-1298874fb890
+      hostData:
+        kind: agent-attempt
+        attemptId: de00e919-9aaa-46fb-b2a4-325b621a6987
+        workspaceId: 817c6bdf-c5a1-48bd-bb71-ee368a2c5a6f
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-27T11:35:46.179Z
+      outcome:
+        kind: taken-over
+    - step: breakdown-review
+      attempt: 2
+      sequence: 6
+      startedAt: 2026-11-27T11:35:46.179Z
+      actor:
+        class: human
+        details:
+          actorId: user:dominikczerwinski
+          trust: authenticated
+      endedAt: 2026-11-27T11:39:25.389Z
+      finishedBy:
+        class: human
+        details:
+          actorId: user:dominikczerwinski
+          trust: authenticated
+      requestDigest: 6ea012d6015cc297e88cf8eb01ff35cba4be9da8dc594be95d26b5c37cf5b62a
+      outcome:
+        kind: transition
+        transition: approved
+        result: pass
+        feedback: "Owner review after take-over: the 8 draft Tasks cover the Specification and the design (D1-D10) with no gaps; dependencies and Task types are right; moving the zzzqqq literal removal before calibration is accepted. Review note added to decisions.md."
+        artifacts:
+          - decisions.md
+    - step: implementation
+      attempt: 1
+      sequence: 7
+      startedAt: 2026-11-27T11:39:25.389Z
   returns: []

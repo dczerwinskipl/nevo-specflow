@@ -3,7 +3,7 @@ id: eval-floor-and-prefix
 title: "Eval: default floor, prefix switch and before/after comparison"
 summary: docs:eval --min-similarity default, --no-prefix, an always-on before variant and the new report fields.
 type: implementation
-status: draft
+status: ready
 dependsOn:
   - engine-last-word-prefix
   - docs-relevance-floor

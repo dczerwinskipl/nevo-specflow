@@ -1,0 +1,51 @@
+version: 3
+specId: b5ad984e-a072-4bed-a769-52cdc4ffc288
+archetype: feature
+taskTypes:
+  - "*"
+run:
+  workflow:
+    id: specification-standard
+    version: 1
+    revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
+  position:
+    state: ready
+    step: specification
+  attempts:
+    - step: requirements
+      attempt: 1
+      sequence: 1
+      startedAt: 2026-11-27T10:53:21.379Z
+      actor:
+        class: agent
+        details:
+          archetype: spec-writer
+          provider: claude
+          providerTitle: Claude Code
+          model: opus
+          modelTitle: Opus 5.5
+          sessionId: a1dcdb9d-f911-4857-8765-65141441edae
+      hostData:
+        kind: agent-attempt
+        attemptId: 21d642c3-cef3-4b58-b34d-3cf75b44fed5
+        workspaceId: 817c6bdf-c5a1-48bd-bb71-ee368a2c5a6f
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-27T11:00:30.872Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: spec-writer
+          provider: claude
+          providerTitle: Claude Code
+          model: opus
+          modelTitle: Opus 5.5
+          sessionId: a1dcdb9d-f911-4857-8765-65141441edae
+      requestDigest: 11e6b608bf5f55f676e2987eac5e3d2a5b7ca78e4cfe7170005b43d6bb41af86
+      outcome:
+        kind: transition
+        transition: agreed
+        feedback: "Owner decisions: this is stage 2 of #156 (the opt-in minSimilarity floor is already on main). Scope: a built-in per-model floor keyed by model + exact queryInstruction (start: qwen3-embedding:0.6b + Qwen3 line); unknown pairs keep no floor; an explicit value, including 0, wins; no default instruction. Plus prefix matching on the last query word only, min 4 letters, bounded expansion, counting as wordMatch, in BM25 and frontmatter ranking. Acceptance: zzzqqq and hand-written nonsense return nothing; generated nonsense with vector-only hits <=~15% per seed and set; <=2 answerable questions lost per set. Extend the held-out set before choosing the value. Commit nothing to .nevo/config.yaml. behaviour/backend/ux are still template-only; fill them in the next step (ux only for the wording and empty-state reachability)."
+        artifacts: []
+  returns: []

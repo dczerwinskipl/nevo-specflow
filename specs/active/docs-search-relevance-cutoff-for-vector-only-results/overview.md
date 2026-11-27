@@ -10,16 +10,165 @@ change: docs-search-relevance-cutoff-for-vector-only-results
 
 ## Context
 
+GitHub issue #156: hybrid documentation search has no relevance cutoff by default, so the vector
+side always fills the top 10 and a nonsense query such as `zzzqqq` returns 10 unrelated documents.
+
+The first stage of #156 is already on `main` (#162, #163):
+
+- `ai.embeddings.minSimilarity` is an optional floor on the raw cosine similarity of vector
+  matches. It applies before reciprocal rank fusion, never to word matches (BM25 or frontmatter
+  ranking). `proposalsLeftOut` is counted with it (`packages/ai-semantic-search/src/search/search.ts`,
+  `packages/specflow-docs/src/search/search.ts`).
+- It has **no default**: an installation that does not set it still gets documents found by
+  meaning only for a query nothing answers.
+- The #155 reader empty states ("No matching documents", "Only proposals match") exist, but they
+  are reachable in hybrid mode only with a configured floor.
+- Calibration for `qwen3-embedding:0.6b` with the Qwen3 query instruction on this repository
+  (`tools/docs/eval/reports/2026-11-qwen3-0.6b-min-similarity.md`): 0.36 removes about 88% of
+  generated nonsense. It loses 2 partial-word questions per set (`commi`, `autoryz`, `tailw`,
+  `odzysk`), and about 12% of random strings still get vector-only results. Relative cutoffs
+  do not separate the cases. Partial words and typos are the answerable queries with the lowest
+  similarity, so they are what any floor costs.
+
+This Specification is the second stage: a calibrated built-in floor for known models, and
+prefix matching for a cut-short last word, so that the floor costs fewer real results.
+
 ## Goal
 
-<!-- Initial goal captured when this specification was created; refine or rewrite it freely. -->
+With the measured local setup (`qwen3-embedding:0.6b` plus the Qwen3 query instruction, no
+`minSimilarity` configured), hybrid search returns no results for nonsense queries such as
+`zzzqqq`. Real queries keep their useful results, including cut-short last words. Result counts and
+`proposalsLeftOut` follow the effective floor, and the #155 empty states become reachable without
+any configuration beyond the endpoint, model and instruction.
 
-GitHub issue #156: hybrid documentation search has no relevance cutoff, so the vector side always fills the top 10 and a nonsense query such as `zzzqqq` returns 10 unrelated documents. Add a calibrated cutoff for vector-only hits so nonsense queries return no results in hybrid mode, real queries keep their useful results (compare the top 10 before and after on a fixed query set), proposalsLeftOut and counts follow the cutoff, and the #155 UI empty states become reachable. Calibrate on this repository's corpus; tests use small fixtures with fake embeddings.
+1. **Built-in per-model floor.** When `ai.embeddings.minSimilarity` is absent, the product
+   applies a calibrated floor for a known **model + exact query instruction** pair. The first
+   entry is `qwen3-embedding:0.6b` with the Qwen3 instruction
+   (`Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery: `),
+   at a value recalibrated in this change.
+   - Any other model, or the same model with another or no instruction, gets no floor (behaviour
+     as today).
+   - An explicit `minSimilarity`, including `0`, always wins over the default.
+   - The known-model table belongs to the documentation consumer (`@nevo/specflow-docs`). The
+     engine `@nevo/ai-semantic-search` stays product-neutral and has no default (ADR 0021).
+2. **Prefix matching for a cut-short last word.** Only the query's **last word**, when it has at
+   least **four letters** after the tokenizer's normalization, also matches corpus words it is a
+   prefix of. The number of words one prefix expands to is bounded.
+   - A prefix match is a word match: it counts for `wordMatch`, is marked in `snippetMatches`, and
+     is never dropped by the floor.
+   - It applies to the BM25 section ranking and to search's frontmatter ranking, in both hybrid
+     and lexical mode.
+3. **Recalibration on a larger fixed query set.** The floor and prefix matching are evaluated
+   together.
+   - `tools/docs/eval/questions-holdout.yaml` is extended with new held-out questions (more
+     partial words, typos and near-domain questions without an answer), written **before** the
+     value is chosen.
+   - A committed eval report compares the top 10 before and after the change on the fixed query
+     set.
 
 ## Non-goals
 
+- **No single floor for all models:** a model or instruction outside the table keeps no floor.
+- **No default query instruction:** a known model does not bring its instruction. The
+  instruction stays a separate opt-in key, so existing qwen3 users without one see no ranking
+  change from the instruction.
+- **No answerability signal:** no reranker or lexical/vector agreement signal. The floor stays
+  a relevance filter for vector-only candidates, not a confidence that the documentation answers
+  the question.
+- **Prefix matching only for the last word:** no prefix matching for other query words, and no
+  stemming or fuzzy/typo matching.
+- **`find` is unchanged:** it keeps its exact-word and plural-folding matching.
+- **No committed setting:** nothing is added to this repository's committed `.nevo/config.yaml`.
+  The repository relies on the built-in default.
+- **No eval in CI:** no CI job runs the model eval. It stays a manual `pnpm docs:eval`.
+- **No UI redesign:** the #155 empty states and quiet lines keep their design. Only wording that
+  states "hybrid search always returns its best candidates" changes.
+
 ## Constraints
+
+- **Scale per model and instruction:** a default applies only to the exact pair it was measured
+  for.
+- **Not part of the index identity:** the floor, default or explicit, never triggers a rebuild,
+  as today.
+- **Runtime reads it at start:** the Runtime resolves the effective floor (explicit or default)
+  from the configuration it was started with. The CLI resolves it on every command.
+- **Same floor everywhere:** the CLI search, the Runtime HTTP search and `proposalsLeftOut` use
+  the same effective floor.
+- **Bounded prefix matching:** prefix expansion has a fixed bound. It does not let a short or
+  common prefix match most of the corpus, and it does not make a search measurably slower on this
+  repository.
+- **Exact words rank first:** for the same query word, an exact word match is not outranked by a
+  prefix-only match, all else equal.
+- **Calibration discipline:** the value is chosen on the tuning set and checked on the extended
+  held-out set, with generated nonsense (`--random 150`, seeds 7001, 7002 and 7003), top 10.
+- **Tests stay offline:** they use small fixtures with fake embeddings and no model.
 
 ## Affected Areas
 
+- **`packages/ai-semantic-search`:** BM25 tokenization or query expansion for a last-word prefix
+  (`src/ranking/`), and the search request option enabling it.
+- **`packages/specflow-docs`:**
+  - embeddings settings and the known-model default table (`src/embeddings/`);
+  - effective-floor resolution for CLI and Runtime (`src/search/`, `src/semantic-index/refresh-policy.ts`);
+  - frontmatter-ranking prefix matching;
+  - snippet marks.
+- **Runtime workspace docs search:** effective floor at start, `proposalsLeftOut` and counts. The
+  HTTP contract in `@nevo/specflow-contracts` changes only if a field documents the effective floor.
+- **`tools/docs`:**
+  - `pnpm docs:eval` measures the built-in default and prefix matching, and compares the top 10
+    before and after;
+  - `tools/docs/eval/questions-holdout.yaml` is extended;
+  - a new report goes under `tools/docs/eval/reports/`.
+- **Docs:**
+  - `docs/reference/configuration/documentation-and-embeddings.md` (default table, "no default"
+    text);
+  - `docs/reference/cli/nevo-specflow-docs.md` (relevance cutoff, word match, ranking words);
+  - `docs/reference/api/workspace-docs.md`;
+  - ADR 0021 amendment;
+  - `docs/product/specflow/ui/documentation-reader-search.md` (semantic-only matches wording);
+  - `docs/engineering/repository/local-setup.md` (the manual `minSimilarity` line is no longer
+    needed for qwen3);
+  - `docs/ideas/semantic-docs/search-quality.md`.
+
 ## Acceptance Criteria & Verification
+
+Setup for the calibration criteria: this repository's `docs/` with a full index, the local
+`qwen3-embedding:0.6b` endpoint, the Qwen3 instruction, and **no `minSimilarity` configured**.
+The comparison baseline is the same setup with no floor and no prefix matching.
+
+1. **Nonsense returns nothing.** `zzzqqq` and every hand-written random string in the eval sets
+   return no results in hybrid mode (`mode: hybrid`, empty `results`), in the CLI and in the
+   Runtime HTTP search.
+2. **Bounded generated nonsense.** For each seed (7001, 7002, 7003) and each set (tuning,
+   extended held-out), at most about **15%** of the generated random strings get any vector-only
+   result (`wordMatch: false`) in the top 10.
+3. **Real queries keep their results.** Per set, at most **2** answerable questions lose every
+   expected document from the top 10 compared with the baseline. The report states Recall@5,
+   Recall@10 and MRR overall and per class (correct, partial, typo), and the no-answer false
+   positives.
+4. **Partial words gain.** The cut-short last words of the eval sets (`commi`, `autoryz`, `tailw`,
+   `odzysk` and the new held-out ones) find their expected document by word match.
+5. **Top 10 before/after.** A committed report under `tools/docs/eval/reports/` lists, for the fixed
+   query set, the top 10 before and after, the chosen default value and why it was chosen. The
+   eval command can reproduce it.
+6. **Default resolution.**
+   - The known pair without `minSimilarity` uses the default.
+   - Another model, another instruction or no instruction uses no floor.
+   - An explicit value, including `0`, wins.
+   - The resolution is covered by unit tests.
+7. **Counts follow the floor.** With the effective floor, `proposalsLeftOut`, the result count and
+   the "Include proposals (N)" number count only what passes the floor. A query whose only
+   passing results are proposals reaches "Only proposals match". Covered by tests with fake
+   embeddings.
+8. **#155 empty states reachable.** In the reader with the default setup, `zzzqqq` shows "No
+   matching documents" (no count, checkbox hidden when no proposals). This is verified in the
+   reader against the running Runtime, and in UI tests from a hybrid answer with empty results.
+9. **Prefix matching bounds.** Tests with fixtures cover these cases:
+   - Only the last word of four or more letters expands; a last word of three letters does not.
+   - The expansion bound holds.
+   - An exact match is not outranked by a prefix-only match.
+   - A prefix match sets `wordMatch`, marks `snippetMatches`, and is not dropped by the floor.
+   - The frontmatter ranking uses the same rule.
+10. **Docs and checks pass.** The affected documentation states the default and prefix matching,
+    and no longer says hybrid search always fills the limit for known models. `pnpm` lint,
+    typecheck and tests and `nevo-specflow docs check` pass.

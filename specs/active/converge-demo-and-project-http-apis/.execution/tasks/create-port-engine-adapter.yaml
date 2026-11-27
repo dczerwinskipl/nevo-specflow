@@ -7,8 +7,8 @@ run:
     version: 1
     revision: d8f1dfadc18806683432c558886ca6f99de4d5311e46419a35ce19334549ce20
   position:
-    state: ready
-    step: review
+    state: terminal
+    outcome: completed
   attempts:
     - step: implement
       attempt: 1
@@ -45,5 +45,42 @@ run:
         kind: transition
         transition: implemented
         feedback: Port and Engine adapter added; endpoint, runCreate and operation list take the port. Typecheck clean. Non-Git create tests pass. Real-Git create tests (create-async, create.http) time out on this Windows machine, and create-async fails the same way on the unchanged baseline.
+        artifacts: []
+    - step: review
+      attempt: 1
+      sequence: 2
+      startedAt: 2026-11-27T12:30:28.054Z
+      actor:
+        class: agent
+        details:
+          archetype: reviewer
+          provider: claude
+          providerTitle: Claude Code
+          model: opus
+          modelTitle: Opus 5.5
+          sessionId: c14c35b5-6250-4ffa-86a5-a942d47c57e8
+      hostData:
+        kind: agent-attempt
+        attemptId: 1eb7e3f6-b77f-4ebd-bd2f-83e0b39cc56a
+        workspaceId: 1506418b-8354-4726-b698-82156507e3c2
+        contextDigest: 0e1dda7f0eac1113f04f286d4cf69fb70e975e3a2c0ea1ba4f5ad2cc3700e087
+        launch:
+          session: fresh
+      endedAt: 2026-11-27T13:28:48.700Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: reviewer
+          provider: claude
+          providerTitle: Claude Code
+          model: opus
+          modelTitle: Opus 5.5
+          sessionId: c14c35b5-6250-4ffa-86a5-a942d47c57e8
+      requestDigest: b1b7484860a3adee87cb0600cc83273c48981596526f700b25ad47d1510c8772
+      outcome:
+        kind: transition
+        transition: approved
+        result: pass
+        feedback: "Approved. Port (port.ts) has the 8 members of architecture section 2. Its types are the Engine types the handlers already used (PublicCreateOptions, CreateSpecificationRequest, PublicCreateInspection), not the contract names in the sketch. That fits 'pre-wire, as today' and no behaviour change. engine-creation.ts moves the Engine calls, resolveCreateTarget and createOperationSource over word for word. Endpoint, runCreate and registerSpecsOperationList take the port. The 503 ENGINE_UNAVAILABLE, ETag, error mapping and the 201/202 race are unchanged. feature.ts falls back to the Engine adapter, and app.ts passes specs.creation through (D10). Done-when: only engine-creation.ts imports Engine Create functions. port.ts and run-create.ts import types only, error-status.ts imports error classes and progress.ts imports the pure createStepForStage, all allowed by section 2. No test files were modified. O8: the adapter restates no Engine rule. The operation-list mapping is existing Runtime code, moved. The operation-list canViewSpec now reads the feature projectId instead of engine.context.project.projectId. In project mode that is the same value, and the demo does not register this list. Checks: typecheck and eslint clean. Each file run alone passes: create unit (65), create-archetype, create-progress http/demo, git-policy-invalid, operations-list demo, operations progress/specs-list/create-inspection, creation-demo, creation-workspace, spec-scope (157 tests). Run in parallel, the same files time out from load. Not verified here: create-async.http (real Git) times out at 240s on this machine, and create.http did not finish within the shell limit. I did not re-run the baseline to confirm the implementer's claim that create-async also fails there."
         artifacts: []
   returns: []

@@ -51,13 +51,17 @@ any configuration beyond the endpoint, model and instruction.
    - An explicit `minSimilarity`, including `0`, always wins over the default.
    - The known-model table belongs to the documentation consumer (`@nevo/specflow-docs`). The
      engine `@nevo/ai-semantic-search` stays product-neutral and has no default (ADR 0021).
-2. **Prefix matching for a cut-short last word.** Only the query's **last word**, when it has at
-   least **four letters** after the tokenizer's normalization, also matches corpus words it is a
-   prefix of. The number of words one prefix expands to is bounded.
+2. **Prefix matching for a cut-short last word.** Only the query's **last word** can match as a
+   prefix of corpus words. It must have at least **four letters** after the tokenizer's
+   normalization, and it must **not be a word of that ranking's corpus**. A complete word
+   (`task`, `spec`) ranks exactly as today; a cut-short one (`commi`, `tailw`) also matches the
+   words it starts. The number of words one prefix expands to is bounded.
    - A prefix match is a word match: it counts for `wordMatch`, is marked in `snippetMatches`, and
      is never dropped by the floor.
    - It applies to the BM25 section ranking and to search's frontmatter ranking, in both hybrid
      and lexical mode.
+   - It cannot help a partial word in another language than the corpus. On `docs/` (English) no
+     word starts with `autoryz` or `odzysk`, so those questions stay a cost of the floor.
 3. **Recalibration on a larger fixed query set.** The floor and prefix matching are evaluated
    together.
    - `tools/docs/eval/questions-holdout.yaml` is extended with new held-out questions (more
@@ -65,6 +69,9 @@ any configuration beyond the endpoint, model and instruction.
      value is chosen.
    - A committed eval report compares the top 10 before and after the change on the fixed query
      set.
+4. **The effective floor is visible.** `nevo-specflow docs semantic status` (text and `--json`)
+   reports the floor a search uses and where it comes from: configured, the built-in default for
+   the model, or none.
 
 ## Non-goals
 
@@ -75,8 +82,11 @@ any configuration beyond the endpoint, model and instruction.
 - **No answerability signal:** no reranker or lexical/vector agreement signal. The floor stays
   a relevance filter for vector-only candidates, not a confidence that the documentation answers
   the question.
-- **Prefix matching only for the last word:** no prefix matching for other query words, and no
-  stemming or fuzzy/typo matching.
+- **Prefix matching only for the last word:** no prefix matching for other query words, no
+  completion of a last word that is already a corpus word, and no stemming or fuzzy/typo
+  matching.
+- **The floor is shown only in `semantic status`:** `docs search` output, its `--json` contract
+  and the HTTP search API do not show it.
 - **`find` is unchanged:** it keeps its exact-word and plural-folding matching.
 - **No committed setting:** nothing is added to this repository's committed `.nevo/config.yaml`.
   The repository relies on the built-in default.
@@ -97,8 +107,10 @@ any configuration beyond the endpoint, model and instruction.
 - **Bounded prefix matching:** prefix expansion has a fixed bound. It does not let a short or
   common prefix match most of the corpus, and it does not make a search measurably slower on this
   repository.
-- **Exact words rank first:** for the same query word, an exact word match is not outranked by a
-  prefix-only match, all else equal.
+- **Complete words are untouched:** a query whose last word is a word of a ranking's corpus is
+  ranked by that ranking exactly as before this change.
+- **One term's weight per prefix:** a prefix that expands to several words weighs no more than one
+  query word, so a short prefix does not outrank documents that match several query words.
 - **Calibration discipline:** the value is chosen on the tuning set and checked on the extended
   held-out set, with generated nonsense (`--random 150`, seeds 7001, 7002 and 7003), top 10.
 - **Tests stay offline:** they use small fixtures with fake embeddings and no model.
@@ -111,9 +123,12 @@ any configuration beyond the endpoint, model and instruction.
   - embeddings settings and the known-model default table (`src/embeddings/`);
   - effective-floor resolution for CLI and Runtime (`src/search/`, `src/semantic-index/refresh-policy.ts`);
   - frontmatter-ranking prefix matching;
-  - snippet marks.
-- **Runtime workspace docs search:** effective floor at start, `proposalsLeftOut` and counts. The
-  HTTP contract in `@nevo/specflow-contracts` changes only if a field documents the effective floor.
+  - snippet marks;
+  - `semantic status` (`src/semantic-index/status.ts`).
+- **`@nevo/specflow-contracts`:** `DocsStatus` (`src/docs/semantic-status.ts`) gains the effective
+  floor. The search contracts (`DocsSearchResult`, `WorkspaceDocsSearch`) keep their shape; only
+  their descriptions change.
+- **Runtime workspace docs search:** effective floor at start, `proposalsLeftOut` and counts.
 - **`tools/docs`:**
   - `pnpm docs:eval` measures the built-in default and prefix matching, and compares the top 10
     before and after;
@@ -136,9 +151,10 @@ Setup for the calibration criteria: this repository's `docs/` with a full index,
 `qwen3-embedding:0.6b` endpoint, the Qwen3 instruction, and **no `minSimilarity` configured**.
 The comparison baseline is the same setup with no floor and no prefix matching.
 
-1. **Nonsense returns nothing.** `zzzqqq` and every hand-written random string in the eval sets
-   return no results in hybrid mode (`mode: hybrid`, empty `results`), in the CLI and in the
-   Runtime HTTP search.
+1. **Nonsense returns nothing found by meaning.** `zzzqqq` returns no results in hybrid mode
+   (`mode: hybrid`, empty `results`), in the CLI and in the Runtime HTTP search. No hand-written
+   random string in the eval sets gets a vector-only result (`wordMatch: false`). Some of those
+   strings contain real corpus words (`a`, `7`); their word matches stay, as for any query.
 2. **Bounded generated nonsense.** For each seed (7001, 7002, 7003) and each set (tuning,
    extended held-out), at most about **15%** of the generated random strings get any vector-only
    result (`wordMatch: false`) in the top 10.
@@ -146,8 +162,10 @@ The comparison baseline is the same setup with no floor and no prefix matching.
    expected document from the top 10 compared with the baseline. The report states Recall@5,
    Recall@10 and MRR overall and per class (correct, partial, typo), and the no-answer false
    positives.
-4. **Partial words gain.** The cut-short last words of the eval sets (`commi`, `autoryz`, `tailw`,
-   `odzysk` and the new held-out ones) find their expected document by word match.
+4. **Partial words gain.** Every cut-short last word of the eval sets that starts a corpus word
+   (`commi`, `tailw` and the new held-out ones) finds its expected document by word match, with
+   any floor. The report lists the partial words that start no corpus word (`autoryz`, `odzysk`)
+   apart, with their result.
 5. **Top 10 before/after.** A committed report under `tools/docs/eval/reports/` lists, for the fixed
    query set, the top 10 before and after, the chosen default value and why it was chosen. The
    eval command can reproduce it.
@@ -165,10 +183,13 @@ The comparison baseline is the same setup with no floor and no prefix matching.
    reader against the running Runtime, and in UI tests from a hybrid answer with empty results.
 9. **Prefix matching bounds.** Tests with fixtures cover these cases:
    - Only the last word of four or more letters expands; a last word of three letters does not.
+   - A last word that is a corpus word does not expand, and its ranking is unchanged.
    - The expansion bound holds.
-   - An exact match is not outranked by a prefix-only match.
+   - A prefix weighs no more than one query word.
    - A prefix match sets `wordMatch`, marks `snippetMatches`, and is not dropped by the floor.
    - The frontmatter ranking uses the same rule.
-10. **Docs and checks pass.** The affected documentation states the default and prefix matching,
+10. **Status shows the floor.** `semantic status` shows the effective floor and its source in text
+    and `--json`: configured, built-in default and none. Covered by tests.
+11. **Docs and checks pass.** The affected documentation states the default and prefix matching,
     and no longer says hybrid search always fills the limit for known models. `pnpm` lint,
     typecheck and tests and `nevo-specflow docs check` pass.

@@ -10,7 +10,7 @@ run:
     revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
   position:
     state: ready
-    step: specification
+    step: solution
   attempts:
     - step: requirements
       attempt: 1
@@ -47,5 +47,41 @@ run:
         kind: transition
         transition: agreed
         feedback: "Owner decisions: this is stage 2 of #156 (the opt-in minSimilarity floor is already on main). Scope: a built-in per-model floor keyed by model + exact queryInstruction (start: qwen3-embedding:0.6b + Qwen3 line); unknown pairs keep no floor; an explicit value, including 0, wins; no default instruction. Plus prefix matching on the last query word only, min 4 letters, bounded expansion, counting as wordMatch, in BM25 and frontmatter ranking. Acceptance: zzzqqq and hand-written nonsense return nothing; generated nonsense with vector-only hits <=~15% per seed and set; <=2 answerable questions lost per set. Extend the held-out set before choosing the value. Commit nothing to .nevo/config.yaml. behaviour/backend/ux are still template-only; fill them in the next step (ux only for the wording and empty-state reachability)."
+        artifacts: []
+    - step: specification
+      attempt: 1
+      sequence: 2
+      startedAt: 2026-11-27T11:02:32.620Z
+      actor:
+        class: agent
+        details:
+          archetype: spec-writer
+          provider: claude
+          providerTitle: Claude Code
+          model: opus
+          modelTitle: Opus 5.5
+          sessionId: a1dcdb9d-f911-4857-8765-65141441edae
+      hostData:
+        kind: agent-attempt
+        attemptId: 0746d413-5a1d-4d5f-afa4-69d8d46e6bdb
+        workspaceId: 817c6bdf-c5a1-48bd-bb71-ee368a2c5a6f
+        launch:
+          session: reuse
+          effort: high
+      endedAt: 2026-11-27T11:11:54.807Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: spec-writer
+          provider: claude
+          providerTitle: Claude Code
+          model: opus
+          modelTitle: Opus 5.5
+          sessionId: a1dcdb9d-f911-4857-8765-65141441edae
+      requestDigest: 3edd1af6e2fa829dac8cc04ef5d47918c22e58101818b3353a05587f8c1d6598
+      outcome:
+        kind: transition
+        transition: written
+        feedback: "Owner decisions this step: the last word is completed only when it is not already a corpus word (complete words rank as today); semantic status (text and --json DocsStatus.relevanceFloor) shows the effective floor and its source; search and HTTP output do not. Fact found: autoryz and odzysk start no word of the English docs, so prefix matching cannot recover them; overview Acceptance 1 and 4 were corrected (hand-written strings like 'a' and '7' legitimately word-match). Design must choose: PREFIX_MAX_EXPANSIONS (docs/ 4-letter prefixes have up to ~60 completions, commi 17); BM25 best-completion scoring; the eval option names (--min-similarity default, --no-prefix, before variant). Writer's choices to confirm in design: per-ranking vocabularies (section index incl. proposals; frontmatter over the searched documents); a prefix candidate is >=4 characters (letters or digits, as the tokenizer counts them)."
         artifacts: []
   returns: []

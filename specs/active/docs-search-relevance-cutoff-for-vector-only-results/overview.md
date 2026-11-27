@@ -132,7 +132,7 @@ any configuration beyond the endpoint, model and instruction.
 - **`tools/docs`:**
   - `pnpm docs:eval` measures the built-in default and prefix matching, and compares the top 10
     before and after;
-  - `tools/docs/eval/questions-holdout.yaml` is extended;
+  - `tools/docs/eval/questions-holdout.yaml` is extended, with `zzzqqq` among its random strings;
   - a new report goes under `tools/docs/eval/reports/`.
 - **Docs:**
   - `docs/reference/configuration/documentation-and-embeddings.md` (default table, "no default"
@@ -140,7 +140,9 @@ any configuration beyond the endpoint, model and instruction.
   - `docs/reference/cli/nevo-specflow-docs.md` (relevance cutoff, word match, ranking words);
   - `docs/reference/api/workspace-docs.md`;
   - ADR 0021 amendment;
-  - `docs/product/specflow/ui/documentation-reader-search.md` (semantic-only matches wording);
+  - `docs/product/specflow/ui/documentation-reader-search.md` (semantic-only matches wording,
+    without the literal `zzzqqq`, which is a corpus word while a page under `docs/` quotes it;
+    see `decisions.md`, D9);
   - `docs/engineering/repository/local-setup.md` (the manual `minSimilarity` line is no longer
     needed for qwen3);
   - `docs/ideas/semantic-docs/search-quality.md`.

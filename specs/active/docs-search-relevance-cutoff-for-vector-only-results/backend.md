@@ -3,8 +3,8 @@
 The engine (`@nevo/ai-semantic-search`) gains an optional, product-neutral last-word prefix
 matching. The documentation consumer (`@nevo/specflow-docs`) gains the built-in floor table, the
 effective-floor resolution and prefix matching in its frontmatter ranking. `DocsStatus` reports the
-floor. The HTTP and CLI search contracts keep their shape. Names below are proposals for Design;
-the behaviour they carry is required (`behaviour.md`).
+floor. The HTTP and CLI search contracts keep their shape. The design and its alternatives are in
+`decisions.md`; the behaviour the names below carry is required (`behaviour.md`).
 
 ## Contracts
 
@@ -15,19 +15,25 @@ the behaviour they carry is required (`behaviour.md`).
     unaffected.
   - Present: the BM25 ranking completes the query's last token as described in `behaviour.md`,
     Prefix matching rules 1 to 5:
-    - the token has at least `PREFIX_MIN_CHARS` (4) characters;
+    - the token has at least `PREFIX_MIN_CHARS` (4) code points;
     - it is not a term of the BM25 index;
     - its completions are the index terms it starts, at most `maxExpansions`, by document
-      frequency, then term order;
-    - per chunk, the token contributes the best BM25 term score among its completions.
+      frequency (chunks), then term order;
+    - the kept completions are scored as **one merged term** (`decisions.md`, D3). Per chunk, `tf`
+      is the sum of the completions' frequencies and `df` is the number of chunks holding any of
+      them. That term then has one idf and the usual BM25 saturation and length normalization.
   - `maxExpansions` must be a positive integer; otherwise `RangeError`, like `limit`.
-- **`createBm25Index(...).search(query, options?)`** takes the same option. The index already
-  holds the document frequency per term, which is its vocabulary.
+- **`createBm25Index(...).search(query, options?)`** takes the same option. Next to its document
+  frequency map, the index keeps a sorted term array, so a prefix range is found by binary search.
 - **Exports:**
   - `PREFIX_MIN_CHARS`;
-  - a helper that returns the last token of a query when it can be completed, or `undefined`, so
-    the consumer's frontmatter ranking applies the same candidate rule;
-  - a helper that selects at most `maxExpansions` completions from a vocabulary with frequencies.
+  - `lastWordPrefixCandidate(query): string | undefined`: the last token when it can be completed,
+    so the consumer's frontmatter ranking applies the same candidate rule;
+  - `selectCompletions(candidate, documentFrequency, maxExpansions): string[]`: at most
+    `maxExpansions` completions from a vocabulary with frequencies;
+  - `SearchEngine.lastWordCompletions(query, { maxExpansions }): readonly string[]`: the
+    completions the BM25 ranking uses for this query, empty when there are none. Tests and the
+    eval use it.
 - **Unchanged:** `SearchVectors.minSimilarity`, its validation, and "no default in the engine".
   The doc comment no longer says there is no default anywhere; it says the consumer chooses one.
 - **`UnitHit.lexical`** is `true` for a unit that a completion matched (it is in the BM25
@@ -52,10 +58,15 @@ the behaviour they carry is required (`behaviour.md`).
     | { readonly source: 'default'; readonly minSimilarity: number }
     | { readonly source: 'none' };
 
-  export function effectiveRelevanceFloor(settings: EmbeddingsSettings): RelevanceFloor;
+  export function effectiveRelevanceFloor(
+    settings: EmbeddingsSettings,
+    table?: typeof BUILT_IN_RELEVANCE_FLOORS, // test seam; default BUILT_IN_RELEVANCE_FLOORS
+  ): RelevanceFloor;
   ```
 
   - The resolution follows `behaviour.md`, Effective floor rules 1 to 3.
+  - The `qwen3-embedding:0.6b` entry is added with the calibrated value and its report. Until then
+    the table may be empty, and the resolution tests use their own table (`decisions.md`, D1).
   - `EmbeddingsSettings.minSimilarity` stays the configured value only. Its doc comment refers to
     the resolution.
 - **`openDocsSearch`** sets `IndexVectors.minSimilarity` from `effectiveRelevanceFloor`, so
@@ -63,16 +74,21 @@ the behaviour they carry is required (`behaviour.md`).
   share one resolution. The `minSimilarity` doc comment says it is the effective floor.
 - **`rank`** passes `lastWordPrefix: { maxExpansions: PREFIX_MAX_EXPANSIONS }` to the engine and
   the same rule to `rankByContent`.
-  - `PREFIX_MAX_EXPANSIONS` is the one bound shared by both rankings. Its value is a constant
-    chosen in Design and confirmed by the eval.
-  - On `docs/`, 4-letter prefixes have up to about 60 completions (`spec`, `work`) and `commi` has
-    17.
-- **`rankByContent(records, query, limit, options?)`** gains the same prefix option:
-  - the vocabulary is the content-field terms of `records`;
-  - completions are counted by documents;
+  - `PREFIX_MAX_EXPANSIONS = 16` (`src/search/search.ts`) is the one bound shared by both
+    rankings (`decisions.md`, D4).
+  - On `docs/`, 4-letter prefixes that are not words have up to 72 completions (p99 25), and
+    5-letter ones have up to 38 (p99 16). `commi` has 17.
+- **`rankByContent(records, query, limit, options?)`** gains the same prefix option
+  (`decisions.md`, D7):
+  - the candidate is `lastWordPrefixCandidate(query)`, unfolded;
+  - it is a word, and is not completed, when its `foldEnglishPlural` form is a content-field term
+    of `records`;
+  - the vocabulary is the folded content-field terms of `records`. The completions are the terms
+    that start with the unfolded candidate, counted by documents;
   - a completion that is a common term (`COMMON_TERM_DOCUMENT_FRACTION`) is dropped before the
     bound is applied;
-  - a document matching any kept completion counts one matched term for the candidate.
+  - a document matching any kept completion counts one matched term for the candidate, with each
+    field's weight once.
   - `docs find` and `context` (`searchDocs`, `scoreDoc`) do not pass the option and are
     unchanged.
 - **Excerpts** (`excerpt.ts`) are unchanged. Their prefix rule already marks every completion
@@ -107,27 +123,38 @@ the behaviour they carry is required (`behaviour.md`).
 
 ### `tools/docs` (`pnpm docs:eval`)
 
+The options were decided by the owner (`decisions.md`, D8).
+
 - **`--min-similarity`** accepts `default` next to `none` and numbers:
   - `default` is the effective floor of the configuration and instruction of the run (configured,
     else built-in, else none);
-  - without the option, the variant is `default`;
+  - without the option, the list is `default`, and its variant is named `hybrid@default`. Its
+    summary carries the resolved `minSimilarity` and `source`;
   - `none` runs without a floor.
-- **`--no-prefix`** runs the hybrid and lexical variants without prefix matching.
-- **A `before` variant** (or `--compare-before`) runs hybrid with no floor and no prefix, which
-  is the behaviour before this change. With it the JSON report holds, per question, the top-10
-  ids of `before` and of each hybrid variant, and the text report lists the questions whose top
-  10 changed.
+- **`--no-prefix`** runs the `lexical` and hybrid variants without prefix matching.
+- **A `before` variant always runs.** It is hybrid with no floor and no prefix, which is the
+  behaviour before this change.
+  - The JSON report holds, per question, the top-10 ids of `before` next to the other variants.
+  - The text report lists the questions whose top 10 differs between `before` and the first
+    hybrid variant.
+  - It adds one ranking per question and no embedding.
 - **The report states:**
-  - `PREFIX_MAX_EXPANSIONS`;
+  - `prefixMaxExpansions`;
   - the effective floor and its source;
   - the rates of `overview.md`, Acceptance 2 and 3;
   - generated random strings with **any** result (word matches included), so that noise from
-    prefix matching is visible. It is reported, not a pass/fail bar;
-  - partial words that start no corpus word, apart (`overview.md`, Acceptance 4).
+    prefix matching is visible. This is the existing `falsePositives.random.withAny`. It is
+    reported, not a pass/fail bar;
+  - partial words that start no corpus word, apart (`overview.md`, Acceptance 4). These are the
+    `partial` questions whose `lastWordCompletions` is empty;
+  - the elapsed ranking time of the `lexical` variant, so a `--no-prefix` run shows the cost of
+    prefix matching.
 - **Question sets:**
-  - `tools/docs/eval/questions-holdout.yaml` gains new held-out questions: partial words of both
-    kinds (they start a corpus word, or they do not), typos and near-domain questions without an
-    answer;
+  - `tools/docs/eval/questions-holdout.yaml` gains new held-out questions:
+    - partial words of both kinds (they start a corpus word, or they do not);
+    - typos;
+    - near-domain questions without an answer;
+    - `zzzqqq` among the hand-written random strings (`decisions.md`, D9);
   - they are committed **before** the value is chosen; the report names that commit;
   - `questions.yaml` stays the tuning set.
 
@@ -182,7 +209,8 @@ the behaviour they carry is required (`behaviour.md`).
   - a candidate of at least four characters only, and only the last token;
   - no completion for a vocabulary term;
   - the `maxExpansions` bound and its order;
-  - best-completion scoring (no sum over completions);
+  - merged-term scoring: one idf from the chunks holding any completion, summed `tf`, no sum of
+    scores over completions;
   - `UnitHit.lexical` for a completion;
   - no change without the option;
   - `RangeError` for an invalid `maxExpansions`.
@@ -201,8 +229,8 @@ the behaviour they carry is required (`behaviour.md`).
 - **Calibration** (manual, local model; `overview.md`, Acceptance 1 to 5):
   1. extend and commit the held-out set;
   2. run `pnpm docs:semantic index`;
-  3. for seeds 7001, 7002 and 7003 and both sets, run `pnpm docs:eval --json --random 150 --random-seed <seed> --min-similarity none,<grid> --compare-before`
-     with the Qwen3 instruction, prefix on, and the baseline;
+  3. for seeds 7001, 7002 and 7003 and both sets, run `pnpm docs:eval --json --random 150 --random-seed <seed> --min-similarity none,<grid>`
+     with the Qwen3 instruction and prefix on. The `before` variant is the baseline;
   4. choose the value, put it in the table, then re-run with `--min-similarity default` to
      confirm;
   5. commit the report.

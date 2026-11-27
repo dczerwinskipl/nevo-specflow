@@ -13,7 +13,8 @@ The endpoint is `qwen3-embedding:0.6b`, with `queryInstruction` set to the Qwen3
 `minSimilarity` in either configuration file.
 
 1. A caller searches `zzzqqq`.
-2. No section's words match, and `zzzqqq` starts no corpus word.
+2. No section's words match, and `zzzqqq` starts no corpus word. The documentation does not
+   quote it (`decisions.md`, D9).
 3. The built-in default floor for this model and instruction drops every vector match below it.
 4. The answer is `mode: hybrid` with no results. The CLI prints `mode: hybrid` and
    `(no documents match "zzzqqq")`, as it does today for any empty answer, and no `read all:`
@@ -106,20 +107,25 @@ The endpoint is `qwen3-embedding:0.6b`, with `queryInstruction` set to the Qwen3
 1. Words are the shared tokenizer's tokens (NFKD, diacritics removed, lower-cased, folded letters,
    letter/digit runs).
 2. Only the **last token** of the query is a prefix candidate, and only when it has **at least
-   four characters**. A single-word query is its own last word.
+   four characters** (code points, letters or digits). A single-word query is its own last word.
 3. A ranking completes the candidate only when it is **not a word of that ranking's corpus**:
-   - the section ranking: not a token of any section's heading path or text in the index, proposals
+   - the section ranking: not a token of any chunk's heading path or text in the index, proposals
      included. The proposal filter then removes proposal sections, as it does for every BM25 match
      today;
-   - the frontmatter ranking: not a term of the content fields of the documents it ranks (the
-     searched documents, without proposals unless they are included).
-4. **Completions:** the corpus words that start with the candidate and are longer than it. When
-   there are more than the bound, the ranking keeps the ones in the most sections (or documents),
-   with ties broken by word order. The bound is one fixed constant shared by both rankings. Design
-   chooses its value, and the eval report states it.
-5. **Weight:** the candidate stays one query word. A section or document that contains several
-   completions is scored for that word as if it contained only the best of them, so a prefix adds
-   at most one query word's weight. In the frontmatter ranking it counts as one matched term.
+   - the frontmatter ranking: its plural-folded form is not a term of the content fields of the
+     documents it ranks (the searched documents, without proposals unless they are included).
+4. **Completions:** the corpus words that start with the candidate as typed (not folded) and are
+   longer than it. When there are more than the bound, the ranking keeps the ones in the most BM25
+   documents (chunks) or, for the frontmatter ranking, documents, with ties broken by word order.
+   The bound is `PREFIX_MAX_EXPANSIONS` = 16, shared by both rankings (`decisions.md`, D4). The
+   eval report states it.
+5. **Weight:** the candidate stays one query word. The section ranking scores it as one merged
+   term (`decisions.md`, D3):
+   - its frequency in a chunk is the sum of its completions' frequencies;
+   - its document frequency is the number of chunks holding any of them.
+
+   A prefix therefore saturates like one word and adds at most one query word's weight. In the
+   frontmatter ranking it counts as one matched term, with each field's weight once.
 6. **Common terms:** the frontmatter ranking ignores a completion that is a common term, the same
    as it ignores a query term.
 7. **What it counts as:** a section or document matched only by a completion is a word match. It
@@ -149,7 +155,7 @@ The endpoint is `qwen3-embedding:0.6b`, with `queryInstruction` set to the Qwen3
 | Last token has three characters or fewer (`com`, `a`) | No completion. |
 | Last token is a corpus word (`task`, `spec`, `test`) | No completion in that ranking; the ranking is as before. |
 | Last token completes nothing (`autoryz`, `asdfghjkl`) | No change; only words and vectors at or above the floor. |
-| A prefix has more completions than the bound (`conf`: 41 on `docs/`) | Only the bound's most frequent completions are used. |
+| A prefix has more completions than the bound (`conf`: 39 on `docs/`) | Only the 16 most frequent completions are used. |
 | Last token is a word in one ranking only (in a heading but in no frontmatter) | Only the ranking that lacks it completes it. |
 | Query of only short tokens or only punctuation (`!!!???###`) | No tokens or no candidate. Hybrid with the default floor returns no results unless a vector match passes it. |
 | Query with words before a cut-short last word (`format commi`) | `format` matches exactly; `commi` is completed. |

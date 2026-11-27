@@ -73,15 +73,20 @@ No new or changed UI strings (EN and PL unchanged). These product documentation 
 - **`documentation-reader-search.md`, Semantic-only matches:** "hybrid search always returns its
   best candidates, so a query that matches nothing (`zzzqqq`) still lists documents" becomes:
   > Hybrid search returns its best candidates above the relevance floor (configured, or built in
-  > for the measured model). With a floor, a query that matches nothing (`zzzqqq`) shows the empty
-  > state. Without one (another model or instruction), it still lists documents.
+  > for the measured model). With a floor, a query that matches nothing, such as a random string,
+  > shows the empty state. Without one (another model or instruction), it still lists documents.
 
   The line's rules (only in `hybrid`, only when no result has `wordMatch`) stay.
+- **No literal nonsense example under `docs/`:** the current text quotes `zzzqqq`, which makes it
+  a corpus word that BM25 matches. The new text, and every other page under `docs/`, describes
+  the case without quoting a nonsense string (`decisions.md`, D9).
 - **Same document, Empty states:** "a configured relevance cutoff" becomes "a relevance cutoff,
   configured or built in".
 - **Same document, the excerpt marks rule:** "No `wordMatch` means no marks, even for prefix-like
   forms (ranking requires exact words)" stays. A note follows: "A cut-short last query word
   matches the words it starts (`commi` → `commit`), so those are word matches and are marked."
+  The excerpt rule itself is unchanged, so a `commi` excerpt can also mark `command`, as a typed
+  `commit` does today (`decisions.md`, D10).
 
 ## Responsive behaviour
 

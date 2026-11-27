@@ -27,3 +27,6 @@ documents:
     path: backend.md
     type: backend
     baselineRevision: c0d1acc89df88d5ae5cf71d9151d9e08478cdd826646e0190ba809cb14d0072a
+  - id: decisions
+    path: decisions.md
+    type: decisions

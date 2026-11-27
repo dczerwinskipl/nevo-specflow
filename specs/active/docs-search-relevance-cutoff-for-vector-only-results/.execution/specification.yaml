@@ -10,7 +10,7 @@ run:
     revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
   position:
     state: ready
-    step: solution
+    step: breakdown
   attempts:
     - step: requirements
       attempt: 1
@@ -83,5 +83,41 @@ run:
         kind: transition
         transition: written
         feedback: "Owner decisions this step: the last word is completed only when it is not already a corpus word (complete words rank as today); semantic status (text and --json DocsStatus.relevanceFloor) shows the effective floor and its source; search and HTTP output do not. Fact found: autoryz and odzysk start no word of the English docs, so prefix matching cannot recover them; overview Acceptance 1 and 4 were corrected (hand-written strings like 'a' and '7' legitimately word-match). Design must choose: PREFIX_MAX_EXPANSIONS (docs/ 4-letter prefixes have up to ~60 completions, commi 17); BM25 best-completion scoring; the eval option names (--min-similarity default, --no-prefix, before variant). Writer's choices to confirm in design: per-ranking vocabularies (section index incl. proposals; frontmatter over the searched documents); a prefix candidate is >=4 characters (letters or digits, as the tokenizer counts them)."
+        artifacts: []
+    - step: solution
+      attempt: 1
+      sequence: 3
+      startedAt: 2026-11-27T11:13:22.518Z
+      actor:
+        class: agent
+        details:
+          archetype: solution-designer
+          provider: claude
+          providerTitle: Claude Code
+          model: opus
+          modelTitle: Opus 5.5
+          sessionId: d4f32fb6-abca-400b-88d5-a3a1414944e5
+      hostData:
+        kind: agent-attempt
+        attemptId: bb3166dd-7c67-4a8e-b34c-4a1cfef0b735
+        workspaceId: 817c6bdf-c5a1-48bd-bb71-ee368a2c5a6f
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-27T11:25:20.935Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: solution-designer
+          provider: claude
+          providerTitle: Claude Code
+          model: opus
+          modelTitle: Opus 5.5
+          sessionId: d4f32fb6-abca-400b-88d5-a3a1414944e5
+      requestDigest: 322f020687e0670ace99b86056f2e86efe4b0c07876d94935e13d07090d2404f
+      outcome:
+        kind: transition
+        transition: designed
+        feedback: "Design in decisions.md (D1-D11, sequencing, open questions). Owner decisions this step: (1) zzzqqq is a word of docs/ (documentation-reader-search.md quotes it), so docs/ stops quoting it and zzzqqq joins the held-out random strings; Acceptance 1/8 stay as written. (2) BM25 scores a prefix as ONE merged term (summed tf, df = chunks with any completion, one idf), not best-completion: best-completion let rare typos like commicie (df 1) outrank commit. (3) PREFIX_MAX_EXPANSIONS = 16 (p99 of 5-letter prefixes on docs/). (4) Eval: --min-similarity accepts default (the default), --no-prefix, and a before variant (hybrid, no floor, no prefix) always runs. Design choices: the engine owns the candidate rule (PREFIX_MIN_CHARS 4 code points, lastWordPrefixCandidate, selectCompletions, SearchEngine.lastWordCompletions for the eval), the consumer owns the bound. Frontmatter: an unfolded candidate is a word if its folded form is a content term; completions are folded terms starting with the unfolded candidate. effectiveRelevanceFloor takes an injectable table, so code lands before calibration and the qwen3 entry comes with the calibrated value. Ordering for the breakdown: engine -> consumer/status/contracts -> eval options -> commit held-out extension -> calibrate + table + report -> docs/ADR 0021 amendment."
         artifacts: []
   returns: []

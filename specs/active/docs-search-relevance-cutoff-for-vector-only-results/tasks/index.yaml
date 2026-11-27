@@ -1,0 +1,10 @@
+schemaVersion: 1
+tasks:
+  - id: engine-last-word-prefix
+  - id: docs-relevance-floor
+  - id: docs-search-prefix
+  - id: eval-floor-and-prefix
+  - id: extend-holdout-questions
+  - id: reader-hybrid-empty-state
+  - id: calibrate-qwen3-default-floor
+  - id: docs-and-adr-0021-amendment

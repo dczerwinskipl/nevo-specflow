@@ -1,0 +1,15 @@
+schemaVersion: 1
+id: engine-last-word-prefix
+title: "Engine: optional last-word prefix matching in BM25"
+summary: SearchRequest.lastWordPrefix, candidate rule, merged-term BM25 scoring, lastWordCompletions; off by default.
+type: implementation
+status: draft
+dependsOn: []
+origin:
+  kind: produced
+  step: breakdown
+  attempt: 1
+documents:
+  - id: task
+    path: task.md
+    type: task

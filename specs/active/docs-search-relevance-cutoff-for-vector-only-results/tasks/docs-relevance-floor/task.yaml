@@ -1,0 +1,15 @@
+schemaVersion: 1
+id: docs-relevance-floor
+title: "Docs: effective relevance floor, status and contracts"
+summary: effectiveRelevanceFloor with an injectable table, openDocsSearch wiring, DocsStatus.relevanceFloor and the status line, Runtime test.
+type: implementation
+status: draft
+dependsOn: []
+origin:
+  kind: produced
+  step: breakdown
+  attempt: 1
+documents:
+  - id: task
+    path: task.md
+    type: task

@@ -1,0 +1,15 @@
+schemaVersion: 1
+id: extend-holdout-questions
+title: Extend the held-out questions and stop quoting zzzqqq in docs/
+summary: New partial, typo, no-answer and random held-out questions (zzzqqq included), committed before calibration; docs/ drops the literal.
+type: implementation
+status: draft
+dependsOn: []
+origin:
+  kind: produced
+  step: breakdown
+  attempt: 1
+documents:
+  - id: task
+    path: task.md
+    type: task

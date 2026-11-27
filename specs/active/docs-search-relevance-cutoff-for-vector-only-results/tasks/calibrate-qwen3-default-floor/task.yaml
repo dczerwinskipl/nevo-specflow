@@ -1,0 +1,17 @@
+schemaVersion: 1
+id: calibrate-qwen3-default-floor
+title: Calibrate the qwen3-embedding:0.6b default floor and commit the report
+summary: Choose the value on the tuning set, check on held-out, add the table entry, commit the report, verify end to end.
+type: implementation
+status: draft
+dependsOn:
+  - eval-floor-and-prefix
+  - extend-holdout-questions
+origin:
+  kind: produced
+  step: breakdown
+  attempt: 1
+documents:
+  - id: task
+    path: task.md
+    type: task

@@ -1,0 +1,17 @@
+schemaVersion: 1
+id: docs-and-adr-0021-amendment
+title: Document the default floor and prefix matching; amend ADR 0021
+summary: Configuration, CLI and API references, reader-search wording, local setup, search-quality idea, ADR 0021 amendment; final checks.
+type: implementation
+status: draft
+dependsOn:
+  - calibrate-qwen3-default-floor
+  - reader-hybrid-empty-state
+origin:
+  kind: produced
+  step: breakdown
+  attempt: 1
+documents:
+  - id: task
+    path: task.md
+    type: task

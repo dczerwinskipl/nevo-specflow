@@ -10,7 +10,7 @@ run:
     revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
   position:
     state: ready
-    step: breakdown
+    step: breakdown-review
   attempts:
     - step: requirements
       attempt: 1
@@ -119,5 +119,41 @@ run:
         kind: transition
         transition: designed
         feedback: "Design in decisions.md (D1-D11, sequencing, open questions). Owner decisions this step: (1) zzzqqq is a word of docs/ (documentation-reader-search.md quotes it), so docs/ stops quoting it and zzzqqq joins the held-out random strings; Acceptance 1/8 stay as written. (2) BM25 scores a prefix as ONE merged term (summed tf, df = chunks with any completion, one idf), not best-completion: best-completion let rare typos like commicie (df 1) outrank commit. (3) PREFIX_MAX_EXPANSIONS = 16 (p99 of 5-letter prefixes on docs/). (4) Eval: --min-similarity accepts default (the default), --no-prefix, and a before variant (hybrid, no floor, no prefix) always runs. Design choices: the engine owns the candidate rule (PREFIX_MIN_CHARS 4 code points, lastWordPrefixCandidate, selectCompletions, SearchEngine.lastWordCompletions for the eval), the consumer owns the bound. Frontmatter: an unfolded candidate is a word if its folded form is a content term; completions are folded terms starting with the unfolded candidate. effectiveRelevanceFloor takes an injectable table, so code lands before calibration and the qwen3 entry comes with the calibrated value. Ordering for the breakdown: engine -> consumer/status/contracts -> eval options -> commit held-out extension -> calibrate + table + report -> docs/ADR 0021 amendment."
+        artifacts: []
+    - step: breakdown
+      attempt: 1
+      sequence: 4
+      startedAt: 2026-11-27T11:26:38.603Z
+      actor:
+        class: agent
+        details:
+          archetype: task-planner
+          provider: claude
+          providerTitle: Claude Code
+          model: opus
+          modelTitle: Opus 5.5
+          sessionId: 588e22dd-c2cd-48ff-8e85-371ebc307dcb
+      hostData:
+        kind: agent-attempt
+        attemptId: e22724ab-6fbb-41f7-941b-4ea0a5c573fe
+        workspaceId: 817c6bdf-c5a1-48bd-bb71-ee368a2c5a6f
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-27T11:32:33.526Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: task-planner
+          provider: claude
+          providerTitle: Claude Code
+          model: opus
+          modelTitle: Opus 5.5
+          sessionId: 588e22dd-c2cd-48ff-8e85-371ebc307dcb
+      requestDigest: 55185e5d13a3fe9da2223c657dded985e0f76601cb464895da7dc5888733f0b8
+      outcome:
+        kind: transition
+        transition: proposed
+        feedback: "8 draft Tasks following decisions.md Sequencing. Parallel starts: engine-last-word-prefix, docs-relevance-floor (empty table, injected in tests), extend-holdout-questions, reader-hybrid-empty-state. Then docs-search-prefix (after engine), eval-floor-and-prefix (after engine, floor, prefix), calibrate-qwen3-default-floor (after eval and holdout; adds the table entry and report, does the manual Acceptance 1/8 checks, and stops for the owner if no value meets Acceptance 2 and 3 together), docs-and-adr-0021-amendment last. One deviation from Sequencing step 6: the removal of the zzzqqq literal from docs/ (D9) moves into extend-holdout-questions, before calibration. Otherwise the held-out zzzqqq would word-match during calibration and Acceptance 1 could not be measured. The full reader-search rewrite stays in the final docs Task. extend-holdout-questions has no dependency, so it can be written before any code or result exists."
         artifacts: []
   returns: []

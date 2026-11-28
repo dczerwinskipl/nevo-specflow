@@ -15,7 +15,10 @@ const root = fileURLToPath(new URL('../../../', import.meta.url));
 const corpus = openFileSystemCorpus(root, DEFAULT_DOCS_SETTINGS);
 const search = openDocsSearch({
   corpus,
-  index: openDocsIndex(root, corpus, { writable: false }),
+  index: openDocsIndex(root, corpus, {
+    writable: false,
+    reason: { code: 'semantic-disabled', message: 'Repository corpus regression is read-only.' },
+  }),
   configuration: { docs: DEFAULT_DOCS_SETTINGS, embeddings: undefined },
   env: {},
 });

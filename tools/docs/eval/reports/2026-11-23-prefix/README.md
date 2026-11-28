@@ -1,5 +1,8 @@
 # Bounded lexical prefixes and vector floors (#156)
 
+The [post-#220 rerun](../2026-11-28-post220/README.md) verifies the combined merge target
+on 290 documents; this report preserves the earlier 280-document experiment.
+
 Measured on 2026-11-23 against the unchanged documentation corpus at
 `6f112660edb93295a6214d2b16874a9619b426f1` (280 documents, 2,691 indexed chunks,
 including proposals). Baseline and candidate use the same corpus, vectors, question

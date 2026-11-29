@@ -734,3 +734,168 @@ describe('answer budget', () => {
     ).rejects.toThrow(RangeError);
   });
 });
+
+describe('vector-only candidate verification', () => {
+  function verified(score: (text: string) => number) {
+    const base = semanticSearch();
+    const embed = vi.fn<EmbeddingProvider['embed']>((texts) =>
+      Promise.resolve({
+        ok: true as const,
+        vectors: texts.map(() => new Float32Array([1, 0])),
+      }),
+    );
+    const provider: EmbeddingProvider = {
+      ...base.provider,
+      dimensions: 2,
+      embed,
+      probe: () => Promise.resolve({ ok: true, latencyMs: 0, dimensions: 2 }),
+    };
+    if ('reason' in base.search.vectors) {
+      throw new Error('Expected vectors');
+    }
+
+    const verify = vi.fn((_query: string, texts: readonly string[], _signal: AbortSignal) =>
+      Promise.resolve({ ok: true as const, scores: texts.map(score) }),
+    );
+    const search: DocsSearch = {
+      ...base.search,
+      vectors: {
+        ...base.search.vectors,
+        providers: { query: provider, documents: provider },
+        providersAbortedBy: () => ({ query: provider, documents: provider }),
+      },
+      reranking: {
+        settings: { baseUrl: 'http://test', minScore: 0.2 },
+        provider: { score: verify },
+      },
+    };
+
+    return { search, verify, embed };
+  }
+
+  it('returns empty hybrid for nonsense and does not backfill removed results', async () => {
+    const { search, verify } = verified(() => 0.1);
+    expect(
+      await searchDocumentationWithLeftOut(search, { ...request, query: 'zzzqqq' }),
+    ).toMatchObject({ mode: 'hybrid', results: [], proposalsLeftOut: 0 });
+    expect(verify).toHaveBeenCalledTimes(1);
+    const [query, texts] = verify.mock.calls[0]!;
+    expect(query).toBe('zzzqqq');
+    expect(texts.length).toBe(new Set(texts).size);
+    expect(texts.some((text) => text.includes('A widget install idea.'))).toBe(true);
+  });
+
+  it('requires lexical evidence below an optional query length, preserving Unicode and proposal counts', async () => {
+    const { search, verify } = verified(() => 1);
+    const guarded = {
+      ...search,
+      reranking: {
+        ...search.reranking!,
+        settings: { ...search.reranking!.settings, minQueryLength: 4 },
+      },
+    };
+    expect(
+      await searchDocumentationWithLeftOut(guarded, { ...request, query: '不这' }),
+    ).toMatchObject({ mode: 'hybrid', results: [], proposalsLeftOut: 0 });
+    expect(verify).not.toHaveBeenCalled();
+    // Raising the bound does not suppress a short literal label.
+    const wordGuard = {
+      ...guarded,
+      reranking: {
+        ...guarded.reranking,
+        settings: { ...guarded.reranking.settings, minQueryLength: 8 },
+      },
+    };
+    const wordResult = await searchDocumentationWithLeftOut(wordGuard, {
+      ...request,
+      query: '...pnpm!!!',
+    });
+    expect(wordResult.results.map((hit) => [hit.id, hit.wordMatch])).toEqual([['guide', true]]);
+    expect(verify).not.toHaveBeenCalled();
+    verify.mockClear();
+    await searchDocumentation(guarded, { ...request, query: '😀😀😀😀' });
+    expect(verify).not.toHaveBeenCalled();
+    await searchDocumentation(guarded, { ...request, query: '語言測試' });
+    expect(verify).toHaveBeenCalledOnce();
+  });
+
+  it('retains useful vector hits at the threshold and counts only verified proposals', async () => {
+    const { search } = verified((text) => (text.includes('idea') ? 0.2 : 0.1));
+    expect(
+      await searchDocumentationWithLeftOut(search, { ...request, query: 'zebra' }),
+    ).toMatchObject({ mode: 'hybrid', results: [], proposalsLeftOut: 1 });
+    expect(
+      await searchDocumentationWithLeftOut(search, {
+        ...request,
+        query: 'zebra',
+        includeProposals: true,
+      }),
+    ).toMatchObject({
+      mode: 'hybrid',
+      results: [{ id: 'draft', wordMatch: false }],
+      proposalsLeftOut: 0,
+    });
+  });
+
+  it('protects lexical hits and embeds the query once for both pools', async () => {
+    const { search, verify, embed } = verified(() => 0);
+    const result = await searchDocumentationWithLeftOut(search, request);
+    expect(result).toMatchObject({
+      mode: 'hybrid',
+      results: [{ id: 'guide', wordMatch: true }],
+      proposalsLeftOut: 1,
+    });
+    expect(
+      verify.mock.calls[0]?.[1].some((text) => text.includes('Install the widget with pnpm.')),
+    ).not.toBe(true);
+    expect(embed.mock.calls.filter((call) => call[1] === 'query')).toHaveLength(1);
+  });
+
+  it('falls back to words consistently when verification fails or its secret is missing', async () => {
+    const { search } = verified(() => 0);
+    for (const reranking of [
+      { ...search.reranking!, provider: { score: () => Promise.resolve({ ok: false as const }) } },
+      { settings: search.reranking!.settings },
+    ]) {
+      expect(await searchDocumentationWithLeftOut({ ...search, reranking }, request)).toMatchObject(
+        {
+          mode: 'lexical',
+          reason: { code: 'endpoint-unreachable' },
+          results: [{ id: 'guide' }],
+          proposalsLeftOut: 1,
+        },
+      );
+    }
+  });
+
+  it('clips verification to the answer budget remaining after query embedding', async () => {
+    const { search, embed, verify } = verified(() => 0.9);
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(0);
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    embed.mockImplementation((texts, purpose) => {
+      if (purpose === 'query') {
+        clock.mockReturnValue(6500);
+      }
+
+      return Promise.resolve({ ok: true, vectors: texts.map(() => new Float32Array([1, 0])) });
+    });
+    try {
+      await searchDocumentation(search, { ...request, query: 'zebra', answerBudgetMs: 7000 });
+      expect(verify).toHaveBeenCalledOnce();
+      expect(timeout).toHaveBeenCalledWith(500);
+    } finally {
+      clock.mockRestore();
+      timeout.mockRestore();
+    }
+  });
+
+  it('does not contact verification for purely lexical results', async () => {
+    const { search, verify } = verified(() => 0);
+    const result = await searchDocumentation(
+      { ...search, vectors: { reason: { code: 'semantic-disabled', message: 'off' } } },
+      request,
+    );
+    expect(result.mode).toBe('lexical');
+    expect(verify).not.toHaveBeenCalled();
+  });
+});

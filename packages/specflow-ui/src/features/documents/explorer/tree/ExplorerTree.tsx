@@ -2,7 +2,7 @@ import type { ArchetypeCatalogue, DocumentTree as Tree } from '@nevo/specflow-co
 import type { DocumentRelation } from '@nevo/specflow-contracts/workflow';
 import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
-import { InlineNote, Spinner, Typography, cn, treeSectionHeaderClassName } from '@nevo/ui';
+import { InlineNote, Spinner, cn } from '@nevo/ui';
 import {
   TreeSearchEmpty,
   treePaneBlockClassName,
@@ -24,7 +24,7 @@ import {
 import type { TreeFocus } from './useTreeFocus';
 
 /**
- * The tree as the explorer shows it: the root header, the search and type filter, the levels with
+ * The tree as the explorer shows it: the search and type filter, the levels with
  * their inline entry and row menus, and the notes about what the tree does not show. It holds no
  * state; the explorer owns it.
  */
@@ -90,21 +90,13 @@ export function ExplorerTree({
 
   return (
     <>
-      {/* The root of the tree is a section header (no chevron, never collapses). */}
-      <div className={cn(treeSectionHeaderClassName, 'mx-2')}>
-        <Typography
-          as="h2"
-          id={rootHeadingId}
-          variant="section-label"
-          className="min-w-0 flex-1 truncate text-content-muted"
-        >
-          {t('documents.tree.rootTitle')}
-        </Typography>
-        {working && <Spinner size="sm" data-testid="documents-tree-busy" />}
-      </div>
+      <h2 id={rootHeadingId} className="sr-only">
+        {t('documents.tree.rootTitle')}
+      </h2>
       {(tree.documents.length > 0 || tree.dangling.length > 0) && (
         <TreeFilterBar
           filter={filter}
+          working={working}
           types={treeTypes(rows)}
           typeTitle={typeTitle}
           showReset={!(filtering && filtered.matches === 0)}
@@ -118,6 +110,11 @@ export function ExplorerTree({
           }
           onChange={onFilterChange}
         />
+      )}
+      {working && tree.documents.length === 0 && tree.dangling.length === 0 && (
+        <div className={treePaneTextClassName}>
+          <Spinner size="sm" data-testid="documents-tree-busy" />
+        </div>
       )}
       {/* Attention notes: what the tree hides or could not read, before the list or the empty
           result, so a long list never pushes them out of view. */}

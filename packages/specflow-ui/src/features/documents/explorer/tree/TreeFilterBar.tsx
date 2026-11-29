@@ -8,6 +8,7 @@ import {
   PopoverContent,
   PopoverTrigger,
   Separator,
+  Spinner,
 } from '@nevo/ui';
 import { TreeSearchBar, TreeSearchField } from '../../../../shared/document-tree';
 import { NO_TYPE, activeFilterCount, type TreeFilter } from './treeFilter';
@@ -17,7 +18,7 @@ const choiceRow = 'pointer-coarse:min-h-10 pointer-coarse:items-center';
 
 /**
  * Narrows the tree: a search by file name or path and a multiple choice of types ("No type" for
- * unclassified files). Compact, above the tree: the search takes the `TreeSearchBar` (not sticky),
+ * unclassified files). The shared sticky `TreeSearchBar` keeps the search and type choice available,
  * the type choice is one small button with the number of chosen types, and the status row with
  * Clear filters appears under it only while a filter is on. Both are parts of the tree block.
  */
@@ -27,6 +28,7 @@ export function TreeFilterBar({
   typeTitle,
   showReset = true,
   status,
+  working = false,
   onChange,
 }: {
   filter: TreeFilter;
@@ -34,6 +36,8 @@ export function TreeFilterBar({
   showReset?: boolean;
   /** How much of the tree a filter shows ("Showing 1 of 7 files"). */
   status?: string;
+  /** An operation has been running long enough to show its activity indicator. */
+  working?: boolean;
   /** The type ids present in the tree (`NO_TYPE` for unclassified files). */
   types: readonly string[];
   typeTitle: (typeId: string) => string;
@@ -58,6 +62,7 @@ export function TreeFilterBar({
           onChange={(term) => onChange({ ...filter, term })}
           onClear={() => onChange({ ...filter, term: '' })}
         />
+        {working && <Spinner size="sm" data-testid="documents-tree-busy" />}
         {types.length > 1 && (
           <Popover>
             <PopoverTrigger asChild>

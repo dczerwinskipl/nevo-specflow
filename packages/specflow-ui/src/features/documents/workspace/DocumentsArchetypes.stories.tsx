@@ -624,8 +624,7 @@ export const TreeMessageHierarchy: Story = {
 };
 
 /**
- * A plain tree: the search bar has no surface of its own and is not sticky; a search that finds
- * nothing shows only the empty result.
+ * A plain tree uses the shared sticky search; a search that finds nothing shows the empty result.
  */
 export const TreeSearchWithoutMatches: Story = {
   args: { scenario: 'plain' },
@@ -634,8 +633,8 @@ export const TreeSearchWithoutMatches: Story = {
     const screen = body();
     const field = await screen.findByRole('searchbox', { name: 'Search files' });
     const bar = field.closest<HTMLElement>('[role="search"]')!;
-    await expect(getComputedStyle(bar).position).toBe('static');
-    await expect(getComputedStyle(bar).backgroundImage).toBe('none');
+    await expect(getComputedStyle(bar).position).toBe('sticky');
+    await expect(getComputedStyle(bar).backgroundImage).toContain('linear-gradient');
     const style = getComputedStyle(bar);
     await expect([
       style.paddingTop,
@@ -650,8 +649,8 @@ export const TreeSearchWithoutMatches: Story = {
   },
 };
 
-/** The shared search in Documents keeps its insets but scrolls away with a long file tree. */
-export const TreeSearchScrollsWithFiles: Story = {
+/** Both trees use the same sticky search core; Documents adds no repeated visible root title. */
+export const TreeSearchPinsWithFiles: Story = {
   args: { scenario: 'long-tree' },
   play: async ({ userEvent }) => {
     for (const width of [320, 390, 900, 1440]) {
@@ -664,14 +663,19 @@ export const TreeSearchScrollsWithFiles: Story = {
 
       const bar = field.closest<HTMLElement>('[role="search"]')!;
       const scroller = bar.closest<HTMLElement>('.scroll-area-viewport')!;
-      await expect(getComputedStyle(bar).position).toBe('static');
+      await expect(getComputedStyle(bar).position).toBe('sticky');
       await expect(getComputedStyle(bar).paddingTop).toBe('12px');
+      const rootName = body().getByRole('heading', { name: 'Specification documents' });
+      await expect(rootName.getBoundingClientRect().height).toBeLessThanOrEqual(1);
+      await expect(body().getByRole('list', { name: 'Specification documents' })).toBeTruthy();
       scroller.scrollTop = scroller.scrollHeight;
       await waitFor(() =>
-        expect(bar.getBoundingClientRect().bottom).toBeLessThan(
-          scroller.getBoundingClientRect().top,
+        expect(Math.round(bar.getBoundingClientRect().top)).toBe(
+          Math.round(scroller.getBoundingClientRect().top),
         ),
       );
+      field.focus();
+      await expect(field).toHaveFocus();
       scroller.scrollTop = 0;
     }
 

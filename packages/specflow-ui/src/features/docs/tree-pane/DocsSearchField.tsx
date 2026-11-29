@@ -57,7 +57,6 @@ export function DocsSearchField({
   return (
     <TreeSearchBar
       ref={block}
-      sticky
       onFocus={(event) => {
         const node = event.currentTarget;
         if (supportsSplit || !(event.target instanceof HTMLInputElement) || !scrollRoot) {

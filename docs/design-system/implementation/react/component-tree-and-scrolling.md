@@ -100,8 +100,7 @@ plus an optional trailing control (the Documents type filter), `role="search"`, 
 12 px inset above, below and beside the field (`p-3`). There is no divider, shadow or additional
 overlay. Its 36 px control and two 12 px insets make a 60 px row.
 
-Not sticky (Documents), the bar has no surface of its own and scrolls with the tree. Sticky is
-opt-in (Documentation): the bar stays at `top: 0` within the tree block and uses the workspace's
+Both Documents and Documentation use the same sticky bar. It stays at `top: 0` within the tree block and uses the workspace's
 opaque flat material (Nevo UI `.workspace-docked-bar`) from the first frame, at rest and while
 pinned. Nothing scrolled underneath shows through, and scrolling does not change the field or
 introduce another surface or separator. Balanced insets keep the field clear of the panel's rounded
@@ -141,11 +140,11 @@ block; a filter never hides them. A screen does not add a fourth tone or its own
 
 Measured in Storybook (CSS px at 390 with a coarse pointer; the 1440 values are the same):
 
-| Element             | Documents                                                 | Documentation                                |
-| ------------------- | --------------------------------------------------------- | -------------------------------------------- |
-| Search bar          | `TreeSearchBar`, 60 high, field border at 12, not sticky  | `TreeSearchBar sticky`, 60 high, field at 12 |
-| Empty search result | `TreeSearchEmpty`, 100 high, title at 16                  | `TreeSearchEmpty`, 100 high, title at 16     |
-| Notes               | attention and quiet `InlineNote`, icon on the text column | status lines on the text column              |
+| Element             | Documents                                                 | Documentation                                 |
+| ------------------- | --------------------------------------------------------- | --------------------------------------------- |
+| Search bar          | `TreeSearchBar`, 60 high, field border at 12, sticky      | `TreeSearchBar`, 60 high, field at 12, sticky |
+| Empty search result | `TreeSearchEmpty`, 100 high, title at 16                  | `TreeSearchEmpty`, 100 high, title at 16      |
+| Notes               | attention and quiet `InlineNote`, icon on the text column | status lines on the text column               |
 
 The standalone `Link` layout box (44 px on coarse pointers, see [Target size](component-guidelines.md#target-size)) is
 unchanged: a proposal to shrink it to its content height was deferred by the owner (2026-11-15),

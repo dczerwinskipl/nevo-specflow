@@ -4,9 +4,17 @@ import type {
 } from '@nevo/specflow-contracts/documents';
 import type { DocumentRelation } from '@nevo/specflow-contracts/workflow';
 import { useTranslation } from 'react-i18next';
-import { useId, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
+import {
+  useId,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+  type Ref,
+  type ReactNode,
+} from 'react';
 import { Alert, Button, TooltipProvider } from '@nevo/ui';
-import { treeBlockClassName, treePaneBlockClassName } from '../../../shared/document-tree';
+import { treePaneBlockClassName } from '../../../shared/document-tree';
 import { typeTitle } from '../catalogue/documentTypePolicy';
 import { useOperationDialog } from './dialogs/useOperationDialog';
 import { DocumentOperationDialogs } from './dialogs/DocumentOperationDialogs';
@@ -33,6 +41,7 @@ import {
 export type { DocumentOperation } from './useDocumentOperations';
 
 interface Props {
+  preamble?: ReactNode;
   tree: Tree;
   /** Type titles, `useWhen` and instructions for the labels and the type chooser. */
   catalogue?: CatalogueState;
@@ -70,6 +79,7 @@ const keepDrafts = { keepDrafts: true };
  * importer and the dialogs; the tree itself is `ExplorerTree`.
  */
 export function DocumentsExplorer({
+  preamble,
   tree,
   catalogue = noCatalogue,
   specificationTitle = '',
@@ -103,7 +113,7 @@ export function DocumentsExplorer({
     onBusyChange,
   });
   const { busy, unknown, error, retry, resumable } = operations.state;
-  // A running operation shows a small spinner in the root header, only once it takes a while.
+  // A running operation shows a small spinner beside search, only once it takes a while.
   const working = useDelayedFlag(busy);
   // The search and the type filter narrow the rows the tree draws (never the data it acts on).
   const [filter, setFilter] = useState<TreeFilter>(noTreeFilter);
@@ -200,8 +210,26 @@ export function DocumentsExplorer({
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div className={treeBlockClassName} aria-busy={busy || undefined}>
+      <div className="flex min-h-0 flex-1 flex-col" aria-busy={busy || undefined}>
         <ExplorerTree
+          preamble={preamble}
+          notice={
+            <>
+              {error && !dialog.request && !typeRequest && (
+                <div className={treePaneBlockClassName}>
+                  <Alert tone="attention" title={error}>
+                    {retry.length > 0 && (
+                      <Button disabled={busy} onClick={operations.actions.retryImport}>
+                        {resumable
+                          ? t('documents.tree.error.resume')
+                          : t('documents.tree.retryImport')}
+                      </Button>
+                    )}
+                  </Alert>
+                </div>
+              )}
+            </>
+          }
           tree={tree}
           catalogue={catalogue.data}
           relations={relations}
@@ -230,17 +258,6 @@ export function DocumentsExplorer({
           }
           onOpen={select}
         />
-        {error && !dialog.request && !typeRequest && (
-          <div className={treePaneBlockClassName}>
-            <Alert tone="attention" title={error}>
-              {retry.length > 0 && (
-                <Button disabled={busy} onClick={operations.actions.retryImport}>
-                  {resumable ? t('documents.tree.error.resume') : t('documents.tree.retryImport')}
-                </Button>
-              )}
-            </Alert>
-          </div>
-        )}
         <DocumentImporter
           formats={tree.capabilities.formats}
           handleRef={importer}

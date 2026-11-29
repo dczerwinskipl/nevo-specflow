@@ -210,10 +210,9 @@ element with that id in the article, if there is one.
   request (`useSearchWaiting`), and typing more restarts them. The last settled answer is held with
   its workspace and filter for the wait of the next one, and is never shown under another
   workspace.
-- **Sticky field.** The scroller content has the vertical inset only and every block its own 8 px inline inset, so the sticky bar spans the pane without negative margins.
-  - The bar's sentinel sits at the top of the tree block; its view timeline drives the docked surface (Nevo UI `.workspace-docked-sticky`, transparent at rest).
-  - Without scroll-driven animations the material stays on and `useStuck` observes the sentinel in the pane's scroll viewport for the divider: an observer answers after the measured frame is painted, so the material is never tied to it.
-  - No new design-system token was needed.
+- **Fixed field.** Both document panes use shared `TreePane`: the transparent search header is
+  outside the list's DS `ScrollArea`. The picker stays above search; notices, status and results
+  scroll below it. No sentinel, scroll-driven material, extra divider or new design-system token.
 
 ### Truncation implementation
 

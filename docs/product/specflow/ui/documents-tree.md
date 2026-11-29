@@ -37,11 +37,13 @@ path), revision, size and media type (binary tab only).
 ### 3.2 Layout
 
 Unchanged geometry of [Documents editor mode](documents-editor-mode.md): tree in Primary
-(`primaryMaxPx` 360), document area in Secondary; Narrow stacks. The new top region lives inside the
-tree's scroll area, above the tree, so it scrolls away with it and costs nothing when empty.
+(`primaryMaxPx` 360), document area in Secondary; Narrow stacks. The search and type filter stay above one DS `ScrollArea`, without a separate background or
+divider. The top region lives inside that list viewport, above the tree, so it scrolls away with
+it and costs nothing when empty.
 
 ```text
 [Documents                         ...]   header: New document… / New folder / Upload files (menu)
+ [Search files                ] [filter]   fixed transparent row; the content below scrolls
  ┌ ! Closing this specification will  ┐    attention Alert, only with Close-refusing issues
  │   be refused                       │
  │ • Two files differ only in letter  │
@@ -53,8 +55,6 @@ tree's scroll area, above the tree, so it scrolls away with it and costs nothing
  Team feature expects these types. Only file presence is checked.     body-sm muted
  Decisions   0 of 1               [+ Add]   Add only while capabilities.createFile is available
  ──────────────────────────────────        divider (only when the region above exists)
- SPECIFICATION DOCUMENTS            (o)   root section header (no chevron); small spinner while an operation runs long
- [Search files                ] [filter]   search by name or path; type filter (multiple choice), only with 2+ types
  ! 1 entry in the folder could not be read. attention note before the rows (skipped-entry; not a Close refusal)
    overview.md                             main file first: its type icon in the folders' chevron column,
                                            the name right after it, slightly stronger, room below
@@ -154,9 +154,13 @@ Every item of a row menu has its icon (New document, New folder, Upload files, A
 Delete, Remove registration). Other disabled items keep today's pattern: the menu note carries at most two
 distinct reasons of the ActionReason set.
 
-- The tree starts with a root section header, **Specification documents**, that never collapses.
+- The Documents workspace title names the visible surface; the tree does not repeat it as a
+  visible **Specification documents** heading. That name remains available to assistive technology
+  as the root list's accessible label. Search and the type filter remain outside the list viewport while files scroll,
+  using the same shared `TreePane` and transparent search container as Documentation.
 - Files of a main folder without subfolders start at the row edge: they are not indented as if they were in a folder.
-- A tree operation that takes longer than a moment shows a small spinner in that header (never a text line under the tree); its result is a toast, its failure stays where it was started.
+- A tree operation that takes longer than a moment shows a small spinner beside the search field
+  (in an empty tree, in the tree's top area); its result is a toast, its failure stays where it was started.
 - A rename the file system refuses because only the letter case changes ("Renaming only the letter case is not supported on this file system. Rename it to a different name first, then to the one you want.") is shown in the rename field with the typed name kept; the UI does not block it in advance.
 - After a refusal the message never suggests refreshing when a refresh cannot help.
 

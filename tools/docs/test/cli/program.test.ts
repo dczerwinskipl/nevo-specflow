@@ -114,3 +114,22 @@ describe('eval --min-similarity', () => {
     }
   });
 });
+
+describe('eval --search-only', () => {
+  it('measures the same hybrid search without unrelated discovery variants', async () => {
+    const questions = 'search-only-questions.yaml';
+    writeFileSync(
+      join(project.root, questions),
+      'questions:\n  - question: widgets\n    lang: en\n    expected: [adr.0001-first]\n',
+    );
+    const answer = await run(['eval', '--questions', questions, '--search-only', '--json']);
+    expect(answer.code).toBe(0);
+    const report = JSON.parse(answer.stdout.join('\n')) as {
+      variants: { name: string }[];
+      results: { variants: Record<string, { score: { recallAt10: number } }> }[];
+    };
+    expect(report.variants.map((variant) => variant.name)).toEqual(['hybrid@none']);
+    expect(Object.keys(report.results[0]!.variants)).toEqual(['hybrid@none']);
+    expect(report.results[0]!.variants['hybrid@none']!.score.recallAt10).toBe(1);
+  });
+});

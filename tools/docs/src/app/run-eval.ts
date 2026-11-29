@@ -43,6 +43,8 @@ export const EVAL_DEPTH = 10;
 export type EvalFloor = number | null;
 
 export interface EvalOptions {
+  /** Measure only hybrid variants; skip independent context/lexical discovery and its corpus reads. */
+  readonly searchOnly?: boolean;
   /** Control run on the same corpus without optional candidate verification. */
   readonly reranking?: boolean;
   /**
@@ -151,7 +153,7 @@ export async function runEval(
     floor,
     search: withFloor(search, floor),
   }));
-  const variantNames = ['context', 'lexical', ...hybrids.map((hybrid) => hybrid.name)];
+  const discoveryNames = options.searchOnly ? [] : ['context', 'lexical'];
 
   const { documents } = await search.chunks.load();
   const isProposal = new Map(
@@ -193,13 +195,15 @@ export async function runEval(
       vectorOnly,
       ...(answerable ? { score: scoreQuestion(question, ids) } : {}),
     });
-    const variants: Record<string, EvalVariantResult> = {
-      context: variant(
-        getContext(corpus, { query, limit: EVAL_DEPTH }).documents.map((entry) => entry.id),
-        0,
-      ),
-      lexical: variant((await searchIds(lexical, false, query)).ids, 0),
-    };
+    const variants: Record<string, EvalVariantResult> = options.searchOnly
+      ? {}
+      : {
+          context: variant(
+            getContext(corpus, { query, limit: EVAL_DEPTH }).documents.map((entry) => entry.id),
+            0,
+          ),
+          lexical: variant((await searchIds(lexical, false, query)).ids, 0),
+        };
     let first: Awaited<ReturnType<typeof searchIds>> | undefined;
     for (const hybrid of hybrids) {
       const answer = await searchIds(hybrid.search, false, query);
@@ -281,7 +285,7 @@ export async function runEval(
           },
         }),
     variants: [
-      ...variantNames.slice(0, 2).map((name) => summary(name)),
+      ...discoveryNames.map((name) => summary(name)),
       ...hybrids.map((hybrid) => summary(hybrid.name, hybrid.floor)),
     ],
     proposalHits: results.reduce((sum, result) => sum + result.proposals, 0),

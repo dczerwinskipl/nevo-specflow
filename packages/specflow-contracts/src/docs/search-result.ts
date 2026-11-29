@@ -132,9 +132,9 @@ export const DocsSearchHitSchema = Type.Object(
     /**
      * Document rank score: reciprocal rank fusion of the section ranking (BM25, fused with the vector
      * ranking in hybrid mode) and the frontmatter ranking. It only orders the results of one search;
-     * it is not a confidence or probability, and a search returns its best candidates also when none
-     * is relevant, unless `ai.embeddings.minSimilarity` is configured: then sections found by meaning
-     * only whose vector similarity is below it are left out (word matches never are).
+     * it is not a confidence or probability. Configured vector floors and optional verification
+     * (`ai.embeddings.minSimilarity`, `ai.reranking`) may remove candidates found by meaning only,
+     * preserving word matches and the retained order. A retained candidate need not answer the query.
      */
     score: Type.Number(),
     /**

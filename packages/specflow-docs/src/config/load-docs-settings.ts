@@ -1,6 +1,6 @@
 // Reads the configuration files of the documentation capability: the project and local
 // configuration (for the `docs` command; either may be absent and defaults apply; only `docs` and
-// `ai.embeddings` are read and validated, by the same `parseDocsConfiguration` Runtime config
+// `ai.embeddings` plus optional `ai.reranking` are read and validated, by the same `parseDocsConfiguration` Runtime config
 // loading uses) and the optional `<docs.root>/docs.yaml` (whenever a corpus is opened).
 
 import { existsSync, readFileSync } from 'node:fs';

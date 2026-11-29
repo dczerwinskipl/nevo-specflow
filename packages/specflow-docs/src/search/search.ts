@@ -149,7 +149,8 @@ export interface DocsSearchRequest {
    * Milliseconds the search may take to answer once the corpus is loaded, more than `QUERY_TIMEOUT_MS`
    * (`embeddings/embedding-providers`), for a host whose caller waits a bounded time (the Runtime:
    * `DOCS_SEARCH_ANSWER_BUDGET_MS`). The read-time refresh must end `QUERY_TIMEOUT_MS` before it,
-   * so the query embedding fits as well; a refresh still embedding then is aborted, the gap goes to
+   * so the query embedding fits as well. Optional verification shares the remaining budget and
+   * never extends it. A refresh still embedding then is aborted, the gap goes to
    * the catch-up and the search answers lexically with `index-building` (`refreshForRead`). Absent
    * (the CLI): the search waits for its read-time refresh.
    */

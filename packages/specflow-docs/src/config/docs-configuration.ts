@@ -1,5 +1,6 @@
 // The one validation entry for the configuration this package owns: the project-only `docs`
-// namespace and `ai.embeddings` (project and local, local wins per key). The `docs` command and
+// namespace plus `ai.embeddings` and optional `ai.reranking` (project and local, local wins per key).
+// The `docs` command and
 // Runtime config loading both call it with the parsed top level of each file, so both entry points
 // apply identical ownership rules. It reads no files and no environment.
 
@@ -47,7 +48,7 @@ function inFile<T>(label: string, parse: () => T): T {
 }
 
 /**
- * Validate `docs` and `ai.embeddings` and resolve the effective settings. Other namespaces are not
+ * Validate `docs`, `ai.embeddings` and `ai.reranking` and resolve the effective settings. Other namespaces are not
  * read. Throws `DocsConfigError` naming the file and key of the first problem: a local `docs`
  * section, an unknown or invalid key, a secret-like key or value, or an incomplete endpoint.
  */

@@ -1,7 +1,7 @@
 import type { DocumentContentState } from '@nevo/specflow-contracts/documents';
 import type { DocumentRelation } from '@nevo/specflow-contracts/workflow';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, within } from 'storybook/test';
+import { expect, waitFor, within } from 'storybook/test';
 import { TooltipProvider } from '@nevo/ui';
 import { documentTreeFixture } from '../../../../test-support/documents/fixtures';
 import { TreeDocumentRow, TreeLevel } from '../../../shared/document-tree';
@@ -207,10 +207,10 @@ export const DocumentsTree: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText('Needed to finish Write the specification')).toBeVisible();
+    await expect(canvas.getByText('Needed to start Design the solution')).toBeVisible();
     await expect(
-      canvas.getByText('Initial content only · needed to start Design the solution'),
-    ).toBeVisible();
-    await expect(canvas.getByText('Initial content only')).toBeVisible();
+      canvas.getByRole('button', { name: /decisions.md.*Initial content only/ }),
+    ).toBeTruthy();
   },
 };
 
@@ -219,12 +219,10 @@ export const DocumentsTree: Story = {
  * that does not fit beside the name takes its own line, cut at the end (the tooltip has it all).
  */
 export const DocumentsTreeNarrow: Story = {
-  render: renderTree(390),
+  render: renderTree(320),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const label = await canvas.findByText(
-      'Initial content only · needed to start Design the solution',
-    );
+    const label = await canvas.findByText('Needed to start Design the solution');
     await expect(label).toBeVisible();
     const name = canvas.getByText('ux.md');
     // Under the name, not beside it; the name is not cut.
@@ -233,7 +231,9 @@ export const DocumentsTreeNarrow: Story = {
     );
     await expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
     // A label that fits stays beside the name.
-    const short = canvas.getByText('Initial content only');
+    const short = within(
+      canvas.getByRole('button', { name: /decisions.md.*Initial content only/ }),
+    ).getByText('Initial content only', { selector: '.sr-only' }).parentElement!;
     await expect(
       Math.abs(
         short.getBoundingClientRect().top -
@@ -258,9 +258,21 @@ export const DocumentsTreeWithoutGates: Story = {
       </div>
     </NotificationProvider>
   ),
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, userEvent }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findAllByText('Initial content only')).toHaveLength(2);
+    const labels = await canvas.findAllByText('Initial content only', { selector: '.sr-only' });
+    await expect(labels).toHaveLength(2);
+    const initial = canvas.getByRole('button', { name: /decisions.md.*Initial content only/ });
+    const normal = canvas.getByRole('button', { name: /^backend.md/ });
+    await expect(initial.getBoundingClientRect().height).toBe(
+      normal.getBoundingClientRect().height,
+    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Actions: decisions.md' }));
+    await waitFor(() => expect(within(document.body).getByRole('menu')).toBeVisible());
+    await expect(
+      within(within(document.body).getByRole('menu')).getByText('Initial content only'),
+    ).toBeVisible();
+    await userEvent.keyboard('{Escape}');
     await expect(canvas.queryByText(/needed to|used in/i)).toBeNull();
     await expect(canvas.queryByText(/requirements could not be loaded/)).toBeNull();
   },

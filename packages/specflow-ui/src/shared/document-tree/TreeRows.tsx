@@ -181,6 +181,7 @@ export function TreeDocumentRow({
   state,
   details = [],
   spokenDetail,
+  indicator,
   current,
   disabled,
   onOpen,
@@ -199,6 +200,8 @@ export function TreeDocumentRow({
   details?: readonly string[];
   /** Read with the name; sighted users get it from the tooltip. */
   spokenDetail?: string;
+  /** Compact standing fact on the filename line; explained in the tooltip and accessible name. */
+  indicator?: { readonly icon: IconName; readonly label: string };
   /** The document that is open, nothing else. */
   current: boolean;
   disabled?: boolean;
@@ -218,7 +221,10 @@ export function TreeDocumentRow({
       <div className={treeRowClassName}>
         {editor ?? (
           <>
-            <TreeRowTooltip name={name} details={details}>
+            <TreeRowTooltip
+              name={name}
+              details={indicator ? [indicator.label, ...details] : details}
+            >
               {(label) => {
                 const leading = (
                   <>
@@ -241,6 +247,12 @@ export function TreeDocumentRow({
                     >
                       {name}
                     </span>
+                    {indicator && (
+                      <span className={treeStateLabelClassName}>
+                        <Icon name={indicator.icon} size="sm" />
+                        <span className="sr-only"> {indicator.label}</span>
+                      </span>
+                    )}
                   </>
                 );
                 const content = (

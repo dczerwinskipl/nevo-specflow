@@ -33,7 +33,11 @@ an attention form), `details` and `spokenDetail` (tooltip lines and the text rea
 `glyph` (the document's icon), `wrap` (a wrapping instead of a single-line name), and the focus
 wiring (`buttonRef`, `focus`). `flat` (a top level without folders) and `lead` (the document that
 leads its level above the folders) are structural rules of the tree, not per-screen geometry: any
-tree that has that structure gets the same geometry. The screen root provides the `TooltipProvider`.
+tree that has that structure gets the same geometry. The screen root provides the `TooltipProvider`. A `TreeDocumentRow` may carry an `indicator`
+(icon plus full label) for a compact standing fact. It stays on the filename line, uses the muted
+state-label geometry, and exposes its label in the accessible name and row tooltip. It never
+replaces a blocking relation's text. The owning product must also expose the explanation on touch
+(for Documents, the existing row actions menu/popover).
 
 | Export                                             | Apply to                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

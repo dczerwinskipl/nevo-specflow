@@ -73,6 +73,30 @@ describe('shared document tree rows', () => {
     expect(missing.textContent).toContain('File missing');
   });
 
+  it('keeps a compact fact in the accessible name and removes it when the fact no longer applies', () => {
+    const fixture = (baseline: boolean) => (
+      <TooltipProvider>
+        <TreeLevel top>
+          <TreeDocumentRow
+            name="notes.md"
+            current={false}
+            onOpen={noop}
+            indicator={baseline ? { icon: 'info', label: 'Initial content only' } : undefined}
+          />
+        </TreeLevel>
+      </TooltipProvider>
+    );
+    const view = render(fixture(true));
+    const file = row('notes.md.*Initial content only');
+    const explanation = screen.getByText('Initial content only');
+    expect(explanation.className).toBe('sr-only');
+    expect(explanation.parentElement?.querySelector('svg')).not.toBeNull();
+    expect(file.querySelectorAll('button')).toHaveLength(0);
+    view.rerender(fixture(false));
+    expect(screen.queryByText('Initial content only')).toBeNull();
+    expect(row('notes.md').getAttribute('aria-current')).toBeNull();
+  });
+
   it('marks only the open document as current', () => {
     tree(
       <>

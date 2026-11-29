@@ -118,6 +118,11 @@ both only when both apply.
   archetype template or generated, for example a new `task.md`) → **Initial content only**. It
   describes the current content relative to that baseline, not whether an edit happened.
   `authored` → nothing. Unknown (no `contentState`) → nothing.
+- In the Documents tree this standing fact is a small, muted **info** icon beside the filename,
+  not a subtitle or warning. Its full "Initial content only" explanation is in the row's hover/focus
+  tooltip and accessible name, and in its actions menu/popover for touch. The indicator disappears
+  when the reported content state is no longer `baseline`. Other document-list surfaces retain
+  their existing textual presentation.
 
 #### Workflow relations
 
@@ -129,15 +134,16 @@ both only when both apply.
 
 #### Combined row label
 
-- **Together.** "Initial content only · needed to finish Write the specification": the content state
-  first, then the relation.
+- **Together.** In this tree the content indicator stays on the filename line and the relation
+  remains a text label (including its warning when it blocks now). Other lists keep the combined
+  "Initial content only · needed to finish Write the specification" label.
 
-| Content state | Relation                                                       | Label (this tree)                                         | Tone                             |
-| ------------- | -------------------------------------------------------------- | --------------------------------------------------------- | -------------------------------- |
-| baseline      | none                                                           | Initial content only                                      | muted (a standing fact)          |
-| authored      | none                                                           | none                                                      | —                                |
-| any           | needed to finish / needed to start, blocking now (`blocksNow`) | [Initial content only · n]eeded to finish / start <step>  | attention, with its warning icon |
-| any           | needed to start, not blocking now; used                        | [Initial content only · n]eeded to start / used in <step> | secondary (the work at hand)     |
+| Content state | Relation                                                       | Label (this tree)                                        | Tone                             |
+| ------------- | -------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------- |
+| baseline      | none                                                           | info indicator (Initial content only)                    | muted (a standing fact)          |
+| authored      | none                                                           | none                                                     | —                                |
+| any           | needed to finish / needed to start, blocking now (`blocksNow`) | Needed to finish / start <step> (indicator if baseline)  | attention, with its warning icon |
+| any           | needed to start, not blocking now; used                        | Needed to start / used in <step> (indicator if baseline) | secondary (the work at hand)     |
 
 - The attention tone is only for a relation whose gate refuses the action the run waits for now (`blocksNow`); the content state never adds attention.
 - The tooltip adds the full label, the gate and the sections it still lacks ("Needs the Acceptance section").
@@ -146,7 +152,7 @@ both only when both apply.
 
 - While the workflow projection loads, the rows show their content state only (no layout change when the relations arrive).
 - When it cannot be read, the rows keep their content state and a quiet note after the list says that the workflow's requirements could not be loaded, so no row silently reads as "not needed". (The Overview shows no label until the projection has answered, then the final ones: its header never flips between "N · initial content only" and per-row labels.) A save or a tree operation refreshes the projection, so a gate the change satisfies stops saying "needed".
-- Once the run ended no gate relates a document, so a closed Specification shows only **Initial content only**.
+- Once the run ended no gate relates a document, so a closed Specification shows only the initial-content indicators.
 - Rows are never reordered by their label.
 - The archetype's expected types (3.4) are a separate, type-level fact and never say "needed".
 

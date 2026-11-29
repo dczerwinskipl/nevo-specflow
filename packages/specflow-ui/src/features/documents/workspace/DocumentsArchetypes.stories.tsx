@@ -101,9 +101,31 @@ const protectedAction = { available: false, reason: 'protected' } as const;
  * the listing limit. `plain`: that tree without the notes (the usual tree).
  */
 type Scenario =
-  'states' | 'read-only' | 'conflict' | 'project' | 'tree-notes' | 'plain' | 'long-tree';
+  | 'states'
+  | 'read-only'
+  | 'conflict'
+  | 'project'
+  | 'tree-notes'
+  | 'plain'
+  | 'long-tree'
+  | 'initial-content';
 
 function treeFor(scenario: Scenario): DocumentTree {
+  if (scenario === 'initial-content') {
+    const tree = treeFor('plain');
+
+    return {
+      ...tree,
+      documents: tree.documents.map((doc) => ({
+        ...doc,
+        ...(doc.id === 'ux-2'
+          ? { path: 'architecture/research-for-the-initial-content-indicator.md' }
+          : {}),
+        contentState: doc.id === 'ux-2' || doc.id === 'overview' ? 'baseline' : 'authored',
+      })),
+    };
+  }
+
   if (scenario === 'long-tree') {
     return {
       ...treeFor('plain'),
@@ -502,7 +524,16 @@ export const Default: Story = {
   argTypes: {
     scenario: {
       control: 'inline-radio',
-      options: ['states', 'tree-notes', 'plain', 'long-tree', 'read-only', 'conflict', 'project'],
+      options: [
+        'states',
+        'tree-notes',
+        'plain',
+        'long-tree',
+        'initial-content',
+        'read-only',
+        'conflict',
+        'project',
+      ],
     },
     path: {
       control: 'select',
@@ -701,6 +732,61 @@ export const TreeSearchPinsWithFiles: Story = {
       scroller.scrollTop = 0;
     }
 
+    await settleViewport();
+  },
+};
+
+/** Baseline files keep one compact row, with a touch-accessible explanation in their actions. */
+export const InitialContentIndicators: Story = {
+  args: { scenario: 'initial-content' },
+  globals: { viewport: { value: 'phone390', isRotated: false } },
+  beforeEach: async () => {
+    await (await browserPage()).viewport(390, 700);
+  },
+  play: async ({ userEvent }) => {
+    await body().findByRole('searchbox', { name: 'Search files' });
+    await settleViewport(390, 700);
+    const row = await body().findByRole(
+      'button',
+      {
+        name: /^research-for-the-initial-content-indicator.md.*Initial content only/,
+      },
+      { timeout: 5000 },
+    );
+    const normal = body().getByRole('button', { name: /^ux.md/ });
+    await expect(row.getBoundingClientRect().height).toBe(normal.getBoundingClientRect().height);
+    const marker = within(row).getByText('Initial content only', {
+      selector: '.sr-only',
+    }).parentElement!;
+    await expect(marker).toBeVisible();
+    await expect(
+      Math.abs(
+        marker.getBoundingClientRect().top -
+          within(row)
+            .getByText('research-for-the-initial-content-indicator.md')
+            .getBoundingClientRect().top,
+      ),
+    ).toBeLessThan(4);
+
+    await settleViewport(390, 700);
+    await userEvent.click(
+      body().getByRole('button', {
+        name: 'Actions: research-for-the-initial-content-indicator.md',
+      }),
+    );
+    const menu = body().getByRole('menu');
+    await waitFor(() => expect(within(menu).getByText('Initial content only')).toBeVisible());
+    await userEvent.keyboard('{Escape}');
+    // The protected main file explains the same fact in its existing popover.
+    await userEvent.click(body().getByRole('button', { name: 'Actions: overview.md' }));
+    await waitFor(() =>
+      expect(
+        within(body().getByRole('dialog', { name: 'Actions: overview.md' })).getByText(
+          'Initial content only',
+        ),
+      ).toBeVisible(),
+    );
+    await userEvent.keyboard('{Escape}');
     await settleViewport();
   },
 };

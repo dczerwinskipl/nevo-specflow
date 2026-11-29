@@ -85,11 +85,11 @@ export function DocumentTreeLevel({
     const label = doc.dangling ? undefined : documentTrailingLabel(doc, context.catalogue);
     const type = label?.kind === 'type' ? label.text : undefined;
     const lead = !doc.dangling && doc.protected;
-    // The shared document state label; the step is named (the active step is not on this page).
+    // Content is a compact indicator; workflow relations keep the named-step text.
     const state = doc.dangling
       ? undefined
       : stateRow(
-          documentStateLabel(doc.contentState, context.relations?.get(doc.id), {
+          documentStateLabel(undefined, context.relations?.get(doc.id), {
             stepOnScreen: false,
           }),
         );
@@ -104,6 +104,11 @@ export function DocumentTreeLevel({
             : documentRowGlyph(doc, declaredTypeIcon(context.catalogue, doc.type))
         }
         lead={lead}
+        indicator={
+          !doc.dangling && doc.contentState === 'baseline'
+            ? { icon: 'info', label: t('documents.state.initialContent') }
+            : undefined
+        }
         // A dangling entry (the registry lists a file that is not on disk) keeps its place.
         state={
           doc.dangling ? { text: t('documents.tree.fileMissing'), attention: true } : state?.state

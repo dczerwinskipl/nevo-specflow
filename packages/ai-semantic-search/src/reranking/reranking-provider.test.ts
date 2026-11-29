@@ -4,6 +4,21 @@ import { createTeiRerankingProvider } from './reranking-provider';
 
 describe('TEI reranking boundary', () => {
   const signal = new AbortController().signal;
+  it('handles long slash runs, including a non-matching suffix, when forming the endpoint', async () => {
+    const slashes = '/'.repeat(100_000);
+    for (const [baseUrl, endpoint] of [
+      [`http://model.test${slashes}`, 'http://model.test/rerank'],
+      [`http://model.test${slashes}segment`, `http://model.test${slashes}segment/rerank`],
+    ] as const) {
+      const http = vi
+        .fn<typeof fetch>()
+        .mockResolvedValue(Response.json([{ index: 0, score: 0.5 }]));
+      const provider = createTeiRerankingProvider({ baseUrl }, http);
+      expect(await provider.score('q', ['a'], signal)).toEqual({ ok: true, scores: [0.5] });
+      expect(http.mock.calls[0]?.[0]).toBe(endpoint);
+    }
+  });
+
   it('sends the original query and texts, then restores the input score order', async () => {
     const http = vi.fn<typeof fetch>().mockResolvedValue(
       Response.json([

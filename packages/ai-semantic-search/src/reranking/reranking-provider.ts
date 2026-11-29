@@ -12,7 +12,12 @@ export function createTeiRerankingProvider(
   settings: { readonly baseUrl: string; readonly apiKey?: string },
   fetchImpl: typeof fetch = fetch,
 ): RerankingProvider {
-  const endpoint = `${settings.baseUrl.replace(/\/+$/, '')}/rerank`;
+  let end = settings.baseUrl.length;
+  while (end > 0 && settings.baseUrl.charCodeAt(end - 1) === 47) {
+    end--;
+  }
+
+  const endpoint = `${settings.baseUrl.slice(0, end)}/rerank`;
 
   return {
     async score(query, texts, signal) {

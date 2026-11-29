@@ -896,10 +896,8 @@ export const SearchNoMatches: Story = {
 };
 
 /**
- * The sticky search field docks while the results scroll under it. With scroll-driven animations
- * (Chromium here) it is transparent at rest and takes the docked material (its `::before` layer)
- * and the divider exactly when it docks; without them it keeps the material and the divider
- * follows the stuck state.
+ * The search keeps one opaque workspace material and balanced insets at rest, while approaching
+ * the top and while pinned. Scrolling does not introduce a divider or a second surface.
  */
 export const SearchFieldDocksWhileScrolled: Story = {
   play: async ({ userEvent }) => {
@@ -907,31 +905,53 @@ export const SearchFieldDocksWhileScrolled: Story = {
     await searchFor(userEvent, 'session', () =>
       expect(liveSearchStatus().textContent).toMatch(/^\d+ results$/),
     );
-    const bar = screen().getByRole('search');
-    const scroller = bar.closest<HTMLElement>('.scroll-area-viewport')!;
-    const transparent = 'rgba(0, 0, 0, 0)';
-    const timeline = CSS.supports('animation-timeline: view()');
-    // With a scroll timeline the material and the divider are the bar's `::before` layer; without
-    // one the material is the bar's background (always on) and the divider its border.
-    const surface = () =>
-      timeline
-        ? getComputedStyle(bar, '::before').opacity === '1'
-          ? 'docked'
-          : 'rest'
-        : getComputedStyle(bar).borderBottomColor === transparent
-          ? 'rest'
-          : 'docked';
-    await expect(surface()).toBe('rest');
-    await expect(getComputedStyle(bar).backgroundImage === 'none').toBe(timeline);
+    for (const width of [320, 390, 900, 1440]) {
+      await settleViewport(width, 600);
+      const bar = screen().getByRole('search');
+      const scroller = bar.closest<HTMLElement>('.scroll-area-viewport')!;
+      const treatment = () => {
+        const style = getComputedStyle(bar);
 
-    scroller.scrollTop = scroller.scrollHeight;
-    await waitFor(() => expect(surface()).toBe('docked'));
-    await expect(Math.round(bar.getBoundingClientRect().top)).toBe(
-      Math.round(scroller.getBoundingClientRect().top),
-    );
+        return {
+          background: style.backgroundImage,
+          border: style.borderBottomWidth,
+          shadow: style.boxShadow,
+          padding: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft],
+          overlay: getComputedStyle(bar, '::before').content,
+        };
+      };
 
-    scroller.scrollTop = 0;
-    await waitFor(() => expect(surface()).toBe('rest'));
+      scroller.scrollTop = 0;
+      await waitFor(() => expect(scroller.scrollTop).toBe(0));
+      const initial = treatment();
+      await expect(initial.padding).toEqual(['12px', '12px', '12px', '12px']);
+      await expect(initial.border).toBe('0px');
+      await expect(initial.shadow).toBe('none');
+      await expect(initial.overlay).toBe('none');
+      await expect(initial.background).toContain('linear-gradient');
+      const offset = bar.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+
+      scroller.scrollTop = offset / 2;
+      await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(0));
+      await expect(treatment()).toEqual(initial);
+
+      scroller.scrollTop = scroller.scrollHeight;
+      await waitFor(() =>
+        expect(Math.round(bar.getBoundingClientRect().top)).toBe(
+          Math.round(scroller.getBoundingClientRect().top),
+        ),
+      );
+      await expect(treatment()).toEqual(initial);
+      // The field and its surrounding material stay above the rows scrolling underneath.
+      const field = bar.querySelector('input')!;
+      const box = field.getBoundingClientRect();
+      await expect(bar.contains(document.elementFromPoint(box.x + box.width / 2, box.y + 2))).toBe(
+        true,
+      );
+      scroller.scrollTop = 0;
+    }
+
+    await settleViewport();
   },
 };
 

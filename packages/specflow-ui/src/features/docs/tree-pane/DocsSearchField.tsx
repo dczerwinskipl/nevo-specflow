@@ -7,7 +7,7 @@ const touchPrimaryInputQuery = '(pointer: coarse)';
 
 /**
  * The tree pane's search field in a sticky `TreeSearchBar`: the only part of the pane that stays at
- * the top of the scroller; docked there it takes the opaque docked surface and its divider.
+ * the top of the scroller, keeping the same workspace material and insets while scrolling.
  *
  * The software keyboard: on Narrow, focusing the field scrolls the pane so the field is at the top
  * (the picker leaves the view while typing). The keyboard closes, keeping the text, on Enter (touch
@@ -58,7 +58,6 @@ export function DocsSearchField({
     <TreeSearchBar
       ref={block}
       sticky
-      scrollRoot={scrollRoot}
       onFocus={(event) => {
         const node = event.currentTarget;
         if (supportsSplit || !(event.target instanceof HTMLInputElement) || !scrollRoot) {

@@ -193,7 +193,7 @@ export function DocsSearchPanel({
   }
 
   return (
-    // The tree block: the field first (its sticky sentinel sits at the block's top), the status row
+    // The tree block: the field first, the status row
     // and its lines, then the results or the tree.
     <div className={treeBlockClassName}>
       {/* Escape or the clear button empties the field and keeps focus there: the tree returns. */}

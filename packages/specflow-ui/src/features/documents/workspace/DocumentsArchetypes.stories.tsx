@@ -100,9 +100,24 @@ const protectedAction = { available: false, reason: 'protected' } as const;
  * the tree block shows its own notes alone: a missing file, an entry that could not be read and
  * the listing limit. `plain`: that tree without the notes (the usual tree).
  */
-type Scenario = 'states' | 'read-only' | 'conflict' | 'project' | 'tree-notes' | 'plain';
+type Scenario =
+  'states' | 'read-only' | 'conflict' | 'project' | 'tree-notes' | 'plain' | 'long-tree';
 
 function treeFor(scenario: Scenario): DocumentTree {
+  if (scenario === 'long-tree') {
+    return {
+      ...treeFor('plain'),
+      documents: documentTreeFixture({
+        documents: Array.from({ length: 40 }, (_, index) => ({
+          id: `meeting-${index + 1}`,
+          path: `notes/meeting-${String(index + 1).padStart(2, '0')}-identity-provider-integration.md`,
+          classification: 'unclassified',
+          type: undefined,
+        })),
+      }).documents,
+    };
+  }
+
   if (scenario === 'project') {
     return treeFor('states');
   }
@@ -487,7 +502,7 @@ export const Default: Story = {
   argTypes: {
     scenario: {
       control: 'inline-radio',
-      options: ['states', 'tree-notes', 'plain', 'read-only', 'conflict', 'project'],
+      options: ['states', 'tree-notes', 'plain', 'long-tree', 'read-only', 'conflict', 'project'],
     },
     path: {
       control: 'select',
@@ -621,9 +636,46 @@ export const TreeSearchWithoutMatches: Story = {
     const bar = field.closest<HTMLElement>('[role="search"]')!;
     await expect(getComputedStyle(bar).position).toBe('static');
     await expect(getComputedStyle(bar).backgroundImage).toBe('none');
+    const style = getComputedStyle(bar);
+    await expect([
+      style.paddingTop,
+      style.paddingRight,
+      style.paddingBottom,
+      style.paddingLeft,
+    ]).toEqual(['12px', '12px', '12px', '12px']);
+    await expect(style.borderBottomWidth).toBe('0px');
     await userEvent.type(field, 'zzzqqq');
     await screen.findByText('No matching files');
     await expect(screen.queryByText(/could not be read|missing file|first entries/)).toBeNull();
+  },
+};
+
+/** The shared search in Documents keeps its insets but scrolls away with a long file tree. */
+export const TreeSearchScrollsWithFiles: Story = {
+  args: { scenario: 'long-tree' },
+  play: async ({ userEvent }) => {
+    for (const width of [320, 390, 900, 1440]) {
+      await settleViewport(width, 600);
+      const field = await body().findByRole('searchbox', { name: 'Search files' });
+      const folder = body().getByRole('button', { name: 'notes' });
+      if (folder.getAttribute('aria-expanded') !== 'true') {
+        await userEvent.click(folder);
+      }
+
+      const bar = field.closest<HTMLElement>('[role="search"]')!;
+      const scroller = bar.closest<HTMLElement>('.scroll-area-viewport')!;
+      await expect(getComputedStyle(bar).position).toBe('static');
+      await expect(getComputedStyle(bar).paddingTop).toBe('12px');
+      scroller.scrollTop = scroller.scrollHeight;
+      await waitFor(() =>
+        expect(bar.getBoundingClientRect().bottom).toBeLessThan(
+          scroller.getBoundingClientRect().top,
+        ),
+      );
+      scroller.scrollTop = 0;
+    }
+
+    await settleViewport();
   },
 };
 

@@ -21,8 +21,6 @@ export const treePaneTextClassName = 'px-4';
 /**
  * The tree block, one block of the pane stack (12 px from its neighbours): section heading, search
  * bar, filter status, notes and the list, the results or the empty result, 4 px apart inside it. A
- * part that renders nothing renders no element. Positioned, so a sticky search bar's sentinel (at
- * the block's top) scrolls with the block, and the scope of the bar's scroll timeline
- * (`workspace-docked-scope`), which the sentinel and the bar share.
+ * part that renders nothing renders no element.
  */
-export const treeBlockClassName = 'workspace-docked-scope relative grid min-w-0 gap-1';
+export const treeBlockClassName = 'grid min-w-0 gap-1';

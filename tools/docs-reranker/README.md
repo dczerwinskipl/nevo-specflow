@@ -19,7 +19,7 @@ and loopback port 11436. CUDA kernels are warmed before the health endpoint beco
 embeddings and index state; searches check verification when they need it. Keep the process running while searching. This helper is a
 serial, unauthenticated local development endpoint; do not expose it as a network service.
 This helper requires CUDA; other serving environments need separate latency and calibration measurements. The measured environment used PyTorch 2.11.0+cu128,
-Transformers 4.57.6, Accelerate 1.13.0, bitsandbytes 0.49.2 and a 16 GB RTX 4070 Ti SUPER. The 8B model downloads about 16 GB of weights and occupies a substantial part of this GPU alongside the embedding model. The product does not install or start this service.
+Transformers 5.24.1, Accelerate 1.13.0, bitsandbytes 0.49.2 and a 16 GB RTX 4070 Ti SUPER. The 8B model downloads about 16 GB of weights and occupies a substantial part of this GPU alongside the embedding model. The product does not install or start this service.
 
 Add to `.nevo/local/config.yaml`, retaining the existing embedding settings:
 

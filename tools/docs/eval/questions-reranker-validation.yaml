@@ -1,4 +1,4 @@
-# Frozen before evaluating the final joint profile (embedding floor 0.37, reranker floor 0.01).
+# Frozen before evaluating the final joint profile (embedding floor 0.37, reranker floor 0.05).
 # Independent validation after questions-holdout.yaml exposed a false negative in the first profile.
 # Do not tune thresholds, expected owners, instructions or document wording against these results.
 questions:

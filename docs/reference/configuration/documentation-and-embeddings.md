@@ -378,7 +378,7 @@ all workspace searches, never a workspace checkout's AI endpoints or secrets.
 ai:
   reranking:
     baseUrl: http://127.0.0.1:11436
-    minScore: 0.01
+    minScore: 0.05
     timeoutMs: 3000
     # apiKeyEnv: RERANKING_API_KEY
 ```

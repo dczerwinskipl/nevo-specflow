@@ -32,7 +32,7 @@ ai:
     minSimilarity: 0.37
   reranking:
     baseUrl: http://127.0.0.1:11436
-    minScore: 0.01
+    minScore: 0.05
 ```
 
 Both thresholds belong to this model/instruction/candidate profile. Read the

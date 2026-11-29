@@ -674,6 +674,25 @@ export const TreeSearchPinsWithFiles: Story = {
           Math.round(scroller.getBoundingClientRect().top),
         ),
       );
+      await expect(getComputedStyle(scroller).scrollPaddingTop).toBe('60px');
+      const coveredRow = Array.from(scroller.querySelectorAll<HTMLButtonElement>('button')).find(
+        (node) => {
+          const top = node.getBoundingClientRect().top;
+
+          return (
+            !node.hasAttribute('aria-haspopup') &&
+            top >= scroller.getBoundingClientRect().top &&
+            top < bar.getBoundingClientRect().bottom
+          );
+        },
+      );
+      await expect(coveredRow).toBeTruthy();
+      coveredRow!.focus();
+      await waitFor(() =>
+        expect(coveredRow!.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+          bar.getBoundingClientRect().bottom,
+        ),
+      );
       field.focus();
       await expect(field).toHaveFocus();
       scroller.scrollTop = 0;

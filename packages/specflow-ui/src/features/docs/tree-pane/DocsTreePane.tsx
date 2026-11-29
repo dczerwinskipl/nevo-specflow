@@ -5,6 +5,7 @@ import type { WorkspaceDocsTree } from '@nevo/specflow-contracts/docs';
 import {
   treePaneBlockClassName,
   treePaneContentClassName,
+  treePaneViewportClassName,
   treePaneTextClassName,
 } from '../../../shared/document-tree';
 import type { DocsReaderSearch } from '../reader/readerSearch';
@@ -110,6 +111,7 @@ export function DocsTreePane({
           direction="vertical"
           className="min-h-0 flex-1"
           contentClassName={treePaneContentClassName}
+          viewportClassName={treePaneViewportClassName}
           viewportRef={setViewport}
           tabIndex={-1}
         >

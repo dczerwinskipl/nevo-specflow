@@ -8,6 +8,7 @@ export {
   treeBlockClassName,
   treePaneBlockClassName,
   treePaneContentClassName,
+  treePaneViewportClassName,
   treePaneTextClassName,
 } from './treePane';
 export { useRovingTree, type TreeRowFocus } from './useRovingTree';

@@ -14,6 +14,7 @@ import {
 import {
   treePaneBlockClassName,
   treePaneContentClassName,
+  treePaneViewportClassName,
   treePaneTextClassName,
 } from '../../../shared/document-tree';
 import {
@@ -104,6 +105,7 @@ export function DocumentsTreePanel({
         direction="both"
         className="min-h-0 flex-1"
         contentClassName={treePaneContentClassName}
+        viewportClassName={treePaneViewportClassName}
       >
         {/* Stacked: the tree is the first view, so the way back to the Session sits above it (an open
             document shows its own link; on a split layout the document area carries it). */}

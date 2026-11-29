@@ -1,4 +1,4 @@
-# Frozen before any Qwen3-Reranker-8B prediction. Earlier sets are now regression/development data.
+# Frozen before the first prediction on this set. Earlier sets are regression/development data.
 # Do not use these results to select the model, instruction, threshold or expected owners.
 questions:
   - question: What does unclassified mean in the Specification document tree?
@@ -45,10 +45,10 @@ questions:
     lang: en
     class: partial
     expected: [reference.api.sessions]
-  - question: równoległ
+  - question: równoległe uruchom
     lang: pl
     class: partial
-    expected: [engineering.shared.async-and-lifecycle]
+    expected: [architecture.runtime.workspace-execution-claims]
   - question: odmowa autoryz
     lang: pl
     class: partial

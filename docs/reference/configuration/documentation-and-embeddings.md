@@ -378,7 +378,7 @@ all workspace searches, never a workspace checkout's AI endpoints or secrets.
 ai:
   reranking:
     baseUrl: http://127.0.0.1:11436
-    minScore: 0.016
+    minScore: 0.01
     minQueryLength: 4
     timeoutMs: 3000
     # apiKeyEnv: RERANKING_API_KEY
@@ -389,7 +389,7 @@ query or fragment; `/rerank` is appended. `apiKeyEnv` names an upper-case enviro
 never a literal secret. `minScore` is a finite number from 0 to 1 inclusive. `timeoutMs` is a
 positive integer at most 3000 (default 3000), clipped to the remaining search answer budget.
 The service owns its model and instruction; calibrate the threshold whenever either changes.
-The example threshold is meaningful only for the evaluated Qwen3 reranker profile, together
+The example threshold is meaningful only for the evaluated Qwen3-Reranker-8B NF4 profile, together
 with the embedding cosine floor 0.36. It is not a universal answerability threshold.
 
 After ordinary ranking, only documents without a word match are verified, using their best

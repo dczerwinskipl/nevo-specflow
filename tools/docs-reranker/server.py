@@ -5,10 +5,10 @@ import json
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 import torch
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
-MODEL = "Qwen/Qwen3-Reranker-4B"
-REVISION = "22e683669bc0f0bd69640a1354a6d0aebcfeede5"
+MODEL = "Qwen/Qwen3-Reranker-8B"
+REVISION = "77d193c791ed757ca307ee72715aa132723da912"
 INSTRUCTION = "Given a web search query, retrieve relevant passages that answer the query"
 PREFIX = (
     '<|im_start|>system\nJudge whether the Document meets the requirements based on the Query '
@@ -22,16 +22,21 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=11436)
-    parser.add_argument("--device", choices=["cuda", "cpu"], default="cuda")
     args = parser.parse_args()
     torch.set_num_threads(4)
     tokenizer = AutoTokenizer.from_pretrained(MODEL, revision=REVISION, padding_side="left")
     model = AutoModelForCausalLM.from_pretrained(
         MODEL,
         revision=REVISION,
-        torch_dtype=torch.float16 if args.device == "cuda" else torch.float32,
+        torch_dtype=torch.float16,
         attn_implementation="sdpa",
-        device_map=args.device,
+        device_map="cuda",
+        quantization_config=BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=torch.float16,
+        ),
     ).eval()
     head = tokenizer.encode(PREFIX, add_special_tokens=False)
     tail = tokenizer.encode(SUFFIX, add_special_tokens=False)
@@ -49,7 +54,7 @@ def main():
             batch = tokenizer.pad({"input_ids": inputs}, padding=True, return_tensors="pt")
             with torch.inference_mode():
                 logits = model(
-                    **batch.to(args.device), logits_to_keep=1, use_cache=False
+                    **batch.to("cuda"), logits_to_keep=1, use_cache=False
                 ).logits[:, -1, :].float()
                 scores.extend((logits[:, yes] - logits[:, no]).sigmoid().tolist())
         return sorted(
@@ -104,7 +109,7 @@ def main():
         warm = tokenizer(
             ["Software documentation and relevant technical instructions. " * 100] * 8,
             return_tensors="pt", padding=True,
-        ).to(args.device)
+        ).to("cuda")
         model(**warm, logits_to_keep=1, use_cache=False)
         del warm
     print(json.dumps({"ready": MODEL, "revision": REVISION, "port": args.port}), flush=True)

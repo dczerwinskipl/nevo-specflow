@@ -3,6 +3,11 @@
 // Runtime config loading both call it with the parsed top level of each file, so both entry points
 // apply identical ownership rules. It reads no files and no environment.
 
+import {
+  mergeRerankingLayers,
+  parseRerankingLayer,
+  type RerankingSettings,
+} from '../search/reranking-settings';
 import { DocsConfigError } from '../errors';
 import { parseDocsConfig, type DocsSettings } from './docs-settings';
 import {
@@ -17,6 +22,7 @@ export interface DocsConfiguration {
   readonly docs: DocsSettings;
   /** `undefined`: no embedding endpoint is configured. */
   readonly embeddings: EmbeddingsSettings | undefined;
+  readonly reranking?: RerankingSettings;
 }
 
 /** The parsed top level of each configuration file; an absent file is `undefined`. */
@@ -65,5 +71,11 @@ export function parseDocsConfiguration(sources: DocsConfigurationSources): DocsC
     mergeEmbeddingsLayers(projectEmbeddings, localEmbeddings),
   );
 
-  return { docs, embeddings };
+  const projectReranking = inFile(projectLabel, () => parseRerankingLayer(project));
+  const localReranking = inFile(localLabel, () => parseRerankingLayer(local));
+  const reranking = inFile(`${projectLabel} + ${localLabel}`, () =>
+    mergeRerankingLayers(projectReranking, localReranking),
+  );
+
+  return { docs, embeddings, ...(reranking === undefined ? {} : { reranking }) };
 }

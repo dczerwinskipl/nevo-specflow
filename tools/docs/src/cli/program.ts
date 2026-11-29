@@ -137,6 +137,7 @@ function addEvalCommand(program: Command, ctx: LauncherContext): void {
       'replace ai.embeddings.queryInstruction for this run (the literal query prefix)',
     )
     .option('--no-query-instruction', 'run without ai.embeddings.queryInstruction')
+    .option('--no-reranking', 'control run without ai.reranking verification')
     .option(
       '--random <count>',
       'add <count> generated nonsense strings (seeded) to the questions',
@@ -152,6 +153,7 @@ function addEvalCommand(program: Command, ctx: LauncherContext): void {
       async (opts: {
         questions: string;
         minSimilarity?: string;
+        reranking: boolean;
         queryInstruction?: string | boolean;
         random: string;
         randomSeed: string;
@@ -168,6 +170,7 @@ function addEvalCommand(program: Command, ctx: LauncherContext): void {
           questions,
           ctx.env ?? process.env,
           {
+            reranking: opts.reranking,
             ...(opts.minSimilarity === undefined
               ? {}
               : { floors: parseFloors(opts.minSimilarity) }),

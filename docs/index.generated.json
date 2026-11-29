@@ -7053,9 +7053,10 @@
         "enabling semantic documentation search or configuring an embedding endpoint",
         "changing the semantic search step of nevo-specflow init",
         "diagnosing a docs or ai.embeddings configuration error",
-        "choosing a relevance cutoff (minSimilarity) for semantic search results"
+        "choosing a relevance cutoff (minSimilarity) for semantic search results",
+        "configuring optional verification of vector-only search results with ai.reranking"
       ],
-      "summary": "The docs namespace (root, search.semantic), the documentation settings file <docs.root>/docs.yaml (taxonomy, proposals, exclude) and the ai.embeddings endpoint (baseUrl, model, optional protocol, spaceId, dimensions, apiKeyEnv, queryInstruction, minSimilarity, batchSize, timeoutMs): which file holds them, how they merge, their validation and defaults, and documentation-only configuration.",
+      "summary": "The docs namespace (root, search.semantic), the documentation settings file <docs.root>/docs.yaml (taxonomy, proposals, exclude) and the ai.embeddings endpoint (baseUrl, model, optional protocol, spaceId, dimensions, apiKeyEnv, queryInstruction, minSimilarity, batchSize, timeoutMs): which file holds them, how they merge, their validation and defaults, optional ai.reranking candidate verification, and documentation-only configuration.",
       "related": [
         "adr.0020-documentation-discovery-is-a-product-capability",
         "adr.0021-product-neutral-ai-semantic-search-engine",

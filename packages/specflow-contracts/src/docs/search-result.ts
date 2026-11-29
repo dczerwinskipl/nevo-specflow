@@ -9,7 +9,8 @@ import { Type, type Static } from 'typebox';
  * - `semantic-disabled`: `docs.search.semantic` is absent or `false`;
  * - `no-endpoint`: no `ai.embeddings` endpoint is configured;
  * - `endpoint-unreachable`: the endpoint failed, timed out or answered unusable vectors, or the
- *   variable named by `ai.embeddings.apiKeyEnv` is not set;
+ *   variable named by `ai.embeddings.apiKeyEnv` is not set, or configured candidate verification
+ *   (`ai.reranking`) failed;
  * - `index-building`: the index is not yet complete for the current documents (another process is
  *   updating it; it is not built yet, was built with another model or more sections lack vectors
  *   than a search embeds; or the search skipped the refresh with `--no-refresh`); it becomes current
@@ -172,7 +173,7 @@ const skipped = Type.Optional(Type.Array(DocsSkippedDocumentSchema));
 /**
  * Ranked documents, best first, with the mode that produced them and, when lexical, why, and the
  * documents the search left out (`skipped`). `results` holds at most the requested limit; it may
- * hold fewer, or none, also in hybrid mode when a relevance cutoff (`ai.embeddings.minSimilarity`)
+ * hold fewer, or none, also in hybrid mode when a relevance cutoff (`ai.embeddings.minSimilarity` or `ai.reranking`)
  * is configured.
  */
 export const DocsSearchResultSchema = Type.Union(

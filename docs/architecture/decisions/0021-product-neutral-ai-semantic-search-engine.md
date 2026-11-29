@@ -197,6 +197,16 @@ engine does not fail a search because embeddings are unavailable.
 An external `VectorStore` (for example a hosted shared index) is a possible later adapter and is not
 part of this decision.
 
+## Optional candidate verification
+
+The engine package also exposes a product-neutral `RerankingProvider` port and a fetch-only
+TEI-compatible adapter. The adapter scores query/text pairs and validates complete normalized
+responses; it neither selects candidates nor decides relevance thresholds. No model SDK or native
+runtime is bundled. Documentation owns the optional `ai.reranking` configuration, candidate
+selection after document fusion, lexical-hit protection and failure policy. Removing weak vector
+candidates does not alter embedding identity or require reindexing. Both proposal visibility
+rankings share verification verdicts. Runtime checkout trust rules also apply to this endpoint.
+
 ## Consequences
 
 - Other corpora (Specification documents, code) can reuse the engine by providing a chunk source,

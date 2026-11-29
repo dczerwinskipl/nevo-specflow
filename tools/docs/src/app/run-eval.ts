@@ -43,6 +43,8 @@ export const EVAL_DEPTH = 10;
 export type EvalFloor = number | null;
 
 export interface EvalOptions {
+  /** Control run on the same corpus without optional candidate verification. */
+  readonly reranking?: boolean;
   /**
    * Floors to run the hybrid variant with, in order. Absent: the configured
    * `ai.embeddings.minSimilarity` (none when it is not set).
@@ -106,6 +108,7 @@ export interface EvalVariantSummary {
 }
 
 export interface EvalReport {
+  readonly reranking?: { readonly minScore: number };
   readonly model?: string;
   readonly queryInstruction?: string;
   readonly variants: readonly EvalVariantSummary[];
@@ -125,11 +128,20 @@ export async function runEval(
   env: Readonly<Record<string, string | undefined>>,
   options: EvalOptions = {},
 ): Promise<EvalReport> {
-  const configuration = withQueryInstruction(loadDocsSettings(project), options.queryInstruction);
+  const configured = withQueryInstruction(loadDocsSettings(project), options.queryInstruction);
+  const { reranking: _reranking, ...withoutReranking } = configured;
+  const configuration: DocsConfiguration =
+    options.reranking === false ? withoutReranking : configured;
   const floors = options.floors ?? [configuration.embeddings?.minSimilarity ?? null];
   const corpus = openFileSystemCorpus(project.root, configuration.docs, rules);
   const index = await openProjectIndex(project.root, corpus, configuration);
-  const search = withQueryEmbeddedOnce(openDocsSearch({ corpus, configuration, env, index }));
+  const opened = openDocsSearch({ corpus, configuration, env, index });
+  // A manual comparison measures one corpus snapshot, even if the checkout is being edited.
+  const snapshot = await opened.chunks.load();
+  const search = withQueryEmbeddedOnce({
+    ...opened,
+    chunks: { load: () => Promise.resolve(snapshot) },
+  });
   const lexical: DocsSearch = {
     chunks: search.chunks,
     vectors: { reason: { code: 'semantic-disabled', message: 'The eval runs without vectors.' } },
@@ -258,6 +270,9 @@ export async function runEval(
     ...(configuration.embeddings?.queryInstruction === undefined
       ? {}
       : { queryInstruction: configuration.embeddings.queryInstruction }),
+    ...(configuration.reranking === undefined
+      ? {}
+      : { reranking: { minScore: configuration.reranking.minScore } }),
     variants: [
       ...variantNames.slice(0, 2).map((name) => summary(name)),
       ...hybrids.map((hybrid) => summary(hybrid.name, hybrid.floor)),

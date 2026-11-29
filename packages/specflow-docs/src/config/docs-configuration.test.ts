@@ -129,3 +129,37 @@ describe('parseDocsConfiguration', () => {
     expect(() => parse(project, local)).toThrow(message);
   });
 });
+
+describe('ai.reranking configuration', () => {
+  const reranking = { baseUrl: 'http://127.0.0.1:11436', minScore: 0.2 };
+  it('is optional and merges local keys without changing embeddings', () => {
+    expect(parse().reranking).toBeUndefined();
+    expect(
+      parse(
+        { ai: { reranking, embeddings: endpoint } },
+        { ai: { reranking: { minScore: 0.3, apiKeyEnv: 'RERANK_KEY' } } },
+      ),
+    ).toMatchObject({
+      embeddings: endpoint,
+      reranking: { ...reranking, minScore: 0.3, apiKeyEnv: 'RERANK_KEY' },
+    });
+  });
+  it.each([
+    { minScore: undefined },
+    { baseUrl: undefined },
+    { minScore: -0.1 },
+    { minScore: 1.1 },
+    { timeoutMs: 3001 },
+    { timeoutMs: 0 },
+    { apiKey: 'secret' },
+    { apiKeyEnv: 'literal-key' },
+    { baseUrl: 'https://user:password@test' },
+    { baseUrl: 'https://test?key=secret' },
+    { unexpected: true },
+  ])('rejects invalid/incomplete reranking settings %j', (overrides) => {
+    const input = Object.fromEntries(
+      Object.entries({ ...reranking, ...overrides }).filter(([, value]) => value !== undefined),
+    );
+    expect(() => parse(undefined, { ai: { reranking: input } })).toThrow(/ai.reranking/);
+  });
+});

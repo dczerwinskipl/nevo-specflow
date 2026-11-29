@@ -4,6 +4,8 @@
 
 import {
   SEARCH_REASON,
+  createTeiRerankingProvider,
+  type RerankingProvider,
   type EmbeddingProvider,
   type EmbeddingPurpose,
   reciprocalRankFusion,
@@ -40,6 +42,7 @@ import {
   type IndexVectors,
 } from '../semantic-index/refresh-policy';
 import { toHit } from './result';
+import type { RerankingSettings } from './reranking-settings';
 
 /**
  * Candidates each ranking contributes per requested document before the two are fused, so a document
@@ -63,6 +66,10 @@ export type DocsSearchVectors =
 export interface DocsSearch {
   readonly chunks: DocsChunkSource;
   readonly vectors: DocsSearchVectors;
+  readonly reranking?: {
+    readonly settings: RerankingSettings;
+    readonly provider?: RerankingProvider;
+  };
 }
 
 export interface OpenDocsSearchOptions {
@@ -100,6 +107,14 @@ export function openDocsSearch(options: OpenDocsSearchOptions): DocsSearch {
 
   return {
     chunks: index.chunks,
+    ...(configuration.reranking === undefined
+      ? {}
+      : {
+          reranking: {
+            settings: configuration.reranking,
+            ...rerankingProvider(configuration.reranking, options.env),
+          },
+        }),
     vectors: {
       store: index.store,
       writes: index.writes,
@@ -163,12 +178,9 @@ export async function searchDocumentation(
   search: DocsSearch,
   request: DocsSearchRequest,
 ): Promise<DocsSearchResult> {
-  const loaded = await search.chunks.load();
-  const vectors = await withRefreshDeadline(request, (deadline) =>
-    vectorsFor(search.vectors, loaded.chunks, request, deadline),
-  );
+  const { proposalsLeftOut: _leftOut, ...result } = await executeSearch(search, request, false);
 
-  return rank(search, request, loaded, vectors);
+  return result;
 }
 
 /** A search result plus how many proposals the same search would have added. */
@@ -190,31 +202,103 @@ export async function searchDocumentationWithLeftOut(
   search: DocsSearch,
   request: DocsSearchRequest,
 ): Promise<DocsSearchWithLeftOut> {
+  return executeSearch(search, request, !request.includeProposals);
+}
+
+function rerankingProvider(
+  settings: RerankingSettings,
+  env: Readonly<Record<string, string | undefined>>,
+): { readonly provider?: RerankingProvider } {
+  const apiKey = settings.apiKeyEnv === undefined ? undefined : env[settings.apiKeyEnv];
+  if (settings.apiKeyEnv !== undefined && !apiKey?.trim()) {
+    return {};
+  }
+
+  return {
+    provider: createTeiRerankingProvider({
+      baseUrl: settings.baseUrl,
+      ...(apiKey === undefined ? {} : { apiKey }),
+    }),
+  };
+}
+
+interface RankedDocuments {
+  readonly result: DocsSearchResult;
+  readonly vectorTexts: ReadonlyMap<string, string>;
+}
+
+/** One corpus snapshot, embedding and verification batch for both visibility rankings. */
+async function executeSearch(
+  search: DocsSearch,
+  request: DocsSearchRequest,
+  countLeftOut: boolean,
+): Promise<DocsSearchWithLeftOut> {
   const loaded = await search.chunks.load();
+  const started = performance.now();
   const prepared = await withRefreshDeadline(request, (deadline) =>
     vectorsFor(search.vectors, loaded.chunks, request, deadline),
   );
   const vectors = 'reason' in prepared ? prepared : withQueryEmbeddedOnce(prepared);
-  const result = await rank(search, request, loaded, vectors);
-  if (request.includeProposals) {
-    return { ...result, proposalsLeftOut: 0 };
+  const requests = countLeftOut
+    ? [request, { ...request, includeProposals: true, refresh: false }]
+    : [request];
+  let ranked = await Promise.all(requests.map((value) => rank(search, value, loaded, vectors)));
+  if (search.reranking !== undefined) {
+    const texts = [
+      ...new Set(
+        ranked.flatMap(({ result, vectorTexts }) =>
+          result.mode === 'hybrid' ? [...vectorTexts.values()] : [],
+        ),
+      ),
+    ];
+    if (texts.length > 0) {
+      const remaining =
+        request.answerBudgetMs === undefined
+          ? Infinity
+          : request.answerBudgetMs - (performance.now() - started);
+      const timeout = Math.min(search.reranking.settings.timeoutMs ?? QUERY_TIMEOUT_MS, remaining);
+      const verification =
+        timeout <= 0 || search.reranking.provider === undefined
+          ? ({ ok: false } as const)
+          : await search.reranking.provider.score(
+              request.query,
+              texts,
+              AbortSignal.timeout(Math.max(1, Math.floor(timeout))),
+            );
+      if (verification.ok) {
+        const scores = new Map(texts.map((text, i) => [text, verification.scores[i]!]));
+        const minimum = search.reranking.settings.minScore;
+        ranked = ranked.map(({ result, vectorTexts }) => ({
+          vectorTexts,
+          result: {
+            ...result,
+            results: result.results.filter(
+              (hit) => hit.wordMatch || (scores.get(vectorTexts.get(hit.id)!) ?? -1) >= minimum,
+            ),
+          },
+        }));
+      } else {
+        // Recompute both pools from words, so the proposal count and main result agree on failure.
+        const reason: DocsSearchReason = {
+          code: 'endpoint-unreachable',
+          message:
+            'Result verification is unavailable; searches are lexical until it is available.',
+        };
+        ranked = await Promise.all(
+          requests.map((value) => rank(search, value, loaded, { reason })),
+        );
+      }
+    }
   }
 
-  const including = await rank(
-    search,
-    { ...request, includeProposals: true, refresh: false },
-    loaded,
-    vectors,
-  );
+  const result = ranked[0]!.result;
   const proposals = new Set(
-    loaded.documents
-      .filter((document) => document.proposal)
-      .map((document) => asString(document.record.id)),
+    loaded.documents.filter((doc) => doc.proposal).map((doc) => asString(doc.record.id)),
   );
 
   return {
     ...result,
-    proposalsLeftOut: including.results.filter((hit) => proposals.has(hit.id)).length,
+    proposalsLeftOut: ranked[1]?.result.results.filter((hit) => proposals.has(hit.id)).length ?? 0,
   };
 }
 
@@ -250,7 +334,7 @@ async function rank(
   request: DocsSearchRequest,
   { chunks, documents, searchEngine, skipped }: DocsChunks,
   vectors: SearchVectors,
-): Promise<DocsSearchResult> {
+): Promise<RankedDocuments> {
   const candidates = request.limit * DOCUMENT_CANDIDATES_PER_RESULT;
   const sections = await searchEngine().search({
     query: request.query,
@@ -282,14 +366,22 @@ async function rank(
       );
     });
 
-  return sections.mode === 'hybrid'
-    ? { mode: 'hybrid', results, skipped }
-    : {
-        mode: 'lexical',
-        reason: await lexicalReason(search.vectors, sections.reason, chunks.length, request),
-        results,
-        skipped,
-      };
+  const result: DocsSearchResult =
+    sections.mode === 'hybrid'
+      ? { mode: 'hybrid', results, skipped }
+      : {
+          mode: 'lexical',
+          reason: await lexicalReason(search.vectors, sections.reason, chunks.length, request),
+          results,
+          skipped,
+        };
+  const vectorTexts = new Map(
+    results
+      .filter((hit) => !hit.wordMatch)
+      .map((hit) => [hit.id, sectionsById.get(hit.id)!.chunks[0]!.chunk.embeddingText]),
+  );
+
+  return { result, vectorTexts };
 }
 
 /** An identity mismatch the engine found is a rebuild need; any other reason maps as it is. */

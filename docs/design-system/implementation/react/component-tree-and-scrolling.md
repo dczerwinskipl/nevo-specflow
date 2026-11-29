@@ -81,15 +81,19 @@ and type versus hybrid search with proposals; `DocumentsExplorer` and `DocsTreeP
 and so do their filtering and search logic), but take one geometry, one search container and one
 empty search result from `src/shared/document-tree`. Do not restyle these parts per screen.
 
-**Pane stack (`treePane.ts`).** The scroller content is `treePaneContentClassName`: the pane's
-vertical inset only (`py-2`), the blocks 12 px apart (`gap-3`), no margins (`mb-*`) and no negative
-margins. Every block carries the 8 px inline inset itself (`treePaneBlockClassName`); a text block
-on the text column uses `treePaneTextClassName` (16 px); a full-width block (the search bar) has
-neither. The blocks, in order: back link, context line or workspace picker, notices and attention
-blocks (Close refusals, expected types, skipped documents), the tree block. The tree block
-(`treeBlockClassName`, `gap-1`) holds section heading, search bar, filter or search
-status, notes and the list, the results or the empty result. A block or part that renders nothing
-renders no element, so it costs no gap; a hidden live region (`sr-only`) is out of the flow.
+**Pane layout (`TreePaneLayout.tsx`).** Both product panes use the shared `TreePane`: a fixed,
+transparent header followed by one DS `ScrollArea`. The header contains `TreeSearchBar` and, in
+Documentation, the workspace picker and optional Session back link above it. Search is outside
+the list viewport, not a sticky overlay inside it. Rows cannot pass behind the field. The native
+scrollbar and edge indicators belong to the list, without another frame, surface or nested scroller.
+
+**Pane blocks (`treePane.ts`).** Context blocks use `treePaneContentClassName` (`py-2`, `gap-3`);
+each carries its own 8 px inline inset (`treePaneBlockClassName`), while text blocks use
+`treePaneTextClassName` (16 px). The list content uses `treeBlockClassName` (`gap-1`) and an 8 px
+bottom inset. Documents' Close refusals, read-only line and expected types scroll before its tree
+messages. Documentation's fallback, skipped-file disclosure and unavailable-corpus messages also
+scroll before the tree or results; expanding diagnostics must not consume the fixed search area.
+A part that renders nothing costs no gap; a hidden live region (`sr-only`) is out of the flow.
 
 **Text column.** Two inline edges, measured from the pane's inner edge: the search field's border at
 12 px, and the text column at 16 px, where the rows' content (the icon of a document, a flat name),
@@ -100,15 +104,11 @@ plus an optional trailing control (the Documents type filter), `role="search"`, 
 12 px inset above, below and beside the field (`p-3`). There is no divider, shadow or additional
 overlay. Its 36 px control and two 12 px insets make a 60 px row.
 
-Both Documents and Documentation use the same sticky bar. It stays at `top: 0` within the tree block and uses the workspace's
-opaque flat material (Nevo UI `.workspace-docked-bar`) from the first frame, at rest and while
-pinned. Nothing scrolled underneath shows through, and scrolling does not change the field or
-introduce another surface or separator. Balanced insets keep the field clear of the panel's rounded
-top corners. This uses native sticky positioning without a sentinel, scroll timeline or observer.
-Both pane viewports use `treePaneViewportClassName` to give focusable content the search row's 60 px
-as scroll margin. Keyboard focus and `scrollIntoView` therefore reveal a row below the pinned search
-instead of leaving it covered. Search controls are excluded so focusing the pinned field does not
-scroll the pane back to its beginning. This does not add visible padding to the tree.
+Both Documents and Documentation keep the same transparent search row above the viewport.
+It has no background, divider, shadow, sentinel, scroll timeline or observer, and scrolling does
+not change its treatment. Balanced insets keep the field clear of the panel's rounded top corners.
+Native focus scrolling reveals rows within the list's own bounds. There is no sticky overlap or
+search-height scroll margin to compensate; returning focus to search preserves the list position.
 
 **Empty search result (`TreeSearchEmpty`).** One variant for a search or filter that leaves nothing
 in a tree pane: `EmptyState variant="inline"`, no icon, its text on the text column (block inset
@@ -144,11 +144,11 @@ block; a filter never hides them. A screen does not add a fourth tone or its own
 
 Measured in Storybook (CSS px at 390 with a coarse pointer; the 1440 values are the same):
 
-| Element             | Documents                                                 | Documentation                                 |
-| ------------------- | --------------------------------------------------------- | --------------------------------------------- |
-| Search bar          | `TreeSearchBar`, 60 high, field border at 12, sticky      | `TreeSearchBar`, 60 high, field at 12, sticky |
-| Empty search result | `TreeSearchEmpty`, 100 high, title at 16                  | `TreeSearchEmpty`, 100 high, title at 16      |
-| Notes               | attention and quiet `InlineNote`, icon on the text column | status lines on the text column               |
+| Element             | Documents                                                 | Documentation                                |
+| ------------------- | --------------------------------------------------------- | -------------------------------------------- |
+| Search bar          | `TreeSearchBar`, 60 high, field border at 12, fixed       | `TreeSearchBar`, 60 high, field at 12, fixed |
+| Empty search result | `TreeSearchEmpty`, 100 high, title at 16                  | `TreeSearchEmpty`, 100 high, title at 16     |
+| Notes               | attention and quiet `InlineNote`, icon on the text column | status lines on the text column              |
 
 The standalone `Link` layout box (44 px on coarse pointers, see [Target size](component-guidelines.md#target-size)) is
 unchanged: a proposal to shrink it to its content height was deferred by the owner (2026-11-15),

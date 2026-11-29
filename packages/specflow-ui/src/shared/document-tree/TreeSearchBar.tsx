@@ -8,9 +8,8 @@ interface TreeSearchBarProps extends HTMLAttributes<HTMLDivElement> {
 
 /**
  * The search row of a tree pane: the field and an optional trailing control across the pane's full
- * width, with the same 12 px inset around the row. Both trees keep the bar sticky with one
- * opaque workspace material at rest and while pinned, without a scroll-triggered divider or
- * surface change.
+ * width, with the same 12 px inset around the row. Both trees keep this transparent row
+ * outside their list viewport: it needs no sticky overlay, divider or separate surface.
  */
 export const TreeSearchBar = forwardRef<HTMLDivElement, TreeSearchBarProps>(function TreeSearchBar(
   { children, className, ...props },
@@ -20,10 +19,7 @@ export const TreeSearchBar = forwardRef<HTMLDivElement, TreeSearchBarProps>(func
     <div
       ref={ref}
       role="search"
-      className={cn(
-        'workspace-docked-bar sticky top-0 z-10 flex min-w-0 items-center gap-1 p-3',
-        className,
-      )}
+      className={cn('flex min-w-0 items-center gap-1 p-3', className)}
       {...props}
     >
       {children}

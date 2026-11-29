@@ -1,11 +1,10 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { AppContent, ScrollArea, TooltipProvider, Typography, cn } from '@nevo/ui';
+import { AppContent, TooltipProvider, Typography, cn } from '@nevo/ui';
 import type { WorkspaceDocsTree } from '@nevo/specflow-contracts/docs';
 import {
   treePaneBlockClassName,
   treePaneContentClassName,
-  treePaneViewportClassName,
   treePaneTextClassName,
 } from '../../../shared/document-tree';
 import type { DocsReaderSearch } from '../reader/readerSearch';
@@ -60,7 +59,7 @@ export function DocsTreePane({
   onOpen: (documentId: string, sectionId?: string) => void;
 }) {
   const { t } = useTranslation();
-  // The scroll viewport: its scroll is kept per entry, and the search field docks in it.
+  // The list viewport: its scroll is kept per entry; the picker and search stay above it.
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   usePaneScrollMemory(historyEntry, viewport);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set());
@@ -106,50 +105,48 @@ export function DocsTreePane({
     // The pane's tooltips (the tree rows' paths) share one provider, as in the Documents explorer.
     <TooltipProvider delayDuration={300}>
       <AppContent className="h-full w-full">
-        {/* The pane's rows are focusable themselves: the scroller adds no Tab stop of its own. */}
-        <ScrollArea
-          direction="vertical"
-          className="min-h-0 flex-1"
-          contentClassName={treePaneContentClassName}
-          viewportClassName={treePaneViewportClassName}
+        <DocsSearchPanel
+          hidden={problem !== undefined}
+          workspaceId={workspaceId}
+          historyEntry={historyEntry}
           viewportRef={setViewport}
-          tabIndex={-1}
+          header={
+            <div className={treePaneContentClassName}>
+              {sessionBack && <div className={treePaneBlockClassName}>{sessionBack}</div>}
+              {picker && <div className={treePaneBlockClassName}>{picker}</div>}
+            </div>
+          }
+          preamble={
+            <div className="grid gap-3 empty:hidden">
+              {notices.map((notice) => (
+                <Typography
+                  key={notice}
+                  as="p"
+                  variant="body-sm"
+                  role="status"
+                  className={cn('text-content-secondary wrap-anywhere', treePaneTextClassName)}
+                >
+                  {notice}
+                </Typography>
+              ))}
+              {problem !== undefined
+                ? problem && <div className={treePaneBlockClassName}>{problem}</div>
+                : tree &&
+                  tree.skipped.length > 0 && (
+                    <div className={treePaneBlockClassName}>
+                      <SkippedDocuments skipped={tree.skipped} docsRoot={tree.docsRoot} />
+                    </div>
+                  )}
+            </div>
+          }
+          search={search}
+          onSearchChange={onSearchChange}
+          proposals={proposals}
+          activeDocumentId={activeDocumentId}
+          onOpen={onOpen}
         >
-          {sessionBack && <div className={treePaneBlockClassName}>{sessionBack}</div>}
-          {picker && <div className={treePaneBlockClassName}>{picker}</div>}
-          {notices.map((notice) => (
-            <Typography
-              key={notice}
-              as="p"
-              variant="body-sm"
-              role="status"
-              className={cn('text-content-secondary wrap-anywhere', treePaneTextClassName)}
-            >
-              {notice}
-            </Typography>
-          ))}
-          {problem !== undefined
-            ? problem && <div className={treePaneBlockClassName}>{problem}</div>
-            : tree &&
-              tree.skipped.length > 0 && (
-                <div className={treePaneBlockClassName}>
-                  <SkippedDocuments skipped={tree.skipped} docsRoot={tree.docsRoot} />
-                </div>
-              )}
-          <DocsSearchPanel
-            hidden={problem !== undefined}
-            workspaceId={workspaceId}
-            historyEntry={historyEntry}
-            scrollRoot={viewport}
-            search={search}
-            onSearchChange={onSearchChange}
-            proposals={proposals}
-            activeDocumentId={activeDocumentId}
-            onOpen={onOpen}
-          >
-            {treeView}
-          </DocsSearchPanel>
-        </ScrollArea>
+          {treeView}
+        </DocsSearchPanel>
       </AppContent>
     </TooltipProvider>
   );

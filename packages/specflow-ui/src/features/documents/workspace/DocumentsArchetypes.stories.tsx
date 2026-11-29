@@ -624,7 +624,7 @@ export const TreeMessageHierarchy: Story = {
 };
 
 /**
- * A plain tree uses the shared sticky search; a search that finds nothing shows the empty result.
+ * A plain tree uses the shared fixed search; a search that finds nothing shows the empty result.
  */
 export const TreeSearchWithoutMatches: Story = {
   args: { scenario: 'plain' },
@@ -633,8 +633,9 @@ export const TreeSearchWithoutMatches: Story = {
     const screen = body();
     const field = await screen.findByRole('searchbox', { name: 'Search files' });
     const bar = field.closest<HTMLElement>('[role="search"]')!;
-    await expect(getComputedStyle(bar).position).toBe('sticky');
-    await expect(getComputedStyle(bar).backgroundImage).toContain('linear-gradient');
+    await expect(bar.closest('.scroll-area-viewport')).toBeNull();
+    await expect(getComputedStyle(bar).backgroundImage).toBe('none');
+    await expect(getComputedStyle(bar).backgroundColor).toBe('rgba(0, 0, 0, 0)');
     const style = getComputedStyle(bar);
     await expect([
       style.paddingTop,
@@ -649,7 +650,7 @@ export const TreeSearchWithoutMatches: Story = {
   },
 };
 
-/** Both trees use the same sticky search core; Documents adds no repeated visible root title. */
+/** Both trees use the same fixed search core; Documents adds no repeated visible root title. */
 export const TreeSearchPinsWithFiles: Story = {
   args: { scenario: 'long-tree' },
   play: async ({ userEvent }) => {
@@ -662,36 +663,36 @@ export const TreeSearchPinsWithFiles: Story = {
       }
 
       const bar = field.closest<HTMLElement>('[role="search"]')!;
-      const scroller = bar.closest<HTMLElement>('.scroll-area-viewport')!;
-      await expect(getComputedStyle(bar).position).toBe('sticky');
+      const pane = bar.closest('[data-tree-pane]')!;
+      const scroller = pane.querySelector<HTMLElement>('.scroll-area-viewport')!;
+      await expect(bar.closest('.scroll-area-viewport')).toBeNull();
+      await expect(pane.querySelectorAll('.scroll-area-viewport')).toHaveLength(1);
+      await expect(getComputedStyle(bar).backgroundImage).toBe('none');
+      await expect(getComputedStyle(bar).backgroundColor).toBe('rgba(0, 0, 0, 0)');
       await expect(getComputedStyle(bar).paddingTop).toBe('12px');
       const rootName = body().getByRole('heading', { name: 'Specification documents' });
       await expect(rootName.getBoundingClientRect().height).toBeLessThanOrEqual(1);
       await expect(body().getByRole('list', { name: 'Specification documents' })).toBeTruthy();
+      const top = bar.getBoundingClientRect().top - pane.getBoundingClientRect().top;
       scroller.scrollTop = scroller.scrollHeight;
+      await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(0));
+      await expect(bar.getBoundingClientRect().top - pane.getBoundingClientRect().top).toBe(top);
+      await expect(scroller.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        bar.getBoundingClientRect().bottom,
+      );
       await waitFor(() =>
-        expect(Math.round(bar.getBoundingClientRect().top)).toBe(
-          Math.round(scroller.getBoundingClientRect().top),
+        expect(scroller.closest('.scroll-area')!.getAttribute('data-edge-top')).toBe('true'),
+      );
+      // Native focus scrolling now reveals a row inside its own viewport; no sticky clearance is needed.
+      const row = body().getByRole('button', { name: /^meeting-20-identity-provider/ });
+      row.focus();
+      await waitFor(() =>
+        expect(row.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+          scroller.getBoundingClientRect().top,
         ),
       );
-      const coveredRow = Array.from(scroller.querySelectorAll<HTMLButtonElement>('button')).find(
-        (node) => {
-          const top = node.getBoundingClientRect().top;
-
-          return (
-            !node.hasAttribute('aria-haspopup') &&
-            top >= scroller.getBoundingClientRect().top &&
-            top < bar.getBoundingClientRect().bottom
-          );
-        },
-      );
-      await expect(coveredRow).toBeTruthy();
-      await expect(getComputedStyle(coveredRow!).scrollMarginTop).toBe('60px');
-      coveredRow!.focus();
-      await waitFor(() =>
-        expect(coveredRow!.getBoundingClientRect().top).toBeGreaterThanOrEqual(
-          bar.getBoundingClientRect().bottom,
-        ),
+      await expect(row.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        scroller.getBoundingClientRect().bottom,
       );
       const scrollAfterRowFocus = scroller.scrollTop;
       field.focus();

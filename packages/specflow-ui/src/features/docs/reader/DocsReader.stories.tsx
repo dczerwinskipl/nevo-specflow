@@ -274,7 +274,24 @@ export const SkippedOne: Story = {
     await waitFor(() => expect(panelHeight()).toBe(0));
   },
 };
-export const SkippedMany: Story = { args: { scenario: 'skipped-many' } };
+export const SkippedMany: Story = {
+  args: { scenario: 'skipped-many' },
+  play: async ({ userEvent }) => {
+    await settleViewport(390, 600);
+    const field = await screen().findByRole('searchbox', { name: 'Search documentation' });
+    const pane = field.closest('[data-tree-pane]')!;
+    const viewport = pane.querySelector<HTMLElement>('.scroll-area-viewport')!;
+    const disclosure = screen().getByRole('button', { name: /documents are skipped/ });
+    await expect(disclosure.closest('.scroll-area-viewport')).toBe(viewport);
+    await userEvent.click(disclosure);
+    const bar = field.closest('[role="search"]')!;
+    await expect(viewport.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      bar.getBoundingClientRect().bottom,
+    );
+    await expect(viewport.clientHeight).toBeGreaterThan(100);
+    await settleViewport();
+  },
+};
 export const IndexBuilding: Story = { args: { scenario: 'index-building' } };
 export const NoRootIndex: Story = { args: { scenario: 'no-root-index' } };
 export const SingleWorkspace: Story = { args: { single: true } };
@@ -752,7 +769,9 @@ export const SearchInAddress: Story = {
     );
     await expect(router().history.length).toBe(entries);
 
-    const pane = field.closest<HTMLElement>('.scroll-area-viewport')!;
+    const pane = field
+      .closest('[data-tree-pane]')!
+      .querySelector<HTMLElement>('.scroll-area-viewport')!;
     await waitFor(() => expect(pane.scrollHeight).toBeGreaterThan(pane.clientHeight + 120));
     pane.scrollTop = 120;
     const results = body.getByRole('region', { name: 'Search results' });
@@ -769,7 +788,10 @@ export const SearchInAddress: Story = {
       body.getByRole('checkbox', { name: /^Include proposals/ }).getAttribute('aria-checked'),
     ).toBe('true');
     await waitFor(() =>
-      expect(back.closest<HTMLElement>('.scroll-area-viewport')!.scrollTop).toBe(120),
+      expect(
+        back.closest('[data-tree-pane]')!.querySelector<HTMLElement>('.scroll-area-viewport')!
+          .scrollTop,
+      ).toBe(120),
     );
     await expect(router().history.length).toBe(entries + 1);
 
@@ -895,10 +917,7 @@ export const SearchNoMatches: Story = {
   },
 };
 
-/**
- * The search keeps one opaque workspace material and balanced insets at rest, while approaching
- * the top and while pinned. Scrolling does not introduce a divider or a second surface.
- */
+/** A transparent fixed search stays above one scrolling results viewport, without covering rows. */
 export const SearchFieldDocksWhileScrolled: Story = {
   play: async ({ userEvent }) => {
     await settleViewport(390, 600);
@@ -908,46 +927,34 @@ export const SearchFieldDocksWhileScrolled: Story = {
     for (const width of [320, 390, 900, 1440]) {
       await settleViewport(width, 600);
       const bar = screen().getByRole('search');
-      const scroller = bar.closest<HTMLElement>('.scroll-area-viewport')!;
-      const treatment = () => {
-        const style = getComputedStyle(bar);
-
-        return {
-          background: style.backgroundImage,
-          border: style.borderBottomWidth,
-          shadow: style.boxShadow,
-          padding: [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft],
-          overlay: getComputedStyle(bar, '::before').content,
-        };
-      };
-
-      scroller.scrollTop = 0;
-      await waitFor(() => expect(scroller.scrollTop).toBe(0));
-      const initial = treatment();
-      await expect(initial.padding).toEqual(['12px', '12px', '12px', '12px']);
-      await expect(initial.border).toBe('0px');
-      await expect(initial.shadow).toBe('none');
-      await expect(initial.overlay).toBe('none');
-      await expect(initial.background).toContain('linear-gradient');
-      const offset = bar.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
-
-      scroller.scrollTop = offset / 2;
-      await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(0));
-      await expect(treatment()).toEqual(initial);
-
+      const pane = bar.closest('[data-tree-pane]')!;
+      const scroller = pane.querySelector<HTMLElement>('.scroll-area-viewport')!;
+      await expect(bar.closest('.scroll-area-viewport')).toBeNull();
+      await expect(pane.querySelectorAll('.scroll-area-viewport')).toHaveLength(1);
+      const style = getComputedStyle(bar);
+      await expect(style.backgroundImage).toBe('none');
+      await expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+      await expect([
+        style.paddingTop,
+        style.paddingRight,
+        style.paddingBottom,
+        style.paddingLeft,
+      ]).toEqual(['12px', '12px', '12px', '12px']);
+      await expect(style.borderBottomWidth).toBe('0px');
+      await expect(style.boxShadow).toBe('none');
+      const top = bar.getBoundingClientRect().top - pane.getBoundingClientRect().top;
       scroller.scrollTop = scroller.scrollHeight;
+      await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(0));
+      await expect(bar.getBoundingClientRect().top - pane.getBoundingClientRect().top).toBe(top);
+      await expect(scroller.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        bar.getBoundingClientRect().bottom,
+      );
       await waitFor(() =>
-        expect(Math.round(bar.getBoundingClientRect().top)).toBe(
-          Math.round(scroller.getBoundingClientRect().top),
-        ),
+        expect(scroller.closest('.scroll-area')!.getAttribute('data-edge-top')).toBe('true'),
       );
-      await expect(treatment()).toEqual(initial);
-      // The field and its surrounding material stay above the rows scrolling underneath.
-      const field = bar.querySelector('input')!;
-      const box = field.getBoundingClientRect();
-      await expect(bar.contains(document.elementFromPoint(box.x + box.width / 2, box.y + 2))).toBe(
-        true,
-      );
+      const scroll = scroller.scrollTop;
+      screen().getByRole('searchbox', { name: 'Search documentation' }).focus();
+      await expect(scroller.scrollTop).toBe(scroll);
       scroller.scrollTop = 0;
     }
 

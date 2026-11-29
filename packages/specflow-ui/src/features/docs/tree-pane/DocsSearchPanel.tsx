@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Typography, cn } from '@nevo/ui';
 import type { WorkspaceDocsSearch } from '@nevo/specflow-contracts/docs';
-import { treeBlockClassName, treePaneTextClassName } from '../../../shared/document-tree';
+import { TreePane, treePaneTextClassName } from '../../../shared/document-tree';
 import { useDocsSearch } from '../read-model';
 import {
   docsReaderSearch,
@@ -56,7 +56,9 @@ function proposalCount(answer: HeldAnswer, proposals: ReadonlySet<string>): numb
 export function DocsSearchPanel({
   workspaceId,
   historyEntry,
-  scrollRoot,
+  header,
+  preamble,
+  viewportRef,
   search: address,
   onSearchChange,
   proposals,
@@ -73,8 +75,11 @@ export function DocsSearchPanel({
   workspaceId: string | undefined;
   /** The history entry of the address: a new one (Back, Forward, a push) takes its search. */
   historyEntry: string;
-  /** The pane's scroll viewport, where the search field docks. */
-  scrollRoot: HTMLElement | null;
+  /** Context above the field; remains outside the scrolling results. */
+  header?: ReactNode;
+  /** Notices scroll with the results so expanded diagnostics cannot consume the fixed header. */
+  preamble?: ReactNode;
+  viewportRef: Ref<HTMLDivElement>;
   /** The search the address holds. */
   search: DocsReaderSearch;
   /** Writes the search into the address (a replace). */
@@ -188,25 +193,27 @@ export function DocsSearchPanel({
     field.current?.focus();
   };
 
-  if (hidden) {
-    return null;
-  }
-
   return (
-    // The tree block: the field first, the status row
-    // and its lines, then the results or the tree.
-    <div className={treeBlockClassName}>
-      {/* Escape or the clear button empties the field and keeps focus there: the tree returns. */}
-      <DocsSearchField
-        inputRef={field}
-        scrollRoot={scrollRoot}
-        label={t('docs.search.label')}
-        maxLength={readerSearchMaxLength}
-        value={text}
-        onChange={setText}
-        onClear={clear}
-      />
-      {searching ? (
+    <TreePane
+      viewportRef={viewportRef}
+      header={
+        <>
+          {header}
+          {!hidden && (
+            <DocsSearchField
+              inputRef={field}
+              label={t('docs.search.label')}
+              maxLength={readerSearchMaxLength}
+              value={text}
+              onChange={setText}
+              onClear={clear}
+            />
+          )}
+        </>
+      }
+    >
+      {preamble}
+      {hidden ? null : searching ? (
         <>
           {(resultCount > 0 || filterShown) && (
             // At least one target tall, so no hit area reaches into the field above.
@@ -267,6 +274,6 @@ export function DocsSearchPanel({
       ) : (
         children
       )}
-    </div>
+    </TreePane>
   );
 }

@@ -157,16 +157,17 @@ documents") **together with** the reason line and the "no word match" line, in o
 announces per keystroke. While the answer loads it says nothing for the first 2 s, then once
 "Preparing search by meaning" (only when that line shows); a failure is announced once.
 
-### Sticky field and the software keyboard
+### Fixed field and the software keyboard
 
-- **The sticky set is the search field only** : the shared `TreeSearchBar` across the pane's full width, transparent at rest and, once docked, on the opaque docked material of the workspace with the `divider` line under it (so nothing scrolled underneath shows through), no shadow, at every width.
-- The scroll position itself switches it at the dock point (a scroll-driven animation); browsers without scroll-driven animations keep the material at all times and show the divider from `useStuck` (see [Tree pane](../../../design-system/implementation/react/component-tree-and-scrolling.md#tree-pane)).
-- The app header is already fixed.
-- The picker, the status row and the quiet lines scroll with the results.
-- At 390x844 (app header 57 px, sticky bar 45 px) this leaves about 742 px for results with the keyboard closed, and about 406 px with a 336 px keyboard open; a sticky status row would take about 44 px more.
-
-- Focusing the field on Narrow scrolls the pane so that the field is at the top, so the picker
-  leaves the view while typing. This is intended: typing needs the results, not the workspace.
+- The shared `TreePane` keeps the workspace picker (and optional Session back link) and
+  `TreeSearchBar` above one list `ScrollArea`, at every width. The 60 px search row has balanced
+  12 px field insets, no separate fill, divider or shadow. No content passes underneath it.
+- Fallback and skipped-file notices, the status row, quiet lines and tree/results scroll in the
+  list viewport. Its standard scrollbar and edge indicators show that more content is available.
+- The app header is already fixed. There is no nested scroller, sticky surface transition,
+  scroll-driven animation or sentinel observer.
+- Focusing the field preserves the list position; the picker stays above search. Available result
+  height follows the actual context header and software keyboard, rather than a fixed estimate.
 - The software keyboard closes without clearing the search when the user:
   - presses Enter (Search), on a touch-primary pointer only and never while confirming an IME
     composition;

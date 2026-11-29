@@ -35,12 +35,12 @@ Wide / Compact                                   Narrow
 
 ### Tree and search pane
 
-- **Composition:** optional workspace picker, sticky shared search field, then tree or results ([tree recipe](../../../design-system/implementation/react/component-tree-and-scrolling.md#tree-pane)).
+- **Composition:** fixed workspace picker and transparent shared search field, then one scrolling tree/results viewport ([tree recipe](../../../design-system/implementation/react/component-tree-and-scrolling.md#tree-pane)).
 - **Tree order:** folders before documents; folder README hub first, then document titles. Titles wrap; full path in tooltip/Properties. Current document is `aria-current` and its ancestor folders expand.
 - **Labels:** mark a proposal prefix once on its folder, not on every file. Do not show Draft status in tree.
 - **Search:** debounced text replaces tree with results; Escape/Clear restores tree selection. Status/count/filter precede one row per matching document, with best section and excerpt. Hide model/endpoint diagnostics; behavior is in [Search](documentation-reader-search.md#search).
 - **Index:** every registered workspace supports hybrid search; new worktrees seed Project Home's index and refresh changed chunks.
-- **Skipped documents:** the tree and search retain valid files. A collapsed disclosure under the workspace picker names the number skipped and reveals each path and validation error on demand. A skipped link is inert and explains why. When every file is skipped, the article area (Narrow: below the picker) explains that none passed validation and provides diagnostics; a single file's error is visible immediately in that state.
+- **Skipped documents:** the tree and search retain valid files. A collapsed disclosure at the start of the list viewport names the number skipped and reveals each path and validation error on demand. A skipped link is inert and explains why. When every file is skipped, the article area (Narrow: below the picker) explains that none passed validation and provides diagnostics; a single file's error is visible immediately in that state.
 - **Proposals:** excluded by default; `Include proposals (N)` reveals them with Proposal badges.
 
 ### Article and reading pane
@@ -60,21 +60,21 @@ Wide / Compact                                   Narrow
 
 ## States
 
-| State                                 | Tree pane                                               | Article area                                                                                                    |
-| ------------------------------------- | ------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Loading                               | workspace row, field, skeleton rows                     | document skeleton when a document is requested                                                                  |
-| Documentation not configured          | workspace picker only                                   | "No project documentation": where documents are read from (`docs.root`)                                         |
-| Not served (demo data, no project)    | workspace picker only                                   | "Project documentation is not available in the demo": why, and no Try again (asking again cannot change it)     |
-| No documents                          | workspace picker only                                   | "No documents yet"                                                                                              |
-| Every document skipped                | workspace picker only                                   | attention Alert "Documentation files exist, but none passed validation" and the skipped files with their errors |
-| Linked or remembered workspace gone   | quiet fallback line under the picker                    | normal (the project folder's documentation)                                                                     |
-| Workspace unavailable (explicit pick) | workspace picker only                                   | attention Alert with the folder: choose another workspace or Try again                                          |
-| Document not available                | normal (refreshed when the corpus changed)              | "This document is no longer available in this workspace" and the document id                                    |
-| Superseded document link              | normal                                                  | "This document was superseded" and Open <successor> when known                                                  |
-| Some documents skipped                | collapsed skipped-files disclosure, then field and tree | normal                                                                                                          |
-| No access (`docs.view` missing)       | whole surface                                           | "No access to the project documentation"; ask a project administrator                                           |
+| State                                 | Tree pane                                                | Article area                                                                                                    |
+| ------------------------------------- | -------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Loading                               | workspace row, field, skeleton rows                      | document skeleton when a document is requested                                                                  |
+| Documentation not configured          | workspace picker only                                    | "No project documentation": where documents are read from (`docs.root`)                                         |
+| Not served (demo data, no project)    | workspace picker only                                    | "Project documentation is not available in the demo": why, and no Try again (asking again cannot change it)     |
+| No documents                          | workspace picker only                                    | "No documents yet"                                                                                              |
+| Every document skipped                | workspace picker only                                    | attention Alert "Documentation files exist, but none passed validation" and the skipped files with their errors |
+| Linked or remembered workspace gone   | quiet fallback line under the picker                     | normal (the project folder's documentation)                                                                     |
+| Workspace unavailable (explicit pick) | workspace picker only                                    | attention Alert with the folder: choose another workspace or Try again                                          |
+| Document not available                | normal (refreshed when the corpus changed)               | "This document is no longer available in this workspace" and the document id                                    |
+| Superseded document link              | normal                                                   | "This document was superseded" and Open <successor> when known                                                  |
+| Some documents skipped                | fixed field, scrolling skipped-files disclosure and tree | normal                                                                                                          |
+| No access (`docs.view` missing)       | whole surface                                            | "No access to the project documentation"; ask a project administrator                                           |
 
-On Narrow the tree-pane-only states show their message under the workspace picker. Freshness: the
+On Narrow the tree-pane-only states show their message in the list viewport under the workspace picker. Freshness: the
 reader compares the corpus revision of the tree, article and search; on a difference it refreshes all
 three together without a banner, and never shows an article beside a tree of another revision
 (both areas load until they agree); a document gone in the new revision shows "Document not
@@ -93,8 +93,8 @@ corpus and a corpus whose files all failed validation keep their distinct states
 
 ## Keyboard and accessibility
 
-- Order: way back to the Session (when present), workspace picker, fallback or skipped disclosure, search
-  field, its clear button, then the tree, or while searching the proposals checkbox, its hint
+- Order: way back to the Session (when present), workspace picker, search
+  field, its clear button, fallback or skipped disclosure, then the tree, or while searching the proposals checkbox, its hint
   button and the results; then the article. Escape in the field (with text) clears the search,
   keeps focus in the field and returns to the tree. Enter in the field closes the software keyboard
   on a touch-primary (coarse) pointer only, never while an IME composition is being confirmed; with

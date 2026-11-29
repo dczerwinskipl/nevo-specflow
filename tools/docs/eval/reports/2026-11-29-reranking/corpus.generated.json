@@ -18,7 +18,7 @@
     "minScore": 0.01,
     "minQueryLength": 4
   },
-  "implementation": "90cf090433662a1924cedb0b827cd0a6af51d6b8",
+  "implementation": "29a2ef0779ba4538c1aa8a6e39ccb8e5effb8fbe",
   "rerankerRevision": "77d193c791ed757ca307ee72715aa132723da912",
   "rerankerModel": "Qwen/Qwen3-Reranker-8B",
   "quantization": {
@@ -27,5 +27,13 @@
     "compute": "float16"
   },
   "modelBatchSize": 16,
-  "modelMaxTokens": 8192
+  "modelMaxTokens": 8192,
+  "rerankerLibraries": {
+    "torch": "2.11.0+cu128",
+    "transformers": "5.24.1",
+    "accelerate": "1.16.0",
+    "bitsandbytes": "0.49.2",
+    "tokenizers": "0.23.3",
+    "huggingfaceHub": "2.5.0"
+  }
 }

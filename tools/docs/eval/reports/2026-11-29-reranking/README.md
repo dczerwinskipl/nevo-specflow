@@ -74,7 +74,11 @@ owners were fixed before the first prediction on that set; one concurrency quest
 against its owning contract before evaluation. The profile was not tuned against its results.
 The random sets use separate seeds; independently generated samples can repeat short strings.
 
-The original independent comparison is retained as `acceptance-first-pass-*.generated.json`.
+The original independent comparison is retained as `acceptance-first-pass-*.generated.json`
+(Transformers 4.57.6). Dependency review subsequently rejected that library version; the shipped
+helper pins Transformers 5.24.1 and Accelerate 1.16.0, also replacing rejected Accelerate 1.13.0.
+All five verified sets were replayed on these versions with the
+same model, quantization and thresholds, without retuning.
 After that first pass, the discovery ADRs and UI presentation contract were aligned with the
 implemented optional policy. The final tables replay all frozen fixtures on that final corpus,
 without changing the profile or expected owners. No fixture questions were added to documentation.
@@ -93,6 +97,18 @@ The final measurements call the actual product search API and actual model endpo
 the repository CLI. Every primary result's mode is recorded. Lexical fallbacks must not be
 interpreted as successful rejection by the model. The runs use a loaded, warmed service; service
 startup and heavy resource contention can still trigger the bounded lexical fallback.
+
+`contention-tuning.generated.json` retains an additional post-upgrade run during which the serial
+service also handled the API smoke. Two queries returned `lexical (endpoint-unreachable)`, and
+Recall@10 fell to 84%. This is not counted as successful rejection. The tuning comparison in the
+table was repeated on the warmed service in isolation with identical settings. The helper is not
+a concurrent production serving solution; the bounded fallback remains observable and necessary.
+`timeout-regression-4b.generated.json` retains another post-upgrade pass with one lexical fallback
+and Recall@10 of 70% instead of 75%, even without the overlapping smoke. Across the first five-set
+post-upgrade pass, 3/1021 primary responses fell back to words. The table describes the subsequent
+warmed comparison, including repeated tuning and 4B-regression sets, not a guarantee of endpoint
+availability. Deadline failures can lose useful vector-only owners, which is why the fallback mode
+is explicit; callers must not treat a lexical response as evidence of verified semantic rejection.
 
 ## Reproduction
 
@@ -125,7 +141,7 @@ search, proposal diagnostics and similarity diagnostic. Each run freezes one cor
 The control and verified files record every query and retained ID; `corpus.generated.json`
 identifies the measured source, content-hash snapshot, embedding weights and model profile.
 
-The measured environment used PyTorch 2.11.0+cu128, Transformers 4.57.6, Accelerate 1.13.0,
+The final measured environment used PyTorch 2.11.0+cu128, Transformers 5.24.1, Accelerate 1.16.0,
 bitsandbytes 0.49.2 and an RTX 4070 Ti SUPER with 16 GB VRAM, alongside the existing embedding
 model. The 8B weights download is about 16 GB. Native model libraries are confined to the
 optional development service; they are not dependencies of the TypeScript product or CI.

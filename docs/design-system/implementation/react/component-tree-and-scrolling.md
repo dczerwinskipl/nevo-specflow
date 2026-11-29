@@ -105,9 +105,10 @@ opaque flat material (Nevo UI `.workspace-docked-bar`) from the first frame, at 
 pinned. Nothing scrolled underneath shows through, and scrolling does not change the field or
 introduce another surface or separator. Balanced insets keep the field clear of the panel's rounded
 top corners. This uses native sticky positioning without a sentinel, scroll timeline or observer.
-Both pane viewports use `treePaneViewportClassName` to reserve the search row's 60 px as scroll
-padding. Keyboard focus and `scrollIntoView` therefore reveal a row below the pinned search instead
-of leaving it covered; this does not add visible padding to the tree.
+Both pane viewports use `treePaneViewportClassName` to give focusable content the search row's 60 px
+as scroll margin. Keyboard focus and `scrollIntoView` therefore reveal a row below the pinned search
+instead of leaving it covered. Search controls are excluded so focusing the pinned field does not
+scroll the pane back to its beginning. This does not add visible padding to the tree.
 
 **Empty search result (`TreeSearchEmpty`).** One variant for a search or filter that leaves nothing
 in a tree pane: `EmptyState variant="inline"`, no icon, its text on the text column (block inset

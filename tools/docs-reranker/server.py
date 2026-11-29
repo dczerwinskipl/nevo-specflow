@@ -7,8 +7,8 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
-MODEL = "Qwen/Qwen3-Reranker-0.6B"
-REVISION = "e61197ed45024b0ed8a2d74b80b4d909f1255473"
+MODEL = "Qwen/Qwen3-Reranker-4B"
+REVISION = "22e683669bc0f0bd69640a1354a6d0aebcfeede5"
 INSTRUCTION = "Given a web search query, retrieve relevant passages that answer the query"
 PREFIX = (
     '<|im_start|>system\nJudge whether the Document meets the requirements based on the Query '
@@ -31,7 +31,8 @@ def main():
         revision=REVISION,
         torch_dtype=torch.float16 if args.device == "cuda" else torch.float32,
         attn_implementation="sdpa",
-    ).to(args.device).eval()
+        device_map=args.device,
+    ).eval()
     head = tokenizer.encode(PREFIX, add_special_tokens=False)
     tail = tokenizer.encode(SUFFIX, add_special_tokens=False)
     yes = tokenizer.convert_tokens_to_ids("yes")
@@ -39,9 +40,9 @@ def main():
 
     def score(query, texts):
         scores = []
-        for offset in range(0, len(texts), 4):
+        for offset in range(0, len(texts), 16):
             inputs = []
-            for text in texts[offset:offset + 4]:
+            for text in texts[offset:offset + 16]:
                 body = f"<Instruct>: {INSTRUCTION}\n<Query>: {query}\n<Document>: {text}"
                 tokens = tokenizer.encode(body, add_special_tokens=False)
                 inputs.append(head + tokens[:8192 - len(head) - len(tail)] + tail)
@@ -98,6 +99,14 @@ def main():
         def log_message(self, *_args):
             pass  # Do not log queries, document contents or request credentials.
 
+    # Initialize CUDA kernels before advertising readiness, outside a search's bounded deadline.
+    with torch.inference_mode():
+        warm = tokenizer(
+            ["Software documentation and relevant technical instructions. " * 100] * 8,
+            return_tensors="pt", padding=True,
+        ).to(args.device)
+        model(**warm, logits_to_keep=1, use_cache=False)
+        del warm
     print(json.dumps({"ready": MODEL, "revision": REVISION, "port": args.port}), flush=True)
     HTTPServer((args.host, args.port), Handler).serve_forever()
 

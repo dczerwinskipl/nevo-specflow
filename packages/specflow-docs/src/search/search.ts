@@ -244,6 +244,14 @@ async function executeSearch(
     : [request];
   let ranked = await Promise.all(requests.map((value) => rank(search, value, loaded, vectors)));
   if (search.reranking !== undefined) {
+    const queryLength = [...request.query.normalize('NFKC').replace(/[^\p{L}\p{N}]/gu, '')].length;
+    if (queryLength < (search.reranking.settings.minQueryLength ?? 0)) {
+      ranked = ranked.map(({ result }) => ({
+        result: { ...result, results: result.results.filter((hit) => hit.wordMatch) },
+        vectorTexts: new Map<string, string>(),
+      }));
+    }
+
     const texts = [
       ...new Set(
         ranked.flatMap(({ result, vectorTexts }) =>

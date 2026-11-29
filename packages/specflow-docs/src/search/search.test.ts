@@ -785,6 +785,40 @@ describe('vector-only candidate verification', () => {
     expect(texts.some((text) => text.includes('A widget install idea.'))).toBe(true);
   });
 
+  it('requires lexical evidence below an optional query length, preserving Unicode and proposal counts', async () => {
+    const { search, verify } = verified(() => 1);
+    const guarded = {
+      ...search,
+      reranking: {
+        ...search.reranking!,
+        settings: { ...search.reranking!.settings, minQueryLength: 4 },
+      },
+    };
+    expect(
+      await searchDocumentationWithLeftOut(guarded, { ...request, query: '不这' }),
+    ).toMatchObject({ mode: 'hybrid', results: [], proposalsLeftOut: 0 });
+    expect(verify).not.toHaveBeenCalled();
+    // Raising the bound does not suppress a short literal label.
+    const wordGuard = {
+      ...guarded,
+      reranking: {
+        ...guarded.reranking,
+        settings: { ...guarded.reranking.settings, minQueryLength: 8 },
+      },
+    };
+    const wordResult = await searchDocumentationWithLeftOut(wordGuard, {
+      ...request,
+      query: '...pnpm!!!',
+    });
+    expect(wordResult.results.map((hit) => [hit.id, hit.wordMatch])).toEqual([['guide', true]]);
+    expect(verify).not.toHaveBeenCalled();
+    verify.mockClear();
+    await searchDocumentation(guarded, { ...request, query: '😀😀😀😀' });
+    expect(verify).not.toHaveBeenCalled();
+    await searchDocumentation(guarded, { ...request, query: '語言測試' });
+    expect(verify).toHaveBeenCalledOnce();
+  });
+
   it('retains useful vector hits at the threshold and counts only verified proposals', async () => {
     const { search } = verified((text) => (text.includes('idea') ? 0.2 : 0.1));
     expect(

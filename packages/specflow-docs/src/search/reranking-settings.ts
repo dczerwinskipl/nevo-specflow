@@ -7,12 +7,14 @@ export interface RerankingSettings {
   readonly baseUrl: string;
   /** Required, calibrated for the served model and candidate text format. */
   readonly minScore: number;
+  /** Minimum Unicode letters/digits in the query for vector-only hits; absent: no length gate. */
+  readonly minQueryLength?: number;
   readonly apiKeyEnv?: string;
   /** At most 3000 ms, also clipped to the caller's remaining answer budget. */
   readonly timeoutMs?: number;
 }
 
-const KEYS = new Set(['baseUrl', 'minScore', 'apiKeyEnv', 'timeoutMs']);
+const KEYS = new Set(['baseUrl', 'minScore', 'minQueryLength', 'apiKeyEnv', 'timeoutMs']);
 
 export function parseRerankingLayer(top: ConfigRecord | undefined): ConfigRecord | undefined {
   if (top?.ai === undefined) {
@@ -41,6 +43,10 @@ export function parseRerankingLayer(top: ConfigRecord | undefined): ConfigRecord
     } else if (key === 'minScore') {
       if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) {
         throw new DocsConfigError(`${path} must be a number between 0 and 1.`);
+      }
+    } else if (key === 'minQueryLength') {
+      if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+        throw new DocsConfigError(`${path} must be a non-negative integer.`);
       }
     } else if (key === 'apiKeyEnv') {
       if (typeof value !== 'string' || !ENV_VAR_NAME.test(value)) {

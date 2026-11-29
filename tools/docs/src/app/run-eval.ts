@@ -108,7 +108,7 @@ export interface EvalVariantSummary {
 }
 
 export interface EvalReport {
-  readonly reranking?: { readonly minScore: number };
+  readonly reranking?: { readonly minScore: number; readonly minQueryLength?: number };
   readonly model?: string;
   readonly queryInstruction?: string;
   readonly variants: readonly EvalVariantSummary[];
@@ -272,7 +272,14 @@ export async function runEval(
       : { queryInstruction: configuration.embeddings.queryInstruction }),
     ...(configuration.reranking === undefined
       ? {}
-      : { reranking: { minScore: configuration.reranking.minScore } }),
+      : {
+          reranking: {
+            minScore: configuration.reranking.minScore,
+            ...(configuration.reranking.minQueryLength === undefined
+              ? {}
+              : { minQueryLength: configuration.reranking.minQueryLength }),
+          },
+        }),
     variants: [
       ...variantNames.slice(0, 2).map((name) => summary(name)),
       ...hybrids.map((hybrid) => summary(hybrid.name, hybrid.floor)),

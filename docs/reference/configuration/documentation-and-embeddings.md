@@ -239,7 +239,7 @@ ai:
     baseUrl: http://127.0.0.1:11434/v1
     model: qwen3-embedding:0.6b
     queryInstruction: "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery: "
-    minSimilarity: 0.37
+    minSimilarity: 0.36
 ```
 
 There is **no default**, deliberately: absent, every section with a positive similarity is fused,
@@ -378,7 +378,8 @@ all workspace searches, never a workspace checkout's AI endpoints or secrets.
 ai:
   reranking:
     baseUrl: http://127.0.0.1:11436
-    minScore: 0.05
+    minScore: 0.016
+    minQueryLength: 4
     timeoutMs: 3000
     # apiKeyEnv: RERANKING_API_KEY
 ```
@@ -389,7 +390,7 @@ never a literal secret. `minScore` is a finite number from 0 to 1 inclusive. `ti
 positive integer at most 3000 (default 3000), clipped to the remaining search answer budget.
 The service owns its model and instruction; calibrate the threshold whenever either changes.
 The example threshold is meaningful only for the evaluated Qwen3 reranker profile, together
-with the embedding cosine floor 0.37. It is not a universal answerability threshold.
+with the embedding cosine floor 0.36. It is not a universal answerability threshold.
 
 After ordinary ranking, only documents without a word match are verified, using their best
 section's embedding text (metadata and body). Verification removes hits below `minScore`, preserves
@@ -398,8 +399,14 @@ search may return fewer results or none. The same verification applies when coun
 proposals; both rankings share one query embedding and one verification operation over distinct
 candidate texts (HTTP batches of at most 32, sharing one deadline). No verification request is made when there are no vector-only candidates.
 
+`minQueryLength` is an optional non-negative integer (default 0). It counts Unicode letters and
+numbers after NFKC normalization, ignoring punctuation, spaces and emoji. Below it only word
+matches are retained, in both proposal visibility rankings, without a verification request.
+The evaluated English/Polish profile uses 4: short labels such as UI or Git still match by words;
+short unknown terms require lexical evidence. Other language profiles may need a different bound.
+
 The normalized response must contain exactly one finite score in [0, 1] for every input index.
-A missing API-key variable, endpoint failure, malformed response or timeout makes both rankings
+When verification is needed, a missing API-key variable, endpoint failure, malformed response or timeout makes both rankings
 lexical with reason `endpoint-unreachable`; unverified vector hits are never returned. There is
 no reranker cache or index rebuild. A retained hit still does not guarantee that a document answers
 the question, particularly when its words match.

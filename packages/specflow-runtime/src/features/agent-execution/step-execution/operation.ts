@@ -48,6 +48,7 @@ export type AgentStepSessions = Pick<
   | 'associateTasks'
   | 'hasSession'
   | 'hasTurn'
+  | 'runsInvocation'
 >;
 
 export interface AgentStepExecutionDependencies {
@@ -305,6 +306,17 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     };
   }
 
+  /** The slots of the project's limit taken now, and how many by a crashed attempt's claim. */
+  async function agentSlots(max: number): Promise<NonNullable<AgentRuntimeFacts['agents']>> {
+    const claims = await engine.runningAgents();
+    const sessions = dependencies.sessions();
+    const awaitingRecovery = sessions
+      ? claims.filter((invocationId) => !sessions.runsInvocation(invocationId)).length
+      : 0;
+
+    return { running: claims.length, max, ...(awaitingRecovery > 0 ? { awaitingRecovery } : {}) };
+  }
+
   /**
    * The option with the Runtime's reasons. `checkout` reads the checkout's baseline (Git): the
    * explicit check and the start; the projection never does and says `baseline: unchecked`.
@@ -334,7 +346,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       sessions: dependencies.sessions() !== undefined,
       provider: providerFacts(option.launch.provider),
       ...(workspaceId !== undefined ? { busy: await engine.busyWriter(workspaceId) } : {}),
-      ...(max !== undefined ? { agents: { running: await engine.runningAgents(), max } } : {}),
+      ...(max !== undefined ? { agents: await agentSlots(max) } : {}),
     };
     const first = withRuntimeReasons(option, facts);
     if (first.kind === 'unavailable') {

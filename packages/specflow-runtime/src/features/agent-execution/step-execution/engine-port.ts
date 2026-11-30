@@ -60,8 +60,11 @@ export interface AgentStepEngine {
   ): Promise<'admitted' | 'dispatched' | 'unknown' | 'settled' | undefined>;
   /** An unsettled agent claim of the checkout `workspaceId`, worded for the owner. */
   busyWriter(workspaceId: string): Promise<AgentRuntimeFacts['busy']>;
-  /** How many agents are working in the project now (claims `admitted` or `dispatched`). */
-  runningAgents(): Promise<number>;
+  /**
+   * The invocations of the agents that take a slot of the project's limit now (claims `admitted`
+   * or `dispatched`, a crashed one awaiting recovery included).
+   */
+  runningAgents(): Promise<readonly string[]>;
   /**
    * The agent holding the checkout `workspaceId` now: the unsettled execution claim of an agent
    * attempt's Turn there (`unknown` first), with what it works on. Git-free: the claims and the
@@ -214,9 +217,9 @@ export function createAgentStepEngine(dependencies: {
       };
     },
     async runningAgents() {
-      return (await unsettled()).filter(
-        (record) => record.phase === 'admitted' || record.phase === 'dispatched',
-      ).length;
+      return (await unsettled())
+        .filter((record) => record.phase === 'admitted' || record.phase === 'dispatched')
+        .map((record) => record.intent.operationId);
     },
     async checkoutHold(workspaceId) {
       const items = (await unsettled()).filter((record) => holdsCheckout(record, workspaceId));

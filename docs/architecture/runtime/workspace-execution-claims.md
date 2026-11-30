@@ -176,7 +176,16 @@ default 3; [configuration](configuration.md)). Admission counts the claims `admi
 `dispatched` in the same control-lock section and refuses a new one at the limit with
 `EXECUTION_LIMIT`; a claim in `unknown` does not count (its Turn has ended; it still holds its
 checkout). A conflict on the checkout is reported before the limit. The limit is about workstation
-resources, not safety: two agents never share a checkout whatever it says.
+resources, not safety: two agents never share a checkout whatever it says. A claim a crash left
+`admitted` or `dispatched` keeps its slot until its Session is recovered; agent step execution's
+`agent-limit` explanation counts such claims (the ones this Runtime does not run) and says so.
+
+**The shared Git directory.** A write Turn's agent runs no automatic Git housekeeping: its provider
+process gets `gc.auto=0` and `maintenance.auto=false` as `GIT_CONFIG_*` environment (only its own
+process tree; no repository config changes), so its `git commit` never repacks refs under another
+checkout's Engine operation. A Close waits, bounded, for the ref locks its publication needs
+(`version-control/git/ref-locks.ts`) and is refused with `CLOSE_CONFLICT` naming the lock when they
+stay held, before it records anything (ADR 0028, decision 7).
 
 A mode without workspace write (a read-only Turn) takes no claim. Close still MUST NOT remove the
 checkout such a Turn works in; it asks the host's checkout quiescence instead (the owning Runtime's

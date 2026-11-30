@@ -781,7 +781,8 @@
         "other": "Niedostępny",
         "branch-protected": "Chroniona gałąź: Nevo nie tworzy tam commitów",
         "branch-not-allowed": "Gałąź spoza listy projektu dla commitów",
-        "git-policy-invalid": "Konfiguracja Git projektu jest nieprawidłowa"
+        "git-policy-invalid": "Konfiguracja Git projektu jest nieprawidłowa",
+        "agent-working": "W tym checkoucie pracuje agent: poczekaj, aż się zatrzyma"
       },
       "reasonInline": {
         "dirty": "ma zmiany niezapisane w commicie",
@@ -793,7 +794,8 @@
         "other": "niedostępny",
         "branch-protected": "jest na chronionej gałęzi (Nevo nie tworzy tam commitów)",
         "branch-not-allowed": "jest na gałęzi spoza listy projektu dla commitów",
-        "git-policy-invalid": "konfiguracja Git projektu jest nieprawidłowa"
+        "git-policy-invalid": "konfiguracja Git projektu jest nieprawidłowa",
+        "agent-working": "pracuje w nim agent (poczekaj, aż się zatrzyma)"
       },
       "specCount_one": "{{count}} specyfikacja",
       "specCount_few": "{{count}} specyfikacje",

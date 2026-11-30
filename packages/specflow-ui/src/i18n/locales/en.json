@@ -781,7 +781,8 @@
         "other": "Unavailable",
         "branch-protected": "Protected branch: Nevo does not commit there",
         "branch-not-allowed": "Branch is not on the project's list for commits",
-        "git-policy-invalid": "The project's Git configuration is invalid"
+        "git-policy-invalid": "The project's Git configuration is invalid",
+        "agent-working": "An agent is working in this checkout: wait until it stops"
       },
       "reasonInline": {
         "dirty": "has uncommitted Git changes",
@@ -793,7 +794,8 @@
         "other": "unavailable",
         "branch-protected": "is on a protected branch (Nevo does not commit there)",
         "branch-not-allowed": "is on a branch outside the project's list for commits",
-        "git-policy-invalid": "the project's Git configuration is invalid"
+        "git-policy-invalid": "the project's Git configuration is invalid",
+        "agent-working": "an agent is working in this checkout (wait until it stops)"
       },
       "specCount_one": "{{count}} specification",
       "specCount_few": "{{count}} specifications",

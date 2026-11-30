@@ -869,6 +869,12 @@ export function createSessionCoordinator(
         }
       }
     },
+    /**
+     * Whether this Runtime runs the invocation now. An execution claim of an invocation it does not
+     * run (a crash left it `admitted` or `dispatched`) waits for its Session's recovery.
+     */
+    runsInvocation: (invocationId: string) =>
+      [...active.values()].some((live) => live.invocationId === invocationId),
     /** Whether a Session with this id exists. */
     hasSession: (sessionId: string) => call<boolean>({ op: 'has-session', sessionId }),
     /** Whether the Session has the Turn `turnId` (a Turn start that may have been admitted). */

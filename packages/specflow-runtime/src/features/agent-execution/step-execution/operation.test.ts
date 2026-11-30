@@ -76,6 +76,12 @@ function fakes(
     refuseStart?: boolean;
     failFirstCreate?: boolean;
     hold?: CheckoutHold;
+    /** The agents' claims taking slots, the ones this Runtime runs, and the project's limit. */
+    slots?: {
+      readonly claims: readonly string[];
+      readonly live: readonly string[];
+      readonly max: number;
+    };
     /** The provider's reason refusing every selection. */
     refuseSelection?: string;
     /** What the subject's projection is before an agent attempt exists (default: ready). */
@@ -118,7 +124,7 @@ function fakes(
     activeAttempt: () => Promise.resolve(attempt),
     claimPhase: () => Promise.resolve(options.waiting ? 'dispatched' : 'settled'),
     busyWriter: () => Promise.resolve(undefined),
-    runningAgents: () => Promise.resolve(0),
+    runningAgents: () => Promise.resolve(options.slots?.claims ?? []),
     checkoutHold: () => Promise.resolve(options.hold),
     archetypeAllowlist: () => Promise.resolve(undefined),
     workspaceIdOf: () => Promise.resolve(WORKSPACE),
@@ -198,6 +204,7 @@ function fakes(
   };
   const sessions: AgentStepSessions = {
     available: () => true,
+    runsInvocation: (invocationId) => options.slots?.live.includes(invocationId) ?? true,
     provider: () =>
       options.models || options.autoFor
         ? ({
@@ -296,7 +303,11 @@ function fakes(
     createdTitles,
     origins,
     context,
-    execution: createAgentStepExecution({ engine, sessions: () => sessions }),
+    execution: createAgentStepExecution({
+      engine,
+      sessions: () => sessions,
+      ...(options.slots ? { maxConcurrentAgents: options.slots.max } : {}),
+    }),
     attempt: () => attempt,
   };
 }
@@ -511,7 +522,21 @@ describe('agent step execution', () => {
     expect(calls).toEqual(['baseline']);
   });
 
-  it("names the agent holding the project for another subject, never for the subject's own", async () => {
+  it('counts a crashed attempt awaiting recovery in the limit and says it holds a slot', async () => {
+    const full = fakes({ slots: { claims: ['live-1', 'crashed-1'], live: ['live-1'], max: 2 } });
+    const next = (await full.execution.decorate(subject, ready)).position;
+    const agent = next.kind === 'ready' ? next.next?.agent : undefined;
+    expect(agent).toMatchObject({ kind: 'unavailable', reason: 'agent-limit' });
+    expect(agent && 'detail' in agent ? agent.detail : '').toContain(
+      'One of them is an attempt awaiting recovery after a crash',
+    );
+
+    const free = fakes({ slots: { claims: ['crashed-1'], live: [], max: 2 } });
+    const shown = (await free.execution.decorate(subject, ready)).position;
+    expect(shown.kind === 'ready' ? shown.next?.agent.kind : undefined).toBe('available');
+  });
+
+  it("names the agent holding the checkout for another subject, never for the subject's own", async () => {
     const hold: CheckoutHold = {
       kind: 'agent-outcome-unknown',
       subject: { specId: SPEC, taskId: 'api', title: 'API' },

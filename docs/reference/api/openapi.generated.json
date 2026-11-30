@@ -28847,6 +28847,12 @@
                                 "enum": [
                                   "git-policy-invalid"
                                 ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "agent-working"
+                                ]
                               }
                             ]
                           }
@@ -28936,6 +28942,12 @@
                               "type": "string",
                               "enum": [
                                 "git-policy-invalid"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "agent-working"
                               ]
                             }
                           ]

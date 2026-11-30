@@ -18,7 +18,15 @@ export interface AgentRuntimeFacts {
    * The project's limit of agents at once (`sessions.maxConcurrentAgents`) and how many work now in
    * other checkouts; reached when `running >= max`.
    */
-  readonly agents?: { readonly running: number; readonly max: number };
+  readonly agents?: {
+    readonly running: number;
+    readonly max: number;
+    /**
+     * How many of `running` are claims this Runtime does not run (a crash left them `admitted` or
+     * `dispatched`): they keep their slot until their Session is recovered.
+     */
+    readonly awaitingRecovery?: number;
+  };
   /**
    * The checkout's baseline refuses the Turn, with the paths it names (`owner-work-uncommitted`:
    * Hand to agent, the owner's uncommitted work).
@@ -74,13 +82,22 @@ export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts
   }
 
   if (facts.agents && facts.agents.running >= facts.agents.max) {
-    const { running, max } = facts.agents;
+    const { running, max, awaitingRecovery = 0 } = facts.agents;
+    const held =
+      awaitingRecovery === 0
+        ? ''
+        : awaitingRecovery === 1
+          ? ' One of them is an attempt awaiting recovery after a crash: it keeps its slot until ' +
+            'its Session is recovered (open it and use Check outcome).'
+          : ` ${String(awaitingRecovery)} of them are attempts awaiting recovery after a crash: ` +
+            'they keep their slots until their Sessions are recovered (open each and use Check ' +
+            'outcome).';
 
     return unavailable('agent-limit', {
       detail:
         `${String(running)} agents are already working in this project, as many as it allows at ` +
         `once (sessions.maxConcurrentAgents: ${String(max)}). This one can start when one of them ` +
-        'stops.',
+        `stops.${held}`,
     });
   }
 

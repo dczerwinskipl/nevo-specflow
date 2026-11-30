@@ -83,9 +83,30 @@ What is really shared, and what is not:
    `checkout-busy` (another agent works in this subject's checkout), and `agent-limit` is new (as
    many agents as the project allows work elsewhere; the detail names the key). The projection's
    `projectHold` becomes `checkoutHold` and names only an agent of the same checkout.
-6. **Legacy claims.** A journal recorded with `project-write:` before this decision is still read
-   and still overlaps everything until it settles, so an upgrade never admits a writer beside an
-   unsettled old claim.
+6. **Agents run no Git housekeeping in the shared repository.** Every write Turn's provider
+   process gets `GIT_CONFIG_COUNT` / `GIT_CONFIG_KEY_<n>` / `GIT_CONFIG_VALUE_<n>` for `gc.auto=0`
+   and `maintenance.auto=false` (`sessions/lifecycle/agent-git-environment.ts`): its own Git
+   processes inherit them, no repository config changes. The `gc --auto` an agent's `git commit`
+   would trigger (`pack-refs`, prune) can no longer rewrite `packed-refs` under another checkout's
+   Engine operation.
+7. **Close waits out another Git process's ref locks.** Before it records the publication intent,
+   a Close waits, bounded (10 s), until the target checkout's `index.lock` and `HEAD.lock`, the
+   target branch's ref lock and `packed-refs.lock` are free; when they stay held it is refused with
+   `CLOSE_CONFLICT` naming the lock, nothing changed, and the same Close can be retried. If a lock
+   appears in between, the fast-forward is completed from the state Git left: run again when Git
+   refused first, or the branch moved by compare-and-swap (`update-ref <new> <old>`) when Git had
+   already checked out; both retried, bounded, while the lock is held
+   (`version-control/git/ref-locks.ts`). Worktree add and remove touch no shared ref.
+8. **A crashed attempt keeps its slot.** A claim a crash left `admitted` or `dispatched` counts
+   against `maxConcurrentAgents` until its Session is recovered. The `agent-limit` explanation says
+   how many slots such attempts hold (claims this Runtime does not run).
+9. **Create says which checkouts an agent holds.** Create's options mark a checkout an agent works
+   in `selectable: false`, reason `agent-working`, and not an integration destination
+   (`integrationSelectable: false`): a Create into it, or one that names it as the merge target
+   (which claims `checkout:<destination>`), is explained before the owner submits.
+10. **Legacy claims.** A journal recorded with `project-write:` before this decision is still read
+    and still overlaps everything until it settles, so an upgrade never admits a writer beside an
+    unsettled old claim.
 
 ## Consequences
 

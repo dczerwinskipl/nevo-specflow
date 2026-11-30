@@ -2,17 +2,21 @@
 // worktree, run at once (ADR 0028). Each execution claims only its checkout: the other
 // Specification's agent, an owner write elsewhere and the two attempt commits racing into one shared
 // repository all proceed, the same checkout stays exclusive, and a crash of one attempt is recovered
-// in its own scope while the other one is never held up. Each case runs on a copy of one initialised
-// template (`../support/agent-attempt-project.ts`).
+// in its own scope while the other one is never held up. Creates go on beside the agents (the
+// checkouts they hold are named as such before the owner acts), and a worktree Close waits out a
+// `packed-refs` lock another Git process holds. Each case runs on a copy of one initialised template
+// (`../support/agent-attempt-project.ts`).
 import { randomUUID } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
 import { expect, it } from 'vitest';
 
 import {
   admitWorkspaceExecution,
+  closeWorktree,
   createSpecificationForTesting,
+  inspectCreateOptions,
   openAgentAttempts,
   openSpecFlowEngine,
   recoverAgentAttempts,
@@ -126,10 +130,29 @@ it('runs agents of two Specifications in their own worktrees at once, keeps each
     });
   }
 
-  // The owner's work on a Specification in another checkout is never held up by either agent, nor
-  // is a Create of a new worktree, whose registry change does not concern the running claims.
+  // The owner's work on a Specification in another checkout is never held up by either agent, and
+  // Creates run beside them: one into the primary checkout and one of a new worktree, whose registry
+  // change does not concern the running claims.
   await expect(ownerStep(primary)).resolves.toMatchObject({ subject: primary.subject });
-  await worktreeSpecification('Created meanwhile');
+  const beside = await newSpecification('Created in the primary checkout meanwhile');
+  expect((await engine.readRegistry()).specBindings).not.toContainEqual(
+    expect.objectContaining({ specId: beside.specId }),
+  );
+  const meanwhile = await worktreeSpecification('Created in a new worktree meanwhile');
+  expect((await engine.readRegistry()).specBindings).toContainEqual(
+    expect.objectContaining({ specId: meanwhile.spec.specId, workspaceId: meanwhile.workspaceId }),
+  );
+  // Create's options say which checkouts an agent holds before the owner picks one.
+  const options = await inspectCreateOptions(engine);
+  for (const worktree of [left, right]) {
+    expect(
+      options.workspaces.find((item) => item.workspaceId === worktree.workspaceId),
+    ).toMatchObject({ selectable: false, reason: 'agent-working', integrationSelectable: false });
+  }
+
+  expect(
+    options.workspaces.find((item) => item.workspaceId === engine.workspace.workspaceId),
+  ).not.toMatchObject({ reason: 'agent-working' });
 
   // Both finalizes at once: two Engine commits race into the one repository from two worktrees.
   const [leftDone, rightDone] = await Promise.all([
@@ -203,4 +226,38 @@ it('recovers a crash of one agent in its own scope while the other Specification
   committedOnItsBranch(crashed, crashedAttempt.attemptId, 'export const app = "crashed";\n');
   await expect(secondAgentIn(crashed)).resolves.toMatchObject({ phase: 'admitted' });
   expect(git(root, 'fsck', '--no-progress', '--no-dangling')).toBe('');
+}, 600_000);
+
+it('lets a worktree Close wait out a packed-refs lock another Git process holds, and be retried when it holds too long', async () => {
+  await autoCommitDocuments(false);
+  await pinIntegrationTarget();
+  const closing = await worktreeSpecification('Closing');
+  await writeFile(join(closing.checkout, 'src', 'app.ts'), 'export const app = "closing";\n');
+  git(closing.checkout, 'add', '-A');
+  commitStaged(closing.checkout, 'work to integrate');
+  const packed = join(
+    git(root, 'rev-parse', '--path-format=absolute', '--git-common-dir'),
+    'packed-refs.lock',
+  );
+
+  // Held for the whole bounded wait: refused with the lock named, nothing published.
+  await writeFile(packed, '');
+  const operationId = randomUUID();
+  await expect(
+    closeWorktree(engine, { operationId, specId: closing.spec.specId }),
+  ).rejects.toMatchObject({
+    code: 'CLOSE_CONFLICT',
+    message: expect.stringContaining('packed-refs.lock') as string,
+  });
+  expect(git(root, 'show', 'feature/work:src/app.ts')).toBe('export const app = 1;');
+
+  // Released a moment after the retry starts: the same Close waits it out and completes.
+  const release = setTimeout(() => void rm(packed, { force: true }), 500);
+  await expect(
+    closeWorktree(engine, { operationId, specId: closing.spec.specId }),
+  ).resolves.toMatchObject({
+    status: 'completed',
+  });
+  clearTimeout(release);
+  expect(git(root, 'show', 'feature/work:src/app.ts')).toBe('export const app = "closing";');
 }, 600_000);

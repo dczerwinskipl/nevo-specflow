@@ -1,3 +1,4 @@
+import { AGENT_GIT_ENVIRONMENT } from './agent-git-environment';
 import type { DriverFact } from '../persistence/protocol';
 import type { Invocation, SessionDriver, ProviderOperation, EmitFact } from '../providers/driver';
 import { validateDriverFact } from '../providers/facts';
@@ -218,9 +219,12 @@ export function createManagedInvocation(options: {
           ...options.invocation,
           ...(allowlist.permissions ? { permissions: allowlist.permissions } : {}),
           ...evidenceFirst,
-          ...(grant
-            ? { runtimeEnvironment: { values: grant.environment, secrets: grant.secrets } }
-            : {}),
+          // Every write Turn: its agent's Git runs no automatic housekeeping in the shared
+          // repository; an attempt's Turn also gets its broker endpoint and capability.
+          runtimeEnvironment: {
+            values: { ...AGENT_GIT_ENVIRONMENT, ...grant?.environment },
+            secrets: grant?.secrets ?? [],
+          },
           executionContext: {
             ...context,
             workspaceIdentity: context.workspaceIdentity,

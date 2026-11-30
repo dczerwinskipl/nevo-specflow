@@ -54,8 +54,9 @@ export interface Invocation {
       };
   providerContext?: { nativeSessionId: string; resume: boolean; scope?: string };
   /**
-   * Per-invocation `NEVO_*` entries of the provider process environment (a write Turn's broker
-   * endpoint and invocation capability, D11), and the values its diagnostics must redact. A writable
+   * Per-invocation entries of the provider process environment: the write Turn's Git configuration
+   * (`GIT_CONFIG_*`, no automatic housekeeping) and, for an agent attempt, its `NEVO_*` broker
+   * endpoint and invocation capability (D11); and the values its diagnostics must redact. A writable
    * driver merges `values` into the environment of the process it launches for this invocation.
    */
   runtimeEnvironment?: {

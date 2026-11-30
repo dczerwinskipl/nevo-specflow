@@ -1,0 +1,39 @@
+/* V12 legacy implementation values; private migration debt, not design tokens. */
+html[data-theme="dark"] {
+  --legacy-ambient-neutral: 184,181,177;
+  --legacy-ambient-other: 155,160,169;
+  --legacy-backdrop: rgba(0,0,0,.42);
+  --legacy-clear-blur: 5px;
+  --legacy-clear-brightness: 1.09;
+  --legacy-clear-edge-shadow: rgba(0,0,0,.24);
+  --legacy-clear-fill: rgba(255,255,255,.035);
+  --legacy-clear-filter: blur(5px) saturate(.96);
+  --legacy-clear-material: var(--legacy-clear-fill);
+  --legacy-clear-pigment: 255,255,255;
+  --legacy-clear-sheen: .038;
+  --legacy-frost-pigment: 229,233,238;
+  --legacy-glass-base: rgba(229,233,238,.115);
+  --legacy-glass-contour: rgba(255,255,255,.026);
+  --legacy-glass-edge: rgba(255,255,255,.43);
+  --legacy-glass-edge-side: rgba(255,255,255,.055);
+  --legacy-glass-float: rgba(229,233,238,.14);
+  --legacy-glass-glint: rgba(255,255,255,.08);
+  --legacy-glass-lens: blur(19px) saturate(.72) brightness(1.09);
+  --legacy-glass-light: rgba(255,255,255,.085);
+  --legacy-glass-scrim: rgba(0,0,0,.18);
+  --legacy-glass-shadow: 0 5px 16px -10px rgba(0,0,0,.42),0 1px 3px rgba(0,0,0,.11);
+  --legacy-lab-ambient: .35;
+  --legacy-lab-edge: .35;
+  --legacy-lab-fill: .08;
+  --legacy-rim-bottom: rgba(255,255,255,.08);
+  --legacy-rim-left: rgba(255,255,255,.09);
+  --legacy-rim-opacity: 1;
+  --legacy-rim-right: rgba(255,255,255,.10);
+  --legacy-rim-top: rgba(255,255,255,.16);
+  --legacy-shadow: 0 2px 8px #0002;
+  --legacy-side-fill: .115;
+  --legacy-toolbar-film: rgba(255,255,255,.045);
+  --legacy-toolbar-rim: rgba(255,255,255,.32);
+  --legacy-toolbar-rim-end: rgba(255,255,255,.055);
+  --legacy-toolbar-shadow: 0 3px 12px -8px #0006;
+}

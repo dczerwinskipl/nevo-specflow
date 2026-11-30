@@ -1,0 +1,11 @@
+import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const read = p => readFileSync(path.join(root, 'src', p), 'utf8');
+const manifest = JSON.parse(read('manifest.json'));
+const join = key => manifest[key].map(p => `\n${key==='markup'?'<!-- '+p+' -->':'/* '+p+' */'}\n${read(p)}`).join('\n');
+const html = read('index.html').replace('<!-- STYLES -->',()=>`<style>${join('css')}</style>`).replace('<!-- MARKUP -->',()=>join('markup')).replace('<!-- SCRIPTS -->',()=>`<script>\n(()=>{'use strict';\n${join('js')}\n})();\n</script>`);
+mkdirSync(path.join(root,'dist'),{recursive:true});
+writeFileSync(path.join(root,'dist','crm.html'),html);
+console.log('Built dist/crm.html');

@@ -1,0 +1,154 @@
+/* Ordered CRM component/layout CSS; legacy cascade retained where not proven redundant. */
+html[data-theme] .topbar {
+  height: 52px;
+  top: 10px;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px !important;
+  overflow: visible;
+  background: none !important;
+}
+html[data-theme] .topbar .toolbar-group {
+  position: relative;
+  isolation: isolate;
+  box-sizing: border-box;
+  flex-shrink: 0;
+  height: 46px;
+  min-height: 46px;
+  border-radius: 999px;
+  border: 0;
+  padding: 1px 5px;
+  gap: 2px;
+}
+html[data-theme] .topbar .toolbar-location {
+  max-width: 60%;
+  flex-shrink: 1;
+  min-width: 0;
+  padding: 1px 15px;
+}
+html[data-theme] .topbar .toolbar-location .crumbs {
+  margin: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+html[data-theme] .topbar .toolbar-group .icon-btn {
+  width: 44px;
+  height: 44px;
+  min-width: var(--spacing-target-touch);
+  min-height: var(--spacing-target-touch);
+  border: 0;
+  box-shadow: none;
+  background: transparent;
+}
+html[data-theme] .topbar .toolbar-group .search-trigger {
+  height: 44px;
+  min-height: var(--spacing-target-touch);
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+html[data-theme] .topbar .toolbar-group :is(.icon-btn,.search-trigger):hover {
+  background: var(--color-surface-hover);
+}
+html[data-theme] .topbar .toolbar-group :is(.icon-btn,.search-trigger):focus-visible {
+  outline-offset: -3px;
+}
+html[data-theme] .topbar .toolbar-group :is(.icon-btn,.search-trigger):active {
+  transform: scale(.94);
+  transition: transform .12s ease;
+}
+html[data-theme] .topbar .toolbar-group .icon {
+  stroke-width: 1.6;
+}
+html[data-theme] main {
+  padding-top: 18px;
+  scroll-margin-top: 70px;
+}
+html[data-theme] .page-head {
+  margin-bottom: 22px;
+}
+@media(max-width:1000px) {
+  html[data-theme] .topbar .toolbar-location {
+    padding: 1px 12px 1px 3px;
+    max-width: 58%;
+  }
+}
+@media(max-width:760px) {
+  html[data-theme] .shell {
+    padding: 8px 14px 0;
+  }
+  html[data-theme] .topbar {
+    top: 8px;
+    height: 52px;
+    gap: 8px !important;
+  }
+  html[data-theme] .topbar .toolbar-group {
+    height: 48px;
+    min-height: 48px;
+    padding: 2px 3px;
+    gap: 0;
+  }
+  html[data-theme] .topbar .toolbar-location {
+    padding-right: 12px;
+    max-width: calc(100% - 146px);
+  }
+  html[data-theme] .topbar .toolbar-group .search-trigger {
+    width: 44px;
+    min-width: var(--spacing-target-touch);
+    padding: 0;
+    justify-content: center;
+  }
+  html[data-theme] .topbar .toolbar-location .crumbs {
+    font-size: var(--text-body-sm);
+  }
+  html[data-theme] main {
+    padding-top: 12px;
+    padding-left: 0;
+    padding-right: 0;
+  }
+  html[data-theme] .page-head {
+    margin-bottom: 16px;
+    gap: 8px;
+  }
+  html[data-theme] .head-actions .btn {
+    min-height: var(--spacing-target-touch);
+  }
+  html[data-theme] .performance-surface .metrics {
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+  }
+  html[data-theme] .performance-surface .section-label {
+    margin-bottom: 8px;
+  }
+}
+@media(max-width:370px) {
+  html[data-theme] .shell {
+    padding-inline: 10px;
+  }
+  html[data-theme] .topbar .toolbar-location .crumbs {
+    font-size: 11px;
+  }
+}
+@media(prefers-reduced-motion:reduce) {
+  html[data-theme] .topbar .toolbar-group,html[data-theme] .topbar .toolbar-group * {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+@media(prefers-reduced-transparency:reduce) {
+  html[data-theme] .topbar .toolbar-group {
+    background: var(--color-surface) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  html[data-theme] .topbar .toolbar-group {
+    background: var(--color-surface) !important;
+  }
+}
+@media(min-width:1001px) {
+  html[data-theme] .topbar {
+    top: 12px;
+  }
+}

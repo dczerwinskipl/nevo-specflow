@@ -1,0 +1,129 @@
+# Nevo / CRM alignment report
+
+# Reference design system audit
+
+Reference revision: [59ab79ab](https://github.com/dczerwinskipl/nevo-specflow/tree/59ab79ab5b966fc0dc7bea354b489d4f293823c7). Findings are scoped to this revision and inspected files; not a claim about later commits.
+
+## Existing contract
+
+| Concern | Actual Nevo implementation | CRM approach |
+|---|---|---|
+| Semantic colors | `--color-canvas`, `--color-surface`, `--color-surface-raised`, `--color-surface-subtle`, `--color-surface-control`, `--color-surface-hover`, `--color-surface-selected`, `--color-content-*`, `--color-action-*`, `--color-border-*`, `--color-status-*` | Reuse exact names for equivalent roles. Preserve V12 values. |
+| Branding | `--color-brand-primary`, action and focus tokens, `--background-image-app-base`, `--background-image-workspace`, `--drop-shadow-action-glow`; generated defaults and runtime `deriveBrandEnvironment()` | Override app-base independently of primary. Preserve separate action fill, brand and link colors. |
+| Theme selection | `@theme static` defaults; root dark color-scheme and runtime brand styles. No complete light theme switch found in inspected code. | CRM `html[data-theme]` applies semantic overrides. Future Nevo adapter must handle its own theme selection and brand style precedence. |
+| Shape | `--radius-control-inline` 4px, `--radius-control` 6px, `--radius-composite` 12px, `--radius-surface` 16px at 16px root | Override to preserve CRM 4/8/12/18px. Capsule radius remains host geometry. |
+| Typography | `--font-sans` (bundled Inter), `--font-mono`, title-lg/md/sm, body-lg/md/sm, label-md/sm, section-label, code-md, with line-height, tracking, weight | Existing semantic roles where equivalent, V12 system fallback stack and measured sizes. E.g. title-lg 30px / 500 vs Nevo 20px / 600. Not all roles exercised. |
+| Spacing | Tailwind spacing plus control heights 24/32/36px, target size 24/44px, control padding 8/10/12px, content max widths | Use existing control-height/padding and touch-target tokens where equivalent; keep CRM shell and responsive grid geometry local. |
+| Elevation | Tailwind `shadow-*` utilities; workspace and floating material effects include local inset shadow and gradient | Reuse Tailwind shadow custom properties; proposed optical rim remains separate from elevation. |
+| Interaction | shared actionVariantClasses, hit area, fast transition; hover, selected, disabled, focus-visible; text control error/focus | Shared CRM styles reference same roles when applicable; existing behavior retained rather than porting React. |
+| Status | `statusTone.ts`: neutral, info, success, attention, danger. | Use success/attention tokens where appropriate. CRM stages and series remain domain colors, not DS additions. |
+
+## Components and documentation reviewed
+
+Paths relative to pinned repository root:
+
+- `packages/nevo-ui/src/design-system.css`, `design-system/brandEnvironment.ts`, `design-system/brand-environment.generated.css`, `design-system/theme.ts`, `design-system/resources.ts`, `design-system/statusTone.ts`, `design-system/fonts.css`.
+- `packages/nevo-ui/src/design-system/floatingRecipes.ts`: raised background, default border, composite radius, `shadow-2xl`; menu item hover and disabled recipes. `interactionRecipes.ts`: semantic action variants, focus/transition and minimum hit area rules.
+- `packages/nevo-ui/src/components/actions/Button/Button.tsx`, `components/forms/shared/textControl.css`, `components/surfaces/Card/Card.tsx`: common button variants, focus/error state, border-subtle and composite radius for card.
+- `packages/nevo-ui/src/components/overlays/Dialog/Dialog.tsx`, `components/overlays/Drawer/Drawer.tsx`: overlay uses `bg-overlay`; raised panel, surface radius where applicable; anchored drawer sides own geometry; dialog body scrolls, max-height based on dynamic viewport.
+- `packages/nevo-ui/src/app/workspace/AppWorkspace.css`: `.workspace-floating-pill` and mobile navigation use 88% raised surface color mix plus blur; mobile floating navigation uses local inset reflection and shadow. `.workspace-docked-bar` paints workspace material over canvas, `.workspace-docked-sticky` uses its own scroll material. Workspace geometry and scroll padding are separately important. `app/shell/StandaloneShell.css` defines mobile header and safe-area behavior.
+- `packages/specflow-ui/src/app.css`: inspected for product-level styles.
+- `docs/design-system/README.md`, `principles/system-boundary.md`, `principles/ui-ux-guidelines.md`, `principles/layout-and-containment.md`, `principles/information-row-hierarchy.md`, `implementation/tailwind/styling-guidelines.md`, `implementation/library-packaging.md`.
+
+Source links: [foundations](https://github.com/dczerwinskipl/nevo-specflow/blob/59ab79ab5b966fc0dc7bea354b489d4f293823c7/packages/nevo-ui/src/design-system.css), [brand](https://github.com/dczerwinskipl/nevo-specflow/blob/59ab79ab5b966fc0dc7bea354b489d4f293823c7/packages/nevo-ui/src/design-system/brandEnvironment.ts), [workspace](https://github.com/dczerwinskipl/nevo-specflow/blob/59ab79ab5b966fc0dc7bea354b489d4f293823c7/packages/nevo-ui/src/app/workspace/AppWorkspace.css), [floating recipes](https://github.com/dczerwinskipl/nevo-specflow/blob/59ab79ab5b966fc0dc7bea354b489d4f293823c7/packages/nevo-ui/src/design-system/floatingRecipes.ts), [documentation](https://github.com/dczerwinskipl/nevo-specflow/tree/59ab79ab5b966fc0dc7bea354b489d4f293823c7/docs/design-system).
+
+Nevo separates product routing/domain from reusable primitives and prefers borderless-first containment, semantic rows and shared recipes. Its package contract explicitly rejects production forks of DS styles. Here the CRM is a vanilla HTML experiment; only theme overrides and candidate material recipes are intended for transfer. Existing interaction differences are not repaired in this phase (e.g. CRM trailing navigation chevrons). Nevo bundles pinned Inter; the prototype preserves its original font fallback rather than changing text metrics. No font files distributed.
+
+## Coverage and mapping
+
+`token-mapping.tsv` maps original custom property names to existing Nevo/Tailwind names, proposed extensions, local or legacy roles. It is not a map of every Nevo variable. The two neutral theme files list exact transferable values. Existing Nevo roles not exercised by CRM (e.g. error, danger, border-control, tab strip, progress, many typography variants, content widths, some status/scrollbar roles) must retain existing defaults until a real Nevo use demonstrates the need for an override. Declared values such as raised surface or shadow-2xl may not be materially exercised in the CRM; do not infer visual validation for them. `--shadow-*` names are existing Tailwind scale names, not separate Nevo registry additions.
+
+---
+
+# Candidate backwards-compatible extensions (not implemented in Nevo)
+
+The extension CSS files enumerate 28 candidate parameters per theme, grouped below. They preserve actual V12 optical recipes; none is a second palette or structural variant. Evaluate whether to publish scalar parameters or combine them into a smaller composite recipe contract when adopting in Nevo. The defaults of all existing components must remain unchanged unless the appearance is explicitly enabled.
+
+| Capability / evidence | Smallest behavior change | Prototype representation |
+|---|---|---|
+| Independent neutral ambient; current brand derivation supplies app gradients | Keep existing default generation; allow explicit appearance overrides after brand calculation | Existing `--background-image-app-base`, brand/action/focus vars; no new token |
+| Light theme; no complete theme mechanism observed | Apply existing semantic vars in theme scope; retain existing dark default | `neutral-light.css`, `neutral-dark.css`; selector is CRM adapter only |
+| AI identity distinct from status and actions | Add AI semantic content and tint roles only where AI identity is conveyed | `--color-content-ai`, `--color-surface-ai` |
+| Material fill density; floating, sidebar, menu, dialog and inspector have different optical requirements | Reusable opt-in recipe with independent fill/filter/edge; keep current raised/docked fallback | `--color-material-{clear,navigation,frosted,dense,inspector}` |
+| Blur and saturation currently local | Let material recipe consume complete filter values | `--backdrop-filter-material-{clear,navigation,frosted,inspector}`; `--material-clear-saturation` for the SVG branch |
+| Reflection currently local gradients, shadows and borders | Shared directional rim recipes; retain existing elevation separately | `--color-material-clear-{edge,highlight,highlight-side,highlight-return}`, `--color-material-{navigation,frosted}-{edge,highlight}`, `--shadow-material-clear` |
+| Overlay scrim independent of panel material | Keep `--color-overlay` for modal; add subtle scrim and per-strength blur; none for non-modal | `--color-overlay-subtle`, `--backdrop-filter-overlay`, `--backdrop-filter-overlay-subtle` |
+| No shared refraction implementation observed | Optional generic SVG renderer for uniform-radius surfaces; CSS fallback and reduced-transparency support | `--material-refraction-{amplitude,band,blur,scale}` |
+
+Only the appearance CSS is intended as a value set, not a wholesale replacement of Nevo's foundations. Reuse existing color, radius, typography, spacing and motion names. Material role parameters are not geometry tokens. No new layout variants, header-specific colors, breakpoint variants or domain status roles proposed. Existing Nevo `--color-workspace-material` remains distinct from this experimental optical material.
+
+## Renderer contract
+
+Load `materials.css` after host styles; attach a material class to a positioned host that reserves the necessary pseudo-element slots. `clear-glass` can be used on a docked rectangle or floating capsule; `mountOpticalMaterial(host)` reads actual dimensions and uniform circular corner radius and generates an SVG displacement map. The material does not set width, height, radius, position, layout, scrolling, padding, or modal behavior. `mountOpticalMaterials(root)` mounts matching clear-glass hosts and returns cleanup. Include `filter.svg.html` once. Source is a vanilla browser implementation, not a React hook. ResizeObserver refreshes the map on geometry changes; future dynamic optical-token edits without resize require explicit remount/update. Asymmetric/elliptical corner radii are not modeled. Renderer uses feature/Chromium detection and reduced-transparency preference; ordinary CSS blur remains the fallback. No guarantee of identical cross-engine optics.
+
+Frosted, dense and inspector roles use shared recipes with V12 densities. The navigation recipe retains the thin side surface. The rim is opt-in and assumes a positioned host with free pseudo-element. These host contracts must be reviewed in Nevo before adoption; do not override structural classes merely to make the recipe work.
+
+## Adoption deferred
+
+In the next exercise, validate neutral appearance overrides against real Nevo components and check brand runtime precedence. Introduce optional recipes with defaults equal to current Nevo behavior, register semantic roles only when needed, and test contrast, keyboard focus, opacity fallback, portals and nested stacking contexts. Do not redesign any Nevo shell as a prerequisite. This phase did not change Nevo.
+
+---
+
+# Remaining literals, justified exceptions and structure dependencies
+
+`hardcoded-visual-properties.tsv` is a static inventory, including compatibility declarations that may be inactive in the final cascade. It deliberately errs toward inclusion. Not a claim that every row is a problem. `template-visual-literals.tsv` lists matching inline/runtime/SVG lines. Both are reproducible with `tools/inventory.py`.
+
+| Category | Examples | Reason / disposition |
+|---|---|---|
+| CRM layout | Sidebar width, header split, page grid, chart size, breakpoints, page insets, list/table switch, panel inset, sticky placement | Product structure. Must not be imported with theme. |
+| CRM domain data | Sales stage palette, chart series/grid, initials/avatar colors, Won labels and KPI numbers | Domain-specific visualization. Status success/attention roles mapped where equivalent; remaining distinct categories stay local. |
+| Material renderer invariants | 1px optical edge width, mask white/transparent, gradient locations and angles, SVG displacement channels, canvas map math | Recipe implementation; not theme colors or layout. Separate only if actual consumers require new variation. |
+| Interaction invariants | Transparent, none, currentColor, inherit, zero values; focus outline thickness and accessible hit areas | Usually CSS behavior, not independent appearance tokens. Keep existing V12 behavior. |
+| Visual debt / compatibility | Old local aliases, some inherited gradients, small font and line-height literals, spacing literals, scrollbar hover using border-strong, motion timings, radius literals, fallback colors | Preserved for pixel equivalence. Not approved Nevo token additions. Inspect inventory and retire gradually after next exercise validates semantics. |
+| Fonts | Existing Inter-first fallback; not the pinned Nevo font bundle | Avoid metric change and preserve offline preview. Nevo must use its own shipped font. |
+| Browser native controls | Date/select widget rendering and platform text metrics | Browser-owned. No attempt to normalize via framework migration. |
+
+Cleanup already removed 294 overwritten declarations, 36 retired rules and 62 unused private-token declarations. Counts refer to declarations/rules, not unique token names. Remaining compatibility aliases are quarantined where possible but the cascade is not a complete greenfield rewrite. Some residual legacy mode scopes and raw visual values exist. The mapping is a migration inventory, not proof of full semantic token coverage.
+
+## Discovered structure couplings
+
+- Header: same clear-glass recipe for both groups; split, sticky positioning, radius and padding remain CRM shell geometry. Nevo's current floating and docked styles select material by structure. Later decouple recipe selection without moving header or altering navigation.
+- Sidebar / drawer: shared optical rim uses pseudo-element, inherited radius and positioned host. Drawer geometry differs on mobile; use same role with host-specific radius/inset. Avoid nested backdrop roots or clipping that suppress sampling.
+- Modal vs non-modal: scrim blur/dimming, focus trapping, inert background and scroll lock are behavioral concerns, not part of the panel's material. Desktop inspector remains non-modal, mobile details modal. Their different positioning/radius and viewport constraints stay in layout/overlay code.
+- Refractive optics: sampling map depends on actual size and uniform radius; dimensions belong to host. Not coupled to header selectors or floating. Current host registration only exercises existing header groups; no new visual structural variant added.
+- Z-index/portals/stacking: backdrop-filter samples pixels available in the compositor's backdrop root; material can look different when a host's parent creates a stacking/backdrop context. Nevo overlay portals and workspace shell need actual validation in the next exercise.
+- Theme selector/brand injection: CRM sets a root attribute; Nevo brand runtime writes custom properties. Order/scope must be explicit, including portals, when applying a theme.
+- Typography: changing Nevo semantic role size may affect layout and wrapping even without a structural change. CRM visual baseline cannot certify Nevo geometry; preserve actual Nevo hit target contracts.
+- V12 clickable-row trailing chevron, domain workflow, charts and responsive breakpoints retained; no redesign or behavioral migration attempted.
+
+---
+
+# Regression report
+
+Baseline: `reference/crm-liquid-v12.html` (unmodified V12 input). Candidate: `dist/crm.html` from `node tools/build.mjs`.
+
+## Visual comparison
+
+Chromium, device scale factor 1, reduced motion, fresh browser context for each capture; same viewport, theme, data and scenario for both versions. HTML injected with Playwright `page.set_content` (local navigation blocked in execution environment). Pixel comparison uses maximum absolute RGB channel difference; 0% means every pixel channel is identical. Side-by-side PNGs are labeled before/after. Results are in `regression/results.json`.
+
+| Scenario | Viewport | Light changed pixels | Dark changed pixels |
+|---|---|---:|---:|
+| Overview | 1440 × 900 | 0% | 0% |
+| Settings | 1440 × 900 | 0% | 0% |
+| Contacts | 1440 × 900 | 0% | 0% |
+| Sticky header | 390 × 844 | 0% | 0% |
+| Mobile navigation | 390 × 844 | 0% | 0% |
+| New deal | 390 × 844 | 0% | 0% |
+| Mobile details | 390 × 844 | 0% | 0% |
+| Desktop details | 1440 × 900 | 0% | 0% |
+| Won deals | 390 × 844 | 0% | 0% |
+
+18/18 exact RGB comparisons. This only proves the captured scenarios at those sizes with this browser/font environment, not all appearance states. Two initial migration bugs (dark override precedence and SVG filter variable scope) were corrected before capture.
+
+## Functional verification
+
+75/75 assertions passed (`regression/smoke-results.json`). Includes light/dark with seven viewport configurations, stable header geometry and material on scroll, no page overflow, modal background inert, desktop inspector non-modal, create/edit deal, Won navigation, search, theme switching and contacts. Touch dialog does not autofocus the first input. A simulated 180px visual viewport keeps form submission reachable. The test does not simulate actual OS keyboard behavior. No JS exceptions in tested paths.
+
+## Reproduction
+
+Run commands in root README. Tests require local Chromium and Python Playwright, Pillow and tinycss2 (inventory only); build needs only Node. `CHROMIUM_PATH` overrides executable location. For comparisons use the same OS, installed fonts and browser version for both captures. Tests do not validate actual file:// restrictions, JSFiddle, real mobile devices, Safari, all storage persistence or full accessibility. The transferable theme has not been applied to actual Nevo components; that is the next exercise, explicitly deferred.

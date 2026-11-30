@@ -1,0 +1,31 @@
+/* PROPOSED extension values only; not present in the inspected Nevo contract. */
+html[data-theme="light"] {
+  --backdrop-filter-material-clear: blur(10px) saturate(.52);
+  --backdrop-filter-material-frosted: blur(16px) saturate(.92);
+  --backdrop-filter-material-inspector: blur(10px) saturate(.75);
+  --backdrop-filter-material-navigation: blur(8px);
+  --backdrop-filter-overlay: blur(8px);
+  --backdrop-filter-overlay-subtle: blur(5px);
+  --color-content-ai: #7951b1;
+  --color-material-clear: rgba(238,240,243,.44);
+  --color-material-clear-edge: rgba(73,80,92,.10);
+  --color-material-clear-highlight: rgba(255,255,255,.82);
+  --color-material-clear-highlight-return: rgba(255,255,255,.32);
+  --color-material-clear-highlight-side: rgba(255,255,255,.18);
+  --color-material-dense: rgba(249,250,251,.91);
+  --color-material-frosted: rgba(247,248,250,.72);
+  --color-material-frosted-edge: rgba(255,255,255,.18);
+  --color-material-frosted-highlight: rgba(255,255,255,.76);
+  --color-material-inspector: rgba(249,250,251,.78);
+  --color-material-navigation: rgba(255,255,255,.19);
+  --color-material-navigation-edge: rgba(56,63,75,.09);
+  --color-material-navigation-highlight: rgba(255,255,255,.78);
+  --color-overlay-subtle: rgba(24,27,34,.10);
+  --color-surface-ai: #eee8f5;
+  --material-clear-saturation: .52;
+  --material-refraction-amplitude: 90;
+  --material-refraction-band: 8;
+  --material-refraction-blur: 10;
+  --material-refraction-scale: 8;
+  --shadow-material-clear: 0 2px 6px -3px rgba(39,45,54,.16);
+}

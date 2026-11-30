@@ -135,6 +135,4 @@ adoption, merge, or expand the scope.
 
 [Candidate values and material recipe notes](examples/liquid-glass-experiment/README.md) contain
 the transferable CRM reference, not production styles. Reconcile with current Nevo before use.
-The current repo does not contain the original full CRM build; no CRM runtime dependency is needed
-for the test. The original CRM source/standalone preview can be supplied separately if exact
-comparison with the prototype is needed.
+The exact CRM V13 standalone HTML and its complete runtime source are available in the linked reference directory. Open the preview in a browser and compare its actual light/dark, scrolling and overlay behavior with the Nevo candidate. Do not copy its layout into Nevo. The previous report is historical evidence, not proof of the new experiment.

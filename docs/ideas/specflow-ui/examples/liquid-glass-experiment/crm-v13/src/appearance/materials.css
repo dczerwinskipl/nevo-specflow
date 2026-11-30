@@ -1,0 +1,105 @@
+/* Proposed reusable optical material. Host owns radius, dimensions, position and padding. */
+html[data-theme] .clear-glass.clear-glass {
+  background: var(--color-material-clear);
+  box-shadow: var(--shadow-material-clear);
+  backdrop-filter: var(--backdrop-filter-material-clear);
+  -webkit-backdrop-filter: var(--backdrop-filter-material-clear);
+  transition: background .22s ease,box-shadow .22s ease;
+}
+html[data-theme] .clear-glass.clear-glass.lens-ready {
+  backdrop-filter: saturate(var(--material-clear-saturation)) var(--lens-filter);
+}
+html[data-theme] .clear-glass.clear-glass::before {
+  content: none;
+  display: none;
+}
+html[data-theme] .clear-glass.clear-glass::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  z-index: 2;
+  opacity: 1;
+  background: radial-gradient(ellipse at 12% 0%,var(--color-material-clear-highlight) 0%,var(--color-material-clear-highlight-side) 28%,transparent 66%),radial-gradient(ellipse at 90% 100%,var(--color-material-clear-highlight-return) 0%,transparent 50%),var(--color-material-clear-edge);
+  -webkit-mask: linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+@media(prefers-reduced-transparency:reduce) {
+  html[data-theme] .clear-glass.clear-glass,html[data-theme] .material-inspector.material-inspector {
+    background: var(--color-surface) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  html[data-theme] .clear-glass.clear-glass,html[data-theme] .material-inspector.material-inspector {
+    background: var(--color-surface) !important;
+  }
+}
+/* One frosted recipe, with role-specific density. Geometry and modal behavior belong to the host. */
+html[data-theme] .material-frosted.material-frosted,
+html[data-theme] .material-dense.material-dense,
+html[data-theme] .material-inspector.material-inspector {
+  background: var(--color-material-frosted);
+  backdrop-filter: var(--backdrop-filter-material-frosted);
+  -webkit-backdrop-filter: var(--backdrop-filter-material-frosted);
+  border: 1px solid var(--color-border-default);
+  box-shadow: var(--shadow-lg);
+}
+html[data-theme] .material-dense.material-dense {
+  background: var(--color-material-dense);
+}
+html[data-theme] .material-inspector.material-inspector {
+  background: var(--color-material-inspector);
+  backdrop-filter: var(--backdrop-filter-material-inspector);
+  -webkit-backdrop-filter: var(--backdrop-filter-material-inspector);
+}
+html[data-theme] .material-navigation.material-navigation {
+  background: var(--color-material-navigation);
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: var(--backdrop-filter-material-navigation);
+  -webkit-backdrop-filter: var(--backdrop-filter-material-navigation);
+}
+html[data-theme] .material-navigation.material-navigation::after {
+  display: block;
+  background: linear-gradient(140deg,var(--color-material-navigation-highlight),var(--color-material-navigation-edge) 30%,transparent 62%,var(--color-material-navigation-edge) 100%);
+  opacity: 1;
+  padding: 1px;
+}
+/* Separate optical edge from box geometry. Positioned host must own the ::after slot. */
+html[data-theme] :is(.material-frosted,.material-dense,.material-inspector).material-rim::after {
+  background: linear-gradient(125deg,var(--color-material-frosted-highlight),var(--color-material-frosted-edge) 22%,transparent 55%,transparent 80%,var(--color-material-frosted-edge));
+  padding: 1px;
+  opacity: 1;
+}
+@media(prefers-reduced-transparency:reduce) {
+  html[data-theme] :is(.material-frosted,.material-dense,.material-inspector,.material-navigation):is(.material-frosted,.material-dense,.material-inspector,.material-navigation) {
+    background: var(--color-surface) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+  }
+}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))) {
+  html[data-theme] :is(.material-frosted,.material-dense,.material-inspector,.material-navigation):is(.material-frosted,.material-dense,.material-inspector,.material-navigation) {
+    background: var(--color-surface) !important;
+  }
+}
+/* Material rim rendering, independent of host component names. The host retains its own radius. */
+html[data-theme] :is(.material-navigation,.material-rim)::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 3;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}

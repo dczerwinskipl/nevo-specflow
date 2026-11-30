@@ -2,8 +2,7 @@
 
 Non-normative input from CRM V13. The values below come from the aligned appearance definitions,
 not the production Nevo design system. They are starting values, not acceptance criteria.
-`neutral-appearance.css` collects existing semantic token overrides and candidate extensions
-separately. Adapt the theme scope to Nevo; do not load this file globally or fork the design system.
+The exact reference is now in [CRM V13](crm-v13/README.md). Its `src/appearance/` files supersede the earlier hand-transcribed token summary. Adapt the theme scope to Nevo; do not load the CRM sources globally or fork the design system.
 
 ## Known gaps in the reference audit (59ab79ab)
 
@@ -41,5 +40,4 @@ ResizeObserver can regenerate the map; clean up filters and observers, honor red
 and fall back where SVG backdrop sampling is unsupported. Verify displacement is active with
 an optical on/off comparison rather than trusting feature detection.
 
-Reference only; the original JS/CSS renderer is not vendored here. The implementation agent should
-adapt this mechanism to existing Nevo lifecycle and styling conventions, not copy a second DS.
+The actual reusable candidate renderer and CSS are in [optics.js](crm-v13/src/appearance/optics.js) and [materials.css](crm-v13/src/appearance/materials.css). Adapt them to existing Nevo lifecycle and styling conventions, not a second design system.

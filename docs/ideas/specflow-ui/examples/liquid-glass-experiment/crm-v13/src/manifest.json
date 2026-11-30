@@ -1,0 +1,38 @@
+{
+  "css": [
+    "appearance/neutral-light.css",
+    "appearance/neutral-dark.css",
+    "appearance/neutral-light.extensions.css",
+    "appearance/neutral-dark.extensions.css",
+    "styles/crm-light.css",
+    "styles/crm-dark.css",
+    "styles/compatibility-light.css",
+    "styles/compatibility-dark.css",
+    "styles/base.css",
+    "styles/compatibility.css",
+    "styles/foundations.css",
+    "styles/components.css",
+    "styles/layout.css",
+    "styles/overlays.css",
+    "appearance/materials.css"
+  ],
+  "markup": [
+    "appearance/filter.svg.html",
+    "components/ambient.html",
+    "assets/icons.svg.html",
+    "components/navigation.html",
+    "components/shell.html"
+  ],
+  "js": [
+    "appearance/optics.js",
+    "components/shared.js",
+    "app/state.js",
+    "app/navigation.js",
+    "components/dashboard.js",
+    "components/records.js",
+    "app/views.js",
+    "components/overlays.js",
+    "app/actions.js",
+    "app/events.js"
+  ]
+}

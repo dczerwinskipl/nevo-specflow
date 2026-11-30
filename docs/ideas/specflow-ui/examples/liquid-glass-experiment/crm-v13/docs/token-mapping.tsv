@@ -1,0 +1,134 @@
+V12 property	Aligned property	Classification	Target in current source
+--accent	--color-content-ai	proposed extension	present
+--accent-soft	--color-surface-ai	proposed extension	present
+--amber	--color-status-attention	existing Nevo/Tailwind	present
+--amber-soft	--crm-status-attention-tint	CRM local	present
+--ambient-a	--legacy-ambient-a	private compatibility (not transferable)	retired / not emitted
+--ambient-b	--legacy-ambient-b	private compatibility (not transferable)	retired / not emitted
+--ambient-c	--legacy-ambient-c	private compatibility (not transferable)	retired / not emitted
+--ambient-light	--ambient-light-values	runtime/local	retired / not emitted
+--ambient-neutral	--legacy-ambient-neutral	private compatibility (not transferable)	present
+--ambient-other	--legacy-ambient-other	private compatibility (not transferable)	present
+--ambient-shade	--ambient-shade-values	runtime/local	retired / not emitted
+--ambient-strength	--ambient-strength	runtime/local	retired / not emitted
+--backdrop	--legacy-backdrop	private compatibility (not transferable)	present
+--bg	--color-canvas	existing Nevo/Tailwind	present
+--canvas	--color-canvas	existing Nevo/Tailwind	present
+--chart-grid	--crm-chart-grid	CRM local	present
+--clear-blur	--legacy-clear-blur	private compatibility (not transferable)	present
+--clear-brightness	--legacy-clear-brightness	private compatibility (not transferable)	present
+--clear-edge-shadow	--legacy-clear-edge-shadow	private compatibility (not transferable)	present
+--clear-fill	--legacy-clear-fill	private compatibility (not transferable)	present
+--clear-filter	--legacy-clear-filter	private compatibility (not transferable)	present
+--clear-material	--legacy-clear-material	private compatibility (not transferable)	present
+--clear-pigment	--legacy-clear-pigment	private compatibility (not transferable)	present
+--clear-sheen	--legacy-clear-sheen	private compatibility (not transferable)	present
+--control	--color-surface-control	existing Nevo/Tailwind	present
+--data-shadow	--shadow-sm	existing Nevo/Tailwind	present
+--dense-fill	--color-material-dense	proposed extension	present
+--detail-film	--color-material-inspector	proposed extension	present
+--ease	--motion-ease-standard	existing Nevo/Tailwind	present
+--edge-faint	--color-material-frosted-edge	proposed extension	present
+--edge-light	--color-material-frosted-highlight	proposed extension	present
+--edge-shade	--legacy-edge-shade	private compatibility (not transferable)	retired / not emitted
+--elevated	--color-surface-raised	existing Nevo/Tailwind	present
+--elevation-shadow	--shadow-lg	existing Nevo/Tailwind	present
+--focus-surface	--color-surface-control	existing Nevo/Tailwind	present
+--font	--font-sans	existing Nevo/Tailwind	present
+--frost-fill	--color-material-frosted	proposed extension	present
+--frost-pigment	--legacy-frost-pigment	private compatibility (not transferable)	present
+--glass-base	--legacy-glass-base	private compatibility (not transferable)	present
+--glass-contour	--legacy-glass-contour	private compatibility (not transferable)	present
+--glass-control	--legacy-glass-control	private compatibility (not transferable)	retired / not emitted
+--glass-control-line	--legacy-glass-control-line	private compatibility (not transferable)	retired / not emitted
+--glass-divider	--legacy-glass-divider	private compatibility (not transferable)	retired / not emitted
+--glass-edge	--legacy-glass-edge	private compatibility (not transferable)	present
+--glass-edge-side	--legacy-glass-edge-side	private compatibility (not transferable)	present
+--glass-field	--legacy-glass-field	private compatibility (not transferable)	retired / not emitted
+--glass-float	--legacy-glass-float	private compatibility (not transferable)	present
+--glass-foreground	--legacy-glass-foreground	private compatibility (not transferable)	retired / not emitted
+--glass-glint	--legacy-glass-glint	private compatibility (not transferable)	present
+--glass-lens	--legacy-glass-lens	private compatibility (not transferable)	present
+--glass-light	--legacy-glass-light	private compatibility (not transferable)	present
+--glass-muted	--legacy-glass-muted	private compatibility (not transferable)	retired / not emitted
+--glass-radius	--glass-radius	runtime/local	present
+--glass-scrim	--legacy-glass-scrim	private compatibility (not transferable)	present
+--glass-selection	--legacy-glass-selection	private compatibility (not transferable)	retired / not emitted
+--glass-shadow	--legacy-glass-shadow	private compatibility (not transferable)	present
+--green	--color-status-success	existing Nevo/Tailwind	present
+--green-soft	--crm-status-success-tint	CRM local	present
+--hover	--color-surface-hover	existing Nevo/Tailwind	present
+--ink	--color-content-primary	existing Nevo/Tailwind	present
+--inner-dark	--legacy-inner-dark	private compatibility (not transferable)	retired / not emitted
+--inner-light	--legacy-inner-light	private compatibility (not transferable)	retired / not emitted
+--lab-ambient	--legacy-lab-ambient	private compatibility (not transferable)	present
+--lab-edge	--legacy-lab-edge	private compatibility (not transferable)	present
+--lab-fill	--legacy-lab-fill	private compatibility (not transferable)	present
+--lens-brightness	--legacy-lens-brightness	private compatibility (not transferable)	retired / not emitted
+--lens-film	--color-material-clear	proposed extension	present
+--lens-filter	--lens-filter	runtime/local	present
+--lens-highlight	--color-material-clear-highlight	proposed extension	present
+--lens-return	--color-material-clear-highlight-return	proposed extension	present
+--lens-rim-base	--color-material-clear-edge	proposed extension	present
+--lens-shadow	--shadow-material-clear	proposed extension	present
+--lens-side	--color-material-clear-highlight-side	proposed extension	present
+--line	--color-border-default	existing Nevo/Tailwind	present
+--line-strong	--color-border-strong	existing Nevo/Tailwind	present
+--material-filter	--legacy-material-filter	private compatibility (not transferable)	present
+--material-shadow	--legacy-material-shadow	private compatibility (not transferable)	retired / not emitted
+--menu-shadow	--legacy-menu-shadow	private compatibility (not transferable)	retired / not emitted
+--modal-material	--legacy-modal-material	private compatibility (not transferable)	present
+--modal-scrim	--color-overlay	existing Nevo/Tailwind	present
+--muted	--color-content-secondary	existing Nevo/Tailwind	present
+--nav-active	--legacy-nav-active	private compatibility (not transferable)	retired / not emitted
+--nav-film	--color-material-navigation	proposed extension	present
+--nav-rim	--color-material-navigation-highlight	proposed extension	present
+--nav-rim-end	--color-material-navigation-edge	proposed extension	present
+--nav-scrim	--color-overlay-subtle	proposed extension	present
+--nav-select	--color-surface-selected	existing Nevo/Tailwind	present
+--overlay-material	--legacy-overlay-material	private compatibility (not transferable)	present
+--overlay-shadow	--shadow-2xl	existing Nevo/Tailwind	present
+--popover-bg	--legacy-popover-bg	private compatibility (not transferable)	retired / not emitted
+--primary	--color-brand-primary	existing Nevo/Tailwind	present
+--primary-button	--color-action-primary	existing Nevo/Tailwind	present
+--primary-button-hover	--color-action-primary-hover	existing Nevo/Tailwind	present
+--primary-button-text	--color-content-on-primary	existing Nevo/Tailwind	present
+--primary-ink	--color-content-link	existing Nevo/Tailwind	present
+--primary-soft	--color-surface-primary	existing Nevo/Tailwind	present
+--radius	--radius-composite	existing Nevo/Tailwind	present
+--rail	--crm-layout-rail	CRM local	present
+--rim-bottom	--legacy-rim-bottom	private compatibility (not transferable)	present
+--rim-left	--legacy-rim-left	private compatibility (not transferable)	present
+--rim-opacity	--legacy-rim-opacity	private compatibility (not transferable)	present
+--rim-right	--legacy-rim-right	private compatibility (not transferable)	present
+--rim-top	--legacy-rim-top	private compatibility (not transferable)	present
+--shadow	--legacy-shadow	private compatibility (not transferable)	present
+--shine	--legacy-shine	private compatibility (not transferable)	retired / not emitted
+--side-fill	--legacy-side-fill	private compatibility (not transferable)	present
+--sidebar	--legacy-sidebar	private compatibility (not transferable)	retired / not emitted
+--solid	--color-surface	existing Nevo/Tailwind	present
+--specular	--legacy-specular	private compatibility (not transferable)	retired / not emitted
+--specular-soft	--legacy-specular-soft	private compatibility (not transferable)	retired / not emitted
+--stage	--stage	runtime/local	present
+--stage-color	--stage-color	runtime/local	present
+--stage-lead	--crm-stage-lead	CRM local	present
+--stage-negotiation	--crm-stage-negotiation	CRM local	present
+--stage-proposal	--crm-stage-proposal	CRM local	present
+--stage-qualified	--crm-stage-qualified	CRM local	present
+--stage-won	--crm-stage-won	CRM local	present
+--subtle	--color-content-muted	existing Nevo/Tailwind	present
+--subtle-surface	--color-surface-subtle	existing Nevo/Tailwind	present
+--surface	--color-surface	existing Nevo/Tailwind	present
+--surface-solid	--color-surface	existing Nevo/Tailwind	present
+--toolbar-film	--legacy-toolbar-film	private compatibility (not transferable)	present
+--toolbar-material	--legacy-toolbar-material	private compatibility (not transferable)	present
+--toolbar-rim	--legacy-toolbar-rim	private compatibility (not transferable)	present
+--toolbar-rim-end	--legacy-toolbar-rim-end	private compatibility (not transferable)	present
+--toolbar-scroll-film	--legacy-toolbar-scroll-film	private compatibility (not transferable)	retired / not emitted
+--toolbar-shadow	--legacy-toolbar-shadow	private compatibility (not transferable)	present
+--top	--crm-layout-header-height	CRM local	present
+--vv-height	--vv-height	runtime/local	present
+--vv-left	--vv-left	runtime/local	present
+--vv-top	--vv-top	runtime/local	present
+--vv-width	--vv-width	runtime/local	present
+--wall-shadow	--legacy-wall-shadow	private compatibility (not transferable)	retired / not emitted

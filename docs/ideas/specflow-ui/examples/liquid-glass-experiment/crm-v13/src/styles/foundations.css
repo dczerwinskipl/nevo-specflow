@@ -1,0 +1,293 @@
+/* Ordered CRM component/layout CSS; legacy cascade retained where not proven redundant. */
+html body {
+  font-size: var(--text-body-md);
+  font-weight: var(--text-body-md--font-weight);
+  line-height: var(--text-body-md--line-height);
+  background: var(--color-canvas);
+}
+html .wallpaper {
+  background: var(--background-image-app-base),var(--color-canvas);
+}
+html body:before {
+  display: none;
+}
+html h1 {
+  font-size: var(--text-title-lg);
+  font-weight: var(--text-title-lg--font-weight);
+  letter-spacing: var(--text-title-lg--letter-spacing);
+  line-height: var(--text-title-lg--line-height);
+}
+html h2,html h3 {
+  font-weight: var(--text-title-md--font-weight);
+  letter-spacing: var(--text-title-md--letter-spacing);
+}
+html h2,html .panel-head h2,html .table-top h2 {
+  font-size: var(--text-title-md);
+}
+html strong,html b {
+  font-weight: var(--text-label-md--font-weight);
+}
+html .metric-val,html .chart-summary strong,html .pipeline-total {
+  font-weight: var(--text-label-md--font-weight);
+  letter-spacing: -.045em;
+  font-variant-numeric: tabular-nums;
+}
+html .metric-val {
+  font-size: 34px;
+  margin: 6px 0 5px;
+}
+html .brand strong {
+  font-weight: 600;
+  letter-spacing: -.05em;
+}
+html .nav-item,html .nav-item.parent-current,html .nav-children .nav-item {
+  font-weight: var(--text-body-md--font-weight);
+  font-size: var(--text-body-md);
+}
+html .nav-item.active,html .nav-children .nav-item.active,html .workspace strong,html .profile strong,html .crumbs strong,html .field label,html .deal-name,html .money,html .stage strong,html .record-main strong,html .activity-content strong,html th,html th button,html .status,html .insight-title,html .text-btn,html .btn,html .filter-tabs button,html .filter-tabs button.active,html .segmented button,html .metric-label,html .delta,html .pop-title,html .details-grid dd {
+  font-weight: var(--text-label-md--font-weight);
+}
+html .brand small,html .nav-label,html .workspace small,html .profile small,html .metric-bottom,html .page-head p,html .panel-head p,html .setting-row p {
+  font-weight: var(--text-body-md--font-weight);
+}
+html .nav-label {
+  font-size: 11px;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--color-content-muted);
+}
+html .icon {
+  stroke-width: 1.5;
+}
+html[data-theme] .sidebar.frosted-glass {
+  background: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: none;
+  border: 0;
+  border-radius: 14px;
+  padding: 17px 9px 10px;
+}
+html[data-theme] .sidebar.frosted-glass:after {
+  display: none;
+}
+html .sidebar .workspace {
+  background: none;
+  box-shadow: none;
+  border: 0;
+  padding: 6px 8px;
+  min-height: 44px;
+  margin-bottom: 16px;
+  gap: 8px;
+}
+html .sidebar .workspace:hover,html .sidebar .profile:hover {
+  background: var(--color-surface-hover);
+}
+html .workspace-logo {
+  background: var(--color-surface-subtle);
+  color: var(--color-content-secondary);
+  font-weight: var(--text-label-md--font-weight);
+  width: 26px;
+  height: 26px;
+}
+html .nav-item,html .nav-item:not(.active) {
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+html .nav-item.active,html .nav-children .nav-item.active {
+  color: var(--color-content-link);
+  background: var(--color-surface-subtle);
+  border: 1px solid transparent;
+  box-shadow: none;
+}
+html .sidebar-bottom {
+  border-top: 1px solid var(--color-divider);
+  margin-top: 8px;
+  padding-top: 8px;
+}
+html .sidebar .profile {
+  border-top: 0;
+  border-radius: 7px;
+  margin-top: 8px;
+  padding: 7px;
+}
+html .brandmark {
+  background: var(--color-action-primary);
+  box-shadow: none;
+}
+html[data-theme] .topbar.clear-glass {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  border-radius: var(--radius-composite);
+  padding: 0 4px;
+  gap: 12px;
+}
+html[data-theme] .topbar.clear-glass:after {
+  display: none;
+}
+html .top-actions {
+  gap: 4px;
+  padding: 3px 4px;
+  border-radius: 11px;
+  background: var(--legacy-clear-material);
+  box-shadow: var(--shadow-lg);
+  backdrop-filter: var(--legacy-clear-filter);
+  -webkit-backdrop-filter: var(--legacy-clear-filter);
+}
+html .topbar .search-trigger {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+html .topbar .search-trigger:hover {
+  background: var(--color-surface-hover);
+}
+html .top-divider {
+  display: none;
+}
+html .shell {
+  padding-right: 24px;
+  margin-left: calc(var(--crm-layout-rail) + 18px);
+}
+html main {
+  padding-top: 27px;
+  padding-bottom: 38px;
+  max-width: 1450px;
+}
+html .page-head {
+  padding: 0;
+  margin-bottom: 26px;
+  gap: 12px;
+}
+html .page-head p {
+  font-size: var(--text-body-md);
+  margin-top: 5px;
+}
+html .performance-surface {
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  border-radius: 0;
+  margin-bottom: 18px;
+}
+html .performance-surface .section-label {
+  margin-bottom: 13px;
+  color: var(--color-content-secondary);
+}
+html .performance-surface .section-label h2 {
+  color: var(--color-content-secondary);
+  font-size: var(--text-body-md);
+  font-weight: var(--text-label-md--font-weight);
+}
+html .performance-surface .metrics {
+  padding: 0 0 21px;
+  margin: 0 0 12px;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+html .metric {
+  padding: 0 18px 0 0;
+  border: 0 !important;
+}
+html .metric+.metric {
+  padding-left: 18px;
+}
+html .metric-label {
+  font-size: var(--text-body-sm);
+}
+html .performance-surface .dashboard-grid {
+  gap: 24px;
+  align-items: stretch;
+  margin-bottom: 0;
+  grid-template-columns: minmax(0,1.9fr) minmax(220px,1fr);
+}
+html .performance-surface .chart-panel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-default);
+  border-radius: var(--radius-composite);
+  box-shadow: var(--shadow-lg);
+  padding: 17px 19px;
+}
+html .performance-surface .pipeline-panel {
+  background: transparent;
+  border: 0;
+  padding: 17px 0 12px 0;
+  box-shadow: none;
+  border-radius: 0;
+}
+html .pipeline-total,html .chart-summary strong {
+  font-size: 27px;
+}
+html .chart-wrap {
+  margin-top: 10px;
+}
+html .stage {
+  min-height: 33px;
+  border-color: var(--color-border-default);
+}
+html .insight {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 10px 0;
+  margin-bottom: 18px;
+}
+html .insight .ai-icon {
+  background: var(--color-surface-ai);
+  border-radius: var(--radius-control);
+}
+html .table-panel,html .directory-card,html .board-card {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-default);
+  box-shadow: var(--shadow-lg);
+  border-radius: var(--radius-composite);
+}
+html .activity-panel {
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  padding: 13px 0 8px 8px;
+}
+html .activity-icon {
+  border: 0;
+  background: var(--color-surface-subtle);
+}
+html .settings-panel {
+  max-width: 780px;
+  padding: 0;
+  background: none;
+  border: 0;
+  box-shadow: none;
+}
+html .settings-panel>h2 {
+  font-size: 14px;
+  color: var(--color-content-secondary);
+  margin: 0 0 14px;
+}
+html .setting-row {
+  padding: 17px 0;
+  border-color: var(--color-border-default);
+}
+html .setting-row h3 {
+  font-size: 14px;
+  font-weight: var(--text-label-md--font-weight);
+}
+html .setting-row p {
+  margin-top: 4px;
+}
+html .btn,html[data-theme=dark] .btn {
+  font-size: var(--text-body-md);
+  min-height: var(--spacing-control-height-default);
+  border-radius: var(--radius-control);
+  box-shadow: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-content-primary);
+}

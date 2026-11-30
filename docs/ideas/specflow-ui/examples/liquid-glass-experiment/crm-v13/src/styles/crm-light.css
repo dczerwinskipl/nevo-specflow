@@ -1,0 +1,13 @@
+/* Product-local geometry, chart and pipeline colors. Not transferable. */
+html[data-theme="light"] {
+  --crm-chart-grid: rgba(40,44,52,.09);
+  --crm-layout-header-height: 48px;
+  --crm-layout-rail: 218px;
+  --crm-stage-lead: #667587;
+  --crm-stage-negotiation: #2864d2;
+  --crm-stage-proposal: #946018;
+  --crm-stage-qualified: #397d80;
+  --crm-stage-won: #23745b;
+  --crm-status-attention-tint: rgba(181,124,39,.12);
+  --crm-status-success-tint: rgba(22,123,98,.10);
+}

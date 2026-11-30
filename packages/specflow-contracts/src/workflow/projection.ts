@@ -279,6 +279,8 @@ export const AgentAttemptWorkSchema = Type.Object({
     sha: Type.Optional(Type.String({ pattern: '^[0-9a-f]{40}(?:[0-9a-f]{24})?$' })),
     documents: Type.Optional(Type.Integer({ minimum: 0 })),
     files: Type.Optional(Type.Integer({ minimum: 0 })),
+    /** The owner committed the work in place of the attempt's failed commit (ADR 0028). */
+    by: Type.Optional(Type.Literal('owner')),
   }),
   changes: Type.Optional(AgentAttemptChangesSchema),
 });

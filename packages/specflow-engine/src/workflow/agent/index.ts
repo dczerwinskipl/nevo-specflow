@@ -44,6 +44,7 @@ export {
   type FinalizeAgentAttemptResult,
   type FinalizeBoundary,
 } from './finalize/finalize';
+export { recoverOwnerCommits } from './owner/owner-commit';
 export {
   recoverAgentAttempts,
   retryAgentAttemptCommit,

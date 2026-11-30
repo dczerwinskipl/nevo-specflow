@@ -29,6 +29,7 @@ import { attemptCommitRunner } from './finalize/attempt-commit/run';
 import { ownerStatePaths } from './boundary/owner-state';
 import { resolveSpecification, resolveSpecificationForRead } from '../../specs/discovery';
 import { containerDirectory } from '../../specs/documents/changes/plan/container';
+import { findManualCommitJournal } from '../../specs/manual-commit';
 import type { AgentPostActionRunner, FinalizeBoundary } from './finalize/ports';
 import { openDocumentWritesOf } from './finalize/open-writes';
 import { filesystemAgentAttemptJournal, type AgentAttemptJournalStore } from './journal/store';
@@ -74,6 +75,18 @@ export interface AgentAttemptDependencies {
    * committed (lock-free).
    */
   ownerWorkflowState(workspaceId: string, specId: string): Promise<readonly string[]>;
+  /**
+   * Where the owner's commit `operationId` (a manual commit, ADR 0028) stands: `completed` with its
+   * sha, `failed`, else still under way; `undefined` when it never reserved. What an owner's commit
+   * recorded on a failed attempt resolves to after a crash. Absent: such records wait.
+   */
+  ownerCommitOutcome?(operationId: string): Promise<OwnerCommitOutcome | undefined>;
+}
+
+/** Where an owner's commit stands (its manual commit journal). */
+export interface OwnerCommitOutcome {
+  readonly stage: 'completed' | 'failed' | 'under-way';
+  readonly sha?: string;
 }
 
 /** The facts the attribution boundary judges, read from the attempt's checkout. */
@@ -179,6 +192,18 @@ export async function openAgentAttempts(
         directory,
         documents: found.specification.documents.map((entry) => `${directory}/${entry.path}`),
       };
+    },
+    async ownerCommitOutcome(operationId) {
+      const journal = await findManualCommitJournal(engine.context, operationId);
+      if (journal === undefined) {
+        return undefined;
+      }
+
+      return journal.stage === 'completed'
+        ? { stage: 'completed', ...(journal.sha !== undefined ? { sha: journal.sha } : {}) }
+        : journal.stage === 'failed'
+          ? { stage: 'failed' }
+          : { stage: 'under-way' };
     },
     async ownerWorkflowState(workspaceId, specId) {
       const found = await resolveSpecification(engine, specId);

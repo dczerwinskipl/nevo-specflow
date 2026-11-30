@@ -1,0 +1,116 @@
+import { Type, type Static } from 'typebox';
+
+import { CommitInfoSchema } from './operations';
+import { closedUnion } from './vocabulary';
+import { OperationIdSchema } from '../operations/progress';
+
+/** Most uncommitted files the Git state names (the attribution bound of the Engine). */
+export const CHECKOUT_FILES_MAX = 1000;
+
+/**
+ * What an uncommitted file is (ADR 0028): `saved` SpecFlow saved it and it holds what SpecFlow wrote
+ * (Run with agent does not wait for it, Close does); `outside` it changed outside SpecFlow (Run with
+ * agent and Close wait); `attempt` an agent attempt's work whose commit failed or has not run, or
+ * the work of an attempt the owner took over.
+ */
+export const CHECKOUT_FILE_KINDS = ['saved', 'outside', 'attempt'] as const;
+export type CheckoutFileKind = (typeof CHECKOUT_FILE_KINDS)[number];
+
+/** Why a file cannot be committed here. */
+export const CHECKOUT_FILE_LOCKS = [
+  'other-owner',
+  'oversize',
+  'folder',
+  'attempt-commit-pending',
+] as const;
+
+export const CheckoutFileSchema = Type.Object(
+  {
+    /** Checkout-relative path. */
+    path: Type.String({ minLength: 1 }),
+    /** `A` new, `M` modified, `D` removed, `R` renamed, `U` in conflict. */
+    status: closedUnion(['A', 'M', 'D', 'R', 'U'] as const),
+    kind: closedUnion(CHECKOUT_FILE_KINDS),
+    /** The agent attempt whose work it is (`kind: attempt`). */
+    attemptId: Type.Optional(Type.String({ minLength: 1 })),
+    /** Files saved together share a group (its first path): committed together or not at all. */
+    group: Type.Optional(Type.String({ minLength: 1 })),
+    locked: Type.Optional(closedUnion(CHECKOUT_FILE_LOCKS)),
+  },
+  { additionalProperties: false },
+);
+export type CheckoutFile = Static<typeof CheckoutFileSchema>;
+
+export const CheckoutAttemptSchema = Type.Object(
+  {
+    attemptId: Type.String({ minLength: 1 }),
+    step: Type.String({ minLength: 1 }),
+    attempt: Type.Integer({ minimum: 1 }),
+    taskId: Type.Optional(Type.String({ minLength: 1 })),
+    /** `commit-failed` and `commit-pending` hold Confirm and Reject; `taken-over` holds nothing. */
+    state: closedUnion(['commit-failed', 'commit-pending', 'taken-over'] as const),
+    paths: Type.Array(Type.String({ minLength: 1 }), { maxItems: CHECKOUT_FILES_MAX }),
+  },
+  { additionalProperties: false },
+);
+export type CheckoutAttempt = Static<typeof CheckoutAttemptSchema>;
+
+/**
+ * `GET /api/specs/:specId/git`: the Git state of the Specification's checkout for the owner. `off`
+ * while the project has Git disabled (no Repository block). `waits` says which actions wait for a
+ * commit, derived from the kinds of files: Run with agent waits for a file changed outside SpecFlow
+ * or an attempt's work, never for SpecFlow's own saves; Close waits for every file; Confirm and
+ * Reject wait for an attempt's failed or pending commit. `revision` is what a commit quotes.
+ */
+export const CheckoutGitStateSchema = Type.Union([
+  Type.Object({ git: Type.Literal('off') }, { additionalProperties: false }),
+  Type.Object(
+    {
+      git: Type.Literal('on'),
+      branch: Type.String({ minLength: 1 }),
+      base: Type.Optional(Type.String({ minLength: 1 })),
+      revision: Type.String({ minLength: 1 }),
+      files: Type.Array(CheckoutFileSchema, { maxItems: CHECKOUT_FILES_MAX }),
+      /** More files than SpecFlow can tell apart: nothing can be committed from the UI. */
+      incomplete: Type.Boolean(),
+      attempts: Type.Array(CheckoutAttemptSchema, { maxItems: 100 }),
+      waits: Type.Object(
+        { runWithAgent: Type.Boolean(), close: Type.Boolean(), confirm: Type.Boolean() },
+        { additionalProperties: false },
+      ),
+    },
+    { additionalProperties: false },
+  ),
+]);
+export type CheckoutGitState = Static<typeof CheckoutGitStateSchema>;
+
+/**
+ * `POST /api/specs/:specId/git/commit`: commit chosen uncommitted files as the owner, under the
+ * configured Git identity. `revision` is the Git state's; a file saved together with others needs
+ * all of them; the same `operationId` replays the same commit.
+ */
+export const CheckoutCommitInputSchema = Type.Object(
+  {
+    operationId: OperationIdSchema,
+    paths: Type.Array(Type.String({ minLength: 1 }), {
+      minItems: 1,
+      maxItems: CHECKOUT_FILES_MAX,
+    }),
+    revision: Type.String({ minLength: 1 }),
+    message: Type.Optional(Type.String()),
+  },
+  { additionalProperties: false },
+);
+export type CheckoutCommitInput = Static<typeof CheckoutCommitInputSchema>;
+
+export const CheckoutCommitResultSchema = Type.Object(
+  {
+    operationId: OperationIdSchema,
+    commit: CommitInfoSchema,
+    paths: Type.Array(Type.String({ minLength: 1 }), { maxItems: CHECKOUT_FILES_MAX }),
+    /** The failed agent attempts whose work this commit completed: Confirm and Reject continue. */
+    released: Type.Array(Type.String({ minLength: 1 }), { maxItems: 100 }),
+  },
+  { additionalProperties: false },
+);
+export type CheckoutCommitResult = Static<typeof CheckoutCommitResultSchema>;

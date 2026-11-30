@@ -239,6 +239,8 @@ export interface AgentAttemptWork {
     readonly sha?: string;
     readonly documents?: number;
     readonly files?: number;
+    /** The owner committed the work in place of the attempt's failed commit (ADR 0028). */
+    readonly by?: 'owner';
   };
   readonly changes?: AgentAttemptChanges;
 }

@@ -174,6 +174,40 @@ export function isOwnAttemptCommit(
   );
 }
 
+const ownerAuthorities = new WeakSet<object>();
+
+/**
+ * The in-process proof that a manual commit is the owner's commit of checkout files (ADR 0028) that
+ * takes paths of the attempts `attemptIds`, whose own commit (D15) FAILED: the owner commits that
+ * work in its place, so those holds do not refuse it. A pending attempt commit (it has not run, or a
+ * crash interrupted it) is never exempt: it is about to run. Minted only by the owner's commit
+ * (`workflow/checkout-git/commit.ts`); no transport can carry it.
+ */
+export interface OwnerCommitAuthority {
+  readonly attemptIds: readonly string[];
+}
+
+/** Mints the {@link OwnerCommitAuthority} of an owner's commit over the failed attempts named. */
+export function mintOwnerCommitAuthority(attemptIds: readonly string[]): OwnerCommitAuthority {
+  const authority = Object.freeze({ attemptIds: Object.freeze([...attemptIds]) });
+  ownerAuthorities.add(authority);
+
+  return authority;
+}
+
+/** Whether `authority` lets the owner's commit take the paths of the failed attempt `hold` waits for. */
+export function isOwnerCommitOf(
+  authority: OwnerCommitAuthority | undefined,
+  hold: Pick<AttemptCommitPathHold, 'wait'>,
+): boolean {
+  return (
+    authority !== undefined &&
+    ownerAuthorities.has(authority) &&
+    hold.wait.reason === 'attempt-commit-failed' &&
+    authority.attemptIds.includes(hold.wait.attemptId)
+  );
+}
+
 /** One waiting attempt commit as a refusal names it: the first `named` of its `count` paths. */
 export interface UncommittedAttempt extends Omit<WaitingAttemptCommit, 'paths' | 'declared'> {
   readonly count: number;

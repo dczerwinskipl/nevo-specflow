@@ -1,0 +1,235 @@
+import type { SpecFlowEngine } from '../../application';
+import {
+  manualCommit,
+  recoverManualCommitOperation,
+  type ManualCommitCommandOptions,
+  type ManualCommitCommandResult,
+} from '../../specs/documents/manual-commit';
+import { findManualCommitJournal, manualCommitError } from '../../specs/manual-commit';
+import type { DeclaredCommitPath } from '../../specs/manual-commit';
+import { mintOwnerCommitAuthority } from '../../specs/uncommitted/attempts';
+import { pruneUncommitted } from '../../specs/uncommitted/prune';
+import type { AgentAttemptDependencies } from '../agent/dependencies';
+import { exclusiveOfPostActions } from '../agent/finalize/post-actions';
+import { recordOwnerCommitIntent, settleOwnerCommits } from '../agent/owner/owner-commit';
+import { readCheckoutGitFacts, type CheckoutFile } from './state';
+
+export interface CheckoutCommitInput {
+  readonly specId: string;
+  /** The idempotency key: the same id replays the same commit. */
+  readonly operationId: string;
+  /** Checkout-relative paths of uncommitted files the owner chose. */
+  readonly paths: readonly string[];
+  /** The `revision` of the Git state the owner chose them from. */
+  readonly revision: string;
+  /** The owner's message (the scope's default message when absent). */
+  readonly message?: string;
+}
+
+export interface CheckoutCommitResult extends ManualCommitCommandResult {
+  /** The failed attempts whose work this commit completed: their Confirm and Reject continue. */
+  readonly released: readonly string[];
+}
+
+const LOCKED_REASON: Record<NonNullable<CheckoutFile['locked']>, string> = {
+  'other-owner': "another Specification's or the definitions' saved file",
+  oversize: 'too large for SpecFlow to verify',
+  folder: 'a nested repository',
+  'attempt-commit-pending': "an agent attempt's work whose own commit is about to run",
+};
+
+/**
+ * The owner's commit of chosen uncommitted files of a Specification's checkout (ADR 0028): what
+ * SpecFlow saved, what changed outside SpecFlow, and a failed or taken-over agent attempt's work,
+ * in one commit under the configured Git identity. It is the manual commit (ADR 0018 decision 8:
+ * its lease, claims, journal, admission, verification and prune) with what the owner chose:
+ *
+ * - the files are judged against the Git state the owner looked at (`revision`, else
+ *   `MANUAL_COMMIT_STALE`); a path that is not uncommitted, or locked, refuses the whole request
+ *   (`MANUAL_COMMIT_SUBSET_INVALID`), and so does a group of files saved together that is split;
+ * - a file SpecFlow saved and nobody edited since goes as its ledger entry; any other file goes with
+ *   the content it has now (an edited saved file is adopted: its stale entry is pruned after), so an
+ *   edit made between the read and the commit refuses it (`MANUAL_COMMIT_CONFLICT`);
+ * - the queue must be at rest and the checkout free of a Close, a Create and an agent Turn, exactly
+ *   as for every manual commit;
+ * - a failed attempt commit's hold does not refuse it (the owner commits that work in its place):
+ *   the attempt records the commit, and once none of its work is uncommitted its commit is `done`
+ *   by the owner, which releases its hold. A pending attempt commit still refuses it.
+ */
+export async function commitCheckoutFiles(
+  engine: SpecFlowEngine,
+  dependencies: AgentAttemptDependencies,
+  input: CheckoutCommitInput,
+  options: Pick<ManualCommitCommandOptions, 'deps' | 'queue'> = {},
+): Promise<CheckoutCommitResult> {
+  // The same operation id again: the stored result (or the roll-forward of an interrupted one).
+  if ((await findManualCommitJournal(engine.context, input.operationId)) !== undefined) {
+    const replayed = await recoverManualCommitOperation(
+      engine,
+      input.operationId,
+      'resume',
+      options,
+    );
+
+    return { ...replayed, replayed: true, released: [] };
+  }
+
+  const facts = await readCheckoutGitFacts(engine, dependencies, input.specId);
+  if ('git' in facts) {
+    throw manualCommitError(
+      'unavailable-git-disabled',
+      'Git is disabled: nothing can be committed.',
+    );
+  }
+
+  const { state } = facts;
+  if (state.incomplete) {
+    throw manualCommitError(
+      'commit-blocked',
+      'SpecFlow cannot tell the uncommitted files of this checkout apart; commit them with Git.',
+      { blockedBy: 'checkout-unreadable' },
+    );
+  }
+
+  if (input.revision !== state.revision) {
+    throw manualCommitError('stale', 'The uncommitted files changed; review them again.');
+  }
+
+  const wanted = [...new Set(input.paths)].sort();
+  const byPath = new Map(state.files.map((file) => [file.path, file]));
+  const plan = planOf(wanted, byPath, facts);
+  const { failedAttempts } = plan;
+
+  return exclusiveOfPostActions(failedAttempts, async () => {
+    for (const attemptId of failedAttempts) {
+      await recordOwnerCommitIntent(
+        dependencies,
+        attemptId,
+        input.operationId,
+        wanted.filter((path) => byPath.get(path)?.attemptId === attemptId),
+      );
+    }
+
+    const released = new Set<string>();
+    let result: ManualCommitCommandResult;
+    try {
+      result = await manualCommit(
+        engine,
+        {
+          operationId: input.operationId,
+          scope: 'specification',
+          specId: input.specId,
+          ...(input.message !== undefined ? { message: input.message } : {}),
+          paths: plan.ledger,
+          declared: plan.declared,
+          adoptEdited: true,
+        },
+        { ...options, ownerCommit: mintOwnerCommitAuthority(failedAttempts) },
+      );
+    } finally {
+      // A refusal took nothing: each intent resolves against the commit's journal (failed or absent).
+      for (const attemptId of failedAttempts) {
+        if (await settleOwnerCommits(dependencies, attemptId).catch(() => false)) {
+          released.add(attemptId);
+        }
+      }
+    }
+
+    // An adopted (edited) saved file now equals HEAD: its stale ledger entry goes.
+    await pruneUncommitted(engine, { workspaceId: facts.workspaceId }).catch(() => undefined);
+    for (const attemptId of failedAttempts) {
+      if (await settleOwnerCommits(dependencies, attemptId)) {
+        released.add(attemptId);
+      }
+    }
+
+    return { ...result, released: [...released].sort() };
+  });
+}
+
+interface CommitPlan {
+  readonly ledger: readonly string[];
+  readonly declared: readonly DeclaredCommitPath[];
+  readonly failedAttempts: readonly string[];
+}
+
+/** What the chosen files are committed as (see {@link commitCheckoutFiles}). */
+function planOf(
+  wanted: readonly string[],
+  byPath: ReadonlyMap<string, CheckoutFile>,
+  facts: Exclude<Awaited<ReturnType<typeof readCheckoutGitFacts>>, { git: 'off' }>,
+): CommitPlan {
+  if (wanted.length === 0) {
+    throw manualCommitError('subset-invalid', 'Choose at least one file to commit.', {
+      cause: 'paths-empty',
+    });
+  }
+
+  const unknown = wanted.filter((path) => !byPath.has(path));
+  if (unknown.length > 0) {
+    throw manualCommitError('subset-invalid', 'Some files are not uncommitted any more.', {
+      cause: 'path-not-uncommitted',
+      paths: unknown,
+    });
+  }
+
+  const locked = wanted.filter((path) => byPath.get(path)?.locked !== undefined);
+  if (locked.length > 0) {
+    const reason = byPath.get(locked[0]!)!.locked!;
+
+    throw manualCommitError(
+      'subset-invalid',
+      `SpecFlow does not commit ${locked.join(', ')} here: ${LOCKED_REASON[reason]}.`,
+      { cause: `locked-${reason}`, paths: locked },
+    );
+  }
+
+  const chosen = new Set(wanted);
+  const groups = new Set(wanted.flatMap((path) => byPath.get(path)?.group ?? []));
+  const split = [...byPath.values()]
+    .filter((file) => file.group !== undefined && groups.has(file.group) && !chosen.has(file.path))
+    .map((file) => file.path);
+  if (split.length > 0) {
+    throw manualCommitError(
+      'subset-invalid',
+      'Files saved together are committed together; choose all of them.',
+      {
+        cause: 'closure-incomplete',
+        paths: [...new Set([...wanted, ...split])].sort(),
+      },
+    );
+  }
+
+  const ledger: string[] = [];
+  const declared: DeclaredCommitPath[] = [];
+  for (const path of wanted) {
+    const fact = facts.dirty.get(path)!;
+    const entry = facts.ledger.get(path);
+    if (entry?.postSha256 === fact.sha256) {
+      ledger.push(path);
+    } else if (entry === undefined && byPath.get(path)?.kind === 'saved') {
+      // Saved, but its change still waits in the queue: it is a ledger entry once the queue settles.
+      throw manualCommitError(
+        'unavailable-queue',
+        'SpecFlow is still saving some of these files; try again in a moment.',
+        { paths: [path] },
+      );
+    } else {
+      declared.push({ path, sha256: fact.sha256 });
+    }
+  }
+
+  const failedAttempts = [
+    ...new Set(
+      facts.holds
+        .filter(
+          (hold) =>
+            hold.wait.reason === 'attempt-commit-failed' &&
+            hold.paths.some((path) => chosen.has(path)),
+        )
+        .map((hold) => hold.wait.attemptId),
+    ),
+  ].sort();
+
+  return { ledger, declared, failedAttempts };
+}

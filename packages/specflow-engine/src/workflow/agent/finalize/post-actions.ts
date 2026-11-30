@@ -97,6 +97,23 @@ async function singleFlight<T>(attemptId: string, run: () => Promise<T>): Promis
   return result;
 }
 
+/**
+ * Runs `work` while no post action of the attempts `attemptIds` runs in this process (nor another
+ * such section of them): the owner's commit of a failed attempt's work (ADR 0028) and the attempt's
+ * Retry commit never interleave their records.
+ */
+export async function exclusiveOfPostActions<T>(
+  attemptIds: readonly string[],
+  work: () => Promise<T>,
+): Promise<T> {
+  const [first, ...rest] = [...new Set(attemptIds)].sort();
+  if (first === undefined) {
+    return work();
+  }
+
+  return singleFlight(first, () => exclusiveOfPostActions(rest, work));
+}
+
 /** Which post actions a run takes: those never run, or (an owner's retry) the failed ones too. */
 type PostActionSelection = 'pending' | 'pending-and-failed';
 

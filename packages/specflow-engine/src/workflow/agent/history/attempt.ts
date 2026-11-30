@@ -377,8 +377,9 @@ function workOf(
   const tasks = produced.map((task) => task.id);
   const commit = journal.postActions?.find((action) => action.kind === 'attempt-commit');
   const failed = commit?.outcomes?.find((entry) => entry.status === 'failed');
-  const made =
-    commit?.state === 'done' ? commit.outcomes?.find((entry) => entry.commit)?.commit : undefined;
+  const madeBy =
+    commit?.state === 'done' ? commit.outcomes?.find((entry) => entry.commit) : undefined;
+  const made = madeBy?.commit;
   const dirty = journal.dirtySet;
   const declared = journal.proposal?.changes?.paths ?? [];
   const changes = input.specification
@@ -428,6 +429,7 @@ function workOf(
           ...(made && counts
             ? { ...(made.sha !== undefined ? { sha: made.sha } : {}), ...counts }
             : {}),
+          ...(madeBy?.by === 'owner' ? { by: 'owner' as const } : {}),
         }
       : { state: 'none' },
     ...(changes ? { changes } : {}),

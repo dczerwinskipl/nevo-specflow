@@ -162,6 +162,26 @@ export interface AgentPostActionOutcome {
   readonly code?: string;
   /** The commit a completed `attempt-commit` made. */
   readonly commit?: AgentCommitSummary;
+  /**
+   * `owner`: the owner committed the attempt's work in place of its failed commit (ADR 0028): the
+   * last of their commits that left none of it uncommitted.
+   */
+  readonly by?: 'owner';
+}
+
+/**
+ * An owner's commit of checkout files (ADR 0028) that took some of a failed attempt commit's
+ * paths, recorded `pending` before that commit runs (a crash leaves the intent, which the manual
+ * commit journal of `operationId` resolves), then `committed` with its sha, or dropped when it
+ * committed nothing. Once nothing of the attempt's work is uncommitted, its attempt commit is `done`.
+ */
+export interface AgentOwnerCommit {
+  readonly operationId: string;
+  readonly at: string;
+  readonly state: 'pending' | 'committed';
+  readonly sha?: string;
+  /** The attempt's paths the commit takes (checkout-relative, sorted, bounded). */
+  readonly paths: readonly string[];
 }
 
 /**
@@ -209,6 +229,8 @@ export interface AgentPostActionRecord {
   readonly runs?: number;
   /** `attempt-commit`: the declared paths with the hashes recorded when the step was published. */
   readonly declared?: readonly AgentDeclaredPath[];
+  /** `attempt-commit`: the owner's commits of its work while it failed (oldest first). */
+  readonly ownerCommits?: readonly AgentOwnerCommit[];
 }
 
 /**
@@ -547,6 +569,24 @@ const JournalSchema = Type.Object(
                         closed,
                       ),
                     ),
+                    by: Type.Optional(Type.Literal('owner')),
+                  },
+                  closed,
+                ),
+                { maxItems: 20 },
+              ),
+            ),
+            ownerCommits: Type.Optional(
+              Type.Array(
+                Type.Object(
+                  {
+                    operationId: uuid,
+                    at: timestamp,
+                    state: Type.Union([Type.Literal('pending'), Type.Literal('committed')]),
+                    sha: Type.Optional(Type.String({ pattern: '^[0-9a-f]{40}(?:[0-9a-f]{24})?$' })),
+                    paths: Type.Array(text(AGENT_DIRTY_PATH_LENGTH_MAX), {
+                      maxItems: AGENT_COMMITTED_PATHS_MAX,
+                    }),
                   },
                   closed,
                 ),

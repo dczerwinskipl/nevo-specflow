@@ -184,6 +184,7 @@ export {
   proposeAgentFinish,
   readAgentAttempt,
   recoverAgentAttempts,
+  recoverOwnerCommits,
   retryAgentAttemptCommit,
   retryAgentPostActions,
   runAgentPostActions,
@@ -342,3 +343,4 @@ export type {
   TransitionTarget,
   WorkflowPin,
 } from '@nevo/workflow';
+export * from './checkout-git';

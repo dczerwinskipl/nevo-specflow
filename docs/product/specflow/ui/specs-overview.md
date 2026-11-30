@@ -151,8 +151,10 @@ above, and the Tasks page and the Overview Task rows use the `task` preset of th
 supporting line under the status, at most two lines with pretty wrapping). A list changes its
 geometry by choosing or adding a preset there, never with its own container queries.
 
-**Section headers** are light full-width list sections (no filled band), not Cards: a leading disclosure chevron, the
-label in the section's tone and the count, on the rows' content axis. Separation between sections
+**Section headers** are the one group header of every grouped list (`OperationalGroupHeader`, also
+the Tasks page's and the Overview's Tasks groups): a filled band, so a header never reads as one of
+its rows (owner review, 2026-11-27), not a Card: a leading disclosure chevron, the status dot in
+the section's tone, the label and the count, on the rows' content axis. Separation between sections
 is larger than between rows. Rows follow
 [information row hierarchy](../../../design-system/principles/information-row-hierarchy.md); no Card
 per row or section.

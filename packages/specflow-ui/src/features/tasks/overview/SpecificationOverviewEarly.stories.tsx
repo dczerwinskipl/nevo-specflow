@@ -258,8 +258,8 @@ export const Waiting: Story = {
 
 /**
  * The Now draws its two bars as the Specifications list does: the step track spans its block, the
- * position on the step's label line, and both blocks stop at the list's Workflow width (22rem) on a
- * wide Overview, while a phone keeps them across the block.
+ * position on the step's label line. On a phone (375, 412 px) both blocks span the Now's content;
+ * from the wide breakpoint (1280, 1920 px) they stop at the list's Workflow width (22rem).
  */
 export const NowProgressWidth: Story = {
   tags: ['contract', '!autodocs'],
@@ -269,20 +269,25 @@ export const NowProgressWidth: Story = {
     await canvas.findByRole('img', { name: 'Step 6 of 7: Implement' });
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const now = () => canvasElement.querySelector<HTMLElement>('[data-workflow-now]')!;
-    const blocks = () =>
-      [
-        ...now().querySelectorAll<HTMLElement>('[data-step-progress], [data-now-tasks-progress]'),
-      ].map((block) => block.getBoundingClientRect());
     try {
-      for (const width of [375, 1280, 1920]) {
+      for (const width of [375, 412, 1280, 1920]) {
         await settleViewport(width, 900);
         const step = now().querySelector<HTMLElement>('[data-step-progress]')!;
         const track = step.querySelector<HTMLElement>('[role="img"]')!;
+        // The Now's content: the region the step block sits in, less its padding.
+        const content = step.parentElement!.getBoundingClientRect().width;
         await expect(
           Math.abs(track.getBoundingClientRect().width - step.getBoundingClientRect().width),
         ).toBeLessThan(1);
-        for (const block of blocks()) {
-          await expect(block.width).toBeLessThanOrEqual(22 * rem + 0.5);
+        for (const block of now().querySelectorAll<HTMLElement>(
+          '[data-step-progress], [data-now-tasks-progress]',
+        )) {
+          const blockWidth = block.getBoundingClientRect().width;
+          if (width < 768) {
+            await expect(Math.abs(blockWidth - content)).toBeLessThan(1);
+          } else {
+            await expect(blockWidth).toBeLessThanOrEqual(22 * rem + 0.5);
+          }
         }
       }
     } finally {

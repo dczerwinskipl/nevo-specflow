@@ -8,6 +8,7 @@ import { createFakeWorkspaceRuntime } from '../../../specs/workspace/WorkspaceCo
 import { controlCenterWorkspace } from '../../overview/controlCenter.stories-support';
 import { TasksSummarySection } from './TasksSummarySection';
 import { tasksPreviewFixtures, type TasksPreviewFixture } from './tasksPreview.stories-support';
+import { expectGroupHeaderBand } from '../../../../shared/operational-list/groupHeader.stories-support';
 
 const empty: TaskOverview = { rows: [], compact: [] };
 
@@ -60,6 +61,25 @@ const mobile = { viewport: { value: 'mobile1', isRotated: false } };
 /** 3 Tasks: in progress, one waiting for it, a person's hold (not attention). */
 export const ThreeTasks: Story = {};
 export const ThreeTasksMobile: Story = { globals: mobile };
+/**
+ * The groups use the one group header of every grouped list: the filled band and the disclosure of
+ * the Specifications list and the Tasks page; groups start open (owner, 2026-11-27).
+ */
+export const GroupHeaders: Story = {
+  tags: ['contract'],
+  args: { fixture: 'seven' },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findAllByRole('heading', { level: 3 });
+    const headers = [...canvasElement.querySelectorAll<HTMLElement>('[data-spec-section-header]')];
+    await expect(headers.length).toBeGreaterThan(1);
+    for (const header of headers) {
+      await expect(header.querySelector('button')).toHaveAttribute('aria-expanded', 'true');
+    }
+
+    await expectGroupHeaderBand(headers[0]!);
+  },
+};
+export const GroupHeadersMobile: Story = { ...GroupHeaders, globals: mobile };
 /** 7 Tasks after the breakdown: two rows per group, then "N more in <group>". */
 export const SevenTasks: Story = { args: { fixture: 'seven' } };
 /** 25 Tasks: 8 rows at most; the held Task that holds up others first, with its overlay. */

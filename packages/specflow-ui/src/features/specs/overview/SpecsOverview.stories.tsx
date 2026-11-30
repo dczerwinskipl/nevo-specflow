@@ -17,6 +17,7 @@ import { UiPlaygroundScreen } from '../../../app/screens';
 import { LoginScreen } from '../../../auth/LoginScreen';
 import { createAuthStore } from '../../../auth/store';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
+import { expectGroupHeaderBand } from '../../../shared/operational-list/groupHeader.stories-support';
 import { settleViewport } from '../../../test-support/viewportSettle.stories-support';
 import type { AppLocale } from '../../../i18n';
 import {
@@ -836,6 +837,10 @@ export const WorkflowPhases: Story = {
     await expect(headings.map((element) => element.textContent).join('|')).toBe(
       'Requires attention|In progress|Not started|Ended|Status unavailable',
     );
+    // The shared group header: a filled band with its disclosure, as in the Overview's Tasks.
+    await expectGroupHeaderBand(
+      canvasElement.querySelector<HTMLElement>('[data-spec-section-header]')!,
+    );
     // An abandoned run shows no Task progress; a completed one shows its Tasks done.
     await expect(
       canvasElement.querySelector('[data-spec-id="dropped"] [data-spec-progress]')?.textContent,
@@ -876,6 +881,9 @@ export const WorkflowPhasesMobile: Story = {
   play: async ({ canvas, canvasElement }) => {
     await settleViewport(375, 812);
     await canvas.findByRole('heading', { name: 'In progress' });
+    await expectGroupHeaderBand(
+      canvasElement.querySelector<HTMLElement>('[data-spec-section-header]')!,
+    );
     for (const detail of canvasElement.querySelectorAll<HTMLElement>(
       '[data-step-progress-title], [data-step-progress-detail]',
     )) {

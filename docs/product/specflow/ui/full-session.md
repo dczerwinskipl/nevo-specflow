@@ -353,8 +353,9 @@ RESULT                        Copy    the original output, verbatim, no gutter
     read yet. Claude Code reads it when the attempt continues:** after a Stop or a restart.
   - A message the agent read appears in the conversation as the owner's own message, where the
     agent read it (between its steps, or after the brief of a Continue).
-  - A message to an attempt that ended meanwhile is refused (`agent-attempt-closed`): the note says
-    nothing was sent, and the draft is kept.
+  - A message to an attempt that ended meanwhile is refused (`agent-attempt-closed`), and so is one
+    whose continuation the attempt refuses now (`agent-attempt-refused`: a changed baseline, a
+    provider that is not ready); the note says nothing was sent, and the draft is kept.
   - Take over stays the explicit action on the Specification.
 - Model and effort are one picker; effort appears only when the provider allows the override. A
   provider without models or without the model override renders no picker.

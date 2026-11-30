@@ -492,7 +492,8 @@ permissions, journal and baseline.
   first message, so it starts once).
 - **Agent stopped or waiting (no Turn runs): the continuation.** The message is Continue's note,
   through the Continue-with-note path with the same request, journal and baseline rules; the
-  explicit Continue in Now is unchanged. **Every Continue carries the pending messages** (queued,
+  explicit Continue in Now is unchanged. A Continue the attempt refuses refuses the message
+  (`TURN_CONFLICT`, reason `agent-attempt-refused`, the workflow's sentence as its message). **Every Continue carries the pending messages** (queued,
   and sent ones the ended Turn did not read) in the order sent, after the brief, and the Engine
   records them `read` in the same journal write as the Turn's binding, exactly once.
 - **Stop and restart.** A Stop never continues by itself: messages the agent has not read stay

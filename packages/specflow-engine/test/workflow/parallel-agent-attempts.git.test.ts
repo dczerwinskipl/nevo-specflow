@@ -135,8 +135,8 @@ it('runs agents of two Specifications in their own worktrees at once, keeps each
   // change does not concern the running claims.
   await expect(ownerStep(primary)).resolves.toMatchObject({ subject: primary.subject });
   const beside = await newSpecification('Created in the primary checkout meanwhile');
-  expect((await engine.readRegistry()).specBindings).not.toContainEqual(
-    expect.objectContaining({ specId: beside.specId }),
+  expect((await engine.readRegistry()).specBindings).toContainEqual(
+    expect.objectContaining({ specId: beside.specId, workspaceId: engine.workspace.workspaceId }),
   );
   const meanwhile = await worktreeSpecification('Created in a new worktree meanwhile');
   expect((await engine.readRegistry()).specBindings).toContainEqual(

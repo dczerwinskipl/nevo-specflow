@@ -35,8 +35,10 @@ related:
 
 Current. Owner decisions D11 to D20 of PR #169 (2026-11-16), the orchestrator decisions and plan
 amendments of 2026-11-20, the owner decisions of 2026-11-21 (no device pairing, naming, commit at
-finish) and the owner decision of 2026-11-26 (the provider's work mode decides shell commands,
-D20). Builds on [ADR 0023](0023-neutral-workflow-coordinator-and-manual-execution.md) (executors
+finish), the owner decision of 2026-11-26 (the provider's work mode decides shell commands,
+D20) and the owner decision of 2026-11-27 (the owner talks to an open attempt from its Session,
+D23, superseding the rule of this PR that refused an owner message during an open attempt).
+Builds on [ADR 0023](0023-neutral-workflow-coordinator-and-manual-execution.md) (executors
 and actors), [ADR 0024](0024-tasks-are-resources.md) (Tasks as resources) and
 [ADR 0018](0018-engine-commit-policy-and-manual-commit.md) (commit policy, ledger, manual commit),
 which it extends with the attempt commit and ledger authors. The proposal that led here is
@@ -449,6 +451,59 @@ Which calls Claude's mode decided, and which the allowlist approved, is **not re
 the allowlist note is a separate commentary item without the tool call's id, so no client may
 present it as the decision of a particular row.
 
+### D23 — The owner talks to an open attempt from its Session (owner decision 2026-11-27)
+
+**Supersedes** the rule of this PR that refused an owner message in the Session of an open agent
+attempt (`TURN_CONFLICT`, reason `agent-attempt-open`, the Session's `ownerMessageHold`) and pointed
+the owner to Continue with a note or Take over. The owner talks to the agent the way Claude Code
+works: at any time, in the Session, and the message is part of the **same attempt**, with its scope,
+permissions, journal and baseline.
+
+- **Prevented at the boundary.** Start a Turn (`POST /api/sessions/:id/turns`) in the Session an
+  open attempt works in never starts a separate chat Turn (that Turn had a narrower scope, could not
+  finish the step and broke Continue's baseline): the Runtime routes the message to the attempt. A
+  message carries the attempt the owner wrote to (`StartTurn.agentAttempt`, from
+  `SessionInfo.agentAttempt`); if that attempt ended meanwhile the message is refused
+  (`TURN_CONFLICT`, reason `agent-attempt-closed`) and nothing is sent, never turned into an ordinary
+  Turn. A message to the attempt that names another agent, model, effort or work mode is refused
+  (`SESSION_INPUT_INVALID`): the attempt keeps its own. After the attempt ended, the Session takes
+  ordinary Turns again (D11b).
+- **Recorded first.** Every owner message is recorded on the attempt's journal before it reaches
+  the agent (`ownerMessages`: `queued`, `sent` to a running Turn, `read`), idempotent by a message
+  id derived from the request id, so a retry or a Runtime restart never loses or doubles it. The
+  journal write is a local annotation under the workflow's `serialize` section: it takes no claim
+  admission and changes nothing the attempt commits. At most 40 messages per attempt, each at most
+  `AGENT_OWNER_NOTE_MAX_LENGTH` characters.
+- **Agent working (its Turn runs): delivered mid-Turn.** The message is written into the running
+  Turn (`ProviderOperation.input`, drivers with `supportsTurnInput`). Claude's stream-json input
+  takes user messages during a Turn (measured with Claude 2.1.312 and SpecFlow's argv: a message
+  written while a Bash call ran was read after its result and changed the same Turn's answer; one
+  `result`). The Turn runs with `--replay-user-messages`: Claude echoes each message it takes with
+  the uuid SpecFlow gave it and `isReplay`, at the exact point it read it, which the Session records
+  as the owner's own `request` entry there and the journal records `read`. A message Claude takes
+  only after a result (it arrived as the agent finished) runs on in the same process as one more
+  result of the same Turn (measured: a second `system/init` and `result`); the driver ends the Turn
+  only once every message it wrote was echoed, so a written message is never dropped by a normal
+  end.
+- **Turn ending, or no live input: queued.** A message the running Turn no longer takes (it is
+  ending), or a provider without live input, stays `queued`; the Composer says the agent reads it
+  when it finishes the current step. Once that Turn ended in this process (not by Stop or Return),
+  the attempt continues with the queued messages (a Continue whose request id derives from the
+  first message, so it starts once).
+- **Agent stopped or waiting (no Turn runs): the continuation.** The message is Continue's note,
+  through the Continue-with-note path with the same request, journal and baseline rules; the
+  explicit Continue in Now is unchanged. **Every Continue carries the pending messages** (queued,
+  and sent ones the ended Turn did not read) in the order sent, after the brief, and the Engine
+  records them `read` in the same journal write as the Turn's binding, exactly once.
+- **Stop and restart.** A Stop never continues by itself: messages the agent has not read stay
+  pending and listed above the Composer, and the next Continue (explicit or a new message) carries
+  them. A Runtime restart behaves the same: the journal keeps them, nothing restarts the agent on
+  its own. A message pending when the attempt ends (finished, returned, taken over) is never
+  delivered; the history lists it as not read.
+- **History.** Each owner message is an `owner-message` event of the attempt (`note`, `pending`
+  while unread); the Activity history lists it with the Continue notes.
+- **Take over stays a separate, explicit action** (D19).
+
 ### D22 — Create can start the first step with an agent (supersedes dogfood D5)
 
 Create with an agent (owner, 2026-11-26) is one request, not two UI calls. `POST /api/specs` may
@@ -551,3 +606,9 @@ This is a cooperative protocol, not containment.
   branch `draft/device-pairing`.
 - **Committing the agent's work at Confirm** instead of at finish: a Reject would leave agent work
   uncommitted.
+- **Refusing owner messages during an open attempt** (this PR's earlier rule, superseded by D23):
+  the owner could not give the agent a hint while it worked; an owner Turn in the Session had run
+  outside the attempt, which is what the rule had prevented, and D23 prevents it by routing the
+  message to the attempt instead.
+- **Stopping and restarting the agent to deliver a mid-Turn message**: Claude takes the message
+  natively; a restart would lose the Turn's progress.

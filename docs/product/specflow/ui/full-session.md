@@ -336,11 +336,26 @@ RESULT                        Copy    the original output, verbatim, no gutter
   Session pair), an attention note above the Composer names both and Send stays off until another
   model or mode is picked. A refusal with `details.reason: mode-model-unsupported` says the same,
   never "model not available".
-- **Open agent attempt.** In the Session of an agent attempt that is still open the Runtime takes no
-  owner message (`TURN_CONFLICT`, `agent-attempt-open`), so the Composer is disabled up front: the
-  editor and Send are off and an info note above the Composer says why and what to do instead
-  (Continue with a note, or Take over, on the Specification), from the Session's
-  `ownerMessageHold`. Stop stays available while the agent's Turn runs.
+- **Open agent attempt.** In the Session an open agent attempt works in (`session.agentAttempt`),
+  the Composer writes to that attempt (ADR 0026, D23), at any time:
+  - The placeholder says the state: **Add an instruction for Claude Code…** while the agent works,
+    **Message Claude Code…** otherwise. The work mode and Model pickers are off: the attempt keeps
+    its own agent, model and mode, and the message carries no override.
+  - While the agent works an empty Composer keeps Stop; a typed message turns the action into Send
+    (as in Claude Code).
+  - After Send an info note above the Composer says what happened, until the owner writes again:
+    **Sent. Claude Code reads it at its next step and carries on.**, **Claude Code will read this
+    when it finishes the current step.** (queued), or **Claude Code continues the attempt with
+    your message.** With a provider that takes no message mid-step, the note says before Send that
+    the agent reads it when it finishes the current step.
+  - Messages the agent has not read yet (`agentAttempt.queued`) are listed above the Composer in
+    the order sent: **Waiting until Claude Code finishes the current step:** while it works, **Not
+    read yet. Claude Code reads it when the attempt continues:** after a Stop or a restart.
+  - A message the agent read appears in the conversation as the owner's own message, where the
+    agent read it (between its steps, or after the brief of a Continue).
+  - A message to an attempt that ended meanwhile is refused (`agent-attempt-closed`): the note says
+    nothing was sent, and the draft is kept.
+  - Take over stays the explicit action on the Specification.
 - Model and effort are one picker; effort appears only when the provider allows the override. A
   provider without models or without the model override renders no picker.
 - **Refused vs unknown outcome.** A definitely refused Send (any 4xx, including a start's 409

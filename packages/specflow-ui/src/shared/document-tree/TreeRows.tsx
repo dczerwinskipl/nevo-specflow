@@ -54,6 +54,8 @@ interface TreeRowSlots {
   editor?: ReactNode;
   /** The row's actions, a sibling of the row button. */
   menu?: ReactNode;
+  /** A control in front of the row, a sibling of the row button (a selection checkbox). */
+  leading?: ReactNode;
 }
 
 const stateLabelClassName = {
@@ -120,6 +122,7 @@ export function TreeFolderRow({
   focus,
   editor,
   menu,
+  leading,
 }: TreeRowSlots & {
   name: string;
   expanded: boolean;
@@ -134,6 +137,7 @@ export function TreeFolderRow({
       <div className={treeRowClassName}>
         {editor ?? (
           <>
+            {leading}
             <TreeRowTooltip name={name}>
               {(label) => (
                 <button
@@ -190,6 +194,7 @@ export function TreeDocumentRow({
   focus,
   editor,
   menu,
+  leading,
 }: TreeRowSlots & {
   name: string;
   wrap?: boolean;
@@ -219,6 +224,7 @@ export function TreeDocumentRow({
       <div className={treeRowClassName}>
         {editor ?? (
           <>
+            {leading}
             <TreeRowTooltip name={name} details={details}>
               {(label) => {
                 const leading = (

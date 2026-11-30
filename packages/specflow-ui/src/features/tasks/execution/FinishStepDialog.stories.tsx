@@ -17,17 +17,23 @@ function Fixture({
   artifactOptions = documents,
   locale = 'en',
   onSubmit,
+  artifacts = [],
+  uncommitted,
+  onCommitFirst,
 }: {
   artifactOptions?: readonly ArtifactOption[];
   locale?: 'en' | 'pl';
   onSubmit: (draft: FinishDraft) => void;
+  artifacts?: readonly string[];
+  uncommitted?: readonly string[];
+  onCommitFirst?: () => void;
 }) {
   const [open, setOpen] = useState(true);
   const [draft, setDraft] = useState<FinishDraft>({
     attemptKey: 'review#1',
     transitionId: 'approved',
     feedback: '',
-    artifacts: [],
+    artifacts,
     droppedDrafts: [],
   });
 
@@ -47,6 +53,8 @@ function Fixture({
         pending={false}
         error={null}
         onSubmit={() => onSubmit(draft)}
+        {...(uncommitted ? { uncommitted } : {})}
+        {...(onCommitFirst ? { onCommitFirst } : {})}
       />
     </StoryLocalization>
   );
@@ -149,5 +157,18 @@ export const Polish: Story = {
     await expect(await page.findByRole('option', { name: /verification\.md/ })).toBeVisible();
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(page.queryByRole('listbox')).not.toBeInTheDocument());
+  },
+};
+
+/** An attached document is an uncommitted file: Finish warns (never refuses) and offers Commit first. */
+export const UncommittedArtifact: Story = {
+  args: { artifacts: ['overview.md'], uncommitted: ['overview.md'], onCommitFirst: fn() },
+  play: async ({ args }) => {
+    const page = within(document.body);
+    const note = await page.findByText(/overview\.md is an uncommitted file/);
+    await expect(note).toHaveTextContent('finishing does not commit it.');
+    await expect(page.getByRole('button', { name: 'Finish step' })).toBeEnabled();
+    await userEvent.click(page.getByRole('button', { name: 'Commit first' }));
+    await expect(args.onCommitFirst).toHaveBeenCalledOnce();
   },
 };

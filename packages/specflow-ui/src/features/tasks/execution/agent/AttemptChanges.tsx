@@ -236,7 +236,14 @@ export function AttemptChanges({
 }
 
 /** A committed attempt as one quiet row: "Committed · 05f9d80". */
-export function CommittedRow({ sha }: { readonly sha?: string | undefined }) {
+export function CommittedRow({
+  sha,
+  byOwner = false,
+}: {
+  readonly sha?: string | undefined;
+  /** The owner committed the work in place of the attempt's failed commit (ADR 0028). */
+  readonly byOwner?: boolean;
+}) {
   const { t } = useTranslation();
 
   return (
@@ -248,7 +255,9 @@ export function CommittedRow({ sha }: { readonly sha?: string | undefined }) {
     >
       <productIcons.commit aria-hidden="true" className="size-4 shrink-0 text-content-muted" />
       <span>
-        {t('workflowExecution.attemptHistory.committed')}
+        {byOwner
+          ? t('workflowExecution.attemptHistory.committedByOwner')
+          : t('workflowExecution.attemptHistory.committed')}
         {sha ? (
           <>
             {' · '}

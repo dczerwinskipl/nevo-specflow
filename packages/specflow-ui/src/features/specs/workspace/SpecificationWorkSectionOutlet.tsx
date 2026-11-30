@@ -78,7 +78,8 @@ function RegisteredWorkSection({
   const Section = contribution.Component;
 
   return (
-    <div className="border-t border-border-default py-4 @min-[40rem]/work:py-5">
+    // A section that renders nothing (its source has nothing to show) leaves no empty band.
+    <div className="border-t border-border-default py-4 empty:hidden @min-[40rem]/work:py-5">
       <Section {...context} />
     </div>
   );

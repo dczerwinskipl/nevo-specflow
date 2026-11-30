@@ -97,8 +97,18 @@ function fakes(
     autoFor?: string[];
     /** The Turn keeps running and its Session asks the owner this (a pending interaction). */
     waiting?: 'question' | 'permission';
+    /** Every Turn keeps running until `endTurn` (no pending interaction). */
+    running?: boolean;
+    /** The provider's running Turns take no owner message. */
+    noLiveInput?: boolean;
   } = {},
 ) {
+  const live = { running: options.running === true || options.waiting !== undefined };
+  /** Owner messages written into running Turns, in order, and what runs once each was read. */
+  const delivered: { turnId: string; text: string; read: () => Promise<void> }[] = [];
+  /** A running Turn refuses input (it is ending). */
+  const input = { refused: false };
+  const endings = new Map<string, (value: { stopped: boolean }) => void>();
   const created = new Set<string>(options.existing);
   let failCreate = options.failFirstCreate === true;
   const calls: string[] = [];
@@ -116,7 +126,7 @@ function fakes(
   const engine: AgentStepEngine = {
     actions: () => Promise.resolve(attempt ? active : (options.before ?? ready)),
     activeAttempt: () => Promise.resolve(attempt),
-    claimPhase: () => Promise.resolve(options.waiting ? 'dispatched' : 'settled'),
+    claimPhase: () => Promise.resolve(live.running ? 'dispatched' : 'settled'),
     busyWriter: () => Promise.resolve(undefined),
     projectHold: () => Promise.resolve(options.hold),
     archetypeAllowlist: () => Promise.resolve(undefined),
@@ -134,7 +144,8 @@ function fakes(
         return Promise.reject(new Error('refused'));
       }
 
-      const turn = { ...input.turn, boundAt: 't' };
+      const { ownerMessages: carried = [], ...bound } = input.turn;
+      const turn = { ...bound, boundAt: 't' + String((attempt?.journal.turns.length ?? 0) + 1) };
       const journal = (attempt?.journal ?? {
         operationId: ATTEMPT,
         subject,
@@ -156,7 +167,21 @@ function fakes(
             : {}),
         journal: {
           ...journal,
-          turns: [...journal.turns, options.waiting ? turn : { ...turn, finalizedAt: 't2' }],
+          turns: [...journal.turns, live.running ? turn : { ...turn, finalizedAt: 'tf' }],
+          ...(journal.ownerMessages
+            ? {
+                ownerMessages: journal.ownerMessages.map((entry) =>
+                  carried.includes(entry.messageId)
+                    ? {
+                        ...entry,
+                        state: 'read' as const,
+                        invocationId: turn.invocationId,
+                        readAt: turn.boundAt,
+                      }
+                    : entry,
+                ),
+              }
+            : {}),
         },
       };
 
@@ -194,6 +219,42 @@ function fakes(
         requestedAt: 't3',
       }),
     takeOver: () => Promise.reject(new Error('not used')),
+    recordOwnerMessage(record) {
+      const journal = attempt!.journal;
+      const current = journal.turns.at(-1)!;
+      const message = {
+        messageId: record.messageId,
+        text: record.text,
+        sentAt: 's' + String((journal.ownerMessages?.length ?? 0) + 1),
+        ...(record.live?.invocationId === current.invocationId
+          ? { state: 'sent' as const, invocationId: current.invocationId }
+          : { state: 'queued' as const }),
+      };
+      attempt = {
+        ...attempt!,
+        journal: { ...journal, ownerMessages: [...(journal.ownerMessages ?? []), message] },
+      };
+
+      return Promise.resolve({ message, created: true });
+    },
+    markOwnerMessage({ messageId, state }) {
+      const journal = attempt!.journal;
+      attempt = {
+        ...attempt!,
+        journal: {
+          ...journal,
+          ownerMessages: journal.ownerMessages!.map((entry) =>
+            entry.messageId !== messageId || entry.state !== 'sent'
+              ? entry
+              : state === 'read'
+                ? { ...entry, state, readAt: 'r' }
+                : { messageId, text: entry.text, sentAt: entry.sentAt, state },
+          ),
+        },
+      };
+
+      return Promise.resolve();
+    },
   };
   const sessions: AgentStepSessions = {
     available: () => true,
@@ -286,7 +347,45 @@ function fakes(
     associateTasks: () => Promise.resolve(),
     hasSession: (sessionId) => Promise.resolve(created.has(sessionId)),
     hasTurn: (_sessionId, turnId) => Promise.resolve(turns.has(turnId)),
+    acceptsTurnInput: () => options.noLiveInput !== true,
+    deliver(_sessionId, turnId, message, read) {
+      calls.push(`session.deliver ${turnId}`);
+      if (input.refused) {
+        return Promise.reject(
+          new SessionError('TURN_CONFLICT', 'closed', { reason: 'turn-input-closed' }),
+        );
+      }
+
+      delivered.push({ turnId, text: message.text, read });
+
+      return Promise.resolve();
+    },
+    turnEnded: (turnId) =>
+      live.running
+        ? new Promise((resolve) => {
+            endings.set(turnId, resolve);
+          })
+        : undefined,
   };
+
+  /** The running Turn ends (its finalize ran), stopped by the owner or not. */
+  async function endTurn(stopped = false) {
+    live.running = false;
+    const journal = attempt!.journal;
+    const turnId = journal.turns.at(-1)!.turnId;
+    attempt = {
+      ...attempt!,
+      journal: {
+        ...journal,
+        turns: journal.turns.map((turn, index) =>
+          index === journal.turns.length - 1 ? { ...turn, finalizedAt: 'tf' } : turn,
+        ),
+      },
+    };
+    endings.get(turnId)?.({ stopped });
+    // The continuation runs after the Turn's end is observed.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
 
   return {
     calls,
@@ -296,7 +395,13 @@ function fakes(
     origins,
     context,
     execution: createAgentStepExecution({ engine, sessions: () => sessions }),
+    /** The same Engine and Sessions after a Runtime restart: nothing of this process is kept. */
+    restarted: () => createAgentStepExecution({ engine, sessions: () => sessions }),
     attempt: () => attempt,
+    live,
+    input,
+    delivered,
+    endTurn,
   };
 }
 
@@ -331,19 +436,6 @@ describe('agent step execution', () => {
     });
     expect(attempt()?.journal.actor.details.sessionId).toBe(derivedId(id, 'session'));
     expect(attempt()?.launch).toEqual({ session: 'fresh' });
-  });
-
-  it('holds owner messages in the Session of the open attempt, and only there', async () => {
-    const { execution } = fakes();
-    const id = '00000000-0000-4000-8000-00000000000d';
-    expect(await execution.ownerTurnHold(subject, derivedId(id, 'session'))).toBeUndefined();
-
-    await execution.startAgentStepExecution(request(id));
-
-    const hold = await execution.ownerTurnHold(subject, derivedId(id, 'session'));
-    expect(hold).toContain('still open');
-    expect(hold).toContain('Continue with a note');
-    expect(await execution.ownerTurnHold(subject, 'another-session')).toBeUndefined();
   });
 
   it('refuses a selection the provider cannot run before the Engine starts an attempt', async () => {
@@ -817,5 +909,136 @@ describe('requestOriginOf', () => {
         label: 'Changes requested',
       },
     });
+  });
+});
+
+describe("the owner's messages in the Session of an open agent attempt", () => {
+  const START = '00000000-0000-4000-8000-0000000000e1';
+  const sessionId = derivedId(START, 'session');
+  const message = (requestId: string, text: string, expectedAttempt?: string) => ({
+    subject,
+    sessionId,
+    principal: 'owner',
+    requestId,
+    message: text,
+    ...(expectedAttempt !== undefined ? { expectedAttempt } : {}),
+  });
+  const M1 = '00000000-0000-4000-8000-0000000000f1';
+  const M2 = '00000000-0000-4000-8000-0000000000f2';
+  const M3 = '00000000-0000-4000-8000-0000000000f3';
+
+  it('is no attempt message outside the attempt; one written to an attempt that ended is refused', async () => {
+    const f = fakes({ running: true });
+
+    expect(await f.execution.ownerMessage(message(M1, 'hello'))).toBeUndefined();
+    await expect(f.execution.ownerMessage(message(M1, 'hello', ATTEMPT))).rejects.toMatchObject({
+      code: 'TURN_CONFLICT',
+      details: { reason: 'agent-attempt-closed' },
+    });
+    await f.execution.startAgentStepExecution(request(START));
+    expect(await f.execution.ownerMessage({ ...message(M1, 'hi'), sessionId: 'other' })).toBe(
+      undefined,
+    );
+    expect(await f.execution.attemptMessaging(subject, sessionId)).toEqual({
+      attemptId: ATTEMPT,
+      input: 'live',
+      queued: [],
+    });
+  });
+
+  it('while the agent works, reaches its running Turn in order, recorded first and read later', async () => {
+    const f = fakes({ running: true });
+    const started = await f.execution.startAgentStepExecution(request(START));
+
+    const first = await f.execution.ownerMessage(message(M1, 'Make the write transactional.'));
+    const second = await f.execution.ownerMessage(message(M2, 'And log the rollback.'));
+    // A retry of the first is the recorded delivery, never a second one.
+    const retried = await f.execution.ownerMessage(message(M1, 'Make the write transactional.'));
+
+    expect([first, second, retried]).toEqual([
+      { delivery: 'delivered', turnId: started.turnId },
+      { delivery: 'delivered', turnId: started.turnId },
+      { delivery: 'delivered', turnId: started.turnId },
+    ]);
+    expect(f.delivered.map((entry) => entry.text)).toEqual([
+      'Make the write transactional.',
+      'And log the rollback.',
+    ]);
+    expect(f.attempt()?.journal.ownerMessages?.map((entry) => entry.state)).toEqual([
+      'sent',
+      'sent',
+    ]);
+    await f.delivered[0]!.read();
+    expect(f.attempt()?.journal.ownerMessages?.map((entry) => entry.state)).toEqual([
+      'read',
+      'sent',
+    ]);
+  });
+
+  it('sent while the Turn is ending, is queued and continues the attempt once the Turn ended, once', async () => {
+    const f = fakes({ running: true });
+    await f.execution.startAgentStepExecution(request(START));
+    f.input.refused = true;
+
+    const queued = await f.execution.ownerMessage(message(M1, 'One more thing.'));
+    const again = await f.execution.ownerMessage(message(M2, 'And another.'));
+    expect([queued?.delivery, again?.delivery]).toEqual(['queued', 'queued']);
+    expect((await f.execution.attemptMessaging(subject, sessionId))?.queued).toMatchObject([
+      { text: 'One more thing.' },
+      { text: 'And another.' },
+    ]);
+
+    await f.endTurn();
+
+    expect(f.calls.filter((call) => call === 'engine.start continue')).toHaveLength(1);
+    expect(f.messages.at(-1)).toContain('## Messages from the owner');
+    expect(f.messages.at(-1)!.indexOf('One more thing.')).toBeLessThan(
+      f.messages.at(-1)!.indexOf('And another.'),
+    );
+    expect(f.attempt()?.journal.ownerMessages?.map((entry) => entry.state)).toEqual([
+      'read',
+      'read',
+    ]);
+    expect((await f.execution.attemptMessaging(subject, sessionId))?.queued).toEqual([]);
+  });
+
+  it('queued when Stop is pressed, waits for the next Continue, across a Runtime restart, never twice', async () => {
+    const f = fakes({ running: true, noLiveInput: true });
+    await f.execution.startAgentStepExecution(request(START));
+    expect((await f.execution.attemptMessaging(subject, sessionId))?.input).toBe('after-step');
+    expect((await f.execution.ownerMessage(message(M1, 'Check the index.')))?.delivery).toBe(
+      'queued',
+    );
+
+    await f.endTurn(true);
+    // Stopped: nothing continues by itself.
+    expect(f.calls.filter((call) => call === 'engine.start continue')).toHaveLength(0);
+
+    const restarted = f.restarted();
+    expect((await restarted.attemptMessaging(subject, sessionId))?.queued).toMatchObject([
+      { text: 'Check the index.' },
+    ]);
+    const continued = await restarted.ownerMessage(message(M3, 'Go on.'));
+
+    expect(continued?.delivery).toBe('continued');
+    const brief = f.messages.at(-1)!;
+    expect(brief.indexOf('Check the index.')).toBeLessThan(brief.indexOf('Go on.'));
+    expect(f.origins.at(-1)).toMatchObject({ continuation: true, ownerNote: 'Go on.' });
+    // A retry of the same message is the same Continue.
+    expect(await restarted.ownerMessage(message(M3, 'Go on.'))).toEqual(continued);
+    expect(f.calls.filter((call) => call === 'engine.start continue')).toHaveLength(1);
+    expect((await restarted.attemptMessaging(subject, sessionId))?.queued).toEqual([]);
+  });
+
+  it('with no Turn running, starts the continuation with the message as its note', async () => {
+    const f = fakes();
+    await f.execution.startAgentStepExecution(request(START));
+
+    const result = await f.execution.ownerMessage(message(M1, 'Please continue.', ATTEMPT));
+
+    expect(result).toMatchObject({ delivery: 'continued' });
+    expect(f.calls.at(-2)).toBe('engine.start continue');
+    expect(f.messages.at(-1)).toContain('## Note from the owner');
+    expect(f.origins.at(-1)).toMatchObject({ ownerNote: 'Please continue.' });
   });
 });

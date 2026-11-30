@@ -103,6 +103,12 @@ export function createClaudeProtocol(
   const groups = new Map<string, { remaining: number; failed: boolean }>();
   let correlated = false;
   let terminal = false;
+  /**
+   * How many results this Turn reopened after (`reopen`): an owner message Claude took after its
+   * result runs on in the same process, as one more result of the same Turn.
+   */
+  let round = 0;
+  const suffix = () => (round === 0 ? '' : ':' + String(round + 1));
   let busy = false;
   let ordinal = 0;
   let limitOrdinal = 0;
@@ -522,7 +528,7 @@ export function createClaudeProtocol(
     } else {
       const answer = frame.result === undefined ? pending?.text : string(frame.result);
       if (answer) {
-        await text('answer', 'answer', answer);
+        await text('answer' + suffix(), 'answer', answer);
       }
 
       pending = undefined;
@@ -549,7 +555,13 @@ export function createClaudeProtocol(
         }
       }
 
-      await emit({ kind: 'usage', sampleId: 'claude-result', basis: 'turn-total', counters });
+      // A later result of the same Turn (`reopen`) reports its own part: added to the first.
+      await emit({
+        kind: 'usage',
+        sampleId: 'claude-result' + suffix(),
+        basis: round === 0 ? 'turn-total' : 'delta',
+        counters,
+      });
     }
 
     if (frame.total_cost_usd !== undefined) {
@@ -572,7 +584,7 @@ export function createClaudeProtocol(
           basis: 'provider-reported' as const,
           meaning: 'api-equivalent' as const,
         };
-        if (freshContext) {
+        if (freshContext && round === 0) {
           await emit({
             kind: 'measurement',
             sampleId: 'claude-cost-baseline',
@@ -585,7 +597,7 @@ export function createClaudeProtocol(
 
         await emit({
           kind: 'measurement',
-          sampleId: 'claude-result-cost',
+          sampleId: 'claude-result-cost' + suffix(),
           metric: 'cost',
           basis: 'session-cumulative',
           value,
@@ -625,6 +637,30 @@ export function createClaudeProtocol(
   return {
     get terminal() {
       return terminal;
+    },
+    /**
+     * The result just read is not the Turn's last: Claude took an owner message after it and runs on
+     * in the same process (`--replay-user-messages` echoes it), so its outcome is superseded by the
+     * next result's. Only right after a result.
+     */
+    /**
+     * Publishes the commentary read so far, before an owner message Claude just took (it echoes the
+     * message after the step it follows), so the conversation keeps their order.
+     */
+    async flush() {
+      if (busy || terminal) {
+        throw new ClaudeProtocolError();
+      }
+
+      await flushCommentary();
+    },
+    reopen() {
+      if (!terminal || busy) {
+        throw new ClaudeProtocolError();
+      }
+
+      terminal = false;
+      round++;
     },
     async accept(line: string) {
       if (terminal) {

@@ -37,6 +37,8 @@ export function createManagedInvocation(options: {
   ): Promise<void>;
 }): ProviderOperation & { emit: EmitFact } {
   let native: ProviderOperation | undefined;
+  /** The provider operation once started; `undefined` when the invocation ended without one. */
+  const started = Promise.withResolvers<ProviderOperation | undefined>();
   let claim: SessionEffectClaim | undefined;
   let driverInvoked = false;
   let observed: Outcome | undefined;
@@ -235,6 +237,7 @@ export function createManagedInvocation(options: {
         emit,
         options.signal,
       );
+      started.resolve(native);
       // A rejected canonical write need not destroy the process owner's independent
       // proof. Wait for its final disposition, never relaunch the native operation.
       let outputUncertain = false;
@@ -357,6 +360,7 @@ export function createManagedInvocation(options: {
 
       await unknown('Agent lifecycle or Engine settlement could not be persisted.');
     } finally {
+      started.resolve(undefined);
       await revoke();
     }
   })();
@@ -364,6 +368,18 @@ export function createManagedInvocation(options: {
   return {
     done,
     emit,
+    async input(message) {
+      // Not started yet (its claim is being admitted): the message waits for the provider process,
+      // which writes it right after the Turn's own request.
+      const operation = native ?? (await started.promise);
+      if (!operation?.input) {
+        throw new SessionError('TURN_CONFLICT', 'The Turn takes no more messages.', {
+          reason: 'turn-input-closed',
+        });
+      }
+
+      return operation.input(message);
+    },
     respond(key, response) {
       if (!native) {
         throw new SessionError('INTERACTION_EXPIRED', 'Agent operation has not started.');

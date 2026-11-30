@@ -119,6 +119,11 @@ export function createProviderFacts({
       return true;
     }
 
+    if (f.kind === 'owner-message') {
+      // The owner's own words, at the point of the Turn where the agent read them.
+      entry(s, c.turnId, 'request', preview(body(c.sessionId, f.text)));
+    }
+
     if (f.kind === 'lost') {
       t.summary.state = 'unknown';
       t.summary.error = { code: 'OPERATION_UNKNOWN', message: f.message };

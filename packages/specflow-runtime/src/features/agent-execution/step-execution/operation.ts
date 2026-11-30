@@ -18,6 +18,7 @@ import {
   type AgentOption,
   type ExpectedPosition,
   type WorkflowSubject,
+  pendingAgentOwnerMessages,
 } from '@nevo/specflow-engine';
 
 import { defaultAgentAllowlist } from '@nevo/specflow-contracts/runtime';
@@ -33,7 +34,11 @@ import {
   type AgentRuntimeFacts,
 } from './availability';
 import type { ActiveAgentAttempt, AgentBrief, AgentStepEngine } from './engine-port';
-import { workModeFor, type RequestOrigin } from '@nevo/specflow-contracts/sessions';
+import {
+  workModeFor,
+  type RequestOrigin,
+  type SessionInfo,
+} from '@nevo/specflow-contracts/sessions';
 
 /** The Session operations agent step execution uses. */
 export type AgentStepSessions = Pick<
@@ -48,7 +53,25 @@ export type AgentStepSessions = Pick<
   | 'associateTasks'
   | 'hasSession'
   | 'hasTurn'
+  | 'acceptsTurnInput'
+  | 'deliver'
+  | 'turnEnded'
 >;
+
+/** What the owner's message to an open attempt became (`ownerMessage`). */
+export interface AttemptMessageResult {
+  /**
+   * `delivered`: written into the agent's running Turn, read at its next step; `queued`: recorded,
+   * given to the agent when its current step ends (or with the next Continue); `continued`: it
+   * started the attempt's continuation Turn.
+   */
+  readonly delivery: 'delivered' | 'queued' | 'continued';
+  /** The Turn that carries it (the running one, or the continuation). */
+  readonly turnId: string;
+}
+
+/** The Composer's view of an open attempt in its Session (`SessionInfo.agentAttempt`). */
+export type AttemptMessaging = NonNullable<SessionInfo['agentAttempt']>;
 
 export interface AgentStepExecutionDependencies {
   readonly engine: AgentStepEngine;
@@ -248,6 +271,23 @@ export function requestOriginOf(
  */
 export function createAgentStepExecution(dependencies: AgentStepExecutionDependencies) {
   const { engine } = dependencies;
+  /** One owner message or continuation of a Session at a time, in the order asked. */
+  const chains = new Map<string, Promise<unknown>>();
+  /** Turns whose end this process waits for to continue with the messages they did not take. */
+  const watched = new Set<string>();
+
+  function serialized<T>(key: string, work: () => Promise<T>): Promise<T> {
+    const run = (chains.get(key) ?? Promise.resolve()).then(work, work);
+    const tail = run.catch(() => undefined);
+    chains.set(key, tail);
+    void tail.then(() => {
+      if (chains.get(key) === tail) {
+        chains.delete(key);
+      }
+    });
+
+    return run;
+  }
 
   function providerFacts(provider: string): AgentRuntimeFacts['provider'] {
     const sessions = dependencies.sessions();
@@ -678,30 +718,209 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       : undefined;
   }
 
-  /**
-   * The owner's message hold of a Session (`AgentTurnAdmission.ownerTurnHold`): the Session is the
-   * one the subject's open agent attempt works in.
-   */
-  async function ownerTurnHold(
+  /** The open agent attempt whose Session `sessionId` is, if any. */
+  async function attemptOf(
     subject: WorkflowSubject,
     sessionId: string,
-  ): Promise<string | undefined> {
+  ): Promise<ActiveAgentAttempt | undefined> {
     const active = await engine.activeAttempt(subject);
-    if (active?.journal.actor.details.sessionId !== sessionId) {
+
+    return active?.journal.actor.details.sessionId === sessionId ? active : undefined;
+  }
+
+  /**
+   * How the Session's Composer reaches the agent of its open attempt (`SessionInfo.agentAttempt`):
+   * `undefined` when the Session is not the one an open attempt works in.
+   */
+  async function attemptMessaging(
+    subject: WorkflowSubject,
+    sessionId: string,
+  ): Promise<AttemptMessaging | undefined> {
+    const active = await attemptOf(subject, sessionId);
+    if (!active) {
       return undefined;
     }
 
-    const attempt =
-      (await stepTitleOf(subject, active.step, active.attempt)) ??
-      sessionTitleOf({ step: { id: active.step, title: active.step }, attempt: active.attempt });
+    const sessions = dependencies.sessions();
 
-    return (
-      `This session belongs to the agent's attempt ${attempt}, which is still open. A message ` +
-      'here would run outside that attempt: it could not finish the step, and the files it ' +
-      'changed would stop Continue. To tell the agent something, use Continue with a note on the ' +
-      'specification (stop the agent first if it is working), or Take over; you can write here ' +
-      'again once the attempt has ended.'
-    );
+    return {
+      attemptId: active.attemptId,
+      input: sessions?.acceptsTurnInput(active.journal.actor.details.provider)
+        ? 'live'
+        : 'after-step',
+      queued: pendingAgentOwnerMessages(active.journal).map(({ messageId, text, sentAt }) => ({
+        messageId,
+        text,
+        sentAt,
+      })),
+    };
+  }
+
+  /**
+   * Once the running Turn `turnId` ended in this process, the attempt continues with the owner
+   * messages it did not take, unless the owner stopped it (a Stop, a Return) or the Runtime shut
+   * down: those wait for the next Continue. Watched once per Turn.
+   */
+  function continueAfter(
+    subject: WorkflowSubject,
+    principal: string,
+    sessionId: string,
+    turnId: string,
+  ): void {
+    if (watched.has(turnId)) {
+      return;
+    }
+
+    const ended = dependencies.sessions()?.turnEnded(turnId);
+    if (!ended) {
+      return;
+    }
+
+    watched.add(turnId);
+    void ended
+      .then(({ stopped }) =>
+        stopped
+          ? undefined
+          : serialized(sessionId, async () => {
+              const active = await attemptOf(subject, sessionId);
+              const first = active && pendingAgentOwnerMessages(active.journal)[0];
+              if (!active || !first || (await turnState(active)) !== 'ended') {
+                return;
+              }
+
+              // Derived from the first message it carries: a repeat finds the same Continue.
+              await startAgentStepExecution({
+                subject,
+                principal,
+                requestId: derivedId(first.messageId, 'continue'),
+                expected: { step: active.step, attempt: active.attempt },
+              });
+            }),
+      )
+      // Not continued (the attempt cannot continue now): the messages stay pending for the
+      // owner's next Continue, and the Composer shows them waiting.
+      .catch(() => undefined)
+      .finally(() => watched.delete(turnId));
+  }
+
+  /**
+   * The owner's message in the Session of an open agent attempt: it always belongs to that attempt,
+   * never to a separate chat (owner decision 2026-11-27). Recorded on the attempt first, then
+   * written into the agent's running Turn (`delivered`), or kept until the current step ended
+   * (`queued`); with no Turn running it starts the continuation Turn with the message as its note
+   * (`continued`, the Continue-with-note path). `undefined`: the Session is not the one an open
+   * attempt works in and the caller expected none, so the message is an ordinary Turn.
+   * `expectedAttempt`: the attempt the owner wrote to; one that ended meanwhile refuses the message
+   * (`TURN_CONFLICT`, reason `agent-attempt-closed`) and nothing is sent.
+   */
+  function ownerMessage(request: {
+    readonly subject: WorkflowSubject;
+    readonly sessionId: string;
+    readonly principal: string;
+    readonly requestId: string;
+    readonly message: string;
+    readonly expectedAttempt?: string;
+  }): Promise<AttemptMessageResult | undefined> {
+    const { subject, sessionId, principal } = request;
+
+    return serialized(sessionId, async () => {
+      const active = await attemptOf(subject, sessionId);
+      if (
+        !active ||
+        (request.expectedAttempt !== undefined && active.attemptId !== request.expectedAttempt)
+      ) {
+        if (request.expectedAttempt === undefined) {
+          return undefined;
+        }
+
+        throw new SessionError(
+          'TURN_CONFLICT',
+          "The agent's attempt ended before your message reached it; nothing was sent.",
+          { reason: 'agent-attempt-closed' },
+        );
+      }
+
+      const sessions = dependencies.sessions();
+      if (!sessions) {
+        throw new SessionError('PROVIDER_UNAVAILABLE', 'Managed Sessions are not enabled.');
+      }
+
+      const messageId = derivedId(request.requestId, 'owner-message');
+      const known = active.journal.ownerMessages?.find((entry) => entry.messageId === messageId);
+      const continued = active.journal.turns.find(
+        (turn) => turn.invocationId === derivedId(request.requestId, 'invocation'),
+      );
+      const state = await turnState(active);
+      if (!known && (continued || state === 'ended' || state === 'session-missing')) {
+        // No Turn runs: the message is Continue's note, with the same request, journal and
+        // baseline rules; the messages still pending go with it. A retry finds the same Continue.
+        const result = await startAgentStepExecution({
+          subject,
+          principal,
+          requestId: request.requestId,
+          expected: { step: active.step, attempt: active.attempt },
+          message: request.message,
+        });
+
+        return { delivery: 'continued', turnId: result.turnId };
+      }
+
+      const current = active.journal.turns.at(-1)!;
+      const live =
+        state === 'working' && sessions.acceptsTurnInput(active.journal.actor.details.provider);
+      const recorded = known
+        ? { message: known, created: false }
+        : await engine.recordOwnerMessage({
+            subject,
+            attemptId: active.attemptId,
+            messageId,
+            text: request.message,
+            ...(live ? { live: { invocationId: current.invocationId } } : {}),
+          });
+      if (recorded.message.text !== request.message) {
+        throw new WorkflowError(
+          'WORKFLOW_STATE_CONFLICT',
+          'This request id was used for another message.',
+        );
+      }
+
+      if (!recorded.created) {
+        const turnId =
+          active.journal.turns.find((turn) => turn.invocationId === recorded.message.invocationId)
+            ?.turnId ?? current.turnId;
+
+        return { delivery: recorded.message.state === 'queued' ? 'queued' : 'delivered', turnId };
+      }
+
+      if (recorded.message.state === 'sent') {
+        try {
+          await sessions.deliver(
+            sessionId,
+            current.turnId,
+            { messageId, text: request.message },
+            () =>
+              engine.markOwnerMessage({ attemptId: active.attemptId, messageId, state: 'read' }),
+          );
+
+          return { delivery: 'delivered', turnId: current.turnId };
+        } catch (error) {
+          if (!(error instanceof SessionError)) {
+            throw error;
+          }
+
+          // The Turn is ending: the message waits for the step's end.
+          await engine.markOwnerMessage({
+            attemptId: active.attemptId,
+            messageId,
+            state: 'queued',
+          });
+        }
+      }
+
+      continueAfter(subject, principal, sessionId, current.turnId);
+
+      return { delivery: 'queued', turnId: current.turnId };
+    });
   }
 
   /**
@@ -817,6 +1036,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       readonly attempt: number;
       /** The brief the start rendered from the context it recorded; absent for a retry. */
       readonly brief?: AgentBrief;
+      /** The owner's pending messages the Turn's request carries, in the order sent. */
+      readonly carried?: readonly { readonly text: string }[];
     },
   ): Promise<AgentStepExecutionResult> {
     const { subject } = request;
@@ -843,8 +1064,17 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     // resend while its agent changes files stays idempotent.
     if (!(await sessions.hasTurn(sessionId, turnId))) {
       const brief = bound.brief ?? (await engine.brief(subject, bound.attemptId, invocationId));
+      const carried = bound.carried ?? [];
       const message = [
         brief.text,
+        // The owner's messages the agent had not read yet, then the note sent with this request.
+        ...(carried.length > 0
+          ? [
+              '',
+              '## Messages from the owner',
+              ...carried.flatMap((entry) => [untrusted('owner', entry.text), '']),
+            ]
+          : []),
         ...(request.message !== undefined
           ? ['', '## Note from the owner', untrusted('owner', request.message)]
           : []),
@@ -866,6 +1096,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           // The request is SpecFlow's brief, marked so a client shows it as such (the agent's
           // message is unchanged).
           origin: requestOriginOf(subject, brief, bound.kind === 'continued', request.message),
+          // Shown as the owner's own messages after the brief.
+          ...(carried.length > 0 ? { ownerMessages: carried.map((entry) => entry.text) } : {}),
         },
       );
     }
@@ -911,8 +1143,17 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         );
       }
 
-      // The Engine bound this request's Turn already: complete what a failure left out.
+      // The Engine bound this request's Turn already: complete what a failure left out, with the
+      // messages its binding recorded read in it (no Turn of it ran yet, so only those it carries).
+      const carried = (active.journal.ownerMessages ?? []).filter(
+        (entry) =>
+          entry.state === 'read' &&
+          entry.invocationId === invocationId &&
+          entry.readAt === bound.boundAt,
+      );
+
       return dispatch(sessions, request, {
+        carried,
         attemptId: active.attemptId,
         step: active.step,
         attempt: active.attempt,
@@ -925,6 +1166,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
     let launch: AgentLaunch;
     let actor: AgentActor;
+    let carried: readonly { readonly messageId: string; readonly text: string }[] = [];
     if (continuing) {
       if (active?.step !== expected.step || active.attempt !== expected.attempt) {
         throw new WorkflowError(
@@ -944,6 +1186,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
       launch = option.launch;
       actor = active.journal.actor;
+      carried = pendingAgentOwnerMessages(active.journal);
       if (sessions && active.launch?.session === 'fresh') {
         // A fresh Session a failed create left missing is made now, before another Turn is bound.
         await ensureFreshSession(sessions, request, {
@@ -1048,6 +1291,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         turnId,
         requestDigest,
         ...(request.message !== undefined ? { ownerNote: request.message } : {}),
+        ...(carried.length > 0 ? { ownerMessages: carried.map((entry) => entry.messageId) } : {}),
       },
       ...(continuing
         ? {}
@@ -1062,6 +1306,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     return dispatch(sessions, request, {
       attemptId,
       brief,
+      carried,
       step: brief.step.id,
       attempt: brief.attempt,
       actor,
@@ -1153,7 +1398,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     stopAgentStepExecution,
     returnStep,
     takeOver,
-    ownerTurnHold,
+    attemptMessaging,
+    ownerMessage,
   };
 }
 

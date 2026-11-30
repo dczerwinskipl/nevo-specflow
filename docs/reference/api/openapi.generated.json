@@ -3908,22 +3908,60 @@
                 },
                 "additionalProperties": false
               },
-              "ownerMessageHold": {
+              "agentAttempt": {
                 "type": "object",
                 "required": [
-                  "reason",
-                  "message"
+                  "attemptId",
+                  "input",
+                  "queued"
                 ],
                 "properties": {
-                  "reason": {
+                  "attemptId": {
                     "type": "string",
-                    "enum": [
-                      "agent-attempt-open"
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "input": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "live"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "after-step"
+                        ]
+                      }
                     ]
                   },
-                  "message": {
-                    "type": "string",
-                    "maxLength": 1024
+                  "queued": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "messageId",
+                        "text",
+                        "sentAt"
+                      ],
+                      "properties": {
+                        "messageId": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        },
+                        "text": {
+                          "type": "string",
+                          "maxLength": 4000
+                        },
+                        "sentAt": {
+                          "type": "string",
+                          "maxLength": 40
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 40
                   }
                 },
                 "additionalProperties": false
@@ -15091,6 +15129,12 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "owner-message"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "turn-ended"
                                     ]
                                   },
@@ -15179,6 +15223,12 @@
                               "note": {
                                 "type": "string",
                                 "maxLength": 4000
+                              },
+                              "pending": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
                               }
                             }
                           },
@@ -18320,22 +18370,60 @@
                           },
                           "additionalProperties": false
                         },
-                        "ownerMessageHold": {
+                        "agentAttempt": {
                           "type": "object",
                           "required": [
-                            "reason",
-                            "message"
+                            "attemptId",
+                            "input",
+                            "queued"
                           ],
                           "properties": {
-                            "reason": {
+                            "attemptId": {
                               "type": "string",
-                              "enum": [
-                                "agent-attempt-open"
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                            },
+                            "input": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "live"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "after-step"
+                                  ]
+                                }
                               ]
                             },
-                            "message": {
-                              "type": "string",
-                              "maxLength": 1024
+                            "queued": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "messageId",
+                                  "text",
+                                  "sentAt"
+                                ],
+                                "properties": {
+                                  "messageId": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  },
+                                  "text": {
+                                    "type": "string",
+                                    "maxLength": 4000
+                                  },
+                                  "sentAt": {
+                                    "type": "string",
+                                    "maxLength": 40
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "maxItems": 40
                             }
                           },
                           "additionalProperties": false
@@ -24741,6 +24829,19 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 64
+                  },
+                  "agentAttempt": {
+                    "type": "object",
+                    "required": [
+                      "attemptId"
+                    ],
+                    "properties": {
+                      "attemptId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false
@@ -24776,6 +24877,28 @@
                   "properties": {
                     "turnId": {
                       "$ref": "#/components/schemas/TurnId"
+                    },
+                    "delivery": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "delivered"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "queued"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "continued"
+                          ]
+                        }
+                      ]
                     }
                   },
                   "additionalProperties": false

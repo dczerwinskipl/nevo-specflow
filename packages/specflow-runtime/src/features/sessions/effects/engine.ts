@@ -11,6 +11,7 @@ import {
 } from '@nevo/specflow-engine';
 import { createHash } from 'node:crypto';
 import type { SessionEffects, SessionEffectIdentity } from '../lifecycle/effects';
+import type { SessionInfo, StartTurnResult } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../errors';
 
 export function workspaceExecutionIdentity(engine: SpecFlowEngine) {
@@ -56,12 +57,27 @@ export interface AgentTurnAdmission {
   admissible(attemptId: string, invocationId: string): Promise<() => Promise<void>>;
   abandoned(attemptId: string): Promise<void>;
   /**
-   * Why the owner cannot send a message in this Session now, in plain words with what to do: it is
-   * the Session of an agent attempt that is still open. An owner Turn there would run outside the
-   * attempt (without its scope or baseline): it could not finish the step and its changes would
-   * stop Continue. Undefined: the owner may send.
+   * The Session's open agent attempt as its Composer reaches it (`SessionInfo.agentAttempt`);
+   * `undefined` when no open attempt works in the Session.
    */
-  ownerTurnHold?(specId: string, sessionId: string): Promise<string | undefined>;
+  attemptMessaging?(specId: string, sessionId: string): Promise<SessionInfo['agentAttempt']>;
+  /**
+   * An owner message (Start a Turn) in a Session of the Specification `specId`. In the Session of
+   * an open agent attempt it belongs to that attempt, never to a separate chat (with a narrower
+   * scope, outside the attempt's journal and baseline): delivered into its running Turn, queued
+   * until its current step ends, or the attempt's continuation. `undefined`: no open attempt works
+   * in the Session (and `expectedAttempt` is absent), so the message starts an ordinary Turn.
+   */
+  ownerMessage?(
+    specId: string,
+    input: {
+      readonly sessionId: string;
+      readonly principal: string;
+      readonly requestId: string;
+      readonly message: string;
+      readonly expectedAttempt?: string;
+    },
+  ): Promise<Required<StartTurnResult> | undefined>;
 }
 
 export function createEngineSessionEffects(

@@ -229,6 +229,13 @@ export function createAgentExecutionFeature(
     });
   };
 
+  /** The agent attempt a Session of the Specification was made for, if any. */
+  async function originOf(specId: string, sessionId: string) {
+    return (
+      await readAgentSessionOrigins(await openWorkflow(engine, workflowOptions()), specId)
+    ).get(sessionId);
+  }
+
   const agentTurns: AgentTurnAdmission = {
     async admissible(attemptId, invocationId) {
       const attempts = await openAttempts();
@@ -236,12 +243,28 @@ export function createAgentExecutionFeature(
       return () => assertAgentTurnAdmissible(attempts, attemptId, invocationId);
     },
     abandoned: async (attemptId) => settleAbandonedAgentTurn(await openAttempts(), attemptId),
-    async ownerTurnHold(specId, sessionId) {
-      const origin = (
-        await readAgentSessionOrigins(await openWorkflow(engine, workflowOptions()), specId)
-      ).get(sessionId);
+    async attemptMessaging(specId, sessionId) {
+      const origin = await originOf(specId, sessionId);
 
-      return origin ? agentStepExecution.ownerTurnHold(origin.subject, sessionId) : undefined;
+      return origin ? agentStepExecution.attemptMessaging(origin.subject, sessionId) : undefined;
+    },
+    async ownerMessage(specId, input) {
+      const origin = await originOf(specId, input.sessionId);
+      if (!origin) {
+        if (input.expectedAttempt !== undefined) {
+          throw new SessionError(
+            'TURN_CONFLICT',
+            "The agent's attempt ended before your message reached it; nothing was sent.",
+            { reason: 'agent-attempt-closed' },
+          );
+        }
+
+        return undefined;
+      }
+
+      const result = await agentStepExecution.ownerMessage({ ...input, subject: origin.subject });
+
+      return result && { turnId: result.turnId, delivery: result.delivery };
     },
   };
 

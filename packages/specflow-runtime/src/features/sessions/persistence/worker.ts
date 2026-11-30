@@ -1064,6 +1064,10 @@ export async function runSessionWorker(): Promise<void> {
           undefined,
           c.origin,
         );
+        for (const message of c.ownerMessages ?? []) {
+          entry(s, tid, 'request', preview(body(c.sessionId, message)));
+        }
+
         emit(s, 'turn', { turn: t.summary, projection: projection(s) });
         const result = {
           turnId: tid,

@@ -43,6 +43,11 @@ export interface TurnStartOptions {
   readonly agentPermissions?: { readonly allow: readonly string[] };
   /** In-process only (agent step execution): the Turn's request is SpecFlow's brief of this step. */
   readonly origin?: RequestOrigin;
+  /**
+   * In-process only (agent step execution): the owner's messages the brief carries, recorded after
+   * it as the owner's own `request` entries, in order.
+   */
+  readonly ownerMessages?: readonly string[];
 }
 
 interface ActiveInvocation {
@@ -52,6 +57,14 @@ interface ActiveInvocation {
   operation?: ProviderOperation;
   done: Promise<void>;
   emit: (fact: DriverFact) => Promise<void>;
+  /** What to do once the agent read an owner message given with `deliver`, by its message id. */
+  readers: Map<string, () => Promise<void>>;
+}
+
+function inputClosed(): SessionError {
+  return new SessionError('TURN_CONFLICT', 'The Turn takes no more messages.', {
+    reason: 'turn-input-closed',
+  });
 }
 
 /** Where a Specification's Session was resolved to run: its workspace, root and checkout incarnation. */
@@ -655,6 +668,7 @@ export function createSessionCoordinator(
           ...(binding ? { effectBinding: binding } : {}),
           ...(options.ids ? { ids: options.ids } : {}),
           ...(options.origin ? { origin: options.origin } : {}),
+          ...(options.ownerMessages?.length ? { ownerMessages: [...options.ownerMessages] } : {}),
         });
         if (!admitted.fresh) {
           return { turnId: admitted.turnId };
@@ -665,6 +679,7 @@ export function createSessionCoordinator(
         }
 
         const controller = new AbortController();
+        const readers = new Map<string, () => Promise<void>>();
         let seq = 0,
           tail = Promise.resolve();
         let uncertain = false;
@@ -684,6 +699,13 @@ export function createSessionCoordinator(
           }
 
           const operation = tail.then(async () => {
+            if (fact.kind === 'owner-message') {
+              // Recorded read where its sender keeps it before the conversation shows it.
+              const reader = readers.get(fact.key);
+              readers.delete(fact.key);
+              await reader?.().catch(() => undefined);
+            }
+
             const next = seq + 1;
             const accepted = await persistFact({
               op: 'fact',
@@ -713,6 +735,7 @@ export function createSessionCoordinator(
           invocationId: admitted.invocationId,
           controller,
           emit,
+          readers,
           done: Promise.resolve(),
         };
         active.set(admitted.turnId, live);
@@ -868,6 +891,54 @@ export function createSessionCoordinator(
           turnHold?.end();
         }
       }
+    },
+    /** Whether the provider's running Turns take an owner message (`SessionDriver.supportsTurnInput`). */
+    acceptsTurnInput(providerId: string): boolean {
+      return available && registry.get(providerId)?.supportsTurnInput === true;
+    },
+    /**
+     * In-process only (agent step execution): writes an owner message into the running Turn
+     * `turnId`, which the agent reads at its next step; `onRead` runs once it did, before the
+     * conversation records the message as the owner's. Refused (`TURN_CONFLICT`, reason
+     * `turn-input-closed`) when the Turn is not running in this process or takes no more input.
+     */
+    async deliver(
+      sessionId: string,
+      turnId: string,
+      message: { readonly messageId: string; readonly text: string },
+      onRead: () => Promise<void>,
+    ): Promise<void> {
+      accepting();
+      const live = active.get(turnId);
+      if (
+        live?.sessionId !== sessionId ||
+        !live.operation?.input ||
+        live.controller.signal.aborted
+      ) {
+        throw inputClosed();
+      }
+
+      live.readers.set(message.messageId, onRead);
+      try {
+        await live.operation.input(message);
+      } catch {
+        live.readers.delete(message.messageId);
+
+        throw inputClosed();
+      }
+    },
+    /**
+     * In-process only: resolves once the Turn `turnId` running in this process ended (its settlement
+     * recorded), with whether it was stopped (cancelled, or the Runtime shut down). `undefined`: it
+     * is not running in this process.
+     */
+    turnEnded(turnId: string): Promise<{ readonly stopped: boolean }> | undefined {
+      const live = active.get(turnId);
+
+      return live?.done.then(
+        () => ({ stopped: live.controller.signal.aborted }),
+        () => ({ stopped: live.controller.signal.aborted }),
+      );
     },
     /** Whether a Session with this id exists. */
     hasSession: (sessionId: string) => call<boolean>({ op: 'has-session', sessionId }),

@@ -507,6 +507,7 @@ export function createClaudeDriver(
     telemetryGroups: ['usage', 'cost', 'limits'],
     supportsManagedWrites: options.managedWrites === true,
     supportsPermissionAllowlist: true,
+    supportsTurnInput: true,
     supportsSessionWorkspaces: true,
     describe: () => structuredClone(descriptor),
     refresh,

@@ -190,12 +190,29 @@ export const SessionInfoSchema = Type.Object(
     updatedAt: text(40),
     agentStep: Type.Optional(AgentStepOriginSchema),
     /**
-     * Present while the Session's agent attempt is open: an owner message would be refused
-     * (`TURN_CONFLICT`, reason `agent-attempt-open`), so a client disables the Composer up front
-     * and shows `message`, which says what to do instead.
+     * Present while an open agent attempt works in this Session: an owner message (Start a Turn)
+     * belongs to that attempt, with its scope, permissions and journal, never to a separate chat.
+     * While its Turn runs the message reaches the agent at its next step (`input: live`) or waits
+     * until the current step ends (`after-step`); with no Turn running it continues the attempt.
+     * A client sends `attemptId` back with the message (`StartTurn.agentAttempt`). `queued`: the
+     * owner's messages the agent has not read yet, in the order sent; the attempt's next Turn
+     * carries them.
      */
-    ownerMessageHold: Type.Optional(
-      Type.Object({ reason: Type.Literal('agent-attempt-open'), message: text(1024) }, closed),
+    agentAttempt: Type.Optional(
+      Type.Object(
+        {
+          attemptId: SessionUuidSchema,
+          input: Type.Union([Type.Literal('live'), Type.Literal('after-step')]),
+          queued: Type.Array(
+            Type.Object(
+              { messageId: SessionUuidSchema, text: text(4000), sentAt: text(40) },
+              closed,
+            ),
+            { maxItems: 40 },
+          ),
+        },
+        closed,
+      ),
     ),
   },
   closed,

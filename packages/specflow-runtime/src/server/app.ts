@@ -21,6 +21,7 @@ import {
   checkoutSessions,
   createSessionsFeature,
   type AgentStepOrigins,
+  type AgentTurnAdmission,
   type SessionsRuntime,
   projectSessionStoreDirectory,
   runtimeCheckoutQuiescence,
@@ -113,6 +114,8 @@ export interface RuntimeAppDependencies {
     targets?: AssociationTargets;
     /** Agent step origins of Sessions (default: the Engine's attempt records, project mode). */
     agentStepOrigins?: AgentStepOrigins;
+    /** Agent attempt Turns of Sessions (default: the agent-execution feature, project mode). */
+    agentTurns?: AgentTurnAdmission;
   };
   readonly auth?: AuthFeatureDependencies;
   readonly specs?: SpecsFeatureDependencies;
@@ -270,6 +273,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           agentTurns: agentExecution.agentTurns,
         }
       : {}),
+    ...(dependencies.sessions?.agentTurns ? { agentTurns: dependencies.sessions.agentTurns } : {}),
     config: mode === 'project' ? config.sessions : undefined,
     storage:
       dependencies.sessions?.storage ??

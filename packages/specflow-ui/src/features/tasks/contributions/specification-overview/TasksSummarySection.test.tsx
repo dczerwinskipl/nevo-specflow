@@ -58,8 +58,16 @@ describe('Overview Tasks summary', () => {
     expect(
       [...container.querySelectorAll('[data-summary-more]')].map((link) => link.textContent),
     ).toEqual(['Show 2 more', 'Show 1 more', 'Show 3 more']);
-    expect(screen.getByRole('link', { name: 'Done 10' })).not.toBeNull();
-    expect(screen.getByRole('link', { name: 'Cancelled 1' })).not.toBeNull();
+    // Done and Cancelled are collapsed groups (the banded header and its count), not links.
+    for (const name of ['Done', 'Cancelled']) {
+      expect(
+        screen
+          .getByRole('button', { name: `Expand ${name} section` })
+          .getAttribute('aria-expanded'),
+      ).toBe('false');
+    }
+
+    expect(screen.queryByRole('link', { name: 'Done 10' })).toBeNull();
   });
 
   it('opens the Tasks page filtered to a group, the Full Task from a row', async () => {
@@ -76,16 +84,20 @@ describe('Overview Tasks summary', () => {
     expect(actions.openTasks).toHaveBeenNthCalledWith(2);
   });
 
-  it('renders the Runtime preview of a workspace read, compact groups as links', async () => {
-    const { container, actions } = await renderSummary();
+  it('renders the Runtime preview of a workspace read, compact groups collapsed', async () => {
+    const { container } = await renderSummary();
 
     // Needs approval, In progress, Cannot start, Waiting, On hold: one row each.
     expect(rows(container)).toEqual(['T-04', 'T-02', 'T-07', 'T-03', 'T-05']);
     expect(container.querySelector('[data-row-task="T-07"]')?.textContent).toContain(
       'Requires attention · Cannot start: its context entry',
     );
-    fireEvent.click(screen.getByRole('link', { name: 'Cancelled 1' }));
-    expect(actions.openTasks).toHaveBeenCalledWith({ group: 'cancelled' });
+    expect(screen.getByRole('heading', { name: 'Cancelled' })).not.toBeNull();
+    expect(
+      screen
+        .getByRole('button', { name: 'Expand Cancelled section' })
+        .getAttribute('aria-expanded'),
+    ).toBe('false');
   });
 
   it('keeps its place without Tasks', async () => {

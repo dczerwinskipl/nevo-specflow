@@ -3449,7 +3449,7 @@
       "waiting_few": "{{count}} czekają",
       "waiting_many": "{{count}} czeka",
       "waiting_other": "{{count}} czeka",
-      "summary": "{{done}}: {{parts}}"
+      "summary": "{{done}} — {{parts}}"
     },
     "terminal": {
       "allDone_one": "Zadanie ukończone",

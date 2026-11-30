@@ -3419,7 +3419,8 @@
       "moreIn_one": "Pokaż jeszcze {{count}} zadanie: {{group}}",
       "moreIn_few": "Pokaż jeszcze {{count}} zadania: {{group}}",
       "moreIn_many": "Pokaż jeszcze {{count}} zadań: {{group}}",
-      "moreIn_other": "Pokaż jeszcze {{count}} zadań: {{group}}"
+      "moreIn_other": "Pokaż jeszcze {{count}} zadań: {{group}}",
+      "groupFailed": "Nie udało się odczytać zadań tej grupy. Otwórz stronę Zadania, aby je zobaczyć."
     },
     "progress": {
       "tasksDone": "ukończone zadania: {{completed}} z {{total}}",

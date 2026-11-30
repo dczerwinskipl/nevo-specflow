@@ -179,7 +179,9 @@ another field. Archive has no sections and no disclosure.
 - A one-Specification section keeps the same heading, count and disclosure as a larger section.
   The heading communicates the Runtime classification; keeping its interaction stable avoids a
   different control as rows are added, removed or filtered. No special singleton layout is used.
-- Every section starts expanded. Without a search term the chevron toggles its section
+- Every section starts expanded except **Ended**, the terminal group (completed or abandoned, not
+  archived yet), which starts collapsed like the Overview's Done group (owner, 2026-11-30). Without
+  a search term the chevron toggles its section
   (`aria-expanded`, "Collapse/Expand {section} section"). Collapse state is local to the mounted
   screen, not in the URL or settings.
 - While a term is typed every section with a match is forced expanded: the chevron stays,

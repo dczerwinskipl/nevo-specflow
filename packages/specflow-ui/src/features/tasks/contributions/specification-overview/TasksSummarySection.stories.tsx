@@ -98,10 +98,15 @@ export const TwentyFiveTasks: Story = {
     await expect(held.querySelector('[data-collection-supporting]')).toHaveTextContent(
       'Waiting for the identity provider sandbox account from IT.',
     );
-    // One link style for "N more" and the compact counts.
-    await expect(canvas.getByRole('link', { name: 'Done 10' }).className).toBe(
-      canvas.getByRole('link', { name: 'Show 3 more tasks: Waiting' }).className,
-    );
+    // Done and Cancelled are groups like the others, collapsed by default, never bare links.
+    for (const name of ['Done', 'Cancelled']) {
+      await expect(canvas.getByRole('button', { name: `Expand ${name} section` })).toHaveAttribute(
+        'aria-expanded',
+        'false',
+      );
+    }
+
+    await expect(canvas.queryByRole('link', { name: 'Done 10' })).toBeNull();
   },
 };
 export const TwentyFiveTasksMobile: Story = { args: { fixture: 'twentyFive' }, globals: mobile };

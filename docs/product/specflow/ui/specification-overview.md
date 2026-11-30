@@ -163,9 +163,11 @@ dashboard configuration). The Overview renders what the reads deliver.
   in the link colour "Show 2 more" (read out as "Show 2 more tasks: Waiting") opens the Tasks page
   filtered to that group
   (`?group=<groupId>`); a group that fits shows no link. The section therefore never exceeds
-  row groups × 2 rows. Compact groups (Done, Cancelled, Ended) share one line of the same
-  links, "Done 2 · Cancelled 1", that open the Tasks page filtered to that group (owner decision at the final
-  Overview approval, 2026-11-14). A held Task carries its Requires attention overlay on its row
+  row groups × 2 rows. Compact groups (Done, Cancelled, Ended) are groups like the others, never
+  bare links: the same banded group header with the count, **collapsed by default**, that opens in
+  place to the group's Tasks as the Tasks page lists them (read with its `?group=<groupId>` filter
+  only once opened); each keeps its own collapsed state while the section lives (owner, 2026-11-30;
+  replaces the "Done 2 · Cancelled 1" link line of 2026-11-14). A held Task carries its Requires attention overlay on its row
   only when the Engine reports it; the Requires attention item with Resume and Cancel task is the
   section above (its Resume and Start step show busy while their command runs). **All tasks** in the header opens the page; the header's overflow menu holds
   **New task** when the projection allows creating a Task. Without Tasks the section keeps its
@@ -242,7 +244,7 @@ The page's search is router-owned and validated; absence is the default:
   their groups, resolved by the Runtime when read, never from ids in the URL. A filter bar shows
   "Blocking specification · 2 tasks" (or "Nothing blocks the specification now") with a clear
   button, and the count reads "2 of 7 shown". Review tasks pushes the entry; clearing replaces it.
-- `group=<id>` (the Overview's "Show N more tasks: <group>" and its compact links) lists only that group's
+- `group=<id>` (the Overview's "Show N more tasks: <group>", and an opened compact group's rows) lists only that group's
   Tasks, resolved by the Runtime when read (`GET /api/specs/:specId/tasks?group=<id>`), as rows
   without a group header (also a group the configuration collapses); focus stays where the page
   puts it. A filter chip names the group ("Waiting") with a clear button, and the section count

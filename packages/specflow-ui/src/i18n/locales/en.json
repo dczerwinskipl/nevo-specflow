@@ -3419,7 +3419,8 @@
       "moreIn_one": "Show {{count}} more task: {{group}}",
       "moreIn_other": "Show {{count}} more tasks: {{group}}",
       "moreIn_few": "Show {{count}} more tasks: {{group}}",
-      "moreIn_many": "Show {{count}} more tasks: {{group}}"
+      "moreIn_many": "Show {{count}} more tasks: {{group}}",
+      "groupFailed": "The Tasks of this group could not be read. Open the Tasks page to see them."
     },
     "progress": {
       "tasksDone": "{{completed}} of {{total}} tasks done",

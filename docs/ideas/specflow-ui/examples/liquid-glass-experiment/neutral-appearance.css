@@ -1,0 +1,125 @@
+/* Reference values extracted from CRM V13. Do not import into the default product build. */
+/* Existing Nevo/Tailwind semantic tokens; scope is illustrative. */
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --background-image-app-base: radial-gradient(ellipse 52% 56% at 1% 0%,rgba(185,185,188,.20),transparent 100%),radial-gradient(ellipse 38% 30% at 99% 100%,rgba(110,110,115,calc(.20*.28)),transparent 100%);
+  --color-action-primary: #3c6fbe;
+  --color-action-primary-hover: #467bce;
+  --color-border-default: rgba(255,255,255,.07);
+  --color-border-strong: rgba(255,255,255,.16);
+  --color-brand-primary: #669af2;
+  --color-canvas: #151618;
+  --color-content-link: #9abfff;
+  --color-content-placeholder: var(--color-content-secondary);
+  --color-content-muted: #a0a3ab;
+  --color-content-on-primary: #fff;
+  --color-content-primary: #f0f0f2;
+  --color-content-secondary: #b3b5bb;
+  --color-divider: var(--color-border-default);
+  --color-focus-ring: var(--color-brand-primary);
+  --color-overlay: rgba(0,0,0,.25);
+  --color-status-attention: #e0b775;
+  --color-status-success: #82d1ac;
+  --color-surface: #202124;
+  --color-surface-control: var(--color-surface-subtle);
+  --color-surface-hover: rgba(255,255,255,.055);
+  --color-surface-primary: #29374d;
+  --color-surface-raised: #292b2e;
+  --color-surface-selected: rgba(255,255,255,.075);
+  --color-surface-subtle: #292b2f;
+  --shadow-2xl: 0 12px 30px -15px #0008;
+  --shadow-lg: 0 6px 22px -14px #0008,0 1px 2px #0002;
+  --shadow-sm: 0 2px 7px -6px #0008;
+}
+html[data-theme="light"] {
+  color-scheme: light;
+  --background-image-app-base: radial-gradient(ellipse 52% 56% at 1% 0%,rgba(255,255,255,.25),transparent 100%),radial-gradient(ellipse 38% 30% at 99% 100%,rgba(128,133,141,calc(.25*.28)),transparent 100%);
+  --color-action-primary: #3165bd;
+  --color-action-primary-hover: #2858ab;
+  --color-border-default: rgba(35,39,47,.085);
+  --color-border-strong: rgba(35,39,47,.19);
+  --color-brand-primary: #3165bd;
+  --color-canvas: #f0f1f3;
+  --color-content-link: #275cae;
+  --color-content-placeholder: var(--color-content-secondary);
+  --color-content-muted: #6c727c;
+  --color-content-on-primary: white;
+  --color-content-primary: #24272d;
+  --color-content-secondary: #626770;
+  --color-divider: var(--color-border-default);
+  --color-focus-ring: var(--color-brand-primary);
+  --color-overlay: rgba(24,27,34,.19);
+  --color-status-attention: #946018;
+  --color-status-success: #23745b;
+  --color-surface: #fbfbfc;
+  --color-surface-control: var(--color-surface-subtle);
+  --color-surface-hover: rgba(36,40,47,.055);
+  --color-surface-primary: #e4ebf7;
+  --color-surface-raised: #ffffff;
+  --color-surface-selected: rgba(255,255,255,.68);
+  --color-surface-subtle: #e6e8eb;
+  --shadow-2xl: 0 12px 32px -17px #242b3b46;
+  --shadow-lg: 0 6px 24px -13px #242b3b33,0 1px 3px #242b3b09;
+  --shadow-sm: 0 2px 6px -5px #242b3b22;
+}
+/* Candidate extensions only. Not existing Nevo tokens in the reference audit. */
+html[data-theme="dark"] {
+  --backdrop-filter-material-clear: blur(10px) saturate(.52);
+  --backdrop-filter-material-frosted: blur(16px) saturate(.92);
+  --backdrop-filter-material-inspector: blur(10px) saturate(.75);
+  --backdrop-filter-material-navigation: blur(8px);
+  --backdrop-filter-overlay: blur(8px);
+  --backdrop-filter-overlay-subtle: blur(5px);
+  --color-content-ai: #b9a2e8;
+  --color-material-clear: rgba(24,25,28,.27);
+  --color-material-clear-edge: rgba(255,255,255,.075);
+  --color-material-clear-highlight: rgba(255,255,255,.44);
+  --color-material-clear-highlight-return: rgba(255,255,255,.17);
+  --color-material-clear-highlight-side: rgba(255,255,255,.10);
+  --color-material-dense: rgba(32,33,36,.88);
+  --color-material-frosted: rgba(31,32,35,.58);
+  --color-material-frosted-edge: rgba(255,255,255,.065);
+  --color-material-frosted-highlight: rgba(255,255,255,.42);
+  --color-material-inspector: rgba(32,33,36,.72);
+  --color-material-navigation: rgba(255,255,255,.023);
+  --color-material-navigation-edge: rgba(255,255,255,.045);
+  --color-material-navigation-highlight: rgba(255,255,255,.27);
+  --color-overlay-subtle: rgba(0,0,0,.15);
+  --color-surface-ai: #332d40;
+  --material-clear-saturation: .52;
+  --material-refraction-amplitude: 90;
+  --material-refraction-band: 8;
+  --material-refraction-blur: 10;
+  --material-refraction-scale: 8;
+  --shadow-material-clear: 0 2px 6px -3px rgba(0,0,0,.4);
+}
+html[data-theme="light"] {
+  --backdrop-filter-material-clear: blur(10px) saturate(.52);
+  --backdrop-filter-material-frosted: blur(16px) saturate(.92);
+  --backdrop-filter-material-inspector: blur(10px) saturate(.75);
+  --backdrop-filter-material-navigation: blur(8px);
+  --backdrop-filter-overlay: blur(8px);
+  --backdrop-filter-overlay-subtle: blur(5px);
+  --color-content-ai: #7951b1;
+  --color-material-clear: rgba(238,240,243,.44);
+  --color-material-clear-edge: rgba(73,80,92,.10);
+  --color-material-clear-highlight: rgba(255,255,255,.82);
+  --color-material-clear-highlight-return: rgba(255,255,255,.32);
+  --color-material-clear-highlight-side: rgba(255,255,255,.18);
+  --color-material-dense: rgba(249,250,251,.91);
+  --color-material-frosted: rgba(247,248,250,.72);
+  --color-material-frosted-edge: rgba(255,255,255,.18);
+  --color-material-frosted-highlight: rgba(255,255,255,.76);
+  --color-material-inspector: rgba(249,250,251,.78);
+  --color-material-navigation: rgba(255,255,255,.19);
+  --color-material-navigation-edge: rgba(56,63,75,.09);
+  --color-material-navigation-highlight: rgba(255,255,255,.78);
+  --color-overlay-subtle: rgba(24,27,34,.10);
+  --color-surface-ai: #eee8f5;
+  --material-clear-saturation: .52;
+  --material-refraction-amplitude: 90;
+  --material-refraction-band: 8;
+  --material-refraction-blur: 10;
+  --material-refraction-scale: 8;
+  --shadow-material-clear: 0 2px 6px -3px rgba(39,45,54,.16);
+}

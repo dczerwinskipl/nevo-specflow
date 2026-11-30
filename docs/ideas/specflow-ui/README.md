@@ -86,6 +86,7 @@ still open:
 - [Session actions decision record](session-actions-ux/README.md) (rationale; a proposal)
 - [Session association UX decision record](session-association-ux/README.md) (rationale and open
   follow-ups; a proposal)
+- [Liquid Glass appearance and design-system flexibility experiment](liquid-glass-experiment.md)
 - [Storybook rework — open follow-ups](storybook-rework.md)
 - [Data loading, refresh, batching, and eventing](data-loading-refresh-and-eventing.md)
 - [Screen specifications index](screens/README.md)

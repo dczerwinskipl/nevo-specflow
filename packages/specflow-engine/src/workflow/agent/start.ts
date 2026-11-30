@@ -284,7 +284,7 @@ async function bindTurn(
 ): Promise<AgentAttemptBinding> {
   const { workflow } = dependencies;
   // A resume writes nothing in the store, so the journal write is admitted on its own.
-  await dependencies.admission(undefined).admitWrite();
+  await dependencies.admission(undefined).admitWrite({ specId: input.subject.specId });
   const snapshot = await workflow.store.read(input.subject.specId);
   const run = loadSubject(workflow.catalogue, snapshot, input.subject).run;
   const active = activeAttempt(run);

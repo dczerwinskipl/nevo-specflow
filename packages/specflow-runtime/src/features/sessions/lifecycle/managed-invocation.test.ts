@@ -1,3 +1,4 @@
+import { AGENT_GIT_ENVIRONMENT } from './agent-git-environment';
 import { randomUUID } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import { createManagedInvocation } from './managed-invocation';
@@ -293,7 +294,7 @@ it('gives a Specification Turn its capability: active once dispatched, revoked b
   f.start.mockImplementation((invocation, emit) => ({
     done: (async () => {
       expect(invocation.runtimeEnvironment).toEqual({
-        values: grant.environment,
+        values: { ...AGENT_GIT_ENVIRONMENT, ...grant.environment },
         secrets: [secret],
       });
       await launched(invocation);

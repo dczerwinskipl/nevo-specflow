@@ -83,8 +83,17 @@ In reading order:
    it continues; "Starting…" while a start is recorded). When an agent holds the step, the quiet
    line is the **executor row** instead (`NowExecutor`, one piece for every agent state): the
    provider's mark, the agent ("Claude Code · Opus 5.5"), the state of its work under it in its tone
-   (green while it works, yellow while it waits for you or stopped without a result, red when its
-   outcome is unknown) and **Open session** as the text action. **Actionable readiness leads**
+   (blue while it works, yellow while it waits for you or stopped without a result, red when its
+   outcome is unknown) and **Open session** as the text action. What acts on that attempt sits in
+   the same group, under its state: **Stop agent** (or **Stopping…**, **Stop again**; secondary,
+   small) and at most one short line ("You don't need to do anything until it finishes."), so Stop
+   reads as stopping this agent's attempt in that Session (owner review, 2026-11-27). **Something
+   runs, the state line says so first**: while an agent works or is being stopped, or a person's
+   attempt is in progress, the title leads with the in-progress status mark of every surface (the
+   blue spinner of a Task "In progress" in a list or Depends on; a state mark, never an entity
+   icon): "Agent working · Review", "Stopping the agent · Review", or the step for a person's
+   attempt. An agent waiting for you, a stopped or interrupted attempt and a result waiting for
+   confirmation have no spinner: nothing runs. **Actionable readiness leads**
    (owner, 2026-11-26): a Task its dependencies hold reads **Waiting for dependencies** (clock,
    attention tone) as its title, "Not started · First step · Implement" as the quiet line, and
    closes the state with "2 dependencies remaining · View dependencies ›". The domain state is
@@ -504,11 +513,16 @@ started.") with **Check again** inside the alert. Then, in order:
 The Now block reads the attempt again every few seconds while the agent works, is stopping, may still
 run, a return waits or its result is being applied.
 
-- **Working**: the executor row names the agent and, under it, the attempt ("Attempt 2 · agent
-  working since <time>", green), with **Open session** beside it. Goal, "Done when" and the
-  hand-off stay as for a person's attempt; the viewer has no Finish step. The action row holds
-  **Stop agent** (secondary, stop icon). The ⋯ menu stays.
-- **Stopping**: "Attempt 2 · stopping the agent · <Session>", **Stopping…** (disabled, busy) and an
+- **Working**: the title reads "Agent working · <step>" after the blue spinner; the executor row
+  names the agent and, under it, the attempt ("Attempt 2 · agent working since <time>", blue), with
+  **Open session** beside it and **Stop agent** (secondary, small, stop icon) under the state, then
+  "You don't need to do anything until it finishes.". Goal, "Done when" and the hand-off stay as for
+  a person's attempt; the viewer has no Finish step and the action row is empty. The ⋯ menu stays.
+  While the agent waits for you (a question or a permission), the title is the step without the
+  spinner, the state is yellow, Stop agent stays in the executor group and the action row holds
+  the way to answer in the Session.
+- **Stopping**: "Stopping the agent · <step>" with the spinner, "Attempt 2 · stopping the agent ·
+  <Session>", **Stopping…** (disabled, busy) in the executor group and an
   info note with a spinning icon: the step stays locked until SpecFlow sees the agent's process has
   ended; then you can continue or return. It never says stopped before that proof. The ⋯ menu is
   gone.
@@ -517,7 +531,8 @@ run, a return waits or its result is being applied.
   return requested · waiting for the agent to stop · <Session>", **Returning…** (disabled) and an
   info note: the step goes back to <target step> only once the agent's process has ended, so nothing
   it still writes is lost or mixed into the next attempt. The ⋯ menu is gone. If stopping failed, an
-  attention note says the agent may still be working and the return waits, with **Stop again**. Once
+  attention note says the agent may still be working and the return waits, with **Stop again** in
+  the executor group. Once
   the agent has stopped, the line reads "return requested · the agent has stopped" and the note
   says the return applies when you next act on this step (choose Return in the menu, which stays).
   A refused return shows "The return to <target> was not applied: <reason> (<code>). The attempt

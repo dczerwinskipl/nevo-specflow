@@ -1,6 +1,7 @@
 import { Type, type Static } from 'typebox';
 import { Value } from 'typebox/value';
 import type { ResolvedProjectHome } from '../project/home/home';
+import { overlaps } from '../specs/durable/claims';
 
 const closed = { additionalProperties: false } as const;
 const identifier = Type.String({
@@ -67,17 +68,56 @@ export type WorkspaceExecutionReceipt = Static<typeof ReceiptSchema>;
 export type WorkspaceExecutionJournal = Static<typeof JournalSchema>;
 
 export class WorkspaceExecutionError extends Error {
-  readonly code: 'EXECUTION_CONFLICT' | 'EXECUTION_CORRUPT' | 'EXECUTION_RECOVERY_REQUIRED';
+  /**
+   * `EXECUTION_LIMIT`: the project's limit of agents writing at once is reached; nothing was
+   * claimed, and the execution may be admitted once another one settles.
+   */
+  readonly code:
+    'EXECUTION_CONFLICT' | 'EXECUTION_CORRUPT' | 'EXECUTION_RECOVERY_REQUIRED' | 'EXECUTION_LIMIT';
   constructor(code: WorkspaceExecutionError['code'], message: string) {
     super(message);
     this.name = 'WorkspaceExecutionError';
     this.code = code;
   }
 }
-export function executionResources(context: ResolvedProjectHome): readonly string[] {
-  // Native CLI tools can affect any ref/worktree in this repository. Do not
-  // pretend that a cwd-only checkout claim contains those capabilities.
-  return ['project-write:' + context.project.projectId];
+/**
+ * The claim of an execution: the whole checkout it runs in (`checkout:`, exclusive), so a second
+ * execution, a Close of that checkout, and every Create, document change, manual commit and workflow
+ * write of a Specification bound to it are refused while it holds; executions in other checkouts (a
+ * Specification's own worktree) run concurrently. The checkout is the physical scope: one working
+ * tree, one index, one branch checked out. Containment is cooperative (ADR 0026, ADR 0028): the
+ * agent is told to stay in its checkout, and a write elsewhere is detected by that checkout's own
+ * baseline and attribution checks, not prevented.
+ */
+export function executionResources(workspaceId: string): readonly string[] {
+  return ['checkout:' + workspaceId];
+}
+
+/**
+ * Whether the execution's claim holds the checkout `workspaceId`: an execution in that checkout, or
+ * a project-wide claim recorded before executions were scoped. Pure.
+ */
+export function holdsCheckout(
+  journal: Pick<WorkspaceExecutionJournal, 'resources'>,
+  workspaceId: string,
+): boolean {
+  return overlaps(journal.resources, ['checkout-scoped:' + workspaceId]);
+}
+
+/**
+ * Whether `resource` is a claim an execution journal may hold: its checkout's, or the project-wide
+ * `project-write:` claim written before executions were scoped (still honoured as project-wide by
+ * `overlaps`, so an unsettled one keeps excluding every writer until it settles).
+ */
+function isExecutionResource(
+  context: ResolvedProjectHome,
+  workspaceId: string,
+  resource: string | undefined,
+): boolean {
+  return (
+    resource === executionResources(workspaceId)[0] ||
+    resource === 'project-write:' + context.project.projectId
+  );
 }
 
 export function parseExecutionJournal(
@@ -91,7 +131,7 @@ export function parseExecutionJournal(
     value.projectId !== context.project.projectId ||
     value.gitInstanceId !== context.project.gitInstanceId ||
     value.resources.length !== 1 ||
-    value.resources[0] !== executionResources(context)[0] ||
+    !isExecutionResource(context, value.workspace.workspaceId, value.resources[0]) ||
     (value.phase === 'settled') !== Boolean(value.settlement) ||
     (value.settlement?.kind === 'native-result' &&
       value.settlement.receipt.invocationId !== operationId)

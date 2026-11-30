@@ -136,7 +136,11 @@ export const PinPreviewSchema = Type.Object({
  * - `owner-work-uncommitted`: Hand to agent only: the checkout has uncommitted changes besides the
  *   owner's workflow state (`paths`, `count`); the agent's attempt would take them as its own, so the
  *   owner commits or undoes them first;
- * - `project-busy`: another writer (an agent Turn, a Create or Close) holds the project (`detail`);
+ * - `checkout-busy`: another writer (an agent Turn, a Create or Close) holds the checkout this
+ *   subject works in (`detail`): another Task of the Specification, or another Specification that
+ *   shares the checkout. Agents in other checkouts (a Specification's own worktree) do not block;
+ * - `agent-limit`: as many agents as the project allows at once (`sessions.maxConcurrentAgents`)
+ *   are working in other checkouts (`detail`); one can start when another stops;
  * - `demo`: the demo Runtime runs no agent.
  *
  * And, from the Engine with Git on: `attempt-commit-pending` / `attempt-commit-failed`, an agent
@@ -153,7 +157,8 @@ export const AGENT_UNAVAILABLE_REASONS = [
   'dirty-baseline',
   'baseline-changed',
   'owner-work-uncommitted',
-  'project-busy',
+  'checkout-busy',
+  'agent-limit',
   'demo',
   'attempt-commit-pending',
   'attempt-commit-failed',
@@ -359,13 +364,14 @@ export const AgentAttemptViewSchema = Type.Object({
 export type AgentAttemptView = Static<typeof AgentAttemptViewSchema>;
 
 /**
- * The agent that holds the whole project now, working on another subject (the projection's own
- * agent attempt is `agentAttempt`): while its Turn runs (`agent-working`) or SpecFlow cannot tell
- * whether its process still runs (`agent-outcome-unknown`), nothing else can be saved in the
- * project. `subject` names what it works on (a Task with `taskId`) and its title; `sessionId` its
+ * The agent that holds the checkout this subject works in, working on another subject (the
+ * projection's own agent attempt is `agentAttempt`): while its Turn runs (`agent-working`) or
+ * SpecFlow cannot tell whether its process still runs (`agent-outcome-unknown`), nothing else can be
+ * saved in that checkout. Agents in other checkouts (another Specification's worktree) never hold
+ * it. `subject` names what it works on (a Task with `taskId`) and its title; `sessionId` its
  * Session. Read from the execution claims and the attempt's journal, without Git.
  */
-export const ProjectHoldSchema = Type.Object({
+export const CheckoutHoldSchema = Type.Object({
   kind: literals(['agent-working', 'agent-outcome-unknown'] as const),
   subject: Type.Object({
     specId: SpecIdSchema,
@@ -374,7 +380,7 @@ export const ProjectHoldSchema = Type.Object({
   }),
   sessionId: Type.String(),
 });
-export type ProjectHold = Static<typeof ProjectHoldSchema>;
+export type CheckoutHold = Static<typeof CheckoutHoldSchema>;
 
 export const GATE_UNSATISFIED_REASONS = [
   'no-document',
@@ -1188,8 +1194,8 @@ export const WorkflowActionProjectionSchema = Type.Object(
     documentRelations: Type.Optional(array(DocumentRelationSchema)),
     /** The agent attempt of the active step (agent step execution), when the active attempt is one. */
     agentAttempt: Type.Optional(AgentAttemptViewSchema),
-    /** An agent working on another subject holds the project ({@link ProjectHoldSchema}). */
-    projectHold: Type.Optional(ProjectHoldSchema),
+    /** An agent working on another subject holds this subject's checkout ({@link CheckoutHoldSchema}). */
+    checkoutHold: Type.Optional(CheckoutHoldSchema),
     /**
      * With Git on, the finished agent attempt of the Specification (of this subject or another of
      * its subjects) whose own commit waits: every action that writes is `unavailable` until it ran.

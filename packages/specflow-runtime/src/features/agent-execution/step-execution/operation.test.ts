@@ -1,7 +1,7 @@
 import type {
   ActionProjection,
   AgentAttemptJournal,
-  ProjectHold,
+  CheckoutHold,
   WorkflowSubject,
 } from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
@@ -75,7 +75,13 @@ function fakes(
     failFirstTurnStart?: boolean;
     refuseStart?: boolean;
     failFirstCreate?: boolean;
-    hold?: ProjectHold;
+    hold?: CheckoutHold;
+    /** The agents' claims taking slots, the ones this Runtime runs, and the project's limit. */
+    slots?: {
+      readonly claims: readonly string[];
+      readonly live: readonly string[];
+      readonly max: number;
+    };
     /** The provider's reason refusing every selection. */
     refuseSelection?: string;
     /** What the subject's projection is before an agent attempt exists (default: ready). */
@@ -136,7 +142,8 @@ function fakes(
     activeAttempt: () => Promise.resolve(attempt),
     claimPhase: () => Promise.resolve(live.running ? 'dispatched' : 'settled'),
     busyWriter: () => Promise.resolve(undefined),
-    projectHold: () => Promise.resolve(options.hold),
+    runningAgents: () => Promise.resolve(options.slots?.claims ?? []),
+    checkoutHold: () => Promise.resolve(options.hold),
     archetypeAllowlist: () => Promise.resolve(undefined),
     workspaceIdOf: () => Promise.resolve(WORKSPACE),
     baseline: (_subject, _workspaceId, expected) => {
@@ -276,6 +283,7 @@ function fakes(
   };
   const sessions: AgentStepSessions = {
     available: () => true,
+    runsInvocation: (invocationId) => options.slots?.live.includes(invocationId) ?? true,
     provider: () =>
       options.models || options.autoFor
         ? ({
@@ -414,7 +422,11 @@ function fakes(
     createdTitles,
     origins,
     context,
-    execution: createAgentStepExecution({ engine, sessions: () => sessions }),
+    execution: createAgentStepExecution({
+      engine,
+      sessions: () => sessions,
+      ...(options.slots ? { maxConcurrentAgents: options.slots.max } : {}),
+    }),
     /** The same Engine and Sessions after a Runtime restart: nothing of this process is kept. */
     restarted: () => createAgentStepExecution({ engine, sessions: () => sessions }),
     attempt: () => attempt,
@@ -630,19 +642,33 @@ describe('agent step execution', () => {
     expect(calls).toEqual(['baseline']);
   });
 
-  it("names the agent holding the project for another subject, never for the subject's own", async () => {
-    const hold: ProjectHold = {
+  it('counts a crashed attempt awaiting recovery in the limit and says it holds a slot', async () => {
+    const full = fakes({ slots: { claims: ['live-1', 'crashed-1'], live: ['live-1'], max: 2 } });
+    const next = (await full.execution.decorate(subject, ready)).position;
+    const agent = next.kind === 'ready' ? next.next?.agent : undefined;
+    expect(agent).toMatchObject({ kind: 'unavailable', reason: 'agent-limit' });
+    expect(agent && 'detail' in agent ? agent.detail : '').toContain(
+      'One of them is an attempt awaiting recovery after a crash',
+    );
+
+    const free = fakes({ slots: { claims: ['crashed-1'], live: [], max: 2 } });
+    const shown = (await free.execution.decorate(subject, ready)).position;
+    expect(shown.kind === 'ready' ? shown.next?.agent.kind : undefined).toBe('available');
+  });
+
+  it("names the agent holding the checkout for another subject, never for the subject's own", async () => {
+    const hold: CheckoutHold = {
       kind: 'agent-outcome-unknown',
       subject: { specId: SPEC, taskId: 'api', title: 'API' },
       sessionId: 'session-b',
     };
     const { execution } = fakes({ hold });
 
-    expect((await execution.decorate(subject, ready)).projectHold).toEqual(hold);
+    expect((await execution.decorate(subject, ready)).checkoutHold).toEqual(hold);
     expect(
-      (await execution.decorate({ kind: 'task', specId: SPEC, taskId: 'api' }, ready)).projectHold,
+      (await execution.decorate({ kind: 'task', specId: SPEC, taskId: 'api' }, ready)).checkoutHold,
     ).toBeUndefined();
-    expect((await fakes().execution.decorate(subject, ready)).projectHold).toBeUndefined();
+    expect((await fakes().execution.decorate(subject, ready)).checkoutHold).toBeUndefined();
   });
 
   it('tells the owner a fresh Session is missing and creates it before Continue binds a Turn', async () => {
@@ -1156,5 +1182,22 @@ describe("the owner's messages in the Session of an open agent attempt", () => {
     const decorated = await f.execution.decorate(subject, awaiting);
 
     expect(decorated.position).toMatchObject({ notDelivered: ['Also log the rollback.'] });
+  });
+
+  it('says the agent limit stopped the continuation of a queued message', async () => {
+    const claims: string[] = [];
+    const f = fakes({ running: true, slots: { claims, live: [], max: 1 } });
+    await f.execution.startAgentStepExecution(request(START));
+    f.input.refused = true;
+    await f.execution.ownerMessage(message(M1, 'Waiting for a slot.'));
+    // Another Specification's agent took the project's only slot meanwhile.
+    claims.push('other-agent');
+
+    await f.endTurn();
+
+    expect(await f.execution.attemptMessaging(subject, sessionId)).toMatchObject({
+      messages: [{ text: 'Waiting for a slot.', state: 'queued' }],
+      continueRefusal: { reason: 'agent-limit' },
+    });
   });
 });

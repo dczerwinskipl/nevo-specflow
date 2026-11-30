@@ -62,8 +62,9 @@ dashboard configuration). The Overview renders what the reads deliver.
   track** (the design system's `Progress` position mode): the step's title and its position
   ("Step 2 of 7", the projection's `outline`) on its label line, the track across the full width
   under it, as the Specifications list draws it; both Now bars and their label lines stop at the
-  list's Workflow column maximum (22rem), so a wide Overview or Task page never stretches them
-  (owner review, 2026-11-27, the same in a Task's Now); the full position
+  list's Workflow column maximum (22rem) from the wide breakpoint (768 px) up, so a wide Overview
+  or Task page never stretches them; below it they span the Now's content, as a narrow list row
+  does (owner review, 2026-11-27, the same in a Task's Now); the full position
   ("Step 2 of 7 · next: Design the solution") is the count's tooltip. Then one quiet line "In
   progress since 11:18 · started by you" ("Attempt 2 · …" only from a second attempt on, never
   "Attempt 1"); then the step's purpose. The track and the number show the step's position in the
@@ -75,7 +76,12 @@ dashboard configuration). The Overview renders what the reads deliver.
   abandoned one has no track (the outline no longer says where it stopped). For a `wait` step the
   Task progress follows, once: "1 of 6 tasks done" with "5 ready to start · 1 cancelled · 1 on hold"
   on the same line (zero parts omitted; the ready count is the Runtime's Ready to start group) and
-  one continuous bar under it in the success tone, then the quiet line "Continues by itself when
+  the Task bar under it (owner, 2026-11-30): one segment per Task in the step track's style
+  (`ProgressDistribution`), ordered by state so it reads as progress, not Task order: done (green,
+  success), in progress (blue, info; the Runtime's In progress group), ready to start (the lighter
+  neutral), waiting or blocked (the track), then cancelled and ended (muted); above 24 Tasks one
+  continuous stacked bar of the same colours; one image named by its summary ("1 of 11 tasks done:
+  1 in progress, 2 ready to start, 7 waiting, 1 cancelled"). Then the quiet line "Continues by itself when
   every task is done or cancelled". The step progress, the Task progress and the Last hand-off's
   wording ([workflow execution](workflow-execution.md)) are shared with the
   [Specifications list](specs-overview.md), which shows them compact: a row says what this Now says,
@@ -149,8 +155,10 @@ dashboard configuration). The Overview renders what the reads deliver.
   progress, then Task order) as the Tasks page's own **Task row** ([below](#tasks-page)), on the same
   tracks without a column header. The rows switch with the Tasks page's one 48rem container query
   (no second width switch): at a tablet's 834 px the section is wider than 48rem and keeps the
-  columns; on a phone the rows stack. Each group opens with its name and count ("Ready to start
-  5", the Runtime's name, a status dot of the Tasks page's tone), so its rows never repeat the
+  columns; on a phone the rows stack. Each group opens with the one group header of every grouped
+  list (the Tasks page's and the Specifications list's: a filled band with a disclosure chevron, the
+  status dot of the Tasks page's tone, the Runtime's name and the count, "Ready to start 5"); groups
+  start open and each can be collapsed (owner review, 2026-11-27), so its rows never repeat the
   state: a row shows its title and Task Type, and a status line only where it says more than the
   group's name. The Task's key is left to the Tasks page. A held Task that requires attention
   shows the overlay and its hold reason, one line each. A waiting Task names the one Task it waits
@@ -160,9 +168,11 @@ dashboard configuration). The Overview renders what the reads deliver.
   in the link colour "Show 2 more" (read out as "Show 2 more tasks: Waiting") opens the Tasks page
   filtered to that group
   (`?group=<groupId>`); a group that fits shows no link. The section therefore never exceeds
-  row groups × 2 rows. Compact groups (Done, Cancelled, Ended) share one line of the same
-  links, "Done 2 · Cancelled 1", that open the Tasks page filtered to that group (owner decision at the final
-  Overview approval, 2026-11-14). A held Task carries its Requires attention overlay on its row
+  row groups × 2 rows. Compact groups (Done, Cancelled, Ended) are groups like the others, never
+  bare links: the same banded group header with the count, **collapsed by default**, that opens in
+  place to the group's Tasks as the Tasks page lists them (read with its `?group=<groupId>` filter
+  only once opened); each keeps its own collapsed state while the section lives (owner, 2026-11-30;
+  replaces the "Done 2 · Cancelled 1" link line of 2026-11-14). A held Task carries its Requires attention overlay on its row
   only when the Engine reports it; the Requires attention item with Resume and Cancel task is the
   section above (its Resume and Start step show busy while their command runs). **All tasks** in the header opens the page; the header's overflow menu holds
   **New task** when the projection allows creating a Task. Without Tasks the section keeps its
@@ -239,7 +249,7 @@ The page's search is router-owned and validated; absence is the default:
   their groups, resolved by the Runtime when read, never from ids in the URL. A filter bar shows
   "Blocking specification · 2 tasks" (or "Nothing blocks the specification now") with a clear
   button, and the count reads "2 of 7 shown". Review tasks pushes the entry; clearing replaces it.
-- `group=<id>` (the Overview's "Show N more tasks: <group>" and its compact links) lists only that group's
+- `group=<id>` (the Overview's "Show N more tasks: <group>", and an opened compact group's rows) lists only that group's
   Tasks, resolved by the Runtime when read (`GET /api/specs/:specId/tasks?group=<id>`), as rows
   without a group header (also a group the configuration collapses); focus stays where the page
   puts it. A filter chip names the group ("Waiting") with a clear button, and the section count

@@ -19,7 +19,7 @@ const SESSION_REASONS: Partial<
   CAPABILITY_UNSUPPORTED: 'provider-not-ready',
   MODEL_UNSUPPORTED: 'provider-not-ready',
   SESSION_DISABLED: 'provider-not-ready',
-  TURN_CONFLICT: 'project-busy',
+  TURN_CONFLICT: 'checkout-busy',
   SESSION_NOT_FOUND: 'session-unavailable',
   SESSION_ARCHIVED: 'session-unavailable',
 };
@@ -31,7 +31,11 @@ const SESSION_REASONS: Partial<
  */
 export function stepExecutionRefusal(error: unknown): WorkflowFailure | undefined {
   if (error instanceof SessionError) {
-    const reason = SESSION_REASONS[error.code];
+    // The project's limit of agents at once is a Turn conflict of its own reason.
+    const reason =
+      error.code === 'TURN_CONFLICT' && error.details?.reason === 'agent-limit'
+        ? 'agent-limit'
+        : SESSION_REASONS[error.code];
     if (reason !== undefined) {
       return workflowFailure(
         new AgentUnavailableError(
@@ -64,11 +68,15 @@ export function firstStepRefusal(
     return undefined;
   }
 
-  const { code, agent, attribution } = failure.body as {
+  const { code, details } = failure.body as {
     readonly code: string;
-    readonly agent?: AgentOption;
-    readonly attribution?: { readonly paths: readonly string[]; readonly count: number };
+    readonly details?: {
+      readonly agent?: AgentOption;
+      readonly attribution?: { readonly paths: readonly string[]; readonly count: number };
+    };
   };
+  const agent = details?.agent;
+  const attribution = details?.attribution;
   const reason =
     code === 'WORKFLOW_DIRTY_BASELINE'
       ? ('dirty-baseline' as const)

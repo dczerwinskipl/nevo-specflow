@@ -145,7 +145,7 @@ and Abandon take what is left. An agent attempt commits its own work through the
 
 **Done for agent execution claims:** every workflow write is admitted against the unsettled agent
 claims with Git on or off, and an agent Turn's own writes pass its claim through the owned-claim
-admission ([workspace execution claims](../../../../architecture/runtime/workspace-execution-claims.md#the-project-wide-resource)).
+admission ([workspace execution claims](../../../../architecture/runtime/workspace-execution-claims.md#the-checkout-is-the-claim)).
 Open: a writer outside the Engine (Git: checkout, pull, merge), below.
 
 The store re-checks every target right before it publishes, which narrows but does not close the

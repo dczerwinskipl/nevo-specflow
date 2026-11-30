@@ -46,6 +46,8 @@ function renderNow(
   options: {
     readonly reconcile?: ReturnType<typeof vi.fn>;
     readonly projection?: WorkflowActionProjection;
+    /** The Specification's own Now (the same component, the Specification's data). */
+    readonly specification?: boolean;
   } = {},
 ) {
   stubLayoutApis();
@@ -78,8 +80,14 @@ function renderNow(
       ...api,
     },
   });
-  const projection = options.projection ?? agentAttemptProjection(attempt);
-  const subject = attempt === 'confirmation' ? { specId: SPEC } : { specId: SPEC, taskId: TASK };
+  const given = options.projection ?? agentAttemptProjection(attempt);
+  const projection = options.specification
+    ? ({ ...given, subject: { kind: 'specification', specId: SPEC } } as WorkflowActionProjection)
+    : given;
+  const subject =
+    attempt === 'confirmation' || options.specification
+      ? { specId: SPEC }
+      : { specId: SPEC, taskId: TASK };
 
   return render(
     <QueryClientProvider client={createSpecFlowQueryClient()}>
@@ -98,6 +106,13 @@ function renderNow(
   );
 }
 
+/** The buttons in the executor group, beside the agent and its Session (Stop agent). */
+function executorActions(container: HTMLElement) {
+  const group = container.querySelector('[data-now-executor-action]');
+
+  return Array.from(group?.querySelectorAll('button') ?? []).map((button) => button.textContent);
+}
+
 /** The action row's buttons (the ⋯ menu is not part of it). */
 function actions(container: HTMLElement) {
   const row = container.querySelector('[data-slot="workflow-actions"]');
@@ -111,7 +126,11 @@ describe('an agent working on a step', () => {
     const { container } = renderNow('working', { stopAgentExecution: stop });
 
     expect(screen.getByText(/agent working since/)).toBeTruthy();
-    expect(actions(container)).toEqual(['Stop agent']);
+    // Stop sits with the agent and its Session, not in the action row (owner, 2026-11-27).
+    expect(executorActions(container)).toEqual(['Stop agent']);
+    expect(actions(container)).toEqual([]);
+    expect(screen.getByText("You don't need to do anything until it finishes.")).toBeTruthy();
+    expect(container.querySelector('[data-now-active]')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Stop agent' }));
 
     await waitFor(() =>
@@ -137,15 +156,20 @@ describe('an agent working on a step', () => {
     const { container } = renderNow('working', {}, { projection });
 
     expect(screen.getByText(/The agent is waiting for you: it asks for permission/)).toBeTruthy();
-    expect(screen.queryByText(/You do not need to do anything/)).toBeNull();
-    expect(actions(container)).toEqual(['Answer the permission request', 'Stop agent']);
+    expect(screen.queryByText(/You don't need to do anything/)).toBeNull();
+    expect(actions(container)).toEqual(['Answer the permission request']);
+    expect(executorActions(container)).toEqual(['Stop agent']);
+    // The agent waits for the owner: nothing runs, so no in-progress mark.
+    expect(container.querySelector('[data-now-active]')).toBeNull();
   });
 
   it('says it is stopping, and never says stopped, until the process is proven ended', () => {
     const { container } = renderNow('stopping');
 
     expect(screen.getByText(/stopping the agent/)).toBeTruthy();
-    expect(actions(container)).toEqual(['Stopping…']);
+    expect(executorActions(container)).toEqual(['Stopping…']);
+    expect(actions(container)).toEqual([]);
+    expect(container.querySelector('[data-now-active]')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Stopping…' }).hasAttribute('disabled')).toBe(true);
     expect(screen.queryByText(/stopped without/)).toBeNull();
   });
@@ -615,7 +639,8 @@ describe('a return that waits for the agent to stop', () => {
     const { container } = renderNow('return-stop-failed', { stopAgentExecution: stop });
 
     expect(screen.getByRole('alert').textContent).toContain('could not stop the agent');
-    expect(actions(container)).toEqual(['Stop again']);
+    expect(executorActions(container)).toEqual(['Stop again']);
+    expect(actions(container)).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Stop again' }));
 
     await waitFor(() => expect(stop).toHaveBeenCalledOnce());
@@ -628,6 +653,22 @@ describe('a return that waits for the agent to stop', () => {
     expect(screen.getByText(/choose Return in the menu/)).toBeTruthy();
     expect(actions(container)).toEqual([]);
     expect(screen.getByRole('button', { name: 'Workflow operations' })).toBeTruthy();
+  });
+});
+
+describe('the Specification and the Task Now say an agent works the same way', () => {
+  it.each([
+    ['working', ['Stop agent'], true],
+    ['stopping', ['Stopping…'], true],
+    ['return-stop-failed', ['Stop again'], false],
+  ] as const)('%s: one active mark and Stop beside the agent', (attempt, stop, active) => {
+    for (const specification of [false, true]) {
+      const { container } = renderNow(attempt, {}, { specification });
+      expect(executorActions(container)).toEqual(stop);
+      expect(actions(container)).toEqual([]);
+      expect(container.querySelector('[data-now-active]') !== null).toBe(active);
+      cleanup();
+    }
   });
 });
 

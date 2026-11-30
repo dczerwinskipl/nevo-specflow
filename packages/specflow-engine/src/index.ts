@@ -8,6 +8,7 @@ export {
   WorkspaceExecutionError,
   inspectWorkspaceExecution,
   listUnsettledWorkspaceExecutions,
+  holdsCheckout,
 } from './execution';
 export type {
   WorkspaceExecutionIntent,

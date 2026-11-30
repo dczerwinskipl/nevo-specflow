@@ -19,9 +19,15 @@ export interface OperationalGroupHeaderProps {
   readonly selectable?: boolean;
   readonly ariaDisabled?: boolean;
   readonly headingTag?: 'h2' | 'h3' | 'h4' | 'span';
-  /** `plain`: no filled band (a list whose rows carry the state, the header only groups them). */
-  readonly surface?: 'filled' | 'plain';
+  /** The heading's id, for a list or section labelled by it. */
+  readonly headingId?: string;
 }
+
+/**
+ * The one group header of every grouped list (Specifications, Tasks page, the Overview's Tasks): a
+ * filled band, so a header never reads as one of its rows (owner, 2026-11-27), with the disclosure
+ * chevron, the group's tone, name and count.
+ */
 
 export function OperationalGroupHeader({
   label,
@@ -35,7 +41,7 @@ export function OperationalGroupHeader({
   selectable = false,
   ariaDisabled = false,
   headingTag = 'h2',
-  surface = 'filled',
+  headingId,
 }: OperationalGroupHeaderProps) {
   const listContext = useOptionalInformationListContext();
   const effectiveSelectable = selectable || (listContext?.selectable ?? false);
@@ -43,8 +49,7 @@ export function OperationalGroupHeader({
   return (
     <div
       className={cn(
-        'flex min-h-control-height-default min-w-0 items-center gap-x-3 rounded-control px-2',
-        surface === 'filled' && 'bg-surface-control',
+        'flex min-h-control-height-default min-w-0 items-center gap-x-3 rounded-control bg-surface-control px-2',
         className,
       )}
       data-spec-section-header
@@ -81,6 +86,7 @@ export function OperationalGroupHeader({
         ) : null}
         <Typography
           as={headingTag}
+          {...(headingId ? { id: headingId } : {})}
           variant="label-sm"
           className="font-semibold text-content-primary"
         >

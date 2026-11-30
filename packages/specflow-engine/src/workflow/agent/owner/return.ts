@@ -119,7 +119,7 @@ function returnInSection(
       return { kind: 'returned', ...plan.result };
     }
 
-    await admitUnderOwnTurn(dependencies, claim.turn.invocationId);
+    await admitUnderOwnTurn(dependencies, request.subject.specId, claim.turn.invocationId);
     await dependencies.journal.publish({ ...journal, returnRequest: returnRequest('requested') });
 
     return {

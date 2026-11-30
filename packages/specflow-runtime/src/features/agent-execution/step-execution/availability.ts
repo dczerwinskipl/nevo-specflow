@@ -12,8 +12,21 @@ export interface AgentRuntimeFacts {
   readonly sessions: boolean;
   /** The readiness of the launch's provider; absent when the option has no launch. */
   readonly provider?: { readonly ready: boolean; readonly detail?: string };
-  /** Another writer holds the project (an unsettled agent Turn, a Create or Close). */
+  /** Another agent holds the subject's checkout (its Turn is unsettled). */
   readonly busy?: { readonly detail: string };
+  /**
+   * The project's limit of agents at once (`sessions.maxConcurrentAgents`) and how many work now in
+   * other checkouts; reached when `running >= max`.
+   */
+  readonly agents?: {
+    readonly running: number;
+    readonly max: number;
+    /**
+     * How many of `running` are claims this Runtime does not run (a crash left them `admitted` or
+     * `dispatched`): they keep their slot until their Session is recovered.
+     */
+    readonly awaitingRecovery?: number;
+  };
   /**
    * The checkout's baseline refuses the Turn, with the paths it names (`owner-work-uncommitted`:
    * Hand to agent, the owner's uncommitted work).
@@ -37,8 +50,8 @@ const launchOf = (option: AgentOption): Pick<Unavailable, 'launch' | 'independen
 
 /**
  * The agent option with the Runtime's reasons applied, in the order an owner resolves them: what the
- * definitions say first (unchanged), then the demo, a provider that cannot run, another writer, and
- * the checkout's baseline. The launch stays on an unavailable option, so the dialog can show which
+ * definitions say first (unchanged), then the demo, a provider that cannot run, another agent in the
+ * subject's checkout, the project's limit of agents at once, and the checkout's baseline. The launch stays on an unavailable option, so the dialog can show which
  * agent would run once the blocker is resolved.
  */
 export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts): AgentOption {
@@ -65,7 +78,27 @@ export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts
   }
 
   if (facts.busy) {
-    return unavailable('project-busy', { detail: facts.busy.detail });
+    return unavailable('checkout-busy', { detail: facts.busy.detail });
+  }
+
+  if (facts.agents && facts.agents.running >= facts.agents.max) {
+    const { running, max, awaitingRecovery = 0 } = facts.agents;
+    const held =
+      awaitingRecovery === 0
+        ? ''
+        : awaitingRecovery === 1
+          ? ' One of them is an attempt awaiting recovery after a crash: it keeps its slot until ' +
+            'its Session is recovered (open it and use Check outcome).'
+          : ` ${String(awaitingRecovery)} of them are attempts awaiting recovery after a crash: ` +
+            'they keep their slots until their Sessions are recovered (open each and use Check ' +
+            'outcome).';
+
+    return unavailable('agent-limit', {
+      detail:
+        `${String(running)} agents are already working in this project, as many as it allows at ` +
+        `once (sessions.maxConcurrentAgents: ${String(max)}). This one can start when one of them ` +
+        `stops.${held}`,
+    });
   }
 
   if (facts.baseline) {

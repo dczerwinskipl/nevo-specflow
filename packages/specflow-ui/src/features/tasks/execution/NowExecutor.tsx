@@ -22,6 +22,10 @@ const stateToneClassName: Record<StatusTone, string> = {
  * it, and "Open session" as the text action to its Session. The same row for every state of an
  * agent's attempt (working, waiting for the owner, stopped, interrupted, unknown): only the state
  * line and its tone change, never the composition.
+ *
+ * What acts on this attempt sits in the same group, under its state: `action` (Stop agent, never
+ * far below in the Now's action row, so it reads as stopping this agent's attempt in this Session)
+ * and one short `note` under it (owner review, 2026-11-27).
  */
 export function NowExecutor({
   agent,
@@ -29,6 +33,8 @@ export function NowExecutor({
   tone,
   sessionId,
   sessionGone = false,
+  action,
+  note,
 }: {
   readonly agent: AgentNameSource & { readonly provider: string };
   readonly state: ReactNode;
@@ -37,6 +43,10 @@ export function NowExecutor({
   readonly sessionId?: string | undefined;
   /** The Session no longer exists: said in place of the action. */
   readonly sessionGone?: boolean;
+  /** The action on this attempt (Stop agent), in the group under its state. */
+  readonly action?: ReactNode;
+  /** One short line under the group ("You don't need to do anything until it finishes."). */
+  readonly note?: ReactNode;
 }) {
   const { t } = useTranslation();
 
@@ -55,6 +65,19 @@ export function NowExecutor({
         >
           {state}
         </Typography>
+        {action ? (
+          <div className="mt-1.5 flex flex-wrap items-center gap-2" data-now-executor-action="">
+            {action}
+          </div>
+        ) : null}
+        {note ? (
+          <div
+            className="mt-1 text-body-sm text-content-secondary [overflow-wrap:anywhere]"
+            data-now-executor-note=""
+          >
+            {note}
+          </div>
+        ) : null}
       </div>
       {sessionId && !sessionGone ? (
         <SessionLink

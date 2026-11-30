@@ -100,7 +100,7 @@ on, in the ledger with it off), and Close's Git and workspace rules apply unchan
 state, below. Once a Close of the Specification is reserved, every workflow write of it is refused
 until the Close settles (`WORKFLOW_SPECIFICATION_BUSY`, cause `close`; `workflow/state/close-guard.ts`),
 and every workflow write is admitted against the agent execution claims
-([workspace execution claims](workspace-execution-claims.md#the-project-wide-resource)).
+([workspace execution claims](workspace-execution-claims.md#the-checkout-is-the-claim)).
 
 Every Close and integration first flushes the document commit queue of the checkouts it touches and is refused
 with `DOCUMENT_COMMITS_PENDING` while document commits are pending, failed or uncommitted; the rule, its precedence and

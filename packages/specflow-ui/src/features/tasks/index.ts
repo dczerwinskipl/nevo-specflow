@@ -16,6 +16,7 @@ export { feedbackStack } from './execution/feedback/feedbackStack';
 export {
   SpecificationSituation,
   readyToStartOf,
+  inProgressOf,
   type SituationAttention,
 } from './execution/progress/SpecificationSituation';
 export { TaskProgress } from './execution/progress/TaskProgress';

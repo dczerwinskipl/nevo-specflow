@@ -781,7 +781,8 @@
         "other": "Unavailable",
         "branch-protected": "Protected branch: Nevo does not commit there",
         "branch-not-allowed": "Branch is not on the project's list for commits",
-        "git-policy-invalid": "The project's Git configuration is invalid"
+        "git-policy-invalid": "The project's Git configuration is invalid",
+        "agent-working": "An agent is working in this checkout: wait until it stops"
       },
       "reasonInline": {
         "dirty": "has uncommitted Git changes",
@@ -793,7 +794,8 @@
         "other": "unavailable",
         "branch-protected": "is on a protected branch (Nevo does not commit there)",
         "branch-not-allowed": "is on a branch outside the project's list for commits",
-        "git-policy-invalid": "the project's Git configuration is invalid"
+        "git-policy-invalid": "the project's Git configuration is invalid",
+        "agent-working": "an agent is working in this checkout (wait until it stops)"
       },
       "specCount_one": "{{count}} specification",
       "specCount_few": "{{count}} specifications",
@@ -2622,10 +2624,15 @@
           "body": "This step continues the session of an earlier step, and that session no longer exists. SpecFlow does not start a new one in its place, because this step is meant to build on what that session knows.",
           "hint": "Do the step yourself with {{startLabel}}, or have the workflow changed so this step may start a new session."
         },
-        "projectBusy": {
-          "title": "The project is busy",
-          "body": "Another change is being saved in this project, so an agent cannot start now.",
-          "hint": "Wait until it ends, then check again."
+        "checkoutBusy": {
+          "title": "Another agent works in this checkout",
+          "body": "An agent is already working in the checkout this step works in (another task of this specification, or a specification that shares the checkout), so a second one cannot start there now. Agents of specifications in their own worktrees do not block this one.",
+          "hint": "Wait until it stops, then check again."
+        },
+        "agentLimit": {
+          "title": "As many agents as the project allows are working",
+          "body": "Agents of other specifications are working right now, as many as this project runs at once. Each one runs its own provider process, so the project limits how many run together.",
+          "hint": "Wait until one of them stops, then check again. A maintainer can raise the limit with sessions.maxConcurrentAgents in .nevo/config.yaml."
         },
         "demo": {
           "title": "Agents do not run in the demo",
@@ -2762,6 +2769,8 @@
       "sessionGone": "Session deleted",
       "agentWorking": "Working since {{since}}",
       "agentWorkingAttempt": "Attempt {{attempt}} · working since {{since}}",
+      "activityAgentWorking": "Agent working · {{step}}",
+      "activityAgentStopping": "Stopping the agent · {{step}}",
       "waitingForDependencies": "Waiting for dependencies",
       "dependenciesRemaining_one": "{{count}} dependency remaining",
       "dependenciesRemaining_few": "{{count}} dependencies remaining",
@@ -3225,7 +3234,7 @@
         "sessionGone": "The session <session/> no longer exists, so there is nothing to read."
       },
       "earlierStep": "an earlier step",
-      "workingNote": "The agent is doing this step now. You do not need to do anything until it finishes; Stop agent ends its work.",
+      "workingNote": "You don't need to do anything until it finishes.",
       "waiting": {
         "title": {
           "question": "The agent is waiting for you: it asked a question.",
@@ -3309,14 +3318,14 @@
       "retry": "Retry commit",
       "retrying": "Retrying…"
     },
-    "projectHold": {
+    "checkoutHold": {
       "session": "Session:",
       "unknown": {
-        "title": "Nothing can be saved in this project right now.",
+        "title": "Nothing can be saved in this checkout right now.",
         "body": "SpecFlow cannot tell whether an agent is still running. Check its outcome in"
       },
       "working": {
-        "body": "An agent is working in this project. Until it stops, starting, finishing or returning a step here is refused; this page updates by itself when it stops. It works on"
+        "body": "Another agent is working in this checkout. Until it stops, starting, finishing or returning a step here is refused; this page updates by itself when it stops. Agents in other specifications' worktrees do not block this page. It works on"
       }
     },
     "attemptHistory": {
@@ -3439,7 +3448,8 @@
       "moreIn_one": "Show {{count}} more task: {{group}}",
       "moreIn_other": "Show {{count}} more tasks: {{group}}",
       "moreIn_few": "Show {{count}} more tasks: {{group}}",
-      "moreIn_many": "Show {{count}} more tasks: {{group}}"
+      "moreIn_many": "Show {{count}} more tasks: {{group}}",
+      "groupFailed": "The Tasks of this group could not be read. Open the Tasks page to see them."
     },
     "progress": {
       "tasksDone": "{{completed}} of {{total}} tasks done",
@@ -3459,7 +3469,16 @@
       "readyToStart_one": "{{count}} ready to start",
       "readyToStart_other": "{{count}} ready to start",
       "readyToStart_few": "{{count}} ready to start",
-      "readyToStart_many": "{{count}} ready to start"
+      "readyToStart_many": "{{count}} ready to start",
+      "inProgress_one": "{{count}} in progress",
+      "inProgress_other": "{{count}} in progress",
+      "inProgress_few": "{{count}} in progress",
+      "inProgress_many": "{{count}} in progress",
+      "waiting_one": "{{count}} waiting",
+      "waiting_other": "{{count}} waiting",
+      "waiting_few": "{{count}} waiting",
+      "waiting_many": "{{count}} waiting",
+      "summary": "{{done}}: {{parts}}"
     },
     "terminal": {
       "allDone_one": "The task is done",

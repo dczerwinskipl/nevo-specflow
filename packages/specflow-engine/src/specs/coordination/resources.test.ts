@@ -7,18 +7,22 @@ import { foreignExecutionClaim, type ExecutionClaimSelf } from './resources';
 const OWN = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
 
+const CHECKOUT = '55555555-5555-4555-8555-555555555555';
+const WORKTREE = '77777777-7777-4777-8777-777777777777';
+
 function claim(
   operationId: string,
   phase: WorkspaceExecutionJournal['phase'],
+  workspaceId = CHECKOUT,
 ): WorkspaceExecutionJournal {
   return {
     version: 1,
     projectId: '33333333-3333-4333-8333-333333333333',
     gitInstanceId: '44444444-4444-4444-8444-444444444444',
     intent: { operationId, ownerId: 'session-' + operationId.slice(0, 1), binding: 'a'.repeat(64) },
-    workspace: { workspaceId: '55555555-5555-4555-8555-555555555555', root: '/checkout' },
+    workspace: { workspaceId, root: '/checkout/' + workspaceId },
     registryRevision: 1,
-    resources: ['project-write:33333333-3333-4333-8333-333333333333'],
+    resources: ['checkout:' + workspaceId],
     phase,
   };
 }
@@ -67,5 +71,36 @@ describe('foreignExecutionClaim (owned-claim admission, D11)', () => {
 
   it('ignores settled claims', () => {
     expect(foreignExecutionClaim([claim(OTHER, 'settled')], undefined)).toBeUndefined();
+  });
+});
+
+describe('foreignExecutionClaim (scoped to the checkout, ADR 0028)', () => {
+  const inCheckout = (workspaceId: string) => ['checkout-scoped:' + workspaceId];
+
+  it('refuses a write to the checkout an agent works in, and only that one', () => {
+    const journals = [claim(OTHER, 'dispatched', WORKTREE)];
+    expect(foreignExecutionClaim(journals, undefined, inCheckout(WORKTREE))).toMatchObject({
+      operationId: OTHER,
+    });
+    expect(foreignExecutionClaim(journals, undefined, inCheckout(CHECKOUT))).toBeUndefined();
+  });
+
+  it('refuses an agent in the same checkout and admits one in another', () => {
+    const journals = [claim(OTHER, 'unknown', WORKTREE)];
+    const self = { kind: 'external', operationId: OWN } as const;
+    expect(foreignExecutionClaim(journals, self, ['checkout:' + WORKTREE])).toBeDefined();
+    expect(foreignExecutionClaim(journals, self, ['checkout:' + CHECKOUT])).toBeUndefined();
+  });
+
+  it('refuses a project-wide write (no scope) while any agent works', () => {
+    expect(foreignExecutionClaim([claim(OTHER, 'dispatched', WORKTREE)], undefined)).toBeDefined();
+  });
+
+  it('keeps a claim recorded before the scoping project-wide', () => {
+    const legacy: WorkspaceExecutionJournal = {
+      ...claim(OTHER, 'dispatched', WORKTREE),
+      resources: ['project-write:33333333-3333-4333-8333-333333333333'],
+    };
+    expect(foreignExecutionClaim([legacy], undefined, inCheckout(CHECKOUT))).toBeDefined();
   });
 });

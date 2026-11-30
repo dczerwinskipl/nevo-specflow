@@ -36,7 +36,7 @@ export const WORKFLOW_ERROR_CODES = [
   /** The Specification's workflow ended already: completed, or abandoned (for another reason). */
   'WORKFLOW_SPECIFICATION_ENDED',
   /**
-   * Another writer holds the Specification: an agent Session Turn's project-wide write claim, or an
+   * Another writer holds the Specification: an agent Session Turn's claim on its checkout, or an
    * unsettled Close of it. Thrown as {@link SpecificationBusyError}, which names the holder.
    */
   'WORKFLOW_SPECIFICATION_BUSY',

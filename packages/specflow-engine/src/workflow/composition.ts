@@ -23,7 +23,11 @@ import {
   type SpecificationLifecycleActions,
 } from './close/blockers';
 import { inspectActions, type SpecificationExitPort } from './operations/actions';
-import { assertSharedResourcesAvailable } from '../specs/coordination/resources';
+import {
+  assertNoForeignExecutionClaim,
+  assertSharedResourcesAvailable,
+  specificationWriteScope,
+} from '../specs/coordination/resources';
 import {
   SharedResourceError,
   ownedTurnOf,
@@ -124,7 +128,7 @@ export interface OpenWorkflowOptions {
    * The agent execution whose running Turn makes these workflow writes (the Runtime broker, D11):
    * its `dispatched` claim admits them; every other unsettled writer still refuses them. Named
    * in-process by the trusted host, never taken from a request. Without it, every unsettled agent
-   * claim of the project refuses a write.
+   * claim on the Specification's checkout refuses a write.
    */
   readonly ownedExecution?: OwnedExecution;
 }
@@ -216,6 +220,10 @@ function engineHolds(engine: SpecFlowEngine): ExecutionHolds {
     async operationInProgress(specId) {
       try {
         await assertSharedResourcesAvailable(engine.context, ['spec:' + specId]);
+        // An agent execution claims the checkout the Specification is bound to, not its id.
+        await assertNoForeignExecutionClaim(engine.context, undefined, () =>
+          specificationWriteScope(engine.context, specId),
+        );
 
         return false;
       } catch (error) {

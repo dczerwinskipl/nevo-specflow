@@ -84,7 +84,7 @@ Specification root) and the Engine's namespace (from the Project Home), never ha
 **Finalize** (`finalize/finalize.ts`). Once a Turn ended and its process is proven stopped, the
 Runtime calls `finalizeAgentAttempt(attemptId, intent, receipt)`. It takes the control lock once
 and, admitted under the `finalize` form of the Turn's own claim
-([workspace execution claims](../runtime/workspace-execution-claims.md#the-project-wide-resource)):
+([workspace execution claims](../runtime/workspace-execution-claims.md#the-checkout-is-the-claim)):
 
 1. publishes the step state: the owner's recorded return request applies as `returned`; else the
    pending proposal is re-validated with exactly its recorded actor and input (attribution

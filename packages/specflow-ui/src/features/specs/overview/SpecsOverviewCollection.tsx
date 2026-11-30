@@ -37,7 +37,9 @@ export function SpecsOverviewCollection({
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  // Ended (completed or abandoned, not archived yet) is the terminal group: collapsed by default,
+  // as the Overview's Done group (owner, 2026-11-30); a search opens every group.
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set<string>(['ended']));
 
   // No rows: the empty state stands alone, without column headers that describe no row.
   if (!projection.items.length) {

@@ -47,8 +47,9 @@ export function sortedResources(resources: readonly string[]): readonly Mutation
 }
 
 /**
- * Scoped claims coexist with each other, but conflict with the exclusive claim. A project-wide write
- * (an external execution) conflicts with every other claim.
+ * Scoped claims coexist with each other, but conflict with the exclusive claim. An agent execution
+ * claims its checkout exclusively (`checkout:`). A project-wide write (`project-write:`, an execution
+ * claim recorded before executions were scoped to their checkout) conflicts with every other claim.
  */
 export function overlaps(left: readonly string[], right: readonly string[]): boolean {
   if (right.length > 0 && left.some((resource) => resource.startsWith('project-write:'))) {

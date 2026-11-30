@@ -59,6 +59,7 @@ export type AgentStepSessions = Pick<
   | 'turnEnded'
   | 'hasEntry'
   | 'homeSpecOf'
+  | 'runsInvocation'
 >;
 
 /** What the owner's message to an open attempt became (`ownerMessage`). */
@@ -80,6 +81,11 @@ export interface AgentStepExecutionDependencies {
   readonly engine: AgentStepEngine;
   /** The managed Sessions; absent while managed Sessions are disabled. */
   readonly sessions: () => AgentStepSessions | undefined;
+  /**
+   * The project's limit of agents writing at once (`sessions.maxConcurrentAgents`), explained before
+   * action; the Session's claim admission enforces it. Absent: not judged here.
+   */
+  readonly maxConcurrentAgents?: number;
 }
 
 export interface AgentStepExecutionRequest {
@@ -145,6 +151,11 @@ function staleSent(journal: AgentAttemptJournal) {
 function continueRefusalOf(error: unknown): { reason: string; message: string } {
   if (error instanceof AgentUnavailableError) {
     return { reason: error.option.reason, message: error.option.detail ?? error.message };
+  }
+
+  // A refusal at the Turn's claim (the project's agent limit reached meanwhile): its own reason.
+  if (error instanceof SessionError && error.details?.reason) {
+    return { reason: error.details.reason, message: error.message };
   }
 
   const code =
@@ -371,6 +382,17 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     };
   }
 
+  /** The slots of the project's limit taken now, and how many by a crashed attempt's claim. */
+  async function agentSlots(max: number): Promise<NonNullable<AgentRuntimeFacts['agents']>> {
+    const claims = await engine.runningAgents();
+    const sessions = dependencies.sessions();
+    const awaitingRecovery = sessions
+      ? claims.filter((invocationId) => !sessions.runsInvocation(invocationId)).length
+      : 0;
+
+    return { running: claims.length, max, ...(awaitingRecovery > 0 ? { awaitingRecovery } : {}) };
+  }
+
   /**
    * The option with the Runtime's reasons. `checkout` reads the checkout's baseline (Git): the
    * explicit check and the start; the projection never does and says `baseline: unchecked`.
@@ -394,10 +416,13 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         ? workModeFor(described, offered.launch.model)
         : undefined;
     const option = mode ? { ...offered, workMode: mode } : offered;
+    const workspaceId = await engine.workspaceIdOf(subject.specId);
+    const max = dependencies.maxConcurrentAgents;
     const facts: AgentRuntimeFacts = {
       sessions: dependencies.sessions() !== undefined,
       provider: providerFacts(option.launch.provider),
-      busy: await engine.busyWriter(),
+      ...(workspaceId !== undefined ? { busy: await engine.busyWriter(workspaceId) } : {}),
+      ...(max !== undefined ? { agents: await agentSlots(max) } : {}),
     };
     const first = withRuntimeReasons(option, facts);
     if (first.kind === 'unavailable') {
@@ -409,7 +434,6 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     }
 
     const { baseline: _unchecked, ...checked } = option;
-    const workspaceId = await engine.workspaceIdOf(subject.specId);
 
     return workspaceId === undefined
       ? checked
@@ -493,7 +517,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     if (state !== 'ended' && state !== 'session-missing') {
       return {
         kind: 'unavailable',
-        reason: 'project-busy',
+        reason: 'checkout-busy',
         detail:
           state === 'unknown'
             ? "SpecFlow cannot tell whether the agent's process is still running."
@@ -627,10 +651,15 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     subject: WorkflowSubject,
     projection: ActionProjection,
   ): Promise<ActionProjection> {
-    const [own, hold] = await Promise.all([decorateOwn(subject, projection), engine.projectHold()]);
+    const workspaceId = await engine.workspaceIdOf(subject.specId);
+    const [own, hold] = await Promise.all([
+      decorateOwn(subject, projection),
+      workspaceId === undefined ? undefined : engine.checkoutHold(workspaceId),
+    ]);
 
-    // The subject's own agent is its `agentAttempt`; the hold names only another subject's.
-    return hold && !isSameSubject(hold.subject, subject) ? { ...own, projectHold: hold } : own;
+    // The subject's own agent is its `agentAttempt`; the hold names only another subject's in the
+    // same checkout (another Task of it, or a Specification sharing the checkout).
+    return hold && !isSameSubject(hold.subject, subject) ? { ...own, checkoutHold: hold } : own;
   }
 
   /** The projection with the Runtime's agent reasons and the subject's own agent attempt. */

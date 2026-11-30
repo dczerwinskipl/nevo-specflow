@@ -85,6 +85,8 @@ export function createEngineSessionEffects(
   options: {
     readonly settleAgentAttempt?: AgentAttemptSettlement;
     readonly agentTurns?: AgentTurnAdmission;
+    /** The project's limit of agents writing at once (`sessions.maxConcurrentAgents`). */
+    readonly maxConcurrentAgents?: number;
   } = {},
 ): SessionEffects {
   function intent(identity: SessionEffectIdentity): WorkspaceExecutionIntent {
@@ -170,8 +172,14 @@ export function createEngineSessionEffects(
       if ((error as { code?: unknown }).code === 'RESOURCE_CONFLICT') {
         throw new SessionError(
           'TURN_CONFLICT',
-          'An unfinished project writer prevents agent execution.',
+          'An unfinished writer of this checkout prevents agent execution.',
         );
+      }
+
+      if ((error as { code?: unknown }).code === 'EXECUTION_LIMIT') {
+        throw new SessionError('TURN_CONFLICT', (error as Error).message, {
+          reason: 'agent-limit',
+        });
       }
 
       throw new SessionError(
@@ -213,7 +221,12 @@ export function createEngineSessionEffects(
           }
         : undefined;
       const record = await guarded(() =>
-        admitWorkspaceExecution(engine, request, target, admissible ? { admissible } : {}),
+        admitWorkspaceExecution(engine, request, target, {
+          ...(admissible ? { admissible } : {}),
+          ...(options.maxConcurrentAgents !== undefined
+            ? { maxConcurrent: options.maxConcurrentAgents }
+            : {}),
+        }),
       );
       if (record.phase !== 'admitted') {
         throw new SessionError(

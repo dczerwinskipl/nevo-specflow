@@ -771,11 +771,11 @@ export const InitialContentIndicators: Story = {
       screen.getByRole('button', { name: new RegExp('^' + name + ' UX Initial content$') });
     const state = screen.getByRole('button', { name: name + ': Initial content' });
     await userEvent.click(state);
-    await expect(
-      await screen.findByText('This document still contains its initial content.'),
-    ).toBeVisible();
+    await waitFor(() =>
+      expect(screen.getByText('This document still contains its initial content.')).toBeVisible(),
+    );
     await userEvent.keyboard('{Escape}');
-    await expect(state).toHaveFocus();
+    await waitFor(() => expect(state).toHaveFocus());
     row().focus();
     await userEvent.keyboard('{Enter}');
     const back = await screen.findByRole('button', { name: 'Back to Documents' });

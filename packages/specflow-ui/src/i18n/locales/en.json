@@ -1278,6 +1278,8 @@
         "noResultsDescription": "Change the search or the filters.",
         "initialContent": "Initial content ({{count}})",
         "hiddenBlockers_one": "The filters hide {{count}} document blocking workflow progress.",
+        "hiddenBlockers_few": "The filters hide {{count}} documents blocking workflow progress.",
+        "hiddenBlockers_many": "The filters hide {{count}} documents blocking workflow progress.",
         "hiddenBlockers_other": "The filters hide {{count}} documents blocking workflow progress.",
         "hiddenMissing_one": "The filters hide {{count}} missing file.",
         "hiddenMissing_few": "The filters hide {{count}} missing files.",

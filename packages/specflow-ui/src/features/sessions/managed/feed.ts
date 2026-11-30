@@ -553,7 +553,9 @@ export function createSessionFeed(
       if (!archived) {
         const reason = refusalReason(error);
         next.sendFailure = released
-          ? reason === 'mode-model-unsupported' || reason === 'agent-attempt-closed'
+          ? reason === 'mode-model-unsupported' ||
+            reason === 'agent-attempt-closed' ||
+            reason === 'agent-attempt-refused'
             ? reason
             : (code ?? 'refused')
           : 'unconfirmed';

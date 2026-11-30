@@ -488,7 +488,10 @@ describe("the Composer of an open agent attempt's Session", () => {
     expect(screen.getByText(/continues the attempt with your message/)).toBeTruthy();
   });
 
-  it('keeps the message when the attempt ended before it arrived', async () => {
+  it.each([
+    ['agent-attempt-closed', /attempt ended before your message reached it/],
+    ['agent-attempt-refused', /cannot continue this attempt now/],
+  ])('keeps the message when the attempt refuses it (%s)', async (reason, copy) => {
     const start = vi.fn<ManagedSessionsApi['start']>().mockRejectedValue(
       new ApiError({
         kind: 'conflict',
@@ -500,7 +503,7 @@ describe("the Composer of an open agent attempt's Session", () => {
         cause: new HttpClientError('409', {
           kind: 'http',
           status: 409,
-          data: { code: 'TURN_CONFLICT', details: { reason: 'agent-attempt-closed' } },
+          data: { code: 'TURN_CONFLICT', details: { reason } },
         }),
       }),
     );
@@ -508,7 +511,7 @@ describe("the Composer of an open agent attempt's Session", () => {
 
     const editor = await typeAndSend('Too late?');
 
-    expect(screen.getByText(/attempt ended before your message reached it/)).toBeTruthy();
+    expect(screen.getByText(copy)).toBeTruthy();
     expect(editor.value).toBe('Too late?');
   });
 });

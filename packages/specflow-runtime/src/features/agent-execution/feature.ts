@@ -262,9 +262,26 @@ export function createAgentExecutionFeature(
         return undefined;
       }
 
-      const result = await agentStepExecution.ownerMessage({ ...input, subject: origin.subject });
+      try {
+        const result = await agentStepExecution.ownerMessage({ ...input, subject: origin.subject });
 
-      return result && { turnId: result.turnId, delivery: result.delivery };
+        return result && { turnId: result.turnId, delivery: result.delivery };
+      } catch (error) {
+        // The attempt cannot take it now (its Continue refused: a changed baseline, a provider
+        // that is not ready, a busy project): a definite refusal of the Session's own shape,
+        // with the workflow's reason, so the owner keeps the draft. Nothing was sent.
+        const refusal = error instanceof SessionError ? undefined : workflowFailure(error);
+        if (refusal && refusal.status < 500) {
+          throw new SessionError('TURN_CONFLICT', refusal.body.message, {
+            reason:
+              refusal.body.code === 'WORKFLOW_ATTEMPT_MISMATCH'
+                ? 'agent-attempt-closed'
+                : 'agent-attempt-refused',
+          });
+        }
+
+        throw error;
+      }
     },
   };
 

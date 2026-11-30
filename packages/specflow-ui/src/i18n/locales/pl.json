@@ -1817,6 +1817,7 @@
       "SESSION_RECOVERY_REQUIRED_SESSION": "SpecFlow nie może bezpiecznie kontynuować rozmowy agenta w tej sesji. Aby pracować dalej, rozpocznij nową sesję; tę nadal można czytać.",
       "mode-model-unsupported": "Wybrany tryb pracy nie obsługuje tego modelu. Wybierz inny model lub tryb pracy i wyślij ponownie.",
       "agent-attempt-closed": "Próba agenta zakończyła się, zanim Twoja wiadomość do niego dotarła, więc nic nie wysłano. Twoja wiadomość została zachowana.",
+      "agent-attempt-refused": "Agent nie może teraz kontynuować tej próby, więc nic nie wysłano. Twoja wiadomość została zachowana; powód widać w sekcji Teraz specyfikacji.",
       "refused": "Wiadomość nie została wysłana. Wiadomość zostaje; spróbuj ponownie albo zmień model lub tryb pracy."
     },
     "savedRequestUnreadable": "Nie można odczytać zapisanego żądania",

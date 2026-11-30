@@ -1817,6 +1817,7 @@
       "SESSION_RECOVERY_REQUIRED_SESSION": "SpecFlow cannot safely continue this Session's agent conversation. Start a new Session to go on; this one stays readable.",
       "mode-model-unsupported": "The chosen work mode does not run this model. Pick another model or work mode and send again.",
       "agent-attempt-closed": "The agent's attempt ended before your message reached it, so nothing was sent. Your message is kept.",
+      "agent-attempt-refused": "The agent cannot continue this attempt now, so nothing was sent. Your message is kept; the specification's Now says why.",
       "refused": "The message was not sent. Your message is kept; try again, or change the model or work mode."
     },
     "savedRequestUnreadable": "Saved request can't be read",

@@ -1260,6 +1260,7 @@ const explainedSendFailures = [
   'SESSION_RECOVERY_REQUIRED_SESSION',
   'mode-model-unsupported',
   'agent-attempt-closed',
+  'agent-attempt-refused',
 ] as const;
 
 /** The Session's title led by the Session icon; the subtitle (its state) lines up under the icon. */

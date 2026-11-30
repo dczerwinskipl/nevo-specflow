@@ -14,6 +14,7 @@ import {
   getItemTabId,
   getItemTabPanelId,
   useWorkspaceCapabilities,
+  useSecondaryNavigation,
 } from '@nevo/ui';
 import {
   ApplicationSessionBack,
@@ -78,6 +79,7 @@ function Workspace({ specId, documentId }: { specId: string; documentId?: string
   const router = useRouter();
   const { api: documentsApi } = useDocumentsApi();
   const { supportsSplit, measured } = useWorkspaceCapabilities();
+  const secondary = useSecondaryNavigation();
   const tree = useQuery({
     queryKey: documentTreeKeys.tree(specId),
     queryFn: ({ signal }) => documentsApi.documentTree(specId, signal),
@@ -214,7 +216,18 @@ function Workspace({ specId, documentId }: { specId: string; documentId?: string
         // The tree stops growing at 360 px; the document gets the rest on wide screens.
         primaryMaxPx={360}
         split="secondary"
-        stackedRootBack={backParent === 'overview' ? backToOverview : undefined}
+        stackedRootBack={
+          backParent === 'overview'
+            ? backToOverview
+            : () => {
+                void secondary.close().then((closed) => {
+                  if (closed) {
+                    const controller = treeController.current;
+                    requestAnimationFrame(() => controller?.focusAfterReturn(documentId));
+                  }
+                });
+              }
+        }
         labels={{
           ...workspaceLabels,
           backToPrimary: t('navigation.backTo', { parent: t(backParentTitleKey[backParent]) }),

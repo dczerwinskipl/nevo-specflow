@@ -33,11 +33,7 @@ an attention form), `details` and `spokenDetail` (tooltip lines and the text rea
 `glyph` (the document's icon), `wrap` (a wrapping instead of a single-line name), and the focus
 wiring (`buttonRef`, `focus`). `flat` (a top level without folders) and `lead` (the document that
 leads its level above the folders) are structural rules of the tree, not per-screen geometry: any
-tree that has that structure gets the same geometry. The screen root provides the `TooltipProvider`. A `TreeDocumentRow` may carry an `indicator`
-(icon plus full label) for a compact standing fact. It stays on the filename line, uses the muted
-state-label geometry, and exposes its label in the accessible name and row tooltip. It never
-replaces a blocking relation's text. The owning product must also expose the explanation on touch
-(for Documents, the existing row actions menu/popover).
+tree that has that structure gets the same geometry. The screen root provides the `TooltipProvider`.
 
 | Export                                             | Apply to                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -55,6 +51,15 @@ replaces a blocking relation's text. The owning product must also expose the exp
 | `treeRequiredLabelClassName`, `...MarkerClassName` | a quiet muted "Required" text inside the item before the row action; below `@3xs` row width the text is visually hidden and the workflow icon stands in. It never reorders rows and never selects one                                                                                                                                                                                                                                                                                 |
 | `treeStateLabelClassName`, `treeAttention...`      | a trailing state label that never hides (the name truncates instead): muted by default for a standing fact ("Required", "Always first"), `treeSecondaryStateLabelClassName` for a relation to the work at hand ("needed to finish this step"), the attention forms tone the label and the leading glyph (`treeAttentionGlyphClassName`), or, when only the label is in attention (a gate that refuses the action now), the label carries its own `triangle-alert`; never colour alone |
 | `treeHintClassName`                                | a quiet inline hint under an opened empty folder (muted, aligned to the folder name column by `--spacing-tree-name-offset`, no icon, not focusable, not a tree item); the product removes it when the folder gets content                                                                                                                                                                                                                                                             |
+
+The product's shared document-state renderer also supports an adaptive disclosure within the
+existing `state` contract. Its control is a sibling of the file-opening control and file-actions
+menu, never a button nested inside another button. Below `28rem` of the named `tree-row` container
+it shows the state's glyph; at or above that width it shows a concise label. This mode preserves
+the file-name budget in narrow panels even on wide screens. Keyboard, pointer and touch open the
+same full explanation independently of file operations. It uses existing state tones and compact
+row geometry with the shared touch-target treatment; the product state policy supplies the meaning,
+glyph, summary and explanation. Existing non-disclosure state labels retain their current behavior.
 
 Geometry tokens are derived, not hand-tuned: `--spacing-tree-row-height` is one compact control
 height (`--spacing-control-height-compact`); `--spacing-tree-gap` spaces glyph, icon and name;
@@ -118,7 +123,7 @@ search-height scroll margin to compensate; returning focus to search preserves t
 in a tree pane: `EmptyState variant="inline"`, no icon, its text on the text column (block inset
 plus the empty state's own `px-2`), a `body-md` medium title, a `body-sm` secondary description and
 one `Button variant="secondary" size="sm"` that removes what hides the rows. Texts and the action
-stay per screen (Documents: "No matching files", "Change the search or the chosen types.", Clear
+stay per screen (Documents: "No matching files", "Change the search or the filters.", Clear
 filters; Documentation: "No matching documents", its hint or the proposals line, Clear search). The
 bordered `default` and the `pane` variants stay for empty areas (for example the document area),
 not for search results.

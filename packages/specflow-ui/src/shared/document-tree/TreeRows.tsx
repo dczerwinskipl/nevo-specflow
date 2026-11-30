@@ -18,10 +18,17 @@ import {
 } from '@nevo/ui';
 import { useFlatLevel } from './TreeLevel';
 import { TreeRowTooltip } from './TreeRowTooltip';
+import { TreeStateControl } from './TreeStateControl';
 import type { TreeRowFocus } from './useRovingTree';
 
-/** A trailing state the reader must always see (the name gives way to it, never the label). */
+/** A trailing state: persistent text, or an inspectable glyph on compact rows. */
 export interface TreeRowState {
+  /** An independent inspection target, compact below 28rem of row width. */
+  readonly disclosure?: {
+    readonly icon: IconName;
+    readonly title: string;
+    readonly details: readonly string[];
+  };
   readonly text: string;
   /**
    * The row itself needs attention (for example a missing file): the leading glyph becomes the
@@ -181,7 +188,6 @@ export function TreeDocumentRow({
   state,
   details = [],
   spokenDetail,
-  indicator,
   current,
   disabled,
   onOpen,
@@ -200,8 +206,6 @@ export function TreeDocumentRow({
   details?: readonly string[];
   /** Read with the name; sighted users get it from the tooltip. */
   spokenDetail?: string;
-  /** Compact standing fact on the filename line; explained in the tooltip and accessible name. */
-  indicator?: { readonly icon: IconName; readonly label: string };
   /** The document that is open, nothing else. */
   current: boolean;
   disabled?: boolean;
@@ -221,10 +225,7 @@ export function TreeDocumentRow({
       <div className={treeRowClassName}>
         {editor ?? (
           <>
-            <TreeRowTooltip
-              name={name}
-              details={indicator ? [indicator.label, ...details] : details}
-            >
+            <TreeRowTooltip name={name} details={details}>
               {(label) => {
                 const leading = (
                   <>
@@ -247,12 +248,6 @@ export function TreeDocumentRow({
                     >
                       {name}
                     </span>
-                    {indicator && (
-                      <span className={treeStateLabelClassName}>
-                        <Icon name={indicator.icon} size="sm" />
-                        <span className="sr-only"> {indicator.label}</span>
-                      </span>
-                    )}
                   </>
                 );
                 const content = (
@@ -265,7 +260,11 @@ export function TreeDocumentRow({
                       leading
                     )}
                     {spokenDetail && <span className="sr-only">{spokenDetail}</span>}
-                    {state && <StateLabel state={state} />}
+                    {state?.disclosure ? (
+                      <span className="sr-only"> {state.text}</span>
+                    ) : (
+                      state && <StateLabel state={state} />
+                    )}
                   </>
                 );
 
@@ -297,6 +296,7 @@ export function TreeDocumentRow({
                 );
               }}
             </TreeRowTooltip>
+            {state?.disclosure && <TreeStateControl name={name} state={state} />}
             {menu}
           </>
         )}

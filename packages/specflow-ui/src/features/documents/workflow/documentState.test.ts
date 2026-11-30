@@ -47,6 +47,23 @@ const onScreen = { stepOnScreen: true };
 const elsewhere = { stepOnScreen: false };
 
 describe('documentStateLabel', () => {
+  it('summarizes the dominant fact while retaining content and gate details for inspection', () => {
+    expect(documentStateLabel('baseline', undefined, elsewhere)).toMatchObject({
+      summary: { key: 'documents.state.initialContentShort' },
+      icon: 'circle',
+      tone: 'muted',
+    });
+    const blocker = documentStateLabel('baseline', relation('needed-to-finish'), elsewhere)!;
+    expect(renderMessage(blocker.summary)).toBe('Blocks step');
+    expect(blocker.icon).toBe('triangle-alert');
+    expect(blocker.details.map(renderMessage)).toContain(
+      'This document still contains its initial content.',
+    );
+    const used = documentStateLabel('baseline', relation('used', { blocksNow: false }), elsewhere)!;
+    expect(renderMessage(used.summary)).toBe('Used');
+    expect(used.icon).toBe('workflow');
+    expect(used.tone).toBe('secondary');
+  });
   it('says nothing for an authored or unknown document no gate names', () => {
     expect(shown('authored', undefined, onScreen)).toBeUndefined();
     expect(shown(undefined, undefined, onScreen)).toBeUndefined();
@@ -57,7 +74,10 @@ describe('documentStateLabel', () => {
       text: 'Initial content only',
       short: 'Initial content',
       tone: 'muted',
-      details: [],
+      details: [
+        'This document still contains its initial content.',
+        'This does not block workflow progress.',
+      ],
       contentOnly: true,
     });
   });

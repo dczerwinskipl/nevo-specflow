@@ -129,12 +129,9 @@ export function DocumentNodeMenu({
   }
 
   const typeLine = typeTitle ? t('documents.tree.typeOf', { type: typeTitle }) : undefined;
-  const contentLine =
-    document?.contentState === 'baseline' ? t('documents.state.initialContent') : undefined;
-  const describedBy = reasons.length || contentLine ? noteId : undefined;
+  const describedBy = reasons.length ? noteId : undefined;
   const note = describedBy && (
     <MenuNote id={describedBy}>
-      {contentLine && <p>{contentLine}</p>}
       {reasons.length > 0 && <p>{reasons.slice(0, 2).join(' ')}</p>}
     </MenuNote>
   );
@@ -160,7 +157,6 @@ export function DocumentNodeMenu({
           className="w-60 px-3 py-2 text-body-sm text-content-muted"
         >
           {typeLine && <p className="mb-1 text-content-secondary">{typeLine}</p>}
-          {contentLine && <p className="mb-1">{contentLine}</p>}
           {reasons[0]}
         </PopoverContent>
       </Popover>

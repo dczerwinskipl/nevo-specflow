@@ -81,19 +81,31 @@ describe('shared document tree rows', () => {
             name="notes.md"
             current={false}
             onOpen={noop}
-            indicator={baseline ? { icon: 'info', label: 'Initial content only' } : undefined}
+            state={
+              baseline
+                ? {
+                    text: 'Initial content only',
+                    disclosure: {
+                      icon: 'circle',
+                      title: 'Initial content only',
+                      details: ['This document still contains its initial content.'],
+                    },
+                  }
+                : undefined
+            }
           />
         </TreeLevel>
       </TooltipProvider>
     );
     const view = render(fixture(true));
-    const file = row('notes.md.*Initial content only');
-    const explanation = screen.getByText('Initial content only');
-    expect(explanation.className).toBe('sr-only');
-    expect(explanation.parentElement?.querySelector('svg')).not.toBeNull();
+    const controls = screen.getAllByRole('button', { name: /notes.md.*Initial content only/ });
+    const file = controls[0]!;
+    const control = controls[1]!;
+    expect(control.parentElement).toBe(file.parentElement);
+    expect(control.querySelector('svg')).not.toBeNull();
     expect(file.querySelectorAll('button')).toHaveLength(0);
     view.rerender(fixture(false));
-    expect(screen.queryByText('Initial content only')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Initial content only/ })).toBeNull();
     expect(row('notes.md').getAttribute('aria-current')).toBeNull();
   });
 

@@ -2,7 +2,7 @@ import type { ArchetypeCatalogue, DocumentTree as Tree } from '@nevo/specflow-co
 import type { DocumentRelation } from '@nevo/specflow-contracts/workflow';
 import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, InlineNote, Spinner, cn } from '@nevo/ui';
+import { Button, InlineNote, Spinner, cn, hitAreaClassName } from '@nevo/ui';
 import {
   TreePane,
   TreeSearchEmpty,
@@ -119,6 +119,23 @@ export function ExplorerTree({
       }
     >
       {preamble}
+      {(filtered.initialContentMatches > 0 || filter.initialContentOnly) && (
+        <div className={treePaneTextClassName}>
+          <Button
+            data-initial-content-filter
+            className={hitAreaClassName}
+            variant={filter.initialContentOnly ? 'secondary' : 'ghost'}
+            size="sm"
+            leadingIcon="filter"
+            aria-pressed={filter.initialContentOnly === true}
+            onClick={() =>
+              onFilterChange({ ...filter, initialContentOnly: !filter.initialContentOnly })
+            }
+          >
+            {t('documents.tree.filter.initialContent', { count: filtered.initialContentMatches })}
+          </Button>
+        </div>
+      )}
       {filtering && filtered.matches > 0 && (
         <div className="flex min-w-0 items-center justify-between gap-2 pr-3 pl-4">
           <span role="status" className="min-w-0 truncate text-body-sm text-content-muted">
@@ -138,6 +155,11 @@ export function ExplorerTree({
         // A filter never hides a missing file without saying so.
         <InlineNote tone="attention" className={treePaneTextClassName}>
           {t('documents.tree.filter.hiddenMissing', { count: filtered.hiddenMissing })}
+        </InlineNote>
+      )}
+      {filtering && filtered.hiddenBlockers > 0 && (
+        <InlineNote tone="attention" className={treePaneTextClassName}>
+          {t('documents.tree.filter.hiddenBlockers', { count: filtered.hiddenBlockers })}
         </InlineNote>
       )}
       {tree.skippedEntries > 0 && (

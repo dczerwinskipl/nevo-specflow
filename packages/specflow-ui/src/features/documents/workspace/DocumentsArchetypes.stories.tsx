@@ -454,8 +454,18 @@ function Workspace({
 
           return Promise.reject(new Error('Not part of this story'));
         },
-        save: () => {
+        save: (_spec, documentId) => {
           calls.save();
+
+          if (scenario === 'initial-content') {
+            tree = {
+              ...tree,
+              documents: tree.documents.map((document) =>
+                document.id === documentId ? { ...document, contentState: 'authored' } : document,
+              ),
+            };
+          }
+
           const code =
             saveRefusal ?? (scenario === 'conflict' ? 'DOCUMENT_REVISION_CONFLICT' : undefined);
 
@@ -736,7 +746,7 @@ export const TreeSearchPinsWithFiles: Story = {
   },
 };
 
-/** Baseline files keep one compact row, with a touch-accessible explanation in their actions. */
+/** Inspectable state, independent actions, type/content composition and native Back. */
 export const InitialContentIndicators: Story = {
   args: { scenario: 'initial-content' },
   globals: { viewport: { value: 'phone390', isRotated: false } },
@@ -744,49 +754,78 @@ export const InitialContentIndicators: Story = {
     await (await browserPage()).viewport(390, 700);
   },
   play: async ({ userEvent }) => {
-    await body().findByRole('searchbox', { name: 'Search files' });
+    const screen = body();
+    await screen.findByRole('searchbox', { name: 'Search files' });
     await settleViewport(390, 700);
-    const row = await body().findByRole(
-      'button',
-      {
-        name: /^research-for-the-initial-content-indicator.md.*Initial content only/,
-      },
-      { timeout: 5000 },
-    );
-    const normal = body().getByRole('button', { name: /^ux.md/ });
-    await expect(row.getBoundingClientRect().height).toBe(normal.getBoundingClientRect().height);
-    const marker = within(row).getByText('Initial content only', {
-      selector: '.sr-only',
-    }).parentElement!;
-    await expect(marker).toBeVisible();
+    const initialFilter = () => screen.getByRole('button', { name: 'Initial content (2)' });
+    await userEvent.click(initialFilter());
+    await userEvent.click(screen.getByRole('button', { name: 'Filter by type' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /^UX$/ }));
+    await userEvent.keyboard('{Escape}');
     await expect(
-      Math.abs(
-        marker.getBoundingClientRect().top -
-          within(row)
-            .getByText('research-for-the-initial-content-indicator.md')
-            .getBoundingClientRect().top,
-      ),
-    ).toBeLessThan(4);
+      await screen.findByRole('button', { name: 'Initial content (1)' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    await expect(screen.queryByRole('button', { name: /^overview.md/ })).toBeNull();
+    const name = 'research-for-the-initial-content-indicator.md';
+    const row = () =>
+      screen.getByRole('button', { name: new RegExp('^' + name + ' UX Initial content$') });
+    const state = screen.getByRole('button', { name: name + ': Initial content' });
+    await userEvent.click(state);
+    await expect(
+      await screen.findByText('This document still contains its initial content.'),
+    ).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await expect(state).toHaveFocus();
+    row().focus();
+    await userEvent.keyboard('{Enter}');
+    const back = await screen.findByRole('button', { name: 'Back to Documents' });
+    await userEvent.click(back);
+    await waitFor(() => expect(row()).toHaveFocus());
+    await userEvent.click(screen.getByRole('button', { name: 'Actions: ' + name }));
+    await expect(
+      within(await screen.findByRole('menu')).queryByText('Initial content only'),
+    ).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters (2)' }));
+    await expect(initialFilter()).toHaveAttribute('aria-pressed', 'false');
+    await settleViewport();
+  },
+};
 
+export const InitialContentLastMatchSaved: Story = {
+  args: { scenario: 'initial-content' },
+  globals: { viewport: { value: 'phone390', isRotated: false } },
+  beforeEach: async () => {
+    await (await browserPage()).viewport(390, 700);
+  },
+  play: async ({ userEvent }) => {
+    const screen = body();
+    const search = await screen.findByRole('searchbox', { name: 'Search files' });
     await settleViewport(390, 700);
+    await userEvent.type(search, 'research-for-the-initial');
+    await userEvent.click(screen.getByRole('button', { name: 'Initial content (1)' }));
     await userEvent.click(
-      body().getByRole('button', {
-        name: 'Actions: research-for-the-initial-content-indicator.md',
+      screen.getByRole('button', {
+        name: /^research-for-the-initial-content-indicator.md UX Initial content$/,
       }),
     );
-    const menu = body().getByRole('menu');
-    await waitFor(() => expect(within(menu).getByText('Initial content only')).toBeVisible());
-    await userEvent.keyboard('{Escape}');
-    // The protected main file explains the same fact in its existing popover.
-    await userEvent.click(body().getByRole('button', { name: 'Actions: overview.md' }));
-    await waitFor(() =>
-      expect(
-        within(body().getByRole('dialog', { name: 'Actions: overview.md' })).getByText(
-          'Initial content only',
-        ),
-      ).toBeVisible(),
-    );
-    await userEvent.keyboard('{Escape}');
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit document' }));
+    const editor = await screen.findByRole('textbox', { name: /Content of/ });
+    await userEvent.click(editor);
+    await userEvent.keyboard('{Control>}{End}{/Control} Authored content.');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await expect(await screen.findByText('Saved')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Back to Documents' }));
+    const counter = await screen.findByRole('button', { name: 'Initial content (0)' });
+    await expect(counter).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(counter).toHaveFocus());
+    await expect(await screen.findByText('No matching files')).toBeVisible();
+    await userEvent.click(counter);
+    await expect(
+      await screen.findByRole('button', {
+        name: /^research-for-the-initial-content-indicator.md UX$/,
+      }),
+    ).toBeVisible();
     await settleViewport();
   },
 };

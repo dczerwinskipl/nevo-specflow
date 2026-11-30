@@ -63,8 +63,7 @@ export function DocumentTreeLevel({
   labelledBy?: string;
 }): ReactNode {
   const { t } = useTranslation();
-  // The step is named here: a narrow row keeps it, on its own line under the name.
-  const stateRow = useDocumentStateRow('wrap');
+  const stateRow = useDocumentStateRow('inspect');
   const { index, entry } = context;
   const creatingIn = (path: string) =>
     Boolean(entry && !entry.rename && entry.parent.toLowerCase() === path.toLowerCase());
@@ -85,11 +84,10 @@ export function DocumentTreeLevel({
     const label = doc.dangling ? undefined : documentTrailingLabel(doc, context.catalogue);
     const type = label?.kind === 'type' ? label.text : undefined;
     const lead = !doc.dangling && doc.protected;
-    // Content is a compact indicator; workflow relations keep the named-step text.
     const state = doc.dangling
       ? undefined
       : stateRow(
-          documentStateLabel(undefined, context.relations?.get(doc.id), {
+          documentStateLabel(doc.contentState, context.relations?.get(doc.id), {
             stepOnScreen: false,
           }),
         );
@@ -97,6 +95,7 @@ export function DocumentTreeLevel({
     return (
       <TreeDocumentRow
         key={doc.id}
+        focusKey={'doc:' + doc.id}
         name={lastSegment(doc.path)}
         glyph={
           doc.dangling
@@ -104,11 +103,6 @@ export function DocumentTreeLevel({
             : documentRowGlyph(doc, declaredTypeIcon(context.catalogue, doc.type))
         }
         lead={lead}
-        indicator={
-          !doc.dangling && doc.contentState === 'baseline'
-            ? { icon: 'info', label: t('documents.state.initialContent') }
-            : undefined
-        }
         // A dangling entry (the registry lists a file that is not on disk) keeps its place.
         state={
           doc.dangling ? { text: t('documents.tree.fileMissing'), attention: true } : state?.state

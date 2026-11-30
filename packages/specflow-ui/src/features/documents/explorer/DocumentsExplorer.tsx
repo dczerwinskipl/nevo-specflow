@@ -103,6 +103,7 @@ export function DocumentsExplorer({
     // New document / Assign type: the dialog that is open (each open is a fresh dialog).
     [typeRequest, setTypeRequest] = useState<TypeRequest>();
   const importer = useRef<DocumentImporterHandle>(null);
+  const explorer = useRef<HTMLDivElement>(null);
 
   const operations = useDocumentOperations({
     tree,
@@ -118,7 +119,10 @@ export function DocumentsExplorer({
   // The search and the type filter narrow the rows the tree draws (never the data it acts on).
   const [filter, setFilter] = useState<TreeFilter>(noTreeFilter);
   const allRows = useMemo(() => treeRows(tree), [tree]);
-  const filtered = useMemo(() => filterTreeRows(allRows, filter), [allRows, filter]);
+  const filtered = useMemo(
+    () => filterTreeRows(allRows, filter, relations),
+    [allRows, filter, relations],
+  );
   const index = useMemo(() => createTreeIndex(filtered.rows), [filtered.rows]);
   const typeName = (typeId: string) => typeTitle(catalogue.data, typeId);
   /** The type title of a row (its tooltip, menu and accessible name); none for unclassified. */
@@ -206,11 +210,18 @@ export function DocumentsExplorer({
     removeRegistration: nodeActions.removeRegistration,
     menuClosed: inline.menuClosed,
     upload: () => void operations.actions.guard(() => importer.current?.choose('')),
+    focusAfterReturn: (id) => {
+      if (filter.initialContentOnly && !filtered.rows.documents.some((row) => row.id === id)) {
+        explorer.current
+          ?.querySelector<HTMLButtonElement>('[data-initial-content-filter]')
+          ?.focus();
+      }
+    },
   }));
 
   return (
     <TooltipProvider delayDuration={300}>
-      <div className="flex min-h-0 flex-1 flex-col" aria-busy={busy || undefined}>
+      <div ref={explorer} className="flex min-h-0 flex-1 flex-col" aria-busy={busy || undefined}>
         <ExplorerTree
           preamble={preamble}
           notice={

@@ -206,40 +206,36 @@ export const DocumentsTree: Story = {
   render: renderTree(560),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText('Needed to finish Write the specification')).toBeVisible();
-    await expect(canvas.getByText('Needed to start Design the solution')).toBeVisible();
     await expect(
-      canvas.getByRole('button', { name: /decisions.md.*Initial content only/ }),
+      await canvas.findByRole('button', { name: 'behaviour.md: Blocks step' }),
+    ).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'ux.md: Needed to start' })).toBeVisible();
+    await expect(
+      canvas.getByRole('button', { name: 'decisions.md: Initial content' }),
     ).toBeTruthy();
   },
 };
 
-/**
- * The Documents tree in a phone-width pane: the step is not on screen, so a label keeps it; one
- * that does not fit beside the name takes its own line, cut at the end (the tooltip has it all).
- */
+/** A compact tree state keeps the full step and the initial-content fact in its disclosure. */
 export const DocumentsTreeNarrow: Story = {
   render: renderTree(320),
-  play: async ({ canvasElement }) => {
+  play: async ({ canvasElement, userEvent }) => {
     const canvas = within(canvasElement);
-    const label = await canvas.findByText('Needed to start Design the solution');
-    await expect(label).toBeVisible();
-    const name = canvas.getByText('ux.md');
-    // Under the name, not beside it; the name is not cut.
-    await expect(label.getBoundingClientRect().top).toBeGreaterThan(
-      name.getBoundingClientRect().bottom - 1,
-    );
-    await expect(name.scrollWidth).toBeLessThanOrEqual(name.clientWidth);
-    // A label that fits stays beside the name.
-    const short = within(
-      canvas.getByRole('button', { name: /decisions.md.*Initial content only/ }),
-    ).getByText('Initial content only', { selector: '.sr-only' }).parentElement!;
+    const control = await canvas.findByRole('button', { name: 'ux.md: Needed to start' });
+    await expect(control).toBeVisible();
     await expect(
-      Math.abs(
-        short.getBoundingClientRect().top -
-          canvas.getByText('decisions.md').getBoundingClientRect().top,
-      ),
-    ).toBeLessThan(4);
+      within(control).getByText('Needed to start').getBoundingClientRect().width,
+    ).toBeLessThanOrEqual(1);
+    await userEvent.click(control);
+    const disclosure = within(await within(document.body).findByRole('dialog'));
+    await waitFor(() =>
+      expect(
+        disclosure.getByText('This document still contains its initial content.'),
+      ).toBeVisible(),
+    );
+    await expect(disclosure.getByText('This does not block workflow progress.')).toBeVisible();
+    await userEvent.keyboard('{Escape}');
+    await expect(control).toHaveFocus();
   },
 };
 
@@ -260,20 +256,19 @@ export const DocumentsTreeWithoutGates: Story = {
   ),
   play: async ({ canvasElement, userEvent }) => {
     const canvas = within(canvasElement);
-    const labels = await canvas.findAllByText('Initial content only', { selector: '.sr-only' });
-    await expect(labels).toHaveLength(2);
-    const initial = canvas.getByRole('button', { name: /decisions.md.*Initial content only/ });
-    const normal = canvas.getByRole('button', { name: /^backend.md/ });
-    await expect(initial.getBoundingClientRect().height).toBe(
-      normal.getBoundingClientRect().height,
+    const initial = await canvas.findByRole('button', { name: 'decisions.md: Initial content' });
+    await userEvent.click(initial);
+    const disclosure = within(await within(document.body).findByRole('dialog'));
+    await waitFor(() =>
+      expect(
+        disclosure.getByText('This document still contains its initial content.'),
+      ).toBeVisible(),
     );
-    await userEvent.click(canvas.getByRole('button', { name: 'Actions: decisions.md' }));
-    await waitFor(() => expect(within(document.body).getByRole('menu')).toBeVisible());
-    await expect(
-      within(within(document.body).getByRole('menu')).getByText('Initial content only'),
-    ).toBeVisible();
     await userEvent.keyboard('{Escape}');
-    await expect(canvas.queryByText(/needed to|used in/i)).toBeNull();
+    await userEvent.click(canvas.getByRole('button', { name: 'Actions: decisions.md' }));
+    const menu = await within(document.body).findByRole('menu');
+    await expect(within(menu).queryByText('Initial content only')).toBeNull();
+    await userEvent.keyboard('{Escape}');
     await expect(canvas.queryByText(/requirements could not be loaded/)).toBeNull();
   },
 };
@@ -288,7 +283,9 @@ export const DocumentsTreeRelationsUnavailable: Story = {
         "The workflow's requirements could not be loaded, so the documents a step needs are not marked.",
       ),
     ).toBeVisible();
-    await expect(canvas.getAllByText('Initial content only')).toHaveLength(2);
+    await expect(
+      canvas.getByRole('button', { name: 'decisions.md: Initial content' }),
+    ).toBeVisible();
     await expect(canvas.queryByText(/needed to/i)).toBeNull();
   },
 };

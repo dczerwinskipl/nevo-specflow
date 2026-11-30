@@ -19,6 +19,7 @@ import { WorkspaceSection } from '../../../../shared/workspace-section';
 import type { SpecificationWorkSectionContext } from '../../../specs';
 import { useSpecificationWorkflow } from '../../execution/specification/SpecificationWorkflow';
 import { TaskGroupHeader } from '../../list/TaskGroupHeader';
+import { CollapsedTaskGroup } from './CollapsedTaskGroup';
 import { TaskRow } from '../../list/TaskRow';
 import { taskRowViewOf } from '../../list/taskListModel';
 import { getGroupTone } from '../../list/presentation';
@@ -60,6 +61,20 @@ export function TasksSummarySection({ data, actions }: SpecificationWorkSectionC
   // Groups start open; a collapsed one stays collapsed while the section lives (the Specifications
   // list's own disclosure).
   const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
+  // The groups summarised by their count start collapsed; opened ones stay open while the section
+  // lives.
+  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
+  const toggleOpened = (groupId: string) =>
+    setOpened((current) => {
+      const next = new Set(current);
+      if (next.has(groupId)) {
+        next.delete(groupId);
+      } else {
+        next.add(groupId);
+      }
+
+      return next;
+    });
   const toggleGroup = (groupId: string) =>
     setCollapsed((current) => {
       const next = new Set(current);
@@ -250,28 +265,18 @@ export function TasksSummarySection({ data, actions }: SpecificationWorkSectionC
             </section>
           );
         })}
-        {overview.compact.length > 0 ? (
-          <Typography
-            as="p"
-            variant="body-sm"
-            className="rounded-control px-2 py-2 text-content-secondary"
-          >
-            {overview.compact.map((group, index) => (
-              <span key={group.groupId}>
-                {index > 0 ? ' · ' : null}
-                {/* The same link as "Show N more tasks". */}
-                <Link
-                  href={actions.tasksHref({ group: group.groupId })}
-                  onClick={openGroup(group.groupId)}
-                  data-summary-group={group.groupId}
-                >
-                  {/* The Runtime's group name and its count: no copy of the UI's own. */}
-                  {`${group.name} ${group.count}`}
-                </Link>
-              </span>
-            ))}
-          </Typography>
-        ) : null}
+        {/* Groups summarised by their count (Done, Cancelled): the same group, collapsed by default. */}
+        {overview.compact.map((group) => (
+          <CollapsedTaskGroup
+            key={group.groupId}
+            specId={data.id}
+            group={group}
+            expanded={opened.has(group.groupId)}
+            onToggle={() => toggleOpened(group.groupId)}
+            actions={actions}
+            specificationTitle={data.title}
+          />
+        ))}
       </div>
     </WorkspaceSection>
   );

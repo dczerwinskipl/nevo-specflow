@@ -120,10 +120,11 @@ no trailing arrow and no row actions menu.
 
 - **Tasks**: the Overview's Task progress, compact (`TaskProgress`), in the same grammar as the
   workflow: "N of M tasks done" with what else matters about the Tasks on the right of the same
-  label line ("3 ready to start · 1 on hold", the Now's side text), the continuous bar (success
-  fill) across the full width under it; **No tasks yet** (muted) when the Specification has no
-  Tasks, an explicit unknown/invalid text, and nothing for an abandoned run. Never a second
-  segmented track: segments are the workflow's steps.
+  label line ("3 ready to start · 1 on hold", the Now's side text), the Now's Task bar across the
+  full width under it (one segment per Task by state, done first; a stacked bar above 24 Tasks; in
+  progress and ready are coloured while the workflow waits for its Tasks, the list's only read of
+  them, otherwise those Tasks sit in the track); **No tasks yet** (muted) when the Specification has
+  no Tasks, an explicit unknown/invalid text, and nothing for an abandoned run.
 
 Both bars have the compact height and the same alignment, and their empty part is the
 `progress-track` token of the DS `Progress`, shared with the Overview's Now. **Narrow rows read as
@@ -179,7 +180,9 @@ another field. Archive has no sections and no disclosure.
 - A one-Specification section keeps the same heading, count and disclosure as a larger section.
   The heading communicates the Runtime classification; keeping its interaction stable avoids a
   different control as rows are added, removed or filtered. No special singleton layout is used.
-- Every section starts expanded. Without a search term the chevron toggles its section
+- Every section starts expanded except **Ended**, the terminal group (completed or abandoned, not
+  archived yet), which starts collapsed like the Overview's Done group (owner, 2026-11-30). Without
+  a search term the chevron toggles its section
   (`aria-expanded`, "Collapse/Expand {section} section"). Collapse state is local to the mounted
   screen, not in the URL or settings.
 - While a term is typed every section with a match is forced expanded: the chevron stays,

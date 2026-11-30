@@ -2753,6 +2753,8 @@
       "sessionGone": "Sesja usunięta",
       "agentWorking": "Pracuje od {{since}}",
       "agentWorkingAttempt": "Próba {{attempt}} · pracuje od {{since}}",
+      "activityAgentWorking": "Agent pracuje · {{step}}",
+      "activityAgentStopping": "Zatrzymywanie agenta · {{step}}",
       "waitingForDependencies": "Czeka na zależności",
       "dependenciesRemaining_one": "Pozostała {{count}} zależność",
       "dependenciesRemaining_few": "Pozostały {{count}} zależności",
@@ -3216,7 +3218,7 @@
         "sessionGone": "Sesja <session/> już nie istnieje, więc nie ma czego czytać."
       },
       "earlierStep": "wcześniejszy krok",
-      "workingNote": "Agent wykonuje teraz ten krok. Nie musisz nic robić, dopóki nie skończy; Zatrzymaj agenta kończy jego pracę.",
+      "workingNote": "Nie musisz nic robić, dopóki nie skończy.",
       "waiting": {
         "title": {
           "question": "Agent czeka na Ciebie: zadał pytanie.",
@@ -3424,7 +3426,8 @@
       "moreIn_one": "Pokaż jeszcze {{count}} zadanie: {{group}}",
       "moreIn_few": "Pokaż jeszcze {{count}} zadania: {{group}}",
       "moreIn_many": "Pokaż jeszcze {{count}} zadań: {{group}}",
-      "moreIn_other": "Pokaż jeszcze {{count}} zadań: {{group}}"
+      "moreIn_other": "Pokaż jeszcze {{count}} zadań: {{group}}",
+      "groupFailed": "Nie udało się odczytać zadań tej grupy. Otwórz stronę Zadania, aby je zobaczyć."
     },
     "progress": {
       "tasksDone": "ukończone zadania: {{completed}} z {{total}}",
@@ -3444,7 +3447,16 @@
       "readyToStart_one": "{{count}} gotowe do startu",
       "readyToStart_few": "{{count}} gotowe do startu",
       "readyToStart_many": "{{count}} gotowych do startu",
-      "readyToStart_other": "{{count}} gotowego do startu"
+      "readyToStart_other": "{{count}} gotowego do startu",
+      "inProgress_one": "{{count}} w toku",
+      "inProgress_few": "{{count}} w toku",
+      "inProgress_many": "{{count}} w toku",
+      "inProgress_other": "{{count}} w toku",
+      "waiting_one": "{{count}} czeka",
+      "waiting_few": "{{count}} czekają",
+      "waiting_many": "{{count}} czeka",
+      "waiting_other": "{{count}} czeka",
+      "summary": "{{done}} — {{parts}}"
     },
     "terminal": {
       "allDone_one": "Zadanie ukończone",

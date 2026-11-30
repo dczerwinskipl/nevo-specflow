@@ -459,6 +459,8 @@ export const CurrentContract: Story = {
       throw new Error('Backend group order and frontend translations must be preserved.');
     }
 
+    // Ended, the terminal group, starts collapsed; opened, every Specification appears once.
+    await userEvent.click(canvas.getByRole('button', { name: 'Expand Ended section' }));
     if (canvasElement.querySelectorAll('[data-spec-id]').length !== 8) {
       throw new Error('Every Specification appears exactly once.');
     }
@@ -831,7 +833,7 @@ const workflowPhasesState: SpecsOverviewState = {
 export const WorkflowPhases: Story = {
   tags: ['contract'],
   args: { state: workflowPhasesState },
-  play: async ({ canvas, canvasElement }) => {
+  play: async ({ canvas, canvasElement, userEvent }) => {
     await canvas.findByRole('heading', { name: 'In progress' });
     const headings = [...canvasElement.querySelectorAll('[data-spec-section-header] h2')];
     await expect(headings.map((element) => element.textContent).join('|')).toBe(
@@ -841,6 +843,12 @@ export const WorkflowPhases: Story = {
     await expectGroupHeaderBand(
       canvasElement.querySelector<HTMLElement>('[data-spec-section-header]')!,
     );
+    // Ended, the terminal group, starts collapsed; opened, it shows its rows.
+    const ended = canvas.getByRole('button', { name: 'Expand Ended section' });
+    await expect(ended).toHaveAttribute('aria-expanded', 'false');
+    await expect(canvasElement.querySelector('[data-spec-id="done"]')).toBeNull();
+    await userEvent.click(ended);
+    await canvas.findByRole('button', { name: 'Collapse Ended section' });
     // An abandoned run shows no Task progress; a completed one shows its Tasks done.
     await expect(
       canvasElement.querySelector('[data-spec-id="dropped"] [data-spec-progress]')?.textContent,
@@ -1430,7 +1438,8 @@ export const SearchDisclosure: Story = {
     canvas.getByRole('button', { name: 'Expand Requires attention section' });
     canvas.getByRole('button', { name: 'Expand Not started section' });
     canvas.getByRole('button', { name: 'Collapse In progress section' });
-    canvas.getByRole('button', { name: 'Collapse Ended section' });
+    // Ended returns to its default, collapsed, once the search is cleared.
+    canvas.getByRole('button', { name: 'Expand Ended section' });
   },
 };
 

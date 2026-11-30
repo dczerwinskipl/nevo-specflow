@@ -2753,6 +2753,8 @@
       "sessionGone": "Session deleted",
       "agentWorking": "Working since {{since}}",
       "agentWorkingAttempt": "Attempt {{attempt}} · working since {{since}}",
+      "activityAgentWorking": "Agent working · {{step}}",
+      "activityAgentStopping": "Stopping the agent · {{step}}",
       "waitingForDependencies": "Waiting for dependencies",
       "dependenciesRemaining_one": "{{count}} dependency remaining",
       "dependenciesRemaining_few": "{{count}} dependencies remaining",
@@ -3216,7 +3218,7 @@
         "sessionGone": "The session <session/> no longer exists, so there is nothing to read."
       },
       "earlierStep": "an earlier step",
-      "workingNote": "The agent is doing this step now. You do not need to do anything until it finishes; Stop agent ends its work.",
+      "workingNote": "You don't need to do anything until it finishes.",
       "waiting": {
         "title": {
           "question": "The agent is waiting for you: it asked a question.",
@@ -3424,7 +3426,8 @@
       "moreIn_one": "Show {{count}} more task: {{group}}",
       "moreIn_other": "Show {{count}} more tasks: {{group}}",
       "moreIn_few": "Show {{count}} more tasks: {{group}}",
-      "moreIn_many": "Show {{count}} more tasks: {{group}}"
+      "moreIn_many": "Show {{count}} more tasks: {{group}}",
+      "groupFailed": "The Tasks of this group could not be read. Open the Tasks page to see them."
     },
     "progress": {
       "tasksDone": "{{completed}} of {{total}} tasks done",
@@ -3444,7 +3447,16 @@
       "readyToStart_one": "{{count}} ready to start",
       "readyToStart_other": "{{count}} ready to start",
       "readyToStart_few": "{{count}} ready to start",
-      "readyToStart_many": "{{count}} ready to start"
+      "readyToStart_many": "{{count}} ready to start",
+      "inProgress_one": "{{count}} in progress",
+      "inProgress_other": "{{count}} in progress",
+      "inProgress_few": "{{count}} in progress",
+      "inProgress_many": "{{count}} in progress",
+      "waiting_one": "{{count}} waiting",
+      "waiting_other": "{{count}} waiting",
+      "waiting_few": "{{count}} waiting",
+      "waiting_many": "{{count}} waiting",
+      "summary": "{{done}}: {{parts}}"
     },
     "terminal": {
       "allDone_one": "The task is done",

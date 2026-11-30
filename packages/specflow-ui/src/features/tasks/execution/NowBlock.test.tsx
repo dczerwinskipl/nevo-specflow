@@ -594,9 +594,12 @@ describe('the shared Now composition', () => {
     const executor = document.querySelector<HTMLElement>('[data-now-executor]')!;
 
     expect(within(executor).getByRole('img', { name: 'Claude Code · Opus 5.5' })).toBeTruthy();
-    expect(executor.querySelector('[data-now-executor-state="success"]')?.textContent).toMatch(
+    // Blue is active: the state line and the title's in-progress mark.
+    expect(executor.querySelector('[data-now-executor-state="info"]')?.textContent).toMatch(
       /^Working since /,
     );
+    expect(screen.getByText('Agent working · Break the solution down')).toBeTruthy();
+    expect(document.querySelector('[data-now-active]')).not.toBeNull();
     expect(within(executor).getByRole('link', { name: 'Open session' })).toBeTruthy();
     // The executor replaces the quiet "started by" line: the agent is named once.
     expect(screen.queryByText(/started by/)).toBeNull();

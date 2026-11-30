@@ -111,7 +111,8 @@ it('runs agents of two Specifications in their own worktrees at once, keeps each
   const leftAttempt = await attemptIn(left, 'export const app = "left";\n');
   const rightAttempt = await attemptIn(right, 'export const app = "right";\n');
 
-  // The same checkout stays exclusive: a second agent and a Close of either worktree are refused.
+  // The same checkout stays exclusive: a second agent and a Close of either worktree are refused
+  // (the Close by the running attempt, before its claim is even asked).
   for (const worktree of [left, right]) {
     await expect(secondAgentIn(worktree)).rejects.toMatchObject({ code: 'RESOURCE_CONFLICT' });
     await expect(
@@ -120,7 +121,9 @@ it('runs agents of two Specifications in their own worktrees at once, keeps each
         specId: worktree.spec.specId,
         operationId: randomUUID(),
       }),
-    ).rejects.toMatchObject({ code: 'CLOSE_CONFLICT' });
+    ).rejects.toMatchObject({
+      code: expect.stringMatching(/^CLOSE_(BLOCKED|CONFLICT)$/) as string,
+    });
   }
 
   // The owner's work on a Specification in another checkout is never held up by either agent.

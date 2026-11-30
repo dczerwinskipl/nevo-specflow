@@ -11,7 +11,7 @@ import {
 } from '../finalize/attempt-commit/selection';
 import type { AgentAttemptChanges, AgentAttemptWork } from '../../operations/actions';
 import { loadSubject, type WorkflowDependencies } from '../../operations/loaded-execution';
-import type { AgentAttemptJournal } from '../journal/model';
+import { pendingAgentOwnerMessages, type AgentAttemptJournal } from '../journal/model';
 
 export type { AgentAttemptChanges, AgentAttemptWork };
 
@@ -20,6 +20,8 @@ export const AGENT_ATTEMPT_EVENT_KINDS = [
   /** The attempt started when the owner handed their attempt of the step to the agent. */
   'handed-over',
   'turn-started',
+  /** A message the owner wrote to the agent during the attempt (the Session's Composer). */
+  'owner-message',
   'turn-ended',
   'proposal-refused',
   'return-requested',
@@ -45,8 +47,13 @@ export interface AgentAttemptEvent {
   readonly turn?: number;
   readonly code?: string;
   readonly runs?: number;
-  /** A `turn-started` the owner sent a note with (a Continue's note for the agent). */
+  /**
+   * A `turn-started` the owner sent a note with (a Continue's note for the agent), or the text of an
+   * `owner-message`.
+   */
   readonly note?: string;
+  /** An `owner-message` the agent has not read yet (it waits for the attempt's next Turn). */
+  readonly pending?: true;
 }
 
 /**
@@ -253,6 +260,18 @@ function eventsOf(
       turn: number,
       ...(turn.ownerNote !== undefined ? { note: turn.ownerNote } : {}),
     });
+    // The owner's messages the agent read in this Turn: carried by its request, or mid-Turn.
+    for (const message of journal.ownerMessages ?? []) {
+      if (message.state === 'read' && message.invocationId === turn.invocationId) {
+        events.push({
+          kind: 'owner-message',
+          at: message.sentAt,
+          turn: number,
+          note: message.text,
+        });
+      }
+    }
+
     if (turn.finalizedAt !== undefined) {
       if (
         journal.proposal?.state === 'refused' &&
@@ -270,6 +289,10 @@ function eventsOf(
       events.push({ kind: 'turn-ended', at: turn.finalizedAt, turn: number });
     }
   });
+
+  for (const message of pendingAgentOwnerMessages(journal)) {
+    events.push({ kind: 'owner-message', at: message.sentAt, note: message.text, pending: true });
+  }
 
   const returnRequest = journal.returnRequest;
   if (returnRequest) {

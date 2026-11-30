@@ -846,6 +846,8 @@ export const AGENT_ATTEMPT_EVENT_KINDS = [
   /** The attempt started when the owner handed their attempt of the step to the agent. */
   'handed-over',
   'turn-started',
+  /** A message the owner wrote to the agent during the attempt (the Session's Composer). */
+  'owner-message',
   'turn-ended',
   'proposal-refused',
   'return-requested',
@@ -912,8 +914,13 @@ export const AgentAttemptHistorySchema = Type.Object({
       turn: Type.Optional(Type.Integer({ minimum: 1 })),
       code: Type.Optional(Type.String()),
       runs: Type.Optional(Type.Integer({ minimum: 1 })),
-      /** A `turn-started` the owner sent a note with: the note (a Continue's note for the agent). */
+      /**
+       * A `turn-started` the owner sent a note with: the note (a Continue's note for the agent); an
+       * `owner-message`: the owner's message.
+       */
       note: Type.Optional(Type.String({ maxLength: AGENT_OWNER_NOTE_MAX_LENGTH })),
+      /** An `owner-message` the agent has not read yet: it waits for the attempt's next Turn. */
+      pending: Type.Optional(Type.Literal(true)),
     }),
     { maxItems: 1000 },
   ),

@@ -231,6 +231,11 @@ export {
   type ProposeAgentFinishResult,
   type StartAgentAttemptInput,
   type StartAgentAttemptResult,
+  markAgentOwnerMessage,
+  pendingAgentOwnerMessages,
+  recordAgentOwnerMessage,
+  type AgentOwnerMessage,
+  type RecordAgentOwnerMessageResult,
 } from './agent';
 export {
   startSpecificationExecution,

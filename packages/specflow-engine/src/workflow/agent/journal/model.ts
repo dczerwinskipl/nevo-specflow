@@ -24,6 +24,8 @@ import type { AgentActor, OwnerActor, WorkflowSubject } from '../../state/model'
 
 export const AGENT_ATTEMPT_JOURNAL_VERSION = 1;
 export const AGENT_ATTEMPT_RELATIVE_DIR = 'engine/operations/agent-attempt';
+/** One attempt records at most this many owner messages (`AgentOwnerMessage`). */
+export const AGENT_OWNER_MESSAGES_MAX = 40;
 /** One attempt takes at most this many Turns (each Continue is one). */
 export const AGENT_ATTEMPT_TURNS_MAX = 100;
 /** A Turn's dirty set names at most this many paths; more are cut (`truncated`). */
@@ -76,6 +78,43 @@ export interface AgentTurnBinding {
    * set and, in the same section, settles the Turn's execution claim).
    */
   readonly finalizedAt?: string;
+}
+
+/**
+ * A message the owner wrote to the agent while the attempt was open (the Session's Composer), in the
+ * order sent. Recorded before it is given to the agent, so a restart never loses it:
+ *
+ * - `queued`: not given to the agent yet; the next Turn of the attempt carries it (a Continue, or the
+ *   continuation that starts once the current Turn ended);
+ * - `sent`: written into the running Turn `invocationId`; it counts as queued again once that Turn
+ *   ended without the agent reading it (`pendingAgentOwnerMessages`);
+ * - `read`: the agent read it, in the Turn `invocationId` (mid-Turn, or as part of the request a
+ *   Continue's Turn started with), at `readAt`.
+ */
+export interface AgentOwnerMessage {
+  readonly messageId: string;
+  readonly text: string;
+  readonly sentAt: string;
+  readonly state: 'queued' | 'sent' | 'read';
+  readonly invocationId?: string;
+  readonly readAt?: string;
+}
+
+/**
+ * The owner messages the agent has not read and that no running Turn may still read, in the order
+ * sent: `queued` ones, and `sent` ones whose Turn ended (finalized) or is no longer the current one.
+ */
+export function pendingAgentOwnerMessages(
+  journal: Pick<AgentAttemptJournal, 'turns' | 'ownerMessages'>,
+): readonly AgentOwnerMessage[] {
+  const current = journal.turns.at(-1);
+
+  return (journal.ownerMessages ?? []).filter(
+    (message) =>
+      message.state === 'queued' ||
+      (message.state === 'sent' &&
+        (message.invocationId !== current?.invocationId || current?.finalizedAt !== undefined)),
+  );
 }
 
 /**
@@ -287,6 +326,8 @@ export interface AgentAttemptJournal {
   readonly takeOver?: AgentTakeOver;
   /** Only when the finalize held the proposal for the owner's confirmation (D17). */
   readonly confirmation?: AgentOwnerConfirmation;
+  /** The owner's messages to the agent during the attempt, in the order sent. */
+  readonly ownerMessages?: readonly AgentOwnerMessage[];
 }
 
 /**
@@ -489,6 +530,22 @@ const JournalSchema = Type.Object(
           truncated: Type.Optional(Type.Literal(true)),
         },
         closed,
+      ),
+    ),
+    ownerMessages: Type.Optional(
+      Type.Array(
+        Type.Object(
+          {
+            messageId: uuid,
+            text: Type.String({ minLength: 1, maxLength: AGENT_OWNER_NOTE_MAX_LENGTH }),
+            sentAt: timestamp,
+            state: Type.Union([Type.Literal('queued'), Type.Literal('sent'), Type.Literal('read')]),
+            invocationId: Type.Optional(uuid),
+            readAt: Type.Optional(timestamp),
+          },
+          closed,
+        ),
+        { maxItems: AGENT_OWNER_MESSAGES_MAX },
       ),
     ),
     confirmation: Type.Optional(

@@ -567,7 +567,7 @@ export const NarrowTreeEntry: Story = {
   play: async ({ userEvent }) => {
     await settleViewport(390, 844);
     const screen = body();
-    const filter = await screen.findByRole('button', { name: 'Filter by type' });
+    const filter = await screen.findByRole('button', { name: 'Filters' });
     await expect(filter).toBeVisible();
     await expect(screen.queryByRole('button', { name: 'Back to Documents' })).toBeNull();
 
@@ -581,9 +581,7 @@ export const NarrowTreeEntry: Story = {
     const back = await screen.findByRole('button', { name: 'Back to Documents' });
     back.focus();
     await userEvent.keyboard('{Enter}');
-    await expect(
-      await screen.findByRole('button', { name: 'Filter by type: 1 chosen' }),
-    ).toBeVisible();
+    await expect(await screen.findByRole('button', { name: 'Filters: 1 active' })).toBeVisible();
     await waitFor(() => expect(row()).toHaveFocus());
     await expect(screen.queryByRole('button', { name: /^overview\.md/ })).toBeNull();
   },
@@ -757,29 +755,31 @@ export const InitialContentIndicators: Story = {
     const screen = body();
     await screen.findByRole('searchbox', { name: 'Search files' });
     await settleViewport(390, 700);
-    const initialFilter = () => screen.getByRole('button', { name: 'Initial content (2)' });
-    await userEvent.click(initialFilter());
-    await userEvent.click(screen.getByRole('button', { name: 'Filter by type' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Initial content only (2)' }));
     await userEvent.click(screen.getByRole('checkbox', { name: /^UX$/ }));
-    await userEvent.keyboard('{Escape}');
     await expect(
-      await screen.findByRole('button', { name: 'Initial content (1)' }),
-    ).toHaveAttribute('aria-pressed', 'true');
+      await screen.findByRole('checkbox', { name: 'Initial content only (1)' }),
+    ).toBeChecked();
+    await userEvent.keyboard('{Escape}');
+    await expect(screen.getByRole('button', { name: 'Filters: 2 active' })).toBeVisible();
     await expect(screen.queryByRole('button', { name: /^overview.md/ })).toBeNull();
     const name = 'research-for-the-initial-content-indicator.md';
     const row = () =>
-      screen.getByRole('button', { name: new RegExp('^' + name + ' UX Initial content$') });
-    const state = screen.getByRole('button', { name: name + ': Initial content' });
-    await userEvent.click(state);
+      screen.getByRole('button', { name: new RegExp('^' + name + ' UX Initial content only$') });
+    const glyphMark = row().querySelector<HTMLElement>('[data-tree-glyph-mark]')!;
+    await expect(glyphMark).toBeVisible();
+    await userEvent.click(glyphMark);
+    const fact = () =>
+      screen.getByText('Initial content only', { selector: '[data-document-content-state] p' })
+        .parentElement!;
     await waitFor(() =>
-      expect(screen.getByText('This document still contains its initial content.')).toBeVisible(),
+      expect(
+        within(fact()).getByText('This document still contains its initial content.'),
+      ).toBeVisible(),
     );
-    await userEvent.keyboard('{Escape}');
-    await waitFor(() => expect(state).toHaveFocus());
-    row().focus();
-    await userEvent.keyboard('{Enter}');
-    const back = await screen.findByRole('button', { name: 'Back to Documents' });
-    await userEvent.click(back);
+    await expect(within(fact()).getByText('This does not block workflow progress.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Back to Documents' }));
     await waitFor(() => expect(row()).toHaveFocus());
     await userEvent.click(screen.getByRole('button', { name: 'Actions: ' + name }));
     await expect(
@@ -787,7 +787,7 @@ export const InitialContentIndicators: Story = {
     ).toBeNull();
     await userEvent.keyboard('{Escape}');
     await userEvent.click(screen.getByRole('button', { name: 'Clear filters (2)' }));
-    await expect(initialFilter()).toHaveAttribute('aria-pressed', 'false');
+    await expect(screen.getByRole('button', { name: 'Filters' })).toBeVisible();
     await settleViewport();
   },
 };
@@ -803,10 +803,12 @@ export const InitialContentLastMatchSaved: Story = {
     const search = await screen.findByRole('searchbox', { name: 'Search files' });
     await settleViewport(390, 700);
     await userEvent.type(search, 'research-for-the-initial');
-    await userEvent.click(screen.getByRole('button', { name: 'Initial content (1)' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Initial content only (1)' }));
+    await userEvent.keyboard('{Escape}');
     await userEvent.click(
       screen.getByRole('button', {
-        name: /^research-for-the-initial-content-indicator.md UX Initial content$/,
+        name: /^research-for-the-initial-content-indicator.md UX Initial content only$/,
       }),
     );
     await userEvent.click(await screen.findByRole('button', { name: 'Edit document' }));
@@ -815,12 +817,14 @@ export const InitialContentLastMatchSaved: Story = {
     await userEvent.keyboard('{Control>}{End}{/Control} Authored content.');
     await userEvent.click(screen.getByRole('button', { name: 'Save' }));
     await expect(await screen.findByText('Saved')).toBeVisible();
+    await waitFor(() => expect(document.querySelector('[data-document-content-state]')).toBeNull());
     await userEvent.click(screen.getByRole('button', { name: 'Back to Documents' }));
-    const counter = await screen.findByRole('button', { name: 'Initial content (0)' });
-    await expect(counter).toHaveAttribute('aria-pressed', 'true');
-    await waitFor(() => expect(counter).toHaveFocus());
+    const filters = await screen.findByRole('button', { name: 'Filters: 1 active' });
+    await waitFor(() => expect(filters).toHaveFocus());
     await expect(await screen.findByText('No matching files')).toBeVisible();
-    await userEvent.click(counter);
+    await userEvent.click(filters);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Initial content only (0)' }));
+    await userEvent.keyboard('{Escape}');
     await expect(
       await screen.findByRole('button', {
         name: /^research-for-the-initial-content-indicator.md UX$/,

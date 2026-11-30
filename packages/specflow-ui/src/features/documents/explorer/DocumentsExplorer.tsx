@@ -212,9 +212,7 @@ export function DocumentsExplorer({
     upload: () => void operations.actions.guard(() => importer.current?.choose('')),
     focusAfterReturn: (id) => {
       if (filter.initialContentOnly && !filtered.rows.documents.some((row) => row.id === id)) {
-        explorer.current
-          ?.querySelector<HTMLButtonElement>('[data-initial-content-filter]')
-          ?.focus();
+        explorer.current?.querySelector<HTMLButtonElement>('[data-tree-filter-trigger]')?.focus();
       }
     },
   }));

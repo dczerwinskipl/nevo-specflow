@@ -61,6 +61,12 @@ same full explanation independently of file operations. It uses existing state t
 row geometry with the shared touch-target treatment; the product state policy supplies the meaning,
 glyph, summary and explanation. Existing non-disclosure state labels retain their current behavior.
 
+A neutral content marker may decorate the existing document glyph within the file-opening control.
+It preserves the type/format icon and glyph-slot geometry and adds no separate button, hit target
+or Tab stop. The product policy supplies its meaning; the opened document provides a visible
+explanation so touch users do not depend on a tooltip. Workflow disclosures and file-action menus
+remain independent of this decoration.
+
 Geometry tokens are derived, not hand-tuned: `--spacing-tree-row-height` is one compact control
 height (`--spacing-control-height-compact`); `--spacing-tree-gap` spaces glyph, icon and name;
 `--spacing-tree-indent` is one `icon-md` glyph slot, so the third level keeps most of the width;

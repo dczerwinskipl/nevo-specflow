@@ -211,7 +211,7 @@ export const DocumentsTree: Story = {
     ).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'ux.md: Needed to start' })).toBeVisible();
     await expect(
-      canvas.getByRole('button', { name: 'decisions.md: Initial content' }),
+      canvas.getByRole('button', { name: /^decisions.md decisions Initial content only$/ }),
     ).toBeTruthy();
   },
 };
@@ -256,15 +256,13 @@ export const DocumentsTreeWithoutGates: Story = {
   ),
   play: async ({ canvasElement, userEvent }) => {
     const canvas = within(canvasElement);
-    const initial = await canvas.findByRole('button', { name: 'decisions.md: Initial content' });
-    await userEvent.click(initial);
-    const disclosure = within(await within(document.body).findByRole('dialog'));
-    await waitFor(() =>
-      expect(
-        disclosure.getByText('This document still contains its initial content.'),
-      ).toBeVisible(),
-    );
-    await userEvent.keyboard('{Escape}');
+    const initial = await canvas.findByRole('button', {
+      name: /^decisions.md decisions Initial content only$/,
+    });
+    await expect(initial.querySelector('[data-tree-glyph-mark]')).not.toBeNull();
+    await expect(
+      canvas.queryByRole('button', { name: 'decisions.md: Initial content' }),
+    ).toBeNull();
     await userEvent.click(canvas.getByRole('button', { name: 'Actions: decisions.md' }));
     const menu = await within(document.body).findByRole('menu');
     await expect(within(menu).queryByText('Initial content only')).toBeNull();
@@ -284,8 +282,41 @@ export const DocumentsTreeRelationsUnavailable: Story = {
       ),
     ).toBeVisible();
     await expect(
-      canvas.getByRole('button', { name: 'decisions.md: Initial content' }),
+      canvas.getByRole('button', { name: /^decisions.md decisions Initial content only$/ }),
     ).toBeVisible();
     await expect(canvas.queryByText(/needed to/i)).toBeNull();
+  },
+};
+
+/** The shared filter remains usable with one type and with no matching initial-content files. */
+export const ContentFilterSingleType: Story = {
+  render: () => (
+    <NotificationProvider>
+      <div style={{ width: 360 }}>
+        <DocumentsExplorer
+          tree={documentTreeFixture({
+            documents: [{ id: 'one', path: 'initial.md', type: 'ux', contentState: 'baseline' }],
+          })}
+          onSelect={() => undefined}
+          onAdd={() => Promise.resolve()}
+          onOperate={() => Promise.resolve()}
+        />
+      </div>
+    </NotificationProvider>
+  ),
+  play: async ({ canvasElement, userEvent }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole('button', { name: 'Filters' }));
+    const screen = within(document.body);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Initial content only (1)' }));
+    await userEvent.keyboard('{Escape}');
+    await userEvent.type(canvas.getByRole('searchbox', { name: 'Search files' }), 'nothing');
+    await userEvent.click(canvas.getByRole('button', { name: 'Filters: 1 active' }));
+    await expect(screen.getByRole('checkbox', { name: 'Initial content only (0)' })).toBeChecked();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(canvas.getByRole('button', { name: 'Clear search' }));
+    await expect(canvas.getByRole('button', { name: 'Filters: 1 active' })).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Clear filters (1)' }));
+    await expect(canvas.getByRole('button', { name: 'Filters' })).toBeVisible();
   },
 };

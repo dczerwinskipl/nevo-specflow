@@ -121,12 +121,15 @@ both only when both apply.
 
 #### Content-state presentation
 
-Owner decision, 2026-11-30: use the compact B direction with a neutral initial-content fact,
-warning emphasis reserved for an actual workflow blocker, and presentation adapted to the
-available **row width**, not the screen or device. The file name remains the primary information.
-The selected interactive mock passed independent UX verification, including narrow desktop panels
-and touch disclosure. Production verification must additionally cover English copy and composition
-with the existing type filter.
+Owner decision, 2026-11-30: use a small filled neutral dot on the existing document glyph, a separate
+warning for an actual workflow blocker, and the initial-content choice in the existing filter
+popover. Keep compact rows and file-name priority. This replaces the earlier hollow-circle control
+and dedicated filter counter; it adds no document-state or filtering framework.
+
+The dot is a learned cue: an independent first read associated it with unread or modified content.
+The owner accepted it explicitly after that limitation was reported. Its meaning is therefore
+stated in the row tooltip/accessibility text and plainly in the opened document; the symbol alone
+MUST NOT be described as self-explanatory.
 
 - `baseline` means that the document still contains its initial content. Present it neutrally;
   do not assert quality, completeness or that the user must perform a particular edit.
@@ -135,20 +138,27 @@ with the existing type filter.
 - Use the existing shared document-state policy and row presentation owner for both content and
   workflow states. Pass the real content state to that policy; do not classify it independently
   in the tree and the file menu or create a separate presentation framework for this one state.
-- Below the existing `28rem` row-container threshold, show a compact glyph: a neutral circle for
-  initial content and a warning triangle for an actual blocker. At or above that threshold show
-  the concise state label. Both
-  representations expose the same full explanation by keyboard, pointer and touch. A wide screen
-  with a narrow tree panel must retain the compact representation.
+- The initial-content dot belongs on the existing document glyph and takes no additional width
+  from the file name. Preserve the document's existing type/format icon and the main file's icon.
+  The dot is decorative within the file-opening control, with no separate hit target or Tab stop.
+  Clicking the glyph or name opens the file. The reader shows the initial-content explanation
+  plainly near the document heading; a tooltip is only a shortcut, not the touch explanation.
+- Actual workflow requirements remain separate from the content marker. Their existing adaptive
+  control uses the `28rem` row-container threshold, not the screen width, with a warning triangle
+  for an actual blocker and the full reason in its disclosure.
 - The initial-content explanation is concise: **Initial content only**; **This document still
   contains its initial content.**; **This does not block workflow progress.** Localize faithfully.
   Do not use the stronger "requires authoring" copy. The note about non-blocking content must not
   obscure a separate actual workflow blocker on the same document.
 - The file's ellipsis menu remains for file operations. State disclosure is independent of it.
-- The count above the tree is a useful initial-content filter toggle, with a visible active state.
-  Compose it with the existing path/name and type filters. Clearing the search preserves the
-  content filter; the shared Clear filters action resets all active filters. Preserve active
-  filter recovery when its count becomes zero; unknown content states are not initial content.
+- Integrate the initial-content choice into the existing filter popover instead of a dedicated
+  count/toggle above the tree. Compose it with the existing path/name and type filters. Clearing
+  the search preserves the content filter; the shared Clear filters action resets all active
+  filters. Preserve active filter recovery when its count becomes zero; unknown content states
+  are not initial content. The existing filter trigger remains reachable for a single type and
+  for an active zero-result content choice; recovery focus returns to that trigger when the
+  selected file leaves the content filter after a save. Its badge counts selected type choices
+  plus the content choice, excluding the separate search field.
 - A filter must not silently conceal existing problems: retain hidden-missing-file feedback and
   disclose when active filters hide workflow-blocking documents. This adds no blocking policy.
 

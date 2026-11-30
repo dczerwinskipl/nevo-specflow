@@ -103,6 +103,7 @@ export function DocumentTreeLevel({
             : documentRowGlyph(doc, declaredTypeIcon(context.catalogue, doc.type))
         }
         lead={lead}
+        glyphMark={state?.glyphMark}
         // A dangling entry (the registry lists a file that is not on disk) keeps its place.
         state={
           doc.dangling ? { text: t('documents.tree.fileMissing'), attention: true } : state?.state

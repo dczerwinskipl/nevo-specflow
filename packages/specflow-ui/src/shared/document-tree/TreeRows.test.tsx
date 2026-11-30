@@ -81,28 +81,17 @@ describe('shared document tree rows', () => {
             name="notes.md"
             current={false}
             onOpen={noop}
-            state={
-              baseline
-                ? {
-                    text: 'Initial content only',
-                    disclosure: {
-                      icon: 'circle',
-                      title: 'Initial content only',
-                      details: ['This document still contains its initial content.'],
-                    },
-                  }
-                : undefined
-            }
+            glyph="book-open"
+            glyphMark={baseline ? 'Initial content only' : undefined}
           />
         </TreeLevel>
       </TooltipProvider>
     );
     const view = render(fixture(true));
-    const controls = screen.getAllByRole('button', { name: /notes.md.*Initial content only/ });
-    const file = controls[0]!;
-    const control = controls[1]!;
-    expect(control.parentElement).toBe(file.parentElement);
-    expect(control.querySelector('svg')).not.toBeNull();
+    const file = row('notes.md.*Initial content only');
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(file.querySelector('[data-tree-glyph-mark]')).not.toBeNull();
+    expect(file.querySelector('svg')?.getAttribute('class')).toContain('lucide-book-open');
     expect(file.querySelectorAll('button')).toHaveLength(0);
     view.rerender(fixture(false));
     expect(screen.queryByRole('button', { name: /Initial content only/ })).toBeNull();

@@ -184,6 +184,7 @@ export function TreeDocumentRow({
   name,
   wrap = false,
   glyph = 'file',
+  glyphMark,
   lead = false,
   state,
   details = [],
@@ -200,6 +201,8 @@ export function TreeDocumentRow({
   name: string;
   wrap?: boolean;
   glyph?: IconName;
+  /** A quiet fact marked on the existing glyph and read with the file name. */
+  glyphMark?: string;
   lead?: boolean;
   state?: TreeRowState;
   /** Tooltip lines (hover and keyboard focus) after the name. */
@@ -219,24 +222,34 @@ export function TreeDocumentRow({
   const wrapping = state?.wrap === true;
   // Beside folders a leading document starts like a folder: its glyph in the chevron column.
   const inChevronColumn = lead && !flat && !attention;
+  const documentGlyph = glyphMark ? (
+    <span className="relative inline-flex size-icon-md shrink-0 items-center justify-center">
+      <Icon name={glyph} />
+      <span
+        aria-hidden="true"
+        data-tree-glyph-mark=""
+        className="absolute -right-0.5 bottom-0 size-1.5 rounded-full bg-content-secondary ring-2 ring-workspace-material"
+      />
+    </span>
+  ) : (
+    <Icon name={glyph} />
+  );
 
   return (
     <li className={cn(treeNodeClassName, lead && 'mb-2')} data-focus-key={focusKey}>
       <div className={treeRowClassName}>
         {editor ?? (
           <>
-            <TreeRowTooltip name={name} details={details}>
+            <TreeRowTooltip name={name} details={glyphMark ? [glyphMark, ...details] : details}>
               {(label) => {
                 const leading = (
                   <>
                     {attention ? (
                       <Icon name="triangle-alert" className={treeAttentionGlyphClassName} />
                     ) : inChevronColumn ? (
-                      <span className={treeGlyphSlotClassName}>
-                        <Icon name={glyph} />
-                      </span>
+                      <span className={treeGlyphSlotClassName}>{documentGlyph}</span>
                     ) : (
-                      <Icon name={glyph} />
+                      documentGlyph
                     )}
                     <span
                       ref={label}
@@ -260,6 +273,7 @@ export function TreeDocumentRow({
                       leading
                     )}
                     {spokenDetail && <span className="sr-only">{spokenDetail}</span>}
+                    {glyphMark && <span className="sr-only"> {glyphMark}</span>}
                     {state?.disclosure ? (
                       <span className="sr-only"> {state.text}</span>
                     ) : (

@@ -47,7 +47,7 @@ export interface TurnStartOptions {
    * In-process only (agent step execution): the owner's messages the brief carries, recorded after
    * it as the owner's own `request` entries, in order.
    */
-  readonly ownerMessages?: readonly string[];
+  readonly ownerMessages?: readonly { readonly messageId: string; readonly text: string }[];
 }
 
 interface ActiveInvocation {
@@ -668,7 +668,9 @@ export function createSessionCoordinator(
           ...(binding ? { effectBinding: binding } : {}),
           ...(options.ids ? { ids: options.ids } : {}),
           ...(options.origin ? { origin: options.origin } : {}),
-          ...(options.ownerMessages?.length ? { ownerMessages: [...options.ownerMessages] } : {}),
+          ...(options.ownerMessages?.length
+            ? { ownerMessages: options.ownerMessages.map((message) => ({ ...message })) }
+            : {}),
         });
         if (!admitted.fresh) {
           return { turnId: admitted.turnId };
@@ -699,13 +701,6 @@ export function createSessionCoordinator(
           }
 
           const operation = tail.then(async () => {
-            if (fact.kind === 'owner-message') {
-              // Recorded read where its sender keeps it before the conversation shows it.
-              const reader = readers.get(fact.key);
-              readers.delete(fact.key);
-              await reader?.().catch(() => undefined);
-            }
-
             const next = seq + 1;
             const accepted = await persistFact({
               op: 'fact',
@@ -725,6 +720,14 @@ export function createSessionCoordinator(
             }
 
             seq = next;
+            if (fact.kind === 'owner-message') {
+              // Delivered: the conversation's entry (its id is the message's) is the durable proof,
+              // committed first; the sender's record follows, and a restart in between is reconciled
+              // from that entry, so a delivered message is never sent again.
+              const reader = readers.get(fact.key);
+              readers.delete(fact.key);
+              await reader?.().catch(() => undefined);
+            }
           });
           tail = operation.catch(() => undefined);
           await operation;
@@ -939,6 +942,13 @@ export function createSessionCoordinator(
         () => ({ stopped: live.controller.signal.aborted }),
         () => ({ stopped: live.controller.signal.aborted }),
       );
+    },
+    /** Whether the Session's conversation has the entry `entryId` (an owner message's delivery). */
+    hasEntry: (sessionId: string, entryId: string) =>
+      call<boolean>({ op: 'has-entry', sessionId, entryId }),
+    /** The Session's home Specification (`undefined`: a standalone Session). */
+    async homeSpecOf(sessionId: string): Promise<string | undefined> {
+      return (await call<{ specId?: string }>({ op: 'identity', sessionId })).specId;
     },
     /** Whether a Session with this id exists. */
     hasSession: (sessionId: string) => call<boolean>({ op: 'has-session', sessionId }),

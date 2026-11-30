@@ -919,8 +919,11 @@ export const AgentAttemptHistorySchema = Type.Object({
        * `owner-message`: the owner's message.
        */
       note: Type.Optional(Type.String({ maxLength: AGENT_OWNER_NOTE_MAX_LENGTH })),
-      /** An `owner-message` the agent has not read yet: it waits for the attempt's next Turn. */
-      pending: Type.Optional(Type.Literal(true)),
+      /**
+       * An `owner-message` not delivered to the agent: `queued` while the attempt is open (its next
+       * Turn carries it), `not-delivered` once the attempt ended without it. Absent: delivered.
+       */
+      delivery: Type.Optional(literals(['queued', 'not-delivered'] as const)),
     }),
     { maxItems: 1000 },
   ),

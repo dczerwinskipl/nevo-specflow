@@ -14,7 +14,11 @@ import { pendingAgentOwnerMessages } from '../journal/model';
 import { memoryAgentDependencies } from '../memory.test-support';
 import { readAgentAttempt } from '../proposal/propose';
 import { startAgentAttempt } from '../start';
-import { markAgentOwnerMessage, recordAgentOwnerMessage } from './messages';
+import {
+  markAgentOwnerMessage,
+  recordAgentContinueRefusal,
+  recordAgentOwnerMessage,
+} from './messages';
 import { takeOverAgentAttempt } from './take-over';
 
 let catalogue: ExecutionCatalogue;
@@ -87,7 +91,7 @@ describe("the owner's messages to the agent of an open attempt", () => {
     await markAgentOwnerMessage(fixture.dependencies, {
       attemptId: ATTEMPT_ID,
       messageId: FIRST,
-      state: 'read',
+      state: 'delivered',
     });
 
     expect(first).toMatchObject({
@@ -97,7 +101,7 @@ describe("the owner's messages to the agent of an open attempt", () => {
     expect(second.message.state).toBe('sent');
     const journal = await journalOf(fixture);
     expect(journal.ownerMessages?.map((entry) => [entry.messageId, entry.state])).toEqual([
-      [FIRST, 'read'],
+      [FIRST, 'delivered'],
       [SECOND, 'sent'],
     ]);
     expect(pendingAgentOwnerMessages(journal)).toEqual([]);
@@ -142,8 +146,8 @@ describe("the owner's messages to the agent of an open attempt", () => {
     const journal = await journalOf(fixture);
     expect(journal.turns).toHaveLength(2);
     expect(journal.ownerMessages).toMatchObject([
-      { messageId: FIRST, state: 'read', invocationId: INVOCATION_2 },
-      { messageId: SECOND, state: 'read', invocationId: INVOCATION_2 },
+      { messageId: FIRST, state: 'delivered', invocationId: INVOCATION_2 },
+      { messageId: SECOND, state: 'delivered', invocationId: INVOCATION_2 },
     ]);
     expect(pendingAgentOwnerMessages(journal)).toEqual([]);
   });
@@ -154,7 +158,7 @@ describe("the owner's messages to the agent of an open attempt", () => {
     await markAgentOwnerMessage(fixture.dependencies, {
       attemptId: ATTEMPT_ID,
       messageId: FIRST,
-      state: 'read',
+      state: 'delivered',
     });
     await recordAgentOwnerMessage(fixture.dependencies, message(SECOND, 'Still waiting.', false));
     const record = (await fixture.workflow.store.read(SPEC)).specification!.value.run.attempts[0]!;
@@ -164,12 +168,38 @@ describe("the owner's messages to the agent of an open attempt", () => {
       manifests: [],
     }).events;
 
-    expect(events.map((event) => [event.kind, event.turn, event.note, event.pending])).toEqual([
+    expect(events.map((event) => [event.kind, event.turn, event.note, event.delivery])).toEqual([
       ['started', undefined, undefined, undefined],
       ['turn-started', 1, undefined, undefined],
       ['owner-message', 1, 'Read mid-Turn.', undefined],
-      ['owner-message', undefined, 'Still waiting.', true],
+      ['owner-message', undefined, 'Still waiting.', 'queued'],
     ]);
+  });
+
+  it('records why the attempt did not continue, until a new Turn is bound', async () => {
+    const fixture = await runningAgent();
+    await recordAgentOwnerMessage(fixture.dependencies, message(FIRST, 'Queued.', false));
+    await turnStops(fixture);
+
+    await recordAgentContinueRefusal(fixture.dependencies, {
+      attemptId: ATTEMPT_ID,
+      reason: 'baseline-changed',
+      message: 'Files changed since the agent stopped.',
+    });
+    expect((await journalOf(fixture)).continueRefusal).toMatchObject({
+      reason: 'baseline-changed',
+    });
+
+    fixture.state.claimDispatched = true;
+    await startAgentAttempt(fixture.dependencies, {
+      subject: specification,
+      archetype: 'feature',
+      actor: writer,
+      expected: { step: 'requirements', attempt: 1 },
+      workspaceId: WORKSPACE,
+      turn: { invocationId: INVOCATION_2, turnId: 'turn-2', ownerMessages: [FIRST] },
+    });
+    expect((await journalOf(fixture)).continueRefusal).toBeUndefined();
   });
 
   it('refuses a message once the attempt ended', async () => {
@@ -185,5 +215,28 @@ describe("the owner's messages to the agent of an open attempt", () => {
     await expect(
       recordAgentOwnerMessage(fixture.dependencies, message(FIRST, 'Too late.', false)),
     ).rejects.toMatchObject({ code: 'WORKFLOW_ATTEMPT_MISMATCH' });
+  });
+
+  it('lists a message the ended attempt never delivered as not delivered', async () => {
+    const fixture = await runningAgent();
+    await recordAgentOwnerMessage(fixture.dependencies, message(FIRST, 'Sent as it ended.'));
+    await turnStops(fixture);
+    await takeOverAgentAttempt(fixture.dependencies, {
+      subject: specification,
+      step: 'requirements',
+      attempt: 1,
+      actor: owner,
+    });
+    const journal = fixture.journal.settled.get(ATTEMPT_ID)!;
+    const record = (await fixture.workflow.store.read(SPEC)).specification!.value.run.attempts[0]!;
+
+    const events = agentAttemptHistoryOf(record, journal, [], {
+      subject: specification,
+      manifests: [],
+    }).events.filter((event) => event.kind === 'owner-message');
+
+    expect(events).toEqual([
+      expect.objectContaining({ note: 'Sent as it ended.', delivery: 'not-delivered' }),
+    ]);
   });
 });

@@ -424,7 +424,7 @@ describe('Session coordinator', () => {
 });
 
 describe('an owner message written into a running Turn', () => {
-  it('runs its reader first, then records it as the owner request where the agent read it', async () => {
+  it('records it as the owner request where it was delivered, its id the message id, then runs its reader, once', async () => {
     const gate = Promise.withResolvers<void>();
     const mock = createMockDriver(async (_invocation, emit) => {
       await emit({ kind: 'work-open', key: 'c', workKind: 'commentary', title: 'Reading' });
@@ -447,9 +447,11 @@ describe('an owner message written into a running Turn', () => {
 
         return {
           ...operation,
-          // The provider reads it at once and says so.
-          input: (message) =>
-            emit({ kind: 'owner-message', key: message.messageId, text: message.text }),
+          // The provider delivers it at once and says so, twice (a repeated echo).
+          input: async (message) => {
+            await emit({ kind: 'owner-message', key: message.messageId, text: message.text });
+            await emit({ kind: 'owner-message', key: message.messageId, text: message.text });
+          },
         };
       },
     };
@@ -464,15 +466,13 @@ describe('an owner message written into a running Turn', () => {
 
     expect(runtime!.acceptsTurnInput('mock')).toBe(true);
     const ended = runtime!.turnEnded(turnId);
+    const messageId = randomUUID();
     await runtime!.deliver(
       sessionId,
       turnId,
-      { messageId: randomUUID(), text: 'It must be transactional.' },
+      { messageId, text: 'It must be transactional.' },
       async () => {
-        const entries = (await runtime!.snapshot(sessionId, 'actor')).entries;
-        order.push(
-          `read before entry: ${String(entries.every((e) => e.text.text !== 'It must be transactional.'))}`,
-        );
+        order.push(`entry first: ${String(await runtime!.hasEntry(sessionId, messageId))}`);
       },
     );
     gate.resolve();
@@ -486,7 +486,11 @@ describe('an owner message written into a running Turn', () => {
       ['answer', 'Done, transactionally.'],
       ['outcome', 'completed'],
     ]);
-    expect(order).toEqual(['read before entry: true']);
+    expect(order).toEqual(['entry first: true']);
+    expect(entries.find((entry) => entry.id === messageId)).toMatchObject({
+      kind: 'request',
+      delivery: 'delivered',
+    });
     // The Turn ended: it takes no more input.
     await expect(
       runtime!.deliver(sessionId, turnId, { messageId: randomUUID(), text: 'late' }, () =>

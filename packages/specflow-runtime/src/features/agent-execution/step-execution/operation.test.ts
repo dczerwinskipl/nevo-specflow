@@ -109,6 +109,14 @@ function fakes(
   /** A running Turn refuses input (it is ending). */
   const input = { refused: false };
   const endings = new Map<string, (value: { stopped: boolean }) => void>();
+  /** The Session's conversation entries (an owner message's delivery is its id). */
+  const entries = new Set<string>();
+  /** The Session's home Specification. */
+  const home = { specId: SPEC };
+  /** The checkout's baseline refusal now (`options.baseline` at first). */
+  const baselineNow = { value: options.baseline };
+  /** The journal of the attempt once it ended (`closeAttempt`). */
+  let ended: AgentAttemptJournal | undefined;
   const created = new Set<string>(options.existing);
   let failCreate = options.failFirstCreate === true;
   const calls: string[] = [];
@@ -134,7 +142,7 @@ function fakes(
     baseline: (_subject, _workspaceId, expected) => {
       calls.push(expected.handOver ? 'baseline hand-over' : 'baseline');
 
-      return Promise.resolve(options.baseline);
+      return Promise.resolve(baselineNow.value);
     },
     start(input) {
       calls.push(
@@ -174,9 +182,9 @@ function fakes(
                   carried.includes(entry.messageId)
                     ? {
                         ...entry,
-                        state: 'read' as const,
+                        state: 'delivered' as const,
                         invocationId: turn.invocationId,
-                        readAt: turn.boundAt,
+                        deliveredAt: turn.boundAt,
                       }
                     : entry,
                 ),
@@ -246,8 +254,8 @@ function fakes(
           ownerMessages: journal.ownerMessages!.map((entry) =>
             entry.messageId !== messageId || entry.state !== 'sent'
               ? entry
-              : state === 'read'
-                ? { ...entry, state, readAt: 'r' }
+              : state === 'delivered'
+                ? { ...entry, state, deliveredAt: 'r' }
                 : { messageId, text: entry.text, sentAt: entry.sentAt, state },
           ),
         },
@@ -255,6 +263,16 @@ function fakes(
 
       return Promise.resolve();
     },
+    recordContinueRefusal({ reason, message }) {
+      attempt = {
+        ...attempt!,
+        journal: { ...attempt!.journal, continueRefusal: { reason, message, at: 'x' } },
+      };
+
+      return Promise.resolve();
+    },
+    journalOf: () => Promise.resolve(ended ?? attempt?.journal),
+    lastAttemptJournal: () => Promise.resolve(ended ?? attempt?.journal),
   };
   const sessions: AgentStepSessions = {
     available: () => true,
@@ -348,6 +366,8 @@ function fakes(
     hasSession: (sessionId) => Promise.resolve(created.has(sessionId)),
     hasTurn: (_sessionId, turnId) => Promise.resolve(turns.has(turnId)),
     acceptsTurnInput: () => options.noLiveInput !== true,
+    hasEntry: (_sessionId, entryId) => Promise.resolve(entries.has(entryId)),
+    homeSpecOf: () => Promise.resolve(home.specId),
     deliver(_sessionId, turnId, message, read) {
       calls.push(`session.deliver ${turnId}`);
       if (input.refused) {
@@ -402,6 +422,14 @@ function fakes(
     input,
     delivered,
     endTurn,
+    entries,
+    home,
+    baselineNow,
+    /** The attempt ended (finished, returned or taken over) with its journal kept. */
+    closeAttempt() {
+      ended = attempt!.journal;
+      attempt = undefined;
+    },
   };
 }
 
@@ -941,8 +969,9 @@ describe("the owner's messages in the Session of an open agent attempt", () => {
     );
     expect(await f.execution.attemptMessaging(subject, sessionId)).toEqual({
       attemptId: ATTEMPT,
+      open: true,
       input: 'live',
-      queued: [],
+      messages: [],
     });
   });
 
@@ -970,7 +999,7 @@ describe("the owner's messages in the Session of an open agent attempt", () => {
     ]);
     await f.delivered[0]!.read();
     expect(f.attempt()?.journal.ownerMessages?.map((entry) => entry.state)).toEqual([
-      'read',
+      'delivered',
       'sent',
     ]);
   });
@@ -983,9 +1012,9 @@ describe("the owner's messages in the Session of an open agent attempt", () => {
     const queued = await f.execution.ownerMessage(message(M1, 'One more thing.'));
     const again = await f.execution.ownerMessage(message(M2, 'And another.'));
     expect([queued?.delivery, again?.delivery]).toEqual(['queued', 'queued']);
-    expect((await f.execution.attemptMessaging(subject, sessionId))?.queued).toMatchObject([
-      { text: 'One more thing.' },
-      { text: 'And another.' },
+    expect((await f.execution.attemptMessaging(subject, sessionId))?.messages).toMatchObject([
+      { text: 'One more thing.', state: 'queued' },
+      { text: 'And another.', state: 'queued' },
     ]);
 
     await f.endTurn();
@@ -996,10 +1025,10 @@ describe("the owner's messages in the Session of an open agent attempt", () => {
       f.messages.at(-1)!.indexOf('And another.'),
     );
     expect(f.attempt()?.journal.ownerMessages?.map((entry) => entry.state)).toEqual([
-      'read',
-      'read',
+      'delivered',
+      'delivered',
     ]);
-    expect((await f.execution.attemptMessaging(subject, sessionId))?.queued).toEqual([]);
+    expect((await f.execution.attemptMessaging(subject, sessionId))?.messages).toEqual([]);
   });
 
   it('queued when Stop is pressed, waits for the next Continue, across a Runtime restart, never twice', async () => {
@@ -1015,7 +1044,7 @@ describe("the owner's messages in the Session of an open agent attempt", () => {
     expect(f.calls.filter((call) => call === 'engine.start continue')).toHaveLength(0);
 
     const restarted = f.restarted();
-    expect((await restarted.attemptMessaging(subject, sessionId))?.queued).toMatchObject([
+    expect((await restarted.attemptMessaging(subject, sessionId))?.messages).toMatchObject([
       { text: 'Check the index.' },
     ]);
     const continued = await restarted.ownerMessage(message(M3, 'Go on.'));
@@ -1027,7 +1056,7 @@ describe("the owner's messages in the Session of an open agent attempt", () => {
     // A retry of the same message is the same Continue.
     expect(await restarted.ownerMessage(message(M3, 'Go on.'))).toEqual(continued);
     expect(f.calls.filter((call) => call === 'engine.start continue')).toHaveLength(1);
-    expect((await restarted.attemptMessaging(subject, sessionId))?.queued).toEqual([]);
+    expect((await restarted.attemptMessaging(subject, sessionId))?.messages).toEqual([]);
   });
 
   it('with no Turn running, starts the continuation with the message as its note', async () => {
@@ -1040,5 +1069,92 @@ describe("the owner's messages in the Session of an open agent attempt", () => {
     expect(f.calls.at(-2)).toBe('engine.start continue');
     expect(f.messages.at(-1)).toContain('## Note from the owner');
     expect(f.origins.at(-1)).toMatchObject({ ownerNote: 'Please continue.' });
+  });
+
+  it('never sends again a message the transcript shows delivered, across a restart', async () => {
+    const f = fakes({ running: true });
+    await f.execution.startAgentStepExecution(request(START));
+    await f.execution.ownerMessage(message(M1, 'Delivered before the crash.'));
+    // The conversation recorded the delivery (its entry is the message id); the Runtime stopped
+    // before the journal said so.
+    f.entries.add(derivedId(M1, 'owner-message'));
+    await f.endTurn(true);
+
+    const restarted = f.restarted();
+    expect((await restarted.attemptMessaging(subject, sessionId))?.messages).toEqual([]);
+    await restarted.ownerMessage(message(M2, 'Go on.'));
+
+    expect(f.messages.at(-1)).not.toContain('Delivered before the crash.');
+    expect(f.attempt()?.journal.ownerMessages?.[0]?.state).toBe('delivered');
+  });
+
+  it('says why the attempt did not continue with a queued message, beside it', async () => {
+    const f = fakes({ running: true });
+    await f.execution.startAgentStepExecution(request(START));
+    f.input.refused = true;
+    await f.execution.ownerMessage(message(M1, 'Waiting.'));
+    f.baselineNow.value = {
+      reason: 'baseline-changed',
+      detail: 'Files changed since the agent stopped: a.ts. Commit or undo them, then Continue.',
+      paths: ['a.ts'],
+      count: 1,
+    };
+
+    await f.endTurn();
+
+    expect(await f.execution.attemptMessaging(subject, sessionId)).toMatchObject({
+      messages: [{ text: 'Waiting.', state: 'queued' }],
+      continueRefusal: {
+        reason: 'baseline-changed',
+        message: expect.stringContaining('Commit or undo them') as unknown,
+      },
+    });
+  });
+
+  it('lists what the ended attempt never delivered as not delivered, and takes no message for it', async () => {
+    const f = fakes({ running: true });
+    await f.execution.startAgentStepExecution(request(START));
+    f.input.refused = true;
+    await f.execution.ownerMessage(message(M1, 'Sent as it finished.'));
+    await f.endTurn(true);
+    f.closeAttempt();
+
+    expect(await f.execution.attemptMessaging(subject, sessionId, ATTEMPT)).toMatchObject({
+      open: false,
+      messages: [{ text: 'Sent as it finished.', state: 'not-delivered' }],
+    });
+    await expect(f.execution.ownerMessage(message(M2, 'Too late.', ATTEMPT))).rejects.toMatchObject(
+      { details: { reason: 'agent-attempt-closed' } },
+    );
+  });
+
+  it('refuses a Turn of an attempt in a Session of another Specification', async () => {
+    const f = fakes();
+    f.home.specId = 'another-spec';
+
+    await expect(f.execution.startAgentStepExecution(request(START))).rejects.toMatchObject({
+      code: 'WORKFLOW_STATE_CORRUPT',
+    });
+  });
+
+  it('lists the messages the agent never got before its result waits for the owner', async () => {
+    const f = fakes({ running: true });
+    await f.execution.startAgentStepExecution(request(START));
+    f.input.refused = true;
+    await f.execution.ownerMessage(message(M1, 'Also log the rollback.'));
+    await f.endTurn(true);
+    f.closeAttempt();
+    const awaiting = {
+      subject,
+      position: {
+        kind: 'awaiting-confirmation',
+        step: { id: 'breakdown', title: 'Break it down' },
+      },
+      actions: {},
+    } as unknown as ActionProjection;
+
+    const decorated = await f.execution.decorate(subject, awaiting);
+
+    expect(decorated.position).toMatchObject({ notDelivered: ['Also log the rollback.'] });
   });
 });

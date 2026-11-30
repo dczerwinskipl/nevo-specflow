@@ -63,7 +63,8 @@ export interface StartAgentAttemptInput {
     readonly ownerNote?: string;
     /**
      * The attempt's pending owner messages (`pendingAgentOwnerMessages`) this Turn's request carries,
-     * by id, in order: recorded `read` in this Turn when it is bound, so no later Turn sends them again.
+     * by id, in order: recorded `delivered` in this Turn when it is bound, so no later Turn sends them
+     * again.
      */
     readonly ownerMessages?: readonly string[];
   };
@@ -355,10 +356,12 @@ async function bindTurn(
     invalidInput(`An agent attempt takes at most ${String(AGENT_ATTEMPT_TURNS_MAX)} Turns.`);
   }
 
+  // A new Turn: a refusal to continue no longer holds.
+  const { continueRefusal: _held, ...open } = journal;
   const next: AgentAttemptJournal = {
-    ...journal,
+    ...open,
     turns: [...journal.turns, turn],
-    ...carriedRead(journal, carried, turn),
+    ...carriedDelivered(journal, carried, turn),
   };
   await dependencies.journal.publish(next);
 
@@ -366,11 +369,10 @@ async function bindTurn(
 }
 
 /**
- * The owner messages a new Turn's request carries, recorded `read` in it in the same publication as
- * its binding (exactly once: a later Turn finds none of them pending). Only pending messages may be
- * carried.
+ * The owner messages a new Turn's request carries, recorded `delivered` in it in the same publication
+ * as its binding (a later Turn finds none of them pending). Only pending messages may be carried.
  */
-function carriedRead(
+function carriedDelivered(
   journal: AgentAttemptJournal,
   carried: readonly string[],
   turn: AgentTurnBinding,
@@ -392,9 +394,9 @@ function carriedRead(
       carried.includes(entry.messageId)
         ? {
             ...entry,
-            state: 'read' as const,
+            state: 'delivered' as const,
             invocationId: turn.invocationId,
-            readAt: turn.boundAt,
+            deliveredAt: turn.boundAt,
           }
         : entry,
     ),

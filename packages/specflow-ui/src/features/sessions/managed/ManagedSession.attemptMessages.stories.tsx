@@ -20,11 +20,11 @@ import {
 } from './managedSession.transcript.stories-support';
 
 /**
- * `SpecFlow/Screens/Managed Session/Attempt messages`: the Composer of a Session an open agent
- * attempt works in (full-session.md "Composer"). The owner writes to the agent at any time, and
- * the message belongs to the same attempt: while the agent works it reads it at its next step
- * (or after the current step, said honestly), and with the agent stopped the message continues
- * the attempt. Messages the agent has not read yet are listed above the Composer.
+ * `SpecFlow/Screens/Managed Session/Attempt messages`: the Composer of a Session an agent attempt
+ * works in (full-session.md "Composer"). The owner writes to the agent at any time and the message
+ * belongs to the same attempt. Each message says its state (Queued, Delivered, Not delivered) with
+ * its meaning as a tooltip; the Composer stays where it is in every state, and only its action
+ * changes (Stop while the agent works and nothing is typed, Send, Continue with the agent stopped).
  */
 const meta = {
   title: 'SpecFlow/Screens/Managed Session/Attempt messages',
@@ -71,59 +71,38 @@ function deliveringApi(
 const working = deliveringApi(attemptWorkingSnapshot(), 'delivered');
 
 /**
- * While the agent works: no disabled notice, the placeholder says the owner adds an instruction,
- * the owner's earlier hint reads as their own message between the agent's steps, an empty Composer
- * keeps Stop, and a typed message turns it into Send; the result says it reaches the agent at its
- * next step, sent for the same attempt with no override.
+ * While the agent works: the placeholder says the owner adds an instruction, the owner's earlier
+ * hint reads as their own message between the agent's steps, marked Delivered; an empty Composer
+ * keeps Stop and a typed message turns the same action into Send, for the same attempt.
  */
-const workingPlay: Story['play'] = async ({ canvasElement }) => {
-  const canvas = within(canvasElement);
-  const editor = await canvas.findByLabelText<HTMLTextAreaElement>('Wiadomość');
-  await expect(editor).toBeEnabled();
-  await expect(editor.placeholder).toBe('Dodaj instrukcję dla Claude…');
-  await expect(canvas.getByText(midTurnHint)).toBeVisible();
-  await expect(canvas.queryByText(/poza tą próbą/)).toBeNull();
-  await expect(canvas.getByRole('button', { name: 'Zatrzymaj' })).toBeVisible();
-
-  await userEvent.type(editor, 'Keep the old index until the migration finishes.');
-  await userEvent.click(canvas.getByRole('button', { name: 'Wyślij' }));
-
-  await expect(
-    await canvas.findByText(/przeczyta to w następnym kroku i będzie kontynuować/),
-  ).toBeVisible();
-  await waitFor(() =>
-    expect(working.sent.at(-1)).toEqual({
-      requestId: expect.any(String) as unknown,
-      message: 'Keep the old index until the migration finishes.',
-      agentAttempt: { attemptId: openAttemptId },
-    }),
-  );
-  await expect(editor.value).toBe('');
-};
-
 export const AgentWorking: Story = {
   args: { api: working },
   globals: WIDE_VIEWPORT,
-  play: workingPlay,
-};
-
-export const AgentWorkingMobile: Story = {
-  tags: ['contract'],
-  args: {
-    owner: 'attempt-messages-mobile',
-    api: deliveringApi(attemptWorkingSnapshot(), 'delivered'),
-  },
-  globals: NARROW_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const editor = await canvas.findByLabelText<HTMLTextAreaElement>('Wiadomość');
+    await expect(editor).toBeEnabled();
     await expect(editor.placeholder).toBe('Dodaj instrukcję dla Claude…');
     await expect(canvas.getByText(midTurnHint)).toBeVisible();
+    await expect(canvas.getByText('Dostarczono')).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Zatrzymaj' })).toBeVisible();
+
+    await userEvent.type(editor, 'Keep the old index until the migration finishes.');
+    await userEvent.click(canvas.getByRole('button', { name: 'Wyślij' }));
+
+    await waitFor(() =>
+      expect(working.sent.at(-1)).toEqual({
+        requestId: expect.any(String) as unknown,
+        message: 'Keep the old index until the migration finishes.',
+        agentAttempt: { attemptId: openAttemptId },
+      }),
+    );
+    await expect(editor.value).toBe('');
   },
 };
 
-/** A message waiting for the current step: said, and listed above the Composer, in order. */
-export const MessageWaitingForStep: Story = {
+/** A message not delivered yet: the same bubble, Queued, after the conversation. */
+export const MessageQueuedMobile: Story = {
   tags: ['contract'],
   args: {
     owner: 'attempt-messages-queued',
@@ -132,34 +111,47 @@ export const MessageWaitingForStep: Story = {
   globals: NARROW_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText(/Czeka, aż Claude skończy bieżący krok/)).toBeVisible();
-    await expect(canvas.getByText(waitingHint)).toBeVisible();
+    await expect(await canvas.findByText(waitingHint)).toBeVisible();
+    await expect(canvas.getByText('W kolejce')).toBeVisible();
+    const editor = canvas.getByLabelText<HTMLTextAreaElement>('Wiadomość');
+    await expect(editor.placeholder).toBe('Dodaj instrukcję dla Claude…');
   },
 };
 
 /**
- * The owner stopped the agent with a message still waiting: it stays listed, and the next message
- * continues the attempt (the placeholder is the ordinary one).
+ * The agent stopped with a message still Queued, and the attempt could not continue with it by
+ * itself: the reason and what to do, once, under it; the same action now continues the attempt.
  */
-export const AgentStoppedWithWaitingMessage: Story = {
+export const AgentStoppedContinueRefused: Story = {
   tags: ['contract'],
   args: {
-    owner: 'attempt-messages-stopped',
-    api: deliveringApi(attemptStoppedSnapshot(), 'continued'),
+    owner: 'attempt-messages-refused',
+    api: deliveringApi(attemptStoppedSnapshot('refused'), 'continued'),
   },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const editor = await canvas.findByLabelText<HTMLTextAreaElement>('Wiadomość');
     await expect(editor.placeholder).toBe('Napisz do Claude…');
-    await expect(
-      await canvas.findByText(/Claude przeczyta to, gdy próba będzie kontynuowana/),
-    ).toBeVisible();
+    await expect(canvas.getByText('W kolejce')).toBeVisible();
+    await expect(canvas.getByText(/Claude nie kontynuuje: Files changed/)).toBeVisible();
+    await userEvent.type(editor, 'Committed. Go on.');
+    await expect(canvas.getByRole('button', { name: 'Kontynuuj' })).toBeEnabled();
+  },
+};
+
+/** The attempt ended before a message was delivered: Not delivered; the Composer is the Session's. */
+export const AttemptEndedNotDeliveredMobile: Story = {
+  tags: ['contract'],
+  args: {
+    owner: 'attempt-messages-ended',
+    api: deliveringApi(attemptStoppedSnapshot('ended'), 'continued'),
+  },
+  globals: NARROW_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Nie dostarczono')).toBeVisible();
     await expect(canvas.getByText(waitingHint)).toBeVisible();
-    await userEvent.type(editor, 'Go on.');
-    await userEvent.click(canvas.getByRole('button', { name: 'Wyślij' }));
-    await expect(
-      await canvas.findByText(/Claude kontynuuje próbę z Twoją wiadomością/),
-    ).toBeVisible();
+    await expect(canvas.queryByText('W kolejce')).toBeNull();
   },
 };

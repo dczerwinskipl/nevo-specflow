@@ -29,8 +29,9 @@ afterEach(async () => {
 const ATTEMPT = '00000000-0000-4000-8000-0000000000a1';
 const attempt: NonNullable<SessionInfo['agentAttempt']> = {
   attemptId: ATTEMPT,
+  open: true,
   input: 'live',
-  queued: [],
+  messages: [],
 };
 
 /** Sessions an open agent attempt works in, and every owner message routed to one. */

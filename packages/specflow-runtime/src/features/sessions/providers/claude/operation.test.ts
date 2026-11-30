@@ -905,6 +905,26 @@ describe('owner messages written into a running Claude Turn', () => {
     ).rejects.toBeInstanceOf(SessionError);
   });
 
+  it('is delivered when Claude echoes it with its own id: in order, a repeated echo once', async () => {
+    const f = fixture();
+    await f.ready();
+    const second = { messageId: randomUUID(), text: 'And log the rollback.' };
+    await f.operation.input!(hint);
+    await f.operation.input!(second);
+    // Not delivered before its echo.
+    expect(f.facts.some((fact) => fact.kind === 'owner-message')).toBe(false);
+    echo(f, hint.messageId, hint.text);
+    echo(f, hint.messageId, hint.text);
+    echo(f, second.messageId, second.text);
+    f.result();
+    await f.operation.done;
+
+    expect(f.facts.flatMap((fact) => (fact.kind === 'owner-message' ? [fact.key] : []))).toEqual([
+      hint.messageId,
+      second.messageId,
+    ]);
+  });
+
   it('refuses an echo of a message it never sent', async () => {
     const f = fixture();
     await f.ready();

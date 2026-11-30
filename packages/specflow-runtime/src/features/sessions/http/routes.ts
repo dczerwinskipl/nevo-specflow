@@ -467,10 +467,14 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
           if (routed) {
             return reply.code(202).send(routed);
           }
-        } else if (body.agentAttempt) {
+        } else if (body.agentAttempt || (await agentStepOf(request, identity))) {
+          // Fails closed: a message for an attempt, or in a Session an agent attempt worked in,
+          // where this Runtime cannot route it to the attempt (no home Specification, or agent
+          // execution is off) never starts a separate chat Turn. Every attempt Session has a home
+          // Specification: agent step execution refuses a Turn in any other.
           throw new SessionError(
             'TURN_CONFLICT',
-            "The agent's attempt ended before your message reached it; nothing was sent.",
+            "This message cannot reach the agent's attempt in this Runtime; nothing was sent.",
             { reason: 'agent-attempt-closed' },
           );
         }

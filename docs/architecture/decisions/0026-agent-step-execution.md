@@ -457,52 +457,70 @@ present it as the decision of a particular row.
 attempt (`TURN_CONFLICT`, reason `agent-attempt-open`, the Session's `ownerMessageHold`) and pointed
 the owner to Continue with a note or Take over. The owner talks to the agent the way Claude Code
 works: at any time, in the Session, and the message is part of the **same attempt**, with its scope,
-permissions, journal and baseline.
+permissions, journal and baseline. Owner review 2026-11-30 accepted the Stop, restart and attempt-end
+rules below and named the states.
 
 - **Prevented at the boundary.** Start a Turn (`POST /api/sessions/:id/turns`) in the Session an
   open attempt works in never starts a separate chat Turn (that Turn had a narrower scope, could not
-  finish the step and broke Continue's baseline): the Runtime routes the message to the attempt. A
-  message carries the attempt the owner wrote to (`StartTurn.agentAttempt`, from
-  `SessionInfo.agentAttempt`); if that attempt ended meanwhile the message is refused
-  (`TURN_CONFLICT`, reason `agent-attempt-closed`) and nothing is sent, never turned into an ordinary
-  Turn. A message to the attempt that names another agent, model, effort or work mode is refused
-  (`SESSION_INPUT_INVALID`): the attempt keeps its own. After the attempt ended, the Session takes
-  ordinary Turns again (D11b).
+  finish the step and broke Continue's baseline): the Runtime routes the message to the attempt. It
+  fails closed: an attempt works only in a Session of its own Specification (the Turn is refused
+  `WORKFLOW_STATE_CORRUPT` otherwise), and a message for an attempt, or in a Session an attempt
+  worked in, that this Runtime cannot route (no home Specification, agent execution off) is refused
+  (`TURN_CONFLICT`, `agent-attempt-closed`), never turned into an ordinary Turn. A message carries the
+  attempt the owner wrote to (`StartTurn.agentAttempt`, from `SessionInfo.agentAttempt` while
+  `open`); if that attempt ended meanwhile it is refused the same way and nothing is sent. A message
+  that names another agent, model, effort or work mode is refused (`SESSION_INPUT_INVALID`). After
+  the attempt ended, the Session takes ordinary Turns again (D11b).
+- **States: Queued, Delivered, Not delivered** (owner, 2026-11-30), never read or unread: nothing
+  proves the model acted on a message. **Delivered** is the moment the provider took the message into
+  the agent's conversation: for a running Claude Turn, when Claude echoes it with the uuid SpecFlow
+  gave it (`isReplay`, `--replay-user-messages`); for a Continue, when the Turn whose request carries
+  it is bound. **Queued**: recorded, not delivered yet. **Not delivered**: the attempt ended first.
 - **Recorded first.** Every owner message is recorded on the attempt's journal before it reaches
-  the agent (`ownerMessages`: `queued`, `sent` to a running Turn, `read`), idempotent by a message
-  id derived from the request id, so a retry or a Runtime restart never loses or doubles it. The
-  journal write is a local annotation under the workflow's `serialize` section: it takes no claim
-  admission and changes nothing the attempt commits. At most 40 messages per attempt, each at most
-  `AGENT_OWNER_NOTE_MAX_LENGTH` characters.
+  the agent (`ownerMessages`: `queued`, `sent` to a running Turn, `delivered`), idempotent by a
+  message id derived from the request id. The journal write is a local annotation under the
+  workflow's `serialize` section: no claim admission, nothing the attempt commits. At most 40
+  messages per attempt, each at most `AGENT_OWNER_NOTE_MAX_LENGTH` characters.
 - **Agent working (its Turn runs): delivered mid-Turn.** The message is written into the running
   Turn (`ProviderOperation.input`, drivers with `supportsTurnInput`). Claude's stream-json input
   takes user messages during a Turn (measured with Claude 2.1.312 and SpecFlow's argv: a message
-  written while a Bash call ran was read after its result and changed the same Turn's answer; one
-  `result`). The Turn runs with `--replay-user-messages`: Claude echoes each message it takes with
-  the uuid SpecFlow gave it and `isReplay`, at the exact point it read it, which the Session records
-  as the owner's own `request` entry there and the journal records `read`. A message Claude takes
-  only after a result (it arrived as the agent finished) runs on in the same process as one more
+  written while a Bash call ran was taken after its result and changed the same Turn's answer; one
+  `result`). A message Claude takes only after a result runs on in the same process as one more
   result of the same Turn (measured: a second `system/init` and `result`); the driver ends the Turn
-  only once every message it wrote was echoed, so a written message is never dropped by a normal
-  end.
+  only once every message it wrote was echoed. A repeated echo of the same uuid is the same delivery.
+- **Delivery is provable from the store.** The echo becomes the owner's `request` entry in the
+  Session's conversation whose id is the message id (`delivery: delivered`), committed **before** the
+  journal records `delivered`. Whenever a Turn ended with a message still `sent`, the Runtime
+  reconciles it against that entry (the Composer's read, any message, every Continue): one the
+  conversation recorded is `delivered`, so a restart between the two records never sends it again.
+  **Remaining window, at least once:** if the Runtime stops after Claude took a message but before
+  the echo's entry was committed (Claude echoes it at once; the window is the store write), the
+  message counts as not delivered and the next Continue carries it again. Reading Claude's own
+  session transcript would close it; that is not done.
 - **Turn ending, or no live input: queued.** A message the running Turn no longer takes (it is
-  ending), or a provider without live input, stays `queued`; the Composer says the agent reads it
-  when it finishes the current step. Once that Turn ended in this process (not by Stop or Return),
-  the attempt continues with the queued messages (a Continue whose request id derives from the
-  first message, so it starts once).
+  ending), or a provider without live input, stays `queued`. Once that Turn ended in this process
+  (not by Stop or Return), the attempt continues with the queued messages (a Continue whose request
+  id derives from the first message, so it starts once). If that continuation is refused (a changed
+  baseline, a busy project, an execution limit), the refusal is recorded on the journal
+  (`continueRefusal`, cleared when a Turn is bound) and the Composer says it beside the queued
+  messages with what to do; they wait for the owner's Continue.
 - **Agent stopped or waiting (no Turn runs): the continuation.** The message is Continue's note,
   through the Continue-with-note path with the same request, journal and baseline rules; the
   explicit Continue in Now is unchanged. A Continue the attempt refuses refuses the message
-  (`TURN_CONFLICT`, reason `agent-attempt-refused`, the workflow's sentence as its message). **Every Continue carries the pending messages** (queued,
-  and sent ones the ended Turn did not read) in the order sent, after the brief, and the Engine
-  records them `read` in the same journal write as the Turn's binding, exactly once.
-- **Stop and restart.** A Stop never continues by itself: messages the agent has not read stay
-  pending and listed above the Composer, and the next Continue (explicit or a new message) carries
-  them. A Runtime restart behaves the same: the journal keeps them, nothing restarts the agent on
-  its own. A message pending when the attempt ends (finished, returned, taken over) is never
-  delivered; the history lists it as not read.
-- **History.** Each owner message is an `owner-message` event of the attempt (`note`, `pending`
-  while unread); the Activity history lists it with the Continue notes.
+  (`TURN_CONFLICT`, reason `agent-attempt-refused`, the workflow's sentence as its message). **Every
+  Continue carries the queued messages** (and sent ones the ended Turn did not deliver) in the order
+  sent, after the brief, each recorded as the owner's own delivered entry, and the Engine records
+  them `delivered` in the same journal write as the Turn's binding.
+- **Stop, restart and attempt end** (accepted by the owner, 2026-11-30). A Stop or a Runtime restart
+  never continues by itself: queued messages stay queued and the next Continue (explicit or a new
+  message) carries them. The end of the attempt (finished, returned, taken over) ends delivery: its
+  queued messages are **Not delivered**, shown so in the Session (`agentAttempt.open: false`) and the
+  history. A result that waits for the owner's Confirm (D17) lists them (`notDelivered` on the
+  `awaiting-confirmation` position) and offers to send them back with Reject: they become the
+  feedback the step's next attempt starts with.
+- **History.** Each owner message is an `owner-message` event of the attempt (`note`; `delivery`
+  `queued` or `not-delivered` while not delivered); the Activity history lists it with the Continue
+  notes.
 - **Take over stays a separate, explicit action** (D19).
 
 ### D22 — Create can start the first step with an agent (supersedes dogfood D5)

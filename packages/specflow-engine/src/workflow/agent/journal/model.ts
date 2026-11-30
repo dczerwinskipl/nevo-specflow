@@ -86,18 +86,33 @@ export interface AgentTurnBinding {
  *
  * - `queued`: not given to the agent yet; the next Turn of the attempt carries it (a Continue, or the
  *   continuation that starts once the current Turn ended);
- * - `sent`: written into the running Turn `invocationId`; it counts as queued again once that Turn
- *   ended without the agent reading it (`pendingAgentOwnerMessages`);
- * - `read`: the agent read it, in the Turn `invocationId` (mid-Turn, or as part of the request a
- *   Continue's Turn started with), at `readAt`.
+ * - `sent`: written into the running Turn `invocationId`, not yet acknowledged by the provider; it
+ *   counts as queued again once that Turn ended without the acknowledgement
+ *   (`pendingAgentOwnerMessages`), unless the Session's transcript shows it was delivered;
+ * - `delivered`: the provider took it into the agent's conversation, in the Turn `invocationId`, at
+ *   `deliveredAt`: mid-Turn, when the provider echoed it (Claude's `isReplay` with the message's own
+ *   uuid), or as part of the request a Continue's Turn started with. Delivered says the agent was
+ *   given it, never that the model acted on it.
  */
 export interface AgentOwnerMessage {
   readonly messageId: string;
   readonly text: string;
   readonly sentAt: string;
-  readonly state: 'queued' | 'sent' | 'read';
+  readonly state: 'queued' | 'sent' | 'delivered';
   readonly invocationId?: string;
-  readonly readAt?: string;
+  readonly deliveredAt?: string;
+}
+
+/**
+ * Why the attempt did not continue by itself with the owner's queued messages once its Turn ended
+ * (a changed baseline, a busy project, an execution limit): what the Composer says beside them.
+ * Cleared when a Turn of the attempt is bound.
+ */
+export interface AgentContinueRefusal {
+  /** The agent option's reason (`baseline-changed`, …), else the refusal's code. */
+  readonly reason: string;
+  readonly message: string;
+  readonly at: string;
 }
 
 /**
@@ -328,6 +343,8 @@ export interface AgentAttemptJournal {
   readonly confirmation?: AgentOwnerConfirmation;
   /** The owner's messages to the agent during the attempt, in the order sent. */
   readonly ownerMessages?: readonly AgentOwnerMessage[];
+  /** Why the attempt did not continue by itself with its queued messages (cleared by a new Turn). */
+  readonly continueRefusal?: AgentContinueRefusal;
 }
 
 /**
@@ -539,14 +556,21 @@ const JournalSchema = Type.Object(
             messageId: uuid,
             text: Type.String({ minLength: 1, maxLength: AGENT_OWNER_NOTE_MAX_LENGTH }),
             sentAt: timestamp,
-            state: Type.Union([Type.Literal('queued'), Type.Literal('sent'), Type.Literal('read')]),
+            state: Type.Union([
+              Type.Literal('queued'),
+              Type.Literal('sent'),
+              Type.Literal('delivered'),
+            ]),
             invocationId: Type.Optional(uuid),
-            readAt: Type.Optional(timestamp),
+            deliveredAt: Type.Optional(timestamp),
           },
           closed,
         ),
         { maxItems: AGENT_OWNER_MESSAGES_MAX },
       ),
+    ),
+    continueRefusal: Type.Optional(
+      Type.Object({ reason: text(100), message: text(4000), at: timestamp }, closed),
     ),
     confirmation: Type.Optional(
       Type.Object(

@@ -374,7 +374,7 @@ function ExceptionalEvents({ item }: { readonly item: AgentHistoryItem }) {
 
 /**
  * The notes the owner sent the agent, in their order: with a Continue (or a start), and the
- * messages written in the Session while the attempt was open (an unread one says so). What the
+ * messages written in the Session while the attempt was open (one not delivered says so). What the
  * owner told the agent to do differently is part of what happened, so the history keeps it.
  */
 function OwnerNotes({ item }: { readonly item: AgentHistoryItem }) {
@@ -391,9 +391,11 @@ function OwnerNotes({ item }: { readonly item: AgentHistoryItem }) {
       {notes.map((event, index) => (
         <li key={`note-${index}`} className="whitespace-pre-wrap [overflow-wrap:anywhere]">
           {t(
-            event.pending
-              ? 'workflowExecution.attemptHistory.ownerNotePending'
-              : 'workflowExecution.attemptHistory.ownerNote',
+            event.delivery === 'queued'
+              ? 'workflowExecution.attemptHistory.ownerNoteQueued'
+              : event.delivery === 'not-delivered'
+                ? 'workflowExecution.attemptHistory.ownerNoteNotDelivered'
+                : 'workflowExecution.attemptHistory.ownerNote',
             { note: event.note },
           )}
           {event.at ? (

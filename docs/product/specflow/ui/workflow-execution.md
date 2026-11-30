@@ -628,7 +628,10 @@ The attempt is finished and committed before the owner decides.
   feedback, which opens the [Feedback view](#feedback) of that attempt), then an info note with what Confirm applies ("Confirming approves the 5 draft tasks
   (t-01 to t-05) and moves to <next>.", **See Tasks**; "records the agent's decisions on N tasks"
   when it proposes decisions on Tasks; "completes the workflow" or "ends the workflow as abandoned"
-  when it ends the run). Actions **Confirm** (main) and **Reject**.
+  when it ends the run). When the owner wrote to the agent and it finished before getting some of
+  it (`notDelivered`, ADR 0026 D23), an attention note lists those messages ("Not delivered to the
+  agent before it finished:") with **Send back to the agent with Reject**, which opens Reject with
+  them as its feedback. Actions **Confirm** (main) and **Reject**.
 - **Confirm** applies the transition and its effects as the owner, an ordinary owner write. While the
   attempt commit is pending or has failed, **Confirm and Reject are both disabled** (a Reject would
   write the run into the agent's uncommitted work) and one note explains why for both in plain

@@ -2,7 +2,7 @@ import { findStep } from '@nevo/workflow';
 
 import { runReadRequest } from '../../../project/request-verification-memo';
 import type { WorkflowDependencies } from '../../operations/loaded-execution';
-import type { WorkflowRun, WorkflowSubject } from '../../state/model';
+import { agentAttemptBindingOf, type WorkflowRun, type WorkflowSubject } from '../../state/model';
 
 /**
  * The agent attempt a Session was made for: the first attempt of the Specification's runs whose
@@ -15,6 +15,8 @@ export interface AgentSessionOrigin {
   readonly step: { readonly id: string; readonly title: string };
   readonly attempt: number;
   readonly task?: { readonly id: string; readonly title: string };
+  /** The latest agent attempt that worked in the Session (its `attemptId`), when recorded. */
+  readonly latestAttemptId?: string;
 }
 
 /**
@@ -30,6 +32,7 @@ export function readAgentSessionOrigins(
   return runReadRequest(async () => {
     const snapshot = await workflow.store.read(specId);
     const found = new Map<string, AgentSessionOrigin & { readonly startedAt: string }>();
+    const latest = new Map<string, { readonly attemptId: string; readonly startedAt: string }>();
     const visit = (
       run: WorkflowRun,
       subject: WorkflowSubject,
@@ -40,6 +43,16 @@ export function readAgentSessionOrigins(
         const actor = record.actor;
         const sessionId = actor?.class === 'agent' ? actor.details.sessionId : undefined;
         const known = sessionId === undefined ? undefined : found.get(sessionId);
+        const binding = agentAttemptBindingOf(record);
+        const newest = sessionId === undefined ? undefined : latest.get(sessionId);
+        if (
+          sessionId !== undefined &&
+          binding &&
+          (!newest || newest.startedAt <= record.startedAt)
+        ) {
+          latest.set(sessionId, { attemptId: binding.attemptId, startedAt: record.startedAt });
+        }
+
         if (
           sessionId === undefined ||
           (known !== undefined && known.startedAt <= record.startedAt)
@@ -72,7 +85,11 @@ export function readAgentSessionOrigins(
     }
 
     return new Map(
-      [...found].map(([sessionId, { startedAt: _startedAt, ...origin }]) => [sessionId, origin]),
+      [...found].map(([sessionId, { startedAt: _startedAt, ...origin }]) => {
+        const attemptId = latest.get(sessionId)?.attemptId;
+
+        return [sessionId, attemptId ? { ...origin, latestAttemptId: attemptId } : origin];
+      }),
     );
   });
 }

@@ -54,6 +54,8 @@ interface FactDependencies extends Pick<StoreDatabase, 'get' | 'run'> {
     digest?: WorkDigest,
     error?: ConversationEntry['error'],
     notice?: ConversationEntry['notice'],
+    origin?: ConversationEntry['origin'],
+    delivered?: { readonly messageId: string },
   ): ConversationEntry;
   reviseWorkDigest(this: void, session: StoredSession, turn: StoredTurn): void;
 }
@@ -120,8 +122,21 @@ export function createProviderFacts({
     }
 
     if (f.kind === 'owner-message') {
-      // The owner's own words, at the point of the Turn where the agent read them.
-      entry(s, c.turnId, 'request', preview(body(c.sessionId, f.text)));
+      // The owner's own words, at the point of the Turn where the provider delivered them; the
+      // entry is the message's id, so its delivery is provable from the store after a restart.
+      entry(
+        s,
+        c.turnId,
+        'request',
+        preview(body(c.sessionId, f.text)),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { messageId: f.key },
+      );
     }
 
     if (f.kind === 'lost') {

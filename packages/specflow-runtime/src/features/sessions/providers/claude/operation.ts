@@ -131,6 +131,8 @@ export function createClaudeOperation(
    * Claude takes the message after it and runs on in the same process.
    */
   const inputs = new Map<string, string>();
+  /** The owner messages Claude echoed already: an echo again is the same delivery. */
+  const echoed = new Set<string>();
   /** Owner messages given before the request was sent: written right after it. */
   const early: unknown[] = [];
   /** False once the Turn's last result was read (or it stops): no input is taken any more. */
@@ -475,10 +477,15 @@ export function createClaudeOperation(
 
           const text = inputs.get(uuid);
           if (text === undefined) {
+            if (echoed.has(uuid)) {
+              continue;
+            }
+
             throw new ClaudeProtocolError('It echoed a message SpecFlow did not send.');
           }
 
           inputs.delete(uuid);
+          echoed.add(uuid);
           await protocol.flush();
           await publish({ kind: 'owner-message', key: uuid, text });
           continue;

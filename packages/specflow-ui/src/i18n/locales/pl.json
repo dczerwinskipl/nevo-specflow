@@ -2163,13 +2163,21 @@
     },
     "composerPlaceholder": "Napisz do {{agent}}…",
     "composerPlaceholderWorking": "Dodaj instrukcję dla {{agent}}…",
+    "continueAttempt": "Kontynuuj",
     "attemptMessage": {
-      "delivered": "Wysłano. {{agent}} przeczyta to w następnym kroku i będzie kontynuować.",
-      "queued": "{{agent}} przeczyta to, gdy skończy bieżący krok.",
-      "continued": "{{agent}} kontynuuje próbę z Twoją wiadomością.",
-      "after-step": "{{agent}} czyta wiadomość, gdy skończy bieżący krok.",
-      "waitingForStep": "Czeka, aż {{agent}} skończy bieżący krok:",
-      "waitingForContinue": "Jeszcze nieprzeczytane. {{agent}} przeczyta to, gdy próba będzie kontynuowana:"
+      "state": {
+        "queued": "W kolejce",
+        "delivered": "Dostarczono",
+        "not-delivered": "Nie dostarczono"
+      },
+      "help": {
+        "queuedLive": "{{agent}} dostanie ją w następnym kroku.",
+        "queuedAfterStep": "{{agent}} dostanie ją, gdy skończy bieżący krok.",
+        "queuedStopped": "{{agent}} dostanie ją, gdy próba będzie kontynuowana.",
+        "delivered": "Przekazana agentowi w tej próbie. Nie pokazuje, czy ją uwzględnił.",
+        "notDelivered": "Próba zakończyła się, zanim tę wiadomość udało się dostarczyć."
+      },
+      "continueRefused": "{{agent}} nie kontynuuje: {{reason}} Gdy to rozwiążesz, wyślij wiadomość albo naciśnij Kontynuuj."
     }
   },
   "sessionStart": {
@@ -3252,6 +3260,11 @@
       "confirming": "Potwierdzanie…",
       "reject": "Odrzuć",
       "rejectTitle": "Odrzuć wynik agenta",
+      "notDelivered_one": "Nie dostarczono agentowi, zanim skończył:",
+      "notDelivered_few": "Nie dostarczono agentowi, zanim skończył ({{count}}):",
+      "notDelivered_many": "Nie dostarczono agentowi, zanim skończył ({{count}}):",
+      "notDelivered_other": "Nie dostarczono agentowi, zanim skończył ({{count}}):",
+      "sendBack": "Odeślij agentowi przez Odrzuć",
       "rejectDescription": "Krok {{step}} wraca do stanu gotowego do startu, a Twoja uwaga staje się jego przekazaniem. Propozycja agenta „{{result}}” nie jest stosowana.",
       "rejectDescriptionDrafts": "Krok {{step}} wraca do stanu gotowego do startu, a Twoja uwaga staje się jego przekazaniem. Propozycja agenta „{{result}}” nie jest stosowana; zadania robocze i dokumenty, które agent napisał, zostają bez zmian.",
       "feedbackLabel": "Co należy zmienić (wymagane)",
@@ -3324,7 +3337,8 @@
         "commitFailed": "Ukończone, ale bez commita"
       },
       "ownerNote": "Twoja wskazówka dla agenta: {{note}}",
-      "ownerNotePending": "Twoja wskazówka dla agenta (jeszcze nieprzeczytana): {{note}}",
+      "ownerNoteQueued": "Twoja wskazówka dla agenta (w kolejce): {{note}}",
+      "ownerNoteNotDelivered": "Twoja wskazówka dla agenta (nie dostarczono): {{note}}",
       "event": {
         "started": "Start",
         "handed-over": "Przekazano agentowi",

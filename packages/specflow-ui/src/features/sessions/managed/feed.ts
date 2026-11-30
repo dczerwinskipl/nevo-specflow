@@ -1,7 +1,6 @@
 import type {
   SessionSnapshot,
   StartTurn,
-  StartTurnResult,
   RespondInteraction,
   SessionChange,
   ReconcileTurnResult,
@@ -73,11 +72,6 @@ export interface FeedState {
   archivedRefusal: boolean;
   /** The user's check of the `unknown` Turn `turnId` (absent: nothing asked or it settled). */
   reconcile?: ReconcileState;
-  /**
-   * What the last message to the Session's open agent attempt became (`StartTurnResult.delivery`):
-   * said in the Composer until the owner writes again.
-   */
-  delivery?: NonNullable<StartTurnResult['delivery']>;
 }
 /**
  * `pending`: the request is in flight. `settled`: the Runtime answered 200; it stays until the
@@ -448,7 +442,9 @@ export function createSessionFeed(
     }
 
     // A message to the open agent attempt keeps the attempt's agent, model and work mode.
-    const attempt = state.snapshot?.session.agentAttempt;
+    const attempt = state.snapshot?.session.agentAttempt?.open
+      ? state.snapshot.session.agentAttempt
+      : undefined;
     const request =
       state.pending ??
       (attempt
@@ -496,8 +492,7 @@ export function createSessionFeed(
     }
 
     sentAfter ??= state.pending ? undefined : latestOrdinal;
-    const { delivery: _previous, ...sending } = state;
-    notify({ ...sending, pending: request, commandBusy: true, commandError: false });
+    notify({ ...state, pending: request, commandBusy: true, commandError: false });
     try {
       const started = await api.start(sessionId, request);
       sentAfter = undefined;
@@ -516,16 +511,12 @@ export function createSessionFeed(
         save(':draft', '');
       }
 
-      const next: FeedState = {
-        ...state,
-        draft,
-        commandBusy: false,
-        ...(started.delivery ? { delivery: started.delivery } : {}),
-      };
+      const next: FeedState = { ...state, draft, commandBusy: false };
       delete next.pending;
       notify(next);
-      if (started.delivery === 'queued') {
-        // No Session change says so: the attempt's waiting messages are read again.
+      if (started.delivery === 'queued' || started.delivery === 'delivered') {
+        // No Session change says so: the attempt's messages are read again, so the message shows
+        // Queued until the agent's conversation shows it Delivered.
         void refreshAttempt();
       }
     } catch (error) {
@@ -706,8 +697,7 @@ export function createSessionFeed(
     },
     setDraft(draft: string) {
       save(':draft', draft);
-      const { delivery: _said, ...next } = state;
-      notify({ ...next, draft });
+      notify({ ...state, draft });
     },
     /** Selects the next Turn's model/effort override; absent values inherit the Session's current pair. */
     setModel(modelId: string | undefined, effort: string | undefined) {

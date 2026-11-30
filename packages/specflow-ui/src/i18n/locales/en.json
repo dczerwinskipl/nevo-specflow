@@ -2163,13 +2163,21 @@
     },
     "composerPlaceholder": "Message {{agent}}…",
     "composerPlaceholderWorking": "Add an instruction for {{agent}}…",
+    "continueAttempt": "Continue",
     "attemptMessage": {
-      "delivered": "Sent. {{agent}} reads it at its next step and carries on.",
-      "queued": "{{agent}} will read this when it finishes the current step.",
-      "continued": "{{agent}} continues the attempt with your message.",
-      "after-step": "{{agent}} reads a message when it finishes the current step.",
-      "waitingForStep": "Waiting until {{agent}} finishes the current step:",
-      "waitingForContinue": "Not read yet. {{agent}} reads it when the attempt continues:"
+      "state": {
+        "queued": "Queued",
+        "delivered": "Delivered",
+        "not-delivered": "Not delivered"
+      },
+      "help": {
+        "queuedLive": "{{agent}} gets it at its next step.",
+        "queuedAfterStep": "{{agent}} gets it when it finishes the current step.",
+        "queuedStopped": "{{agent}} gets it when the attempt continues.",
+        "delivered": "Given to the agent in this attempt. This does not show whether it acted on it.",
+        "notDelivered": "The attempt ended before this message could be delivered."
+      },
+      "continueRefused": "{{agent}} did not continue: {{reason}} When that is resolved, send a message or press Continue."
     }
   },
   "sessionStart": {
@@ -3252,6 +3260,9 @@
       "confirming": "Confirming…",
       "reject": "Reject",
       "rejectTitle": "Reject the agent’s result",
+      "notDelivered_one": "Not delivered to the agent before it finished:",
+      "notDelivered_other": "Not delivered to the agent before it finished ({{count}}):",
+      "sendBack": "Send back to the agent with Reject",
       "rejectDescription": "{{step}} goes back to ready to start, with your feedback as its hand-off. The agent’s proposal {{result}} is not applied.",
       "rejectDescriptionDrafts": "{{step}} goes back to ready to start, with your feedback as its hand-off. The agent’s proposal {{result}} is not applied; the draft tasks and documents it wrote stay as they are.",
       "feedbackLabel": "What should change (required)",
@@ -3324,7 +3335,8 @@
         "commitFailed": "Finished, but not committed"
       },
       "ownerNote": "Your note for the agent: {{note}}",
-      "ownerNotePending": "Your note for the agent (not read yet): {{note}}",
+      "ownerNoteQueued": "Your note for the agent (queued): {{note}}",
+      "ownerNoteNotDelivered": "Your note for the agent (not delivered): {{note}}",
       "event": {
         "started": "Started",
         "handed-over": "Handed to the agent",

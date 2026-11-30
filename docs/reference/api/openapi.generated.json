@@ -3912,13 +3912,17 @@
                 "type": "object",
                 "required": [
                   "attemptId",
+                  "open",
                   "input",
-                  "queued"
+                  "messages"
                 ],
                 "properties": {
                   "attemptId": {
                     "type": "string",
                     "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "open": {
+                    "type": "boolean"
                   },
                   "input": {
                     "anyOf": [
@@ -3936,14 +3940,15 @@
                       }
                     ]
                   },
-                  "queued": {
+                  "messages": {
                     "type": "array",
                     "items": {
                       "type": "object",
                       "required": [
                         "messageId",
                         "text",
-                        "sentAt"
+                        "sentAt",
+                        "state"
                       ],
                       "properties": {
                         "messageId": {
@@ -3957,11 +3962,45 @@
                         "sentAt": {
                           "type": "string",
                           "maxLength": 40
+                        },
+                        "state": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "queued"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "not-delivered"
+                              ]
+                            }
+                          ]
                         }
                       },
                       "additionalProperties": false
                     },
                     "maxItems": 40
+                  },
+                  "continueRefusal": {
+                    "type": "object",
+                    "required": [
+                      "reason",
+                      "message"
+                    ],
+                    "properties": {
+                      "reason": {
+                        "type": "string",
+                        "maxLength": 100
+                      },
+                      "message": {
+                        "type": "string",
+                        "maxLength": 4000
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false
@@ -6491,6 +6530,14 @@
                   "confirmsDigest": {
                     "type": "string",
                     "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "notDelivered": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 4000
+                    },
+                    "maxItems": 1000
                   }
                 }
               },
@@ -15224,10 +15271,20 @@
                                 "type": "string",
                                 "maxLength": 4000
                               },
-                              "pending": {
-                                "type": "boolean",
-                                "enum": [
-                                  true
+                              "delivery": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "queued"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "not-delivered"
+                                    ]
+                                  }
                                 ]
                               }
                             }
@@ -18374,13 +18431,17 @@
                           "type": "object",
                           "required": [
                             "attemptId",
+                            "open",
                             "input",
-                            "queued"
+                            "messages"
                           ],
                           "properties": {
                             "attemptId": {
                               "type": "string",
                               "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                            },
+                            "open": {
+                              "type": "boolean"
                             },
                             "input": {
                               "anyOf": [
@@ -18398,14 +18459,15 @@
                                 }
                               ]
                             },
-                            "queued": {
+                            "messages": {
                               "type": "array",
                               "items": {
                                 "type": "object",
                                 "required": [
                                   "messageId",
                                   "text",
-                                  "sentAt"
+                                  "sentAt",
+                                  "state"
                                 ],
                                 "properties": {
                                   "messageId": {
@@ -18419,11 +18481,45 @@
                                   "sentAt": {
                                     "type": "string",
                                     "maxLength": 40
+                                  },
+                                  "state": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "queued"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-delivered"
+                                        ]
+                                      }
+                                    ]
                                   }
                                 },
                                 "additionalProperties": false
                               },
                               "maxItems": 40
+                            },
+                            "continueRefusal": {
+                              "type": "object",
+                              "required": [
+                                "reason",
+                                "message"
+                              ],
+                              "properties": {
+                                "reason": {
+                                  "type": "string",
+                                  "maxLength": 100
+                                },
+                                "message": {
+                                  "type": "string",
+                                  "maxLength": 4000
+                                }
+                              },
+                              "additionalProperties": false
                             }
                           },
                           "additionalProperties": false
@@ -19246,6 +19342,12 @@
                               }
                             },
                             "additionalProperties": false
+                          },
+                          "delivery": {
+                            "type": "string",
+                            "enum": [
+                              "delivered"
+                            ]
                           },
                           "createdAt": {
                             "type": "string",
@@ -20925,6 +21027,12 @@
                               }
                             },
                             "additionalProperties": false
+                          },
+                          "delivery": {
+                            "type": "string",
+                            "enum": [
+                              "delivered"
+                            ]
                           },
                           "createdAt": {
                             "type": "string",

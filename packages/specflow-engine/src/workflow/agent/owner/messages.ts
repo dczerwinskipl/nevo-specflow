@@ -125,15 +125,16 @@ export interface MarkAgentOwnerMessageInput {
   readonly attemptId: string;
   readonly messageId: string;
   /**
-   * `read`: the agent read it in the Turn it was sent to (the provider acknowledged it);
-   * `queued`: the running Turn did not take it (it was ending), so the next Turn carries it.
+   * `delivered`: the provider acknowledged it in the Turn it was sent to (or the Session's transcript
+   * shows it there); `queued`: the running Turn did not take it (it was ending), so the next Turn
+   * carries it.
    */
-  readonly state: 'read' | 'queued';
+  readonly state: 'delivered' | 'queued';
 }
 
 /**
- * Moves a `sent` message on: `read` once the agent read it, `queued` when its Turn refused it. A
- * message already in that state (a replay) or `read` already is left as it is.
+ * Moves a `sent` message on: `delivered` once the provider acknowledged it, `queued` when its Turn
+ * refused it. A message already in that state (a replay) or `delivered` already is left as it is.
  */
 export function markAgentOwnerMessage(
   dependencies: AgentAttemptDependencies,
@@ -152,8 +153,8 @@ export function markAgentOwnerMessage(
 
     const { invocationId: _notTaken, ...rest } = known;
     const next: AgentOwnerMessage =
-      input.state === 'read'
-        ? { ...known, state: 'read', readAt: isoNow(workflow) }
+      input.state === 'delivered'
+        ? { ...known, state: 'delivered', deliveredAt: isoNow(workflow) }
         : { ...rest, state: 'queued' };
     await dependencies.journal.publish({
       ...journal,
@@ -161,5 +162,38 @@ export function markAgentOwnerMessage(
     });
 
     return next;
+  });
+}
+
+export interface RecordAgentContinueRefusalInput {
+  readonly attemptId: string;
+  readonly reason: string;
+  readonly message: string;
+}
+
+/**
+ * Records why the attempt did not continue by itself with its queued messages, for the Composer to
+ * say beside them; an attempt that ended or has no queued message records nothing.
+ */
+export function recordAgentContinueRefusal(
+  dependencies: AgentAttemptDependencies,
+  input: RecordAgentContinueRefusalInput,
+): Promise<void> {
+  const { workflow } = dependencies;
+
+  return workflow.serialize(async () => {
+    const journal = await dependencies.journal.read(input.attemptId);
+    if (!journal || isAttemptResolved(journal)) {
+      return;
+    }
+
+    await dependencies.journal.publish({
+      ...journal,
+      continueRefusal: {
+        reason: input.reason.slice(0, 100) || 'refused',
+        message: input.message.slice(0, 4000) || 'The attempt cannot continue now.',
+        at: isoNow(workflow),
+      },
+    });
   });
 }

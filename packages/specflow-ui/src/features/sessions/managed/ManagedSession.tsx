@@ -38,12 +38,8 @@ import {
   cn,
   type WorkspaceHeaderAction,
 } from '@nevo/ui';
-import type {
-  ConversationEntry,
-  ProviderDescriptor,
-  SessionSnapshot,
-} from '@nevo/specflow-contracts/sessions';
-import { createSessionFeed, type FeedState, type SessionFeed } from './feed';
+import type { ConversationEntry, ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
+import { createSessionFeed, type SessionFeed } from './feed';
 import { ReadableText, type ReadableTextHandle } from './MessageText';
 import { AnswerMessageActions, RequestMessageActions } from './conversation/MessageActions';
 import { ModelEffortPicker } from './ModelEffortPicker';
@@ -92,6 +88,7 @@ import { transcriptItems } from './conversation/transcriptItems';
 import { TurnOutcomeEvent } from './conversation/TurnOutcomeEvent';
 import { AgentIdentity } from './conversation/AgentIdentity';
 import { ComposerNotice } from './conversation/ComposerNotice';
+import { AttemptMessageStatus, UndeliveredAttemptMessages } from './conversation/AttemptMessages';
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
 import type { ManagedSessionsApi } from './api';
 import { newId } from '../../../shared/ids/newId';
@@ -166,6 +163,15 @@ function EntryRow({
             />
           </div>
         </RequestMessageActions>
+        {/* A message to the agent's attempt says its state; what it means is its tooltip. */}
+        {entry.delivery ? (
+          <div className="mt-1 grid justify-items-end">
+            <AttemptMessageStatus
+              state="delivered"
+              help={t('managedSession.attemptMessage.help.delivered')}
+            />
+          </div>
+        ) : null}
       </article>
     );
   }
@@ -502,7 +508,9 @@ function ManagedSessionConversation({
   const pairUnsupported = !modeRunsModel(provider, workModeId, selectedModelId);
   // The Session of an open agent attempt: a message belongs to that attempt (its agent, model and
   // work mode), read by the agent at its next step while it works, or continuing the attempt.
-  const agentAttempt = snapshot?.session.agentAttempt;
+  const agentAttempt = snapshot?.session.agentAttempt?.open
+    ? snapshot.session.agentAttempt
+    : undefined;
   const agentWorking = !!agentAttempt && !!snapshot?.activeTurn;
   const canSend =
     !!snapshot &&
@@ -534,11 +542,15 @@ function ManagedSessionConversation({
   }, [composerFocusRequested, archived, onComposerFocused]);
   // A Send in flight (not a Stop or another command): the Composer says so at once.
   const sending = state.commandBusy && !!state.pending && !canCancel;
+  // The same action in every state; only what it does is named: with the attempt's agent stopped,
+  // a message continues the attempt.
   const sendActionLabelKey = canCancel
     ? 'managedSession.cancel'
     : state.pending
       ? 'managedSession.retrySend'
-      : 'managedSession.send';
+      : agentAttempt && !snapshot?.activeTurn
+        ? 'managedSession.continueAttempt'
+        : 'managedSession.send';
   const handleComposerSubmit = () => {
     if (!canSend) {
       return;
@@ -759,6 +771,18 @@ function ManagedSessionConversation({
                         );
                     }
                   })}
+                  {snapshot.session.agentAttempt ? (
+                    <UndeliveredAttemptMessages
+                      attempt={snapshot.session.agentAttempt}
+                      delivered={new Set(snapshot.entries.map((entry) => entry.id))}
+                      working={!!snapshot.activeTurn}
+                      agent={
+                        snapshot.session.providerTitle ??
+                        provider?.title ??
+                        snapshot.session.providerId
+                      }
+                    />
+                  ) : null}
                 </div>
                 {/* "Jump to latest": a genuinely independent floating control — deliberately a
                     SIBLING of `composerOverlayNode` below, never a flow child inside it, so its
@@ -957,18 +981,6 @@ function ManagedSessionConversation({
                               })}
                             </InlineNote>
                           </ComposerNotice>
-                        ) : null}
-                        {agentAttempt && !archived && !viewOnly ? (
-                          <AttemptMessageNotes
-                            attempt={agentAttempt}
-                            working={agentWorking}
-                            delivery={state.delivery}
-                            agent={
-                              snapshot.session.providerTitle ??
-                              provider?.title ??
-                              snapshot.session.providerId
-                            }
-                          />
                         ) : null}
                         {state.archivedRefusal && !archived ? (
                           <ComposerNotice className="mb-3 px-4 py-3">
@@ -1270,62 +1282,6 @@ function SessionHeaderTitle({ children }: { children: string }) {
       <Icon name={productIcons.session.item} size="md" className="text-content-secondary" />
       <span className="min-w-0 truncate">{children}</span>
     </span>
-  );
-}
-
-/**
- * What the Composer says about messages to the Session's open agent attempt: how the last one was
- * delivered, that a message waits for the current step while the provider cannot take it mid-step,
- * and the messages the agent has not read yet, in the order sent.
- */
-function AttemptMessageNotes({
-  attempt,
-  working,
-  delivery,
-  agent,
-}: {
-  readonly attempt: NonNullable<SessionSnapshot['session']['agentAttempt']>;
-  readonly working: boolean;
-  readonly delivery: FeedState['delivery'];
-  readonly agent: string;
-}) {
-  const { t } = useTranslation();
-  const waiting = attempt.queued;
-  const said =
-    delivery ??
-    (working && attempt.input === 'after-step' && waiting.length === 0 ? 'after-step' : undefined);
-  if (!said && waiting.length === 0) {
-    return null;
-  }
-
-  return (
-    <ComposerNotice className="mb-3 grid gap-2 px-4 py-3">
-      {said ? (
-        <InlineNote tone="info">{t(`managedSession.attemptMessage.${said}`, { agent })}</InlineNote>
-      ) : null}
-      {waiting.length > 0 ? (
-        <div className="grid gap-1" data-attempt-queued="">
-          <p className="text-body-sm text-content-secondary">
-            {t(
-              working
-                ? 'managedSession.attemptMessage.waitingForStep'
-                : 'managedSession.attemptMessage.waitingForContinue',
-              { agent, count: waiting.length },
-            )}
-          </p>
-          <ul className="grid gap-1">
-            {waiting.map((message) => (
-              <li
-                key={message.messageId}
-                className="line-clamp-2 rounded-control bg-surface-subtle px-3 py-1.5 text-body-sm [overflow-wrap:anywhere]"
-              >
-                {message.text}
-              </li>
-            ))}
-          </ul>
-        </div>
-      ) : null}
-    </ComposerNotice>
   );
 }
 

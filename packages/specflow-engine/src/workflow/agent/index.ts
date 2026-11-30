@@ -43,6 +43,7 @@ export {
 } from './journal/model';
 export {
   markAgentOwnerMessage,
+  recordAgentContinueRefusal,
   recordAgentOwnerMessage,
   type MarkAgentOwnerMessageInput,
   type RecordAgentOwnerMessageInput,

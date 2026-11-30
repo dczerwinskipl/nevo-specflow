@@ -336,26 +336,30 @@ RESULT                        Copy    the original output, verbatim, no gutter
   Session pair), an attention note above the Composer names both and Send stays off until another
   model or mode is picked. A refusal with `details.reason: mode-model-unsupported` says the same,
   never "model not available".
-- **Open agent attempt.** In the Session an open agent attempt works in (`session.agentAttempt`),
-  the Composer writes to that attempt (ADR 0026, D23), at any time:
+- **Agent attempt.** In the Session an agent attempt works in (`session.agentAttempt.open`), the
+  Composer writes to that attempt (ADR 0026, D23), at any time. The Composer stays where it is in
+  every state; only its availability and its action change, never the layout:
   - The placeholder says the state: **Add an instruction for Claude Code…** while the agent works,
     **Message Claude Code…** otherwise. The work mode and Model pickers are off: the attempt keeps
     its own agent, model and mode, and the message carries no override.
-  - While the agent works an empty Composer keeps Stop; a typed message turns the action into Send
-    (as in Claude Code).
-  - After Send an info note above the Composer says what happened, until the owner writes again:
-    **Sent. Claude Code reads it at its next step and carries on.**, **Claude Code will read this
-    when it finishes the current step.** (queued), or **Claude Code continues the attempt with
-    your message.** With a provider that takes no message mid-step, the note says before Send that
-    the agent reads it when it finishes the current step.
-  - Messages the agent has not read yet (`agentAttempt.queued`) are listed above the Composer in
-    the order sent: **Waiting until Claude Code finishes the current step:** while it works, **Not
-    read yet. Claude Code reads it when the attempt continues:** after a Stop or a restart.
-  - A message the agent read appears in the conversation as the owner's own message, where the
-    agent read it (between its steps, or after the brief of a Continue).
+  - The one action: **Stop** while the agent works and nothing is typed, **Send** once a message is
+    typed, **Continue** while the agent is stopped (the message continues the attempt).
+  - Each message to the attempt says its state under its bubble: **Queued**, **Delivered** or **Not
+    delivered**, never read or unread. What the state means is its tooltip (and accessible name),
+    not a line under every message: Queued says when the agent gets it (at its next step, when it
+    finishes the current step, or when the attempt continues); Delivered says it was given to the
+    agent, not whether it acted on it; Not delivered says the attempt ended first.
+  - A delivered message is the owner's own message in the conversation, where the agent got it
+    (between its steps, or after the brief of a Continue). A message not delivered yet follows the
+    conversation in the same bubble, in the order sent; after a send it shows Queued until the
+    conversation shows it Delivered.
+  - When the attempt did not continue by itself with queued messages, one attention note under them
+    says why (the workflow's sentence) and what to do.
+  - Once the attempt ended (`open: false`), the messages it never delivered stay listed as Not
+    delivered, and the Composer is the Session's own.
   - A message to an attempt that ended meanwhile is refused (`agent-attempt-closed`), and so is one
-    whose continuation the attempt refuses now (`agent-attempt-refused`: a changed baseline, a
-    provider that is not ready); the note says nothing was sent, and the draft is kept.
+    whose continuation the attempt refuses now (`agent-attempt-refused`); the alert says nothing was
+    sent, and the draft is kept.
   - Take over stays the explicit action on the Specification.
 - Model and effort are one picker; effort appears only when the provider allows the override. A
   provider without models or without the model override renders no picker.

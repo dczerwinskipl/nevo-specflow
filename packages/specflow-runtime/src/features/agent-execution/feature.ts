@@ -246,7 +246,9 @@ export function createAgentExecutionFeature(
     async attemptMessaging(specId, sessionId) {
       const origin = await originOf(specId, sessionId);
 
-      return origin ? agentStepExecution.attemptMessaging(origin.subject, sessionId) : undefined;
+      return origin
+        ? agentStepExecution.attemptMessaging(origin.subject, sessionId, origin.latestAttemptId)
+        : undefined;
     },
     async ownerMessage(specId, input) {
       const origin = await originOf(specId, input.sessionId);

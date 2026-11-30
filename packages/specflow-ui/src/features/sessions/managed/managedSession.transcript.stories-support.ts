@@ -527,7 +527,7 @@ export function attemptWorkingSnapshot(queued = false): SessionSnapshot {
     ...opening(),
     entry(firstTurn, 'commentary', "I'll write the migration and save it through the CLI."),
     tool(firstTurn, 'Edit', { opened: { command: 1, read: 2, edit: 1 } }),
-    entry(firstTurn, 'request', midTurnHint),
+    entry(firstTurn, 'request', midTurnHint, { id: ids(9902), delivery: 'delivered' }),
     entry(
       firstTurn,
       'commentary',
@@ -542,8 +542,11 @@ export function attemptWorkingSnapshot(queued = false): SessionSnapshot {
       ...served.session,
       agentAttempt: {
         attemptId: openAttemptId,
+        open: true,
         input: 'live',
-        queued: queued ? [{ messageId: ids(9901), text: waitingHint, sentAt: at(40) }] : [],
+        messages: queued
+          ? [{ messageId: ids(9901), text: waitingHint, sentAt: at(40), state: 'queued' }]
+          : [],
       },
     },
     activeTurn: { turnId: firstTurn, state: 'active', revision: 1, startedAt: at(0) },
@@ -551,8 +554,13 @@ export function attemptWorkingSnapshot(queued = false): SessionSnapshot {
   };
 }
 
-/** The open attempt after the owner stopped it with a message still waiting. */
-export function attemptStoppedSnapshot(): SessionSnapshot {
+/**
+ * After the owner stopped the agent with a message still waiting (`refused`: the attempt could not
+ * continue with it by itself), or (`ended`) once the attempt ended without delivering it.
+ */
+export function attemptStoppedSnapshot(
+  variant: 'stopped' | 'refused' | 'ended' = 'stopped',
+): SessionSnapshot {
   ordinal = 0;
   const served = snapshot([...interruptedTurn()]);
 
@@ -562,8 +570,25 @@ export function attemptStoppedSnapshot(): SessionSnapshot {
       ...served.session,
       agentAttempt: {
         attemptId: openAttemptId,
+        open: variant !== 'ended',
         input: 'live',
-        queued: [{ messageId: ids(9901), text: waitingHint, sentAt: at(40) }],
+        messages: [
+          {
+            messageId: ids(9901),
+            text: waitingHint,
+            sentAt: at(40),
+            state: variant === 'ended' ? 'not-delivered' : 'queued',
+          },
+        ],
+        ...(variant === 'refused'
+          ? {
+              continueRefusal: {
+                reason: 'baseline-changed',
+                message:
+                  'Files changed since the agent stopped: backend.md. Commit or undo them, then Continue.',
+              },
+            }
+          : {}),
       },
     },
   };

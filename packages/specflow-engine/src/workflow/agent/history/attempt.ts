@@ -11,7 +11,11 @@ import {
 } from '../finalize/attempt-commit/selection';
 import type { AgentAttemptChanges, AgentAttemptWork } from '../../operations/actions';
 import { loadSubject, type WorkflowDependencies } from '../../operations/loaded-execution';
-import { pendingAgentOwnerMessages, type AgentAttemptJournal } from '../journal/model';
+import {
+  isAttemptResolved,
+  pendingAgentOwnerMessages,
+  type AgentAttemptJournal,
+} from '../journal/model';
 
 export type { AgentAttemptChanges, AgentAttemptWork };
 
@@ -52,8 +56,11 @@ export interface AgentAttemptEvent {
    * `owner-message`.
    */
   readonly note?: string;
-  /** An `owner-message` the agent has not read yet (it waits for the attempt's next Turn). */
-  readonly pending?: true;
+  /**
+   * An `owner-message` not delivered to the agent: `queued` while the attempt is open (its next Turn
+   * carries it), `not-delivered` once the attempt ended without delivering it. Absent: delivered.
+   */
+  readonly delivery?: 'queued' | 'not-delivered';
 }
 
 /**
@@ -260,9 +267,9 @@ function eventsOf(
       turn: number,
       ...(turn.ownerNote !== undefined ? { note: turn.ownerNote } : {}),
     });
-    // The owner's messages the agent read in this Turn: carried by its request, or mid-Turn.
+    // The owner's messages delivered in this Turn: carried by its request, or mid-Turn.
     for (const message of journal.ownerMessages ?? []) {
-      if (message.state === 'read' && message.invocationId === turn.invocationId) {
+      if (message.state === 'delivered' && message.invocationId === turn.invocationId) {
         events.push({
           kind: 'owner-message',
           at: message.sentAt,
@@ -290,8 +297,9 @@ function eventsOf(
     }
   });
 
+  const delivery = isAttemptResolved(journal) ? 'not-delivered' : 'queued';
   for (const message of pendingAgentOwnerMessages(journal)) {
-    events.push({ kind: 'owner-message', at: message.sentAt, note: message.text, pending: true });
+    events.push({ kind: 'owner-message', at: message.sentAt, note: message.text, delivery });
   }
 
   const returnRequest = journal.returnRequest;

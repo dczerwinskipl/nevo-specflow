@@ -369,11 +369,10 @@ describe('the conversation', () => {
 
 describe("the Composer of an open agent attempt's Session", () => {
   const ATTEMPT = '00000000-0000-4000-8000-0000000000a1';
-  /** The Session an open agent attempt works in; `working`: its Turn runs. */
-  function attemptSession(
-    working: boolean,
-    queued: NonNullable<SessionSnapshot['session']['agentAttempt']>['queued'] = [],
-  ): SessionSnapshot {
+  const M1 = '00000000-0000-4000-8000-0000000000f1';
+  type Attempt = NonNullable<SessionSnapshot['session']['agentAttempt']>;
+  /** The Session an agent attempt works in (`open`) or last worked in; `working`: its Turn runs. */
+  function attemptSession(working: boolean, attempt: Partial<Attempt> = {}): SessionSnapshot {
     const served = sessionFixture();
 
     return {
@@ -381,7 +380,7 @@ describe("the Composer of an open agent attempt's Session", () => {
       session: {
         ...served.session,
         capabilities: { ...served.session.capabilities, cancel: true },
-        agentAttempt: { attemptId: ATTEMPT, input: 'live', queued },
+        agentAttempt: { attemptId: ATTEMPT, open: true, input: 'live', messages: [], ...attempt },
       },
       ...(working
         ? {
@@ -396,84 +395,91 @@ describe("the Composer of an open agent attempt's Session", () => {
     };
   }
 
-  it('while the agent works, takes an instruction for the same attempt and says it was delivered', async () => {
-    const start = vi
-      .fn<ManagedSessionsApi['start']>()
-      .mockResolvedValue({ turnId: 'turn-1', delivery: 'delivered' });
-    renderSession(start, {}, attemptSession(true));
+  const queued = (text: string) => ({ messageId: M1, text, sentAt: 't', state: 'queued' as const });
+
+  it('while the agent works, takes an instruction for the same attempt, then shows it Queued', async () => {
+    let sent = false;
+    const start = vi.fn<ManagedSessionsApi['start']>(() => {
+      sent = true;
+
+      return Promise.resolve({ turnId: 'turn-1', delivery: 'delivered' });
+    });
+    const text = 'Be careful: the write must be transactional.';
+    const snapshot = vi.fn<ManagedSessionsApi['snapshot']>(() =>
+      Promise.resolve(
+        withRuntimeTitles(attemptSession(true, sent ? { messages: [queued(text)] } : {})),
+      ),
+    );
+    renderSession(start, { snapshot }, attemptSession(true));
     await settle();
 
     const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
     expect(editor.disabled).toBe(false);
     expect(editor.placeholder).toMatch(/^Add an instruction for /);
     expect(screen.queryByText(/would run outside/)).toBeNull();
-    // Nothing typed: Stop stays; a typed message turns it into Send.
+    // Nothing typed: Stop stays; a typed message turns the same action into Send.
     expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
-    fireEvent.change(editor, { target: { value: 'Be careful: the write must be transactional.' } });
+    fireEvent.change(editor, { target: { value: text } });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await settle();
 
-    expect(start).toHaveBeenCalledOnce();
-    const sent = start.mock.calls[0]![1];
+    const request = start.mock.calls[0]![1];
     // The attempt's own agent, model and work mode: no overrides.
-    expect(Object.keys(sent).sort()).toEqual(['agentAttempt', 'message', 'requestId']);
-    expect(sent).toMatchObject({
-      message: 'Be careful: the write must be transactional.',
-      agentAttempt: { attemptId: ATTEMPT },
-    });
-    expect(screen.getByText(/reads it at its next step and carries on/)).toBeTruthy();
+    expect(Object.keys(request).sort()).toEqual(['agentAttempt', 'message', 'requestId']);
+    expect(request).toMatchObject({ message: text, agentAttempt: { attemptId: ATTEMPT } });
     expect(editor.value).toBe('');
+    // Not delivered until the agent's conversation shows it: Queued, its meaning a tooltip.
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.getByLabelText(/^Queued\. .* gets it at its next step\.$/)).toBeTruthy();
   });
 
-  it('says honestly when the message waits for the current step, and lists what waits', async () => {
-    const waiting = attemptSession(true, [
-      { messageId: '00000000-0000-4000-8000-0000000000f1', text: 'Check the index.', sentAt: 't' },
-    ]);
-    const start = vi
-      .fn<ManagedSessionsApi['start']>()
-      .mockResolvedValue({ turnId: 'turn-1', delivery: 'queued' });
-    let sent = false;
-    const served = withRuntimeTitles(attemptSession(true));
-    const snapshot = vi.fn<ManagedSessionsApi['snapshot']>(() =>
-      Promise.resolve(sent ? withRuntimeTitles(waiting) : served),
-    );
-    renderSession(
-      (...args) => {
-        sent = true;
-
-        return start(...args);
-      },
-      { snapshot },
-      attemptSession(true),
-    );
-
-    await typeAndSend('Check the index.');
-
-    expect(screen.getByText(/will read this when it finishes the current step/)).toBeTruthy();
-    // The waiting list is read again after the send (no Session change says it).
-    expect(screen.getByText(/Waiting until .* finishes the current step/)).toBeTruthy();
-    expect(screen.getByText('Check the index.')).toBeTruthy();
-  });
-
-  it('lists the messages the agent has not read yet', async () => {
+  it('says Delivered on a message the agent was given, and Not delivered once the attempt ended', async () => {
+    const served = attemptSession(false, {
+      open: false,
+      messages: [{ ...queued('Also add a rollback test.'), state: 'not-delivered' }],
+    });
     renderSession(
       vi.fn<ManagedSessionsApi['start']>(),
       {},
-      attemptSession(false, [
-        {
-          messageId: '00000000-0000-4000-8000-0000000000f1',
-          text: 'Check the index.',
-          sentAt: 't',
-        },
-      ]),
+      {
+        ...served,
+        entries: [{ ...served.entries[0]!, id: M1.replace('f1', 'e1'), delivery: 'delivered' }],
+      },
     );
     await settle();
 
-    expect(screen.getByText(/Not read yet\. .* reads it when the attempt continues/)).toBeTruthy();
-    expect(screen.getByText('Check the index.')).toBeTruthy();
+    expect(
+      screen.getByLabelText(/^Delivered\. .*does not show whether it acted on it\.$/),
+    ).toBeTruthy();
+    expect(screen.getByText('Also add a rollback test.')).toBeTruthy();
+    expect(screen.getByLabelText(/^Not delivered\. The attempt ended/)).toBeTruthy();
+    // An ended attempt takes no message: the Composer is the Session's own.
+    expect((await screen.findByLabelText<HTMLTextAreaElement>('Message')).placeholder).toMatch(
+      /^Message /,
+    );
   });
 
-  it('with the agent stopped, continues the attempt with the message', async () => {
+  it('says why the attempt did not continue, beside its queued message', async () => {
+    renderSession(
+      vi.fn<ManagedSessionsApi['start']>(),
+      {},
+      attemptSession(false, {
+        messages: [queued('Check the index.')],
+        continueRefusal: {
+          reason: 'baseline-changed',
+          message: 'Files changed since the agent stopped: a.ts. Commit or undo them.',
+        },
+      }),
+    );
+    await settle();
+
+    expect(screen.getByText('Check the index.')).toBeTruthy();
+    expect(
+      screen.getByText(/did not continue: Files changed since the agent stopped/),
+    ).toBeTruthy();
+  });
+
+  it('with the agent stopped, the same action continues the attempt', async () => {
     const start = vi
       .fn<ManagedSessionsApi['start']>()
       .mockResolvedValue({ turnId: 'turn-2', delivery: 'continued' });
@@ -482,10 +488,11 @@ describe("the Composer of an open agent attempt's Session", () => {
 
     const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
     expect(editor.placeholder).toMatch(/^Message /);
-    await typeAndSend('Please continue with the tests.');
+    fireEvent.change(editor, { target: { value: 'Please continue with the tests.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await settle();
 
     expect(start.mock.calls[0]![1]).toMatchObject({ agentAttempt: { attemptId: ATTEMPT } });
-    expect(screen.getByText(/continues the attempt with your message/)).toBeTruthy();
   });
 
   it.each([
@@ -508,8 +515,11 @@ describe("the Composer of an open agent attempt's Session", () => {
       }),
     );
     renderSession(start, {}, attemptSession(false));
-
-    const editor = await typeAndSend('Too late?');
+    await settle();
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    fireEvent.change(editor, { target: { value: 'Too late?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await settle();
 
     expect(screen.getByText(copy)).toBeTruthy();
     expect(editor.value).toBe('Too late?');

@@ -101,6 +101,11 @@ export interface AgentNow {
   readonly showHandoff: boolean;
   /** What the attempt that handed over committed, said in the Last hand-off row. */
   readonly handoffCommit?: string;
+  /**
+   * The agent's process runs (working, or stopping): the Now's state line leads with the
+   * in-progress status mark, as a Task in progress does everywhere.
+   */
+  readonly activity?: 'agent-working' | 'agent-stopping';
 }
 
 /** The take-over dialog with the title of the agent's Session. */
@@ -334,14 +339,35 @@ export function useAgentAttemptNow({
   };
 
   // Who works on the step and how its work stands: the shared executor row of the Now block.
-  const line = (text: string, view: AgentAttemptView, tone: StatusTone) => (
+  const line = (
+    text: string,
+    view: AgentAttemptView,
+    tone: StatusTone,
+    group: { readonly action?: ReactNode; readonly note?: ReactNode } = {},
+  ) => (
     <NowExecutor
       agent={agentOf(view.provider, view.sessionId, view.model)}
       state={text}
       tone={tone}
       sessionId={view.sessionId}
       sessionGone={ownRefusal(view.continue) === 'session-gone'}
+      {...(group.action ? { action: group.action } : {})}
+      {...(group.note ? { note: group.note } : {})}
     />
+  );
+  // Stop acts on this agent's attempt in its Session: it sits in the executor group, never in the
+  // Now's action row (owner review, 2026-11-27).
+  const stopAction = (attemptId: string, label: string, pending = commands.stop.isPending) => (
+    <Button
+      variant="secondary"
+      size="sm"
+      leadingIcon={CircleStop}
+      onClick={() => commands.stop.mutate(attemptId)}
+      disabled={pending}
+      aria-busy={pending}
+    >
+      {label}
+    </Button>
   );
 
   if (position.kind === 'awaiting-confirmation') {
@@ -540,6 +566,9 @@ export function useAgentAttemptNow({
         ),
         view,
         'neutral',
+        stopFailed
+          ? { action: stopAction(view.attemptId, t('workflowExecution.agentAttempt.stopAgain')) }
+          : {},
       ),
       note: (
         <div className="grid gap-2">
@@ -560,16 +589,9 @@ export function useAgentAttemptNow({
           {failed ? <WorkflowRefusalAlert error={failed} /> : null}
         </div>
       ),
+      // Stop again is in the executor group; the row offers nothing else while the return waits.
       actions: stopFailed ? (
-        <Button
-          variant="secondary"
-          leadingIcon={CircleStop}
-          onClick={() => commands.stop.mutate(view.attemptId)}
-          disabled={commands.stop.isPending}
-          aria-busy={commands.stop.isPending}
-        >
-          {t('workflowExecution.agentAttempt.stopAgain')}
-        </Button>
+        false
       ) : applies ? undefined : (
         <Button variant="secondary" disabled aria-busy>
           {t('workflowExecution.agentAttempt.returning')}
@@ -586,18 +608,11 @@ export function useAgentAttemptNow({
       // A pending question or permission: the agent does nothing until the owner answers it, so
       // the note never says there is nothing to do (dogfood #189, N4).
       const waiting = waitingForOwnerOf(view, sessionFacts.status);
-      const stopButton = (
-        <Button
-          variant="secondary"
-          leadingIcon={CircleStop}
-          onClick={() => commands.stop.mutate(view.attemptId)}
-          disabled={commands.stop.isPending}
-          aria-busy={commands.stop.isPending}
-        >
-          {commands.stop.isPending
-            ? t('workflowExecution.agentAttempt.stopping')
-            : t('workflowExecution.agentAttempt.stop')}
-        </Button>
+      const stopButton = stopAction(
+        view.attemptId,
+        commands.stop.isPending
+          ? t('workflowExecution.agentAttempt.stopping')
+          : t('workflowExecution.agentAttempt.stop'),
       );
       if (waiting && !failed) {
         const what = waiting.kind ?? 'input';
@@ -610,6 +625,7 @@ export function useAgentAttemptNow({
             }),
             view,
             'attention',
+            { action: stopButton },
           ),
           note: (
             <InlineNote tone="attention" role="status">
@@ -625,7 +641,6 @@ export function useAgentAttemptNow({
                 sessionId={view.sessionId}
                 label={t(`workflowExecution.agentAttempt.waiting.open.${what}`)}
               />
-              {stopButton}
             </>
           ),
           dialogs: null,
@@ -641,19 +656,20 @@ export function useAgentAttemptNow({
             since: when(view.turn.boundAt, true),
           }),
           view,
-          'success',
+          // Blue is active (interaction-model.md "Visual conventions"), as the title's spinner.
+          'info',
+          {
+            action: stopButton,
+            ...(failed ? {} : { note: t('workflowExecution.agentAttempt.workingNote') }),
+          },
         ),
-        note: failed ? (
-          <WorkflowRefusalAlert error={failed} />
-        ) : (
-          <Typography as="p" variant="body-sm" className="text-content-secondary">
-            {t('workflowExecution.agentAttempt.workingNote')}
-          </Typography>
-        ),
-        actions: stopButton,
+        note: failed ? <WorkflowRefusalAlert error={failed} /> : null,
+        // Stop is in the executor group; the row offers no other action while the agent works.
+        actions: false,
         dialogs: null,
         keepsMenu: true,
         showHandoff: true,
+        activity: 'agent-working',
       };
     }
 
@@ -663,20 +679,20 @@ export function useAgentAttemptNow({
           t('workflowExecution.agentAttempt.line.stopping', { attempt }),
           view,
           'neutral',
+          {
+            action: stopAction(view.attemptId, t('workflowExecution.agentAttempt.stopping'), true),
+          },
         ),
         note: (
           <InlineNote tone="info" icon="loader">
             {t('workflowExecution.agentAttempt.stoppingNote', { step: stepTitle })}
           </InlineNote>
         ),
-        actions: (
-          <Button variant="secondary" disabled aria-busy>
-            {t('workflowExecution.agentAttempt.stopping')}
-          </Button>
-        ),
+        actions: false,
         dialogs: null,
         keepsMenu: false,
         showHandoff: true,
+        activity: 'agent-stopping',
       };
     case 'unknown':
       return {

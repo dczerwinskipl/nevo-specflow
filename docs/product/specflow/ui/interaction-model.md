@@ -449,7 +449,10 @@ nested Show/Open in place.
 (`NowBlock`) of shared pieces: the state (the step, or an actionable readiness such as "Waiting for
 dependencies" with the lifecycle position as its quiet line, `ReadinessLine`), the progress
 (`StepProgress`, `TaskProgress`), the executor (`NowExecutor`: the agent's mark and name, the state
-of its work in its tone, Open session) and the actions. There is no per-execution-kind component;
+of its work in its tone, Open session, and the action on that attempt with one short line under it:
+Stop agent) and the actions. While something runs (an agent works or is being stopped, a person's
+attempt is in progress) the state leads with the in-progress status mark of every surface, the
+blue spinner. There is no per-execution-kind component;
 actions and ownership come from the workflow projection.
 
 **The edges of the screen.** The floating ☰ and ⋯ of a stacked layout stay as decided (#208).

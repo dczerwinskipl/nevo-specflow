@@ -24,6 +24,26 @@ import { useViewer } from './useViewer';
 import { useAgentTitles } from './agent/modelTitles';
 import { NowExecutor } from './NowExecutor';
 import { ReadinessLine } from './ReadinessLine';
+import { getTaskStatePresentation } from '../read-model';
+
+/**
+ * The in-progress status mark of every surface (a Task "In progress" in a list or Depends on): the
+ * blue spinner, static under reduced motion. A state mark, never an entity icon.
+ */
+function ActiveMark() {
+  const inProgress = getTaskStatePresentation('in-progress');
+
+  return (
+    <span className="mr-1.5 inline-flex h-[1lh] items-center align-top" data-now-active="">
+      <Icon
+        name={inProgress.icon ?? 'loader'}
+        size="sm"
+        aria-hidden="true"
+        {...(inProgress.iconClassName ? { className: inProgress.iconClassName } : {})}
+      />
+    </span>
+  );
+}
 
 /** An icon inside running text: on the text line, no flex box that would shift the line. */
 function InlineIcon({ name }: { name: ComponentProps<typeof Icon>['name'] }) {
@@ -137,6 +157,11 @@ export interface NowBlockProps {
   readonly executor?: ReactNode;
   /** What the attempt that handed over committed ("4 documents · 05f9d80"). */
   readonly handoffCommit?: string;
+  /**
+   * The agent's process runs (`useAgentAttemptNow`): the state line leads with the in-progress mark
+   * and says so ("Agent working · Review"). A person's own attempt is marked the same way.
+   */
+  readonly activity?: 'agent-working' | 'agent-stopping' | undefined;
 }
 
 /**
@@ -163,6 +188,7 @@ export function NowBlock({
   executor: givenExecutor,
   handoffCommit,
   specId,
+  activity: givenActivity,
 }: NowBlockProps) {
   const { t, i18n } = useTranslation();
   const viewer = useViewer();
@@ -181,6 +207,8 @@ export function NowBlock({
   let executor = givenExecutor;
   // Actionable readiness before the lifecycle state: dependencies hold the start.
   let readiness: ReactNode;
+  // Something runs on the step now: the state line leads with the in-progress mark.
+  let activity: 'agent-working' | 'agent-stopping' | 'person-working' | undefined = givenActivity;
   switch (position.kind) {
     case 'not-started':
       current = t('workflowExecution.now.notStarted');
@@ -203,8 +231,13 @@ export function NowBlock({
         facts += ` · ${t('workflowExecution.now.takenOverFrom')}`;
       }
 
+      if (position.attempt.actor.class === 'human') {
+        activity = 'person-working';
+      }
+
       // An agent holds the step: the same executor row as its attempt's other states.
       if (!executor && position.attempt.actor.class === 'agent') {
+        activity = 'agent-working';
         const since = formatWhen(t, position.attempt.startedAt, i18n.language, {
           timeOnlyToday: true,
         });
@@ -222,7 +255,7 @@ export function NowBlock({
                   })
                 : t('workflowExecution.now.agentWorking', { since })
             }
-            tone="success"
+            tone="info"
             sessionId={position.attempt.actor.details.sessionId}
           />
         );
@@ -342,6 +375,27 @@ export function NowBlock({
           })
         : undefined;
       break;
+  }
+
+  if (activity && position.kind === 'active') {
+    const stepTitle = position.step.title || position.step.id;
+    current = (
+      <>
+        <ActiveMark />
+        {activity === 'person-working' ? (
+          <StepTitle step={position.step} />
+        ) : (
+          <span title={position.step.id}>
+            {t(
+              activity === 'agent-stopping'
+                ? 'workflowExecution.now.activityAgentStopping'
+                : 'workflowExecution.now.activityAgentWorking',
+              { step: stepTitle },
+            )}
+          </span>
+        )}
+      </>
+    );
   }
 
   if (starting && (position.kind === 'ready' || position.kind === 'not-started')) {

@@ -678,6 +678,7 @@ export function WorkflowNow({
         menu={agentNow?.keepsMenu === false ? undefined : menu}
         summary={summary}
         {...(agentNow?.executor ? { executor: agentNow.executor } : {})}
+        {...(agentNow?.activity ? { activity: agentNow.activity } : {})}
         // The last hand-off is always said (its feedback collapsed unless it must be acted on); an
         // agent's attempt that names its own state leaves it out.
         showHandoff={agentNow?.showHandoff !== false}

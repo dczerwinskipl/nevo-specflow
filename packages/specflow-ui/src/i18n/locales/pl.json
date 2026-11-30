@@ -2746,6 +2746,8 @@
       "sessionGone": "Sesja usunięta",
       "agentWorking": "Pracuje od {{since}}",
       "agentWorkingAttempt": "Próba {{attempt}} · pracuje od {{since}}",
+      "activityAgentWorking": "Agent pracuje · {{step}}",
+      "activityAgentStopping": "Zatrzymywanie agenta · {{step}}",
       "waitingForDependencies": "Czeka na zależności",
       "dependenciesRemaining_one": "Pozostała {{count}} zależność",
       "dependenciesRemaining_few": "Pozostały {{count}} zależności",
@@ -3209,7 +3211,7 @@
         "sessionGone": "Sesja <session/> już nie istnieje, więc nie ma czego czytać."
       },
       "earlierStep": "wcześniejszy krok",
-      "workingNote": "Agent wykonuje teraz ten krok. Nie musisz nic robić, dopóki nie skończy; Zatrzymaj agenta kończy jego pracę.",
+      "workingNote": "Nie musisz nic robić, dopóki nie skończy.",
       "waiting": {
         "title": {
           "question": "Agent czeka na Ciebie: zadał pytanie.",

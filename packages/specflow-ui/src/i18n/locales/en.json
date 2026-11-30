@@ -2746,6 +2746,8 @@
       "sessionGone": "Session deleted",
       "agentWorking": "Working since {{since}}",
       "agentWorkingAttempt": "Attempt {{attempt}} · working since {{since}}",
+      "activityAgentWorking": "Agent working · {{step}}",
+      "activityAgentStopping": "Stopping the agent · {{step}}",
       "waitingForDependencies": "Waiting for dependencies",
       "dependenciesRemaining_one": "{{count}} dependency remaining",
       "dependenciesRemaining_few": "{{count}} dependencies remaining",
@@ -3209,7 +3211,7 @@
         "sessionGone": "The session <session/> no longer exists, so there is nothing to read."
       },
       "earlierStep": "an earlier step",
-      "workingNote": "The agent is doing this step now. You do not need to do anything until it finishes; Stop agent ends its work.",
+      "workingNote": "You don't need to do anything until it finishes.",
       "waiting": {
         "title": {
           "question": "The agent is waiting for you: it asked a question.",

@@ -80,6 +80,7 @@ function Workspace({ specId, documentId }: { specId: string; documentId?: string
   const { api: documentsApi } = useDocumentsApi();
   const { supportsSplit, measured } = useWorkspaceCapabilities();
   const secondary = useSecondaryNavigation();
+  const [treeReturn, setTreeReturn] = useState<{ specId: string; documentId?: string }>();
   const tree = useQuery({
     queryKey: documentTreeKeys.tree(specId),
     queryFn: ({ signal }) => documentsApi.documentTree(specId, signal),
@@ -120,6 +121,39 @@ function Workspace({ specId, documentId }: { specId: string; documentId?: string
 
   const [demoNotice, setDemoNotice] = useState(false);
   const treeController = useRef<DocumentTreeController>(null);
+  useEffect(() => {
+    if (!treeReturn) {
+      return;
+    }
+
+    if (treeReturn.specId !== specId || treeReturn.documentId !== documentId || supportsSplit) {
+      setTreeReturn(undefined);
+
+      return;
+    }
+
+    if (secondary.isOpen) {
+      return;
+    }
+
+    // Close may resolve before React commits Primary's interactive DOM. Observe that commit first.
+    const frame = requestAnimationFrame(() => {
+      const active = document.activeElement;
+      const alreadyFocused =
+        active instanceof HTMLElement &&
+        active !== document.body &&
+        active.isConnected &&
+        !active.closest('[inert], [aria-hidden="true"]') &&
+        active.getClientRects().length > 0;
+      if (!alreadyFocused) {
+        treeController.current?.focusAfterReturn(treeReturn.documentId);
+      }
+
+      setTreeReturn(undefined);
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [treeReturn, specId, documentId, supportsSplit, secondary.isOpen]);
   const treeHeadingRef = useRef<HTMLHeadingElement>(null);
   // Stable: the callbacks read the controller only when the user acts.
   const [treeActions] = useState<DocumentsTreeActions>(() => ({
@@ -222,8 +256,7 @@ function Workspace({ specId, documentId }: { specId: string; documentId?: string
             : () => {
                 void secondary.close().then((closed) => {
                   if (closed) {
-                    const controller = treeController.current;
-                    requestAnimationFrame(() => controller?.focusAfterReturn(documentId));
+                    setTreeReturn({ specId, documentId });
                   }
                 });
               }

@@ -126,8 +126,10 @@ it('runs agents of two Specifications in their own worktrees at once, keeps each
     });
   }
 
-  // The owner's work on a Specification in another checkout is never held up by either agent.
+  // The owner's work on a Specification in another checkout is never held up by either agent, nor
+  // is a Create of a new worktree, whose registry change does not concern the running claims.
   await expect(ownerStep(primary)).resolves.toMatchObject({ subject: primary.subject });
+  await worktreeSpecification('Created meanwhile');
 
   // Both finalizes at once: two Engine commits race into the one repository from two worktrees.
   const [leftDone, rightDone] = await Promise.all([

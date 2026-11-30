@@ -53,7 +53,7 @@ There is no separate reservation store. One JSON record per execution is the cla
 | `intent {operationId, ownerId, binding, attempt?}` | `operationId` is the Runtime invocation id (a UUID, also the file name); `ownerId` the Session id; `binding` a sha256 of the Session, request, provider selection and workspace identity; `attempt {attemptId}` the agent attempt the Turn belongs to (agent step execution), absent for any other Turn. |
 | `projectId`, `gitInstanceId`                       | The Project Home the claim belongs to. A record of another project is corrupt.                                                                                                                                                                                                                           |
 | `workspace {workspaceId, root, instanceId?}`       | The workspace incarnation the execution runs in: the Engine's own checkout, or a registered workspace named at admission (a Specification's worktree).                                                                                                                                                   |
-| `registryRevision`                                 | The workspace registry revision at admission.                                                                                                                                                                                                                                                            |
+| `registryRevision`                                 | The workspace registry revision at admission (informational: transitions check the claim's own workspace and binding, not the revision).                                                                                                                                                                 |
 | `resources`                                        | Exactly one: `checkout:<workspaceId>` of the claimed workspace. A claim recorded before ADR 0028 holds `project-write:<projectId>` and is still honoured as project-wide until it settles.                                                                                                               |
 | `phase`                                            | `admitted`, `dispatched`, `unknown` or `settled`.                                                                                                                                                                                                                                                        |
 | `settlement`                                       | Present exactly when `settled`: `not-dispatched`, or `native-result` with a receipt.                                                                                                                                                                                                                     |
@@ -79,9 +79,10 @@ admit ─▶ admitted ──mark dispatched──▶ dispatched ──settle(nat
   workspace. With `{specId}`, admission also requires that the Specification is still bound to the
   claimed workspace (its binding, else the primary checkout), so a rebind after the caller resolved
   the workspace is never claimed. Runtime compares the claimed root with the execution folder before
-  any write driver starts, and abandons a mismatching claim as never dispatched. It checks that the workspace incarnation in the registry is still the claimed one, that
-  the registry revision did not
-  change since it was read, and that no other claim conflicts (below), then publishes `admitted`. A
+  any write driver starts, and abandons a mismatching claim as never dispatched. It checks, in the lock section, that the workspace incarnation in the registry is still the
+  claimed one and the Specification still bound to it, and that no other claim conflicts (below),
+  then publishes `admitted`. Other registry changes since the caller read it (a Create or Close in
+  another checkout) do not refuse it. A
   retry with the same `operationId` returns the existing record when intent and workspace are equal,
   and fails with `EXECUTION_CONFLICT` otherwise.
 - **Dispatched** (`markWorkspaceExecutionDispatched`) is allowed only from `admitted`. Runtime marks
@@ -100,10 +101,13 @@ outcome}` whose `invocationId` is the claim's `operationId`, and is allowed from
   `unknown`. Settling `admitted` with a native result, or settling again with a different receipt, is
   `EXECUTION_CONFLICT`. A repeat with the same receipt returns the record unchanged.
 
-Every transition after admission re-reads the record under the control lock, requires the same
-intent and workspace, and requires the registry revision recorded at admission. A registry that
-changed while the claim was held is `EXECUTION_RECOVERY_REQUIRED`: a rebind or workspace change
-under a running agent is never silently accepted.
+Every transition after admission re-reads the record under the control lock and requires the same
+intent and workspace, the same incarnation of the claimed workspace in the registry and, for a claim
+admitted for a Specification, the same binding of that Specification. A rebind or a new incarnation
+of the claimed workspace while the claim is held is `EXECUTION_RECOVERY_REQUIRED`: it is never
+silently accepted. Changes of the registry that do not touch the claimed workspace (a Create of a
+new worktree, a Close of another checkout, both admitted while agents run elsewhere) do not concern
+the claim.
 
 **A claim settles only on proof.** The two receipts are the only ways out: the native-process
 boundary was never crossed, or the process owner proved the process stopped with a result. Time,

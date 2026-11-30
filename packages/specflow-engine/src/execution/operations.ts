@@ -34,6 +34,7 @@ function assertSpecificationBinding(
   registry: WorkspaceRegistry,
   target: WorkspaceExecutionTarget,
   workspace: ClaimWorkspace,
+  code: 'EXECUTION_CONFLICT' | 'EXECUTION_RECOVERY_REQUIRED' = 'EXECUTION_CONFLICT',
 ) {
   if (target.specId === undefined) {
     return;
@@ -44,7 +45,7 @@ function assertSpecificationBinding(
     registry.primaryWorkspaceId;
   if (bound !== workspace.workspaceId) {
     throw new WorkspaceExecutionError(
-      'EXECUTION_CONFLICT',
+      code,
       'The Specification is no longer bound to the execution workspace.',
     );
   }
@@ -157,13 +158,10 @@ export async function admitWorkspaceExecution(
     await options.admissible?.();
     const latest = await readWorkspaceRegistry(engine.context);
     assertSameIncarnation(engine, latest, target, workspace);
+    // Only this claim's own facts must still hold: the workspace incarnation and the
+    // Specification's binding. Other changes of the registry (a Create or Close in another
+    // checkout while agents run elsewhere, ADR 0028) do not concern it.
     assertSpecificationBinding(latest, target, workspace);
-    if (latest.revision !== registry.revision) {
-      throw new WorkspaceExecutionError(
-        'EXECUTION_CONFLICT',
-        'Workspace registry changed before execution admission.',
-      );
-    }
 
     const record: WorkspaceExecutionJournal = {
       version: 1,
@@ -171,7 +169,7 @@ export async function admitWorkspaceExecution(
       gitInstanceId: engine.context.project.gitInstanceId,
       intent: structuredClone(intent),
       workspace,
-      registryRevision: registry.revision,
+      registryRevision: latest.revision,
       resources: [...executionResources(workspace.workspaceId)],
       phase: 'admitted',
     };
@@ -241,13 +239,10 @@ async function transitionInSection(
 
   matching(record, intent, workspace);
   const latest = await readWorkspaceRegistry(engine.context);
+  // A rebind or a new incarnation of the claimed workspace under a running agent is never accepted;
+  // other registry changes (another checkout's Create or Close) are (ADR 0028).
   assertSameIncarnation(engine, latest, target, workspace);
-  if (latest.revision !== record.registryRevision) {
-    throw new WorkspaceExecutionError(
-      'EXECUTION_RECOVERY_REQUIRED',
-      'Registry changed while an execution claim was held.',
-    );
-  }
+  assertSpecificationBinding(latest, target, workspace, 'EXECUTION_RECOVERY_REQUIRED');
 
   const result = update(record);
   if (!isDeepStrictEqual(result, record)) {

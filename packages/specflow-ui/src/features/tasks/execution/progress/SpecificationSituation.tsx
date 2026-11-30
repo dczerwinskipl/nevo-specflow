@@ -194,6 +194,13 @@ export function readyToStartOf(workflow: CurrentSpecWorkflow | undefined): numbe
     : undefined;
 }
 
+/** Tasks being worked on while the workflow waits for its Tasks: the blue part of the row's Task bar. */
+export function inProgressOf(workflow: CurrentSpecWorkflow | undefined): number | undefined {
+  return workflow?.kind === 'step' && workflow.state === 'waiting' && workflow.tasks
+    ? workflow.tasks.inProgress || undefined
+    : undefined;
+}
+
 const TONES = {
   attention: 'font-medium text-status-attention',
   success: 'text-content-primary',

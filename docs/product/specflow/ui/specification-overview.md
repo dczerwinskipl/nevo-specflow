@@ -76,7 +76,12 @@ dashboard configuration). The Overview renders what the reads deliver.
   abandoned one has no track (the outline no longer says where it stopped). For a `wait` step the
   Task progress follows, once: "1 of 6 tasks done" with "5 ready to start · 1 cancelled · 1 on hold"
   on the same line (zero parts omitted; the ready count is the Runtime's Ready to start group) and
-  one continuous bar under it in the success tone, then the quiet line "Continues by itself when
+  the Task bar under it (owner, 2026-11-30): one segment per Task in the step track's style
+  (`ProgressDistribution`), ordered by state so it reads as progress, not Task order: done (green,
+  success), in progress (blue, info; the Runtime's In progress group), ready to start (the lighter
+  neutral), waiting or blocked (the track), then cancelled and ended (muted); above 24 Tasks one
+  continuous stacked bar of the same colours; one image named by its summary ("1 of 11 tasks done:
+  1 in progress, 2 ready to start, 7 waiting, 1 cancelled"). Then the quiet line "Continues by itself when
   every task is done or cancelled". The step progress, the Task progress and the Last hand-off's
   wording ([workflow execution](workflow-execution.md)) are shared with the
   [Specifications list](specs-overview.md), which shows them compact: a row says what this Now says,

@@ -28,6 +28,7 @@ export function SpecificationNow({
   fallback,
   progress,
   ready,
+  inProgress,
   stuck,
   fullTaskHref,
   onOpenTask,
@@ -44,6 +45,8 @@ export function SpecificationNow({
   readonly progress?: TaskProgressData;
   /** The Tasks that can start now (the Runtime's "Ready to start" group count), when known. */
   readonly ready?: number;
+  /** Tasks being worked on (the Runtime's "In progress" group), when known. */
+  readonly inProgress?: number | undefined;
   /** Why the wait cannot continue (the Runtime's `tasks-stuck` Tasks). */
   readonly stuck?: TaskOverview['stuck'];
   readonly fullTaskHref: (taskId: string) => string;
@@ -100,7 +103,11 @@ export function SpecificationNow({
   const waitingContent = (
     <>
       {progress && progress.total > 0 ? (
-        <TaskProgress progress={progress} {...(ready ? { ready } : {})} />
+        <TaskProgress
+          progress={progress}
+          {...(ready ? { ready } : {})}
+          {...(inProgress ? { inProgress } : {})}
+        />
       ) : null}
       {stuck && stuck.length > 0 ? (
         <InlineNote tone="attention" icon="circle-alert" data-now-stuck="">

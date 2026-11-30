@@ -3440,7 +3440,16 @@
       "readyToStart_one": "{{count}} ready to start",
       "readyToStart_other": "{{count}} ready to start",
       "readyToStart_few": "{{count}} ready to start",
-      "readyToStart_many": "{{count}} ready to start"
+      "readyToStart_many": "{{count}} ready to start",
+      "inProgress_one": "{{count}} in progress",
+      "inProgress_other": "{{count}} in progress",
+      "inProgress_few": "{{count}} in progress",
+      "inProgress_many": "{{count}} in progress",
+      "waiting_one": "{{count}} waiting",
+      "waiting_other": "{{count}} waiting",
+      "waiting_few": "{{count}} waiting",
+      "waiting_many": "{{count}} waiting",
+      "summary": "{{done}}: {{parts}}"
     },
     "terminal": {
       "allDone_one": "The task is done",

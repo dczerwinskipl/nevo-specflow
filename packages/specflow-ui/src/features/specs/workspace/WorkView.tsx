@@ -145,6 +145,8 @@ export function WorkView({ specId, data }: WorkViewProps) {
         progress={data.taskProgress}
         // The Runtime's "Ready to start" group (default grouping id `ready`), as the Tasks list counts it.
         ready={data.taskOverview?.rows.find((row) => row.groupId === 'ready')?.count}
+        // Its "In progress" group (default id `in-progress`): the blue part of the Task bar.
+        inProgress={data.taskOverview?.rows.find((row) => row.groupId === 'in-progress')?.count}
         stuck={data.taskOverview?.stuck}
         fullTaskHref={runtime.fullTaskHref}
         onOpenTask={(taskId) => runtime.openTask(taskId)}

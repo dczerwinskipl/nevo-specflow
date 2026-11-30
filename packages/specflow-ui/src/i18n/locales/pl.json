@@ -3440,7 +3440,16 @@
       "readyToStart_one": "{{count}} gotowe do startu",
       "readyToStart_few": "{{count}} gotowe do startu",
       "readyToStart_many": "{{count}} gotowych do startu",
-      "readyToStart_other": "{{count}} gotowego do startu"
+      "readyToStart_other": "{{count}} gotowego do startu",
+      "inProgress_one": "{{count}} w toku",
+      "inProgress_few": "{{count}} w toku",
+      "inProgress_many": "{{count}} w toku",
+      "inProgress_other": "{{count}} w toku",
+      "waiting_one": "{{count}} czeka",
+      "waiting_few": "{{count}} czekają",
+      "waiting_many": "{{count}} czeka",
+      "waiting_other": "{{count}} czeka",
+      "summary": "{{done}}: {{parts}}"
     },
     "terminal": {
       "allDone_one": "Zadanie ukończone",

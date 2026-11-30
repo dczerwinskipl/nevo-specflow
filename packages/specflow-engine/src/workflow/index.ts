@@ -89,7 +89,7 @@ export {
   RUNTIME_AGENT_UNAVAILABLE_REASONS,
   ATTEMPT_COMMIT_AGENT_UNAVAILABLE_REASONS,
   type AgentAttemptView,
-  type ProjectHold,
+  type CheckoutHold,
   type AgentOption,
   type AgentUnavailableReason,
   type Availability,

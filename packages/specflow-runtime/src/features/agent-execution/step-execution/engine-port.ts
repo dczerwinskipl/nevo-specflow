@@ -3,6 +3,7 @@ import {
   activeAgentAttempt,
   admitAgentTurn,
   agentAttemptScope,
+  holdsCheckout,
   inspectActionsForRead,
   inspectWorkspaceExecution,
   listUnsettledWorkspaceExecutions,
@@ -20,7 +21,7 @@ import {
   type AgentAttemptJournal,
   type AgentAttemptWork,
   type OwnerReturnResult,
-  type ProjectHold,
+  type CheckoutHold,
   type ReturnToStepInput,
   type TakeOverAgentAttemptInput,
   type TakeOverAgentAttemptResult,
@@ -32,7 +33,7 @@ import {
 } from '@nevo/specflow-engine';
 
 import { renderAgentBrief } from '../brief/render';
-import { projectHoldOf } from './project-hold';
+import { checkoutHoldOf } from './checkout-hold';
 import type { AgentRuntimeFacts } from './availability';
 
 /** The agent attempt the subject's active step is in, as the Engine recorded it. */
@@ -57,13 +58,16 @@ export interface AgentStepEngine {
   claimPhase(
     invocationId: string,
   ): Promise<'admitted' | 'dispatched' | 'unknown' | 'settled' | undefined>;
-  /** An unsettled writer claim of the project, worded for the owner. */
-  busyWriter(): Promise<AgentRuntimeFacts['busy']>;
+  /** An unsettled agent claim of the checkout `workspaceId`, worded for the owner. */
+  busyWriter(workspaceId: string): Promise<AgentRuntimeFacts['busy']>;
+  /** How many agents are working in the project now (claims `admitted` or `dispatched`). */
+  runningAgents(): Promise<number>;
   /**
-   * The agent holding the project now: the unsettled execution claim of an agent attempt's Turn
-   * (`unknown` first), with what it works on. Git-free: the claims and the attempt's journal.
+   * The agent holding the checkout `workspaceId` now: the unsettled execution claim of an agent
+   * attempt's Turn there (`unknown` first), with what it works on. Git-free: the claims and the
+   * attempt's journal.
    */
-  projectHold(): Promise<ProjectHold | undefined>;
+  checkoutHold(workspaceId: string): Promise<CheckoutHold | undefined>;
   workspaceIdOf(specId: string): Promise<string | undefined>;
   /** The permission rules the archetype lists for a provider (D20); absent when it lists none. */
   archetypeAllowlist(archetype: string, provider: string): Promise<readonly string[] | undefined>;
@@ -177,6 +181,13 @@ export function createAgentStepEngine(dependencies: {
     };
   }
 
+  /** Every unsettled execution claim of the project (a page holds more than any limit allows). */
+  async function unsettled() {
+    const page = await listUnsettledWorkspaceExecutions(engine, { limit: 100 });
+
+    return page.items.filter((record) => record.phase !== 'settled');
+  }
+
   return {
     actions: async (subject) => inspectActionsForRead(await dependencies.openWorkflow(), subject),
     async activeAttempt(subject) {
@@ -189,9 +200,8 @@ export function createAgentStepEngine(dependencies: {
     },
     claimPhase: async (invocationId) =>
       (await inspectWorkspaceExecution(engine, invocationId))?.phase,
-    async busyWriter() {
-      const page = await listUnsettledWorkspaceExecutions(engine, { limit: 20 });
-      const held = page.items.find((record) => record.phase !== 'settled');
+    async busyWriter(workspaceId) {
+      const held = (await unsettled()).find((record) => holdsCheckout(record, workspaceId));
       if (!held) {
         return undefined;
       }
@@ -199,19 +209,24 @@ export function createAgentStepEngine(dependencies: {
       return {
         detail:
           held.phase === 'unknown'
-            ? `SpecFlow cannot tell whether the agent of Session ${held.intent.ownerId} is still running; nothing can be saved in this project until that is known.`
-            : `The agent of Session ${held.intent.ownerId} is working in this project; wait until it stops.`,
+            ? `SpecFlow cannot tell whether the agent of Session ${held.intent.ownerId} is still running; nothing can be saved in this checkout until that is known.`
+            : `The agent of Session ${held.intent.ownerId} is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.`,
       };
     },
-    async projectHold() {
-      const page = await listUnsettledWorkspaceExecutions(engine, { limit: 20 });
-      if (!page.items.some((record) => record.phase !== 'settled' && record.intent.attempt)) {
+    async runningAgents() {
+      return (await unsettled()).filter(
+        (record) => record.phase === 'admitted' || record.phase === 'dispatched',
+      ).length;
+    },
+    async checkoutHold(workspaceId) {
+      const items = (await unsettled()).filter((record) => holdsCheckout(record, workspaceId));
+      if (!items.some((record) => record.intent.attempt)) {
         return undefined;
       }
 
       const attempts = await dependencies.openAttempts();
 
-      return projectHoldOf(page.items, {
+      return checkoutHoldOf(items, {
         journal: (attemptId) => attempts.journal.read(attemptId),
         title: (subject) => titleOf(attempts, subject),
       });

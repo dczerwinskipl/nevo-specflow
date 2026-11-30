@@ -2606,10 +2606,15 @@
           "body": "This step continues the session of an earlier step, and that session no longer exists. SpecFlow does not start a new one in its place, because this step is meant to build on what that session knows.",
           "hint": "Do the step yourself with {{startLabel}}, or have the workflow changed so this step may start a new session."
         },
-        "projectBusy": {
-          "title": "The project is busy",
-          "body": "Another change is being saved in this project, so an agent cannot start now.",
-          "hint": "Wait until it ends, then check again."
+        "checkoutBusy": {
+          "title": "Another agent works in this checkout",
+          "body": "An agent is already working in the checkout this step works in (another task of this specification, or a specification that shares the checkout), so a second one cannot start there now. Agents of specifications in their own worktrees do not block this one.",
+          "hint": "Wait until it stops, then check again."
+        },
+        "agentLimit": {
+          "title": "As many agents as the project allows are working",
+          "body": "Agents of other specifications are working right now, as many as this project runs at once. Each one runs its own provider process, so the project limits how many run together.",
+          "hint": "Wait until one of them stops, then check again. A maintainer can raise the limit with sessions.maxConcurrentAgents in .nevo/config.yaml."
         },
         "demo": {
           "title": "Agents do not run in the demo",
@@ -3290,14 +3295,14 @@
       "retry": "Retry commit",
       "retrying": "Retrying…"
     },
-    "projectHold": {
+    "checkoutHold": {
       "session": "Session:",
       "unknown": {
-        "title": "Nothing can be saved in this project right now.",
+        "title": "Nothing can be saved in this checkout right now.",
         "body": "SpecFlow cannot tell whether an agent is still running. Check its outcome in"
       },
       "working": {
-        "body": "An agent is working in this project. Until it stops, starting, finishing or returning a step here is refused; this page updates by itself when it stops. It works on"
+        "body": "Another agent is working in this checkout. Until it stops, starting, finishing or returning a step here is refused; this page updates by itself when it stops. Agents in other specifications' worktrees do not block this page. It works on"
       }
     },
     "attemptHistory": {

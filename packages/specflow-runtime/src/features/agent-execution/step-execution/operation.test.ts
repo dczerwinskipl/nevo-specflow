@@ -1,7 +1,7 @@
 import type {
   ActionProjection,
   AgentAttemptJournal,
-  ProjectHold,
+  CheckoutHold,
   WorkflowSubject,
 } from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
@@ -75,7 +75,7 @@ function fakes(
     failFirstTurnStart?: boolean;
     refuseStart?: boolean;
     failFirstCreate?: boolean;
-    hold?: ProjectHold;
+    hold?: CheckoutHold;
     /** The provider's reason refusing every selection. */
     refuseSelection?: string;
     /** What the subject's projection is before an agent attempt exists (default: ready). */
@@ -118,7 +118,8 @@ function fakes(
     activeAttempt: () => Promise.resolve(attempt),
     claimPhase: () => Promise.resolve(options.waiting ? 'dispatched' : 'settled'),
     busyWriter: () => Promise.resolve(undefined),
-    projectHold: () => Promise.resolve(options.hold),
+    runningAgents: () => Promise.resolve(0),
+    checkoutHold: () => Promise.resolve(options.hold),
     archetypeAllowlist: () => Promise.resolve(undefined),
     workspaceIdOf: () => Promise.resolve(WORKSPACE),
     baseline: (_subject, _workspaceId, expected) => {
@@ -511,18 +512,18 @@ describe('agent step execution', () => {
   });
 
   it("names the agent holding the project for another subject, never for the subject's own", async () => {
-    const hold: ProjectHold = {
+    const hold: CheckoutHold = {
       kind: 'agent-outcome-unknown',
       subject: { specId: SPEC, taskId: 'api', title: 'API' },
       sessionId: 'session-b',
     };
     const { execution } = fakes({ hold });
 
-    expect((await execution.decorate(subject, ready)).projectHold).toEqual(hold);
+    expect((await execution.decorate(subject, ready)).checkoutHold).toEqual(hold);
     expect(
-      (await execution.decorate({ kind: 'task', specId: SPEC, taskId: 'api' }, ready)).projectHold,
+      (await execution.decorate({ kind: 'task', specId: SPEC, taskId: 'api' }, ready)).checkoutHold,
     ).toBeUndefined();
-    expect((await fakes().execution.decorate(subject, ready)).projectHold).toBeUndefined();
+    expect((await fakes().execution.decorate(subject, ready)).checkoutHold).toBeUndefined();
   });
 
   it('tells the owner a fresh Session is missing and creates it before Continue binds a Turn', async () => {

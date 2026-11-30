@@ -522,7 +522,7 @@ const codes = Type.Unsafe<WorkflowErrorCode>(
 
 /**
  * What holds a Specification whose workflow cannot change now (`WORKFLOW_SPECIFICATION_BUSY`):
- * `agent-turn` an agent Session Turn holds the project-wide write claim (retry once it ends, or stop
+ * `agent-turn` an agent Session Turn holds the write claim of the Specification's checkout (retry once it ends, or stop
  * it); `agent-turn-unknown` that Turn ended without a verified outcome (resolve the Session: Check
  * outcome, or its recovery); `claim-not-held` a write of an agent execution whose claim is no
  * longer held (its Turn settled: start a new one); `close` a Close of the Specification is unsettled. The other values are

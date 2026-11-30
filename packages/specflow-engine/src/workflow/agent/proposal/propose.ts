@@ -77,7 +77,9 @@ export function proposeAgentFinish(
     // A late proposal of an attempt the owner returned or took over is refused as such, whether or
     // not its Turn's claim still admits it.
     assertOwnerHasNotEnded(journal, turn);
-    await dependencies.admission({ operationId: turn.invocationId, form: 'turn' }).admitWrite();
+    await dependencies
+      .admission({ operationId: turn.invocationId, form: 'turn' })
+      .admitWrite({ specId: turn.subject.specId });
     assertCurrentTurn(journal, turn);
     const requestDigest = finishDigest({ step: turn.step, attempt: turn.attempt, input });
     const recorded = journal.proposal;

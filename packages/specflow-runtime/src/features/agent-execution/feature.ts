@@ -60,6 +60,8 @@ export interface AgentExecutionFeatureOptions {
   /** The managed Session coordinator, read at request time (absent while Sessions are off). */
   coordinator?: () => SessionCoordinator | undefined;
   projectId?: ProjectIdSource;
+  /** The project's limit of agents writing at once (`sessions.maxConcurrentAgents`). */
+  maxConcurrentAgents?: number;
   /** Test seams. */
   documents?: BrokerDocuments;
   workflow?: BrokerWorkflow;
@@ -118,6 +120,9 @@ export function createAgentExecutionFeature(
       openAttempts,
     }),
     sessions: () => options.coordinator?.(),
+    ...(options.maxConcurrentAgents !== undefined
+      ? { maxConcurrentAgents: options.maxConcurrentAgents }
+      : {}),
   });
 
   // Create's "then run the first step with this agent": a start of the new Specification's first

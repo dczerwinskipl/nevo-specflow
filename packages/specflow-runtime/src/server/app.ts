@@ -19,6 +19,7 @@ import {
 import type { RuntimeConfig } from '../config/types';
 import {
   checkoutSessions,
+  DEFAULT_MAX_CONCURRENT_AGENTS,
   createSessionsFeature,
   type AgentStepOrigins,
   type SessionsRuntime,
@@ -251,6 +252,8 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           projectDocument,
           coordinator: () => sessionsHolder.runtime?.coordinator,
           projectId: () => engine.context.project.projectId,
+          maxConcurrentAgents:
+            config.sessions?.maxConcurrentAgents ?? DEFAULT_MAX_CONCURRENT_AGENTS,
         })
       : undefined;
   const sessionsFeature = createSessionsFeature({

@@ -173,6 +173,29 @@ export const SessionUnavailable: Story = {
   },
 };
 
+/** Another Task's agent works in this Specification's worktree: a second one waits for it. */
+export const CheckoutBusy: Story = {
+  args: { scenario: 'agent-checkout-busy' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDialog(canvasElement);
+    await expect(within(dialog).getByText('Another agent works in this checkout')).toBeVisible();
+    await expectFooter(dialog, false);
+  },
+};
+
+/** Agents of other Specifications work in their worktrees, as many as the project runs at once. */
+export const AgentLimit: Story = {
+  args: { scenario: 'agent-agent-limit' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDialog(canvasElement);
+    await expect(
+      within(dialog).getByText('As many agents as the project allows are working'),
+    ).toBeVisible();
+    await expect(within(dialog).getByText(/sessions\.maxConcurrentAgents: 3/)).toBeVisible();
+    await expectFooter(dialog, false);
+  },
+};
+
 /** The checkout changed after the check: the refused start shows the same blocker as an alert. */
 export const RefusedOnSubmit: Story = {
   args: { scenario: 'agent-refused' },

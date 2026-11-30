@@ -2606,10 +2606,15 @@
           "body": "Ten krok kontynuuje sesję wcześniejszego kroku, a ta sesja już nie istnieje. SpecFlow nie zakłada nowej w jej miejsce, bo ten krok ma bazować na tym, co ta sesja wie.",
           "hint": "Wykonaj krok sam przez {{startLabel}} albo zmień przepływ, tak by ten krok mógł zacząć nową sesję."
         },
-        "projectBusy": {
-          "title": "Projekt jest zajęty",
-          "body": "W projekcie zapisuje się inna zmiana, więc agent nie może teraz wystartować.",
-          "hint": "Poczekaj, aż się skończy, i sprawdź ponownie."
+        "checkoutBusy": {
+          "title": "W tym checkoucie pracuje już inny agent",
+          "body": "W checkoucie, w którym działa ten krok, pracuje już agent (inne zadanie tej specyfikacji albo specyfikacja dzieląca ten checkout), więc drugi nie może tam teraz wystartować. Agenci specyfikacji we własnych worktree nie blokują tego.",
+          "hint": "Poczekaj, aż się zatrzyma, i sprawdź ponownie."
+        },
+        "agentLimit": {
+          "title": "Pracuje tylu agentów, ilu pozwala projekt",
+          "body": "Teraz pracują agenci innych specyfikacji, tylu, ilu ten projekt uruchamia naraz. Każdy z nich to osobny proces dostawcy, więc projekt ogranicza, ile działa jednocześnie.",
+          "hint": "Poczekaj, aż któryś się zatrzyma, i sprawdź ponownie. Opiekun projektu może podnieść limit przez sessions.maxConcurrentAgents w .nevo/config.yaml."
         },
         "demo": {
           "title": "W demo agenci nie działają",
@@ -3290,14 +3295,14 @@
       "retry": "Ponów commit",
       "retrying": "Ponawianie…"
     },
-    "projectHold": {
+    "checkoutHold": {
       "session": "Sesja:",
       "unknown": {
-        "title": "Nic nie może się teraz zapisać w tym projekcie.",
+        "title": "Nic nie może się teraz zapisać w tym checkoucie.",
         "body": "SpecFlow nie wie, czy agent nadal działa. Sprawdź jego wynik w:"
       },
       "working": {
-        "body": "Agent pracuje w tym projekcie. Dopóki się nie zatrzyma, rozpoczęcie, zakończenie i cofnięcie kroku tutaj jest odrzucane; ta strona odświeży się sama, gdy agent się zatrzyma. Pracuje nad:"
+        "body": "W tym checkoucie pracuje inny agent. Dopóki się nie zatrzyma, rozpoczęcie, zakończenie i cofnięcie kroku tutaj jest odrzucane; ta strona odświeży się sama, gdy agent się zatrzyma. Agenci we własnych worktree innych specyfikacji nie blokują tej strony. Pracuje nad:"
       }
     },
     "attemptHistory": {

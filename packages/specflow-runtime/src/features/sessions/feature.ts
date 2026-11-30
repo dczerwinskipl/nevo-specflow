@@ -2,7 +2,7 @@ import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
 import type { AgentStepOrigins } from './http/agent-step';
 
 import type { RuntimeFeature } from '../runtime-feature';
-import type { SessionsFeatureConfig } from './configuration';
+import { DEFAULT_MAX_CONCURRENT_AGENTS, type SessionsFeatureConfig } from './configuration';
 import { openSessionStore } from './persistence/store';
 import { createSessionCoordinator } from './lifecycle/coordinator';
 import { createMockDriver } from './providers/mock';
@@ -108,6 +108,8 @@ export function createSessionsFeature(
                 ? { settleAgentAttempt: options.settleAgentAttempt }
                 : {}),
               ...(options.agentTurns ? { agentTurns: options.agentTurns } : {}),
+              maxConcurrentAgents:
+                options.config?.maxConcurrentAgents ?? DEFAULT_MAX_CONCURRENT_AGENTS,
             })
           : undefined;
       if (options.config?.providers.mock.enabled) {

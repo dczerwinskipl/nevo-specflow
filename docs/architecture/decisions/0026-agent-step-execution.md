@@ -16,6 +16,7 @@ summary: >
   Confirm or Reject. Access to owner routes is the configured authentication mode only; the
   protocol is cooperative, not containment.
 related:
+  - adr.0028-agent-executions-scoped-to-their-checkout
   - architecture.runtime.agent-step-execution
   - architecture.workflow.workflow-kernel
   - architecture.runtime.workspace-execution-claims
@@ -526,7 +527,9 @@ This is a cooperative protocol, not containment.
 - An agent can run a step end to end: write documents, Task drafts and code, and propose its result;
   the owner sees one committed attempt or an unresolved attempt with everything it produced.
 - At most one agent execution runs per project (the claim stays project-wide); parallel Task
-  worktrees need containment first (plan 06, F08).
+  worktrees need containment first (plan 06, F08). Superseded by
+  [ADR 0028](0028-agent-executions-scoped-to-their-checkout.md): the claim is the checkout's, so
+  agents of Specifications in different worktrees run concurrently.
 - An agent never approves: approvals wait for Confirm.
 - With Git off, no attribution check runs and nothing is committed.
 - The broker, the capability registry and the finalize are new crash boundaries, each covered by

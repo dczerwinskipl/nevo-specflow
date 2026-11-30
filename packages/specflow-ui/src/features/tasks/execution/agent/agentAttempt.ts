@@ -71,12 +71,12 @@ export function ownRefusal(
 export function needsPolling(projection: {
   readonly agentAttempt?: AgentAttemptView | undefined;
   readonly actions?: Pick<WorkflowActionProjection['actions'], 'confirm'>;
-  readonly projectHold?: unknown;
+  readonly checkoutHold?: unknown;
 }): boolean {
   // Another subject's agent holds the project: the hold ends by itself, so the block keeps reading.
   // The commit of a result that waits for Confirm runs by itself too.
   if (
-    projection.projectHold !== undefined ||
+    projection.checkoutHold !== undefined ||
     projection.actions?.confirm?.unavailable?.reason === 'attempt-commit-pending'
   ) {
     return true;

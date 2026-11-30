@@ -12,16 +12,18 @@ read_when:
   - diagnosing TURN_CONFLICT or SESSION_RECOVERY_REQUIRED from a Turn start or reconcile
   - designing writer admission for workflow steps or external CLI agents
 summary: >
-  The Engine journal that admits every native agent execution as a project-wide writer claim: the
-  intent, the phases admitted, dispatched, unknown and settled, settlement only on a proven
-  not-dispatched or native-result receipt, the project-write resource that excludes Create, Close,
-  document changes, manual commits and every workflow write, the owned-claim admission of an agent
-  Turn's own writes and of its finalize, the archive move, the crash windows, and how Runtime maps
-  the errors.
+  The Engine journal that admits every native agent execution as a writer claim on the checkout it
+  runs in: the intent, the phases admitted, dispatched, unknown and settled, settlement only on a
+  proven not-dispatched or native-result receipt, the checkout resource that excludes a second
+  agent, a Close and the Create, document, manual-commit and workflow writes of that checkout while
+  agents in other checkouts run concurrently, the project's limit of agents at once, the owned-claim
+  admission of an agent Turn's own writes and of its finalize, the archive move, the crash windows,
+  and how Runtime maps the errors.
 related:
   - architecture.runtime.specflow-engine
   - architecture.runtime.agent-step-execution
   - adr.0026-agent-step-execution
+  - adr.0028-agent-executions-scoped-to-their-checkout
   - architecture.ai.session-storage-and-lifecycle
   - architecture.runtime.specflow-lifecycle
   - engineering.shared.specflow-git-recovery
@@ -30,10 +32,12 @@ related:
 
 # Workspace execution claims
 
-A native agent process (Claude, Codex, Antigravity) runs CLI tools that can change any file, ref or
-worktree of the repository. The Engine cannot see those writes. Before Runtime starts such a process,
-the Engine records a **workspace execution claim**. The claim keeps every other Engine writer out of
-the project until the process is proven stopped.
+A native agent process (Claude, Codex, Antigravity) runs CLI tools in one checkout of the
+repository. The Engine cannot see those writes. Before Runtime starts such a process, the Engine
+records a **workspace execution claim** on that checkout. The claim keeps every other Engine writer
+out of the checkout until the process is proven stopped; agents in other checkouts (another
+Specification's worktree) run at the same time
+([ADR 0028](../decisions/0028-agent-executions-scoped-to-their-checkout.md)).
 
 Code: `packages/specflow-engine/src/execution/` (`model.ts`, `journal.ts`, `operations.ts`,
 `inspection.ts`). The Runtime adapter is
@@ -50,7 +54,7 @@ There is no separate reservation store. One JSON record per execution is the cla
 | `projectId`, `gitInstanceId`                       | The Project Home the claim belongs to. A record of another project is corrupt.                                                                                                                                                                                                                           |
 | `workspace {workspaceId, root, instanceId?}`       | The workspace incarnation the execution runs in: the Engine's own checkout, or a registered workspace named at admission (a Specification's worktree).                                                                                                                                                   |
 | `registryRevision`                                 | The workspace registry revision at admission.                                                                                                                                                                                                                                                            |
-| `resources`                                        | Exactly one: `project-write:<projectId>`.                                                                                                                                                                                                                                                                |
+| `resources`                                        | Exactly one: `checkout:<workspaceId>` of the claimed workspace. A claim recorded before ADR 0028 holds `project-write:<projectId>` and is still honoured as project-wide until it settles.                                                                                                               |
 | `phase`                                            | `admitted`, `dispatched`, `unknown` or `settled`.                                                                                                                                                                                                                                                        |
 | `settlement`                                       | Present exactly when `settled`: `not-dispatched`, or `native-result` with a receipt.                                                                                                                                                                                                                     |
 
@@ -108,20 +112,29 @@ operation that forces a claim to succeed or fail; `settleWorkspaceExecution` is 
 boundary. A claim neither receipt can settle (no recorded process evidence) is left to the
 [administrative recovery procedure](../ai/session-storage-and-lifecycle.md#administrative-recovery).
 
-## The project-wide resource
+## The checkout is the claim
 
-The resource is `project-write:<projectId>`, not a checkout or Specification resource. A native CLI
-agent started in one checkout can check out branches, commit, rewrite refs or edit another worktree
-of the same repository. A checkout-scoped claim would pretend a containment that does not exist.
+The resource is `checkout:<workspaceId>`, the exclusive claim of the checkout the agent runs in (its
+working tree, index and checked-out branch). Since
+[ADR 0028](../decisions/0028-agent-executions-scoped-to-their-checkout.md) it is no longer
+project-wide: a Specification in its own worktree is its own scope, so agents of different
+Specifications run concurrently. Specifications that share a checkout (the primary checkout, or a
+linked worktree with several occupants) share the scope, and the Tasks of one Specification always
+share its checkout, so they stay serial.
 
-`project-write:` overlaps every other resource (`specs/durable/claims.ts`), and the shared admission
-check (`assertSharedResourcesAvailable` in `specs/coordination/resources.ts`) treats any unsettled
-execution claim as a conflict for every requested resource. So, in both directions:
+`checkout:` overlaps `checkout-scoped:` of the same workspace (`specs/durable/claims.ts`), and the
+shared admission check (`assertSharedResourcesAvailable` in `specs/coordination/resources.ts`)
+checks unsettled execution claims by overlap like every other claim. While a claim on checkout W is
+unsettled:
 
-- while a claim is unsettled, Create, Close, document changes, manual commits and a second agent
-  execution are refused with `RESOURCE_CONFLICT`;
-- an execution is not admitted while an unfinished Create, Close, document change or manual commit
-  holds any resource.
+- a second agent execution in W, a Close of W or of a Specification bound to W, a Create, document
+  change or manual commit into W, and every workflow write of a Specification bound to W are
+  refused with `RESOURCE_CONFLICT` (wording below);
+- the same writes in any other checkout, and Creates of new worktrees, are admitted;
+- a project-wide write (the definitions install, an archetype model edit: no scope) is refused while
+  any agent works anywhere;
+- an execution in W is not admitted while an unfinished Create, Close, document change or manual
+  commit holds W.
 
 The `SharedResourceError` names the claim it met (`holder`: its kind and operation id, and for an
 execution its `ownerId`, the Session). Callers word the refusal from it, never from the resource
@@ -135,22 +148,45 @@ waiting for the Turn. This includes the
 Engine commands the agent runs inside its own Turn (`tasks create`, `tasks edit`): without an owned
 execution (below) they are refused until the Turn ends.
 
+**Why the checkout, not less or more.** The scope is what two writers would corrupt together: one
+working tree, one index (`index.lock` is per worktree), one branch checked out (Git refuses the same
+branch in two worktrees). A Task-level scope inside one checkout would mix two agents' changes in
+one dirty set, so the attempt commit could no longer attribute them; the project-wide scope only
+serialised work that shares nothing. What the worktrees of one repository do share is safe for
+concurrent writers without SpecFlow: the object store (objects are written atomically under their
+content names), each branch's ref (its own `<ref>.lock`), `packed-refs` (locked only to delete or
+pack refs) and `gc --auto` (its own `gc.pid` lock). The Engine's state shared by every checkout
+(the registry, the journals and the ledger under the Project Home) is still written only under the
+short project control lock.
+
+**Containment is cooperative.** The native agent keeps the OS user's access and could, against its
+brief, write in another checkout. That was true under the project-wide claim too: the claim never
+contained the agent, it kept other Engine writers out. A stray write is detected, not prevented:
+the other checkout's next agent start refuses its dirty baseline, its next finish judges its real
+dirty set, and the owner sees it before committing. A sandbox remains future work (plan 06 F08,
+[execution scopes](../../ideas/specflow-engine/execution-scopes-and-recovery.md)).
+
+**The project's limit of agents at once.** Each execution runs a native provider process. The
+project limits how many run at once (`sessions.maxConcurrentAgents`, project policy, 1 to 16,
+default 3; [configuration](configuration.md)). Admission counts the claims `admitted` or
+`dispatched` in the same control-lock section and refuses a new one at the limit with
+`EXECUTION_LIMIT`; a claim in `unknown` does not count (its Turn has ended; it still holds its
+checkout). A conflict on the checkout is reported before the limit. The limit is about workstation
+resources, not safety: two agents never share a checkout whatever it says.
+
 A mode without workspace write (a read-only Turn) takes no claim. Close still MUST NOT remove the
 checkout such a Turn works in; it asks the host's checkout quiescence instead (the owning Runtime's
 Turns, or the Session store's owner record from any other process), see
 [Specification lifecycle](specification-worktree-integration.md#safe-integration-rebind-and-disposal).
 
-Claiming a Specification's worktree changes only where the agent runs (`cwd`), not this resource:
-the claim still excludes every other writer of the project. At most one native agent execution
-therefore runs per project at a time. Per-Task or per-worktree
-claims are future work and need real containment of the agent first (plan 06 F08,
-[execution scopes](../../ideas/specflow-engine/execution-scopes-and-recovery.md)).
-
 **Workflow writes (F05).** Every change of the workflow execution store (start, finish, return,
 wait re-evaluation, abandon, Task create, edit, removal and status, and the roll-forward of a
 pending change), every archetype edit and the definitions install (`definitions install`) is
 admitted against the execution claims under the project control lock before anything is written,
-with Git on or off (`workflow/write-admission.ts`; the store applies it in
+with Git on or off. A write of a Specification's state (the store, the agent attempt's journal) is
+scoped to the checkout the Specification is bound to (`specificationWriteScope`): only an agent
+there refuses it. The archetype edit and the definitions install are project-wide: any agent
+refuses them (`workflow/write-admission.ts`; the store applies it in
 `workflow/state/claim-guard.ts`, wired in `workflow/composition.ts`). The Runtime routes, the
 offline owner CLI (`local:<os-user>`) and every other host are refused alike, with
 `WORKFLOW_SPECIFICATION_BUSY` (HTTP 409); reads stay available. The store checks at `apply`, after
@@ -228,12 +264,15 @@ files.
 | `EXECUTION_CONFLICT`          | Invalid intent, identity or workspace changed for the same `operationId`, receipt of another invocation, native result for an undispatched claim, changed receipt. |
 | `EXECUTION_CORRUPT`           | Record or directory fails validation, archived record not settled or different.                                                                                    |
 | `EXECUTION_RECOVERY_REQUIRED` | Missing admission, registry changed while held, phase does not allow the step, unverified publication, receipt without positive evidence.                          |
-| `RESOURCE_CONFLICT`           | Admission found another unfinished writer (from the shared resource check).                                                                                        |
+| `RESOURCE_CONFLICT`           | Admission found another unfinished writer of the checkout (from the shared resource check).                                                                        |
+| `EXECUTION_LIMIT`             | As many executions as the project allows at once are running (`sessions.maxConcurrentAgents`); nothing was claimed.                                                |
 
 Runtime (`createEngineSessionEffects`) maps `RESOURCE_CONFLICT` to `TURN_CONFLICT` ("an unfinished
-project writer prevents agent execution"); a Turn refused this way before its driver was invoked
-finishes `failed` as `not-dispatched`, with `TURN_CONFLICT` on its outcome entry so the UI says why
-and what to do. Every other Engine error maps to `SESSION_RECOVERY_REQUIRED`.
+writer of this checkout prevents agent execution") and `EXECUTION_LIMIT` to `TURN_CONFLICT` with
+`reason: agent-limit` and the Engine's sentence (how many agents work, the limit and its key); a
+Turn refused this way before its driver was invoked finishes `failed` as `not-dispatched`, with
+`TURN_CONFLICT` (and the reason) on its outcome entry so the UI says why and what to do. Agent step
+execution explains both before the start (`checkout-busy`, `agent-limit`). Every other Engine error maps to `SESSION_RECOVERY_REQUIRED`.
 Admission also refuses with `SESSION_RECOVERY_REQUIRED` when the Turn's workspace root or identity
 hash is not the Engine's workspace, or when the claim is already past `admitted`.
 

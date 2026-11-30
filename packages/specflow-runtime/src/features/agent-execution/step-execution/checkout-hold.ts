@@ -1,4 +1,4 @@
-import type { AgentAttemptJournal, ProjectHold, WorkflowSubject } from '@nevo/specflow-engine';
+import type { AgentAttemptJournal, CheckoutHold, WorkflowSubject } from '@nevo/specflow-engine';
 
 /** An execution claim as the hold reads it: its phase and the intent's owner and attempt. */
 export interface HoldingClaim {
@@ -7,17 +7,17 @@ export interface HoldingClaim {
 }
 
 /**
- * The agent holding the project: the first unsettled claim of an agent attempt's Turn whose journal
+ * The agent holding a checkout, from that checkout's claims: the first unsettled claim of an agent attempt's Turn whose journal
  * exists, the ones SpecFlow cannot tell the outcome of (`unknown`) first. A claim whose journal is
  * gone (removed by hand) names nothing, so the next one is tried. Git-free.
  */
-export async function projectHoldOf(
+export async function checkoutHoldOf(
   claims: readonly HoldingClaim[],
   sources: {
     journal(attemptId: string): Promise<AgentAttemptJournal | undefined>;
     title(subject: WorkflowSubject): Promise<string>;
   },
-): Promise<ProjectHold | undefined> {
+): Promise<CheckoutHold | undefined> {
   const held = claims.filter(
     (claim) => claim.phase !== 'settled' && claim.intent.attempt !== undefined,
   );

@@ -185,8 +185,8 @@ function inspect(server: Server): Promise<CreateOperationInspection> {
           code: 'WORKFLOW_AGENT_UNAVAILABLE',
           agent: {
             kind: 'unavailable',
-            reason: 'project-busy',
-            detail: 'Inny agent pracuje teraz w tym projekcie.',
+            reason: 'checkout-busy',
+            detail: 'The agent of Session s-7 is working in this checkout; wait until it stops.',
           },
         },
       });

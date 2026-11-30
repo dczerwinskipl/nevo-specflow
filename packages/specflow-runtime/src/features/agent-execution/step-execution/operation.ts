@@ -54,6 +54,11 @@ export interface AgentStepExecutionDependencies {
   readonly engine: AgentStepEngine;
   /** The managed Sessions; absent while managed Sessions are disabled. */
   readonly sessions: () => AgentStepSessions | undefined;
+  /**
+   * The project's limit of agents writing at once (`sessions.maxConcurrentAgents`), explained before
+   * action; the Session's claim admission enforces it. Absent: not judged here.
+   */
+  readonly maxConcurrentAgents?: number;
 }
 
 export interface AgentStepExecutionRequest {
@@ -323,10 +328,13 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         ? workModeFor(described, offered.launch.model)
         : undefined;
     const option = mode ? { ...offered, workMode: mode } : offered;
+    const workspaceId = await engine.workspaceIdOf(subject.specId);
+    const max = dependencies.maxConcurrentAgents;
     const facts: AgentRuntimeFacts = {
       sessions: dependencies.sessions() !== undefined,
       provider: providerFacts(option.launch.provider),
-      busy: await engine.busyWriter(),
+      ...(workspaceId !== undefined ? { busy: await engine.busyWriter(workspaceId) } : {}),
+      ...(max !== undefined ? { agents: { running: await engine.runningAgents(), max } } : {}),
     };
     const first = withRuntimeReasons(option, facts);
     if (first.kind === 'unavailable') {
@@ -338,7 +346,6 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     }
 
     const { baseline: _unchecked, ...checked } = option;
-    const workspaceId = await engine.workspaceIdOf(subject.specId);
 
     return workspaceId === undefined
       ? checked
@@ -422,7 +429,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     if (state !== 'ended' && state !== 'session-missing') {
       return {
         kind: 'unavailable',
-        reason: 'project-busy',
+        reason: 'checkout-busy',
         detail:
           state === 'unknown'
             ? "SpecFlow cannot tell whether the agent's process is still running."
@@ -556,10 +563,15 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     subject: WorkflowSubject,
     projection: ActionProjection,
   ): Promise<ActionProjection> {
-    const [own, hold] = await Promise.all([decorateOwn(subject, projection), engine.projectHold()]);
+    const workspaceId = await engine.workspaceIdOf(subject.specId);
+    const [own, hold] = await Promise.all([
+      decorateOwn(subject, projection),
+      workspaceId === undefined ? undefined : engine.checkoutHold(workspaceId),
+    ]);
 
-    // The subject's own agent is its `agentAttempt`; the hold names only another subject's.
-    return hold && !isSameSubject(hold.subject, subject) ? { ...own, projectHold: hold } : own;
+    // The subject's own agent is its `agentAttempt`; the hold names only another subject's in the
+    // same checkout (another Task of it, or a Specification sharing the checkout).
+    return hold && !isSameSubject(hold.subject, subject) ? { ...own, checkoutHold: hold } : own;
   }
 
   /** The projection with the Runtime's agent reasons and the subject's own agent attempt. */

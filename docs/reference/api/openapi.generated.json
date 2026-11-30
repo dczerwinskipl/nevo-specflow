@@ -4650,7 +4650,13 @@
                                   {
                                     "type": "string",
                                     "enum": [
-                                      "project-busy"
+                                      "checkout-busy"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent-limit"
                                     ]
                                   },
                                   {
@@ -5192,7 +5198,13 @@
                                   {
                                     "type": "string",
                                     "enum": [
-                                      "project-busy"
+                                      "checkout-busy"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent-limit"
                                     ]
                                   },
                                   {
@@ -7531,7 +7543,13 @@
                                   {
                                     "type": "string",
                                     "enum": [
-                                      "project-busy"
+                                      "checkout-busy"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent-limit"
                                     ]
                                   },
                                   {
@@ -8897,7 +8915,13 @@
                               {
                                 "type": "string",
                                 "enum": [
-                                  "project-busy"
+                                  "checkout-busy"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "agent-limit"
                                 ]
                               },
                               {
@@ -12473,7 +12497,13 @@
                           {
                             "type": "string",
                             "enum": [
-                              "project-busy"
+                              "checkout-busy"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "agent-limit"
                             ]
                           },
                           {
@@ -12883,7 +12913,7 @@
               }
             }
           },
-          "projectHold": {
+          "checkoutHold": {
             "type": "object",
             "required": [
               "kind",
@@ -14206,7 +14236,13 @@
                           {
                             "type": "string",
                             "enum": [
-                              "project-busy"
+                              "checkout-busy"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "agent-limit"
                             ]
                           },
                           {
@@ -27870,7 +27906,13 @@
                                         {
                                           "type": "string",
                                           "enum": [
-                                            "project-busy"
+                                            "checkout-busy"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "agent-limit"
                                           ]
                                         },
                                         {
@@ -29656,7 +29698,13 @@
                                             {
                                               "type": "string",
                                               "enum": [
-                                                "project-busy"
+                                                "checkout-busy"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent-limit"
                                               ]
                                             },
                                             {
@@ -49806,7 +49854,13 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "project-busy"
+                                    "checkout-busy"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "agent-limit"
                                   ]
                                 },
                                 {
@@ -57202,7 +57256,13 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "project-busy"
+                                    "checkout-busy"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "agent-limit"
                                   ]
                                 },
                                 {

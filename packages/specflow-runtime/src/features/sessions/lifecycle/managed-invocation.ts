@@ -315,7 +315,12 @@ export function createManagedInvocation(options: {
           {
             kind: 'outcome',
             outcome: 'failed',
-            error: { code: 'TURN_CONFLICT', message: error.message },
+            // The project's limit of agents at once keeps its reason, so a client words it.
+            error: {
+              code: 'TURN_CONFLICT',
+              message: error.message,
+              ...(error.details?.reason ? { reason: error.details.reason } : {}),
+            },
           },
           'not-dispatched',
         );

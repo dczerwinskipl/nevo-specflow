@@ -99,6 +99,15 @@ export const TaskPagePhone: Story = {
   play: async (context) => TaskPage.play?.(context),
 };
 
+/** The Commit panel as it opens: every file chosen, the tree open, the prefilled message. */
+export const CommitPanelOpen: Story = {
+  args: { git: 'dirty' },
+  play: async ({ canvasElement }) => {
+    const panel = within(await openPanel(canvasElement));
+    await expect(panel.getByText('7 of 7')).toBeVisible();
+  },
+};
+
 /** The Commit panel: the tree of files, Select all with N of M, Find files, files saved together. */
 export const CommitPanel: Story = {
   args: { git: 'dirty' },

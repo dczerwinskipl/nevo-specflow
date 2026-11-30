@@ -11,6 +11,8 @@
 @import './components/overlays/Menu/Menu.css';
 @import './components/overlays/Popover/Popover.css';
 @import './components/patterns/MessageComposer/MessageComposer.css';
+/* Disposable Liquid Glass experiment: inert unless opted in (see the file header). */
+@import './design-system/experimental/liquid-glass.css';
 @source './';
 
 /*

@@ -5,6 +5,10 @@ export * from './components';
 export { cn } from './lib';
 export * from './design-system/brandEnvironment';
 export {
+  installLiquidGlassExperiment,
+  type LiquidGlassExperimentStatus,
+} from './design-system/experimental/liquidGlassExperiment';
+export {
   actionVariantClasses,
   fastColorTransitionClassName,
   hitAreaBlockClassName,

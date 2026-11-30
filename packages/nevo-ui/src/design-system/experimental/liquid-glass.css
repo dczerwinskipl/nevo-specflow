@@ -1,0 +1,317 @@
+/*
+ * DISPOSABLE EXPERIMENT (ideas.specflow-ui.liquid-glass-experiment). Not a product appearance.
+ *
+ * Inert unless `installLiquidGlassExperiment()` puts `data-nevo-appearance="liquid-glass"` on
+ * <html>. Default values elsewhere stay untouched. Values come from the CRM V13 Neutral Ambient
+ * reference (docs/ideas/specflow-ui/examples/liquid-glass-experiment/crm-v13/src/appearance),
+ * reconciled with the current Nevo token set:
+ *   - colour roles only; CRM typography, radius, motion and font overrides are NOT applied
+ *     (they change text metrics and row heights, i.e. shell geometry);
+ *   - brand action/focus colours stay brand-driven; only the ambient lighting is neutralised;
+ *   - Nevo roles the CRM never had (workspace, tab strip, control border, danger, scrollbar...)
+ *     get values here, because Nevo ships no light theme at all.
+ */
+
+/* ---------- Existing Nevo semantic roles: Neutral Ambient dark ---------- */
+html[data-nevo-appearance='liquid-glass'][data-nevo-theme='dark'] {
+  color-scheme: dark;
+  --color-canvas: #151618;
+  --color-surface: #202124;
+  --color-surface-raised: #292b2e;
+  --color-surface-subtle: #292b2f;
+  --color-surface-control: var(--color-surface-subtle);
+  --color-surface-hover: rgba(255, 255, 255, 0.055);
+  --color-surface-selected: rgba(255, 255, 255, 0.075);
+  --color-tab-strip: rgba(21, 22, 24, 0.6);
+  --color-workspace-material: #1c1d20;
+  --color-workspace-edge: rgba(255, 255, 255, 0.09);
+  --color-overlay: rgba(0, 0, 0, 0.25);
+  --color-action-secondary: rgba(255, 255, 255, 0.055);
+  --color-action-secondary-hover: rgba(255, 255, 255, 0.08);
+  --color-border-default: rgba(255, 255, 255, 0.07);
+  --color-border-strong: rgba(255, 255, 255, 0.16);
+  --color-border-subtle: rgba(255, 255, 255, 0.045);
+  --color-divider: var(--color-border-default);
+  --color-content-primary: #f0f0f2;
+  --color-content-secondary: #b3b5bb;
+  --color-content-muted: #a0a3ab;
+  --color-content-placeholder: var(--color-content-secondary);
+  --color-content-link: #9abfff;
+  --color-content-link-hover: #c0d6ff;
+  --color-status-attention: #e0b775;
+  --color-status-success: #82d1ac;
+
+  /* Candidate material extensions (CRM V13, dark). */
+  --nevo-x-material-clear: rgba(24, 25, 28, 0.27);
+  --nevo-x-material-clear-edge: rgba(255, 255, 255, 0.075);
+  --nevo-x-material-clear-highlight: rgba(255, 255, 255, 0.44);
+  --nevo-x-material-clear-highlight-return: rgba(255, 255, 255, 0.17);
+  --nevo-x-material-clear-highlight-side: rgba(255, 255, 255, 0.1);
+  --nevo-x-material-frosted: rgba(31, 32, 35, 0.58);
+  --nevo-x-material-dense: rgba(32, 33, 36, 0.88);
+  --nevo-x-material-inspector: rgba(32, 33, 36, 0.72);
+  --nevo-x-material-frosted-edge: rgba(255, 255, 255, 0.065);
+  --nevo-x-material-frosted-highlight: rgba(255, 255, 255, 0.42);
+  --nevo-x-shadow-material-clear: 0 2px 6px -3px rgba(0, 0, 0, 0.4);
+  --nevo-x-shadow-material: 0 12px 30px -15px #0008;
+  --nevo-x-mobile-sheet-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.09), inset 0 0 0 1px rgb(255 255 255 / 0.025),
+    0 -8px 24px rgb(0 0 0 / 0.2);
+}
+
+/* ---------- Existing Nevo semantic roles: Neutral Ambient light ---------- */
+html[data-nevo-appearance='liquid-glass'][data-nevo-theme='light'] {
+  color-scheme: light;
+  --color-canvas: #f0f1f3;
+  --color-surface: #fbfbfc;
+  --color-surface-raised: #ffffff;
+  --color-surface-subtle: #e6e8eb;
+  --color-surface-control: var(--color-surface-subtle);
+  --color-surface-hover: rgba(36, 40, 47, 0.055);
+  --color-surface-selected: rgba(36, 40, 47, 0.075);
+  --color-tab-strip: rgba(240, 241, 243, 0.6);
+  --color-workspace-material: #fbfbfc;
+  --color-workspace-edge: rgba(35, 39, 47, 0.1);
+  --color-overlay: rgba(24, 27, 34, 0.19);
+  --color-action-secondary: rgba(36, 40, 47, 0.05);
+  --color-action-secondary-hover: rgba(36, 40, 47, 0.085);
+  --color-border-default: rgba(35, 39, 47, 0.085);
+  --color-border-strong: rgba(35, 39, 47, 0.19);
+  --color-border-subtle: rgba(35, 39, 47, 0.05);
+  --color-border-control: rgba(35, 39, 47, 0.55);
+  --color-divider: var(--color-border-default);
+  --color-content-primary: #24272d;
+  --color-content-secondary: #626770;
+  --color-content-muted: #6c727c;
+  --color-content-placeholder: var(--color-content-secondary);
+  --color-content-on-primary: #ffffff;
+  --color-content-link: #275cae;
+  --color-content-link-hover: #1d4a91;
+  --color-action-danger: #dc2626;
+  --color-action-danger-subtle: rgba(220, 38, 38, 0.06);
+  --color-content-error: #c62828;
+  --color-border-error: #c62828;
+  --color-status-info: #2563eb;
+  --color-status-success: #23745b;
+  --color-status-attention: #946018;
+  --color-status-danger: #c62828;
+  --color-scrollbar-thumb: rgba(35, 39, 47, 0.22);
+  --color-scrollbar-thumb-hover: rgba(35, 39, 47, 0.34);
+
+  --nevo-x-material-clear: rgba(238, 240, 243, 0.44);
+  --nevo-x-material-clear-edge: rgba(73, 80, 92, 0.1);
+  --nevo-x-material-clear-highlight: rgba(255, 255, 255, 0.82);
+  --nevo-x-material-clear-highlight-return: rgba(255, 255, 255, 0.32);
+  --nevo-x-material-clear-highlight-side: rgba(255, 255, 255, 0.18);
+  --nevo-x-material-frosted: rgba(247, 248, 250, 0.72);
+  --nevo-x-material-dense: rgba(249, 250, 251, 0.91);
+  --nevo-x-material-inspector: rgba(249, 250, 251, 0.78);
+  --nevo-x-material-frosted-edge: rgba(255, 255, 255, 0.18);
+  --nevo-x-material-frosted-highlight: rgba(255, 255, 255, 0.76);
+  --nevo-x-shadow-material-clear: 0 2px 6px -3px rgba(39, 45, 54, 0.16);
+  --nevo-x-shadow-material: 0 12px 32px -17px #242b3b46;
+  --nevo-x-mobile-sheet-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.8), inset 0 0 0 1px rgb(35 39 47 / 0.06),
+    0 -8px 24px rgb(36 43 59 / 0.08);
+}
+
+/* Shared, theme-independent optical parameters (CRM V13). */
+html[data-nevo-appearance='liquid-glass'] {
+  --nevo-x-backdrop-clear: blur(10px) saturate(0.52);
+  --nevo-x-backdrop-frosted: blur(16px) saturate(0.92);
+  --nevo-x-backdrop-inspector: blur(10px) saturate(0.75);
+  --nevo-x-backdrop-overlay: blur(8px);
+  --nevo-x-clear-saturation: 0.52;
+  --material-refraction-amplitude: 90;
+  --material-refraction-band: 8;
+  --material-refraction-blur: 10;
+  --material-refraction-scale: 8;
+}
+
+/*
+ * Runtime brand precedence: AppBackground writes the brand environment as inline custom
+ * properties on its own element, so an <html>-level override never reaches its subtree.
+ * Neutral ambient therefore has to be re-declared on that element, with !important (the only
+ * way a stylesheet beats an inline declaration). Action and focus colours remain brand-driven.
+ */
+html[data-nevo-appearance='liquid-glass'][data-nevo-theme='dark'] .bg-app-base {
+  --background-image-app-base:
+    radial-gradient(ellipse 52% 56% at 1% 0%, rgba(185, 185, 188, 0.2), transparent 100%),
+    radial-gradient(ellipse 38% 30% at 99% 100%, rgba(110, 110, 115, 0.056), transparent 100%) !important;
+  --background-image-workspace: radial-gradient(
+    ellipse 34% 24% at 0% 0%,
+    rgba(255, 255, 255, 0.045) 0%,
+    transparent 72%
+  ) !important;
+}
+
+html[data-nevo-appearance='liquid-glass'][data-nevo-theme='light'] .bg-app-base {
+  --background-image-app-base:
+    radial-gradient(ellipse 52% 56% at 1% 0%, rgba(255, 255, 255, 0.25), transparent 100%),
+    radial-gradient(ellipse 38% 30% at 99% 100%, rgba(128, 133, 141, 0.07), transparent 100%) !important;
+  --background-image-workspace: radial-gradient(
+    ellipse 34% 24% at 0% 0%,
+    rgba(255, 255, 255, 0.6) 0%,
+    transparent 72%
+  ) !important;
+  /* Brand-derived values that assume a dark canvas (55% black mix, 34% white mix). */
+  --color-surface-primary: #e4ebf7 !important;
+  --color-focus-ring: var(--color-brand-primary) !important;
+}
+
+/* Hardcoded dark-only material literals in AppWorkspace.css. */
+html[data-nevo-appearance='liquid-glass']
+  .mobile-workspace-surface:not(.mobile-workspace-surface--plain) {
+  box-shadow: var(--nevo-x-mobile-sheet-shadow);
+}
+
+html[data-nevo-appearance='liquid-glass'][data-nevo-theme='light'] .workspace-surface-material,
+html[data-nevo-appearance='liquid-glass'][data-nevo-theme='light'] .mobile-workspace-scroll-area {
+  --color-scroll-edge-indicator: rgba(35, 39, 47, 0.12);
+}
+
+/* ---------- Clear material: compact controls that float over scrolling content ---------- */
+/* The host owns size, radius, padding and position. Its ::after is the Nevo hit area, so the
+   optical rim uses ::before. */
+html[data-nevo-appearance='liquid-glass']
+  :is(.mobile-floating-navigation > button, .workspace-floating-pill) {
+  border-color: transparent;
+  background: var(--nevo-x-material-clear);
+  box-shadow: var(--nevo-x-shadow-material-clear);
+  -webkit-backdrop-filter: var(--nevo-x-backdrop-clear);
+  backdrop-filter: var(--nevo-x-backdrop-clear);
+}
+
+html[data-nevo-appearance='liquid-glass']
+  :is(.mobile-floating-navigation > button, .workspace-floating-pill).nevo-x-lens-ready {
+  backdrop-filter: saturate(var(--nevo-x-clear-saturation)) var(--nevo-x-lens-filter);
+}
+
+html[data-nevo-appearance='liquid-glass']
+  :is(.mobile-floating-navigation > button, .workspace-floating-pill)::before {
+  position: absolute;
+  z-index: 2;
+  inset: -1px;
+  padding: 1px;
+  border-radius: inherit;
+  background:
+    radial-gradient(
+      ellipse at 12% 0%,
+      var(--nevo-x-material-clear-highlight) 0%,
+      var(--nevo-x-material-clear-highlight-side) 28%,
+      transparent 66%
+    ),
+    radial-gradient(
+      ellipse at 90% 100%,
+      var(--nevo-x-material-clear-highlight-return) 0%,
+      transparent 50%
+    ),
+    var(--nevo-x-material-clear-edge);
+  content: '';
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+/* ---------- Frosted material: menus, popovers, toasts, dialogs, drawers ---------- */
+html[data-nevo-appearance='liquid-glass']
+  :is(.nevo-x-material-floating, .nevo-x-material-dialog, .drawer-panel) {
+  border-color: var(--color-border-default);
+  background: var(--nevo-x-material-frosted);
+  box-shadow: var(--nevo-x-shadow-material);
+  -webkit-backdrop-filter: var(--nevo-x-backdrop-frosted);
+  backdrop-filter: var(--nevo-x-backdrop-frosted);
+}
+
+/* Dialogs carry forms: the dense recipe keeps them legible over any backdrop. */
+html[data-nevo-appearance='liquid-glass'] .nevo-x-material-dialog {
+  background: var(--nevo-x-material-dense);
+}
+
+html[data-nevo-appearance='liquid-glass'] .drawer-panel {
+  background: var(--nevo-x-material-inspector);
+  -webkit-backdrop-filter: var(--nevo-x-backdrop-inspector);
+  backdrop-filter: var(--nevo-x-backdrop-inspector);
+}
+
+html[data-nevo-appearance='liquid-glass']
+  :is(.nevo-x-material-floating, .nevo-x-material-dialog, .drawer-panel)::before {
+  position: absolute;
+  z-index: 3;
+  inset: 0;
+  padding: 1px;
+  border-radius: inherit;
+  background: linear-gradient(
+    125deg,
+    var(--nevo-x-material-frosted-highlight),
+    var(--nevo-x-material-frosted-edge) 22%,
+    transparent 55%,
+    transparent 80%,
+    var(--nevo-x-material-frosted-edge)
+  );
+  content: '';
+  pointer-events: none;
+  -webkit-mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  mask:
+    linear-gradient(#fff 0 0) content-box,
+    linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+html[data-nevo-appearance='liquid-glass'] .nevo-x-material-floating {
+  position: relative;
+}
+
+/* ---------- Modal scrim: separate from the panel material ---------- */
+html[data-nevo-appearance='liquid-glass'] :is(.drawer-overlay, .nevo-x-scrim) {
+  -webkit-backdrop-filter: var(--nevo-x-backdrop-overlay);
+  backdrop-filter: var(--nevo-x-backdrop-overlay);
+}
+
+/* ---------- Active navigation: whole-item highlight, no leading stripe ---------- */
+html[data-nevo-appearance='liquid-glass'] [aria-current]:not([aria-current='false'])::before {
+  background-color: transparent;
+}
+
+/* ---------- Fallbacks ---------- */
+@media (prefers-reduced-transparency: reduce) {
+  html[data-nevo-appearance='liquid-glass']
+    :is(
+      .mobile-floating-navigation > button,
+      .workspace-floating-pill,
+      .nevo-x-material-floating,
+      .nevo-x-material-dialog,
+      .drawer-panel
+    ) {
+    background: var(--color-surface-raised) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+
+  html[data-nevo-appearance='liquid-glass'] :is(.drawer-overlay, .nevo-x-scrim) {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html[data-nevo-appearance='liquid-glass']
+    :is(
+      .mobile-floating-navigation > button,
+      .workspace-floating-pill,
+      .nevo-x-material-floating,
+      .nevo-x-material-dialog,
+      .drawer-panel
+    ) {
+    background: var(--color-surface-raised);
+  }
+}

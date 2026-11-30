@@ -1816,6 +1816,7 @@
       "SESSION_RECOVERY_REQUIRED": "The outcome of the last Turn must be checked first. Check it above, then send again.",
       "SESSION_RECOVERY_REQUIRED_SESSION": "SpecFlow cannot safely continue this Session's agent conversation. Start a new Session to go on; this one stays readable.",
       "mode-model-unsupported": "The chosen work mode does not run this model. Pick another model or work mode and send again.",
+      "agent-attempt-closed": "The agent's attempt ended before your message reached it, so nothing was sent. Your message is kept.",
       "refused": "The message was not sent. Your message is kept; try again, or change the model or work mode."
     },
     "savedRequestUnreadable": "Saved request can't be read",
@@ -1944,9 +1945,6 @@
       "cancelled": "Cancelled",
       "interrupted": "Interrupted",
       "expired": "Expired"
-    },
-    "ownerMessageHold": {
-      "agent-attempt-open": "This session belongs to the agent's attempt, which is still open: a message here would run outside that attempt. To tell the agent something, use Continue with a note on the specification (stop the agent first if it is working), or Take over. You can write here again once the attempt has ended."
     },
     "workInspector": {
       "command": "Command",
@@ -2162,7 +2160,16 @@
       "changesLeft_other": "{{count}} files are uncommitted in the workspace now.",
       "noChangesLeft": "The workspace has no uncommitted changes now."
     },
-    "composerPlaceholder": "Message {{agent}}…"
+    "composerPlaceholder": "Message {{agent}}…",
+    "composerPlaceholderWorking": "Add an instruction for {{agent}}…",
+    "attemptMessage": {
+      "delivered": "Sent. {{agent}} reads it at its next step and carries on.",
+      "queued": "{{agent}} will read this when it finishes the current step.",
+      "continued": "{{agent}} continues the attempt with your message.",
+      "after-step": "{{agent}} reads a message when it finishes the current step.",
+      "waitingForStep": "Waiting until {{agent}} finishes the current step:",
+      "waitingForContinue": "Not read yet. {{agent}} reads it when the attempt continues:"
+    }
   },
   "sessionStart": {
     "heading": "New session",
@@ -3316,10 +3323,12 @@
         "commitFailed": "Finished, but not committed"
       },
       "ownerNote": "Your note for the agent: {{note}}",
+      "ownerNotePending": "Your note for the agent (not read yet): {{note}}",
       "event": {
         "started": "Started",
         "handed-over": "Handed to the agent",
         "turn-started": "The agent started working",
+        "owner-message": "Owner note",
         "turn-ended": "The agent stopped",
         "proposal-refused": "Result not accepted",
         "return-requested": "Return requested",

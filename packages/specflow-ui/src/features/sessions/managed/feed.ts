@@ -1,6 +1,7 @@
 import type {
   SessionSnapshot,
   StartTurn,
+  StartTurnResult,
   RespondInteraction,
   SessionChange,
   ReconcileTurnResult,
@@ -72,6 +73,11 @@ export interface FeedState {
   archivedRefusal: boolean;
   /** The user's check of the `unknown` Turn `turnId` (absent: nothing asked or it settled). */
   reconcile?: ReconcileState;
+  /**
+   * What the last message to the Session's open agent attempt became (`StartTurnResult.delivery`):
+   * said in the Composer until the owner writes again.
+   */
+  delivery?: NonNullable<StartTurnResult['delivery']>;
 }
 /**
  * `pending`: the request is in flight. `settled`: the Runtime answered 200; it stays until the
@@ -441,15 +447,23 @@ export function createSessionFeed(
       return;
     }
 
+    // A message to the open agent attempt keeps the attempt's agent, model and work mode.
+    const attempt = state.snapshot?.session.agentAttempt;
     const request =
       state.pending ??
-      ({
-        requestId: newId(),
-        message: state.draft,
-        ...(state.modelOverride ? { modelId: state.modelOverride } : {}),
-        ...(state.effortOverride ? { effort: state.effortOverride } : {}),
-        ...(state.workModeOverride ?? workModeDefault),
-      } satisfies StartTurn);
+      (attempt
+        ? ({
+            requestId: newId(),
+            message: state.draft,
+            agentAttempt: { attemptId: attempt.attemptId },
+          } satisfies StartTurn)
+        : ({
+            requestId: newId(),
+            message: state.draft,
+            ...(state.modelOverride ? { modelId: state.modelOverride } : {}),
+            ...(state.effortOverride ? { effort: state.effortOverride } : {}),
+            ...(state.workModeOverride ?? workModeDefault),
+          } satisfies StartTurn));
     if (!request.message.trim()) {
       return;
     }
@@ -482,9 +496,10 @@ export function createSessionFeed(
     }
 
     sentAfter ??= state.pending ? undefined : latestOrdinal;
-    notify({ ...state, pending: request, commandBusy: true, commandError: false });
+    const { delivery: _previous, ...sending } = state;
+    notify({ ...sending, pending: request, commandBusy: true, commandError: false });
     try {
-      await api.start(sessionId, request);
+      const started = await api.start(sessionId, request);
       sentAfter = undefined;
       // Keep the exact command retryable until its durable record is gone.
       // Acknowledgement alone must not let a newer command replace this record.
@@ -501,9 +516,18 @@ export function createSessionFeed(
         save(':draft', '');
       }
 
-      const next = { ...state, draft, commandBusy: false };
+      const next: FeedState = {
+        ...state,
+        draft,
+        commandBusy: false,
+        ...(started.delivery ? { delivery: started.delivery } : {}),
+      };
       delete next.pending;
       notify(next);
+      if (started.delivery === 'queued') {
+        // No Session change says so: the attempt's waiting messages are read again.
+        void refreshAttempt();
+      }
     } catch (error) {
       // A definite refusal (the server saw the command and said no) could never succeed when
       // replayed, so the Composer is released: the draft and overrides stay editable, the error
@@ -527,14 +551,36 @@ export function createSessionFeed(
       }
 
       if (!archived) {
+        const reason = refusalReason(error);
         next.sendFailure = released
-          ? refusalReason(error) === 'mode-model-unsupported'
-            ? 'mode-model-unsupported'
+          ? reason === 'mode-model-unsupported' || reason === 'agent-attempt-closed'
+            ? reason
             : (code ?? 'refused')
           : 'unconfirmed';
       }
 
       notify(next);
+    }
+  }
+
+  /** Reads the Session's open agent attempt again (its waiting messages), nothing else. */
+  async function refreshAttempt() {
+    try {
+      const fresh = await api.snapshot(sessionId);
+      if (!state.snapshot) {
+        return;
+      }
+
+      const session = { ...state.snapshot.session };
+      if (fresh.session.agentAttempt) {
+        session.agentAttempt = fresh.session.agentAttempt;
+      } else {
+        delete session.agentAttempt;
+      }
+
+      notify({ ...state, snapshot: { ...state.snapshot, session } });
+    } catch {
+      // The next Session read says it.
     }
   }
 
@@ -658,7 +704,8 @@ export function createSessionFeed(
     },
     setDraft(draft: string) {
       save(':draft', draft);
-      notify({ ...state, draft });
+      const { delivery: _said, ...next } = state;
+      notify({ ...next, draft });
     },
     /** Selects the next Turn's model/effort override; absent values inherit the Session's current pair. */
     setModel(modelId: string | undefined, effort: string | undefined) {

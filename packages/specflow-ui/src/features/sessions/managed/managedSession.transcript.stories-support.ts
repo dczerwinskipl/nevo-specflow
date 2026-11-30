@@ -508,3 +508,63 @@ export function stageWorkApi(served: SessionSnapshot): ManagedSessionsApi {
     }),
   };
 }
+
+/** The attempt the transcript's Session works in (`SessionInfo.agentAttempt`). */
+export const openAttemptId = ids(9900);
+/** What the owner told the agent while it worked (read mid-Turn). */
+export const midTurnHint = 'Be careful with the write: it must be transactional.';
+/** A message the agent has not read yet. */
+export const waitingHint = 'Also add a rollback test for the failed write.';
+
+/**
+ * The open attempt while its agent works: the owner's hint read mid-Turn (the owner's own message
+ * between the agent's steps), the agent still working. `queued`: a message waits for the current
+ * step (the provider takes none mid-step, or the Turn was ending).
+ */
+export function attemptWorkingSnapshot(queued = false): SessionSnapshot {
+  ordinal = 0;
+  const served = snapshot([
+    ...opening(),
+    entry(firstTurn, 'commentary', "I'll write the migration and save it through the CLI."),
+    tool(firstTurn, 'Edit', { opened: { command: 1, read: 2, edit: 1 } }),
+    entry(firstTurn, 'request', midTurnHint),
+    entry(
+      firstTurn,
+      'commentary',
+      'Understood: I will wrap the write and its ledger entry in one transaction.',
+    ),
+    tool(firstTurn, 'Edit', { opened: { command: 1, read: 2, edit: 2 } }),
+  ]);
+
+  return {
+    ...served,
+    session: {
+      ...served.session,
+      agentAttempt: {
+        attemptId: openAttemptId,
+        input: 'live',
+        queued: queued ? [{ messageId: ids(9901), text: waitingHint, sentAt: at(40) }] : [],
+      },
+    },
+    activeTurn: { turnId: firstTurn, state: 'active', revision: 1, startedAt: at(0) },
+    currentActivity: { kind: 'tool', turnId: firstTurn, label: 'Edit' },
+  };
+}
+
+/** The open attempt after the owner stopped it with a message still waiting. */
+export function attemptStoppedSnapshot(): SessionSnapshot {
+  ordinal = 0;
+  const served = snapshot([...interruptedTurn()]);
+
+  return {
+    ...served,
+    session: {
+      ...served.session,
+      agentAttempt: {
+        attemptId: openAttemptId,
+        input: 'live',
+        queued: [{ messageId: ids(9901), text: waitingHint, sentAt: at(40) }],
+      },
+    },
+  };
+}

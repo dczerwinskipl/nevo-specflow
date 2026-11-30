@@ -1816,6 +1816,7 @@
       "SESSION_RECOVERY_REQUIRED": "Najpierw trzeba sprawdzić, jak skończyła się ostatnia tura. Sprawdź to powyżej, a potem wyślij ponownie.",
       "SESSION_RECOVERY_REQUIRED_SESSION": "SpecFlow nie może bezpiecznie kontynuować rozmowy agenta w tej sesji. Aby pracować dalej, rozpocznij nową sesję; tę nadal można czytać.",
       "mode-model-unsupported": "Wybrany tryb pracy nie obsługuje tego modelu. Wybierz inny model lub tryb pracy i wyślij ponownie.",
+      "agent-attempt-closed": "Próba agenta zakończyła się, zanim Twoja wiadomość do niego dotarła, więc nic nie wysłano. Twoja wiadomość została zachowana.",
       "refused": "Wiadomość nie została wysłana. Wiadomość zostaje; spróbuj ponownie albo zmień model lub tryb pracy."
     },
     "savedRequestUnreadable": "Nie można odczytać zapisanego żądania",
@@ -1944,9 +1945,6 @@
       "cancelled": "Zatrzymano",
       "interrupted": "Przerwano",
       "expired": "Wygasło"
-    },
-    "ownerMessageHold": {
-      "agent-attempt-open": "Ta sesja należy do próby agenta, która jest wciąż otwarta: wiadomość tutaj działałaby poza tą próbą. Aby przekazać coś agentowi, użyj Kontynuuj ze wskazówką w specyfikacji (najpierw zatrzymaj agenta, jeśli pracuje) albo Przejmij. Pisać tutaj możesz znowu, gdy próba się zakończy."
     },
     "workInspector": {
       "command": "Polecenie",
@@ -2162,7 +2160,16 @@
       "changesLeft_other": "W przestrzeni roboczej jest teraz {{count}} niezatwierdzonego pliku.",
       "noChangesLeft": "W przestrzeni roboczej nie ma teraz niezatwierdzonych zmian."
     },
-    "composerPlaceholder": "Napisz do {{agent}}…"
+    "composerPlaceholder": "Napisz do {{agent}}…",
+    "composerPlaceholderWorking": "Dodaj instrukcję dla {{agent}}…",
+    "attemptMessage": {
+      "delivered": "Wysłano. {{agent}} przeczyta to w następnym kroku i będzie kontynuować.",
+      "queued": "{{agent}} przeczyta to, gdy skończy bieżący krok.",
+      "continued": "{{agent}} kontynuuje próbę z Twoją wiadomością.",
+      "after-step": "{{agent}} czyta wiadomość, gdy skończy bieżący krok.",
+      "waitingForStep": "Czeka, aż {{agent}} skończy bieżący krok:",
+      "waitingForContinue": "Jeszcze nieprzeczytane. {{agent}} przeczyta to, gdy próba będzie kontynuowana:"
+    }
   },
   "sessionStart": {
     "heading": "Nowa sesja",
@@ -3316,10 +3323,12 @@
         "commitFailed": "Ukończone, ale bez commita"
       },
       "ownerNote": "Twoja wskazówka dla agenta: {{note}}",
+      "ownerNotePending": "Twoja wskazówka dla agenta (jeszcze nieprzeczytana): {{note}}",
       "event": {
         "started": "Start",
         "handed-over": "Przekazano agentowi",
         "turn-started": "Agent zaczął pracować",
+        "owner-message": "Notatka właściciela",
         "turn-ended": "Agent się zatrzymał",
         "proposal-refused": "Wynik nie został przyjęty",
         "return-requested": "Zlecono cofnięcie",

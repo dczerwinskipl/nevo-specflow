@@ -293,39 +293,6 @@ describe('the Composer Send', () => {
     expect(start).not.toHaveBeenCalled();
   });
 
-  it('disables the Composer up front with the reason while the agent attempt is open', async () => {
-    const start = vi.fn<ManagedSessionsApi['start']>();
-    const served = sessionFixture();
-    const message =
-      "This session belongs to the agent's attempt Draft · attempt 1, which is still open. To tell the agent something, use Continue with a note on the specification.";
-    renderSession(
-      start,
-      {},
-      {
-        ...served,
-        session: {
-          ...served.session,
-          ownerMessageHold: { reason: 'agent-attempt-open', message },
-        },
-      },
-    );
-    await settle();
-
-    // Worded from the reason code in the UI's language, never the server's English text.
-    expect(screen.queryByText(message)).toBeNull();
-    expect(
-      screen.getByText(
-        /To tell the agent something, use Continue with a note on the specification/,
-      ),
-    ).toBeTruthy();
-    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
-    expect(editor.disabled).toBe(true);
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Send' }).disabled).toBe(true);
-    fireEvent.submit(editor.closest('form')!);
-    await settle();
-    expect(start).not.toHaveBeenCalled();
-  });
-
   it('sends where crypto.randomUUID is missing (plain http)', async () => {
     vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
     const start = vi.fn<ManagedSessionsApi['start']>().mockResolvedValue({ turnId: 'turn-2' });
@@ -397,5 +364,151 @@ describe('the conversation', () => {
     expect(document.body.textContent?.match(/SpecFlow stopped the Claude process/g)).toHaveLength(
       1,
     );
+  });
+});
+
+describe("the Composer of an open agent attempt's Session", () => {
+  const ATTEMPT = '00000000-0000-4000-8000-0000000000a1';
+  /** The Session an open agent attempt works in; `working`: its Turn runs. */
+  function attemptSession(
+    working: boolean,
+    queued: NonNullable<SessionSnapshot['session']['agentAttempt']>['queued'] = [],
+  ): SessionSnapshot {
+    const served = sessionFixture();
+
+    return {
+      ...served,
+      session: {
+        ...served.session,
+        capabilities: { ...served.session.capabilities, cancel: true },
+        agentAttempt: { attemptId: ATTEMPT, input: 'live', queued },
+      },
+      ...(working
+        ? {
+            activeTurn: {
+              turnId: served.entries[0]!.turnId,
+              state: 'active' as const,
+              revision: 1,
+              startedAt: '2026-10-25T10:00:00Z',
+            },
+          }
+        : {}),
+    };
+  }
+
+  it('while the agent works, takes an instruction for the same attempt and says it was delivered', async () => {
+    const start = vi
+      .fn<ManagedSessionsApi['start']>()
+      .mockResolvedValue({ turnId: 'turn-1', delivery: 'delivered' });
+    renderSession(start, {}, attemptSession(true));
+    await settle();
+
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    expect(editor.disabled).toBe(false);
+    expect(editor.placeholder).toMatch(/^Add an instruction for /);
+    expect(screen.queryByText(/would run outside/)).toBeNull();
+    // Nothing typed: Stop stays; a typed message turns it into Send.
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
+    fireEvent.change(editor, { target: { value: 'Be careful: the write must be transactional.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await settle();
+
+    expect(start).toHaveBeenCalledOnce();
+    const sent = start.mock.calls[0]![1];
+    // The attempt's own agent, model and work mode: no overrides.
+    expect(Object.keys(sent).sort()).toEqual(['agentAttempt', 'message', 'requestId']);
+    expect(sent).toMatchObject({
+      message: 'Be careful: the write must be transactional.',
+      agentAttempt: { attemptId: ATTEMPT },
+    });
+    expect(screen.getByText(/reads it at its next step and carries on/)).toBeTruthy();
+    expect(editor.value).toBe('');
+  });
+
+  it('says honestly when the message waits for the current step, and lists what waits', async () => {
+    const waiting = attemptSession(true, [
+      { messageId: '00000000-0000-4000-8000-0000000000f1', text: 'Check the index.', sentAt: 't' },
+    ]);
+    const start = vi
+      .fn<ManagedSessionsApi['start']>()
+      .mockResolvedValue({ turnId: 'turn-1', delivery: 'queued' });
+    let sent = false;
+    const served = withRuntimeTitles(attemptSession(true));
+    const snapshot = vi.fn<ManagedSessionsApi['snapshot']>(() =>
+      Promise.resolve(sent ? withRuntimeTitles(waiting) : served),
+    );
+    renderSession(
+      (...args) => {
+        sent = true;
+
+        return start(...args);
+      },
+      { snapshot },
+      attemptSession(true),
+    );
+
+    await typeAndSend('Check the index.');
+
+    expect(screen.getByText(/will read this when it finishes the current step/)).toBeTruthy();
+    // The waiting list is read again after the send (no Session change says it).
+    expect(screen.getByText(/Waiting until .* finishes the current step/)).toBeTruthy();
+    expect(screen.getByText('Check the index.')).toBeTruthy();
+  });
+
+  it('lists the messages the agent has not read yet', async () => {
+    renderSession(
+      vi.fn<ManagedSessionsApi['start']>(),
+      {},
+      attemptSession(false, [
+        {
+          messageId: '00000000-0000-4000-8000-0000000000f1',
+          text: 'Check the index.',
+          sentAt: 't',
+        },
+      ]),
+    );
+    await settle();
+
+    expect(screen.getByText(/Not read yet\. .* reads it when the attempt continues/)).toBeTruthy();
+    expect(screen.getByText('Check the index.')).toBeTruthy();
+  });
+
+  it('with the agent stopped, continues the attempt with the message', async () => {
+    const start = vi
+      .fn<ManagedSessionsApi['start']>()
+      .mockResolvedValue({ turnId: 'turn-2', delivery: 'continued' });
+    renderSession(start, {}, attemptSession(false));
+    await settle();
+
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    expect(editor.placeholder).toMatch(/^Message /);
+    await typeAndSend('Please continue with the tests.');
+
+    expect(start.mock.calls[0]![1]).toMatchObject({ agentAttempt: { attemptId: ATTEMPT } });
+    expect(screen.getByText(/continues the attempt with your message/)).toBeTruthy();
+  });
+
+  it('keeps the message when the attempt ended before it arrived', async () => {
+    const start = vi.fn<ManagedSessionsApi['start']>().mockRejectedValue(
+      new ApiError({
+        kind: 'conflict',
+        operation: 'sessions.start',
+        outcome: 'not-applied',
+        retryable: false,
+        status: 409,
+        code: 'TURN_CONFLICT',
+        cause: new HttpClientError('409', {
+          kind: 'http',
+          status: 409,
+          data: { code: 'TURN_CONFLICT', details: { reason: 'agent-attempt-closed' } },
+        }),
+      }),
+    );
+    renderSession(start, {}, attemptSession(false));
+
+    const editor = await typeAndSend('Too late?');
+
+    expect(screen.getByText(/attempt ended before your message reached it/)).toBeTruthy();
+    expect(editor.value).toBe('Too late?');
   });
 });

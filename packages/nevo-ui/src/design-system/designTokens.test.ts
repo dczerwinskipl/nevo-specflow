@@ -97,6 +97,8 @@ describe('design tokens', () => {
       '--color-brand-primary': '#7c3aed',
       '--color-action-primary': '#7c3aed',
       '--color-action-primary-hover': '#6831c7',
+      '--brand-focus-ring-white-dark': '34%',
+      '--brand-focus-ring-white-light': '0%',
     });
     expect(() => brandScopeStyle('var(--unknown)')).toThrow(/hex value/);
   });
@@ -145,13 +147,33 @@ describe('design tokens', () => {
 });
 
 describe('brand action fills', () => {
-  it('keeps a brand that already passes and darkens one that does not', () => {
+  it('keeps the default brand exactly as before', () => {
     expect(deriveBrandActions(DEFAULT_BRAND_PRIMARY)).toEqual({
       primary: DEFAULT_BRAND_PRIMARY,
       actionPrimary: DEFAULT_BRAND_PRIMARY,
       actionPrimaryHover: '#245ad6',
+      focusRingWhite: { dark: 0.34, light: 0 },
     });
-    expect(deriveBrandActions('#16a34a').actionPrimary).toBe('#12873d');
-    expect(deriveBrandActions('#eab308').actionPrimary).toBe('#937105');
+  });
+
+  // [brand, action fill, hover, dark focus-ring share]; the light share is 0 for every hue.
+  it.each([
+    ['#2b6bff', '#2b6bff', '#245ad6', 0.34],
+    ['#c026d3', '#c026d3', '#a120b1', 0.34],
+    ['#16a34a', '#12873d', '#0f7133', 0.34],
+    ['#ea580c', '#cc4d0a', '#ab4108', 0.34],
+    ['#eab308', '#937105', '#7b5f04', 0.34],
+    ['#06b6d4', '#048197', '#036c7f', 0.34],
+    ['#ef4444', '#d73d3d', '#b53333', 0.34],
+    ['#7c3aed', '#7c3aed', '#6831c7', 0.34],
+    ['#000080', '#000080', '#292994', 0.38],
+    ['#000000', '#000000', '#292929', 0.41],
+  ])('derives %s: fill %s, hover %s, dark ring share %s', (brand, action, hover, darkRing) => {
+    expect(deriveBrandActions(brand)).toEqual({
+      primary: brand,
+      actionPrimary: action,
+      actionPrimaryHover: hover,
+      focusRingWhite: { dark: darkRing, light: 0 },
+    });
   });
 });

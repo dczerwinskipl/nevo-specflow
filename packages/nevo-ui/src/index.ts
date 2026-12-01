@@ -5,7 +5,13 @@ export * from './components';
 export { cn } from './lib';
 export * from './design-system/brand';
 export * from './design-system/environmentRecipes';
-export { themeNames, DEFAULT_THEME, type ThemeName } from './design-system/themes';
+export {
+  themeNames,
+  themePalettes,
+  DEFAULT_THEME,
+  type ColorRole,
+  type ThemeName,
+} from './design-system/themes';
 export * from './design-system/themePreference';
 export {
   actionVariantClasses,

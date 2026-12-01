@@ -1,5 +1,5 @@
 import { appearances, DEFAULT_APPEARANCE, type AppearanceTokens } from './appearances';
-import { deriveBrandActions } from './brand';
+import { brandScopeStyle } from './brand';
 import {
   brandActionGlowAlpha,
   brandDerivations,
@@ -23,24 +23,34 @@ import {
 
 const percent = (value: number) => `${Number((value * 100).toFixed(2))}%`;
 
+/*
+ * Theme parameters of the brand block. `--theme-weight-<name>` is 1 in its own theme and 0 in
+ * the others, so the brand block can pick the current theme's focus-ring share out of the
+ * per-theme shares a brand scope carries.
+ */
 function brandParameters(theme: ThemeName): AppearanceTokens {
   const derivation = brandDerivations[theme];
 
   return {
-    '--brand-focus-ring-white': percent(derivation.focusRingWhite),
+    ...Object.fromEntries(
+      themeNames.map((name) => [`--theme-weight-${name}`, name === theme ? '1' : '0']),
+    ),
     '--brand-surface-primary-share': percent(derivation.surfacePrimaryBrand),
     '--brand-surface-primary-base': derivation.surfacePrimaryBase,
   };
 }
 
-/* Action fills are computed in TypeScript (`brandScopeStyle`); the rest follows the theme. */
+const focusRingWhite = themeNames
+  .map((theme) => `var(--brand-focus-ring-white-${theme}) * var(--theme-weight-${theme})`)
+  .join(' + ');
+
+/* Action fills and focus-ring shares are computed in TypeScript (`brandScopeStyle`). */
 const brandDerivedTokens: AppearanceTokens = {
-  '--color-focus-ring':
-    'color-mix(in srgb, var(--color-action-primary), #ffffff var(--brand-focus-ring-white))',
+  '--color-focus-ring': `color-mix(in srgb, var(--color-action-primary), #ffffff calc(${focusRingWhite}))`,
   '--color-surface-primary':
     'color-mix(in srgb, var(--color-action-primary) var(--brand-surface-primary-share), var(--brand-surface-primary-base))',
   '--color-progress-fill': 'var(--color-action-primary)',
-  '--drop-shadow-action-glow': `0 0 5px color-mix(in srgb, var(--color-brand-primary) ${percent(brandActionGlowAlpha)}, transparent)`,
+  '--drop-shadow-action-glow': `0 0 5px color-mix(in srgb, var(--color-action-primary) ${percent(brandActionGlowAlpha)}, transparent)`,
 };
 
 function paletteTokens(theme: ThemeName): AppearanceTokens {
@@ -60,16 +70,15 @@ function block(selector: string, ...parts: string[]): string {
 }
 
 export function renderDesignTokensCss(): string {
-  const defaultBrand = deriveBrandActions();
   const defaultAppearance = appearances[DEFAULT_APPEARANCE];
   const blocks = [
     block(
       '@theme static',
-      declarations({
-        '--color-brand-primary': defaultBrand.primary,
-        '--color-action-primary': defaultBrand.actionPrimary,
-        '--color-action-primary-hover': defaultBrand.actionPrimaryHover,
-      }),
+      declarations(
+        Object.fromEntries(
+          Object.entries(brandScopeStyle()).map(([name, value]) => [name, String(value)]),
+        ),
+      ),
       declarations(brandDerivedTokens),
       declarations(brandParameters(DEFAULT_THEME)),
       declarations(paletteTokens(DEFAULT_THEME)),

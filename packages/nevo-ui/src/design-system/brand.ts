@@ -1,14 +1,25 @@
 import type { CSSProperties } from 'react';
 
 import { hexFromRgb, mixRgb, normalizeHex, rgbFromHex, type RgbColor } from './color';
-import { brandActionHoverBlack } from './themes';
+import {
+  brandActionHoverBlack,
+  brandDerivations,
+  themeNames,
+  themePalettes,
+  type ThemeName,
+} from './themes';
 
 export const DEFAULT_BRAND_PRIMARY = '#2b6bff';
 
 /** WCAG AA for the white label (`content-on-primary`, white in every theme) on a primary action. */
 export const ON_PRIMARY_MIN_CONTRAST = 4.5;
+/** WCAG non-text contrast of the focus ring against the canvas and the workspace of each theme. */
+export const FOCUS_RING_MIN_CONTRAST = 3;
+/** Least contrast between an action fill and its hover, so hovering is visible on any brand. */
+export const HOVER_MIN_CONTRAST = 1.25;
 
 const black: RgbColor = { r: 0, g: 0, b: 0 };
+const white: RgbColor = { r: 255, g: 255, b: 255 };
 
 function luminance({ r, g, b }: RgbColor): number {
   const linear = [r, g, b].map((channel) => {
@@ -20,51 +31,113 @@ function luminance({ r, g, b }: RgbColor): number {
   return 0.2126 * linear[0]! + 0.7152 * linear[1]! + 0.0722 * linear[2]!;
 }
 
-function contrastWithWhite(color: RgbColor): number {
-  return 1.05 / (luminance(color) + 0.05);
+function contrast(first: RgbColor, second: RgbColor): number {
+  const [light, dark] = [luminance(first), luminance(second)].sort((a, b) => b - a);
+
+  return (light! + 0.05) / (dark! + 0.05);
+}
+
+/** The colour `color-mix(in srgb, …)` paints, rounded to whole channels. */
+function mixed(source: RgbColor, target: RgbColor, share: number): RgbColor {
+  return rgbFromHex(hexFromRgb(mixRgb(source, target, share)));
+}
+
+/** Smallest share, in 1% steps from `start`, for which `passes` holds (or 100%). */
+function smallestShare(start: number, passes: (share: number) => boolean): number {
+  for (let percent = Math.round(start * 100); percent < 100; percent += 1) {
+    if (passes(percent / 100)) {
+      return percent / 100;
+    }
+  }
+
+  return 1;
 }
 
 export interface BrandActions {
   primary: string;
   actionPrimary: string;
   actionPrimaryHover: string;
+  /** Share of white mixed into the focus ring per theme (the generated brand block applies it). */
+  focusRingWhite: Record<ThemeName, number>;
 }
 
 /**
- * The primary action fill of a brand: the brand itself when white text already reaches
- * `ON_PRIMARY_MIN_CONTRAST`, otherwise the brand darkened in 1% steps toward black until it does.
- * Hover is that fill darkened further, so it passes too. CSS `color-mix()` cannot search for a
- * value, so this runs in TypeScript: `brandScopeStyle` and the generated default emit the result.
+ * Brand roles that need a contrast search, which CSS `color-mix()` cannot do:
+ * - the action fill: the brand itself when white text already reaches `ON_PRIMARY_MIN_CONTRAST`,
+ *   otherwise the brand darkened toward black in 1% steps until it does;
+ * - the hover: the fill with 16% more black, or, when that is not visibly different (a near-black
+ *   fill), the fill lightened just enough while white text still passes;
+ * - the focus ring: the fill with the theme's share of white, raised in 1% steps until the ring
+ *   reaches `FOCUS_RING_MIN_CONTRAST` on the theme's canvas and workspace.
  */
 export function deriveBrandActions(primary = DEFAULT_BRAND_PRIMARY): BrandActions {
   const normalized = normalizeHex(primary);
   const source = rgbFromHex(normalized);
-  let action = rgbFromHex(normalized);
-  for (
-    let step = 1;
-    contrastWithWhite(action) < ON_PRIMARY_MIN_CONTRAST && step <= 100;
-    step += 1
-  ) {
-    action = rgbFromHex(hexFromRgb(mixRgb(source, black, step / 100)));
+  const action = mixed(
+    source,
+    black,
+    smallestShare(
+      0,
+      (share) => contrast(mixed(source, black, share), white) >= ON_PRIMARY_MIN_CONTRAST,
+    ),
+  );
+
+  let hover = mixed(action, black, brandActionHoverBlack);
+  if (contrast(hover, action) < HOVER_MIN_CONTRAST) {
+    hover = mixed(
+      action,
+      white,
+      smallestShare(brandActionHoverBlack, (share) => {
+        const lighter = mixed(action, white, share);
+
+        return (
+          contrast(lighter, action) >= HOVER_MIN_CONTRAST &&
+          contrast(lighter, white) >= ON_PRIMARY_MIN_CONTRAST
+        );
+      }),
+    );
   }
+
+  const focusRingWhite = Object.fromEntries(
+    themeNames.map((theme) => {
+      const backgrounds = [
+        themePalettes[theme].canvas,
+        themePalettes[theme]['workspace-material'],
+      ].map(rgbFromHex);
+
+      return [
+        theme,
+        smallestShare(brandDerivations[theme].focusRingWhite, (share) =>
+          backgrounds.every(
+            (background) =>
+              contrast(mixed(action, white, share), background) >= FOCUS_RING_MIN_CONTRAST,
+          ),
+        ),
+      ];
+    }),
+  ) as Record<ThemeName, number>;
 
   return {
     primary: normalized,
     actionPrimary: hexFromRgb(action),
-    actionPrimaryHover: hexFromRgb(mixRgb(action, black, brandActionHoverBlack)),
+    actionPrimaryHover: hexFromRgb(hover),
+    focusRingWhite,
   };
 }
+
+const percent = (value: number) => `${Number((value * 100).toFixed(2))}%`;
 
 export type BrandScopeStyle = CSSProperties & {
   '--color-brand-primary': string;
   '--color-action-primary': string;
   '--color-action-primary-hover': string;
-};
+} & Record<`--brand-focus-ring-white-${ThemeName}`, string>;
 
 /**
- * The brand of a subtree: the brand and its derived action fills. The element must also carry
- * `data-nevo-brand`, where the generated brand block derives the focus ring, `surface-primary` and
- * the action glow for the current theme. Ambient light belongs to the appearance, not the brand.
+ * The brand of a subtree: the brand, its action fills and its per-theme focus-ring shares. The
+ * element must also carry `data-nevo-brand`, where the generated brand block derives the focus
+ * ring, `surface-primary`, the progress fill and the action glow for the current theme. Ambient
+ * light belongs to the appearance, not the brand.
  */
 export function brandScopeStyle(primary = DEFAULT_BRAND_PRIMARY): BrandScopeStyle {
   const actions = deriveBrandActions(primary);
@@ -73,5 +146,11 @@ export function brandScopeStyle(primary = DEFAULT_BRAND_PRIMARY): BrandScopeStyl
     '--color-brand-primary': actions.primary,
     '--color-action-primary': actions.actionPrimary,
     '--color-action-primary-hover': actions.actionPrimaryHover,
+    ...(Object.fromEntries(
+      themeNames.map((theme) => [
+        `--brand-focus-ring-white-${theme}`,
+        percent(actions.focusRingWhite[theme]),
+      ]),
+    ) as Record<`--brand-focus-ring-white-${ThemeName}`, string>),
   };
 }

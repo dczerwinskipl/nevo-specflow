@@ -48,8 +48,10 @@ The generated file has four parts:
   registers the Tailwind utilities and is what an element sees without a theme attribute (Figma
   capture, unit tests).
 - The brand block, `:where(:root, [data-nevo-theme], [data-nevo-brand])`: derives `focus-ring`,
-  `surface-primary` and `progress-fill` from `--color-action-primary`, and the action glow from
-  `--color-brand-primary`, with `color-mix()` and the theme's derivation parameters.
+  `surface-primary`, `progress-fill` and the action glow from `--color-action-primary` with
+  `color-mix()`. The focus ring takes the current theme's white share: each theme block sets
+  `--theme-weight-<theme>` to 1 for itself and 0 for the others, which picks one of the brand's
+  `--brand-focus-ring-white-<theme>` shares.
 - One full, unlayered block per theme, `[data-nevo-theme='dark' | 'light']`. Each declares every
   role and material, including aliases such as `divider` or `content-placeholder`: a `var()` alias
   resolves where it is declared, so a nested scope must re-declare it.
@@ -116,15 +118,22 @@ border, fill or shadow uses a variant utility (for example Pagination's selected
 Any brand colour is accepted. The primary action fill keeps the white label (`content-on-primary`)
 at 4.5:1 or more: `deriveBrandActions` (`brand.ts`) uses the brand unchanged when it already
 passes (the default `#2b6bff` does, at 4.52:1) and otherwise darkens it toward black in 1% steps
-until it passes. The hover fill is that fill with 16% more black. `color-mix()` cannot search for a
-value, so this runs in TypeScript.
+until it passes. The hover fill is that fill with 16% more black; when that is not visibly
+different (a near-black fill, below 1.25:1 against it), the fill is lightened instead, as little as
+needed while the white label still passes. The focus ring is the fill with the theme's share of
+white (dark 34%, light 0%), raised in 1% steps until the ring reaches 3:1 on that theme's canvas and
+workspace: navy needs 38% in dark, black 41%. `color-mix()` cannot search for a value, so all of
+this runs in TypeScript; the default brand keeps exactly its previous fill, hover and ring.
 
-`AppBackground brandPrimary` sets `--color-brand-primary`, `--color-action-primary` and
-`--color-action-primary-hover` (`brandScopeStyle`) and marks its element with `data-nevo-brand`.
-The brand block re-derives the focus ring, the brand surface and the progress fill there from the
-action fill, so a light brand keeps a 3:1 focus ring on a light canvas and readable text on its
-brand surface. A consumer may still override any of these roles inline on the same element; the
-inline value wins. The ambient light belongs to the appearance and never follows the brand.
+`AppBackground brandPrimary` sets `--color-brand-primary`, `--color-action-primary`,
+`--color-action-primary-hover` and the per-theme focus-ring shares (`brandScopeStyle`) and marks its
+element with `data-nevo-brand`. The brand block re-derives the focus ring, the brand surface, the
+progress fill and the action glow there from the action fill, so a light brand keeps a 3:1 focus
+ring on a light canvas, readable text on its brand surface and a glow of its own button colour. A
+consumer may still override any of these roles inline on the same element; the inline value wins.
+A consumer that overrides `--color-action-primary` inline must override
+`--color-action-primary-hover` with it, or hover shows the derived fill of the brand. The ambient
+light belongs to the appearance and never follows the brand.
 
 Portaled overlays (menus, popovers, Select content, dialogs, drawers, toasts) render under
 `<body>`, outside a brand scope: they use the page brand. A local brand does not reach them yet.

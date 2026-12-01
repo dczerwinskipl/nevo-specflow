@@ -26,7 +26,7 @@ function brandColors(theme: ThemeName, primary: string): Record<string, string> 
   return {
     'action-primary': opaque(action),
     'action-primary-hover': opaque(rgbFromHex(actions.actionPrimaryHover)),
-    'focus-ring': opaque(mixRgb(action, { r: 255, g: 255, b: 255 }, derivation.focusRingWhite)),
+    'focus-ring': opaque(mixRgb(action, { r: 255, g: 255, b: 255 }, actions.focusRingWhite[theme])),
     'surface-primary': opaque(
       mixRgb(action, rgbFromHex(derivation.surfacePrimaryBase), 1 - derivation.surfacePrimaryBrand),
     ),
@@ -143,6 +143,8 @@ const brandHues: [string, string][] = [
   ['cyan', '#06b6d4'],
   ['red', '#ef4444'],
   ['purple', '#7c3aed'],
+  ['navy', '#000080'],
+  ['black', '#000000'],
 ];
 
 describe.each(themeNames)('WCAG 2.2 AA semantic color pairs (%s)', (theme) => {

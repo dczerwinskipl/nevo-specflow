@@ -140,8 +140,9 @@ export const themePalettes: Record<ThemeName, Record<ColorRole, string>> = {
 
 /**
  * How each theme derives brand-dependent roles from `--color-brand-primary`:
- * - `focusRingWhite`: share of white mixed into the focus ring, which starts from the action fill
- *   (already dark enough for white text, so 3:1 on a light canvas); a dark canvas needs it lighter;
+ * - `focusRingWhite`: the least share of white mixed into the focus ring, which starts from the
+ *   action fill (already dark enough for white text, so 3:1 on a light canvas). A dark brand gets
+ *   more white where the theme needs it (`deriveBrandActions`);
  * - `surfacePrimaryBrand` over `surfacePrimaryBase`: the share of the action fill in
  *   `surface-primary`, a quiet "this one is mine" surface (a user's own chat bubble), never an
  *   action fill itself. Starting from the action fill keeps a light brand's tint dark enough.
@@ -161,6 +162,6 @@ export const brandDerivations: Record<ThemeName, BrandDerivation> = {
   },
 };
 
-/** Theme-independent brand derivation: hover darkening of the action fill and the glow behind it. */
+/** Theme-independent brand derivation: hover darkening of the action fill and its glow alpha. */
 export const brandActionHoverBlack = 0.16;
 export const brandActionGlowAlpha = 0.38;

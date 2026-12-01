@@ -160,7 +160,11 @@ describe.each(themeNames)('WCAG 2.2 AA semantic color pairs (%s)', (theme) => {
     ['primary Button content', 'content-on-primary', ['action-primary']],
     ['secondary Button content', 'content-primary', [...workspace, 'action-secondary']],
     ['ghost Button content', 'content-muted', workspace],
-    ['destructive Button content', 'action-danger', []],
+    ['destructive Button content on canvas', 'action-danger', []],
+    ['destructive Button content on workspace', 'action-danger', workspace],
+    ['destructive Button content in a dialog', 'action-danger', ['material-dense']],
+    ['destructive Button content on raised', 'action-danger', ['surface-raised']],
+    ['a danger menu item', 'action-danger', ['material-frosted']],
     ['info status content', 'status-info', workspace],
     ['success status content', 'status-success', workspace],
     ['attention status content', 'status-attention', workspace],
@@ -176,14 +180,9 @@ describe.each(themeNames)('WCAG 2.2 AA semantic color pairs (%s)', (theme) => {
     ['control border on a field', [...workspace, 'surface-field']],
     ['control border in a menu', ['material-frosted']],
     ['control border in a dialog', ['material-dense']],
+    ['control border on raised', ['surface-raised']],
   ])('%s keeps 3:1 non-text contrast', (_label, surfaces) => {
     expect(contrast('border-control', surfaces)).toBeGreaterThanOrEqual(3);
-  });
-
-  // Known gap, pending an owner decision: the accepted dark values give 2.99:1 on a raised
-  // surface (the solid fallback of every material). `fails` flips once the values are fixed.
-  (theme === 'dark' ? it.fails : it)('control border on raised keeps 3:1 non-text contrast', () => {
-    expect(contrast('border-control', ['surface-raised'])).toBeGreaterThanOrEqual(3);
   });
 
   it('keeps the Switch ON track, thumb and OFF-state thumb distinguishable from the surface', () => {

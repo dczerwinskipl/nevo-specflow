@@ -274,11 +274,12 @@ const floatingWindowVariants = tv({
     expanded: {
       true: 'material-frosted w-floating-window-expanded max-w-[calc(100vw-2rem)]',
       false:
-        'w-floating-window-collapsed border-border-default bg-surface-raised hover:border-border-strong hover:bg-surface-hover',
+        'w-floating-window-collapsed bg-surface-raised hover:border-border-strong hover:bg-surface-hover',
     },
+    // The border colour has one owner, so a notification's accent never competes with the default.
     notification: {
       true: 'border-action-primary/60',
-      false: '',
+      false: 'border-border-default',
     },
   },
   compoundVariants: [

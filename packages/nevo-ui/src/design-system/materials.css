@@ -2,8 +2,9 @@
  * Material recipes. Values come from the appearance tokens (appearances.ts); see
  * docs/design-system/implementation/theming.md.
  *
- * Unlayered on purpose: a recipe wins over the colour, border and shadow utilities of its host,
- * whatever their order. The host owns its size, radius, padding and position.
+ * Unlayered on purpose: a recipe wins over the fill and shadow utilities of its host, whatever
+ * their order. The host owns its size, radius, padding, position and border colour, so a semantic
+ * border (a notification's `border-action-primary/60`) is never overridden.
  *
  * Pseudo-element slots: `::before` is the material rim, `::after` is the hit area
  * (`hitAreaClassName`). A material host never uses `::before` for anything else.
@@ -59,7 +60,6 @@
 .material-frosted,
 .material-dense,
 .material-inspector {
-  border-color: var(--color-border-default);
   background: var(--color-material-frosted);
   box-shadow: var(--shadow-material);
   -webkit-backdrop-filter: var(--backdrop-material-frosted);

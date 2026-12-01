@@ -3,7 +3,7 @@ import { fastColorTransitionClassName } from './interactionRecipes';
 import { sectionLabelContainerClassName } from './sectionRecipes';
 
 export const floatingSurfaceClassName =
-  'material-frosted z-50 overflow-hidden rounded-composite border text-content-primary outline-none';
+  'material-frosted z-50 overflow-hidden rounded-composite border border-border-default text-content-primary outline-none';
 
 export const floatingContentClassName = `${floatingSurfaceClassName} min-w-48 p-1`;
 

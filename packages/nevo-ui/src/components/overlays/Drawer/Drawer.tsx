@@ -42,13 +42,13 @@ const drawerPanelBaseClassName =
   'drawer-panel material-inspector fixed z-50 flex flex-col text-content-primary outline-none';
 
 const drawerSideClassNames: Record<DrawerSide, string> = {
-  right: 'inset-y-0 right-0 w-full border-l sm:w-[28rem] md:w-[30rem]',
-  left: 'inset-y-0 left-0 w-full border-r sm:w-[28rem] md:w-[30rem]',
+  right: 'inset-y-0 right-0 w-full border-l border-border-default sm:w-[28rem] md:w-[30rem]',
+  left: 'inset-y-0 left-0 w-full border-r border-border-default sm:w-[28rem] md:w-[30rem]',
   // Sheets: full width on phones, a centred 30rem column (the side-panel width) from the medium breakpoint.
   // Centring uses auto margins (not a transform) so the slide animation owns `transform`.
   bottom:
-    'inset-x-0 bottom-0 w-full rounded-t-surface border border-b-0 pb-[env(safe-area-inset-bottom)] md:mx-auto md:w-[30rem] md:max-w-full',
-  top: 'inset-x-0 top-0 w-full rounded-b-surface border border-t-0 pt-[env(safe-area-inset-top)] md:mx-auto md:w-[30rem] md:max-w-full',
+    'inset-x-0 bottom-0 w-full rounded-t-surface border border-b-0 border-border-default pb-[env(safe-area-inset-bottom)] md:mx-auto md:w-[30rem] md:max-w-full',
+  top: 'inset-x-0 top-0 w-full rounded-b-surface border border-t-0 border-border-default pt-[env(safe-area-inset-top)] md:mx-auto md:w-[30rem] md:max-w-full',
 };
 
 /** Height cap of a top/bottom sheet. `compact` keeps more of the page visible; side panels ignore it. */

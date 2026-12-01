@@ -7,6 +7,7 @@ import type { DriverFact } from '../../persistence/protocol';
 import type { Invocation } from '../driver';
 import { validateDriverFact } from '../facts';
 import { claudeLoss, createClaudeOperation, type ClaudeProcess } from './operation';
+import { ClaudeProtocolError } from './protocol';
 import { ProviderProcessError } from '../process';
 import { SessionError } from '../../errors';
 import type { ProductCliTrust } from './cli-path';
@@ -195,7 +196,7 @@ function fixture(
 describe('Claude bidirectional operation', () => {
   const unsupported =
     claudeLoss.rejected +
-    ' It sent a system frame of subtype unsupported_frame, which SpecFlow does not know.';
+    ' It started background work (task_started), which SpecFlow does not support.';
   it.each([
     ['an unsupported frame', unsupported],
     ['the end of its output', claudeLoss.exited],
@@ -206,7 +207,7 @@ describe('Claude bidirectional operation', () => {
       const f = fixture();
       await f.ready();
       if (reason === unsupported) {
-        f.push({ type: 'system', subtype: 'unsupported_frame' });
+        f.push({ type: 'system', subtype: 'task_started' });
       } else {
         f.endOutput(
           reason === claudeLoss.connection
@@ -532,10 +533,47 @@ describe('Claude bidirectional operation', () => {
   it('turns malformed post-dispatch protocol into unknown instead of fabricated failure', async () => {
     const f = fixture();
     await f.ready();
-    f.push({ type: 'unsupported' });
+    // A frame SpecFlow acts on, malformed (an assistant frame without its uuid).
+    f.push({ type: 'assistant', message: { id: 'm', content: [] } });
     await f.operation.done;
     expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
     expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
+  });
+  it('replays a run with unknown frames before system/init and mid-Turn: ignored, the Turn completes', async () => {
+    let initialized = false;
+    const f = fixture('stopped', {
+      // As the production driver: nothing but status may come before system/init.
+      verifyFrame(frame) {
+        if (!initialized && !(frame.type === 'system' && frame.subtype === 'status')) {
+          if (frame.type !== 'system' || frame.subtype !== 'init') {
+            throw new ClaudeProtocolError(`It sent ${String(frame.type)} before system/init.`);
+          }
+
+          initialized = true;
+        }
+      },
+    });
+    await f.ready();
+    const session = f.invocation.providerContext!.nativeSessionId;
+    // The order seen on 2026-12-01 (Claude 2.1.312): Claude's bookkeeping before system/init.
+    f.push({ type: 'command_lifecycle', session_id: session, uuid: randomUUID() });
+    f.push({ type: 'feature_preview', session_id: session, detail: 'x'.repeat(5000) });
+    f.push({ type: 'system', subtype: 'init', session_id: session });
+    f.push({ type: 'system', subtype: 'brand_new_subtype', session_id: session });
+    f.push({ type: 'feature_preview', session_id: session });
+    f.result();
+    await f.operation.done;
+
+    expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+    expect(f.rejected).toEqual([]);
+    const warnings = f.facts.flatMap((fact) =>
+      fact.kind === 'text' && fact.notice === 'warning' ? [fact.text] : [],
+    );
+    // Once per kind; the harmless command_lifecycle is not said; no content is shown.
+    expect(warnings).toEqual([
+      'Claude sent output SpecFlow does not know (feature_preview). SpecFlow ignored it and the Turn went on.',
+      'Claude sent output SpecFlow does not know (system/brand_new_subtype). SpecFlow ignored it and the Turn went on.',
+    ]);
   });
   describe('allowlisted product CLI commands of an agent step execution Turn', () => {
     const allow = ['Bash(nevo-specflow tasks list *)', 'Bash(nevo-specflow workflow context *)'];

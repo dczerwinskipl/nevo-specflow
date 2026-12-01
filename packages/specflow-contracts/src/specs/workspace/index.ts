@@ -159,10 +159,17 @@ const ActivitySchema = Type.Object({
    * then carry English fallback text. Absent for a source-written event shown as delivered.
    */
   event: Type.Optional(
-    Type.Union([Type.Literal('specification_created'), Type.Literal('session_started')], {
-      description:
-        'Known Runtime event for client localization (specification_created or session_started); title and description are fallbacks.',
-    }),
+    Type.Union(
+      [
+        Type.Literal('specification_created'),
+        Type.Literal('session_started'),
+        Type.Literal('first_step_not_started'),
+      ],
+      {
+        description:
+          'Known Runtime event for client localization (specification_created, session_started, or first_step_not_started: the agent Create was asked to start on the first step did not start; title names the step, description the reason); title and description are fallbacks.',
+      },
+    ),
   ),
   title: Type.String(),
   description: Type.String(),

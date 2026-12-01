@@ -1,3 +1,4 @@
+import type { FirstStepNotStarted } from '@nevo/specflow-contracts/workflow';
 import compress from '@fastify/compress';
 import type { AgentStepOrigin } from '@nevo/specflow-contracts/sessions';
 import cookie from '@fastify/cookie';
@@ -258,6 +259,10 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           projectId: () => engine.context.project.projectId,
           maxConcurrentAgents:
             config.sessions?.maxConcurrentAgents ?? DEFAULT_MAX_CONCURRENT_AGENTS,
+          ...(config.sessions?.agentInstructions !== undefined
+            ? { agentInstructions: config.sessions.agentInstructions }
+            : {}),
+          progress: { registry: progressRegistry, stream: progressStream },
         })
       : undefined;
   const sessionsFeature = createSessionsFeature({
@@ -327,6 +332,10 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
   // and `documents` sections, the Session association registry of the `sessions`
   // section, and both feed the partial `activity` history, unless a contribution was injected (tests).
   const specContributions = dependencies.specs?.contributions ?? demo?.contributions;
+  // The Specifications feature keeps Create's first-step results; bound once it is composed below.
+  const firstStepRefusals: {
+    of?: (specId: string) => Promise<FirstStepNotStarted | undefined>;
+  } = {};
   const contributions = demo
     ? specContributions
     : {
@@ -339,8 +348,26 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           : {}),
         ...(!specContributions?.activity
           ? {
-              activity: (_specId: string, input: Parameters<typeof composeWorkspaceActivity>[0]) =>
-                Promise.resolve(composeWorkspaceActivity(input)),
+              activity: async (
+                specId: string,
+                input: Parameters<typeof composeWorkspaceActivity>[0],
+              ) => {
+                // A refused agent start of the first step Create asked for is part of the history.
+                const refused = await firstStepRefusals.of?.(specId).catch(() => undefined);
+
+                return composeWorkspaceActivity({
+                  ...input,
+                  ...(refused?.at !== undefined
+                    ? {
+                        firstStepNotStarted: {
+                          stepTitle: refused.step.title || refused.step.id,
+                          detail: refused.detail ?? refused.code,
+                          at: refused.at,
+                        },
+                      }
+                    : {}),
+                });
+              },
             }
           : {}),
         ...(!specContributions?.sessions
@@ -368,62 +395,64 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
   const principals: {
     authorize?: (principal: string) => RequestAuthorization | undefined;
   } = {};
-  const productFeatures: readonly RuntimeFeature[] = [
-    createSpecsFeature({
-      ...(config.specs ? { config: config.specs } : {}),
-      dependencies: {
-        authorizePrincipal: (principal) => principals.authorize?.(principal),
-        // Close asks whether an agent can work in a checkout it removes: this Runtime's own Turns
-        // while it owns the Session store, else the store's owner record.
-        engine:
-          engine &&
-          withCheckoutQuiescence(
+  const specsFeature = createSpecsFeature({
+    ...(config.specs ? { config: config.specs } : {}),
+    dependencies: {
+      authorizePrincipal: (principal) => principals.authorize?.(principal),
+      // Close asks whether an agent can work in a checkout it removes: this Runtime's own Turns
+      // while it owns the Session store, else the store's owner record.
+      engine:
+        engine &&
+        withCheckoutQuiescence(
+          engine,
+          runtimeCheckoutQuiescence({
             engine,
-            runtimeCheckoutQuiescence({
+            sessions: sessionsFeature.runtime,
+            runningSessions: (workspaceId) => workspaceOccupancy.runningSessions(workspaceId),
+          }),
+        ),
+      overviewRepository: dependencies.specs?.overviewRepository ?? demo?.overviewRepository,
+      workspaceRepository: dependencies.specs?.workspaceRepository ?? demo?.workspaceRepository,
+      contributions,
+      ...(taskEngine
+        ? { overviewExecution: createEngineOverviewExecution(taskEngine, app.log) }
+        : {}),
+      sessions: sessionReferences,
+      projectId,
+      // Create's first-step intent: the Runtime starts the first step with an agent after Create.
+      ...(firstStepStarter ? { firstStepStarter } : {}),
+      // Close deletes a checkout only after the documentation index there is released (E9).
+      releaseWorkspace: releaseAfterQuiescence(
+        workspaceOccupancy,
+        docsFeature.releaseWorkspaceDocs,
+      ),
+      ...(engine
+        ? {
+            runningSessions: checkoutSessions({
               engine,
               sessions: sessionsFeature.runtime,
               runningSessions: (workspaceId) => workspaceOccupancy.runningSessions(workspaceId),
             }),
-          ),
-        overviewRepository: dependencies.specs?.overviewRepository ?? demo?.overviewRepository,
-        workspaceRepository: dependencies.specs?.workspaceRepository ?? demo?.workspaceRepository,
-        contributions,
-        ...(taskEngine
-          ? { overviewExecution: createEngineOverviewExecution(taskEngine, app.log) }
-          : {}),
-        sessions: sessionReferences,
-        projectId,
-        // Create's first-step intent: the Runtime starts the first step with an agent after Create.
-        ...(firstStepStarter ? { firstStepStarter } : {}),
-        // Close deletes a checkout only after the documentation index there is released (E9).
-        releaseWorkspace: releaseAfterQuiescence(
-          workspaceOccupancy,
-          docsFeature.releaseWorkspaceDocs,
-        ),
-        ...(engine
-          ? {
-              runningSessions: checkoutSessions({
-                engine,
-                sessions: sessionsFeature.runtime,
-                runningSessions: (workspaceId) => workspaceOccupancy.runningSessions(workspaceId),
-              }),
-            }
-          : {}),
-        // The demo Runtime serves its own Create routes (and events route) below.
-        ...(demo
-          ? {}
-          : {
-              progress: {
-                registry: progressRegistry,
-                stream: progressStream,
-                ...(dependencies.operations?.now ? { now: dependencies.operations.now } : {}),
-                ...(dependencies.operations?.staleAfterMs !== undefined
-                  ? { staleAfterMs: dependencies.operations.staleAfterMs }
-                  : {}),
-              },
-            }),
-      },
-    }),
+          }
+        : {}),
+      // The demo Runtime serves its own Create routes (and events route) below.
+      ...(demo
+        ? {}
+        : {
+            progress: {
+              registry: progressRegistry,
+              stream: progressStream,
+              ...(dependencies.operations?.now ? { now: dependencies.operations.now } : {}),
+              ...(dependencies.operations?.staleAfterMs !== undefined
+                ? { staleAfterMs: dependencies.operations.staleAfterMs }
+                : {}),
+            },
+          }),
+    },
+  });
+  firstStepRefusals.of = (specId) => specsFeature.firstStepNotStarted(specId);
+  const productFeatures: readonly RuntimeFeature[] = [
+    specsFeature,
     createTasksFeature({
       ...(taskEngine ? { engine: taskEngine } : {}),
       ...dependencies.tasks,
@@ -458,6 +487,8 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
         : demo
           ? { agentAvailability: demoAgentAvailability }
           : {}),
+      // Now says why the agent Create was asked to start did not start (project Runtime only).
+      ...(demo ? {} : { firstStepNotStarted: (specId: string) => firstStepRefusals.of!(specId) }),
       // Retry commit acts on the Project Home's agent attempts; the demo Runtime has none.
       ...(engine && !demo ? { openAgentAttempts: () => openAgentAttempts(engine) } : {}),
       ...dependencies.workflow,

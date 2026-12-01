@@ -190,6 +190,14 @@ reasoning content; numeric `system/thinking_tokens` frames, foreground `tool_pro
 `system/permission_denied` for an open tool call (its error tool result follows) and the
 `system/post_turn_summary` Claude sends before its result (2.1.312) are validated and ignored, and final native usage remains authoritative.
 
+A frame type or `system` subtype the adapter does not know is ignored, never interpreted, at any
+point of the Turn (before `system/init` too): the Turn shows one warning per kind ("Claude sent
+output SpecFlow does not know (kind)") and the Runtime logs the kind, never the content
+([ADR 0026](../../architecture/decisions/0026-agent-step-execution.md#trust-model-and-its-limits)).
+`command_lifecycle` is known and ignored silently. Frames SpecFlow acts on stay strict: a malformed
+init, tool call or result, permission request, user echo or result, invalid JSON, a broken stream,
+and background work (`system/task_started`, `task_progress`, `task_notification`) end the Turn.
+
 ## Limits
 
 - Restricted adapter profile, not an OS sandbox or every Claude CLI feature: detached/background

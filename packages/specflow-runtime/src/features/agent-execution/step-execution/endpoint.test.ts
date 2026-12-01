@@ -12,6 +12,7 @@ import { registerSharedContracts } from '../../../server/shared-contracts';
 import { createRequestAuthorization } from '../../auth/authorization/request-authorization';
 import { SessionError } from '../../sessions';
 import { AgentUnavailableError, demoAgentAvailability } from '../../workflow';
+import { createOperationProgressRegistry } from '../../operations';
 import { agentStepExecutionEndpoint } from './endpoint';
 import type { AgentStepExecution } from './operation';
 
@@ -216,5 +217,57 @@ describe('agent step execution routes', () => {
     expect((await demoAgentAvailability(projection.subject, projection)).position).toMatchObject({
       next: { agent: { kind: 'unavailable', reason: 'demo', launch } },
     });
+  });
+
+  it('records the stages of a start under its request id: a continued Session opens none', async () => {
+    const registry = createOperationProgressRegistry();
+    const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+    registerSharedContracts(app);
+    registerRuntimeErrorHandler(app);
+    app.decorateRequest('authz', {
+      getter: () => createRequestAuthorization({ mode: 'subject', subject: alice }, policy),
+    });
+    const result = {
+      kind: 'continued' as const,
+      subject: { kind: 'specification' as const, specId: SPEC },
+      attemptId: 'attempt-1',
+      step: 'implement',
+      attempt: 1,
+      sessionId: 'session-1',
+      turnId: 'turn-1',
+      session: 'reuse' as const,
+    };
+    app.register(agentStepExecutionEndpoint, {
+      agentStepExecution: {
+        startAgentStepExecution: (_request, progress) => {
+          progress?.('checking');
+          progress?.('recording');
+          progress?.('starting-agent');
+          progress?.('starting-agent');
+
+          return Promise.resolve(result);
+        },
+      } as AgentStepExecution,
+      progress: { registry },
+    });
+    const requestId = randomUUID();
+
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/specs/${SPEC}/workflow/agent-execution`,
+      payload: { requestId, expected: { step: 'implement' } },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(registry.peek(requestId, 'agent-step-execution')).toMatchObject({
+      status: 'completed',
+    });
+    expect(registry.list().find((item) => item.operationId === requestId)?.steps).toEqual([
+      { id: 'checking', status: 'done' },
+      { id: 'recording', status: 'done' },
+      { id: 'opening-session', status: 'skipped' },
+      { id: 'starting-agent', status: 'done' },
+    ]);
+    await app.close();
   });
 });

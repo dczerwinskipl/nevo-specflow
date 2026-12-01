@@ -59,7 +59,7 @@ export interface WorkspaceActivityRecord {
   readonly occurredAt: string;
   readonly kind: 'task' | 'session' | 'doc' | 'info';
   /** A known Runtime event that clients localize; `title`/`description` are English fallbacks. */
-  readonly event?: 'specification_created' | 'session_started';
+  readonly event?: 'specification_created' | 'session_started' | 'first_step_not_started';
   readonly title: string;
   readonly description: string;
   readonly targetId?: string;

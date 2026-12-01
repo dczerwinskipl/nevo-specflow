@@ -55,6 +55,8 @@ export function createClaudeDriver(
     managedWrites?: boolean;
     /** The Runtime log: why SpecFlow stopped a Claude process for output it does not support. */
     logRejection?: (reason: string) => void;
+    /** The Runtime log: a Claude frame SpecFlow does not know was ignored (its kind only). */
+    logIgnored?: (kind: string) => void;
   },
   dependencies: {
     inspect?: (
@@ -666,6 +668,7 @@ export function createClaudeDriver(
             expectedVersion = claudeVersion(payload);
           },
           ...(options.logRejection ? { onRejected: options.logRejection } : {}),
+          ...(options.logIgnored ? { onIgnored: options.logIgnored } : {}),
           productCli: productCliGuard({
             pathValue: Object.entries(environment.values).find(
               ([name]) => name.toUpperCase() === 'PATH',

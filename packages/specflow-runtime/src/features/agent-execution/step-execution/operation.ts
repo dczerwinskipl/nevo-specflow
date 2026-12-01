@@ -22,6 +22,7 @@ import {
   pendingAgentOwnerMessages,
 } from '@nevo/specflow-engine';
 
+import type { AgentStepExecutionStep } from '@nevo/specflow-contracts/operations';
 import { defaultAgentAllowlist } from '@nevo/specflow-contracts/runtime';
 
 import { SessionError, type SessionCoordinator } from '../../sessions';
@@ -172,6 +173,13 @@ function continueRefusalOf(error: unknown): { reason: string; message: string } 
 function invalid(message: string): never {
   throw new WorkflowError('WORKFLOW_INPUT_INVALID', message);
 }
+
+/**
+ * Hears the stages of an agent start as each begins (`AgentStepExecutionStep`): the checks, the
+ * attempt the workflow records, the fresh Session, the agent's Turn. A stage it never hears did not
+ * happen (a continued Session opens none).
+ */
+export type AgentStartProgress = (stage: AgentStepExecutionStep) => void;
 
 function unavailable(
   option: Extract<AgentOption, { kind: 'unavailable' }>,
@@ -1189,6 +1197,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   async function dispatch(
     sessions: AgentStepSessions,
     request: AgentStepExecutionRequest,
+    progress: AgentStartProgress | undefined,
     bound: {
       readonly attemptId: string;
       readonly actor: AgentActor;
@@ -1208,6 +1217,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const sessionId = bound.actor.details.sessionId!;
     const turnId = derivedId(request.requestId, 'turn');
     const invocationId = derivedId(request.requestId, 'invocation');
+    progress?.(bound.fresh ? 'opening-session' : 'starting-agent');
     if (bound.fresh) {
       await ensureFreshSession(sessions, request, {
         attemptId: bound.attemptId,
@@ -1233,6 +1243,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       );
     }
 
+    progress?.('starting-agent');
     // A Turn that was dispatched already is the recorded result: it is never briefed again, so a
     // resend while its agent changes files stays idempotent.
     if (!(await sessions.hasTurn(sessionId, turnId))) {
@@ -1291,10 +1302,16 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     };
   }
 
+  /**
+   * Starts (or continues) an agent attempt. `progress` hears each stage as it begins (the owner's
+   * routes stream them while the request runs); it never decides anything.
+   */
   async function startAgentStepExecution(
     request: AgentStepExecutionRequest,
+    progress?: AgentStartProgress,
   ): Promise<AgentStepExecutionResult> {
     const { subject, expected } = request;
+    progress?.('checking');
     const sessions = dependencies.sessions();
     const invocationId = derivedId(request.requestId, 'invocation');
     const turnId = derivedId(request.requestId, 'turn');
@@ -1329,7 +1346,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           entry.deliveredAt === bound.boundAt,
       );
 
-      return dispatch(sessions, request, {
+      return dispatch(sessions, request, progress, {
         carried,
         attemptId: active.attemptId,
         step: active.step,
@@ -1458,6 +1475,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     }
 
     // Nothing exists yet: a refusal here leaves no attempt, no Session and no Turn.
+    progress?.('recording');
     const { attemptId, brief } = await engine.start({
       subject,
       actor,
@@ -1480,7 +1498,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           }),
     });
 
-    return dispatch(sessions, request, {
+    return dispatch(sessions, request, progress, {
       attemptId,
       brief,
       carried,

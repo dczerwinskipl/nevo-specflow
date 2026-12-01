@@ -149,6 +149,18 @@ export async function startAgentAttempt(
   input: StartAgentAttemptInput,
 ): Promise<StartAgentAttemptResult> {
   assertBindingInput(input);
+  // One operation (like finalize): the Project Home is proved with Git once, at the first lock
+  // admission, and the start's Specification lookups, the owner's commit and its sections reuse
+  // that proof instead of resolving the Project Home again for each lookup.
+  const operation = dependencies.workflow.operation ?? ((work) => work());
+
+  return operation(() => startInOperation(dependencies, input));
+}
+
+async function startInOperation(
+  dependencies: AgentAttemptDependencies,
+  input: StartAgentAttemptInput,
+): Promise<StartAgentAttemptResult> {
   const { subject } = input;
   const attemptId = dependencies.newId();
   // The start's own store change is the attempt's, made for its first Turn: its ledger entries name

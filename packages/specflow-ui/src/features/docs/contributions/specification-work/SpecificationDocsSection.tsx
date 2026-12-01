@@ -27,9 +27,12 @@ export function SpecificationDocsSection({ workspaceId }: { workspaceId: string 
       <WorkspaceSection.Header title={label} icon={productIcons.documentation} />
       <InformationList>
         <OperationalRow
-          // The workspace is the row's name; until it is known the row says where it leads.
-          primary={workspace?.name ?? label}
-          primaryAriaLabel={workspace?.name ? `${label}: ${workspace.name}` : label}
+          // The workspace is the row's name; until it is known the row says where it leads (never
+          // the section title again).
+          primary={workspace?.name ?? t('docs.entry.specification.open')}
+          primaryAriaLabel={
+            workspace?.name ? `${label}: ${workspace.name}` : t('docs.entry.specification.open')
+          }
           // A way into the documentation, like the Session Context's rows: the chevron says so.
           trailing={<Icon name="chevron-right" size="sm" className="text-content-muted" />}
           titleAs="span"

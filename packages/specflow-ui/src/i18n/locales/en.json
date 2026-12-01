@@ -3697,7 +3697,8 @@
     },
     "entry": {
       "specification": {
-        "label": "Documentation"
+        "label": "Documentation",
+        "open": "Open the documentation"
       }
     }
   },

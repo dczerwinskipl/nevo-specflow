@@ -16,6 +16,7 @@ import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModule
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices } from '../../../services';
+import type { CheckoutGitApi } from '../../git/read-model';
 import { createTaskDetailFixture } from '../detail/taskDetail.test-support';
 import {
   authoringApi,
@@ -585,7 +586,17 @@ function handoffHistory(projection: WorkflowActionProjection): WorkflowHistory {
 const projectedAgent = (agentCase: AgentCase) =>
   agentOptions[agentCase === 'dirty' ? 'fresh' : agentCase];
 
-function services(scenario: WorkflowStoryScenario, confirmationCommit?: ConfirmationCommit) {
+/** The checkout's Git in a story: off unless the story gives one (`features/git` stories). */
+const GIT_OFF: CheckoutGitApi = {
+  state: () => Promise.resolve({ git: 'off' }),
+  commit: () => new Promise(() => undefined),
+};
+
+function services(
+  scenario: WorkflowStoryScenario,
+  confirmationCommit?: ConfirmationCommit,
+  git: CheckoutGitApi = GIT_OFF,
+) {
   const state = { version: 4, findings: false };
   const agentCase = agentCaseOf(scenario);
   const handOver = scenario === 'hand-fresh' || scenario === 'hand-owner-work';
@@ -710,6 +721,7 @@ function services(scenario: WorkflowStoryScenario, confirmationCommit?: Confirma
   const defaults = createSpecFlowAppServices();
 
   return createSpecFlowAppServices({
+    checkoutGitApi: git,
     authStore: createAuthStore(defaults.authApi, {
       authenticationRequired: false,
       authenticated: false,
@@ -1168,10 +1180,13 @@ async function specificationWorkspace(
 export function WorkflowExecutionFixture({
   scenario,
   confirmationCommit,
+  git,
 }: {
   readonly scenario: WorkflowStoryScenario;
   /** `attempt-confirmation`: the commit of the agent's result, read from the history. */
   readonly confirmationCommit?: ConfirmationCommit;
+  /** The checkout's Git state and commit (off by default). */
+  readonly git?: CheckoutGitApi;
 }) {
   const setup = useMemo(() => {
     const query = createSpecFlowQueryClient();
@@ -1181,11 +1196,11 @@ export function WorkflowExecutionFixture({
       : `/specs/${SPEC}/tasks/${TASK}`;
     const router = createSpecFlowRouter(
       createMemoryHistory({ initialEntries: [path] }),
-      services(scenario, confirmationCommit),
+      services(scenario, confirmationCommit, git),
     );
 
     return { query, router };
-  }, [scenario, confirmationCommit]);
+  }, [scenario, confirmationCommit, git]);
 
   return (
     <QueryClientProvider client={setup.query}>

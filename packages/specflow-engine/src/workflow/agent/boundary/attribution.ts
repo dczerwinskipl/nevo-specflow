@@ -52,6 +52,8 @@ export interface DirtyPathFact {
   readonly oversize?: true;
   /** Not in HEAD: untracked, staged as new, or the new side of a staged rename or copy. */
   readonly added: boolean;
+  /** Git's two-letter status (`??` untracked, ` M`, `D `, `R `...); absent where it was not read. */
+  readonly status?: string;
   readonly area: AttributionArea;
   /** The Engine's uncommitted writes of the path, oldest first (one is `latest`). */
   readonly engine?: readonly EngineWriteFact[];

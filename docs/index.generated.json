@@ -3133,6 +3133,35 @@
       ]
     },
     {
+      "id": "adr.0029-owner-commit-of-checkout-files",
+      "type": "adr",
+      "title": "The owner commits chosen files of a checkout, an agent's failed or taken-over work included",
+      "status": "current",
+      "file": "docs/architecture/decisions/0029-owner-commit-of-checkout-files.md",
+      "read_when": [],
+      "summary": "The owner reads the Git state of a Specification's checkout (branch, base, every uncommitted file by kind: saved in SpecFlow, changed outside SpecFlow, a failed or taken-over agent attempt's work, and which actions wait) and commits chosen files of it. The commit is the manual commit of ADR 0018 with what the owner chose, not only ledger paths: the same lease, claims, journal, verification and queue rule, a revision precondition, and files saved together committed together. A failed attempt commit's hold does not refuse it; the attempt records the commit and is released only when none of its work stays uncommitted. Supersedes \"a manual commit takes ledger paths only\" for this commit.",
+      "related": [
+        "adr.0018-engine-commit-policy-and-manual-commit",
+        "adr.0016-engine-owned-document-commits",
+        "adr.0026-agent-step-execution",
+        "adr.0027-locks-released-only-on-positive-evidence",
+        "reference.api.specification-documents"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "ui"
+      ],
+      "tags": [
+        "manual-commit",
+        "git",
+        "uncommitted",
+        "attempt-commit",
+        "take-over"
+      ]
+    },
+    {
       "id": "design-system.implementation.library-packaging",
       "type": "engineering",
       "title": "UI library packaging boundary",

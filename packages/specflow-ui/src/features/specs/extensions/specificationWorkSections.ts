@@ -28,6 +28,11 @@ export interface SpecificationWorkSectionContext {
 export interface SpecificationWorkSectionContribution extends UiContribution {
   readonly slot: 'resume' | 'context' | 'main' | 'related';
   readonly isVisible?: (context: SpecificationWorkSectionContext) => boolean;
+  /**
+   * `false`: the section may render nothing after a read of its own (the Repository block while
+   * Git is off), so it never opens the context column by itself; it follows the other sections.
+   */
+  readonly opensColumn?: false;
   readonly Component: ComponentType<SpecificationWorkSectionContext>;
 }
 

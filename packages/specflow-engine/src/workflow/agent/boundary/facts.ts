@@ -164,6 +164,7 @@ export async function attributionFactsOf(
     root,
     unclean.map((entry) => entry.path),
   );
+  const statuses = new Map(unclean.map((entry) => [entry.path, entry.status]));
   const registries = registryReader(root);
   const paths: DirtyPathFact[] = [];
   for (const entry of dirty.paths) {
@@ -190,6 +191,7 @@ export async function attributionFactsOf(
       sha256: entry.sha256,
       ...(entry.oversize ? { oversize: true as const } : {}),
       added: isAdded,
+      ...(statuses.has(entry.path) ? { status: statuses.get(entry.path)! } : {}),
       area,
       ...(engine !== undefined ? { engine } : {}),
     });

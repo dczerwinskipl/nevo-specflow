@@ -116,6 +116,8 @@ export interface ManualCommitJournal {
   readonly specId?: string;
   /** Ledger owner keys (`definitions`, `specification-<id>`), sorted: whose entries the commit holds. */
   readonly owners: readonly string[];
+  /** Who asked for the commit (the owner's commit of checkout files, ADR 0029); absent otherwise. */
+  readonly principal?: string;
   /** Canonical hash of the request, `operationId` excluded: the same id with another body is a conflict. */
   readonly inputFingerprint: string;
   readonly stage: ManualCommitStage;

@@ -98,7 +98,12 @@ export function WorkView({ specId, data }: WorkViewProps) {
   const preparationRendered = preparationShown && !nowShown;
   const attentionShown = hasSpecificationAttention(modules, context);
   const mainShown = hasVisibleWorkSections(modules, ['main'], context);
-  const hasContextSide = hasVisibleWorkSections(modules, ['resume', 'context', 'related'], context);
+  const hasContextSide = hasVisibleWorkSections(
+    modules,
+    ['resume', 'context', 'related'],
+    context,
+    true,
+  );
   const hasWorkSide = nowBlock || mainShown || attentionShown;
   const twoColumns = wide && hasContextSide && hasWorkSide;
   // In the browser the context sections wait for the first measurement (it runs before paint).

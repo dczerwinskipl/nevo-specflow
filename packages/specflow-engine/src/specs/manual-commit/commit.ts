@@ -105,6 +105,7 @@ export async function commitUncommitted(
     unlinkedPaths: request.unlinkedPaths,
     declared: request.declared,
     authorsJudged: request.authorsJudged,
+    adoptEdited: request.adoptEdited,
   });
 
   const known = await findManualCommitJournal(rt.context, request.operationId);

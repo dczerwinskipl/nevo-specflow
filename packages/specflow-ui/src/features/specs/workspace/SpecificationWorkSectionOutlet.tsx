@@ -50,17 +50,23 @@ function isSectionVisible(
   return !contribution.isVisible || contribution.isVisible(context);
 }
 
-/** Whether any registered section of these slots shows for this Specification. */
+/**
+ * Whether any registered section of these slots shows for this Specification. `forColumn`: only
+ * the sections that may open the context column (`opensColumn`).
+ */
 export function hasVisibleWorkSections(
   modules: UiRegistry,
   slots: readonly SpecificationWorkSlot[],
   context: SpecificationWorkSectionContext,
+  forColumn = false,
 ): boolean {
   return modules
     .get(specificationWorkSections)
     .some(
       (contribution) =>
-        slots.includes(contribution.slot) && isSectionVisible(contribution, context),
+        slots.includes(contribution.slot) &&
+        !(forColumn && contribution.opensColumn === false) &&
+        isSectionVisible(contribution, context),
     );
 }
 
@@ -78,7 +84,8 @@ function RegisteredWorkSection({
   const Section = contribution.Component;
 
   return (
-    <div className="border-t border-border-default py-4 @min-[40rem]/work:py-5">
+    // A section that renders nothing (its source has nothing to show) leaves no empty band.
+    <div className="border-t border-border-default py-4 empty:hidden @min-[40rem]/work:py-5">
       <Section {...context} />
     </div>
   );

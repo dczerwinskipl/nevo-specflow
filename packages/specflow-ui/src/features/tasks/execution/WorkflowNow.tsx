@@ -33,6 +33,8 @@ import { useWorkflowCommands } from './useWorkflowCommands';
 import { useViewer } from './useViewer';
 import { WorkflowRefusalAlert } from './WorkflowRefusalAlert';
 import { productIcons } from '../../../shared/product-icons';
+import { CommitPanel } from '../../git';
+import { uncommittedArtifacts, useCheckoutGitState } from '../../git/read-model';
 
 type PostAction = NonNullable<FinishWorkflowResult['postActions']>[number];
 type FailedPostAction = Extract<PostAction, { status: 'failed' }>;
@@ -140,6 +142,9 @@ export function WorkflowNow({
   const finish = actions.finish;
   const attemptKey = finish ? attemptKeyOf(finish) : '';
   const [dialog, setDialog] = useState<'start' | 'finish' | 'return' | 'agent' | 'hand'>();
+  // Finish's "Commit first": the Commit panel over the page; the Finish draft stays as it was.
+  const [committing, setCommitting] = useState(false);
+  const git = useCheckoutGitState(subject.specId);
   // The attempt the Finish dialog was opened for. When the projection moves on (the finish was
   // recorded although its answer was lost, or someone else finished it), the dialog closes and
   // never offers a retry for an attempt nobody worked on.
@@ -762,8 +767,24 @@ export function WorkflowNow({
           pending={commands.finish.isPending}
           error={commands.finish.error}
           onSubmit={submitFinish}
+          uncommitted={uncommittedArtifacts(git.state, draft.artifacts)}
+          onCommitFirst={() => {
+            setDialog(undefined);
+            setCommitting(true);
+          }}
         />
       ) : null}
+      <CommitPanel
+        specId={subject.specId}
+        open={committing}
+        onOpenChange={setCommitting}
+        defaultMessage={(count) =>
+          t('git.commit.defaultMessage', {
+            title: [step?.title, subject.specId].find(Boolean),
+            count,
+          })
+        }
+      />
       {actions.return ? (
         <ReturnStepDialog
           open={dialog === 'return'}

@@ -12,6 +12,7 @@ import type { ContextView, TaskContextEntry } from './context/contextModel';
 import { TaskDependenciesSection } from './dependencies/TaskDependenciesSection';
 import type { DependencyTask } from './dependencies/dependencyModel';
 import { TaskDocumentsSection } from './documents/TaskDocumentsSection';
+import { CheckoutRepository } from '../../git';
 import { RefusalAlert } from './RefusalAlert';
 import { TaskNow, type LifecyclePrimary } from '../execution/TaskNow';
 import type { FeedbackRef } from '../execution/feedback/feedbackRef';
@@ -208,6 +209,10 @@ export function TaskAuthoringView({
         ownContext={contextView.explicit}
         onOpenDocument={onOpenDocument}
       />
+      {/* The Specification's checkout, where the Task's work is uncommitted (B2). */}
+      <div className="border-t border-border-default py-4 empty:hidden @min-[40rem]/task:py-5">
+        <CheckoutRepository specId={specId} title={workspace?.title ?? specId} />
+      </div>
       <TaskContextSection
         specId={specId}
         specTitle={workspace?.title ?? specId}

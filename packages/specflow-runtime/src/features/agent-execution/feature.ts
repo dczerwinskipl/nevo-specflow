@@ -10,6 +10,7 @@ import {
   openWorkflow,
   readAgentSessionOrigins,
   recoverAgentAttempts,
+  recoverOwnerCommits,
   type AgentWriteActor,
   type AgentWriteScope,
   type OpenWorkflowOptions,
@@ -310,7 +311,10 @@ export function createAgentExecutionFeature(
       // The post actions of attempts a crash left pending after their finalize (the Session
       // recovery, registered before, finalized the Turns whose process is proven stopped).
       try {
-        const recovery = await recoverAgentAttempts(await openAttempts());
+        const attempts = await openAttempts();
+        const recovery = await recoverAgentAttempts(attempts);
+        // The owner's commits of failed attempts' work a crash left unresolved (ADR 0029).
+        await recoverOwnerCommits(attempts);
         for (const failed of recovery.failed) {
           app.log.warn(
             { attemptId: failed.attemptId, code: failed.code },

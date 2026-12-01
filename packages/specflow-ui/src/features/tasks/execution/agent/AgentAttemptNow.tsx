@@ -4,6 +4,7 @@ import { Trans, useTranslation } from 'react-i18next';
 import { CircleStop } from 'lucide-react';
 import { Button, InlineNote, Typography, type StatusTone } from '@nevo/ui';
 import type { AgentAttemptView, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import { agentWorkPaths } from './takeOverPaths';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
 import type { WorkflowSubjectRef } from '../api';
@@ -826,7 +827,7 @@ export function useAgentAttemptNow({
           </Typography>
         ) : null;
       const canTakeOver = view.takeOver.kind === 'available';
-      const takeOverPaths = [...new Set([...work.documents, ...work.mixed, ...filePaths])];
+      const takeOverPaths = agentWorkPaths(work, filePaths);
 
       return {
         executor: line(

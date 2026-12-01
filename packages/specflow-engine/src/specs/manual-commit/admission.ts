@@ -20,6 +20,12 @@
  * takes too while their content is the recorded one: they count for step 3, never for step 5, and
  * one that is also a ledger path of the scope is refused (`MANUAL_COMMIT_SUBSET_INVALID`).
  *
+ * `adoptEdited` (internal only, the owner's commit of checkout files, ADR 0029): a declared path may
+ * also be a ledger path of the scope when someone edited it since the Engine wrote it (its recorded
+ * content is not the entry's post-image). The owner commits what the file holds now: the path joins
+ * the closure check of step 5 like a selected entry (files saved together still travel together),
+ * step 8 judges it by its recorded content, and the stale entry is pruned against HEAD afterwards.
+ *
  * Everything above is read without the control lock; the reservation (`reserve`) re-reads the ledger
  * inside it and starts over when it moved. Nothing is reserved when a check refuses.
  */
@@ -76,6 +82,7 @@ export const MANUAL_COMMIT_BUSY_RETRY_AFTER_MS = 1000;
 /** What the admission judged: the request is allowed to reserve exactly this. */
 export interface AdmittedManualCommit {
   readonly target: ManualCommitTarget;
+  readonly principal?: string;
   readonly message: StoredMessage;
   readonly fingerprint: string;
   /** The entries the commit will hold, sorted by path. */
@@ -95,6 +102,10 @@ export interface ManualCommitRequestFields {
   readonly declared?: readonly DeclaredCommitPath[];
   /** `paths` were selected by the entries' durable authors (see `closureOf`); internal only. */
   readonly authorsJudged?: boolean;
+  /** Declared paths may be edited ledger paths (see the module comment); internal only. */
+  readonly adoptEdited?: boolean;
+  /** Who asks (the owner's commit of checkout files), recorded in the journal; internal only. */
+  readonly principal?: string;
 }
 
 /** The records of the owners of the target, read without a lock; a corrupt one refuses (fail closed). */
@@ -172,10 +183,26 @@ export async function admitManualCommit(
     throw manualCommitError('stale', 'The uncommitted changes changed; reload them.');
   }
 
-  // 5. The subset.
+  // 5. The subset. Adopted (edited) ledger paths are checked for closure with the selection.
+  const ledgerPaths = new Set(entries.map((entry) => entry.path));
+  const adopted =
+    request.adoptEdited === true ? declared.filter((entry) => ledgerPaths.has(entry.path)) : [];
+  const adoptedPaths = new Set(adopted.map((entry) => entry.path));
+  const postImages = new Map(entries.map((entry) => [entry.path, entry.postSha256]));
+  const unedited = adopted.filter((entry) => postImages.get(entry.path) === entry.sha256);
+  if (unedited.length > 0) {
+    throw manualCommitError(
+      'subset-invalid',
+      'A file saved in SpecFlow is committed as SpecFlow saved it, not as an edited file.',
+      { cause: 'declared-path-in-ledger', paths: unedited.map((entry) => entry.path).sort() },
+    );
+  }
+
   const check = selectEntries(
     entries,
-    request.paths,
+    request.paths === undefined && adopted.length === 0
+      ? undefined
+      : [...(request.paths ?? []), ...adoptedPaths],
     new Set(request.unlinkedPaths ?? []),
     request.authorsJudged === true,
   );
@@ -192,9 +219,10 @@ export async function admitManualCommit(
     );
   }
 
-  const selected = check.selected;
-  const ledgerPaths = new Set(entries.map((entry) => entry.path));
-  const overlapping = declared.filter((entry) => ledgerPaths.has(entry.path)).map((e) => e.path);
+  const selected = check.selected.filter((entry) => !adoptedPaths.has(entry.path));
+  const overlapping = declared
+    .filter((entry) => ledgerPaths.has(entry.path) && !adoptedPaths.has(entry.path))
+    .map((e) => e.path);
   if (
     overlapping.length > 0 ||
     new Set(declared.map((entry) => entry.path)).size !== declared.length
@@ -261,7 +289,15 @@ export async function admitManualCommit(
     );
   }
 
-  return { target, message, fingerprint, selected, declared, branch };
+  return {
+    target,
+    message,
+    fingerprint,
+    selected,
+    declared,
+    branch,
+    ...(request.principal !== undefined ? { principal: request.principal } : {}),
+  };
 }
 
 export type ReservationOutcome =
@@ -408,6 +444,7 @@ export async function reserveManualCommit(
         ? [...new Set(selected.map((entry) => entry.owner))]
         : target.owners.map(ledgerOwnerKey)
       ).sort(),
+      ...(admitted.principal !== undefined ? { principal: admitted.principal } : {}),
       inputFingerprint: admitted.fingerprint,
       stage: 'reserved',
       branch: admitted.branch,

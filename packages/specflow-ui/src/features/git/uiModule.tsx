@@ -1,26 +1,8 @@
 import { contributeTo, type UiModule } from '../../app/ui-modules/contracts';
-import {
-  specificationAttentionItems,
-  specificationWorkSections,
-  type SpecificationWorkSectionContext,
-} from '../specs';
+import { specificationAttentionItems, specificationWorkSections } from '../specs';
 import { RepositorySection } from './contributions/specification-work/RepositorySection';
 import { message } from '../../i18n/message';
 import { productIcons } from '../../shared/product-icons';
-
-function SpecificationRepository({ data, actions }: SpecificationWorkSectionContext) {
-  if (!data.repoContext) {
-    return null;
-  }
-
-  return (
-    <RepositorySection
-      repoContext={data.repoContext}
-      onOpenChanges={actions.openChanges}
-      onRefresh={actions.refresh}
-    />
-  );
-}
 
 export const gitUiModule: UiModule = {
   id: 'specflow.git',
@@ -28,8 +10,9 @@ export const gitUiModule: UiModule = {
     contributeTo(specificationWorkSections, {
       id: 'specflow.git.repository',
       slot: 'context',
-      isVisible: ({ data }) => Boolean(data.hasGit && data.repoContext),
-      Component: SpecificationRepository,
+      // The block itself renders nothing while Git is off or the Runtime has no checkout.
+      opensColumn: false,
+      Component: RepositorySection,
     }),
     contributeTo(specificationAttentionItems, {
       id: 'specflow.git.attention',

@@ -9,10 +9,10 @@
     "ClipboardList",
     "Container",
     "Diff",
+    "FileDiff",
     "FileSearch",
     "FileText",
     "Files",
-    "FolderGit2",
     "GitBranch",
     "GitCommitHorizontal",
     "GitCompare",
@@ -39,7 +39,7 @@
     "Workflow",
     "Wrench"
   ],
-  "retired": ["BookUser", "FileCheck", "ListChecks"],
+  "retired": ["BookUser", "FileCheck", "FolderGit2", "ListChecks"],
   "registryNames": [
     "book-open",
     "book-user",

@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import type { CheckoutFile } from '@nevo/specflow-contracts/documents';
 import {
@@ -9,12 +9,12 @@ import {
   DrawerBody,
   DrawerContent,
   DrawerDescription,
-  DrawerHeader,
   DrawerTitle,
   Field,
+  IconButton,
   TextArea,
-  TooltipProvider,
   Typography,
+  useVisualViewportInset,
 } from '@nevo/ui';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
@@ -22,22 +22,13 @@ import { isApiError } from '../../../api';
 import { useAppServices } from '../../../app/useAppServices';
 import { newId } from '../../../shared/ids/newId';
 import { productIcons } from '../../../shared/product-icons';
-import {
-  TreeDocumentRow,
-  TreeFolderRow,
-  TreeLevel,
-  TreeSearchField,
-} from '../../../shared/document-tree';
+import { TreeSearchField } from '../../../shared/document-tree';
+import { CommitFileTree } from './CommitFileTree';
 import { useCheckoutGitState } from '../read-model';
-import {
-  buildCommitTree,
-  filesUnder,
-  folderPaths,
-  nameOf,
-  selectionOf,
-  toggled,
-  type CommitFolder,
-} from './commitTree';
+import { buildCommitTree, filesUnder, folderPaths, selectionOf, toggled } from './commitTree';
+
+/** Below the wide-screen width the panel is a full screen (`lg`). */
+const NARROW = '(max-width: 63.999rem)';
 
 /** The refusal of a commit in plain words (nothing was committed). */
 function failureText(t: TFunction, error: unknown): string {
@@ -111,6 +102,8 @@ function CommitPanelContent({
   const { checkoutGitApi } = useAppServices();
   const queryClient = useQueryClient();
   const { state } = useCheckoutGitState(specId);
+  const titleRef = useRef<HTMLHeadingElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const files = useMemo(() => state?.files ?? [], [state]);
   // The state the owner chose from: a commit quotes its revision.
   const [chosenFrom, setChosenFrom] = useState(state?.revision);
@@ -158,99 +151,91 @@ function CommitPanelContent({
   const busy = commit.isPending;
   const toggle = (subset: readonly CheckoutFile[]) => setChosen(toggled(files, subset, chosen));
 
-  const level = (folder: CommitFolder, top: boolean): ReactNode => (
-    <TreeLevel top={top} flat={top && folder.folders.length === 0}>
-      {folder.folders.map((child) => {
-        const open = expanded.has(child.path);
-        const under = filesUnder(child);
-        const selection = selectionOf(under, chosen);
+  const toggleFolder = (path: string) =>
+    setCollapsed((current) => {
+      const next = new Set(current);
+      if (next.has(path)) {
+        next.delete(path);
+      } else {
+        next.add(path);
+      }
 
-        return (
-          <TreeFolderRow
-            key={child.path}
-            name={child.name}
-            expanded={open}
-            onToggle={() =>
-              setCollapsed((current) => {
-                const next = new Set(current);
-                if (next.has(child.path)) {
-                  next.delete(child.path);
-                } else {
-                  next.add(child.path);
-                }
-
-                return next;
-              })
-            }
-            leading={
-              <Checkbox
-                aria-label={t('git.commit.folder', { name: child.name })}
-                checked={selection === true}
-                indeterminate={selection === 'indeterminate'}
-                disabled={busy || under.every((file) => file.locked)}
-                onCheckedChange={() => toggle(under)}
-              />
-            }
-          >
-            {open ? level(child, false) : null}
-          </TreeFolderRow>
-        );
-      })}
-      {folder.files.map((file) => (
-        <TreeDocumentRow
-          key={file.path}
-          name={nameOf(file.path)}
-          glyph={productIcons.document.item}
-          details={[file.path]}
-          current={false}
-          state={
-            file.locked
-              ? { text: `${file.status} · ${t('git.commit.locked')}`, tone: 'muted' }
-              : { text: file.status, tone: file.status === 'D' ? 'muted' : 'secondary' }
-          }
-          leading={
-            <Checkbox
-              aria-label={t('git.commit.file', { path: file.path })}
-              checked={chosen.has(file.path)}
-              disabled={busy || file.locked !== undefined}
-              onCheckedChange={() => toggle([file])}
-            />
-          }
-        />
-      ))}
-    </TreeLevel>
-  );
-
+      return next;
+    });
   const all = selectionOf(shown, chosen);
+  // The on-screen keyboard covers the bottom of a fixed panel: the panel keeps to what is visible.
+  const keyboard = useVisualViewportInset();
 
   return (
     <DrawerContent
       side="right"
-      closeLabel={t('git.commit.close')}
+      showClose={false}
       // An overlay side panel on a wide screen; full screen on a narrower one and on a phone.
       className="sm:w-full md:w-full lg:w-[32rem] xl:w-[35rem]"
+      style={keyboard ? { top: keyboard.offsetTop, bottom: 'auto', height: keyboard.height } : {}}
       data-commit-panel=""
+      onOpenAutoFocus={(event) => {
+        // No keyboard popping up on a phone: the panel opens on its title. Beside a wide screen's
+        // content it opens on Find files.
+        event.preventDefault();
+        if (window.matchMedia(NARROW).matches) {
+          titleRef.current?.focus();
+        } else {
+          searchRef.current?.focus();
+        }
+      }}
     >
-      <DrawerHeader>
-        <DrawerTitle className="flex items-center gap-2">
-          <productIcons.commit aria-hidden="true" className="size-4 shrink-0 text-content-muted" />
-          {t('git.commit.title')}
-        </DrawerTitle>
+      {/* The header, Find files and Select all are one area, with one divider under it. */}
+      <div className="grid shrink-0 gap-3 border-b border-divider px-5 pt-4 pb-3">
+        <div className="flex min-w-0 items-center gap-2">
+          {/* One way out: Back on a full-screen panel, Close beside a wide screen's content. */}
+          <span className="contents lg:hidden">
+            <IconButton
+              icon="arrow-right"
+              size="sm"
+              variant="ghost"
+              aria-label={t('git.commit.back')}
+              className="-ms-1.5 rotate-180"
+              onClick={onClose}
+            />
+          </span>
+          <DrawerTitle
+            ref={titleRef}
+            tabIndex={-1}
+            className="min-w-0 flex-1 truncate outline-none"
+          >
+            {t('git.commit.title')}
+          </DrawerTitle>
+          <span className="shrink-0 text-body-sm text-content-muted">
+            {t('git.commit.fileCount', { count: files.length })}
+          </span>
+          <span className="hidden lg:contents">
+            <IconButton
+              icon="close"
+              size="sm"
+              variant="ghost"
+              aria-label={t('git.commit.close')}
+              onClick={onClose}
+            />
+          </span>
+        </div>
         {state ? (
-          <DrawerDescription className="[overflow-wrap:anywhere]">
-            {t('git.commit.onBranch', { branch: state.branch })}
+          <DrawerDescription className="mt-0 flex min-w-0 items-center gap-1.5">
+            <productIcons.repository aria-hidden="true" className="size-4 shrink-0" />
+            <span className="min-w-0 [overflow-wrap:anywhere]">{state.branch}</span>
           </DrawerDescription>
-        ) : null}
-      </DrawerHeader>
-      <div className="grid shrink-0 gap-2 border-b border-divider px-5 py-3">
+        ) : (
+          <DrawerDescription className="sr-only">{t('git.commit.title')}</DrawerDescription>
+        )}
         <TreeSearchField
+          inputRef={searchRef}
           label={t('git.commit.find')}
           value={query}
           onChange={setQuery}
           onClear={() => setQuery('')}
         />
-        <div className="flex items-center justify-between gap-3 pl-control-padding-inline text-body-sm">
-          <label className="flex items-center gap-2 text-content-primary">
+        <div className="flex items-center justify-between gap-3 text-body-sm">
+          <label className="flex items-center gap-2 ps-8 text-content-primary">
             <Checkbox
               checked={all === true}
               indeterminate={all === 'indeterminate'}
@@ -268,7 +253,14 @@ function CommitPanelContent({
         <fieldset disabled={busy} className="m-0 min-w-0 border-0 p-0">
           <legend className="sr-only">{t('git.commit.files')}</legend>
           {shown.length > 0 ? (
-            <TooltipProvider delayDuration={300}>{level(tree, true)}</TooltipProvider>
+            <CommitFileTree
+              tree={tree}
+              expanded={expanded}
+              chosen={chosen}
+              busy={busy}
+              onToggleFolder={toggleFolder}
+              onToggleFiles={toggle}
+            />
           ) : (
             <Typography as="p" variant="body-sm" className="px-2 py-3 text-content-muted">
               {t('git.commit.noMatch')}
@@ -288,14 +280,20 @@ function CommitPanelContent({
             rows={2}
             value={text}
             disabled={busy}
+            // No native resize handle where the panel is a full screen.
+            className="max-lg:resize-none"
             onChange={(event) => setMessage(event.target.value)}
           />
         </Field>
         <div className="flex flex-wrap items-center justify-end gap-2">
-          <Button variant="ghost" onClick={onClose} disabled={busy}>
-            {t('git.commit.cancel')}
-          </Button>
+          {/* A full-screen panel has Back; Cancel beside it would be the same action twice. */}
+          <span className="hidden lg:contents">
+            <Button variant="ghost" onClick={onClose} disabled={busy}>
+              {t('git.commit.cancel')}
+            </Button>
+          </span>
           <Button
+            className="max-lg:w-full"
             onClick={() => commit.mutate()}
             disabled={busy || !state || picked.length === 0}
             aria-busy={busy}

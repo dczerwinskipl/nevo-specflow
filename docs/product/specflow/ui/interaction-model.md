@@ -313,6 +313,8 @@ icon on the navigation and on section and list headers. State icons (done, runni
 hold, attention, failed, cancelled) are a separate set and never replace an item's icon: a done Task
 keeps its Task icon, with the done check beside it. The set was chosen by an all-pairs silhouette
 comparison at 16 and 20 px across every icon here, states included, then by the owner (PR #169).
+The owner's review of 2026-12-01 made Repository and branch one concept (GitBranch; FolderGit2 is
+retired) and added Uncommitted files (FileDiff), again checked against every pair.
 
 | Concept               | Single / collection            | Meaning                                                   |
 | --------------------- | ------------------------------ | --------------------------------------------------------- |
@@ -329,8 +331,8 @@ comparison at 16 and 20 px across every icon here, states included, then by the 
 | Dependency            | Network                        | A Task this Task waits for.                               |
 | Commit                | GitCommitHorizontal            | A recorded Git commit.                                    |
 | Changes               | GitCompare                     | Uncommitted or compared workspace changes.                |
-| Branch                | GitBranch                      | A Git branch, and nothing else.                           |
-| Repository            | FolderGit2                     | The Git repository area.                                  |
+| Repository and branch | GitBranch                      | A Specification's checkout: Repository and its branch.    |
+| Uncommitted files     | FileDiff                       | The files of a checkout not committed yet.                |
 | History               | History                        | Activity, Work and attempt history (Clock is Waiting).    |
 | Overview              | Home                           | A Specification's Overview area.                          |
 | Tool action           | Wrench                         | Something an agent did with a tool.                       |

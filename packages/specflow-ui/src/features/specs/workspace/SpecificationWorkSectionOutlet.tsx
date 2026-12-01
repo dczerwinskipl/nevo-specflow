@@ -50,23 +50,17 @@ function isSectionVisible(
   return !contribution.isVisible || contribution.isVisible(context);
 }
 
-/**
- * Whether any registered section of these slots shows for this Specification. `forColumn`: only
- * the sections that may open the context column (`opensColumn`).
- */
+/** Whether any registered section of these slots shows for this Specification. */
 export function hasVisibleWorkSections(
   modules: UiRegistry,
   slots: readonly SpecificationWorkSlot[],
   context: SpecificationWorkSectionContext,
-  forColumn = false,
 ): boolean {
   return modules
     .get(specificationWorkSections)
     .some(
       (contribution) =>
-        slots.includes(contribution.slot) &&
-        !(forColumn && contribution.opensColumn === false) &&
-        isSectionVisible(contribution, context),
+        slots.includes(contribution.slot) && isSectionVisible(contribution, context),
     );
 }
 

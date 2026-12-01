@@ -47,9 +47,10 @@ grouping is [ADR 0023](../../../architecture/decisions/0023-neutral-workflow-coo
 
 The summary leads: the title, the line that says what the page is ("[Specification] Specification ·
 nevo-2", see [Page identity](interaction-model.md#page-identity-and-product-icons)) and the
-description. Below it: **Now** (or the preparation block),
-**Requires attention**, **Tasks** (work), then **Sessions**, **Documents** and other context (the
-repository section). **Tasks**, **Sessions** and **Documents** always keep their place: an empty
+description. Below it: **Now** (or the preparation block), **Repository** (the current state of
+the work: the checkout's Git, ADR 0029; directly under Now, owner review 2026-12-01; absent while Git
+is off), **Requires attention**, **Tasks** (work), then **Sessions**, **Documents** and other
+context. **Tasks**, **Sessions** and **Documents** always keep their place: an empty
 one is its header and the design system's inline empty state (`EmptyState variant="inline"`).
 Requires attention appears only with items, or with its unavailable state when a source cannot
 answer; it never shows empty (owner decision on the early-state Overview, variant E, 2026-11-15).
@@ -347,7 +348,8 @@ Runtime stops), and its documents, Sessions and history are the demo data
     in any read model yet and are not listed. Task attempts of an agent are in each Task's history.
 - **Documents** and **Sessions** come from the Engine's document registry and the Session
   association registry, independently of Tasks.
-- Repository and Changes are not implemented in project mode and are hidden.
+- **Repository** reads the checkout's Git state (`GET /api/specs/:specId/git`); the Repository and
+  Changes pages are not implemented in project mode and are hidden.
 
 ## One or two columns
 
@@ -355,9 +357,9 @@ The arrangement follows the Overview's **content width**, not the viewport.
 
 - **Below 1408 px** it is one left-aligned reading column (`content-standard`) in the order above.
 - **From 1408 px** the summary spans two columns that fill the pane at the workspace's 16 px inset.
-  The **work column** (left, flexible) holds Now (or the preparation block), Requires attention and
-  Tasks. The **context column** (right, `22rem`–`30rem`) holds Sessions, then Documents, then the
-  repository section and any other context. Sessions has its own slot (`resume`), so its place
+  The **work column** (left, flexible) holds Now (or the preparation block), Repository, Requires attention and
+  Tasks. The **context column** (right, `22rem`–`30rem`) holds Sessions, then Documents, then any
+  other context. Sessions has its own slot (`resume`), so its place
   never depends on module registration order.
 - **No empty bands.** Each column stacks on its own; a missing section leaves no gap and both columns
   start on one line under the summary. Two columns need a section on each side; otherwise the

@@ -1,5 +1,5 @@
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
-import { Button, Icon, Typography, cn } from '@nevo/ui';
+import { Button, Icon, InlineNote, Typography } from '@nevo/ui';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
@@ -96,26 +96,19 @@ export function RepositoryBlock({
           </dl>
           {count > 0 || state.incomplete ? (
             <div className="flex min-w-0 items-start gap-3 border-t border-border-default pt-3">
-              <productIcons.changedFiles
+              <productIcons.uncommittedFiles
                 aria-hidden="true"
-                // Yellow is waiting or attention (Visual conventions): only while an action waits.
-                className={cn(
-                  'mt-0.5 size-4 shrink-0',
-                  blocker && !state.incomplete ? 'text-status-attention' : 'text-content-muted',
-                )}
+                className="mt-0.5 size-4 shrink-0 text-content-muted"
               />
               <div className="grid min-w-0 flex-1 gap-0.5">
                 <Typography as="p" variant="body-sm" className="font-medium text-content-primary">
                   {t('git.repository.uncommitted', { count })}
                 </Typography>
-                {state.incomplete ? (
-                  <Typography as="p" variant="body-sm" className="text-content-secondary">
-                    {t('git.repository.incomplete')}
-                  </Typography>
-                ) : blocker ? (
-                  <Typography as="p" variant="body-sm" className="text-content-secondary">
-                    {blocker}
-                  </Typography>
+                {state.incomplete || blocker ? (
+                  // The standard warning, only while an action is really blocked.
+                  <InlineNote tone="attention" data-repository-blocker="">
+                    {state.incomplete ? t('git.repository.incomplete') : blocker}
+                  </InlineNote>
                 ) : null}
               </div>
               {!state.incomplete && count > 0 ? (

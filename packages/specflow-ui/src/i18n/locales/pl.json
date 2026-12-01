@@ -3729,7 +3729,7 @@
       "uncommitted_few": "{{count}} pliki niezapisane w commicie",
       "uncommitted_many": "{{count}} plików niezapisanych w commicie",
       "uncommitted_other": "{{count}} pliku niezapisanego w commicie",
-      "waitsConfirm": "Zatwierdzenie i odrzucenie wymagają commita",
+      "waitsConfirm": "Zatwierdzenie lub odrzucenie wymaga commita",
       "waitsRunAndClose": "Uruchomienie z agentem i zamknięcie wymagają commita",
       "waitsClose": "Zamknięcie wymaga commita",
       "incomplete": "SpecFlow nie potrafi rozróżnić tych plików. Zapisz je w commicie w Gicie.",
@@ -3739,7 +3739,6 @@
     },
     "commit": {
       "title": "Zapisz zmiany w commicie",
-      "onBranch": "Na {{branch}}",
       "find": "Znajdź pliki",
       "selectAll": "Zaznacz wszystkie",
       "count": "{{selected}} z {{total}}",
@@ -3769,7 +3768,12 @@
       "errorConflict": "Plik zmienił się podczas zapisywania w commicie. Sprawdź listę i spróbuj ponownie.",
       "errorBlocked": "Sprawdzenie w tym repozytorium odrzuciło commit.",
       "errorProtected": "SpecFlow nie tworzy commitów na tej gałęzi.",
-      "errorGeneric": "Zapisanie w commicie nie powiodło się."
+      "errorGeneric": "Zapisanie w commicie nie powiodło się.",
+      "back": "Wstecz",
+      "fileCount_one": "{{count}} plik",
+      "fileCount_few": "{{count}} pliki",
+      "fileCount_many": "{{count}} plików",
+      "fileCount_other": "{{count}} pliku"
     },
     "finish": {
       "uncommitted_one": "{{names}} to plik niezapisany w commicie; zakończenie kroku go nie zapisuje.",

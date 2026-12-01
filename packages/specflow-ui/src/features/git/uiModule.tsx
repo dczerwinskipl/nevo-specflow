@@ -9,9 +9,9 @@ export const gitUiModule: UiModule = {
   contributions: [
     contributeTo(specificationWorkSections, {
       id: 'specflow.git.repository',
-      slot: 'context',
-      // The block itself renders nothing while Git is off or the Runtime has no checkout.
-      opensColumn: false,
+      // The current state of the work: directly under Now (owner review 2026-12-01). The block
+      // itself renders nothing while Git is off or the Runtime has no checkout.
+      slot: 'status',
       Component: RepositorySection,
     }),
     contributeTo(specificationAttentionItems, {

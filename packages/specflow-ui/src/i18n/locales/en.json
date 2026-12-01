@@ -3727,9 +3727,9 @@
       "base": "Base",
       "uncommitted_one": "{{count}} uncommitted file",
       "uncommitted_other": "{{count}} uncommitted files",
-      "waitsConfirm": "Confirm and Reject require a commit",
-      "waitsRunAndClose": "Run with agent and Close require a commit",
-      "waitsClose": "Close requires a commit",
+      "waitsConfirm": "Commit required to confirm or reject",
+      "waitsRunAndClose": "Commit required to run with an agent and to close",
+      "waitsClose": "Commit required to close",
       "incomplete": "SpecFlow cannot tell these files apart. Commit them with Git.",
       "commit": "Commit",
       "failed": "The repository could not be read.",
@@ -3739,7 +3739,6 @@
     },
     "commit": {
       "title": "Commit changes",
-      "onBranch": "On {{branch}}",
       "find": "Find files",
       "selectAll": "Select all",
       "count": "{{selected}} of {{total}}",
@@ -3769,7 +3768,12 @@
       "defaultMessage_few": "{{title}}: update {{count}} files",
       "defaultMessage_many": "{{title}}: update {{count}} files",
       "submit_few": "Commit {{count}} files",
-      "submit_many": "Commit {{count}} files"
+      "submit_many": "Commit {{count}} files",
+      "back": "Back",
+      "fileCount_one": "{{count}} file",
+      "fileCount_few": "{{count}} files",
+      "fileCount_many": "{{count}} files",
+      "fileCount_other": "{{count}} files"
     },
     "finish": {
       "uncommitted_one": "{{names}} is an uncommitted file; finishing does not commit it.",

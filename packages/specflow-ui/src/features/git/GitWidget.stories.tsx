@@ -40,6 +40,8 @@ export const Clean: Story = {
     await expect(within(block).getByText('feature/nevo-3-single-sign-on')).toBeVisible();
     await expect(within(block).getByText('main')).toBeVisible();
     await expect(within(block).queryByRole('button', { name: 'Commit' })).toBeNull();
+    // Nothing is blocked: no warning.
+    await expect(block.querySelector('[data-repository-blocker]')).toBeNull();
   },
 };
 
@@ -50,10 +52,18 @@ export const Uncommitted: Story = {
     const block = await repository(canvasElement);
     await expect(await within(block).findByText('7 uncommitted files', {}, wait)).toBeVisible();
     await expect(
-      within(block).getByText('Run with agent and Close require a commit'),
+      within(block).getByText('Commit required to run with an agent and to close'),
     ).toBeVisible();
     await expect(within(block).queryByText('All changes committed')).toBeNull();
     await expect(within(block).getByRole('button', { name: 'Commit' })).toBeVisible();
+    // Directly under Now, before Tasks (owner review 2026-12-01).
+    const status = block.closest('[data-overview-status]')!;
+    const above = status.previousElementSibling as HTMLElement;
+    await expect(within(above).getByRole('region', { name: 'Now' })).toBeVisible();
+    const tasks = within(canvasElement).getByRole('heading', { name: /^Tasks/ });
+    await expect(
+      block.compareDocumentPosition(tasks) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   },
 };
 
@@ -69,7 +79,7 @@ export const SavedInSpecFlowOnly: Story = {
   play: async ({ canvasElement }) => {
     const block = await repository(canvasElement);
     await expect(await within(block).findByText('4 uncommitted files', {}, wait)).toBeVisible();
-    await expect(within(block).getByText('Close requires a commit')).toBeVisible();
+    await expect(within(block).getByText('Commit required to close')).toBeVisible();
   },
 };
 
@@ -119,6 +129,10 @@ export const CommitPanel: Story = {
     await userEvent.click(panel.getByRole('checkbox', { name: /requirements\.md$/ }));
     await expect(panel.getByText('5 of 7')).toBeVisible();
     await expect(panel.getByRole('checkbox', { name: /ux\.md$/ })).not.toBeChecked();
+    // A folder chosen in part.
+    await expect(
+      panel.getByRole('checkbox', { name: /Choose every file in specs\/active\/single-sign-on/ }),
+    ).toHaveAttribute('data-state', 'indeterminate');
     await userEvent.click(panel.getByRole('checkbox', { name: 'Select all' }));
     await expect(panel.getByText('7 of 7')).toBeVisible();
     await userEvent.click(panel.getByRole('checkbox', { name: 'Select all' }));
@@ -142,6 +156,17 @@ export const CommitPanelPhone: Story = {
     await waitFor(() =>
       expect(Math.abs(panel.getBoundingClientRect().width - window.innerWidth)).toBeLessThan(2),
     );
+    const scope = within(panel);
+    // No keyboard popping up: the panel opens on its title, not on Find files.
+    await expect(scope.getByRole('searchbox', { name: 'Find files' })).not.toHaveFocus();
+    // One way out: Back; no Cancel, no second close.
+    await expect(scope.getByRole('button', { name: 'Back' })).toBeVisible();
+    await expect(scope.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    await expect(scope.queryByRole('button', { name: 'Close' })).toBeNull();
+    await expect(
+      getComputedStyle(scope.getByRole('textbox', { name: 'Commit message' })).resize,
+    ).toBe('none');
+    await expect(scope.getByText('7 files')).toBeVisible();
   },
 };
 

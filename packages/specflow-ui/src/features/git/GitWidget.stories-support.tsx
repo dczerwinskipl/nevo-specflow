@@ -46,7 +46,17 @@ function many(count: number): readonly CheckoutFile[] {
   const packages = ['identity', 'shared', 'billing', 'notifications', 'admin'];
   const folders = ['src', 'src/components', 'src/hooks', 'test'];
 
+  // One long name deep down: the tree keeps its columns and cuts the name, never the status.
+  const deep = file(
+    'packages/identity/src/sign-in/providers/enterprise-identity-federation/saml-assertion-consumer-service-with-a-very-long-name.ts',
+    { kind: 'outside', status: 'A' },
+  );
+
   return Array.from({ length: count }, (_, index) => {
+    if (index === 0) {
+      return deep;
+    }
+
     const pkg = packages[index % packages.length]!;
     const folder = folders[Math.floor(index / packages.length) % folders.length]!;
 

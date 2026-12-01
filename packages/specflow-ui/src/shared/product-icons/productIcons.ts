@@ -10,7 +10,7 @@ import {
   FileSearch,
   FileText,
   Files,
-  FolderGit2,
+  FileDiff,
   GitBranch,
   GitCommitHorizontal,
   GitCompare,
@@ -78,11 +78,17 @@ export const productIcons = {
   context: Paperclip,
   /** A Task this Task waits for. */
   dependency: Network,
+  /** A Git commit, and the action that makes one (Commit). */
   commit: GitCommitHorizontal,
   /** Uncommitted or compared workspace changes. */
   changes: GitCompare,
-  branch: GitBranch,
-  repository: FolderGit2,
+  /**
+   * A Specification's checkout: the Repository section and page, and its branch (owner review
+   * 2026-12-01: one concept, so one glyph).
+   */
+  repository: GitBranch,
+  /** The files of a checkout that are not committed yet (the Repository block's count). */
+  uncommittedFiles: FileDiff,
   /** Activity, Work and attempt history (the clock is the Waiting state). */
   history: History,
   /** A Specification's Overview area. */

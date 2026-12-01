@@ -38,6 +38,14 @@ const opensColumn = '[&>*:first-child]:border-t-0 [&>*:first-child]:pt-3';
 const nowBand = '@max-[40rem]/app-content:pb-0';
 const afterNowBand = '@max-[40rem]/app-content:border-t-0';
 const outletAfterNowBand = '@max-[40rem]/app-content:[&>*:first-child]:border-t-0';
+/**
+ * A shown Repository (`status`) takes Now's place for the band rule: what follows it keeps its
+ * divider (more specific than the rules above, so it wins only while the block renders).
+ */
+const afterStatusBand = [
+  '@max-[40rem]/app-content:[&_*:has(>[data-overview-status]>:not(:empty))>[data-overview-attention]]:border-t',
+  '@max-[40rem]/app-content:[&_*:has(>[data-overview-status]>:not(:empty))>[data-overview-main]>*:first-child]:border-t',
+].join(' ');
 
 const noSubscription = () => () => undefined;
 
@@ -59,9 +67,9 @@ export interface WorkViewProps {
  * Specification Overview composition root: the control center of one Specification.
  *
  * Below `OVERVIEW_TWO_COLUMN_MIN_WIDTH` of content width the sections form one reading column in
- * their priority order: summary, Now (or the preparation block), Requires attention, Tasks,
+ * their priority order: summary, Now (or the preparation block), Repository, Requires attention, Tasks,
  * Sessions, Documents, other context. From that width they form two columns that fill the pane:
- * the work column (Now, Requires attention, Tasks) and the context column (Sessions, Documents,
+ * the work column (Now, Repository, Requires attention, Tasks) and the context column (Sessions, Documents,
  * other context), with the summary above both. Each column stacks on its own, so a missing section
  * leaves no gap and both columns start on one line. Two columns need a section on each side;
  * otherwise Overview stays one column at any width.
@@ -98,12 +106,8 @@ export function WorkView({ specId, data }: WorkViewProps) {
   const preparationRendered = preparationShown && !nowShown;
   const attentionShown = hasSpecificationAttention(modules, context);
   const mainShown = hasVisibleWorkSections(modules, ['main'], context);
-  const hasContextSide = hasVisibleWorkSections(
-    modules,
-    ['resume', 'context', 'related'],
-    context,
-    true,
-  );
+  const hasContextSide = hasVisibleWorkSections(modules, ['resume', 'context', 'related'], context);
+  const statusShown = hasVisibleWorkSections(modules, ['status'], context);
   const hasWorkSide = nowBlock || mainShown || attentionShown;
   const twoColumns = wide && hasContextSide && hasWorkSide;
   // In the browser the context sections wait for the first measurement (it runs before paint).
@@ -162,9 +166,32 @@ export function WorkView({ specId, data }: WorkViewProps) {
       />
     </div>
   ) : null;
+  // The current state of the work (Repository), directly under Now. Its section may render nothing
+  // (Git off): the wrapper then takes no room, and what follows Now keeps Now's band rule.
+  const status = statusShown ? (
+    <div
+      key="status"
+      data-overview-status=""
+      className={cn(
+        'hidden has-[>:not(:empty)]:block',
+        twoColumns && 'col-start-1 min-w-0',
+        !nowBlock && opensColumn,
+        nowShown && outletAfterNowBand,
+      )}
+    >
+      <SpecificationWorkSectionOutlet
+        slot="status"
+        specId={id}
+        data={data}
+        modules={modules}
+        preparationShown={preparationRendered}
+      />
+    </div>
+  ) : null;
   const attention = attentionShown ? (
     <div
       key="attention"
+      data-overview-attention=""
       className={cn(
         nowBlock ? following : opening,
         nowShown && afterNowBand,
@@ -177,6 +204,7 @@ export function WorkView({ specId, data }: WorkViewProps) {
   const main = mainShown ? (
     <div
       key="main"
+      data-overview-main=""
       className={cn(
         twoColumns && 'col-start-1 min-w-0',
         !nowBlock && !attentionShown && opensColumn,
@@ -206,7 +234,7 @@ export function WorkView({ specId, data }: WorkViewProps) {
   return (
     <div
       ref={setRoot}
-      className="@container/work min-w-0"
+      className={cn('@container/work min-w-0', afterStatusBand)}
       data-overview-columns={twoColumns ? 2 : 1}
     >
       {/* Measured instead of the content, whose height changes with the arrangement. */}
@@ -214,14 +242,15 @@ export function WorkView({ specId, data }: WorkViewProps) {
       {twoColumns ? (
         // The last row is flexible, so the context column (spanning every row under the summary)
         // never stretches the rows of the work column: Tasks follow Requires attention directly.
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(22rem,30rem)] grid-rows-[auto_auto_auto_1fr] gap-x-12">
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(22rem,30rem)] grid-rows-[auto_auto_auto_auto_1fr] gap-x-12">
           {summary}
           {now}
+          {status}
           {attention}
           {main}
           <div
             key="side"
-            className={cn('col-start-2 row-span-3 row-start-2 min-w-0', opensColumn)}
+            className={cn('col-start-2 row-span-4 row-start-2 min-w-0', opensColumn)}
             data-overview-column="context"
           >
             {outlet('resume')}
@@ -233,6 +262,7 @@ export function WorkView({ specId, data }: WorkViewProps) {
         <div className="max-w-content-standard">
           {summary}
           {now}
+          {status}
           {attention}
           {main}
           <Fragment key="resume">{outlet('resume')}</Fragment>

@@ -16,7 +16,8 @@ import {
  * - `@theme static`: the default (dark, glass, default brand). It registers the Tailwind utilities
  *   and is what an element sees with no theme attribute (Figma capture, tests);
  * - the brand block, which derives brand roles with `color-mix()` wherever a theme or a brand is
- *   set, so a runtime brand reaches action fills, focus rings and portaled overlays alike;
+ *   set, so a runtime brand reaches the action fills and focus rings of its subtree (portaled
+ *   overlays render outside it and use the page brand);
  * - one full, unlayered block per theme, usable on <html> or as a nested scope;
  * - one block per theme for every non-default appearance.
  */

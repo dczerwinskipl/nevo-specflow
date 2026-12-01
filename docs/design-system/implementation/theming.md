@@ -105,6 +105,11 @@ Depth lives in the shared recipes, not in attribute selectors:
 
 Structural surfaces (group headers, progress and segmented tracks) keep `surface-control`.
 
+`cn` is plain `clsx`, not tailwind-merge: a consumer class for the same property as a recipe class
+does not replace it, and the order of the compiled CSS decides. A state that must change a recipe's
+border, fill or shadow uses a variant utility (for example Pagination's selected page,
+`aria-[current=page]:border-border-strong`), which comes after the plain recipe utility.
+
 ## Brand scope
 
 `AppBackground brandPrimary` sets only `--color-brand-primary` (`brandScopeStyle`) and marks its

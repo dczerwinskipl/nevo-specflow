@@ -47,6 +47,9 @@ describe('AccountMenu', () => {
     const menu = openMenu();
     const groups = within(menu).getAllByRole('group');
 
+    expect(groups.map((group) => group.getAttribute('aria-labelledby'))).not.toContain(null);
+    expect(within(menu).getByRole('group', { name: 'Language' })).toBe(groups[0]);
+    expect(within(menu).getByRole('group', { name: 'Theme' })).toBe(groups[1]);
     expect(groups).toHaveLength(2);
     expect(
       within(groups[1]!)

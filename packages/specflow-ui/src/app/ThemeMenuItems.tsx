@@ -6,6 +6,7 @@ import {
   useTheme,
   type ThemePreference,
 } from '@nevo/ui';
+import { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 
 /** Menu order: the two themes, then System. */
@@ -18,11 +19,13 @@ const themeLabels = {
 export function ThemeMenuItems() {
   const { t } = useTranslation();
   const { preference, setPreference } = useTheme();
+  const labelId = useId();
 
   return (
     <>
-      <MenuLabel>{t('common.theme')}</MenuLabel>
+      <MenuLabel id={labelId}>{t('common.theme')}</MenuLabel>
       <MenuRadioGroup
+        aria-labelledby={labelId}
         value={preference}
         onValueChange={(value) => {
           if (isThemePreference(value)) {

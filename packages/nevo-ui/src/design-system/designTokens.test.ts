@@ -132,7 +132,9 @@ describe('design tokens', () => {
       }
     }
 
+    // Nevo UI and the SpecFlow UI, which composes the same recipes.
     await scan(path.resolve('src'));
+    await scan(path.resolve('../specflow-ui/src'));
     expect(offenders).toEqual([]);
   });
 });

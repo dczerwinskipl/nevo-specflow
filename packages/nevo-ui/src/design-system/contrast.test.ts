@@ -158,7 +158,12 @@ describe.each(themeNames)('WCAG 2.2 AA semantic color pairs (%s)', (theme) => {
     ['link content on workspace', 'content-link', workspace],
     ['hovered link content on canvas', 'content-link-hover', []],
     ['primary Button content', 'content-on-primary', ['action-primary']],
-    ['secondary Button content', 'content-primary', [...workspace, 'action-secondary']],
+    ['secondary Button content', 'content-secondary', [...workspace, 'action-secondary']],
+    [
+      'hovered secondary Button content',
+      'content-primary',
+      [...workspace, 'action-secondary-hover'],
+    ],
     ['ghost Button content', 'content-muted', workspace],
     ['destructive Button content on canvas', 'action-danger', []],
     ['destructive Button content on workspace', 'action-danger', workspace],

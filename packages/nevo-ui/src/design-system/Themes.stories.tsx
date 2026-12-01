@@ -93,7 +93,10 @@ function ThemeColumn({ theme }: { theme: ThemeName }) {
         </ul>
         <div className="grid gap-3 sm:grid-cols-3">
           {materials.map(([material, label]) => (
-            <div key={material} className={`${material} rounded-composite border p-3`}>
+            <div
+              key={material}
+              className={`${material} rounded-composite border border-border-default p-3`}
+            >
               <Typography variant="label-sm">{label}</Typography>
               <Typography className="text-content-secondary" variant="body-sm">
                 Secondary text
@@ -112,8 +115,11 @@ function ThemeColumn({ theme }: { theme: ThemeName }) {
 /** Both themes side by side as nested scopes: palette, materials, control depth, active row. */
 export const Matrix: Story = {
   tags: ['visual', '!autodocs'],
-  // The columns set their own theme, so one page mode covers both.
-  parameters: { chromatic: { disableSnapshot: false, modes: { dark: { theme: 'dark' } } } },
+  // The columns set their own theme, so the dark page mode covers both. Parameters deep-merge, so
+  // the global light mode is switched off explicitly.
+  parameters: {
+    chromatic: { disableSnapshot: false, modes: { light: { disable: true } } },
+  },
   render: () => (
     <div className="grid min-h-screen lg:grid-cols-2">
       {themeNames.map((theme) => (

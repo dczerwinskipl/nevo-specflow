@@ -11,6 +11,7 @@ export const gitUiModule: UiModule = {
       id: 'specflow.git.repository',
       slot: 'context',
       // The block itself renders nothing while Git is off or the Runtime has no checkout.
+      opensColumn: false,
       Component: RepositorySection,
     }),
     contributeTo(specificationAttentionItems, {

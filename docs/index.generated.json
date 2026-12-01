@@ -3176,6 +3176,27 @@
       ]
     },
     {
+      "id": "design-system.implementation.theming",
+      "type": "engineering",
+      "title": "Themes, appearance and brand",
+      "status": "current",
+      "file": "docs/design-system/implementation/theming.md",
+      "read_when": [
+        "changing a colour, material, depth or ambient token",
+        "adding a theme or an appearance",
+        "styling a floating, overlay or form surface",
+        "switching or reading the theme in an application",
+        "scoping a runtime brand colour"
+      ],
+      "summary": "Nevo UI colours come from three separate layers: theme (light or dark palette), appearance (materials, control depth, ambient light) and brand (one primary colour). One TypeScript source generates the CSS; materials are unlayered recipes; the theme preference is applied before the first paint and kept by ThemeProvider.",
+      "related": [
+        "design-system.implementation.tailwind.styling-guidelines",
+        "design-system.implementation.library-packaging",
+        "design-system.implementation.react.component-input-and-overlay-patterns",
+        "design-system.implementation.storybook.guidelines"
+      ]
+    },
+    {
       "id": "design-system.principles.information-hierarchy",
       "type": "engineering",
       "title": "Semantic information hierarchy",

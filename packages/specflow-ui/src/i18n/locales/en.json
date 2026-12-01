@@ -3265,6 +3265,8 @@
       "rejectTitle": "Reject the agent’s result",
       "notDelivered_one": "Not delivered to the agent before it finished:",
       "notDelivered_other": "Not delivered to the agent before it finished ({{count}}):",
+      "notDelivered_few": "Not delivered to the agent before it finished ({{count}}):",
+      "notDelivered_many": "Not delivered to the agent before it finished ({{count}}):",
       "sendBack": "Send back to the agent with Reject",
       "rejectDescription": "{{step}} goes back to ready to start, with your feedback as its hand-off. The agent’s proposal {{result}} is not applied.",
       "rejectDescriptionDrafts": "{{step}} goes back to ready to start, with your feedback as its hand-off. The agent’s proposal {{result}} is not applied; the draft tasks and documents it wrote stay as they are.",

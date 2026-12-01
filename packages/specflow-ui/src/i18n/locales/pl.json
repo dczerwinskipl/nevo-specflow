@@ -3783,7 +3783,11 @@
       "fileCount_one": "{{count}} plik",
       "fileCount_few": "{{count}} pliki",
       "fileCount_many": "{{count}} plików",
-      "fileCount_other": "{{count}} pliku"
+      "fileCount_other": "{{count}} pliku",
+      "savedWith": "Zapisany razem z {{names}}",
+      "registers": "Rejestruje {{names}} w specyfikacji",
+      "followedOn": "Zaznaczono też {{names}}: pliki zapisane razem trafiają do jednego commita.",
+      "followedOff": "Odznaczono też {{names}}: pliki zapisane razem trafiają do jednego commita."
     },
     "finish": {
       "uncommitted_one": "{{names}} to plik niezapisany w commicie; zakończenie kroku go nie zapisuje.",

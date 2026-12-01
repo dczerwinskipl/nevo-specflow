@@ -310,7 +310,7 @@ function useAgentAttemptNowParts({
     hold.subject.taskId !== undefined && hold.subject.taskId !== subject.taskId
       ? t('workflowExecution.attemptCommit.stepOfTask', {
           step: hold.stepTitle || hold.step,
-          task: hold.subject.taskId,
+          task: taskTitle(hold.subject.taskId) ?? hold.subject.taskId,
         })
       : hold.stepTitle || hold.step;
   const held = useHeldAttemptCommit(projection, heldStepTitle);

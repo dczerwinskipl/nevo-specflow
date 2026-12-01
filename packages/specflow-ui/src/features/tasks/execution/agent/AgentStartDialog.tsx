@@ -91,6 +91,14 @@ export function AgentStartDialog({
   const { t } = useTranslation();
   const { managedSessionsApi, specificationApi } = useAppServices();
   const { check, start } = useAgentStart(subject, step.id, open, handOver);
+  const workspace = useSpecificationWorkspace(subject.specId, specificationApi).data;
+  // A Task is named by its title, as everywhere else (dogfood 4b: the dialog named its key).
+  const task =
+    subject.taskId === undefined
+      ? undefined
+      : (workspace?.taskGroups
+          .flatMap((group) => group.tasks)
+          .find((candidate) => candidate.id === subject.taskId)?.title ?? subject.taskId);
   // Literal keys (not a prefix) so the catalogue check sees every key the dialog uses.
   const copy = handOver
     ? {
@@ -101,7 +109,7 @@ export function AgentStartDialog({
                 attempt: handOver.attempt,
               })
             : t('workflowExecution.agent.hand.descriptionTask', {
-                task: subject.taskId,
+                task,
                 attempt: handOver.attempt,
               }),
         submit: t('workflowExecution.agent.hand.submit'),
@@ -112,11 +120,10 @@ export function AgentStartDialog({
         description:
           subject.taskId === undefined
             ? t('workflowExecution.agent.descriptionSpecification')
-            : t('workflowExecution.agent.descriptionTask', { task: subject.taskId }),
+            : t('workflowExecution.agent.descriptionTask', { task }),
         submit: t('workflowExecution.agent.submit'),
         submitting: t('workflowExecution.agent.submitting'),
       };
-  const workspace = useSpecificationWorkspace(subject.specId, specificationApi).data;
   const [chosen, setChosen] = useState<FreshChoice | undefined>(initialChoice);
 
   const refusedOption = start.isError ? optionOfRefusal(start.error) : undefined;

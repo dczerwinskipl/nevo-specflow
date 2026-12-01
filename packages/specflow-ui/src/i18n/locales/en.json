@@ -3783,7 +3783,11 @@
       "fileCount_one": "{{count}} file",
       "fileCount_few": "{{count}} files",
       "fileCount_many": "{{count}} files",
-      "fileCount_other": "{{count}} files"
+      "fileCount_other": "{{count}} files",
+      "savedWith": "Saved together with {{names}}",
+      "registers": "Registers {{names}} in the specification",
+      "followedOn": "{{names}} is chosen too: files saved together are committed together.",
+      "followedOff": "{{names}} is left out too: files saved together are committed together."
     },
     "finish": {
       "uncommitted_one": "{{names}} is an uncommitted file; finishing does not commit it.",

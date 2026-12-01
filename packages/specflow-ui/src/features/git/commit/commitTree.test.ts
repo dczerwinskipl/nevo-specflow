@@ -1,6 +1,13 @@
 import type { CheckoutFile } from '@nevo/specflow-contracts/documents';
 import { describe, expect, it } from 'vitest';
-import { buildCommitTree, filesUnder, selectionOf, toggled } from './commitTree';
+import {
+  buildCommitTree,
+  filesUnder,
+  followers,
+  partnersOf,
+  selectionOf,
+  toggled,
+} from './commitTree';
 
 const file = (path: string, extra: Partial<CheckoutFile> = {}): CheckoutFile => ({
   path,
@@ -46,5 +53,20 @@ describe('selection', () => {
     expect(selectionOf(files, all)).toBe(true);
     expect(selectionOf(files, one)).toBe('indeterminate');
     expect(toggled(files, files, all).size).toBe(0);
+  });
+});
+
+describe('files saved together', () => {
+  it('names the partners of a file and the files that followed a toggle', () => {
+    const requirements = files.find((entry) => entry.path.endsWith('requirements.md'))!;
+    expect(partnersOf(files, requirements).map((entry) => entry.path)).toEqual([
+      'specs/active/sso/ux.md',
+    ]);
+    const none = new Set<string>();
+    const after = toggled(files, [requirements], none);
+    expect(followers([requirements], none, after)).toEqual(['specs/active/sso/ux.md']);
+    expect(followers([requirements], after, toggled(files, [requirements], after))).toEqual([
+      'specs/active/sso/ux.md',
+    ]);
   });
 });

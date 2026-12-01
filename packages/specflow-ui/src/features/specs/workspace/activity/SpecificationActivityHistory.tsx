@@ -4,6 +4,30 @@ import { useOperationsList } from '../../../../shared/operations/panel/useOperat
 import { specificationOperationsUrl } from '../../read-model/operations';
 import { ActivityHistory, type ActivityHistoryProps } from './ActivityHistory';
 import { withCreatedTime } from './presentActivity';
+import { sessionTitleOf } from '../../../sessions';
+import { useSpecificationWorkspace, type SessionSummary } from '../../read-model';
+import type { ActivityEvent } from '../../read-model/model';
+
+/**
+ * An agent step Session's "Session started" by the name the Sessions list gives it: its step and
+ * Task, the attempt left to the facts ("Review · Sign-in screen", never "Review · attempt 1 · …").
+ */
+function withSessionNames(
+  events: readonly ActivityEvent[],
+  sessions: readonly SessionSummary[] | undefined,
+): readonly ActivityEvent[] {
+  return events.map((event) => {
+    const session =
+      event.kind === 'session'
+        ? sessions?.find((candidate) => candidate.id === event.targetId)
+        : undefined;
+    const title = session?.agentStep
+      ? sessionTitleOf(event.title || undefined, session.agentStep)
+      : undefined;
+
+    return title ? { ...event, title } : event;
+  });
+}
 
 /**
  * The Specification's Activity history, the same on the Overview's Secondary and on the stacked
@@ -23,7 +47,8 @@ export function SpecificationActivityHistory({
   readonly onOpenFeedback?: ((ref: FeedbackRef) => void) | undefined;
 }) {
   const workflow = useSpecificationWorkflowTimeline(specId, onOpenDoc);
-  const { operationsApi } = useAppServices();
+  const { operationsApi, specificationApi } = useAppServices();
+  const sessions = useSpecificationWorkspace(specId, specificationApi).data?.sessions;
   const operations = useOperationsList({ api: operationsApi, listUrl: specificationOperationsUrl });
   const create = operations.list?.items.find(
     (item) =>
@@ -35,7 +60,10 @@ export function SpecificationActivityHistory({
   return (
     <ActivityHistory
       {...props}
-      events={withCreatedTime(events, create?.finishedAt ?? create?.updatedAt)}
+      events={withSessionNames(
+        withCreatedTime(events, create?.finishedAt ?? create?.updatedAt),
+        sessions,
+      )}
       showHeading={false}
       workflow={{ ...workflow, specId, openFeedback: onOpenFeedback }}
       {...(onOpenDoc ? { onOpenDoc } : {})}

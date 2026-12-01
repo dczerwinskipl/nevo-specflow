@@ -1818,6 +1818,8 @@
       "SESSION_RECOVERY_REQUIRED": "The outcome of the last Turn must be checked first. Check it above, then send again.",
       "SESSION_RECOVERY_REQUIRED_SESSION": "SpecFlow cannot safely continue this Session's agent conversation. Start a new Session to go on; this one stays readable.",
       "mode-model-unsupported": "The chosen work mode does not run this model. Pick another model or work mode and send again.",
+      "agent-attempt-closed": "The agent's attempt ended before your message reached it, so nothing was sent. Your message is kept.",
+      "agent-attempt-refused": "The agent cannot continue this attempt now, so nothing was sent. Your message is kept; the specification's Now says why.",
       "refused": "The message was not sent. Your message is kept; try again, or change the model or work mode."
     },
     "savedRequestUnreadable": "Saved request can't be read",
@@ -1946,9 +1948,6 @@
       "cancelled": "Cancelled",
       "interrupted": "Interrupted",
       "expired": "Expired"
-    },
-    "ownerMessageHold": {
-      "agent-attempt-open": "This session belongs to the agent's attempt, which is still open: a message here would run outside that attempt. To tell the agent something, use Continue with a note on the specification (stop the agent first if it is working), or Take over. You can write here again once the attempt has ended."
     },
     "workInspector": {
       "command": "Command",
@@ -2164,7 +2163,24 @@
       "changesLeft_other": "{{count}} files are uncommitted in the workspace now.",
       "noChangesLeft": "The workspace has no uncommitted changes now."
     },
-    "composerPlaceholder": "Message {{agent}}…"
+    "composerPlaceholder": "Message {{agent}}…",
+    "composerPlaceholderWorking": "Add an instruction for {{agent}}…",
+    "continueAttempt": "Continue",
+    "attemptMessage": {
+      "state": {
+        "queued": "Queued",
+        "delivered": "Delivered",
+        "not-delivered": "Not delivered"
+      },
+      "help": {
+        "queuedLive": "{{agent}} gets it at its next step.",
+        "queuedAfterStep": "{{agent}} gets it when it finishes the current step.",
+        "queuedStopped": "{{agent}} gets it when the attempt continues.",
+        "delivered": "Given to the agent in this attempt. This does not show whether it acted on it.",
+        "notDelivered": "The attempt ended before this message could be delivered."
+      },
+      "continueRefused": "{{agent}} did not continue: {{reason}} When that is resolved, send a message or press Continue."
+    }
   },
   "sessionStart": {
     "heading": "New session",
@@ -3253,6 +3269,9 @@
       "confirming": "Confirming…",
       "reject": "Reject",
       "rejectTitle": "Reject the agent’s result",
+      "notDelivered_one": "Not delivered to the agent before it finished:",
+      "notDelivered_other": "Not delivered to the agent before it finished ({{count}}):",
+      "sendBack": "Send back to the agent with Reject",
       "rejectDescription": "{{step}} goes back to ready to start, with your feedback as its hand-off. The agent’s proposal {{result}} is not applied.",
       "rejectDescriptionDrafts": "{{step}} goes back to ready to start, with your feedback as its hand-off. The agent’s proposal {{result}} is not applied; the draft tasks and documents it wrote stay as they are.",
       "feedbackLabel": "What should change (required)",
@@ -3325,10 +3344,13 @@
         "commitFailed": "Finished, but not committed"
       },
       "ownerNote": "Your note for the agent: {{note}}",
+      "ownerNoteQueued": "Your note for the agent (queued): {{note}}",
+      "ownerNoteNotDelivered": "Your note for the agent (not delivered): {{note}}",
       "event": {
         "started": "Started",
         "handed-over": "Handed to the agent",
         "turn-started": "The agent started working",
+        "owner-message": "Owner note",
         "turn-ended": "The agent stopped",
         "proposal-refused": "Result not accepted",
         "return-requested": "Return requested",

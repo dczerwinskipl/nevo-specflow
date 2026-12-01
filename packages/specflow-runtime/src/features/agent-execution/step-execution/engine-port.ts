@@ -2,11 +2,15 @@ import {
   AttributionRefusalError,
   activeAgentAttempt,
   admitAgentTurn,
+  agentAttemptBindingOf,
   agentAttemptScope,
   holdsCheckout,
   inspectActionsForRead,
   inspectWorkspaceExecution,
   listUnsettledWorkspaceExecutions,
+  markAgentOwnerMessage,
+  recordAgentContinueRefusal,
+  recordAgentOwnerMessage,
   readAgentAttemptWork,
   readAgentTurnContext,
   readExecutionSnapshotForRead,
@@ -20,6 +24,7 @@ import {
   type AgentAttemptDependencies,
   type AgentAttemptJournal,
   type AgentAttemptWork,
+  type RecordAgentOwnerMessageResult,
   type OwnerReturnResult,
   type CheckoutHold,
   type ReturnToStepInput,
@@ -94,9 +99,38 @@ export interface AgentStepEngine {
       readonly turnId: string;
       readonly requestDigest: string;
       readonly ownerNote?: string;
+      /** The pending owner messages the Turn's request carries, by id (recorded read in it). */
+      readonly ownerMessages?: readonly string[];
     };
     readonly launch?: { readonly session: 'fresh' | 'reuse'; readonly effort?: string };
   }): Promise<{ readonly attemptId: string; readonly brief: AgentBrief }>;
+  /**
+   * Records an owner message to the open attempt before it reaches the agent: `sent` to the running
+   * Turn `live`, else `queued` (`recordAgentOwnerMessage`); refused once the attempt ended.
+   */
+  recordOwnerMessage(input: {
+    readonly subject: WorkflowSubject;
+    readonly attemptId: string;
+    readonly messageId: string;
+    readonly text: string;
+    readonly live?: { readonly invocationId: string };
+  }): Promise<RecordAgentOwnerMessageResult>;
+  /** The provider delivered a `sent` message (`delivered`), or its Turn did not take it (`queued`). */
+  markOwnerMessage(input: {
+    readonly attemptId: string;
+    readonly messageId: string;
+    readonly state: 'delivered' | 'queued';
+  }): Promise<void>;
+  /** Why the attempt did not continue by itself with its queued messages. */
+  recordContinueRefusal(input: {
+    readonly attemptId: string;
+    readonly reason: string;
+    readonly message: string;
+  }): Promise<void>;
+  /** An attempt's journal, ended or not (`undefined`: none). */
+  journalOf(attemptId: string): Promise<AgentAttemptJournal | undefined>;
+  /** The journal of the subject's last attempt, when an agent worked on it. */
+  lastAttemptJournal(subject: WorkflowSubject): Promise<AgentAttemptJournal | undefined>;
   /** What the attempt left so far (Git-free: its journal, the ledger and the Task manifests). */
   work(subject: WorkflowSubject, active: ActiveAgentAttempt): Promise<AgentAttemptWork>;
   /** The owner's Return (D19, A2): applied now, or recorded on the agent attempt. */
@@ -284,6 +318,26 @@ export function createAgentStepEngine(dependencies: {
       return readAgentAttemptWork(attempts.workflow, attempts, active.journal);
     },
     returnStep: async (input) => returnDuringAgentAttempt(await dependencies.openAttempts(), input),
+    recordOwnerMessage: async (input) =>
+      recordAgentOwnerMessage(await dependencies.openAttempts(), input),
+    async markOwnerMessage(input) {
+      await markAgentOwnerMessage(await dependencies.openAttempts(), input);
+    },
+    recordContinueRefusal: async (input) =>
+      recordAgentContinueRefusal(await dependencies.openAttempts(), input),
+    journalOf: async (attemptId) => (await dependencies.openAttempts()).journal.read(attemptId),
+    async lastAttemptJournal(subject) {
+      const attempts = await dependencies.openAttempts();
+      const snapshot = await readExecutionSnapshotForRead(attempts.workflow, subject.specId);
+      const run =
+        subject.kind === 'task'
+          ? snapshot.runs.find((entry) => entry.value.taskId === subject.taskId)?.value.run
+          : snapshot.specification?.value.run;
+      const record = run?.attempts.at(-1);
+      const binding = record ? agentAttemptBindingOf(record) : undefined;
+
+      return binding ? attempts.journal.read(binding.attemptId) : undefined;
+    },
     takeOver: async (input) => takeOverAgentAttempt(await dependencies.openAttempts(), input),
     async brief(subject, attemptId, invocationId) {
       const attempts = await dependencies.openAttempts();

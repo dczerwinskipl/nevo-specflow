@@ -103,8 +103,26 @@ function fakes(
     autoFor?: string[];
     /** The Turn keeps running and its Session asks the owner this (a pending interaction). */
     waiting?: 'question' | 'permission';
+    /** Every Turn keeps running until `endTurn` (no pending interaction). */
+    running?: boolean;
+    /** The provider's running Turns take no owner message. */
+    noLiveInput?: boolean;
   } = {},
 ) {
+  const live = { running: options.running === true || options.waiting !== undefined };
+  /** Owner messages written into running Turns, in order, and what runs once each was read. */
+  const delivered: { turnId: string; text: string; read: () => Promise<void> }[] = [];
+  /** A running Turn refuses input (it is ending). */
+  const input = { refused: false };
+  const endings = new Map<string, (value: { stopped: boolean }) => void>();
+  /** The Session's conversation entries (an owner message's delivery is its id). */
+  const entries = new Set<string>();
+  /** The Session's home Specification. */
+  const home = { specId: SPEC };
+  /** The checkout's baseline refusal now (`options.baseline` at first). */
+  const baselineNow = { value: options.baseline };
+  /** The journal of the attempt once it ended (`closeAttempt`). */
+  let ended: AgentAttemptJournal | undefined;
   const created = new Set<string>(options.existing);
   let failCreate = options.failFirstCreate === true;
   const calls: string[] = [];
@@ -122,7 +140,7 @@ function fakes(
   const engine: AgentStepEngine = {
     actions: () => Promise.resolve(attempt ? active : (options.before ?? ready)),
     activeAttempt: () => Promise.resolve(attempt),
-    claimPhase: () => Promise.resolve(options.waiting ? 'dispatched' : 'settled'),
+    claimPhase: () => Promise.resolve(live.running ? 'dispatched' : 'settled'),
     busyWriter: () => Promise.resolve(undefined),
     runningAgents: () => Promise.resolve(options.slots?.claims ?? []),
     checkoutHold: () => Promise.resolve(options.hold),
@@ -131,7 +149,7 @@ function fakes(
     baseline: (_subject, _workspaceId, expected) => {
       calls.push(expected.handOver ? 'baseline hand-over' : 'baseline');
 
-      return Promise.resolve(options.baseline);
+      return Promise.resolve(baselineNow.value);
     },
     start(input) {
       calls.push(
@@ -141,7 +159,8 @@ function fakes(
         return Promise.reject(new Error('refused'));
       }
 
-      const turn = { ...input.turn, boundAt: 't' };
+      const { ownerMessages: carried = [], ...bound } = input.turn;
+      const turn = { ...bound, boundAt: 't' + String((attempt?.journal.turns.length ?? 0) + 1) };
       const journal = (attempt?.journal ?? {
         operationId: ATTEMPT,
         subject,
@@ -163,7 +182,21 @@ function fakes(
             : {}),
         journal: {
           ...journal,
-          turns: [...journal.turns, options.waiting ? turn : { ...turn, finalizedAt: 't2' }],
+          turns: [...journal.turns, live.running ? turn : { ...turn, finalizedAt: 'tf' }],
+          ...(journal.ownerMessages
+            ? {
+                ownerMessages: journal.ownerMessages.map((entry) =>
+                  carried.includes(entry.messageId)
+                    ? {
+                        ...entry,
+                        state: 'delivered' as const,
+                        invocationId: turn.invocationId,
+                        deliveredAt: turn.boundAt,
+                      }
+                    : entry,
+                ),
+              }
+            : {}),
         },
       };
 
@@ -201,6 +234,52 @@ function fakes(
         requestedAt: 't3',
       }),
     takeOver: () => Promise.reject(new Error('not used')),
+    recordOwnerMessage(record) {
+      const journal = attempt!.journal;
+      const current = journal.turns.at(-1)!;
+      const message = {
+        messageId: record.messageId,
+        text: record.text,
+        sentAt: 's' + String((journal.ownerMessages?.length ?? 0) + 1),
+        ...(record.live?.invocationId === current.invocationId
+          ? { state: 'sent' as const, invocationId: current.invocationId }
+          : { state: 'queued' as const }),
+      };
+      attempt = {
+        ...attempt!,
+        journal: { ...journal, ownerMessages: [...(journal.ownerMessages ?? []), message] },
+      };
+
+      return Promise.resolve({ message, created: true });
+    },
+    markOwnerMessage({ messageId, state }) {
+      const journal = attempt!.journal;
+      attempt = {
+        ...attempt!,
+        journal: {
+          ...journal,
+          ownerMessages: journal.ownerMessages!.map((entry) =>
+            entry.messageId !== messageId || entry.state !== 'sent'
+              ? entry
+              : state === 'delivered'
+                ? { ...entry, state, deliveredAt: 'r' }
+                : { messageId, text: entry.text, sentAt: entry.sentAt, state },
+          ),
+        },
+      };
+
+      return Promise.resolve();
+    },
+    recordContinueRefusal({ reason, message }) {
+      attempt = {
+        ...attempt!,
+        journal: { ...attempt!.journal, continueRefusal: { reason, message, at: 'x' } },
+      };
+
+      return Promise.resolve();
+    },
+    journalOf: () => Promise.resolve(ended ?? attempt?.journal),
+    lastAttemptJournal: () => Promise.resolve(ended ?? attempt?.journal),
   };
   const sessions: AgentStepSessions = {
     available: () => true,
@@ -294,7 +373,47 @@ function fakes(
     associateTasks: () => Promise.resolve(),
     hasSession: (sessionId) => Promise.resolve(created.has(sessionId)),
     hasTurn: (_sessionId, turnId) => Promise.resolve(turns.has(turnId)),
+    acceptsTurnInput: () => options.noLiveInput !== true,
+    hasEntry: (_sessionId, entryId) => Promise.resolve(entries.has(entryId)),
+    homeSpecOf: () => Promise.resolve(home.specId),
+    deliver(_sessionId, turnId, message, read) {
+      calls.push(`session.deliver ${turnId}`);
+      if (input.refused) {
+        return Promise.reject(
+          new SessionError('TURN_CONFLICT', 'closed', { reason: 'turn-input-closed' }),
+        );
+      }
+
+      delivered.push({ turnId, text: message.text, read });
+
+      return Promise.resolve();
+    },
+    turnEnded: (turnId) =>
+      live.running
+        ? new Promise((resolve) => {
+            endings.set(turnId, resolve);
+          })
+        : undefined,
   };
+
+  /** The running Turn ends (its finalize ran), stopped by the owner or not. */
+  async function endTurn(stopped = false) {
+    live.running = false;
+    const journal = attempt!.journal;
+    const turnId = journal.turns.at(-1)!.turnId;
+    attempt = {
+      ...attempt!,
+      journal: {
+        ...journal,
+        turns: journal.turns.map((turn, index) =>
+          index === journal.turns.length - 1 ? { ...turn, finalizedAt: 'tf' } : turn,
+        ),
+      },
+    };
+    endings.get(turnId)?.({ stopped });
+    // The continuation runs after the Turn's end is observed.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
 
   return {
     calls,
@@ -308,7 +427,21 @@ function fakes(
       sessions: () => sessions,
       ...(options.slots ? { maxConcurrentAgents: options.slots.max } : {}),
     }),
+    /** The same Engine and Sessions after a Runtime restart: nothing of this process is kept. */
+    restarted: () => createAgentStepExecution({ engine, sessions: () => sessions }),
     attempt: () => attempt,
+    live,
+    input,
+    delivered,
+    endTurn,
+    entries,
+    home,
+    baselineNow,
+    /** The attempt ended (finished, returned or taken over) with its journal kept. */
+    closeAttempt() {
+      ended = attempt!.journal;
+      attempt = undefined;
+    },
   };
 }
 
@@ -343,19 +476,6 @@ describe('agent step execution', () => {
     });
     expect(attempt()?.journal.actor.details.sessionId).toBe(derivedId(id, 'session'));
     expect(attempt()?.launch).toEqual({ session: 'fresh' });
-  });
-
-  it('holds owner messages in the Session of the open attempt, and only there', async () => {
-    const { execution } = fakes();
-    const id = '00000000-0000-4000-8000-00000000000d';
-    expect(await execution.ownerTurnHold(subject, derivedId(id, 'session'))).toBeUndefined();
-
-    await execution.startAgentStepExecution(request(id));
-
-    const hold = await execution.ownerTurnHold(subject, derivedId(id, 'session'));
-    expect(hold).toContain('still open');
-    expect(hold).toContain('Continue with a note');
-    expect(await execution.ownerTurnHold(subject, 'another-session')).toBeUndefined();
   });
 
   it('refuses a selection the provider cannot run before the Engine starts an attempt', async () => {
@@ -842,6 +962,242 @@ describe('requestOriginOf', () => {
         transition: 'changes-requested',
         label: 'Changes requested',
       },
+    });
+  });
+});
+
+describe("the owner's messages in the Session of an open agent attempt", () => {
+  const START = '00000000-0000-4000-8000-0000000000e1';
+  const sessionId = derivedId(START, 'session');
+  const message = (requestId: string, text: string, expectedAttempt?: string) => ({
+    subject,
+    sessionId,
+    principal: 'owner',
+    requestId,
+    message: text,
+    ...(expectedAttempt !== undefined ? { expectedAttempt } : {}),
+  });
+  const M1 = '00000000-0000-4000-8000-0000000000f1';
+  const M2 = '00000000-0000-4000-8000-0000000000f2';
+  const M3 = '00000000-0000-4000-8000-0000000000f3';
+
+  it('is no attempt message outside the attempt; one written to an attempt that ended is refused', async () => {
+    const f = fakes({ running: true });
+
+    expect(await f.execution.ownerMessage(message(M1, 'hello'))).toBeUndefined();
+    await expect(f.execution.ownerMessage(message(M1, 'hello', ATTEMPT))).rejects.toMatchObject({
+      code: 'TURN_CONFLICT',
+      details: { reason: 'agent-attempt-closed' },
+    });
+    await f.execution.startAgentStepExecution(request(START));
+    expect(await f.execution.ownerMessage({ ...message(M1, 'hi'), sessionId: 'other' })).toBe(
+      undefined,
+    );
+    expect(await f.execution.attemptMessaging(subject, sessionId)).toEqual({
+      attemptId: ATTEMPT,
+      open: true,
+      input: 'live',
+      messages: [],
+    });
+  });
+
+  it('while the agent works, reaches its running Turn in order, recorded first and read later', async () => {
+    const f = fakes({ running: true });
+    const started = await f.execution.startAgentStepExecution(request(START));
+
+    const first = await f.execution.ownerMessage(message(M1, 'Make the write transactional.'));
+    const second = await f.execution.ownerMessage(message(M2, 'And log the rollback.'));
+    // A retry of the first is the recorded delivery, never a second one.
+    const retried = await f.execution.ownerMessage(message(M1, 'Make the write transactional.'));
+
+    expect([first, second, retried]).toEqual([
+      { delivery: 'delivered', turnId: started.turnId },
+      { delivery: 'delivered', turnId: started.turnId },
+      { delivery: 'delivered', turnId: started.turnId },
+    ]);
+    expect(f.delivered.map((entry) => entry.text)).toEqual([
+      'Make the write transactional.',
+      'And log the rollback.',
+    ]);
+    expect(f.attempt()?.journal.ownerMessages?.map((entry) => entry.state)).toEqual([
+      'sent',
+      'sent',
+    ]);
+    await f.delivered[0]!.read();
+    expect(f.attempt()?.journal.ownerMessages?.map((entry) => entry.state)).toEqual([
+      'delivered',
+      'sent',
+    ]);
+  });
+
+  it('sent while the Turn is ending, is queued and continues the attempt once the Turn ended, once', async () => {
+    const f = fakes({ running: true });
+    await f.execution.startAgentStepExecution(request(START));
+    f.input.refused = true;
+
+    const queued = await f.execution.ownerMessage(message(M1, 'One more thing.'));
+    const again = await f.execution.ownerMessage(message(M2, 'And another.'));
+    expect([queued?.delivery, again?.delivery]).toEqual(['queued', 'queued']);
+    expect((await f.execution.attemptMessaging(subject, sessionId))?.messages).toMatchObject([
+      { text: 'One more thing.', state: 'queued' },
+      { text: 'And another.', state: 'queued' },
+    ]);
+
+    await f.endTurn();
+
+    expect(f.calls.filter((call) => call === 'engine.start continue')).toHaveLength(1);
+    expect(f.messages.at(-1)).toContain('## Messages from the owner');
+    expect(f.messages.at(-1)!.indexOf('One more thing.')).toBeLessThan(
+      f.messages.at(-1)!.indexOf('And another.'),
+    );
+    expect(f.attempt()?.journal.ownerMessages?.map((entry) => entry.state)).toEqual([
+      'delivered',
+      'delivered',
+    ]);
+    expect((await f.execution.attemptMessaging(subject, sessionId))?.messages).toEqual([]);
+  });
+
+  it('queued when Stop is pressed, waits for the next Continue, across a Runtime restart, never twice', async () => {
+    const f = fakes({ running: true, noLiveInput: true });
+    await f.execution.startAgentStepExecution(request(START));
+    expect((await f.execution.attemptMessaging(subject, sessionId))?.input).toBe('after-step');
+    expect((await f.execution.ownerMessage(message(M1, 'Check the index.')))?.delivery).toBe(
+      'queued',
+    );
+
+    await f.endTurn(true);
+    // Stopped: nothing continues by itself.
+    expect(f.calls.filter((call) => call === 'engine.start continue')).toHaveLength(0);
+
+    const restarted = f.restarted();
+    expect((await restarted.attemptMessaging(subject, sessionId))?.messages).toMatchObject([
+      { text: 'Check the index.' },
+    ]);
+    const continued = await restarted.ownerMessage(message(M3, 'Go on.'));
+
+    expect(continued?.delivery).toBe('continued');
+    const brief = f.messages.at(-1)!;
+    expect(brief.indexOf('Check the index.')).toBeLessThan(brief.indexOf('Go on.'));
+    expect(f.origins.at(-1)).toMatchObject({ continuation: true, ownerNote: 'Go on.' });
+    // A retry of the same message is the same Continue.
+    expect(await restarted.ownerMessage(message(M3, 'Go on.'))).toEqual(continued);
+    expect(f.calls.filter((call) => call === 'engine.start continue')).toHaveLength(1);
+    expect((await restarted.attemptMessaging(subject, sessionId))?.messages).toEqual([]);
+  });
+
+  it('with no Turn running, starts the continuation with the message as its note', async () => {
+    const f = fakes();
+    await f.execution.startAgentStepExecution(request(START));
+
+    const result = await f.execution.ownerMessage(message(M1, 'Please continue.', ATTEMPT));
+
+    expect(result).toMatchObject({ delivery: 'continued' });
+    expect(f.calls.at(-2)).toBe('engine.start continue');
+    expect(f.messages.at(-1)).toContain('## Note from the owner');
+    expect(f.origins.at(-1)).toMatchObject({ ownerNote: 'Please continue.' });
+  });
+
+  it('never sends again a message the transcript shows delivered, across a restart', async () => {
+    const f = fakes({ running: true });
+    await f.execution.startAgentStepExecution(request(START));
+    await f.execution.ownerMessage(message(M1, 'Delivered before the crash.'));
+    // The conversation recorded the delivery (its entry is the message id); the Runtime stopped
+    // before the journal said so.
+    f.entries.add(derivedId(M1, 'owner-message'));
+    await f.endTurn(true);
+
+    const restarted = f.restarted();
+    expect((await restarted.attemptMessaging(subject, sessionId))?.messages).toEqual([]);
+    await restarted.ownerMessage(message(M2, 'Go on.'));
+
+    expect(f.messages.at(-1)).not.toContain('Delivered before the crash.');
+    expect(f.attempt()?.journal.ownerMessages?.[0]?.state).toBe('delivered');
+  });
+
+  it('says why the attempt did not continue with a queued message, beside it', async () => {
+    const f = fakes({ running: true });
+    await f.execution.startAgentStepExecution(request(START));
+    f.input.refused = true;
+    await f.execution.ownerMessage(message(M1, 'Waiting.'));
+    f.baselineNow.value = {
+      reason: 'baseline-changed',
+      detail: 'Files changed since the agent stopped: a.ts. Commit or undo them, then Continue.',
+      paths: ['a.ts'],
+      count: 1,
+    };
+
+    await f.endTurn();
+
+    expect(await f.execution.attemptMessaging(subject, sessionId)).toMatchObject({
+      messages: [{ text: 'Waiting.', state: 'queued' }],
+      continueRefusal: {
+        reason: 'baseline-changed',
+        message: expect.stringContaining('Commit or undo them') as unknown,
+      },
+    });
+  });
+
+  it('lists what the ended attempt never delivered as not delivered, and takes no message for it', async () => {
+    const f = fakes({ running: true });
+    await f.execution.startAgentStepExecution(request(START));
+    f.input.refused = true;
+    await f.execution.ownerMessage(message(M1, 'Sent as it finished.'));
+    await f.endTurn(true);
+    f.closeAttempt();
+
+    expect(await f.execution.attemptMessaging(subject, sessionId, ATTEMPT)).toMatchObject({
+      open: false,
+      messages: [{ text: 'Sent as it finished.', state: 'not-delivered' }],
+    });
+    await expect(f.execution.ownerMessage(message(M2, 'Too late.', ATTEMPT))).rejects.toMatchObject(
+      { details: { reason: 'agent-attempt-closed' } },
+    );
+  });
+
+  it('refuses a Turn of an attempt in a Session of another Specification', async () => {
+    const f = fakes();
+    f.home.specId = 'another-spec';
+
+    await expect(f.execution.startAgentStepExecution(request(START))).rejects.toMatchObject({
+      code: 'WORKFLOW_STATE_CORRUPT',
+    });
+  });
+
+  it('lists the messages the agent never got before its result waits for the owner', async () => {
+    const f = fakes({ running: true });
+    await f.execution.startAgentStepExecution(request(START));
+    f.input.refused = true;
+    await f.execution.ownerMessage(message(M1, 'Also log the rollback.'));
+    await f.endTurn(true);
+    f.closeAttempt();
+    const awaiting = {
+      subject,
+      position: {
+        kind: 'awaiting-confirmation',
+        step: { id: 'breakdown', title: 'Break it down' },
+      },
+      actions: {},
+    } as unknown as ActionProjection;
+
+    const decorated = await f.execution.decorate(subject, awaiting);
+
+    expect(decorated.position).toMatchObject({ notDelivered: ['Also log the rollback.'] });
+  });
+
+  it('says the agent limit stopped the continuation of a queued message', async () => {
+    const claims: string[] = [];
+    const f = fakes({ running: true, slots: { claims, live: [], max: 1 } });
+    await f.execution.startAgentStepExecution(request(START));
+    f.input.refused = true;
+    await f.execution.ownerMessage(message(M1, 'Waiting for a slot.'));
+    // Another Specification's agent took the project's only slot meanwhile.
+    claims.push('other-agent');
+
+    await f.endTurn();
+
+    expect(await f.execution.attemptMessaging(subject, sessionId)).toMatchObject({
+      messages: [{ text: 'Waiting for a slot.', state: 'queued' }],
+      continueRefusal: { reason: 'agent-limit' },
     });
   });
 });

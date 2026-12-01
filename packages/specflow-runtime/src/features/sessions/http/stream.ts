@@ -7,6 +7,7 @@ import { SessionError } from '../errors';
 import { createStreamWakeup } from './wakeup';
 import { authorizeSession, authorizedIdentity } from './authorization';
 import { effectiveEvent } from './projection';
+import type { AgentTurnAdmission } from '../effects/engine';
 import type { AgentStepOf } from './agent-step';
 import { telemetryAccess } from './telemetry';
 
@@ -66,6 +67,7 @@ export function createSessionStreams<RawServer extends RawServerBase>(
       principal: string,
       suppliedAfter?: string,
       agentStepOf?: AgentStepOf,
+      attemptMessaging?: AgentTurnAdmission['attemptMessaging'],
     ) {
       const header = request.headers['last-event-id'];
       if (
@@ -89,6 +91,12 @@ export function createSessionStreams<RawServer extends RawServerBase>(
       // Immutable for the Session's life: the home Specification never changes.
       const identity = authorizedIdentity(request, sid);
       let agentStep: ReturnType<AgentStepOf> | undefined;
+      /**
+       * The Session's open agent attempt, read again whenever a Turn or the Session changes (it may
+       * open or end) and at most every 2 s otherwise (its waiting messages change without an event).
+       */
+      let agentAttempt: ReturnType<NonNullable<typeof attemptMessaging>> | undefined;
+      let agentAttemptReadAt = 0;
       const initialAccess = telemetryAccess(request, identity).accessRevision;
       const admission = admit(principal);
       if (!admission) {
@@ -158,6 +166,25 @@ export function createSessionStreams<RawServer extends RawServerBase>(
               const origin = await agentStep;
               if (origin) {
                 projected.session.agentStep = origin;
+              }
+            }
+
+            if (projected && attemptMessaging && identity.specId !== undefined) {
+              if (
+                agentAttempt === undefined ||
+                event.kind === 'turn' ||
+                event.kind === 'session' ||
+                Date.now() - agentAttemptReadAt > 2000
+              ) {
+                agentAttemptReadAt = Date.now();
+                agentAttempt = attemptMessaging(identity.specId, identity.sessionId).catch(
+                  () => undefined,
+                );
+              }
+
+              const attempt = await agentAttempt;
+              if (attempt) {
+                projected.session.agentAttempt = attempt;
               }
             }
 

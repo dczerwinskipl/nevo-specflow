@@ -232,12 +232,21 @@ export async function runSessionWorker(): Promise<void> {
     error?: ConversationEntry['error'],
     notice?: ConversationEntry['notice'],
     origin?: ConversationEntry['origin'],
+    /** An owner message to an open agent attempt: its entry is the message's id. */
+    delivered?: { readonly messageId: string },
   ): ConversationEntry {
+    if (delivered && get('SELECT id FROM entries WHERE id=?', delivered.messageId)) {
+      // Recorded already (a provider that echoes a message twice): kept once, where it was first.
+      return decode<ConversationEntry>(
+        get('SELECT data FROM entries WHERE id=?', delivered.messageId),
+      );
+    }
+
     const old = existing
       ? decode<ConversationEntry>(get('SELECT data FROM entries WHERE id=?', existing))
       : undefined;
     const item: ConversationEntry = {
-      id: old?.id ?? randomUUID(),
+      id: old?.id ?? delivered?.messageId ?? randomUUID(),
       ordinal: old?.ordinal ?? ++s.ordinal,
       revision: (old?.revision ?? 0) + 1,
       turnId: tid,
@@ -249,6 +258,7 @@ export async function runSessionWorker(): Promise<void> {
       ...(error ? { error } : {}),
       ...(notice ? { notice } : {}),
       ...((origin ?? old?.origin) ? { origin: origin ?? old!.origin! } : {}),
+      ...(delivered ? { delivery: 'delivered' as const } : {}),
     };
     run(
       'INSERT OR REPLACE INTO entries VALUES(?,?,?,?,?)',
@@ -801,6 +811,10 @@ export async function runSessionWorker(): Promise<void> {
       return !!get('SELECT id FROM sessions WHERE id=?', c.sessionId);
     }
 
+    if (c.op === 'has-entry') {
+      return !!get('SELECT id FROM entries WHERE id=? AND session=?', c.entryId, c.sessionId);
+    }
+
     if (c.op === 'has-turn') {
       return !!get('SELECT id FROM turns WHERE id=? AND session=?', c.turnId, c.sessionId);
     }
@@ -1064,6 +1078,22 @@ export async function runSessionWorker(): Promise<void> {
           undefined,
           c.origin,
         );
+        for (const message of c.ownerMessages ?? []) {
+          entry(
+            s,
+            tid,
+            'request',
+            preview(body(c.sessionId, message.text)),
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            { messageId: message.messageId },
+          );
+        }
+
         emit(s, 'turn', { turn: t.summary, projection: projection(s) });
         const result = {
           turnId: tid,

@@ -803,3 +803,133 @@ describe('Claude bidirectional operation', () => {
     });
   });
 });
+
+describe('owner messages written into a running Claude Turn', () => {
+  const hint = { messageId: randomUUID(), text: 'Be careful: the write must be transactional.' };
+  const echo = (f: ReturnType<typeof fixture>, uuid: unknown, content: string) =>
+    f.push({
+      type: 'user',
+      session_id: f.invocation.providerContext!.nativeSessionId,
+      uuid,
+      isReplay: true,
+      parent_tool_use_id: null,
+      message: { role: 'user', content },
+    });
+  const request = (f: ReturnType<typeof fixture>) => f.sent.find((frame) => frame.type === 'user')!;
+
+  it('is read mid-Turn: Claude echoes it where it took it, and the Turn ends with one result', async () => {
+    const f = fixture();
+    await f.ready();
+    echo(f, request(f).uuid, 'Literal @file /command');
+
+    await f.operation.input!(hint);
+    echo(f, hint.messageId, hint.text);
+    f.result();
+    await f.operation.done;
+
+    expect(f.sent.filter((frame) => frame.type === 'user').at(-1)).toMatchObject({
+      uuid: hint.messageId,
+      message: { role: 'user', content: hint.text },
+    });
+    expect(f.facts.filter((fact) => fact.kind === 'owner-message')).toEqual([
+      { kind: 'owner-message', key: hint.messageId, text: hint.text },
+    ]);
+    expect(f.facts.filter((fact) => fact.kind === 'outcome')).toEqual([
+      { kind: 'outcome', outcome: 'completed' },
+    ]);
+  });
+
+  it('taken after a result, runs on as one more result of the same Turn', async () => {
+    const f = fixture();
+    await f.ready();
+    await f.operation.input!(hint);
+    f.result();
+    echo(f, hint.messageId, hint.text);
+    f.push({
+      type: 'result',
+      session_id: f.invocation.providerContext!.nativeSessionId,
+      subtype: 'success',
+      is_error: false,
+      result: 'Done, transactionally.',
+    });
+    await f.operation.done;
+
+    expect(
+      f.facts.flatMap((fact) =>
+        fact.kind === 'text' && fact.channel === 'answer'
+          ? [[fact.key, fact.text]]
+          : fact.kind === 'owner-message'
+            ? [['owner', fact.text]]
+            : [],
+      ),
+    ).toEqual([
+      ['answer', 'Answer'],
+      ['owner', hint.text],
+      ['answer:2', 'Done, transactionally.'],
+    ]);
+    expect(f.facts.filter((fact) => fact.kind === 'outcome')).toHaveLength(1);
+  });
+
+  it('given before the request was sent, is written right after it', async () => {
+    const f = fixture('stopped', { launchDelay: 20 });
+    await f.operation.input!(hint);
+    await f.ready();
+    await vi.waitFor(() =>
+      expect(f.sent.filter((frame) => frame.type === 'user').map((frame) => frame.uuid)).toEqual([
+        expect.any(String),
+        hint.messageId,
+      ]),
+    );
+    f.controller.abort();
+    await f.operation.done;
+  });
+
+  it('is refused once the last result was read, and after a Stop; an unread one never holds a Stop', async () => {
+    const f = fixture();
+    await f.ready();
+    f.result();
+    await f.operation.done;
+    await expect(f.operation.input!(hint)).rejects.toMatchObject({
+      code: 'TURN_CONFLICT',
+      details: { reason: 'turn-input-closed' },
+    });
+
+    const stopped = fixture();
+    await stopped.ready();
+    await stopped.operation.input!(hint);
+    stopped.controller.abort();
+    await stopped.operation.done;
+    expect(stopped.facts.some((fact) => fact.kind === 'owner-message')).toBe(false);
+    await expect(
+      stopped.operation.input!({ ...hint, messageId: randomUUID() }),
+    ).rejects.toBeInstanceOf(SessionError);
+  });
+
+  it('is delivered when Claude echoes it with its own id: in order, a repeated echo once', async () => {
+    const f = fixture();
+    await f.ready();
+    const second = { messageId: randomUUID(), text: 'And log the rollback.' };
+    await f.operation.input!(hint);
+    await f.operation.input!(second);
+    // Not delivered before its echo.
+    expect(f.facts.some((fact) => fact.kind === 'owner-message')).toBe(false);
+    echo(f, hint.messageId, hint.text);
+    echo(f, hint.messageId, hint.text);
+    echo(f, second.messageId, second.text);
+    f.result();
+    await f.operation.done;
+
+    expect(f.facts.flatMap((fact) => (fact.kind === 'owner-message' ? [fact.key] : []))).toEqual([
+      hint.messageId,
+      second.messageId,
+    ]);
+  });
+
+  it('refuses an echo of a message it never sent', async () => {
+    const f = fixture();
+    await f.ready();
+    echo(f, randomUUID(), 'Not ours');
+    await f.operation.done;
+    expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
+  });
+});

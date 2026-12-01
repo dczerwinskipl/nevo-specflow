@@ -769,6 +769,12 @@ export const WorkflowPositionSchema = Type.Union([
      * it (`confirmsDigest`), and is refused `WORKFLOW_CONFIRMATION_CHANGED` when it changed since.
      */
     confirmsDigest: Type.String({ pattern: '^[0-9a-f]{64}$' }),
+    /**
+     * The owner's messages to the agent of the attempt that were never delivered before it finished
+     * (ADR 0026, D23), in the order sent; added by the Runtime. A client lists them before the owner
+     * decides and offers to send them back with Reject (the step's next attempt gets them).
+     */
+    notDelivered: Type.Optional(array(Type.String({ maxLength: 4000 }))),
   }),
   Type.Object({
     kind: Type.Literal('waiting'),

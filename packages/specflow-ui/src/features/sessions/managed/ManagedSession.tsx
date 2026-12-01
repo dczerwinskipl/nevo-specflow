@@ -88,6 +88,7 @@ import { transcriptItems } from './conversation/transcriptItems';
 import { TurnOutcomeEvent } from './conversation/TurnOutcomeEvent';
 import { AgentIdentity } from './conversation/AgentIdentity';
 import { ComposerNotice } from './conversation/ComposerNotice';
+import { AttemptMessageStatus, UndeliveredAttemptMessages } from './conversation/AttemptMessages';
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
 import type { ManagedSessionsApi } from './api';
 import { newId } from '../../../shared/ids/newId';
@@ -162,6 +163,15 @@ function EntryRow({
             />
           </div>
         </RequestMessageActions>
+        {/* A message to the agent's attempt says its state; what it means is its tooltip. */}
+        {entry.delivery ? (
+          <div className="mt-1 grid justify-items-end">
+            <AttemptMessageStatus
+              state="delivered"
+              help={t('managedSession.attemptMessage.help.delivered')}
+            />
+          </div>
+        ) : null}
       </article>
     );
   }
@@ -496,21 +506,30 @@ function ManagedSessionConversation({
     (mode) => mode.modeId === workModeId,
   )?.modelIds;
   const pairUnsupported = !modeRunsModel(provider, workModeId, selectedModelId);
-  // The Session of an open agent attempt takes no owner message, a retried pending one included:
-  // said up front, not after Send.
-  const ownerMessageHold = snapshot?.session.ownerMessageHold;
+  // The Session of an open agent attempt: a message belongs to that attempt (its agent, model and
+  // work mode), read by the agent at its next step while it works, or continuing the attempt.
+  const agentAttempt = snapshot?.session.agentAttempt?.open
+    ? snapshot.session.agentAttempt
+    : undefined;
+  const agentWorking = !!agentAttempt && !!snapshot?.activeTurn;
   const canSend =
     !!snapshot &&
     !state.commandBusy &&
-    !ownerMessageHold &&
-    (!!state.pending || (snapshot.session.capabilities.start && !pairUnsupported)) &&
+    (!!state.pending ||
+      (snapshot.session.capabilities.start && (!!agentAttempt || !pairUnsupported))) &&
     (!!state.pending || !!state.draft.trim());
   // The composer shows one adaptive Send/Stop action, not two simultaneous
   // buttons: Stop only while a Turn is actually running and cancellable, Send/Retry otherwise.
+  // While the attempt's agent works, a typed message turns it into Send (as in Claude Code);
+  // an empty Composer keeps Stop.
   // Cancel is refused for a Turn whose outcome is unknown: it is settled by the reconcile notice.
   const unknownTurn = snapshot?.activeTurn?.state === 'unknown';
+  const messageWhileWorking = agentWorking && !state.pending && !!state.draft.trim();
   const canCancel =
-    !!snapshot?.session.capabilities.cancel && !!snapshot?.activeTurn && !unknownTurn;
+    !!snapshot?.session.capabilities.cancel &&
+    !!snapshot?.activeTurn &&
+    !unknownTurn &&
+    !messageWhileWorking;
   const archived = !!snapshot?.session.archivedAt;
   const viewOnly = isViewOnlySession(snapshot, !!state.pending);
   // After a Restore the Composer comes back with the `session` change; focus follows it there.
@@ -523,11 +542,15 @@ function ManagedSessionConversation({
   }, [composerFocusRequested, archived, onComposerFocused]);
   // A Send in flight (not a Stop or another command): the Composer says so at once.
   const sending = state.commandBusy && !!state.pending && !canCancel;
+  // The same action in every state; only what it does is named: with the attempt's agent stopped,
+  // a message continues the attempt.
   const sendActionLabelKey = canCancel
     ? 'managedSession.cancel'
     : state.pending
       ? 'managedSession.retrySend'
-      : 'managedSession.send';
+      : agentAttempt && !snapshot?.activeTurn
+        ? 'managedSession.continueAttempt'
+        : 'managedSession.send';
   const handleComposerSubmit = () => {
     if (!canSend) {
       return;
@@ -748,6 +771,18 @@ function ManagedSessionConversation({
                         );
                     }
                   })}
+                  {snapshot.session.agentAttempt ? (
+                    <UndeliveredAttemptMessages
+                      attempt={snapshot.session.agentAttempt}
+                      delivered={new Set(snapshot.entries.map((entry) => entry.id))}
+                      working={!!snapshot.activeTurn}
+                      agent={
+                        snapshot.session.providerTitle ??
+                        provider?.title ??
+                        snapshot.session.providerId
+                      }
+                    />
+                  ) : null}
                 </div>
                 {/* "Jump to latest": a genuinely independent floating control — deliberately a
                     SIBLING of `composerOverlayNode` below, never a flow child inside it, so its
@@ -928,7 +963,11 @@ function ManagedSessionConversation({
                         archived bar (full-session.md "Session actions"). */}
                     <div>
                       <div role="status">
-                        {pairUnsupported && !state.pending && !archived && !viewOnly ? (
+                        {pairUnsupported &&
+                        !agentAttempt &&
+                        !state.pending &&
+                        !archived &&
+                        !viewOnly ? (
                           <ComposerNotice className="mb-3 px-4 py-3">
                             <InlineNote tone="attention">
                               {t('managedSession.modeModelUnsupported', {
@@ -940,14 +979,6 @@ function ManagedSessionConversation({
                                     (model) => model.modelId === selectedModelId,
                                   )?.title ?? selectedModelId,
                               })}
-                            </InlineNote>
-                          </ComposerNotice>
-                        ) : null}
-                        {ownerMessageHold && !archived && !viewOnly ? (
-                          <ComposerNotice className="mb-3 px-4 py-3">
-                            {/* Worded from the reason code, in the UI's language. */}
-                            <InlineNote tone="info">
-                              {t(`managedSession.ownerMessageHold.${ownerMessageHold.reason}`)}
                             </InlineNote>
                           </ComposerNotice>
                         ) : null}
@@ -1047,19 +1078,22 @@ function ManagedSessionConversation({
                               minRows={1}
                               // Says who reads it; `content-muted` (not the fainter DS placeholder
                               // tone) so it reads on the dark Composer surface.
-                              placeholder={t('managedSession.composerPlaceholder', {
-                                agent:
-                                  snapshot.session.providerTitle ??
-                                  provider?.title ??
-                                  snapshot.session.providerId,
-                              })}
+                              placeholder={t(
+                                agentWorking
+                                  ? 'managedSession.composerPlaceholderWorking'
+                                  : 'managedSession.composerPlaceholder',
+                                {
+                                  agent:
+                                    snapshot.session.providerTitle ??
+                                    provider?.title ??
+                                    snapshot.session.providerId,
+                                },
+                              )}
                               className="placeholder:text-content-muted"
                               value={state.draft}
                               onChange={(event) => feed.setDraft(event.target.value)}
                               disabled={
-                                !!state.pending ||
-                                snapshot.session.readiness === 'unavailable' ||
-                                !!ownerMessageHold
+                                !!state.pending || snapshot.session.readiness === 'unavailable'
                               }
                             />
                             <MessageComposer.Toolbar>
@@ -1136,7 +1170,8 @@ function ManagedSessionConversation({
                                   onChange={(modeId) =>
                                     feed.setWorkMode(runtimeWorkModeCommand(provider, modeId))
                                   }
-                                  disabled={state.commandBusy || !!state.pending}
+                                  // The attempt's agent keeps its own work mode.
+                                  disabled={state.commandBusy || !!state.pending || !!agentAttempt}
                                   compact={!isSplit}
                                 />
                               </div>
@@ -1151,7 +1186,8 @@ function ManagedSessionConversation({
                                       : undefined
                                   }
                                   onChange={(modelId, effort) => feed.setModel(modelId, effort)}
-                                  disabled={state.commandBusy || !!state.pending}
+                                  // The attempt's agent keeps its own model and effort.
+                                  disabled={state.commandBusy || !!state.pending || !!agentAttempt}
                                   modelIds={workModeModelIds}
                                   compact={!isSplit}
                                 />
@@ -1235,6 +1271,8 @@ const explainedSendFailures = [
   // The Session (not a Turn above) needs recovery: nothing above to check.
   'SESSION_RECOVERY_REQUIRED_SESSION',
   'mode-model-unsupported',
+  'agent-attempt-closed',
+  'agent-attempt-refused',
 ] as const;
 
 /** The Session's title led by the Session icon; the subtitle (its state) lines up under the icon. */

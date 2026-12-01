@@ -190,12 +190,41 @@ export const SessionInfoSchema = Type.Object(
     updatedAt: text(40),
     agentStep: Type.Optional(AgentStepOriginSchema),
     /**
-     * Present while the Session's agent attempt is open: an owner message would be refused
-     * (`TURN_CONFLICT`, reason `agent-attempt-open`), so a client disables the Composer up front
-     * and shows `message`, which says what to do instead.
+     * The agent attempt that works (`open`) or last worked in this Session. While `open`, an owner
+     * message (Start a Turn) belongs to that attempt, with its scope, permissions and journal, never
+     * to a separate chat: while its Turn runs the message reaches the agent at its next step
+     * (`input: live`) or waits until the current step ends (`after-step`); with no Turn running it
+     * continues the attempt. A client sends `attemptId` back with the message
+     * (`StartTurn.agentAttempt`) only while `open`. `messages`: the owner's messages not delivered,
+     * in the order sent: `queued` while the attempt is open (its next Turn carries them),
+     * `not-delivered` once it ended without them. Present for an ended attempt only while it has
+     * such messages. `continueRefusal`: why the attempt did not continue by itself with its queued
+     * messages, with the workflow's sentence (`reason`: the agent option's reason, else a code).
      */
-    ownerMessageHold: Type.Optional(
-      Type.Object({ reason: Type.Literal('agent-attempt-open'), message: text(1024) }, closed),
+    agentAttempt: Type.Optional(
+      Type.Object(
+        {
+          attemptId: SessionUuidSchema,
+          open: Type.Boolean(),
+          input: Type.Union([Type.Literal('live'), Type.Literal('after-step')]),
+          messages: Type.Array(
+            Type.Object(
+              {
+                messageId: SessionUuidSchema,
+                text: text(4000),
+                sentAt: text(40),
+                state: Type.Union([Type.Literal('queued'), Type.Literal('not-delivered')]),
+              },
+              closed,
+            ),
+            { maxItems: 40 },
+          ),
+          continueRefusal: Type.Optional(
+            Type.Object({ reason: text(100), message: text(4000) }, closed),
+          ),
+        },
+        closed,
+      ),
     ),
   },
   closed,
@@ -381,6 +410,13 @@ export const ConversationEntrySchema = Type.Object(
     notice: Type.Optional(Type.Object({ severity: NoticeSeveritySchema }, closed)),
     /** Only on a `request` entry SpecFlow wrote itself (the brief of an agent attempt). */
     origin: Type.Optional(RequestOriginSchema),
+    /**
+     * Only on a `request` entry that is the owner's message to an open agent attempt: `delivered`,
+     * the provider took it into the agent's conversation at this point (Claude echoed it with its
+     * own id, or a Continue's request carried it). It says the agent was given the message, never
+     * that the model acted on it. The entry's id is the message's id.
+     */
+    delivery: Type.Optional(Type.Literal('delivered')),
     createdAt: text(40),
   },
   closed,

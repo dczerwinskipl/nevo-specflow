@@ -26,6 +26,7 @@ import type { AgentAttemptDependencies } from './dependencies';
 import {
   AGENT_ATTEMPT_JOURNAL_VERSION,
   AGENT_ATTEMPT_TURNS_MAX,
+  pendingAgentOwnerMessages,
   type AgentAttemptJournal,
   type AgentTurnBinding,
 } from './journal/model';
@@ -60,6 +61,12 @@ export interface StartAgentAttemptInput {
     readonly requestDigest?: string;
     /** The owner's note sent with the Turn, recorded on it (`AgentTurnBinding.ownerNote`). */
     readonly ownerNote?: string;
+    /**
+     * The attempt's pending owner messages (`pendingAgentOwnerMessages`) this Turn's request carries,
+     * by id, in order: recorded `delivered` in this Turn when it is bound, so no later Turn sends them
+     * again.
+     */
+    readonly ownerMessages?: readonly string[];
   };
   /** The launch of a new attempt (D18): fresh or continued Session, and the chosen effort. */
   readonly launch?: { readonly session: 'fresh' | 'reuse'; readonly effort?: string };
@@ -300,8 +307,9 @@ async function bindTurn(
     );
   }
 
+  const { ownerMessages: carried = [], ...bound } = input.turn;
   const turn: AgentTurnBinding = {
-    ...input.turn,
+    ...bound,
     boundAt: isoNow(workflow),
     ...(contextDigest !== undefined ? { contextDigest } : {}),
   };
@@ -348,10 +356,51 @@ async function bindTurn(
     invalidInput(`An agent attempt takes at most ${String(AGENT_ATTEMPT_TURNS_MAX)} Turns.`);
   }
 
-  const next: AgentAttemptJournal = { ...journal, turns: [...journal.turns, turn] };
+  // A new Turn: a refusal to continue no longer holds.
+  const { continueRefusal: _held, ...open } = journal;
+  const next: AgentAttemptJournal = {
+    ...open,
+    turns: [...journal.turns, turn],
+    ...carriedDelivered(journal, carried, turn),
+  };
   await dependencies.journal.publish(next);
 
   return binding;
+}
+
+/**
+ * The owner messages a new Turn's request carries, recorded `delivered` in it in the same publication
+ * as its binding (a later Turn finds none of them pending). Only pending messages may be carried.
+ */
+function carriedDelivered(
+  journal: AgentAttemptJournal,
+  carried: readonly string[],
+  turn: AgentTurnBinding,
+): Pick<AgentAttemptJournal, 'ownerMessages'> {
+  if (carried.length === 0) {
+    return {};
+  }
+
+  const pending = new Set(pendingAgentOwnerMessages(journal).map((entry) => entry.messageId));
+  if (carried.some((id) => !pending.has(id))) {
+    throw new WorkflowError(
+      'WORKFLOW_STATE_CONFLICT',
+      'An owner message this Turn would carry was given to the agent already.',
+    );
+  }
+
+  return {
+    ownerMessages: (journal.ownerMessages ?? []).map((entry) =>
+      carried.includes(entry.messageId)
+        ? {
+            ...entry,
+            state: 'delivered' as const,
+            invocationId: turn.invocationId,
+            deliveredAt: turn.boundAt,
+          }
+        : entry,
+    ),
+  };
 }
 
 /**

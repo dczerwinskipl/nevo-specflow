@@ -58,6 +58,9 @@ export function claudeArguments(
     '',
     '--settings',
     claudeSettings(permissions),
+    // Each message Claude takes from its input comes back once, with its uuid and `isReplay`: the
+    // point an owner message written into a running Turn was read.
+    '--replay-user-messages',
     '--disable-slash-commands',
     '--no-chrome',
     ...(context ? [context.resume ? '--resume' : '--session-id', context.nativeSessionId] : []),

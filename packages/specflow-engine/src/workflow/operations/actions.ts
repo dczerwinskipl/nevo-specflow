@@ -417,6 +417,11 @@ export type ActionPosition =
        * refused (`WORKFLOW_CONFIRMATION_CHANGED`) when what it would apply changed since.
        */
       readonly confirmsDigest: string;
+      /**
+       * The owner's messages the attempt never delivered before it finished (ADR 0026, D23); the
+       * Runtime adds them from the attempt's journal.
+       */
+      readonly notDelivered?: readonly string[];
     }
   /** The subject has not started or is ready, but its next step cannot start. */
   | {

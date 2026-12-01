@@ -1818,6 +1818,8 @@
       "SESSION_RECOVERY_REQUIRED": "Najpierw trzeba sprawdzić, jak skończyła się ostatnia tura. Sprawdź to powyżej, a potem wyślij ponownie.",
       "SESSION_RECOVERY_REQUIRED_SESSION": "SpecFlow nie może bezpiecznie kontynuować rozmowy agenta w tej sesji. Aby pracować dalej, rozpocznij nową sesję; tę nadal można czytać.",
       "mode-model-unsupported": "Wybrany tryb pracy nie obsługuje tego modelu. Wybierz inny model lub tryb pracy i wyślij ponownie.",
+      "agent-attempt-closed": "Próba agenta zakończyła się, zanim Twoja wiadomość do niego dotarła, więc nic nie wysłano. Twoja wiadomość została zachowana.",
+      "agent-attempt-refused": "Agent nie może teraz kontynuować tej próby, więc nic nie wysłano. Twoja wiadomość została zachowana; powód widać w sekcji Teraz specyfikacji.",
       "refused": "Wiadomość nie została wysłana. Wiadomość zostaje; spróbuj ponownie albo zmień model lub tryb pracy."
     },
     "savedRequestUnreadable": "Nie można odczytać zapisanego żądania",
@@ -1946,9 +1948,6 @@
       "cancelled": "Zatrzymano",
       "interrupted": "Przerwano",
       "expired": "Wygasło"
-    },
-    "ownerMessageHold": {
-      "agent-attempt-open": "Ta sesja należy do próby agenta, która jest wciąż otwarta: wiadomość tutaj działałaby poza tą próbą. Aby przekazać coś agentowi, użyj Kontynuuj ze wskazówką w specyfikacji (najpierw zatrzymaj agenta, jeśli pracuje) albo Przejmij. Pisać tutaj możesz znowu, gdy próba się zakończy."
     },
     "workInspector": {
       "command": "Polecenie",
@@ -2164,7 +2163,24 @@
       "changesLeft_other": "W przestrzeni roboczej jest teraz {{count}} niezatwierdzonego pliku.",
       "noChangesLeft": "W przestrzeni roboczej nie ma teraz niezatwierdzonych zmian."
     },
-    "composerPlaceholder": "Napisz do {{agent}}…"
+    "composerPlaceholder": "Napisz do {{agent}}…",
+    "composerPlaceholderWorking": "Dodaj instrukcję dla {{agent}}…",
+    "continueAttempt": "Kontynuuj",
+    "attemptMessage": {
+      "state": {
+        "queued": "W kolejce",
+        "delivered": "Dostarczono",
+        "not-delivered": "Nie dostarczono"
+      },
+      "help": {
+        "queuedLive": "{{agent}} dostanie ją w następnym kroku.",
+        "queuedAfterStep": "{{agent}} dostanie ją, gdy skończy bieżący krok.",
+        "queuedStopped": "{{agent}} dostanie ją, gdy próba będzie kontynuowana.",
+        "delivered": "Przekazana agentowi w tej próbie. Nie pokazuje, czy ją uwzględnił.",
+        "notDelivered": "Próba zakończyła się, zanim tę wiadomość udało się dostarczyć."
+      },
+      "continueRefused": "{{agent}} nie kontynuuje: {{reason}} Gdy to rozwiążesz, wyślij wiadomość albo naciśnij Kontynuuj."
+    }
   },
   "sessionStart": {
     "heading": "Nowa sesja",
@@ -3253,6 +3269,11 @@
       "confirming": "Potwierdzanie…",
       "reject": "Odrzuć",
       "rejectTitle": "Odrzuć wynik agenta",
+      "notDelivered_one": "Nie dostarczono agentowi, zanim skończył:",
+      "notDelivered_few": "Nie dostarczono agentowi, zanim skończył ({{count}}):",
+      "notDelivered_many": "Nie dostarczono agentowi, zanim skończył ({{count}}):",
+      "notDelivered_other": "Nie dostarczono agentowi, zanim skończył ({{count}}):",
+      "sendBack": "Odeślij agentowi przez Odrzuć",
       "rejectDescription": "Krok {{step}} wraca do stanu gotowego do startu, a Twoja uwaga staje się jego przekazaniem. Propozycja agenta „{{result}}” nie jest stosowana.",
       "rejectDescriptionDrafts": "Krok {{step}} wraca do stanu gotowego do startu, a Twoja uwaga staje się jego przekazaniem. Propozycja agenta „{{result}}” nie jest stosowana; zadania robocze i dokumenty, które agent napisał, zostają bez zmian.",
       "feedbackLabel": "Co należy zmienić (wymagane)",
@@ -3325,10 +3346,13 @@
         "commitFailed": "Ukończone, ale bez commita"
       },
       "ownerNote": "Twoja wskazówka dla agenta: {{note}}",
+      "ownerNoteQueued": "Twoja wskazówka dla agenta (w kolejce): {{note}}",
+      "ownerNoteNotDelivered": "Twoja wskazówka dla agenta (nie dostarczono): {{note}}",
       "event": {
         "started": "Start",
         "handed-over": "Przekazano agentowi",
         "turn-started": "Agent zaczął pracować",
+        "owner-message": "Notatka właściciela",
         "turn-ended": "Agent się zatrzymał",
         "proposal-refused": "Wynik nie został przyjęty",
         "return-requested": "Zlecono cofnięcie",

@@ -94,6 +94,8 @@ export interface ManualCommitCommand {
    * checkout files, ADR 0029). Never set by a transport.
    */
   readonly adoptEdited?: boolean;
+  /** Who asks, recorded in the journal (the owner's commit of checkout files). Never a transport field. */
+  readonly principal?: string;
 }
 
 export interface ManualCommitCommandOptions extends ManualCommitOptions {
@@ -440,6 +442,7 @@ export async function manualCommit(
       ...(command.composed !== undefined ? { composed: command.composed } : {}),
       ...(command.authorsJudged === true ? { authorsJudged: true } : {}),
       ...(command.adoptEdited === true ? { adoptEdited: true } : {}),
+      ...(command.principal !== undefined ? { principal: command.principal } : {}),
     },
     manualCommitPorts(engine, options),
   );

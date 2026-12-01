@@ -163,12 +163,24 @@ export const Polish: Story = {
 /** An attached document is an uncommitted file: Finish warns (never refuses) and offers Commit first. */
 export const UncommittedArtifact: Story = {
   args: { artifacts: ['overview.md'], uncommitted: ['overview.md'], onCommitFirst: fn() },
-  play: async ({ args }) => {
+  play: async () => {
     const page = within(document.body);
     const note = await page.findByText(/overview\.md is an uncommitted file/);
     await expect(note).toHaveTextContent('finishing does not commit it.');
     await expect(page.getByRole('button', { name: 'Finish step' })).toBeEnabled();
-    await userEvent.click(page.getByRole('button', { name: 'Commit first' }));
+    // Opening focuses the form, never the warning's action.
+    await waitFor(() =>
+      expect(page.getByRole('dialog')).toContainElement(document.activeElement as HTMLElement),
+    );
+    await expect(page.getByRole('button', { name: 'Commit first' })).not.toHaveFocus();
+  },
+};
+
+export const UncommittedArtifactCommitFirst: Story = {
+  args: { artifacts: ['overview.md'], uncommitted: ['overview.md'], onCommitFirst: fn() },
+  play: async ({ args }) => {
+    const page = within(document.body);
+    await userEvent.click(await page.findByRole('button', { name: 'Commit first' }));
     await expect(args.onCommitFirst).toHaveBeenCalledOnce();
   },
 };

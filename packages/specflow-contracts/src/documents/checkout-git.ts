@@ -21,6 +21,7 @@ export const CHECKOUT_FILE_LOCKS = [
   'other-owner',
   'oversize',
   'folder',
+  'symlink',
   'attempt-commit-pending',
 ] as const;
 

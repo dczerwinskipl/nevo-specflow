@@ -82,6 +82,7 @@ export const MANUAL_COMMIT_BUSY_RETRY_AFTER_MS = 1000;
 /** What the admission judged: the request is allowed to reserve exactly this. */
 export interface AdmittedManualCommit {
   readonly target: ManualCommitTarget;
+  readonly principal?: string;
   readonly message: StoredMessage;
   readonly fingerprint: string;
   /** The entries the commit will hold, sorted by path. */
@@ -103,6 +104,8 @@ export interface ManualCommitRequestFields {
   readonly authorsJudged?: boolean;
   /** Declared paths may be edited ledger paths (see the module comment); internal only. */
   readonly adoptEdited?: boolean;
+  /** Who asks (the owner's commit of checkout files), recorded in the journal; internal only. */
+  readonly principal?: string;
 }
 
 /** The records of the owners of the target, read without a lock; a corrupt one refuses (fail closed). */
@@ -286,7 +289,15 @@ export async function admitManualCommit(
     );
   }
 
-  return { target, message, fingerprint, selected, declared, branch };
+  return {
+    target,
+    message,
+    fingerprint,
+    selected,
+    declared,
+    branch,
+    ...(request.principal !== undefined ? { principal: request.principal } : {}),
+  };
 }
 
 export type ReservationOutcome =
@@ -433,6 +444,7 @@ export async function reserveManualCommit(
         ? [...new Set(selected.map((entry) => entry.owner))]
         : target.owners.map(ledgerOwnerKey)
       ).sort(),
+      ...(admitted.principal !== undefined ? { principal: admitted.principal } : {}),
       inputFingerprint: admitted.fingerprint,
       stage: 'reserved',
       branch: admitted.branch,

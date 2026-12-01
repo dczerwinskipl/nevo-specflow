@@ -7,7 +7,24 @@ import { closureOf, scopeEntriesOf, type ScopeEntry } from '../../specs/manual-c
 import type { AttemptCommitPathHold } from '../../specs/uncommitted/attempts';
 import { openVersionControl } from '../../version-control';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
-import { isEngineAttributed, type DirtyPathFact } from '../agent/boundary/attribution';
+import { lstat } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { readWorkspaceRegistry } from '../../project/workspace/registry/registry';
+import {
+  isAcceptedDirtyPath,
+  siblingSpecificationDirectories,
+  type CleanTreeCheck,
+} from '../../specs/lifecycle/preflight';
+import type { AttemptCommitHolds } from '../../specs/uncommitted/attempts';
+import {
+  AttributionRefusalError,
+  assertCleanBaseline,
+  isEngineAttributed,
+  type AttributionFacts,
+  type DirtyPathFact,
+} from '../agent/boundary/attribution';
+import { specificationWaitOf } from '../attempt-commit-admission';
 import { engineAttributionFacts } from '../agent/boundary/engine-facts';
 import type { AgentAttemptDependencies } from '../agent/dependencies';
 import { readAttemptCommitHolds } from '../agent/finalize/attempt-commit/holds';
@@ -47,7 +64,7 @@ export interface CheckoutFile {
    * or the definitions' saved file), `oversize` (too large to verify), `folder` (a nested
    * repository), `attempt-commit-pending` (the attempt's own commit is about to run).
    */
-  readonly locked?: 'other-owner' | 'oversize' | 'folder' | 'attempt-commit-pending';
+  readonly locked?: 'other-owner' | 'oversize' | 'folder' | 'symlink' | 'attempt-commit-pending';
 }
 
 /** A finished or taken-over agent attempt with uncommitted work in the checkout. */
@@ -64,11 +81,11 @@ export interface CheckoutAttempt {
 
 /** Which actions wait for a commit now (derived from the kinds of files and the attempts). */
 export interface CheckoutWaits {
-  /** A file changed outside SpecFlow, or an attempt's work waits for its commit. */
+  /** The clean-baseline admission of an agent Turn, or a waiting attempt commit, refuses it. */
   readonly runWithAgent: boolean;
-  /** Anything is uncommitted. */
+  /** Close's clean-tree check refuses a dirty path (its own execution state it takes along). */
   readonly close: boolean;
-  /** A finished attempt's commit failed or has not run: Confirm and Reject wait for it. */
+  /** The workflow admission refuses a write: an attempt's commit failed or has not run. */
   readonly confirm: boolean;
 }
 
@@ -256,6 +273,14 @@ export async function readCheckoutGitFacts(
     });
   }
 
+  // A symbolic link is never a file the manual commit can prove (`readWorkingContent`).
+  const links = new Set<string>();
+  for (const fact of dirtyFacts) {
+    if (await isSymbolicLink(join(workspaceRoot, ...fact.path.split('/')))) {
+      links.add(fact.path);
+    }
+  }
+
   const pendingAttempts = new Set(
     attempts.filter((entry) => entry.state === 'commit-pending').map((entry) => entry.attemptId),
   );
@@ -266,13 +291,15 @@ export async function readCheckoutGitFacts(
     const locked: CheckoutFile['locked'] =
       fact.area.kind === 'nested-repository'
         ? 'folder'
-        : fact.oversize === true
-          ? 'oversize'
-          : others.has(fact.path) && !ledger.has(fact.path)
-            ? 'other-owner'
-            : attemptId !== undefined && pendingAttempts.has(attemptId)
-              ? 'attempt-commit-pending'
-              : undefined;
+        : links.has(fact.path)
+          ? 'symlink'
+          : fact.oversize === true
+            ? 'oversize'
+            : others.has(fact.path) && !ledger.has(fact.path)
+              ? 'other-owner'
+              : attemptId !== undefined && pendingAttempts.has(attemptId)
+                ? 'attempt-commit-pending'
+                : undefined;
     const group = groups.get(fact.path);
 
     return {
@@ -285,7 +312,24 @@ export async function readCheckoutGitFacts(
     };
   });
   const incomplete = facts === undefined || facts.incomplete || !holdsRead.readable;
-  const blocking = attempts.some((entry) => entry.state !== 'taken-over');
+  const manifest = found.specification.relativeManifestPath;
+  const siblings = await siblingSpecificationDirectories(
+    workspaceRoot,
+    workspaceId,
+    await readWorkspaceRegistry(engine.context),
+    specId,
+  );
+  const waits = waitsOf({
+    facts,
+    holds: holdsRead,
+    specId,
+    check: {
+      specificationDirectory: manifest.slice(0, manifest.lastIndexOf('/')),
+      acceptExecutionState: true,
+      siblingDirectories: siblings.map((sibling) => sibling.directory),
+      ...(holdsRead.readable ? { holds: holdsRead } : {}),
+    },
+  });
   const state: CheckoutGitFacts['state'] = {
     git: 'on',
     branch,
@@ -301,14 +345,64 @@ export async function readCheckoutGitFacts(
     files,
     incomplete,
     attempts,
-    waits: {
-      runWithAgent: incomplete || blocking || files.some((file) => file.kind !== 'saved'),
-      close: incomplete || files.length > 0,
-      confirm: incomplete || blocking,
-    },
+    waits,
   };
 
   return { state, workspaceId, dirty, ledger, holds };
+}
+
+async function isSymbolicLink(absolute: string): Promise<boolean> {
+  try {
+    return (await lstat(absolute)).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Which actions wait, judged by the very rules that admit them, never re-derived: Run with agent by
+ * the clean-baseline admission of an agent Turn (`assertCleanBaseline`) and the workflow write
+ * admission of a waiting attempt commit (`specificationWaitOf`); Close by its clean-tree check
+ * (`isAcceptedDirtyPath`: the Specification's own and its siblings' execution state are accepted,
+ * an attempt's held path never); Confirm and Reject by the workflow write admission. A rule that
+ * cannot judge (records unreadable) waits.
+ */
+function waitsOf(input: {
+  readonly facts: AttributionFacts | undefined;
+  readonly holds: AttemptCommitHolds;
+  readonly specId: string;
+  readonly check: CleanTreeCheck;
+}): CheckoutWaits {
+  let attemptWaits: boolean;
+  try {
+    attemptWaits = specificationWaitOf(input.holds, input.specId) !== undefined;
+  } catch {
+    attemptWaits = true;
+  }
+
+  let baselineRefused = false;
+  if (input.facts !== undefined) {
+    try {
+      assertCleanBaseline(input.facts);
+    } catch (error) {
+      if (!(error instanceof AttributionRefusalError)) {
+        throw error;
+      }
+
+      baselineRefused = true;
+    }
+  }
+
+  const unaccepted =
+    input.facts === undefined ||
+    input.facts.incomplete ||
+    input.facts.paths.some((fact) => !isAcceptedDirtyPath(fact.path, input.check));
+
+  return {
+    runWithAgent: baselineRefused || attemptWaits,
+    close: unaccepted || attemptWaits,
+    confirm: attemptWaits,
+  };
 }
 
 /** {@link readCheckoutGitFacts}, as the owner sees it. */

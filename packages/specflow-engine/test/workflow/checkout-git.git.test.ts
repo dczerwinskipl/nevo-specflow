@@ -4,7 +4,7 @@
 // waiting, the rest releases it), a taken-over attempt's work, and the refusals (split group, stale
 // state, a busy queue). Each case runs on a copy of one template (`../support/agent-attempt-project.ts`).
 import { randomUUID } from 'node:crypto';
-import { writeFile } from 'node:fs/promises';
+import { symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { expect, it } from 'vitest';
@@ -21,6 +21,11 @@ import {
   type CheckoutGitState,
 } from '../../src/testing';
 import { readLedgerRecord } from '../../src/specs/durable';
+import { ManualCommitInterrupted } from '../../src/specs/manual-commit';
+import {
+  recordOwnerCommitIntent,
+  recoverOwnerCommits,
+} from '../../src/workflow/agent/owner/owner-commit';
 import {
   agentAttempt,
   autoCommitDocuments,
@@ -62,6 +67,7 @@ async function commit(spec: Spec, paths: readonly string[], state?: On) {
     paths,
     revision: current.revision,
     message: 'Commit chosen files',
+    principal: 'local:owner',
   });
 }
 
@@ -300,8 +306,9 @@ it('commits a taken-over attempt’s work, grouped under that attempt', async ()
     kind: 'attempt',
     attemptId: attempt.attemptId,
   });
-  // A taken-over attempt holds nothing: only Close (and Run with agent, for its work) wait.
-  expect(state.waits.confirm).toBe(false);
+  // A taken-over attempt holds nothing. Its file holds what SpecFlow saved for the agent, so the
+  // clean-baseline admission of Run with agent accepts it: only Close waits.
+  expect(state.waits).toEqual({ runWithAgent: false, close: true, confirm: false });
 
   await commit(
     spec,
@@ -310,4 +317,106 @@ it('commits a taken-over attempt’s work, grouped under that attempt', async ()
   );
   expect(dirty()).toEqual([]);
   expect((await stateOf(spec)).attempts).toEqual([]);
+}, 600_000);
+
+/** The breakdown review whose attempt commit failed (an outside edit of its declared file). */
+async function failedReview(spec: Spec) {
+  await toBreakdownReview(spec);
+  const overview = `${spec.directory}/overview.md`;
+  const attempt = await agentAttempt(spec, {
+    step: 'breakdown-review',
+    archetype: 'reviewer',
+    input: { result: 'pass', feedback: 'Ready.' },
+    declared: ['src/app.ts'],
+    work: async (owned) => {
+      await saveDocument(spec, 'overview', overview, '# Reviewed by the agent\n', owned);
+      await put('src/app.ts', 'export const app = 2;\n');
+    },
+    faults: async (boundary) => {
+      if (boundary === 'post-actions-pending') {
+        await put('src/app.ts', 'export const app = 3;\n');
+      }
+    },
+  });
+  await attempt.finalize(attempt.faulty);
+
+  return attempt;
+}
+
+const attemptCommitOf = async (attemptId: string) =>
+  (await (await openAgentAttempts(engine)).journal.read(attemptId))?.postActions?.[0];
+
+it('survives a crash between the intent, the commit and its record: the replay releases the attempt', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Crash');
+  const attempt = await failedReview(spec);
+  const agent = await openAgentAttempts(engine);
+
+  // An intent whose commit never reserved anything (a crash before it): recovery drops it.
+  await recordOwnerCommitIntent(agent, attempt.attemptId, randomUUID(), ['src/app.ts']);
+  expect(await recoverOwnerCommits(agent)).toEqual([]);
+  expect(await attemptCommitOf(attempt.attemptId)).toMatchObject({ state: 'failed' });
+  expect((await attemptCommitOf(attempt.attemptId))?.ownerCommits).toBeUndefined();
+
+  // A crash after the commit exists, before anything recorded it: the attempt still waits.
+  const state = await stateOf(spec);
+  const paths = state.files.map((file) => file.path);
+  const input = {
+    specId: spec.specId,
+    operationId: randomUUID(),
+    paths,
+    revision: state.revision,
+    message: 'Commit the agent work',
+    principal: 'local:owner',
+  };
+  const stop = () => Promise.reject(new ManualCommitInterrupted('afterCommit'));
+  await expect(
+    commitCheckoutFiles(engine, agent, input, { deps: { hooks: { afterCommit: stop } } }),
+  ).rejects.toBeInstanceOf(ManualCommitInterrupted);
+  expect(await attemptCommitOf(attempt.attemptId)).toMatchObject({
+    state: 'failed',
+    ownerCommits: [{ operationId: input.operationId, state: 'pending' }],
+  });
+
+  // Another request under the same id is refused; the same request completes and releases it.
+  await expect(
+    commitCheckoutFiles(engine, agent, { ...input, paths: ['src/app.ts'] }),
+  ).rejects.toMatchObject({ code: 'DOCUMENT_OPERATION_CONFLICT' });
+  await expect(
+    commitCheckoutFiles(engine, agent, { ...input, principal: 'local:someone-else' }),
+  ).rejects.toMatchObject({ code: 'DOCUMENT_OPERATION_CONFLICT' });
+  const replayed = await commitCheckoutFiles(engine, agent, input);
+  expect(replayed).toMatchObject({ replayed: true, released: [attempt.attemptId] });
+  expect(await attemptCommitOf(attempt.attemptId)).toMatchObject({ state: 'done' });
+  expect(dirty()).toEqual([]);
+}, 600_000);
+
+it('refuses while an agent Turn works in the same checkout', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Busy');
+  await put('README.md', '# Edited\n');
+  // The Turn is admitted and dispatched; it has not ended (no finalize).
+  await agentAttempt(spec, {
+    step: 'requirements',
+    archetype: 'spec-writer',
+    propose: false,
+    work: () => Promise.resolve(),
+  });
+  const head = git(root, 'rev-parse', 'HEAD');
+  await expect(commit(spec, ['README.md'])).rejects.toMatchObject({ code: 'SPEC_BUSY' });
+  expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+}, 600_000);
+
+it('does not commit a symbolic link: it is locked, and a request naming it is refused', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Link');
+  await symlink('app.ts', join(root, 'src', 'link.ts'));
+  const state = await stateOf(spec);
+  expect(state.files).toEqual([
+    expect.objectContaining({ path: 'src/link.ts', kind: 'outside', locked: 'symlink' }),
+  ]);
+  await expect(commit(spec, ['src/link.ts'], state)).rejects.toMatchObject({
+    code: 'MANUAL_COMMIT_SUBSET_INVALID',
+    details: { cause: 'locked-symlink' },
+  });
 }, 600_000);

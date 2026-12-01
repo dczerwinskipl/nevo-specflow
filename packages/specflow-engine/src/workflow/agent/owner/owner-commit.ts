@@ -217,9 +217,9 @@ export async function settleOwnerCommits(
  * journal with one is settled ({@link settleOwnerCommits}). One that fails is skipped; the next
  * recovery, the next owner's commit or the attempt's Retry commit judges it again.
  */
-export async function recoverOwnerCommits(dependencies: Dependencies): Promise<number> {
+export async function recoverOwnerCommits(dependencies: Dependencies): Promise<readonly string[]> {
   const listing = await dependencies.journal.listActive();
-  let released = 0;
+  const released: string[] = [];
   for (const journal of listing.journals) {
     const action = journal.postActions?.find((entry) => entry.kind === ATTEMPT_COMMIT);
     if (action?.state !== 'failed' || !action.ownerCommits?.length) {
@@ -228,7 +228,7 @@ export async function recoverOwnerCommits(dependencies: Dependencies): Promise<n
 
     try {
       if (await settleOwnerCommits(dependencies, journal.operationId)) {
-        released += 1;
+        released.push(journal.operationId);
       }
     } catch {
       // Judged again later; a failed attempt stays held meanwhile (fail closed).

@@ -13,7 +13,12 @@ import {
 /** What the Git routes ask: the Engine's checkout Git state and the owner's commit. */
 export interface CheckoutGitSource {
   state(specId: string): Promise<CheckoutGitState>;
-  commit(specId: string, input: CheckoutCommitInput): Promise<CheckoutCommitResult>;
+  /** `principal`: who commits (the authenticated subject), recorded in the commit's journal. */
+  commit(
+    specId: string,
+    input: CheckoutCommitInput,
+    principal: string,
+  ): Promise<CheckoutCommitResult>;
 }
 
 /** The production source over an opened Engine and its agent attempt operations. */
@@ -33,12 +38,13 @@ export function createEngineCheckoutGitSource(
             attempts: state.attempts.map((attempt) => ({ ...attempt, paths: [...attempt.paths] })),
           };
     },
-    async commit(specId, input) {
+    async commit(specId, input, principal) {
       const result = await commitCheckoutFiles(engine, await openAttempts(), {
         specId,
         operationId: input.operationId,
         paths: input.paths,
         revision: input.revision,
+        principal,
         ...(input.message !== undefined ? { message: input.message } : {}),
       });
 

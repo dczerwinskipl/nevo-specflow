@@ -78,7 +78,15 @@ export const checkoutGitRoutes: FastifyPluginCallback<CheckoutGitRoutesOptions> 
       },
     },
     documentRoute(async (request, reply) => {
-      return reply.code(200).send(await need().commit(request.params.specId, request.body));
+      return reply
+        .code(200)
+        .send(
+          await need().commit(
+            request.params.specId,
+            request.body,
+            request.authz.readContext().subject,
+          ),
+        );
     }),
   );
 

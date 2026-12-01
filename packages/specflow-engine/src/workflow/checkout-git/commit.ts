@@ -5,13 +5,21 @@ import {
   type ManualCommitCommandOptions,
   type ManualCommitCommandResult,
 } from '../../specs/documents/manual-commit';
-import { findManualCommitJournal, manualCommitError } from '../../specs/manual-commit';
+import {
+  findManualCommitJournal,
+  manualCommitError,
+  readSnapshot,
+} from '../../specs/manual-commit';
 import type { DeclaredCommitPath } from '../../specs/manual-commit';
 import { mintOwnerCommitAuthority } from '../../specs/uncommitted/attempts';
 import { pruneUncommitted } from '../../specs/uncommitted/prune';
 import type { AgentAttemptDependencies } from '../agent/dependencies';
 import { exclusiveOfPostActions } from '../agent/finalize/post-actions';
-import { recordOwnerCommitIntent, settleOwnerCommits } from '../agent/owner/owner-commit';
+import {
+  recordOwnerCommitIntent,
+  recoverOwnerCommits,
+  settleOwnerCommits,
+} from '../agent/owner/owner-commit';
 import { readCheckoutGitFacts, type CheckoutFile } from './state';
 
 export interface CheckoutCommitInput {
@@ -24,6 +32,8 @@ export interface CheckoutCommitInput {
   readonly revision: string;
   /** The owner's message (the scope's default message when absent). */
   readonly message?: string;
+  /** Who commits (the authenticated principal), recorded in the commit's journal. */
+  readonly principal: string;
 }
 
 export interface CheckoutCommitResult extends ManualCommitCommandResult {
@@ -35,6 +45,7 @@ const LOCKED_REASON: Record<NonNullable<CheckoutFile['locked']>, string> = {
   'other-owner': "another Specification's or the definitions' saved file",
   oversize: 'too large for SpecFlow to verify',
   folder: 'a nested repository',
+  symlink: 'a symbolic link (commit it with Git)',
   'attempt-commit-pending': "an agent attempt's work whose own commit is about to run",
 };
 
@@ -62,16 +73,33 @@ export async function commitCheckoutFiles(
   input: CheckoutCommitInput,
   options: Pick<ManualCommitCommandOptions, 'deps' | 'queue'> = {},
 ): Promise<CheckoutCommitResult> {
-  // The same operation id again: the stored result (or the roll-forward of an interrupted one).
-  if ((await findManualCommitJournal(engine.context, input.operationId)) !== undefined) {
+  // The same operation id again: the stored result (or the roll-forward of an interrupted one),
+  // only for the same request (the same files, by the same principal).
+  const known = await findManualCommitJournal(engine.context, input.operationId);
+  if (known !== undefined) {
+    const snapshot = (await readSnapshot(engine.context, known)).map((entry) => entry.path);
+    const wanted = new Set(input.paths);
+    if (
+      known.principal !== input.principal ||
+      snapshot.length !== wanted.size ||
+      !snapshot.every((path) => wanted.has(path))
+    ) {
+      throw manualCommitError(
+        'operation-conflict',
+        'This operation id was used for a different request.',
+      );
+    }
+
     const replayed = await recoverManualCommitOperation(
       engine,
       input.operationId,
       'resume',
       options,
     );
+    // A crash may have left the record of a failed attempt's commit unresolved: settle it now.
+    const released = await recoverOwnerCommits(dependencies);
 
-    return { ...replayed, replayed: true, released: [] };
+    return { ...replayed, replayed: true, released };
   }
 
   const facts = await readCheckoutGitFacts(engine, dependencies, input.specId);
@@ -123,6 +151,7 @@ export async function commitCheckoutFiles(
           paths: plan.ledger,
           declared: plan.declared,
           adoptEdited: true,
+          principal: input.principal,
         },
         { ...options, ownerCommit: mintOwnerCommitAuthority(failedAttempts) },
       );

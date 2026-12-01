@@ -1,5 +1,5 @@
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
-import { Button, Icon, Typography } from '@nevo/ui';
+import { Button, Icon, Typography, cn } from '@nevo/ui';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { TextAction } from '../../../shared/actions';
@@ -35,15 +35,13 @@ export function blockerLine(t: TFunction, state: On): string | undefined {
   return state.waits.close ? t('git.repository.waitsClose') : undefined;
 }
 
-/** A label and its value on one line (Branch, Base). */
+/** A label and its value (Branch, Base): the value right after its label's column, never far away. */
 function Fact({ label, value }: { readonly label: string; readonly value: string }) {
   return (
-    <div className="flex min-w-0 items-baseline justify-between gap-4 text-body-sm">
-      <dt className="shrink-0 text-content-secondary">{label}</dt>
-      <dd className="m-0 min-w-0 text-right text-content-primary [overflow-wrap:anywhere]">
-        {value}
-      </dd>
-    </div>
+    <>
+      <dt className="text-content-secondary">{label}</dt>
+      <dd className="m-0 min-w-0 text-content-primary [overflow-wrap:anywhere]">{value}</dd>
+    </>
   );
 }
 
@@ -92,7 +90,7 @@ export function RepositoryBlock({
       />
       {state ? (
         <>
-          <dl className="m-0 grid gap-1.5">
+          <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1.5 text-body-sm">
             <Fact label={t('git.repository.branch')} value={state.branch} />
             {state.base ? <Fact label={t('git.repository.base')} value={state.base} /> : null}
           </dl>
@@ -100,7 +98,11 @@ export function RepositoryBlock({
             <div className="flex min-w-0 items-start gap-3 border-t border-border-default pt-3">
               <productIcons.changedFiles
                 aria-hidden="true"
-                className="mt-0.5 size-4 shrink-0 text-status-attention"
+                // Yellow is waiting or attention (Visual conventions): only while an action waits.
+                className={cn(
+                  'mt-0.5 size-4 shrink-0',
+                  blocker && !state.incomplete ? 'text-status-attention' : 'text-content-muted',
+                )}
               />
               <div className="grid min-w-0 flex-1 gap-0.5">
                 <Typography as="p" variant="body-sm" className="font-medium text-content-primary">

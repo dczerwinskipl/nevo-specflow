@@ -92,4 +92,21 @@ describe('theme preference', () => {
 
     expect(root.dataset.nevoTheme).toBe('dark');
   });
+  it('rejects bootstrap inputs that could break out of the inline script', () => {
+    expect(() =>
+      renderThemeBootstrapScript({ storageKey: 'x</script><script>alert(1)//' }),
+    ).toThrow(/storage key/u);
+    expect(() =>
+      renderThemeBootstrapScript({
+        storageKey: 'test.theme',
+        defaultPreference: '</script>' as 'dark',
+      }),
+    ).toThrow(/default theme preference/u);
+  });
+
+  it('emits no opening angle bracket that could close the inline script', () => {
+    const script = renderThemeBootstrapScript({ storageKey: 'nevo-specflow.theme' });
+
+    expect(script).not.toContain('<');
+  });
 });

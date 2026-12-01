@@ -165,11 +165,19 @@ describe.each(themeNames)('WCAG 2.2 AA semantic color pairs (%s)', (theme) => {
     ['destructive Button content in a dialog', 'action-danger', ['material-dense']],
     ['destructive Button content on raised', 'action-danger', ['surface-raised']],
     ['a danger menu item', 'action-danger', ['material-frosted']],
+    [
+      'a highlighted danger menu item',
+      'action-danger',
+      ['material-frosted', 'action-danger-subtle'],
+    ],
     ['info status content', 'status-info', workspace],
     ['success status content', 'status-success', workspace],
     ['attention status content', 'status-attention', workspace],
     ['danger status content', 'status-danger', workspace],
-    ['error text on workspace', 'status-danger', workspace],
+    ['danger status text on workspace', 'status-danger', workspace],
+    ['error text on workspace', 'content-error', workspace],
+    ['error text in a dialog', 'content-error', ['material-dense']],
+    ['error text on raised', 'content-error', ['surface-raised']],
   ])('%s has at least 4.5:1 text contrast', (_label, foreground, surfaces) => {
     expect(contrast(foreground, surfaces)).toBeGreaterThanOrEqual(4.5);
   });

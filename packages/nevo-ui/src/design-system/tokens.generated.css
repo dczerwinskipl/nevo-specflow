@@ -41,8 +41,8 @@
   --color-status-success: #82d1ac;
   --color-status-attention: #e0b775;
   --color-status-danger: #f87171;
-  --color-content-error: #ef4444;
-  --color-border-error: #ef4444;
+  --color-content-error: #f36262;
+  --color-border-error: #f36262;
   --color-scrollbar-thumb: rgba(255, 255, 255, 0.16);
   --color-scrollbar-thumb-hover: rgba(255, 255, 255, 0.26);
   --color-scroll-edge-indicator: color-mix(in srgb, var(--color-content-primary) 8%, transparent);
@@ -126,8 +126,8 @@
   --color-status-success: #82d1ac;
   --color-status-attention: #e0b775;
   --color-status-danger: #f87171;
-  --color-content-error: #ef4444;
-  --color-border-error: #ef4444;
+  --color-content-error: #f36262;
+  --color-border-error: #f36262;
   --color-scrollbar-thumb: rgba(255, 255, 255, 0.16);
   --color-scrollbar-thumb-hover: rgba(255, 255, 255, 0.26);
   --color-scroll-edge-indicator: color-mix(in srgb, var(--color-content-primary) 8%, transparent);
@@ -187,7 +187,7 @@
   --color-content-link: #275cae;
   --color-content-link-hover: #1d4a91;
   --color-action-danger: #d42222;
-  --color-action-danger-subtle: rgba(212, 34, 34, 0.06);
+  --color-action-danger-subtle: rgba(212, 34, 34, 0.03);
   --color-status-info: #2563eb;
   --color-status-success: #23745b;
   --color-status-attention: #946018;

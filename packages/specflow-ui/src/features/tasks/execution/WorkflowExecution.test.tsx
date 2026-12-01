@@ -1337,6 +1337,7 @@ it('says in Now why the agent Create asked for did not start, and that nothing s
       }}
       headingId="now"
       links={{}}
+      artifactOptions={[]}
     />,
   );
 

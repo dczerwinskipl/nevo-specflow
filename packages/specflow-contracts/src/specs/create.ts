@@ -8,7 +8,7 @@ import {
 } from '../documents';
 import { WorkspaceIdSchema } from '../identifiers';
 import { OperationIdSchema } from '../operations/progress';
-import { AgentOptionSchema } from '../workflow/projection';
+import { FirstStepNotStartedSchema } from '../workflow/projection';
 import { SPEC_SLUG_MAX_LENGTH, SPEC_SLUG_PATTERN } from './slug';
 
 const UuidSchema = Type.String({
@@ -69,9 +69,9 @@ const CreateFirstStepRefSchema = Type.Object(
 
 /**
  * What became of the first-step intent once the Specification exists: the agent `started` (its
- * Session and attempt), or `not-started` with the refusal's stable `code` and, when the refusal is
- * about the agent or the checkout, the agent option that explains it (the same shape Run with agent
- * shows). A refused start never undoes the Create: the Specification exists and Run with agent (a
+ * Session and attempt), or `not-started` with the refusal's stable `code`, its reason (`detail`) and,
+ * when the refusal is about the agent or the checkout, the agent option that explains it (the same
+ * shape Run with agent shows). A refused start never undoes the Create: the Specification exists and Run with agent (a
  * new request) is the way on.
  */
 export const CreateFirstStepResultSchema = Type.Union([
@@ -84,15 +84,7 @@ export const CreateFirstStepResultSchema = Type.Union([
     },
     { additionalProperties: false },
   ),
-  Type.Object(
-    {
-      status: Type.Literal('not-started'),
-      step: CreateFirstStepRefSchema,
-      code: Type.String({ minLength: 1 }),
-      agent: Type.Optional(AgentOptionSchema),
-    },
-    { additionalProperties: false },
-  ),
+  FirstStepNotStartedSchema,
 ]);
 export type CreateFirstStepResult = Static<typeof CreateFirstStepResultSchema>;
 

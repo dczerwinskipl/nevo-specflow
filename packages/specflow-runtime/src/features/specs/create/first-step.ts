@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 
 import type { CreateFirstStepRequest, CreateFirstStepResult } from '@nevo/specflow-contracts/specs';
-import type { AgentOption } from '@nevo/specflow-contracts/workflow';
+import type { AgentOption, FirstStepNotStarted } from '@nevo/specflow-contracts/workflow';
 import {
   CreateOperationError,
   inspectPublicCreateOperation,
@@ -35,8 +35,19 @@ export interface FirstStepStarter {
     readonly model?: string;
     readonly effort?: string;
   }): Promise<{ readonly sessionId: string; readonly attemptId: string }>;
-  /** A refusal of the start in the workflow vocabulary; undefined for an unexpected failure. */
-  refusal(error: unknown): { readonly code: string; readonly agent?: AgentOption } | undefined;
+  /**
+   * A refusal of the start in the workflow vocabulary, with its reason in the Runtime's words;
+   * undefined for an unexpected failure.
+   */
+  refusal(
+    error: unknown,
+  ): { readonly code: string; readonly agent?: AgentOption; readonly detail?: string } | undefined;
+  /**
+   * Settles once the agents' providers answered their first readiness check (the catalogue a start
+   * is judged against), so a start right after the Runtime started is not judged against a provider
+   * that is still being checked. Absent: nothing to wait for.
+   */
+  ready?(): Promise<void>;
 }
 
 export interface CreateFirstStep {
@@ -62,6 +73,11 @@ export interface CreateFirstStep {
   /** The stored intent of an operation (inspection, operations list). */
   read(operationId: string): Promise<StoredFirstStepIntent | undefined>;
   /**
+   * The refused first-step start of the Specification's Create, when there was one (the Overview's
+   * Now and Activity history say it); undefined when none was asked, it started or is not settled.
+   */
+  notStartedOf(specId: string): Promise<FirstStepNotStarted | undefined>;
+  /**
    * Drops the intent of a Create that failed: always when its journal never existed, and when the
    * Create was definitely refused (`definite`); an uncertain outcome keeps it for the retry.
    */
@@ -72,6 +88,7 @@ export interface CreateFirstStep {
    * The Runtime startup step: the start of every intent whose Create completed while no start was
    * made (the Runtime stopped in between), as the principal stored with it. Intents of Creates that
    * never reserved anything are dropped; intents of unfinished Creates wait for the Create's retry.
+   * The caller runs it once the server listens; it waits for the providers' first check itself.
    */
   resume(
     engine: SpecFlowEngine,
@@ -88,6 +105,14 @@ const RETENTION_MS = 30 * 24 * 60 * 60 * 1000;
 /** Refusals that say nothing final about the agent: the start is tried again later. */
 const TRANSIENT_CODES: ReadonlySet<string> = new Set(['WORKFLOW_UNAVAILABLE']);
 
+/**
+ * A provider that is not ready may be one still being checked (a Runtime that just started) or one
+ * that is briefly unavailable: the start is tried again in this process (bounded by the retry
+ * delays), each time after the providers answered; only a refusal that outlasts them is recorded.
+ */
+const isProviderNotReady = (agent: AgentOption | undefined) =>
+  agent?.kind === 'unavailable' && agent.reason === 'provider-not-ready';
+
 /** Waits between in-process attempts of a start that failed for a reason that may pass. */
 const DEFAULT_RETRY_DELAYS_MS = [1000, 3000];
 
@@ -102,6 +127,21 @@ const conflict = () =>
     'CREATE_CONFLICT',
     'This operation id was used for a Create with another first-step intent.',
   );
+
+/** The reason of a refusal in words: its own detail, its agent option's, else its code. */
+function reasonOf(refusal: {
+  readonly code: string;
+  readonly agent?: AgentOption;
+  readonly detail?: string;
+}): string {
+  const agentDetail =
+    refusal.agent?.kind === 'unavailable' && 'detail' in refusal.agent
+      ? refusal.agent.detail
+      : undefined;
+  const text = (refusal.detail ?? agentDetail ?? '').trim() || refusal.code;
+
+  return text.length > 2000 ? `${text.slice(0, 1999)}…` : text;
+}
 
 export function firstStepIntentDirectory(engine: SpecFlowEngine): string {
   return join(engine.context.project.stateRoot, FIRST_STEP_INTENT_RELATIVE_DIR);
@@ -146,13 +186,22 @@ export function createFirstStep(options: {
   const retryDelays = options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS;
   let stopped = false;
 
-  /** One attempt: the result, `final` only for a start made or a real refusal. */
+  /**
+   * One attempt. `pending`: no answer about the agent (a store unavailable for now, an unexpected
+   * failure, a shutdown); `retry`: a refusal that may pass (a provider not ready yet), recorded only
+   * when it outlasts the retries.
+   */
   async function attempt(
     current: StoredFirstStepIntent,
     specId: string,
-  ): Promise<CreateFirstStepResult | undefined> {
+  ): Promise<
+    | { readonly kind: 'settled' | 'retry'; readonly result: CreateFirstStepResult }
+    | { readonly kind: 'pending' }
+  > {
     const { request, step } = current;
     try {
+      // The start is judged against the providers' readiness: never against one still being checked.
+      await options.starter.ready?.();
       const started = await options.starter.start({
         operationId: current.operationId,
         specId,
@@ -164,10 +213,13 @@ export function createFirstStep(options: {
       });
 
       return {
-        status: 'started',
-        step,
-        sessionId: started.sessionId,
-        attemptId: started.attemptId,
+        kind: 'settled',
+        result: {
+          status: 'started',
+          step,
+          sessionId: started.sessionId,
+          attemptId: started.attemptId,
+        },
       };
     } catch (error) {
       const refusal = options.starter.refusal(error);
@@ -175,15 +227,20 @@ export function createFirstStep(options: {
       // agent's answer: the intent stays pending (the derived request id finds a start that was
       // made meanwhile, so a later attempt never starts twice).
       if (!refusal || TRANSIENT_CODES.has(refusal.code)) {
-        return undefined;
+        return { kind: 'pending' };
       }
 
-      return {
+      const result: FirstStepNotStarted = {
         status: 'not-started',
         step,
         code: refusal.code,
         ...(refusal.agent ? { agent: refusal.agent } : {}),
+        // Always a reason: the refusal's own words, else its agent option's, else its code.
+        detail: reasonOf(refusal),
+        at: now().toISOString(),
       };
+
+      return { kind: isProviderNotReady(refusal.agent) ? 'retry' : 'settled', result };
     }
   }
 
@@ -196,21 +253,29 @@ export function createFirstStep(options: {
       return current.result;
     }
 
-    let result = await attempt(current, specId);
+    let outcome = await attempt(current, specId);
     for (const delay of retryDelays) {
-      if (result || stopped) {
+      if (outcome.kind === 'settled' || stopped) {
         break;
       }
 
       await new Promise((resolve) => setTimeout(resolve, delay));
-      result = stopped ? undefined : await attempt(current, specId);
+      if (stopped) {
+        break;
+      }
+
+      outcome = await attempt(current, specId);
     }
 
-    if (result) {
-      await store.write({ ...current, result });
+    // A refusal that may pass but outlasted the retries is the answer now, with its reason; only
+    // no answer at all keeps the intent pending.
+    if (outcome.kind === 'pending') {
+      return undefined;
     }
 
-    return result;
+    await store.write({ ...current, specId, result: outcome.result });
+
+    return outcome.result;
   }
 
   const settle: CreateFirstStep['settle'] = (intent, specId) => {
@@ -285,6 +350,13 @@ export function createFirstStep(options: {
     },
     settle,
     read: (operationId) => store.read(operationId),
+    async notStartedOf(specId) {
+      const refused = (await store.list()).flatMap((intent) =>
+        intent.specId === specId && intent.result?.status === 'not-started' ? [intent.result] : [],
+      );
+
+      return refused.at(-1);
+    },
     async forgetFailed(engine, operationId, definite) {
       const journal = await inspectPublicCreateOperation(engine, operationId).catch(
         () => 'unknown' as const,
@@ -297,6 +369,9 @@ export function createFirstStep(options: {
       stopped = true;
     },
     async resume(engine, onFailure) {
+      // Nothing is judged before the providers answered their first check: a start judged against
+      // a provider still being checked would be refused for a reason that is not true.
+      await options.starter.ready?.().catch(() => undefined);
       for (const intent of await store.list()) {
         try {
           const expired = now().getTime() - Date.parse(intent.createdAt) > RETENTION_MS;

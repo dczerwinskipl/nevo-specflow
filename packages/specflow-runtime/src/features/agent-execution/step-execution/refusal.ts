@@ -56,20 +56,21 @@ export function stepExecutionRefusal(error: unknown): WorkflowFailure | undefine
 }
 
 /**
- * A refused start as Create's first-step result keeps it: its stable code and, when the refusal is
- * about the agent or the checkout, the agent option that explains it (an attribution of
+ * A refused start as Create's first-step result keeps it: its stable code, its reason in words and,
+ * when the refusal is about the agent or the checkout, the agent option that explains it (an attribution of
  * uncommitted changes becomes the same option Run with agent shows for it).
  */
 export function firstStepRefusal(
   error: unknown,
-): { readonly code: string; readonly agent?: AgentOption } | undefined {
+): { readonly code: string; readonly agent?: AgentOption; readonly detail?: string } | undefined {
   const failure = stepExecutionRefusal(error);
   if (!failure) {
     return undefined;
   }
 
-  const { code, details } = failure.body as {
+  const { code, message, details } = failure.body as {
     readonly code: string;
+    readonly message?: string;
     readonly details?: {
       readonly agent?: AgentOption;
       readonly attribution?: { readonly paths: readonly string[]; readonly count: number };
@@ -83,8 +84,12 @@ export function firstStepRefusal(
       : code === 'WORKFLOW_OWNER_WORK_UNCOMMITTED'
         ? ('owner-work-uncommitted' as const)
         : undefined;
+  // The reason in words: what precisely blocks the agent, else the refusal's own message.
+  const agentDetail = agent?.kind === 'unavailable' ? agent.detail : undefined;
+  const detail = agentDetail ?? (message?.trim() ? message : undefined);
+  const said = detail !== undefined ? { detail } : {};
   if (agent) {
-    return { code, agent };
+    return { code, agent, ...said };
   }
 
   if (reason && attribution) {
@@ -96,8 +101,9 @@ export function firstStepRefusal(
         paths: [...attribution.paths],
         count: attribution.count,
       },
+      ...said,
     };
   }
 
-  return { code };
+  return { code, ...said };
 }

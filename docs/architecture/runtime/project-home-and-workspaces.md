@@ -52,7 +52,7 @@ For healthy attached workspaces and regular configuration files this is
 Registry-only, canonical overview, workspace and document reads still start no Git processes,
 and Git-disabled reads never run these inherent fact queries either.
 
-A workflow mutation (a step start, finish, return or abandon, a Task change, together with the
+A workflow mutation (a step start, an agent start with its owner commit and brief, finish, return or abandon, a Task change, together with the
 post actions of a finish) proves the Project Home **once per operation**: its first control-lock
 admission resolves it with Git, and the rest of the operation reuses those answers instead of
 resolving the Project Home again for every Specification lookup. A later lock section of the same

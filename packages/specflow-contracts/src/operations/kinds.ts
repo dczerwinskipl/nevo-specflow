@@ -1,6 +1,7 @@
 import { Type } from 'typebox';
 
 import { CreatedSpecSchema } from '../specs/create';
+import { AgentStepExecutionResultSchema } from '../workflow/commands';
 import { createOperationProgressEventSchema } from './progress';
 
 /** Stable, public step vocabulary of the Specification create operation (not raw journal stages). */
@@ -42,6 +43,26 @@ const specificationCreateEventSchema = createOperationProgressEventSchema(
 );
 
 /**
+ * Stable, public step vocabulary of an agent start (Run with agent, Continue, Hand to agent): the
+ * checks of the agent and the checkout, the attempt the workflow records (with the owner's commit
+ * before it), the Session it runs in (a fresh one only; `skipped` when the Session is continued) and
+ * the agent's Turn. The stream is keyed by the start's `requestId`.
+ */
+export const AGENT_STEP_EXECUTION_STEPS = [
+  'checking',
+  'recording',
+  'opening-session',
+  'starting-agent',
+] as const;
+export type AgentStepExecutionStep = (typeof AGENT_STEP_EXECUTION_STEPS)[number];
+
+const agentStepExecutionEventSchema = createOperationProgressEventSchema(
+  Type.Literal('agent-step-execution'),
+  Type.Union(AGENT_STEP_EXECUTION_STEPS.map((step) => Type.Literal(step))),
+  AgentStepExecutionResultSchema,
+);
+
+/**
  * Registry of operation kinds that publish progress. To add a kind: define its step vocabulary and
  * typed result here, then publish into the Runtime registry (see docs/engineering).
  */
@@ -49,6 +70,10 @@ export const OPERATION_KINDS = {
   'specification-create': {
     steps: SPECIFICATION_CREATE_STEPS,
     eventSchema: specificationCreateEventSchema,
+  },
+  'agent-step-execution': {
+    steps: AGENT_STEP_EXECUTION_STEPS,
+    eventSchema: agentStepExecutionEventSchema,
   },
 } as const;
 export type OperationKind = keyof typeof OPERATION_KINDS;

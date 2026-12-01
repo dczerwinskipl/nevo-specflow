@@ -22,4 +22,17 @@ describe('a refused Turn as the agent option that explains it', () => {
       },
     });
   });
+
+  it('always keeps the reason in words, also of a refusal that names no agent', () => {
+    expect(
+      firstStepRefusal(new SessionError('PROVIDER_UNAVAILABLE', 'Claude is still being checked.')),
+    ).toMatchObject({
+      code: 'WORKFLOW_AGENT_UNAVAILABLE',
+      agent: { reason: 'provider-not-ready' },
+      detail: 'Claude is still being checked.',
+    });
+    expect(
+      firstStepRefusal(new SessionError('SESSION_INPUT_INVALID', 'A model is required.')),
+    ).toMatchObject({ code: 'WORKFLOW_INPUT_INVALID', detail: 'A model is required.' });
+  });
 });

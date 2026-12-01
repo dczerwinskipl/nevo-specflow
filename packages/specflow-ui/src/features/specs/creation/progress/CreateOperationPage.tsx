@@ -293,6 +293,7 @@ export function CreateOperationPage({
             ) : (
               <Alert role="alert" tone="attention" title={t('create.page.agentNotStarted.title')}>
                 <p>{t('create.page.agentNotStarted.body', { step: agentNotStarted.step.title })}</p>
+                {agentNotStarted.detail ? <p>{agentNotStarted.detail}</p> : null}
               </Alert>
             ))}
 

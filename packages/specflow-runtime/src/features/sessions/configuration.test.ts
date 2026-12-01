@@ -222,4 +222,25 @@ describe('Session configuration: project policy and workstation enablement', () 
       parseSessionsFeatureConfig({ project: allowAll, local: { maxConcurrentAgents: 6 } }),
     ).toThrow('sessions.maxConcurrentAgents is project policy');
   });
+
+  it("names the repository's instructions for agents as a repository file, else nothing", () => {
+    expect(
+      parseSessionsFeatureConfig({
+        project: { ...allowAll, agentInstructions: '.nevo/agent-instructions.md' },
+      }).agentInstructions,
+    ).toBe('.nevo/agent-instructions.md');
+    expect(parseSessionsFeatureConfig({ project: allowAll }).agentInstructions).toBeUndefined();
+    for (const path of [
+      '/etc/rules.md',
+      'C:/rules.md',
+      '../rules.md',
+      'docs//a.md',
+      'a\\b.md',
+      '',
+    ]) {
+      expect(() =>
+        parseSessionsFeatureConfig({ project: { ...allowAll, agentInstructions: path } }),
+      ).toThrow(/sessions.agentInstructions must be a file of the repository/);
+    }
+  });
 });

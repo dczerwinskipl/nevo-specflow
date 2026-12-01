@@ -599,8 +599,20 @@ export function WorkflowNow({
           ),
         })
       : undefined;
+  // Create was asked to start the first step with an agent and the start was refused: said until
+  // the run starts, with why; Run with agent (offered below) tries again.
+  const refusedFirstStep = projection.firstStepNotStarted;
   const note = (
     <>
+      {refusedFirstStep ? (
+        <InlineNote tone="attention" data-now-first-step-not-started="">
+          {t('workflowExecution.now.firstStepNotStarted', {
+            step: refusedFirstStep.step.title || refusedFirstStep.step.id,
+          })}
+          {refusedFirstStep.detail ? ` ${refusedFirstStep.detail}` : null}{' '}
+          {t('workflowExecution.now.firstStepNotStartedNext')}
+        </InlineNote>
+      ) : null}
       {whoActs ? (
         <Typography as="p" variant="body-sm" className="text-content-secondary" data-now-who="">
           {whoActs}

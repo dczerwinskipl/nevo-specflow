@@ -29,6 +29,9 @@ import {
 } from './AgentSession';
 import { NO_AGENT_REASONS, archetypeTitle, optionOfRefusal } from './agentOption';
 import { useAgentStart, type AgentStartOutcome } from './useAgentStart';
+import { agentStartProgressLabel, agentStartProgressSteps } from './agentStartProgress';
+import { OperationProgress } from '../../../../shared/operations/progress/OperationProgress';
+import { useOperationProgress } from '../../../../shared/operations/progress/useOperationProgress';
 import { productIcons } from '../../../../shared/product-icons';
 
 const CODE = <span className="font-mono whitespace-nowrap text-content-primary" />;
@@ -88,8 +91,15 @@ export function AgentStartDialog({
   onStarted,
 }: AgentStartDialogProps) {
   const { t } = useTranslation();
-  const { managedSessionsApi, specificationApi } = useAppServices();
-  const { check, start } = useAgentStart(subject, step.id, open, handOver);
+  const { managedSessionsApi, specificationApi, operationsApi } = useAppServices();
+  const { check, start, progressUrl } = useAgentStart(subject, step.id, open, handOver);
+  // What the start is doing while it runs: the Runtime's stages, not a bare "Starting…".
+  const startProgress = useOperationProgress({
+    api: operationsApi,
+    streamUrl: progressUrl,
+    enabled: start.isPending,
+  });
+  const startStages = start.isPending ? agentStartProgressSteps(startProgress.steps) : [];
   // Literal keys (not a prefix) so the catalogue check sees every key the dialog uses.
   const copy = handOver
     ? {
@@ -301,6 +311,9 @@ export function AgentStartDialog({
               </div>
             ) : null}
             {otherRefusal ? <WorkflowRefusalAlert error={start.error} /> : null}
+            {startStages.length > 0 ? (
+              <OperationProgress steps={startStages} label={agentStartProgressLabel} />
+            ) : null}
             {option ? (
               <>
                 <InlineNote tone="info" icon={productIcons.commit}>

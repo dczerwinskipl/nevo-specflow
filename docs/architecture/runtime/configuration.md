@@ -91,6 +91,7 @@ sessions:
     codex: { allowed: false }
     antigravity: { allowed: false }
   maxConcurrentAgents: 3 # agents writing at once in different checkouts; 1 to 16, default 3
+  agentInstructions: .nevo/agent-instructions.md # optional; default: AGENTS.md when present
 
 git:
   enabled: true
@@ -189,7 +190,10 @@ Current ownership is explicit:
   `enabled` (the managed Sessions feature), `providers.{mock,claude,codex,antigravity}.allowed` and
   `maxConcurrentAgents` (how many agents may write at once in different checkouts, a whole number
   from 1 to 16, default 3; see
-  [Workspace execution claims](workspace-execution-claims.md#the-checkout-is-the-claim));
+  [Workspace execution claims](workspace-execution-claims.md#the-checkout-is-the-claim)) and
+  `agentInstructions` (the repository's rules for agents, a file named by its path from the
+  repository root with `/` separators; every agent brief tells the agent to read it first, and
+  without it the brief points to `AGENTS.md` when there is one);
   local config holds only `providers.<provider>.enabled` and, for real providers, an optional
   absolute `executable`. A provider runs only when the project enables the feature and allows it,
   the workstation does not turn it off, and its CLI is ready. Local config cannot widen policy: a

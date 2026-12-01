@@ -1157,6 +1157,29 @@ export const WorkflowOutlineSchema = Type.Object({
 });
 export type WorkflowOutline = Static<typeof WorkflowOutlineSchema>;
 
+/**
+ * A refused agent start of the first step Create was asked to run (`firstStep`): the step, the
+ * refusal's stable `code`, the agent option that explains it when the refusal is about the agent or
+ * the checkout, and always `detail`, the reason in the Runtime's words (a record written before the
+ * reason was kept has none). `at` is when the start was settled. The Specification exists either
+ * way; Run with agent (a new request) is the way on.
+ */
+export const FirstStepNotStartedSchema = Type.Object(
+  {
+    status: Type.Literal('not-started'),
+    step: Type.Object(
+      { id: Type.String({ minLength: 1 }), title: Type.String() },
+      { additionalProperties: false },
+    ),
+    code: Type.String({ minLength: 1 }),
+    agent: Type.Optional(AgentOptionSchema),
+    detail: Type.Optional(Type.String({ minLength: 1, maxLength: 2000 })),
+    at: Type.Optional(Type.String({ format: 'date-time' })),
+  },
+  { additionalProperties: false },
+);
+export type FirstStepNotStarted = Static<typeof FirstStepNotStartedSchema>;
+
 export const WorkflowActionProjectionSchema = Type.Object(
   {
     subject: WorkflowSubjectSchema,
@@ -1203,6 +1226,12 @@ export const WorkflowActionProjectionSchema = Type.Object(
      * its subjects) whose own commit waits: every action that writes is `unavailable` until it ran.
      */
     attemptCommit: Type.Optional(AttemptCommitHoldSchema),
+    /**
+     * For a Specification whose run has not started: Create was asked to start its first step with
+     * an agent and that start was refused ({@link FirstStepNotStartedSchema}). Run with agent is the
+     * way on; the field goes once the run started.
+     */
+    firstStepNotStarted: Type.Optional(FirstStepNotStartedSchema),
   },
   {
     $id: 'WorkflowActionProjection',

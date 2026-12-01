@@ -40,6 +40,12 @@ export interface SessionsFeatureConfig {
    * Always set by the parser; a configuration built in code without it has the default.
    */
   maxConcurrentAgents?: number;
+  /**
+   * The repository's instructions for agents (`sessions.agentInstructions`, project policy): a
+   * repository-relative file every agent attempt's brief tells the agent to read first. Absent: the
+   * brief points to `AGENTS.md` at the repository root, when there is one.
+   */
+  agentInstructions?: string;
 }
 
 /** Three agents in three worktrees: parallel work without saturating a workstation by default. */
@@ -83,9 +89,15 @@ export function parseSessionsFeatureConfig(
     }
   }
 
-  const { maxConcurrentAgents } = project;
+  const { maxConcurrentAgents, agentInstructions } = project;
+  const instructions = agentInstructions === undefined ? {} : { agentInstructions };
   if (!project.enabled) {
-    return { enabled: false, providers: { mock: { enabled: false } }, maxConcurrentAgents };
+    return {
+      enabled: false,
+      providers: { mock: { enabled: false } },
+      maxConcurrentAgents,
+      ...instructions,
+    };
   }
 
   const effective = (providerId: SessionProviderId) =>
@@ -127,6 +139,7 @@ export function parseSessionsFeatureConfig(
     },
     ...(withheld.length > 0 ? { withheld } : {}),
     maxConcurrentAgents,
+    ...instructions,
   };
 }
 
@@ -134,6 +147,7 @@ function parseProject(value: unknown): {
   enabled: boolean;
   allowed: ReadonlySet<SessionProviderId>;
   maxConcurrentAgents: number;
+  agentInstructions?: string;
 } {
   if (value === undefined) {
     return {
@@ -144,7 +158,15 @@ function parseProject(value: unknown): {
   }
 
   const sessions = record(value, 'sessions');
-  onlyKeys(sessions, new Set(['enabled', 'providers', 'maxConcurrentAgents']), 'sessions');
+  onlyKeys(
+    sessions,
+    new Set(['enabled', 'providers', 'maxConcurrentAgents', 'agentInstructions']),
+    'sessions',
+  );
+  const agentInstructions = repositoryPath(
+    sessions.agentInstructions,
+    'sessions.agentInstructions',
+  );
   boolean(sessions.enabled, 'sessions.enabled');
   const limit = sessions.maxConcurrentAgents ?? DEFAULT_MAX_CONCURRENT_AGENTS;
   if (
@@ -181,7 +203,36 @@ function parseProject(value: unknown): {
     }
   }
 
-  return { enabled: sessions.enabled === true, allowed, maxConcurrentAgents: limit };
+  return {
+    enabled: sessions.enabled === true,
+    allowed,
+    maxConcurrentAgents: limit,
+    ...(agentInstructions === undefined ? {} : { agentInstructions }),
+  };
+}
+
+/** A file of the repository named by its path from the repository root, with `/` separators. */
+function repositoryPath(value: unknown, path: string): string | undefined {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (
+    typeof value !== 'string' ||
+    value.length === 0 ||
+    value.length > 500 ||
+    value.includes('\\') ||
+    value.includes('\0') ||
+    value.startsWith('/') ||
+    /^[A-Za-z]:/u.test(value) ||
+    value.split('/').some((segment) => segment === '' || segment === '.' || segment === '..')
+  ) {
+    throw new RuntimeConfigError(
+      `${path} must be a file of the repository, named by its path from the repository root with / separators (for example AGENTS.md or docs/agents.md).`,
+    );
+  }
+
+  return value;
 }
 
 function parseLocal(

@@ -1320,3 +1320,29 @@ describe('manual workflow execution', () => {
     expect(screen.queryByText(/already finished/)).toBeNull();
   });
 });
+
+it('says in Now why the agent Create asked for did not start, and that nothing started', () => {
+  renderWith(
+    <WorkflowNow
+      subject={{ specId: SPEC }}
+      projection={{
+        ...specificationWorkflowProjection('waiting'),
+        firstStepNotStarted: {
+          status: 'not-started',
+          step: { id: 'requirements', title: 'Gather requirements' },
+          code: 'WORKFLOW_AGENT_UNAVAILABLE',
+          detail: 'Claude Code is not ready.',
+          at: '2026-11-27T11:42:58.000Z',
+        },
+      }}
+      headingId="now"
+      links={{}}
+    />,
+  );
+
+  expect(
+    screen.getByText(
+      /The agent did not start Gather requirements after the specification was created\. Claude Code is not ready\. Nothing was started\./,
+    ),
+  ).toBeTruthy();
+});

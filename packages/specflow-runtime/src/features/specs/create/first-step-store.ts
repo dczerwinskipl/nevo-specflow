@@ -28,6 +28,8 @@ const StoredFirstStepIntentSchema = Type.Object(
       { additionalProperties: false },
     ),
     createdAt: Type.String(),
+    /** The Specification the Create made, recorded with the result (its Overview shows a refusal). */
+    specId: Type.Optional(Type.String({ minLength: 1 })),
     result: Type.Optional(CreateFirstStepResultSchema),
   },
   { additionalProperties: false },

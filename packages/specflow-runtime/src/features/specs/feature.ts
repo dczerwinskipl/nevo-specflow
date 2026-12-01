@@ -1,4 +1,5 @@
 import { ProjectGitCapabilities, SpecCapabilities } from '@nevo/specflow-contracts/specs';
+import type { FirstStepNotStarted } from '@nevo/specflow-contracts/workflow';
 import type { SpecFlowEngine } from '@nevo/specflow-engine';
 
 import type { RuntimeFeature } from '../runtime-feature';
@@ -66,7 +67,13 @@ export interface CreateSpecsFeatureOptions {
   readonly dependencies?: SpecsFeatureDependencies;
 }
 
-export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): RuntimeFeature {
+export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): RuntimeFeature & {
+  /**
+   * The refused agent start of the first step the Specification's Create asked for, if any (the
+   * workflow projection and the Activity history say it); undefined without an agent start.
+   */
+  firstStepNotStarted(specId: string): Promise<FirstStepNotStarted | undefined>;
+} {
   // Demo data is available only through an explicit injected repository.
   // Production composition supplies the Engine; absent Engine is an unavailable
   // source, never a synthetic list of example specifications.
@@ -97,6 +104,7 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
       : undefined);
 
   return {
+    firstStepNotStarted: async (specId) => firstStep?.notStartedOf(specId),
     authorizationResources: [SpecCapabilities, ProjectGitCapabilities],
     register(app) {
       app.register(specsCreateEndpoint, {

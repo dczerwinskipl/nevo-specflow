@@ -42,10 +42,7 @@ export function usePagedHistoryScroll(
   const apply = useCallback(
     (readerMayHaveMoved = false) => {
       const node = scroller.current;
-      // A hidden scroller (its screen kept mounted under a detail) has no layout: nothing measured
-      // there is where the reader is, and the anchor taken before it hid puts them back once it
-      // shows again (Back from a tool's detail, dogfood 4b).
-      if (!node || node.getClientRects().length === 0) {
+      if (!node) {
         return;
       }
 

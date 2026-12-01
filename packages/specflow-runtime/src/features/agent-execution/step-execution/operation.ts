@@ -611,6 +611,40 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   }
 
   /**
+   * Where the subject's open agent attempt's current Turn is (the Specification Now's active works):
+   * its state as the attempt view reads it (`turnState`), whether its proposed result is being
+   * applied, and when the Turn started and ended. Git-free; `undefined` when no agent attempt is
+   * open.
+   */
+  async function turnActivity(subject: WorkflowSubject): Promise<
+    | {
+        readonly step: string;
+        readonly attempt: number;
+        readonly turn: AgentAttemptView['turn']['state'];
+        readonly applying?: boolean;
+        readonly startedAt: string;
+        readonly endedAt?: string;
+      }
+    | undefined
+  > {
+    const active = await engine.activeAttempt(subject);
+    if (!active) {
+      return undefined;
+    }
+
+    const turn = active.journal.turns.at(-1)!;
+
+    return {
+      step: active.step,
+      attempt: active.attempt,
+      turn: await turnState(active),
+      ...(active.journal.proposal?.state === 'pending' ? { applying: true } : {}),
+      startedAt: turn.boundAt,
+      ...(turn.finalizedAt !== undefined ? { endedAt: turn.finalizedAt } : {}),
+    };
+  }
+
+  /**
    * Whether Take over can run now: only once the agent's process is proven ended (its last Turn's
    * claim settled, or never admitted) and no return of the attempt waits to apply. A bound Turn
    * whose Session is still starting it (no claim yet) is `agent-working` too: Take over waits until
@@ -1571,6 +1605,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   return {
     decorate,
     check,
+    turnActivity,
     startAgentStepExecution,
     stopAgentStepExecution,
     returnStep,

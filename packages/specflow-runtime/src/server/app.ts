@@ -332,7 +332,13 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
     : {
         ...specContributions,
         ...(taskEngine && !specContributions?.tasks
-          ? { tasks: createEngineWorkspaceTasks(taskEngine) }
+          ? {
+              // The Tasks' active works read each open agent attempt's Turn from agent execution.
+              tasks: createEngineWorkspaceTasks(
+                taskEngine,
+                agentExecution?.agentStepExecution.turnActivity,
+              ),
+            }
           : {}),
         ...(engine && !specContributions?.documents
           ? { documents: createEngineWorkspaceDocuments(engine) }

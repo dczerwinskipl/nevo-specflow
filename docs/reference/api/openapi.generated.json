@@ -38010,6 +38010,12 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "symlink"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "attempt-commit-pending"
                                     ]
                                   }
@@ -64884,7 +64890,8 @@
                                     "completed",
                                     "total",
                                     "attention",
-                                    "overview"
+                                    "overview",
+                                    "activeWorks"
                                   ],
                                   "properties": {
                                     "groups": {
@@ -68390,6 +68397,122 @@
                                             "type": "string"
                                           }
                                         }
+                                      }
+                                    },
+                                    "activeWorks": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "object",
+                                        "required": [
+                                          "taskId",
+                                          "taskTitle",
+                                          "step",
+                                          "attempt",
+                                          "state",
+                                          "needsOwner",
+                                          "actor",
+                                          "activityAt"
+                                        ],
+                                        "properties": {
+                                          "taskId": {
+                                            "$ref": "#/components/schemas/TaskId"
+                                          },
+                                          "taskTitle": {
+                                            "type": "string"
+                                          },
+                                          "step": {
+                                            "type": "object",
+                                            "required": [
+                                              "id",
+                                              "title"
+                                            ],
+                                            "properties": {
+                                              "id": {
+                                                "type": "string",
+                                                "minLength": 1
+                                              },
+                                              "title": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          "attempt": {
+                                            "type": "integer",
+                                            "minimum": 1
+                                          },
+                                          "state": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "working"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "waiting-for-owner"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "awaiting-confirmation"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "interrupted"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "stopping"
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "needsOwner": {
+                                            "type": "boolean"
+                                          },
+                                          "actor": {
+                                            "type": "object",
+                                            "required": [
+                                              "provider"
+                                            ],
+                                            "properties": {
+                                              "provider": {
+                                                "type": "string",
+                                                "minLength": 1
+                                              },
+                                              "providerTitle": {
+                                                "type": "string"
+                                              },
+                                              "model": {
+                                                "type": "string"
+                                              },
+                                              "modelTitle": {
+                                                "type": "string"
+                                              },
+                                              "effort": {
+                                                "type": "string"
+                                              }
+                                            },
+                                            "additionalProperties": false
+                                          },
+                                          "activityAt": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 40
+                                          },
+                                          "sessionId": {
+                                            "$ref": "#/components/schemas/SessionId"
+                                          }
+                                        },
+                                        "additionalProperties": false
                                       }
                                     }
                                   }

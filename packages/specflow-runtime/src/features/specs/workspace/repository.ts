@@ -1,4 +1,4 @@
-import type { WorkspaceAttention } from '@nevo/specflow-contracts/specs/workspace';
+import type { ActiveWork, WorkspaceAttention } from '@nevo/specflow-contracts/specs/workspace';
 import type { TaskOverview } from '@nevo/specflow-contracts/tasks';
 import type { RequestAuthorization } from '../../auth';
 import type { SessionScopeIdentity } from '../../sessions';
@@ -98,6 +98,8 @@ export interface WorkspaceReadModel {
       readonly onHold?: number;
       readonly attention: WorkspaceAttentionRecord[];
       readonly overview: TaskOverview;
+      /** The Tasks' active works (see the contract); ordered by the workspace composition. */
+      readonly activeWorks: ActiveWork[];
     }>;
     readonly documents: SourceSection<{
       readonly items: {

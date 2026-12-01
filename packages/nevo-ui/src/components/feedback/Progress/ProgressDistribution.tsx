@@ -21,6 +21,15 @@ const toneClasses: Record<ProgressDistributionTone, string> = {
   muted: 'bg-content-muted/45',
 };
 
+/**
+ * The compact bar supports a row's name: the parts that are not progress (can start, dropped)
+ * recede, and stay distinct from each other and from the empty track.
+ */
+const compactToneClasses: Partial<Record<ProgressDistributionTone, string>> = {
+  neutral: 'bg-content-muted/65',
+  muted: 'bg-content-muted/35',
+};
+
 /** Above this many items a segment would be a hairline: one continuous stacked bar instead. */
 export const progressDistributionMaxSegments = 24;
 
@@ -51,6 +60,8 @@ export const ProgressDistribution = forwardRef<HTMLDivElement, ProgressDistribut
     }
 
     const discrete = total <= progressDistributionMaxSegments;
+    const tone = (part: ProgressDistributionTone) =>
+      (size === 'compact' ? compactToneClasses[part] : undefined) ?? toneClasses[part];
 
     return (
       <div
@@ -59,7 +70,7 @@ export const ProgressDistribution = forwardRef<HTMLDivElement, ProgressDistribut
         data-progress-representation={discrete ? 'distribution' : 'distribution-stacked'}
         className={cn(
           'flex w-full overflow-hidden rounded-full',
-          size === 'compact' ? 'h-1' : 'h-progress-track',
+          size === 'compact' ? 'h-progress-track-compact' : 'h-progress-track',
           discrete && 'gap-0.5',
           className,
         )}
@@ -72,7 +83,7 @@ export const ProgressDistribution = forwardRef<HTMLDivElement, ProgressDistribut
                   key={`${partIndex}-${index}`}
                   aria-hidden="true"
                   data-progress-segment={part.tone}
-                  className={cn('h-full min-w-1 flex-1 rounded-[2px]', toneClasses[part.tone])}
+                  className={cn('h-full min-w-1 flex-1 rounded-[2px]', tone(part.tone))}
                 />
               )),
             )
@@ -81,7 +92,7 @@ export const ProgressDistribution = forwardRef<HTMLDivElement, ProgressDistribut
                 key={partIndex}
                 aria-hidden="true"
                 data-progress-part={part.tone}
-                className={cn('h-full', toneClasses[part.tone])}
+                className={cn('h-full', tone(part.tone))}
                 style={{ width: `${(part.count / total) * 100}%` }}
               />
             ))}

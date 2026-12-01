@@ -13,6 +13,7 @@ import {
 import type { SpecificationWorkspaceData } from '../read-model/model';
 import { useWorkspaceRuntime } from './WorkspaceContext';
 import { SpecificationSummarySection, PreparationSection } from './sections';
+import { workspaceSectionDivider } from '../../../shared/workspace-section';
 import { usePreserveFocusAcrossLayout } from './usePreserveFocusAcrossLayout';
 import { SpecificationNow, useSpecificationNowVisible } from '../../tasks';
 
@@ -25,9 +26,9 @@ export const OVERVIEW_TWO_COLUMN_MIN_WIDTH = 1408;
 export const OVERVIEW_TWO_COLUMN_HYSTERESIS = 16;
 
 /** The first section of a column starts 12 px under the summary, without a divider. */
-const opening = 'pt-3 pb-4 @min-[40rem]/work:pb-5';
-/** Every later section is divided from the one above it. */
-const following = 'border-t border-border-default py-4 @min-[40rem]/work:py-5';
+const opening = 'pt-3 pb-4';
+/** Every later section is divided from the one above it (the shared section divider). */
+const following = workspaceSectionDivider;
 /** A slot outlet's first section opens its column (its own wrapper carries the divider). */
 const opensColumn = '[&>*:first-child]:border-t-0 [&>*:first-child]:pt-3';
 /**

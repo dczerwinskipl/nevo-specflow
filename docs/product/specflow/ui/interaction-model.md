@@ -387,16 +387,34 @@ header carries its title and state.
 
 **Typography levels.** One level per role, tokens only:
 
-| Level                 | Token and colour                                       | Example                                  |
-| --------------------- | ------------------------------------------------------ | ---------------------------------------- |
-| Entity title          | `title-lg`, `content-primary`                          | the Specification's or Task's title      |
-| Current workflow step | `title-sm`, `content-primary`                          | "Waiting for Tasks", "Implement" in Now  |
-| Section label         | `section-label`                                        | NOW, DOCUMENTS, TASKS                    |
-| Primary content       | `body-md`, `content-primary`                           | the Goal, an agent's answer, a count     |
-| Progress commentary   | `body-md` or `body-sm`, `content-secondary`            | a step's purpose, the agent's Commentary |
-| Metadata              | `body-sm`, `content-muted`                             | "Task · Implementation", a time          |
-| Agent name            | `AgentName` (`body-md` in Now, `body-sm` in a Session) | "Claude Code · Opus 5.5"                 |
-| Text action           | `TextAction` or the DS `Link`, `content-link`          | View dependencies, Open session          |
+| Level                 | Token and colour                                       | Example                                          |
+| --------------------- | ------------------------------------------------------ | ------------------------------------------------ |
+| Entity title          | `title-lg`, `content-primary`                          | the Specification's or Task's title              |
+| Section title         | `section-title`, `content-primary`, sentence case      | Now, Repository, Tasks, Sessions, Documents      |
+| Current workflow step | `title-sm`, `content-primary`                          | "Waiting for Tasks", "Implement" in Now          |
+| Group label           | `label-sm` medium, `content-primary`                   | "Ready to start" in Tasks, "Last hand-off"       |
+| Primary content       | `body-md`, `content-primary`                           | the Goal, an agent's answer, a count             |
+| Progress commentary   | `body-md` or `body-sm`, `content-secondary`            | a step's purpose, the agent's Commentary         |
+| Metadata              | `body-sm`, `content-muted`                             | "Task · Implementation", a key, a time, an actor |
+| Agent name            | `AgentName` (`body-md` in Now, `body-sm` in a Session) | "Claude Code · Opus 5.5"                         |
+| Text action           | `TextAction` or the DS `Link`, `content-link`          | View dependencies, Open session                  |
+
+**Section hierarchy** (owner review 2026-12-01). A page section (Now, Repository, Requires attention,
+Tasks, Sessions, Documents on the Overview; the same sections on the Task page) is headed by
+`WorkspaceSection.Header` (`section-title`, with the section's icon at `sm` in `content-secondary`)
+and, after the first, opens with the shared section divider (`workspaceSectionDivider`:
+`divider-section`, 16 px on each side, so 32 px between sections). Inside a section the rhythm is
+8-12 px and a divider between its groups or rows is the quieter `divider`. The Overview stays flat:
+no section gets a card, background or border. The uppercase `section-label` stays with navigation,
+menus and the Session's Context pane, where it labels groups of links, not page sections.
+
+**Specifications list rows.** The Specification's name (`title-sm`, `content-primary`) is the one
+strong line of a row; its key is metadata (`content-muted`). The workflow and Task progress support
+it: their labels are `body-sm` in `content-secondary` with the counts ("Step 6 of 7", "2 ready to
+start") and the step's detail line in `content-muted`, and both bars are the compact 3 px track
+(`progress-track-compact`), whose inactive parts (steps already passed, Tasks that can start,
+cancelled Tasks) are quieter than in the Now while staying distinct from the empty track. The two
+bars keep their meaning: the step track is a position, the Task bar a distribution.
 
 **Action hierarchy.** **Primary** (`Button`, default variant) is the one main action of the state
 (Continue, Start Implement, Approve). **Secondary** (`Button variant="secondary"`) is its

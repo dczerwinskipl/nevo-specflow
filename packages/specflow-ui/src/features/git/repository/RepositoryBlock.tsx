@@ -95,7 +95,7 @@ export function RepositoryBlock({
             {state.base ? <Fact label={t('git.repository.base')} value={state.base} /> : null}
           </dl>
           {count > 0 || state.incomplete ? (
-            <div className="flex min-w-0 items-start gap-3 border-t border-border-default pt-3">
+            <div className="flex min-w-0 items-start gap-3 border-t border-divider pt-3">
               <productIcons.uncommittedFiles
                 aria-hidden="true"
                 className="mt-0.5 size-4 shrink-0 text-content-muted"
@@ -119,7 +119,7 @@ export function RepositoryBlock({
             </div>
           ) : null}
           {pullRequest ? (
-            <div className="flex min-w-0 items-center justify-between gap-3 border-t border-border-default pt-3 text-body-sm">
+            <div className="flex min-w-0 items-center justify-between gap-3 border-t border-divider pt-3 text-body-sm">
               <span className="text-content-primary">
                 {t('common.pullRequestNumber', { number: pullRequest.number })}
               </span>

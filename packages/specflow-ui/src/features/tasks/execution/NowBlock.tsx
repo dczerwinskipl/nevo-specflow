@@ -469,7 +469,7 @@ export function NowBlock({
     <AccentBlock aria-labelledby={headingId} role="region" bleed="narrow" data-workflow-now="">
       <div className="grid gap-3">
         <div className="flex min-h-6 items-center justify-between gap-2">
-          <Typography as="h2" variant="section-label" id={headingId} tabIndex={-1}>
+          <Typography as="h2" variant="section-title" id={headingId} tabIndex={-1}>
             {t('workflowExecution.now.heading')}
           </Typography>
           {menu}

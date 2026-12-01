@@ -899,6 +899,54 @@ export const WorkflowPhasesMobile: Story = {
     }
   },
 };
+/** In-progress rows of every shape, repeated to the list length under review. */
+const densityRows = [
+  [
+    'Converge demo and project HTTP APIs',
+    waitingForTasks({ open: 10, total: 11, readyToStart: 2 }),
+    { completed: 1, total: 11 },
+  ],
+  [
+    'Agent workflow entry points and portable skill',
+    workflowFixtures.waiting,
+    { completed: 0, total: 12 },
+  ],
+  [
+    'Docs search relevance cutoff for vector-only results',
+    waitingForTasks({ open: 3, total: 4, readyToStart: 0, inProgress: 2 }),
+    { completed: 1, total: 4 },
+  ],
+  ['Provider replay', workflowFixtures.agentWorking, { completed: 0, total: 0 }],
+  ['Account preferences', workflowFixtures.ownerWorking, { completed: 0, total: 0 }],
+  ['Webhook retries', workflowFixtures.changesRequested, { completed: 0, total: 0 }],
+  ['Usage reports', workflowFixtures.readyForNextStep, { completed: 0, total: 0 }],
+] as const;
+const densityState = (count: number): SpecsOverviewState => ({
+  ...workflowPhasesState,
+  projection: {
+    ...workflowPhasesState.projection!,
+    items: Array.from({ length: count }, (_, index) => {
+      const [title, workflow, progress] = densityRows[index % densityRows.length]!;
+
+      return phase(`nevo-${index + 1}`, title, workflow, 'in-progress', { ...progress });
+    }),
+  },
+});
+/**
+ * Scan density (owner review 2026-12-01): the list at 3, 10 and 20 Specifications, where the name
+ * must stay the first thing read and the two progress bars stay supporting.
+ */
+export const Density: Story = {
+  args: { count: 10 } as never,
+  argTypes: {
+    count: { control: 'inline-radio', options: [3, 10, 20] },
+  } as never,
+  render: (args) => {
+    const { count, ...rest } = args as typeof args & { count: number };
+
+    return <OverviewFixture {...rest} state={densityState(Number(count) || 10)} />;
+  },
+};
 /**
  * A project Runtime that knows the specifications but not their work status or progress: ONE flat
  * list (name, key facts, when it was updated), no group of "unavailable" and no empty columns.

@@ -269,8 +269,8 @@ export const PositionGeometryContract: Story = {
       throw new Error('The track fits a narrower container.');
     }
 
-    if (Math.round(narrow.track.getBoundingClientRect().height) !== 4) {
-      throw new Error('The compact track is 4 px high.');
+    if (Math.round(narrow.track.getBoundingClientRect().height) !== 3) {
+      throw new Error('The compact track is 3 px high.');
     }
 
     if (narrow.widths[1]! <= narrow.widths[0]!) {
@@ -388,7 +388,7 @@ export const GeometryContract: Story = {
 
       if (
         Math.abs(bar.getBoundingClientRect().width - scenario.width) > 0.02 ||
-        bar.getBoundingClientRect().height !== 4
+        bar.getBoundingClientRect().height !== 3
       ) {
         throw new Error('Fallback must preserve track geometry.');
       }

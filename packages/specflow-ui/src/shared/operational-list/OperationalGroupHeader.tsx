@@ -88,7 +88,9 @@ export function OperationalGroupHeader({
           as={headingTag}
           {...(headingId ? { id: headingId } : {})}
           variant="label-sm"
-          className="font-semibold text-content-primary"
+          // A group label sits under the section title: medium weight, so the title stays the one
+          // semibold heading of the section (owner review 2026-12-01).
+          className="font-medium text-content-primary"
         >
           {label}
         </Typography>

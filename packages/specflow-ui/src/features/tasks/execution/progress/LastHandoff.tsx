@@ -67,7 +67,7 @@ export function LastHandoff({
           {...(lines.length > 0
             ? {
                 supporting: (
-                  <span className="grid" data-now-handoff-lines="">
+                  <span className="grid text-content-muted" data-now-handoff-lines="">
                     {lines.map((line, index) => (
                       <span key={index}>{line}</span>
                     ))}

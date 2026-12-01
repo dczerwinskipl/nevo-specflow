@@ -82,7 +82,7 @@ describe('SpecificationWorkspace', () => {
 
     // h3 major workspace sections
     expect(markup).toContain('<h3');
-    expect(markup).toContain('text-section-label');
+    expect(markup).toContain('text-section-title');
     expect(markup).toContain('Zadania');
 
     // The Tasks summary names the configured groups as rows, not headings.

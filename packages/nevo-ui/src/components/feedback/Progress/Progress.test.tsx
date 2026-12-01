@@ -200,8 +200,8 @@ describe('Progress', () => {
           position={{ state: 'current', step: 1 }}
         />,
       );
-      expect(html).toContain('h-1');
-      expect(html).not.toContain('h-progress-track');
+      expect(html).toContain('h-progress-track-compact');
+      expect(html).not.toMatch(/h-progress-track(?!-)/);
     });
   });
 });

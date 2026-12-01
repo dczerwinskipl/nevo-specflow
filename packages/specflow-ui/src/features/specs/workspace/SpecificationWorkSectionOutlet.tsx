@@ -1,5 +1,6 @@
 import { Component, type ReactNode } from 'react';
-import { Alert, Button } from '@nevo/ui';
+import { Alert, Button, cn } from '@nevo/ui';
+import { workspaceSectionDivider } from '../../../shared/workspace-section';
 import { useTranslation } from 'react-i18next';
 import type { UiRegistry } from '../../../app/ui-modules/registry';
 import {
@@ -79,7 +80,7 @@ function RegisteredWorkSection({
 
   return (
     // A section that renders nothing (its source has nothing to show) leaves no empty band.
-    <div className="border-t border-border-default py-4 empty:hidden @min-[40rem]/work:py-5">
+    <div className={cn(workspaceSectionDivider, 'empty:hidden')}>
       <Section {...context} />
     </div>
   );

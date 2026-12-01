@@ -2,14 +2,16 @@ import { useTranslation } from 'react-i18next';
 import { useNavigate } from '@tanstack/react-router';
 import { Icon, InformationList } from '@nevo/ui';
 import { OperationalRow } from '../../../../shared/operational-list';
+import { productIcons } from '../../../../shared/product-icons';
 import { WorkspaceSection } from '../../../../shared/workspace-section';
 import { useWorkspaces } from '../../../workspaces/read-model';
 import { currentDocsWorkspace } from '../../current-workspace/currentWorkspaceStore';
 
 /**
- * The contextual entry from a Specification: one compact row, "Documentation" with the name of
- * the workspace the Specification is bound to, after the Specification's own work, aligned with
- * the Documents rows above it. Opening it makes that workspace the tab's current one.
+ * The contextual entry from a Specification: a section like every other Overview section (its
+ * title and icon, owner review 2026-12-01), whose one row is the documentation workspace the
+ * Specification is bound to, after the Specification's own work. Opening it makes that workspace the
+ * tab's current one.
  */
 export function SpecificationDocsSection({ workspaceId }: { workspaceId: string }) {
   const { t } = useTranslation();
@@ -18,12 +20,16 @@ export function SpecificationDocsSection({ workspaceId }: { workspaceId: string 
     (item) => item.workspaceId === workspaceId,
   );
 
+  const label = t('docs.entry.specification.label');
+
   return (
-    <WorkspaceSection aria-label={t('docs.entry.specification.label')}>
+    <WorkspaceSection aria-label={label}>
+      <WorkspaceSection.Header title={label} icon={productIcons.documentation} />
       <InformationList>
         <OperationalRow
-          primary={t('docs.entry.specification.label')}
-          supporting={workspace?.name}
+          // The workspace is the row's name; until it is known the row says where it leads.
+          primary={workspace?.name ?? label}
+          primaryAriaLabel={workspace?.name ? `${label}: ${workspace.name}` : label}
           // A way into the documentation, like the Session Context's rows: the chevron says so.
           trailing={<Icon name="chevron-right" size="sm" className="text-content-muted" />}
           titleAs="span"

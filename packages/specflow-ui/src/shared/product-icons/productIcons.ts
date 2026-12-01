@@ -19,6 +19,7 @@ import {
   Home,
   Library,
   ListOrdered,
+  LocateFixed,
   MessageSquare,
   MessageSquarePlus,
   MessagesSquare,
@@ -91,6 +92,11 @@ export const productIcons = {
   uncommittedFiles: FileDiff,
   /** Activity, Work and attempt history (the clock is the Waiting state). */
   history: History,
+  /**
+   * Now: where the work stands at this moment, the Overview's and Task page's Now section (owner
+   * review 2026-12-01; all-pairs check: no pair above 0.38 at 16 or 20 px).
+   */
+  now: LocateFixed,
   /** A Specification's Overview area. */
   overview: Home,
   /** Something an agent did with a tool. */

@@ -172,7 +172,9 @@ dashboard configuration). The Overview renders what the reads deliver.
   row groups × 2 rows. Compact groups (Done, Cancelled, Ended) are groups like the others, never
   bare links: the same banded group header with the count, **collapsed by default**, that opens in
   place to the group's Tasks as the Tasks page lists them (read with its `?group=<groupId>` filter
-  only once opened); each keeps its own collapsed state while the section lives (owner, 2026-11-30;
+  only once opened). Every `row` group starts open and every compact group (Done, Cancelled, Ended)
+  collapsed; the user's toggle of a group is remembered for the visit, so coming back to the
+  Overview keeps it (owner review 2026-12-01; owner, 2026-11-30;
   replaces the "Done 2 · Cancelled 1" link line of 2026-11-14). A held Task carries its Requires attention overlay on its row
   only when the Engine reports it; the Requires attention item with Resume and Cancel task is the
   section above (its Resume and Start step show busy while their command runs). **All tasks** in the header opens the page; the header's overflow menu holds
@@ -211,7 +213,7 @@ dashboard configuration). The Overview renders what the reads deliver.
 
 `/specs/:specId/tasks` is the Specification's full Task inventory and the navigator's **Tasks**
 item (a Full Task under it keeps Tasks active). It renders the Runtime's grouping as delivered, in
-configured order, with the groups the configuration collapses (Cancelled, Ended) collapsed; the
+configured order, with the groups the configuration collapses (Done, Cancelled, Ended) collapsed; the
 section count is the progress text and the header offers **New task** when the Specification
 projection allows it. No checkboxes and no bulk actions (plan 06 F12 is deferred).
 

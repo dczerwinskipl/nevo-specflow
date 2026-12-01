@@ -141,7 +141,8 @@ export const DEFAULT_DASHBOARD_GROUPING: DashboardGrouping = parseDashboardGroup
       id: 'done',
       name: 'Done',
       summary: 'compact',
-      collapsed: false,
+      // Finished work is collapsed on the Tasks page as on the Overview (owner review 2026-12-01).
+      collapsed: true,
       when: { position: ['terminal'], outcome: ['completed'] },
     },
     {

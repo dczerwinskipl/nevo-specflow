@@ -342,7 +342,7 @@ export const FinishedCommitted: Story = {
 };
 
 /*
- * Another subject's agent holds the project. Its outcome unknown: the Overview says nothing can be
+ * Another subject's agent holds this checkout (ADR 0028). Its outcome unknown: the Overview says nothing can be
  * saved, links the holding Task and its Session, and offers no action of its own.
  */
 export const HoldOutcomeUnknownOnOtherSubject: Story = {
@@ -351,7 +351,7 @@ export const HoldOutcomeUnknownOnOtherSubject: Story = {
     const now = await findNow(canvasElement);
     const alert = await within(now).findByRole('alert', {}, wait);
     await expect(
-      within(alert).getByText('Nothing can be saved in this project right now.'),
+      within(alert).getByText('Nothing can be saved in this checkout right now.'),
     ).toBeVisible();
     await expect(
       within(alert).getByRole('link', { name: 'Token exchange endpoint and session cookie' }),
@@ -369,7 +369,7 @@ export const HoldWorkingOnOtherSubject: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
-      await within(now).findByText(/An agent is working in this project/, {}, wait),
+      await within(now).findByText(/Another agent is working in this checkout/, {}, wait),
     ).toBeVisible();
     await expect(within(now).queryByRole('alert')).toBeNull();
     await expect(within(now).getByRole('button', { name: 'Finish step' })).toBeEnabled();

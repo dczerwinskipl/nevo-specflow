@@ -912,13 +912,40 @@ function tasksSection(
       total: all.length - cancelled,
       cancelled,
       onHold: count('on-hold'),
+      // As the Runtime builds it: a `row` group previews its first two Tasks (and starts open), a
+      // `compact` one is its count (and starts collapsed).
       overview: {
-        rows: [],
-        compact: groups.map((group) => ({
-          groupId: group.id,
-          name: group.name,
-          count: group.tasks.length,
-        })),
+        rows: groups
+          .filter((group) => group.summary === 'row' && group.tasks.length > 0)
+          .map((group) => ({
+            groupId: group.id,
+            name: group.name,
+            count: group.tasks.length,
+            // The preview row's neutral facts: the story reads its title, type and status.
+            tasks: group.tasks.slice(0, 2).map((task) => ({
+              id: task.id,
+              title: task.title,
+              type: task.type ?? { id: 'task', title: 'Task' },
+              dependsOn: task.dependsOn ?? [],
+              status: task.status,
+              facts: {
+                preparation: 'ready' as const,
+                escalated: false,
+                position: { state: 'not-started' as const },
+                startable: false,
+                startBlockers: [],
+                definitionChanged: false,
+              },
+            })),
+            more: Math.max(0, group.tasks.length - 2),
+          })),
+        compact: groups
+          .filter((group) => group.summary !== 'row' && group.tasks.length > 0)
+          .map((group) => ({
+            groupId: group.id,
+            name: group.name,
+            count: group.tasks.length,
+          })),
       },
     },
   };

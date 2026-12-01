@@ -117,8 +117,8 @@ Overlay panels take their surface from the material recipes, not from colour uti
 popovers, Select content, toasts and floating windows use `material-frosted` (through
 `floatingSurfaceClassName` where it applies), `Dialog` and `AlertDialog` panels use
 `material-dense`, `Drawer` panels use `material-inspector`, and every modal overlay adds
-`material-scrim` to its `bg-overlay` backdrop. Do not add `bg-*`, `shadow-*` or a border colour to
-these panels; the recipe owns them. See [Themes, appearance and brand](../theming.md#material-recipes).
+`material-scrim` to its `bg-overlay` backdrop. Do not add `bg-*` or `shadow-*` to these panels;
+the recipe owns them. The panel keeps its own border colour, so a semantic border stays visible. See [Themes, appearance and brand](../theming.md#material-recipes).
 
 ## Drawer sides and sheets
 

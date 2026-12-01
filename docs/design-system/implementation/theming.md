@@ -66,8 +66,9 @@ every theme. Consume themed shadows through their variable: `shadow-(--shadow-ra
 ## Material recipes
 
 `src/design-system/materials.css` holds the material recipes. They are unlayered on purpose: a
-recipe wins over the colour, border and shadow utilities of its host. The host keeps its size,
-radius, padding and position classes.
+recipe wins over the fill and shadow utilities of its host. The host keeps its size, radius,
+padding, position and border colour (`border-border-default`, or a semantic border such as a
+notification's `border-action-primary/60`); a recipe never sets a border colour.
 
 | Recipe               | Use                                                           |
 | -------------------- | ------------------------------------------------------------- |

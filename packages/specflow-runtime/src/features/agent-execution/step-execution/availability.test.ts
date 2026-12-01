@@ -27,9 +27,17 @@ describe('the agent option with the Runtime reasons', () => {
       { reason: 'provider-not-ready', detail: 'Not signed in.' },
     ],
     [
-      'another writer',
+      'another agent in the checkout',
       { ...ready, busy: { detail: 'The agent of Session s is working.' } },
-      { reason: 'project-busy', detail: 'The agent of Session s is working.' },
+      { reason: 'checkout-busy', detail: 'The agent of Session s is working.' },
+    ],
+    [
+      'as many agents as the project allows at once, elsewhere',
+      { ...ready, agents: { running: 3, max: 3 } },
+      {
+        reason: 'agent-limit',
+        detail: expect.stringContaining('maxConcurrentAgents: 3') as string,
+      },
     ],
     [
       'a dirty checkout',
@@ -68,6 +76,19 @@ describe('the agent option with the Runtime reasons', () => {
         baseline: { reason: 'dirty-baseline', paths: [], count: 1 },
       }),
     ).toMatchObject({ reason: 'provider-not-ready' });
+  });
+
+  it('starts below the limit, and names the busy checkout before the limit', () => {
+    expect(withRuntimeReasons(available, { ...ready, agents: { running: 2, max: 3 } })).toBe(
+      available,
+    );
+    expect(
+      withRuntimeReasons(available, {
+        ...ready,
+        busy: { detail: 'x' },
+        agents: { running: 3, max: 3 },
+      }),
+    ).toMatchObject({ reason: 'checkout-busy' });
   });
 
   it("keeps the definitions' own reason and an available option as they are", () => {

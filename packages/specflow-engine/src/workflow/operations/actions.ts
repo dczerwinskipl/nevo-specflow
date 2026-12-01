@@ -148,7 +148,8 @@ export const RUNTIME_AGENT_UNAVAILABLE_REASONS = [
   'dirty-baseline',
   'baseline-changed',
   'owner-work-uncommitted',
-  'project-busy',
+  'checkout-busy',
+  'agent-limit',
   'demo',
 ] as const;
 /**
@@ -239,7 +240,7 @@ export interface AgentAttemptWork {
     readonly sha?: string;
     readonly documents?: number;
     readonly files?: number;
-    /** The owner committed the work in place of the attempt's failed commit (ADR 0028). */
+    /** The owner committed the work in place of the attempt's failed commit (ADR 0029). */
     readonly by?: 'owner';
   };
   readonly changes?: AgentAttemptChanges;
@@ -418,6 +419,11 @@ export type ActionPosition =
        * refused (`WORKFLOW_CONFIRMATION_CHANGED`) when what it would apply changed since.
        */
       readonly confirmsDigest: string;
+      /**
+       * The owner's messages the attempt never delivered before it finished (ADR 0026, D23); the
+       * Runtime adds them from the attempt's journal.
+       */
+      readonly notDelivered?: readonly string[];
     }
   /** The subject has not started or is ready, but its next step cannot start. */
   | {
@@ -599,8 +605,11 @@ export interface SpecificationLevelActions {
   readonly exit?: SpecificationExitActions;
 }
 
-/** The agent holding the whole project, working on another subject (`ActionProjection.projectHold`). */
-export interface ProjectHold {
+/**
+ * The agent holding the checkout the subject works in, working on another subject
+ * (`ActionProjection.checkoutHold`).
+ */
+export interface CheckoutHold {
   readonly kind: 'agent-working' | 'agent-outcome-unknown';
   readonly subject: { readonly specId: string; readonly taskId?: string; readonly title: string };
   readonly sessionId: string;
@@ -639,10 +648,11 @@ export interface ActionProjection {
    */
   readonly attemptCommit?: SpecificationAttemptCommitWait;
   /**
-   * An agent working on another subject holds the project (its Turn runs, or SpecFlow cannot tell
-   * whether its process still runs); only the Runtime adds it.
+   * An agent working on another subject holds the checkout this subject works in (its Turn runs, or
+   * SpecFlow cannot tell whether its process still runs); only the Runtime adds it. Agents in other
+   * checkouts never hold it.
    */
-  readonly projectHold?: ProjectHold;
+  readonly checkoutHold?: CheckoutHold;
   /**
    * For a Task subject that is not broken, in the projection of that one Task (`inspectActions`):
    * its effective context and dependency candidates. A read of several Tasks (`readExecution`,

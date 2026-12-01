@@ -120,10 +120,11 @@ no trailing arrow and no row actions menu.
 
 - **Tasks**: the Overview's Task progress, compact (`TaskProgress`), in the same grammar as the
   workflow: "N of M tasks done" with what else matters about the Tasks on the right of the same
-  label line ("3 ready to start · 1 on hold", the Now's side text), the continuous bar (success
-  fill) across the full width under it; **No tasks yet** (muted) when the Specification has no
-  Tasks, an explicit unknown/invalid text, and nothing for an abandoned run. Never a second
-  segmented track: segments are the workflow's steps.
+  label line ("3 ready to start · 1 on hold", the Now's side text), the Now's Task bar across the
+  full width under it (one segment per Task by state, done first; a stacked bar above 24 Tasks; in
+  progress and ready are coloured while the workflow waits for its Tasks, the list's only read of
+  them, otherwise those Tasks sit in the track); **No tasks yet** (muted) when the Specification has
+  no Tasks, an explicit unknown/invalid text, and nothing for an abandoned run.
 
 Both bars have the compact height and the same alignment, and their empty part is the
 `progress-track` token of the DS `Progress`, shared with the Overview's Now. **Narrow rows read as

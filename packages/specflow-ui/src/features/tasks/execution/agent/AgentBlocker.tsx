@@ -44,7 +44,8 @@ export function blockerKeyOf(option: UnavailableAgent): string {
   const keys: Partial<Record<UnavailableAgent['reason'], string>> = {
     'provider-not-ready': 'providerNotReady',
     'session-unavailable': 'sessionUnavailable',
-    'project-busy': 'projectBusy',
+    'checkout-busy': 'checkoutBusy',
+    'agent-limit': 'agentLimit',
     demo: 'demo',
   };
 
@@ -76,7 +77,7 @@ export function Paths({ option }: { readonly option: UnavailableAgent }) {
 /**
  * What blocks the start, as one attention Alert: what, why and what to do, with the action that
  * resolves it (Check again) inside the alert, never in the dialog footer. The Runtime's plain
- * `detail` (which provider is not ready and why, who holds the project) is shown as it is.
+ * `detail` (which provider is not ready and why, who holds the checkout, how many agents work) is shown as it is.
  * `urgent` is a refusal of a start just sent (`role="alert"`); before that the explanation is a status.
  */
 export function AgentBlocker({
@@ -120,8 +121,11 @@ export function AgentBlocker({
     detail = true;
   } else if (option.reason === 'session-unavailable') {
     key = 'sessionUnavailable';
-  } else if (option.reason === 'project-busy') {
-    key = 'projectBusy';
+  } else if (option.reason === 'checkout-busy') {
+    key = 'checkoutBusy';
+    detail = true;
+  } else if (option.reason === 'agent-limit') {
+    key = 'agentLimit';
     detail = true;
   } else if (option.reason === 'demo') {
     key = 'demo';

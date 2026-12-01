@@ -193,7 +193,7 @@ async function recordDecision(
   }
 
   const next: AgentAttemptJournal = { ...journal, confirmation: { state: decided } };
-  await dependencies.admission(undefined).admitWrite();
+  await dependencies.admission(undefined).admitWrite({ specId: journal.subject.specId });
   await dependencies.journal.publish(next);
   if (isAttemptJournalSettled(next)) {
     await dependencies.journal.settle(next.operationId);

@@ -293,39 +293,6 @@ describe('the Composer Send', () => {
     expect(start).not.toHaveBeenCalled();
   });
 
-  it('disables the Composer up front with the reason while the agent attempt is open', async () => {
-    const start = vi.fn<ManagedSessionsApi['start']>();
-    const served = sessionFixture();
-    const message =
-      "This session belongs to the agent's attempt Draft · attempt 1, which is still open. To tell the agent something, use Continue with a note on the specification.";
-    renderSession(
-      start,
-      {},
-      {
-        ...served,
-        session: {
-          ...served.session,
-          ownerMessageHold: { reason: 'agent-attempt-open', message },
-        },
-      },
-    );
-    await settle();
-
-    // Worded from the reason code in the UI's language, never the server's English text.
-    expect(screen.queryByText(message)).toBeNull();
-    expect(
-      screen.getByText(
-        /To tell the agent something, use Continue with a note on the specification/,
-      ),
-    ).toBeTruthy();
-    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
-    expect(editor.disabled).toBe(true);
-    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Send' }).disabled).toBe(true);
-    fireEvent.submit(editor.closest('form')!);
-    await settle();
-    expect(start).not.toHaveBeenCalled();
-  });
-
   it('sends where crypto.randomUUID is missing (plain http)', async () => {
     vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
     const start = vi.fn<ManagedSessionsApi['start']>().mockResolvedValue({ turnId: 'turn-2' });
@@ -397,5 +364,164 @@ describe('the conversation', () => {
     expect(document.body.textContent?.match(/SpecFlow stopped the Claude process/g)).toHaveLength(
       1,
     );
+  });
+});
+
+describe("the Composer of an open agent attempt's Session", () => {
+  const ATTEMPT = '00000000-0000-4000-8000-0000000000a1';
+  const M1 = '00000000-0000-4000-8000-0000000000f1';
+  type Attempt = NonNullable<SessionSnapshot['session']['agentAttempt']>;
+  /** The Session an agent attempt works in (`open`) or last worked in; `working`: its Turn runs. */
+  function attemptSession(working: boolean, attempt: Partial<Attempt> = {}): SessionSnapshot {
+    const served = sessionFixture();
+
+    return {
+      ...served,
+      session: {
+        ...served.session,
+        capabilities: { ...served.session.capabilities, cancel: true },
+        agentAttempt: { attemptId: ATTEMPT, open: true, input: 'live', messages: [], ...attempt },
+      },
+      ...(working
+        ? {
+            activeTurn: {
+              turnId: served.entries[0]!.turnId,
+              state: 'active' as const,
+              revision: 1,
+              startedAt: '2026-10-25T10:00:00Z',
+            },
+          }
+        : {}),
+    };
+  }
+
+  const queued = (text: string) => ({ messageId: M1, text, sentAt: 't', state: 'queued' as const });
+
+  it('while the agent works, takes an instruction for the same attempt, then shows it Queued', async () => {
+    let sent = false;
+    const start = vi.fn<ManagedSessionsApi['start']>(() => {
+      sent = true;
+
+      return Promise.resolve({ turnId: 'turn-1', delivery: 'delivered' });
+    });
+    const text = 'Be careful: the write must be transactional.';
+    const snapshot = vi.fn<ManagedSessionsApi['snapshot']>(() =>
+      Promise.resolve(
+        withRuntimeTitles(attemptSession(true, sent ? { messages: [queued(text)] } : {})),
+      ),
+    );
+    renderSession(start, { snapshot }, attemptSession(true));
+    await settle();
+
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    expect(editor.disabled).toBe(false);
+    expect(editor.placeholder).toMatch(/^Add an instruction for /);
+    expect(screen.queryByText(/would run outside/)).toBeNull();
+    // Nothing typed: Stop stays; a typed message turns the same action into Send.
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
+    fireEvent.change(editor, { target: { value: text } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await settle();
+
+    const request = start.mock.calls[0]![1];
+    // The attempt's own agent, model and work mode: no overrides.
+    expect(Object.keys(request).sort()).toEqual(['agentAttempt', 'message', 'requestId']);
+    expect(request).toMatchObject({ message: text, agentAttempt: { attemptId: ATTEMPT } });
+    expect(editor.value).toBe('');
+    // Not delivered until the agent's conversation shows it: Queued, its meaning a tooltip.
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.getByLabelText(/^Queued\. .* gets it at its next step\.$/)).toBeTruthy();
+  });
+
+  it('says Delivered on a message the agent was given, and Not delivered once the attempt ended', async () => {
+    const served = attemptSession(false, {
+      open: false,
+      messages: [{ ...queued('Also add a rollback test.'), state: 'not-delivered' }],
+    });
+    renderSession(
+      vi.fn<ManagedSessionsApi['start']>(),
+      {},
+      {
+        ...served,
+        entries: [{ ...served.entries[0]!, id: M1.replace('f1', 'e1'), delivery: 'delivered' }],
+      },
+    );
+    await settle();
+
+    expect(
+      screen.getByLabelText(/^Delivered\. .*does not show whether it acted on it\.$/),
+    ).toBeTruthy();
+    expect(screen.getByText('Also add a rollback test.')).toBeTruthy();
+    expect(screen.getByLabelText(/^Not delivered\. The attempt ended/)).toBeTruthy();
+    // An ended attempt takes no message: the Composer is the Session's own.
+    expect((await screen.findByLabelText<HTMLTextAreaElement>('Message')).placeholder).toMatch(
+      /^Message /,
+    );
+  });
+
+  it('says why the attempt did not continue, beside its queued message', async () => {
+    renderSession(
+      vi.fn<ManagedSessionsApi['start']>(),
+      {},
+      attemptSession(false, {
+        messages: [queued('Check the index.')],
+        continueRefusal: {
+          reason: 'baseline-changed',
+          message: 'Files changed since the agent stopped: a.ts. Commit or undo them.',
+        },
+      }),
+    );
+    await settle();
+
+    expect(screen.getByText('Check the index.')).toBeTruthy();
+    expect(
+      screen.getByText(/did not continue: Files changed since the agent stopped/),
+    ).toBeTruthy();
+  });
+
+  it('with the agent stopped, the same action continues the attempt', async () => {
+    const start = vi
+      .fn<ManagedSessionsApi['start']>()
+      .mockResolvedValue({ turnId: 'turn-2', delivery: 'continued' });
+    renderSession(start, {}, attemptSession(false));
+    await settle();
+
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    expect(editor.placeholder).toMatch(/^Message /);
+    fireEvent.change(editor, { target: { value: 'Please continue with the tests.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await settle();
+
+    expect(start.mock.calls[0]![1]).toMatchObject({ agentAttempt: { attemptId: ATTEMPT } });
+  });
+
+  it.each([
+    ['agent-attempt-closed', /attempt ended before your message reached it/],
+    ['agent-attempt-refused', /cannot continue this attempt now/],
+  ])('keeps the message when the attempt refuses it (%s)', async (reason, copy) => {
+    const start = vi.fn<ManagedSessionsApi['start']>().mockRejectedValue(
+      new ApiError({
+        kind: 'conflict',
+        operation: 'sessions.start',
+        outcome: 'not-applied',
+        retryable: false,
+        status: 409,
+        code: 'TURN_CONFLICT',
+        cause: new HttpClientError('409', {
+          kind: 'http',
+          status: 409,
+          data: { code: 'TURN_CONFLICT', details: { reason } },
+        }),
+      }),
+    );
+    renderSession(start, {}, attemptSession(false));
+    await settle();
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    fireEvent.change(editor, { target: { value: 'Too late?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await settle();
+
+    expect(screen.getByText(copy)).toBeTruthy();
+    expect(editor.value).toBe('Too late?');
   });
 });

@@ -522,7 +522,7 @@ const codes = Type.Unsafe<WorkflowErrorCode>(
 
 /**
  * What holds a Specification whose workflow cannot change now (`WORKFLOW_SPECIFICATION_BUSY`):
- * `agent-turn` an agent Session Turn holds the project-wide write claim (retry once it ends, or stop
+ * `agent-turn` an agent Session Turn holds the write claim of the Specification's checkout (retry once it ends, or stop
  * it); `agent-turn-unknown` that Turn ended without a verified outcome (resolve the Session: Check
  * outcome, or its recovery); `claim-not-held` a write of an agent execution whose claim is no
  * longer held (its Turn settled: start a new one); `close` a Close of the Specification is unsettled. The other values are
@@ -846,6 +846,8 @@ export const AGENT_ATTEMPT_EVENT_KINDS = [
   /** The attempt started when the owner handed their attempt of the step to the agent. */
   'handed-over',
   'turn-started',
+  /** A message the owner wrote to the agent during the attempt (the Session's Composer). */
+  'owner-message',
   'turn-ended',
   'proposal-refused',
   'return-requested',
@@ -912,8 +914,16 @@ export const AgentAttemptHistorySchema = Type.Object({
       turn: Type.Optional(Type.Integer({ minimum: 1 })),
       code: Type.Optional(Type.String()),
       runs: Type.Optional(Type.Integer({ minimum: 1 })),
-      /** A `turn-started` the owner sent a note with: the note (a Continue's note for the agent). */
+      /**
+       * A `turn-started` the owner sent a note with: the note (a Continue's note for the agent); an
+       * `owner-message`: the owner's message.
+       */
       note: Type.Optional(Type.String({ maxLength: AGENT_OWNER_NOTE_MAX_LENGTH })),
+      /**
+       * An `owner-message` not delivered to the agent: `queued` while the attempt is open (its next
+       * Turn carries it), `not-delivered` once the attempt ended without it. Absent: delivered.
+       */
+      delivery: Type.Optional(literals(['queued', 'not-delivered'] as const)),
     }),
     { maxItems: 1000 },
   ),

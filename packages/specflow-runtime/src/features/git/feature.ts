@@ -14,7 +14,7 @@ export interface GitFeatureDependencies {
 }
 
 /**
- * The owner's Git of a Specification's checkout (ADR 0028): the state behind the Repository block
+ * The owner's Git of a Specification's checkout (ADR 0029): the state behind the Repository block
  * and the commit of chosen files. The demo Runtime has no checkout: without an Engine the routes are
  * unavailable, and the Repository block stays hidden.
  */

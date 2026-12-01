@@ -126,7 +126,13 @@ export type DriverFact =
       outcome: TurnOutcome;
       error?: { code: string; message: string; reason?: string };
     }
-  | { kind: 'lost'; message: string };
+  | { kind: 'lost'; message: string }
+  /**
+   * The agent read an owner message written into its running Turn (`ProviderOperation.input`), at
+   * this point of the Turn: the conversation records it as the owner's own `request`. `key` is the
+   * message id the input named.
+   */
+  | { kind: 'owner-message'; key: string; text: string };
 
 export type StoreCommand =
   | {
@@ -148,6 +154,8 @@ export type StoreCommand =
     }
   /** `boolean`: a Session with this id exists (archived included). */
   | { op: 'has-session'; sessionId: string }
+  /** `boolean`: the Session's conversation has this entry (an owner message's entry is its id). */
+  | { op: 'has-entry'; sessionId: string; entryId: string }
   /** `boolean`: the Session has this Turn (in any state). */
   | { op: 'has-turn'; sessionId: string; turnId: string }
   | {
@@ -167,6 +175,8 @@ export type StoreCommand =
       ids?: { turnId: string; invocationId: string };
       /** In-process only (agent step execution): the Turn's `request` entry is SpecFlow's brief. */
       origin?: RequestOrigin;
+      /** In-process only: the owner's messages the brief carries, recorded after it in order. */
+      ownerMessages?: { messageId: string; text: string }[];
     }
   | { op: 'dispatch-intent'; sessionId: string; turnId: string; invocationId: string }
   /** The invocation's native-stop evidence, recorded once, before the dispatch barrier. */

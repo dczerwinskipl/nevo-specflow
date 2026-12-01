@@ -486,14 +486,14 @@ const heldTaskList = {
   ],
 };
 
-/** The projection of a subject while the agent of another subject (t-04) holds the project. */
+/** The projection of a subject while the agent of another subject (t-04) holds its checkout. */
 function withHold(
   base: WorkflowActionProjection,
   kind: 'agent-working' | 'agent-outcome-unknown',
 ): WorkflowActionProjection {
   return {
     ...base,
-    projectHold: {
+    checkoutHold: {
       kind,
       subject: {
         specId: SPEC,

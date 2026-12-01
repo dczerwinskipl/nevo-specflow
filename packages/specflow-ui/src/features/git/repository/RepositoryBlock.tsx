@@ -48,7 +48,7 @@ function Fact({ label, value }: { readonly label: string; readonly value: string
 }
 
 /**
- * The Repository block of the Overview and the Task page (ADR 0028, owner review 2026-11-30): a
+ * The Repository block of the Overview and the Task page (ADR 0029, owner review 2026-11-30): a
  * compact summary of the Specification's checkout, whatever the number of files. It informs; the
  * Commit panel acts. Status, Branch and Base; when files are uncommitted their count, one line of
  * what is blocked (only when something is) and Commit; the pull request when one is known. Nothing

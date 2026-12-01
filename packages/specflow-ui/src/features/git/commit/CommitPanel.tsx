@@ -66,7 +66,7 @@ const committable = (files: readonly CheckoutFile[]) =>
   new Set(files.filter((file) => !file.locked).map((file) => file.path));
 
 /**
- * The Commit panel (ADR 0028, owner review 2026-11-30): an overlay side panel from the right on a
+ * The Commit panel (ADR 0029, owner review 2026-11-30): an overlay side panel from the right on a
  * desktop (it never squeezes the screen under it), full screen below 64rem and on a phone. The
  * uncommitted files on the shared document tree (folders, files, status letter, a checkbox per file
  * and per folder, Select all with "N of M", Find files); the list scrolls on its own between the

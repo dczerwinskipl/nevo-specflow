@@ -8,7 +8,7 @@ import { OperationIdSchema } from '../operations/progress';
 export const CHECKOUT_FILES_MAX = 1000;
 
 /**
- * What an uncommitted file is (ADR 0028): `saved` SpecFlow saved it and it holds what SpecFlow wrote
+ * What an uncommitted file is (ADR 0029): `saved` SpecFlow saved it and it holds what SpecFlow wrote
  * (Run with agent does not wait for it, Close does); `outside` it changed outside SpecFlow (Run with
  * agent and Close wait); `attempt` an agent attempt's work whose commit failed or has not run, or
  * the work of an attempt the owner took over.

@@ -39,7 +39,7 @@ const LOCKED_REASON: Record<NonNullable<CheckoutFile['locked']>, string> = {
 };
 
 /**
- * The owner's commit of chosen uncommitted files of a Specification's checkout (ADR 0028): what
+ * The owner's commit of chosen uncommitted files of a Specification's checkout (ADR 0029): what
  * SpecFlow saved, what changed outside SpecFlow, and a failed or taken-over agent attempt's work,
  * in one commit under the configured Git identity. It is the manual commit (ADR 0018 decision 8:
  * its lease, claims, journal, admission, verification and prune) with what the owner chose:

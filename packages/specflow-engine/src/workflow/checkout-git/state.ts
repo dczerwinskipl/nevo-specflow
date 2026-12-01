@@ -18,7 +18,7 @@ import {
 import { agentAttemptBindingOf } from '../state/model';
 
 /**
- * What one uncommitted file of the checkout is (ADR 0028):
+ * What one uncommitted file of the checkout is (ADR 0029):
  *
  * - `saved`: SpecFlow saved it (a document, a Task file, the execution state) and it still holds
  *   what SpecFlow wrote; Run with agent does not wait for it, Close does;
@@ -166,7 +166,7 @@ async function takenOverAttempts(
 }
 
 /**
- * The Git state of a Specification's checkout for the owner (ADR 0028): its branch, every
+ * The Git state of a Specification's checkout for the owner (ADR 0029): its branch, every
  * uncommitted file with its kind (SpecFlow's save, changed outside SpecFlow, an agent attempt's
  * work), the attempts whose work it is and which actions wait. Built from the Engine's own facts,
  * never duplicated: Git's status and the attribution of each dirty path to the Engine's uncommitted

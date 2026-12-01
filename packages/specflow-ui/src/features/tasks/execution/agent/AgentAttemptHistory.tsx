@@ -373,12 +373,15 @@ function ExceptionalEvents({ item }: { readonly item: AgentHistoryItem }) {
 }
 
 /**
- * The notes the owner sent the agent with a Continue (or a start), in their order: what the owner
- * told the agent to do differently is part of what happened, so the history keeps it.
+ * The notes the owner sent the agent, in their order: with a Continue (or a start), and the
+ * messages written in the Session while the attempt was open (one not delivered says so). What the
+ * owner told the agent to do differently is part of what happened, so the history keeps it.
  */
 function OwnerNotes({ item }: { readonly item: AgentHistoryItem }) {
   const { t, i18n } = useTranslation();
-  const notes = item.agent.events.filter((event) => event.kind === 'turn-started' && event.note);
+  const notes = item.agent.events.filter(
+    (event) => (event.kind === 'turn-started' || event.kind === 'owner-message') && event.note,
+  );
   if (notes.length === 0) {
     return null;
   }
@@ -387,7 +390,14 @@ function OwnerNotes({ item }: { readonly item: AgentHistoryItem }) {
     <ul className="grid gap-0.5 text-body-sm text-content-secondary" data-agent-owner-notes="">
       {notes.map((event, index) => (
         <li key={`note-${index}`} className="whitespace-pre-wrap [overflow-wrap:anywhere]">
-          {t('workflowExecution.attemptHistory.ownerNote', { note: event.note })}
+          {t(
+            event.delivery === 'queued'
+              ? 'workflowExecution.attemptHistory.ownerNoteQueued'
+              : event.delivery === 'not-delivered'
+                ? 'workflowExecution.attemptHistory.ownerNoteNotDelivered'
+                : 'workflowExecution.attemptHistory.ownerNote',
+            { note: event.note },
+          )}
           {event.at ? (
             <span className="text-content-muted"> · {formatWhen(t, event.at, i18n.language)}</span>
           ) : null}

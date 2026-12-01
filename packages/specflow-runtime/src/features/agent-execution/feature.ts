@@ -61,6 +61,8 @@ export interface AgentExecutionFeatureOptions {
   /** The managed Session coordinator, read at request time (absent while Sessions are off). */
   coordinator?: () => SessionCoordinator | undefined;
   projectId?: ProjectIdSource;
+  /** The project's limit of agents writing at once (`sessions.maxConcurrentAgents`). */
+  maxConcurrentAgents?: number;
   /** Test seams. */
   documents?: BrokerDocuments;
   workflow?: BrokerWorkflow;
@@ -119,6 +121,9 @@ export function createAgentExecutionFeature(
       openAttempts,
     }),
     sessions: () => options.coordinator?.(),
+    ...(options.maxConcurrentAgents !== undefined
+      ? { maxConcurrentAgents: options.maxConcurrentAgents }
+      : {}),
   });
 
   // Create's "then run the first step with this agent": a start of the new Specification's first
@@ -230,6 +235,13 @@ export function createAgentExecutionFeature(
     });
   };
 
+  /** The agent attempt a Session of the Specification was made for, if any. */
+  async function originOf(specId: string, sessionId: string) {
+    return (
+      await readAgentSessionOrigins(await openWorkflow(engine, workflowOptions()), specId)
+    ).get(sessionId);
+  }
+
   const agentTurns: AgentTurnAdmission = {
     async admissible(attemptId, invocationId) {
       const attempts = await openAttempts();
@@ -237,12 +249,47 @@ export function createAgentExecutionFeature(
       return () => assertAgentTurnAdmissible(attempts, attemptId, invocationId);
     },
     abandoned: async (attemptId) => settleAbandonedAgentTurn(await openAttempts(), attemptId),
-    async ownerTurnHold(specId, sessionId) {
-      const origin = (
-        await readAgentSessionOrigins(await openWorkflow(engine, workflowOptions()), specId)
-      ).get(sessionId);
+    async attemptMessaging(specId, sessionId) {
+      const origin = await originOf(specId, sessionId);
 
-      return origin ? agentStepExecution.ownerTurnHold(origin.subject, sessionId) : undefined;
+      return origin
+        ? agentStepExecution.attemptMessaging(origin.subject, sessionId, origin.latestAttemptId)
+        : undefined;
+    },
+    async ownerMessage(specId, input) {
+      const origin = await originOf(specId, input.sessionId);
+      if (!origin) {
+        if (input.expectedAttempt !== undefined) {
+          throw new SessionError(
+            'TURN_CONFLICT',
+            "The agent's attempt ended before your message reached it; nothing was sent.",
+            { reason: 'agent-attempt-closed' },
+          );
+        }
+
+        return undefined;
+      }
+
+      try {
+        const result = await agentStepExecution.ownerMessage({ ...input, subject: origin.subject });
+
+        return result && { turnId: result.turnId, delivery: result.delivery };
+      } catch (error) {
+        // The attempt cannot take it now (its Continue refused: a changed baseline, a provider
+        // that is not ready, a busy project): a definite refusal of the Session's own shape,
+        // with the workflow's reason, so the owner keeps the draft. Nothing was sent.
+        const refusal = error instanceof SessionError ? undefined : workflowFailure(error);
+        if (refusal && refusal.status < 500) {
+          throw new SessionError('TURN_CONFLICT', refusal.body.message, {
+            reason:
+              refusal.body.code === 'WORKFLOW_ATTEMPT_MISMATCH'
+                ? 'agent-attempt-closed'
+                : 'agent-attempt-refused',
+          });
+        }
+
+        throw error;
+      }
     },
   };
 
@@ -266,7 +313,7 @@ export function createAgentExecutionFeature(
       try {
         const attempts = await openAttempts();
         const recovery = await recoverAgentAttempts(attempts);
-        // The owner's commits of failed attempts' work a crash left unresolved (ADR 0028).
+        // The owner's commits of failed attempts' work a crash left unresolved (ADR 0029).
         await recoverOwnerCommits(attempts);
         for (const failed of recovery.failed) {
           app.log.warn(

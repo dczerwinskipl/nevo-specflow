@@ -86,7 +86,7 @@ function fakeStarter(options: { refuse?: boolean; fail?: boolean } = {}) {
       error instanceof Error && error.message === 'busy'
         ? {
             code: 'WORKFLOW_AGENT_UNAVAILABLE',
-            agent: { kind: 'unavailable', reason: 'project-busy', detail: 'Another agent works.' },
+            agent: { kind: 'unavailable', reason: 'checkout-busy', detail: 'Another agent works.' },
           }
         : undefined,
   };
@@ -244,7 +244,7 @@ describe('Create with a first-step intent (real Git)', () => {
         status: 'not-started',
         step: { id: 'requirements', title: 'Gather requirements' },
         code: 'WORKFLOW_AGENT_UNAVAILABLE',
-        agent: { kind: 'unavailable', reason: 'project-busy' },
+        agent: { kind: 'unavailable', reason: 'checkout-busy' },
       },
     });
     const row = (await operations()).items.find((item) => item.operationId === operationId);

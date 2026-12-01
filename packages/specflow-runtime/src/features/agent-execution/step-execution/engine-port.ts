@@ -2,10 +2,15 @@ import {
   AttributionRefusalError,
   activeAgentAttempt,
   admitAgentTurn,
+  agentAttemptBindingOf,
   agentAttemptScope,
+  holdsCheckout,
   inspectActionsForRead,
   inspectWorkspaceExecution,
   listUnsettledWorkspaceExecutions,
+  markAgentOwnerMessage,
+  recordAgentContinueRefusal,
+  recordAgentOwnerMessage,
   readAgentAttemptWork,
   readAgentTurnContext,
   readExecutionSnapshotForRead,
@@ -19,8 +24,9 @@ import {
   type AgentAttemptDependencies,
   type AgentAttemptJournal,
   type AgentAttemptWork,
+  type RecordAgentOwnerMessageResult,
   type OwnerReturnResult,
-  type ProjectHold,
+  type CheckoutHold,
   type ReturnToStepInput,
   type TakeOverAgentAttemptInput,
   type TakeOverAgentAttemptResult,
@@ -32,7 +38,7 @@ import {
 } from '@nevo/specflow-engine';
 
 import { renderAgentBrief } from '../brief/render';
-import { projectHoldOf } from './project-hold';
+import { checkoutHoldOf } from './checkout-hold';
 import type { AgentRuntimeFacts } from './availability';
 
 /** The agent attempt the subject's active step is in, as the Engine recorded it. */
@@ -57,13 +63,19 @@ export interface AgentStepEngine {
   claimPhase(
     invocationId: string,
   ): Promise<'admitted' | 'dispatched' | 'unknown' | 'settled' | undefined>;
-  /** An unsettled writer claim of the project, worded for the owner. */
-  busyWriter(): Promise<AgentRuntimeFacts['busy']>;
+  /** An unsettled agent claim of the checkout `workspaceId`, worded for the owner. */
+  busyWriter(workspaceId: string): Promise<AgentRuntimeFacts['busy']>;
   /**
-   * The agent holding the project now: the unsettled execution claim of an agent attempt's Turn
-   * (`unknown` first), with what it works on. Git-free: the claims and the attempt's journal.
+   * The invocations of the agents that take a slot of the project's limit now (claims `admitted`
+   * or `dispatched`, a crashed one awaiting recovery included).
    */
-  projectHold(): Promise<ProjectHold | undefined>;
+  runningAgents(): Promise<readonly string[]>;
+  /**
+   * The agent holding the checkout `workspaceId` now: the unsettled execution claim of an agent
+   * attempt's Turn there (`unknown` first), with what it works on. Git-free: the claims and the
+   * attempt's journal.
+   */
+  checkoutHold(workspaceId: string): Promise<CheckoutHold | undefined>;
   workspaceIdOf(specId: string): Promise<string | undefined>;
   /** The permission rules the archetype lists for a provider (D20); absent when it lists none. */
   archetypeAllowlist(archetype: string, provider: string): Promise<readonly string[] | undefined>;
@@ -87,9 +99,38 @@ export interface AgentStepEngine {
       readonly turnId: string;
       readonly requestDigest: string;
       readonly ownerNote?: string;
+      /** The pending owner messages the Turn's request carries, by id (recorded read in it). */
+      readonly ownerMessages?: readonly string[];
     };
     readonly launch?: { readonly session: 'fresh' | 'reuse'; readonly effort?: string };
   }): Promise<{ readonly attemptId: string; readonly brief: AgentBrief }>;
+  /**
+   * Records an owner message to the open attempt before it reaches the agent: `sent` to the running
+   * Turn `live`, else `queued` (`recordAgentOwnerMessage`); refused once the attempt ended.
+   */
+  recordOwnerMessage(input: {
+    readonly subject: WorkflowSubject;
+    readonly attemptId: string;
+    readonly messageId: string;
+    readonly text: string;
+    readonly live?: { readonly invocationId: string };
+  }): Promise<RecordAgentOwnerMessageResult>;
+  /** The provider delivered a `sent` message (`delivered`), or its Turn did not take it (`queued`). */
+  markOwnerMessage(input: {
+    readonly attemptId: string;
+    readonly messageId: string;
+    readonly state: 'delivered' | 'queued';
+  }): Promise<void>;
+  /** Why the attempt did not continue by itself with its queued messages. */
+  recordContinueRefusal(input: {
+    readonly attemptId: string;
+    readonly reason: string;
+    readonly message: string;
+  }): Promise<void>;
+  /** An attempt's journal, ended or not (`undefined`: none). */
+  journalOf(attemptId: string): Promise<AgentAttemptJournal | undefined>;
+  /** The journal of the subject's last attempt, when an agent worked on it. */
+  lastAttemptJournal(subject: WorkflowSubject): Promise<AgentAttemptJournal | undefined>;
   /** What the attempt left so far (Git-free: its journal, the ledger and the Task manifests). */
   work(subject: WorkflowSubject, active: ActiveAgentAttempt): Promise<AgentAttemptWork>;
   /** The owner's Return (D19, A2): applied now, or recorded on the agent attempt. */
@@ -177,6 +218,13 @@ export function createAgentStepEngine(dependencies: {
     };
   }
 
+  /** Every unsettled execution claim of the project (a page holds more than any limit allows). */
+  async function unsettled() {
+    const page = await listUnsettledWorkspaceExecutions(engine, { limit: 100 });
+
+    return page.items.filter((record) => record.phase !== 'settled');
+  }
+
   return {
     actions: async (subject) => inspectActionsForRead(await dependencies.openWorkflow(), subject),
     async activeAttempt(subject) {
@@ -189,9 +237,8 @@ export function createAgentStepEngine(dependencies: {
     },
     claimPhase: async (invocationId) =>
       (await inspectWorkspaceExecution(engine, invocationId))?.phase,
-    async busyWriter() {
-      const page = await listUnsettledWorkspaceExecutions(engine, { limit: 20 });
-      const held = page.items.find((record) => record.phase !== 'settled');
+    async busyWriter(workspaceId) {
+      const held = (await unsettled()).find((record) => holdsCheckout(record, workspaceId));
       if (!held) {
         return undefined;
       }
@@ -199,19 +246,24 @@ export function createAgentStepEngine(dependencies: {
       return {
         detail:
           held.phase === 'unknown'
-            ? `SpecFlow cannot tell whether the agent of Session ${held.intent.ownerId} is still running; nothing can be saved in this project until that is known.`
-            : `The agent of Session ${held.intent.ownerId} is working in this project; wait until it stops.`,
+            ? `SpecFlow cannot tell whether the agent of Session ${held.intent.ownerId} is still running; nothing can be saved in this checkout until that is known.`
+            : `The agent of Session ${held.intent.ownerId} is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.`,
       };
     },
-    async projectHold() {
-      const page = await listUnsettledWorkspaceExecutions(engine, { limit: 20 });
-      if (!page.items.some((record) => record.phase !== 'settled' && record.intent.attempt)) {
+    async runningAgents() {
+      return (await unsettled())
+        .filter((record) => record.phase === 'admitted' || record.phase === 'dispatched')
+        .map((record) => record.intent.operationId);
+    },
+    async checkoutHold(workspaceId) {
+      const items = (await unsettled()).filter((record) => holdsCheckout(record, workspaceId));
+      if (!items.some((record) => record.intent.attempt)) {
         return undefined;
       }
 
       const attempts = await dependencies.openAttempts();
 
-      return projectHoldOf(page.items, {
+      return checkoutHoldOf(items, {
         journal: (attemptId) => attempts.journal.read(attemptId),
         title: (subject) => titleOf(attempts, subject),
       });
@@ -266,6 +318,26 @@ export function createAgentStepEngine(dependencies: {
       return readAgentAttemptWork(attempts.workflow, attempts, active.journal);
     },
     returnStep: async (input) => returnDuringAgentAttempt(await dependencies.openAttempts(), input),
+    recordOwnerMessage: async (input) =>
+      recordAgentOwnerMessage(await dependencies.openAttempts(), input),
+    async markOwnerMessage(input) {
+      await markAgentOwnerMessage(await dependencies.openAttempts(), input);
+    },
+    recordContinueRefusal: async (input) =>
+      recordAgentContinueRefusal(await dependencies.openAttempts(), input),
+    journalOf: async (attemptId) => (await dependencies.openAttempts()).journal.read(attemptId),
+    async lastAttemptJournal(subject) {
+      const attempts = await dependencies.openAttempts();
+      const snapshot = await readExecutionSnapshotForRead(attempts.workflow, subject.specId);
+      const run =
+        subject.kind === 'task'
+          ? snapshot.runs.find((entry) => entry.value.taskId === subject.taskId)?.value.run
+          : snapshot.specification?.value.run;
+      const record = run?.attempts.at(-1);
+      const binding = record ? agentAttemptBindingOf(record) : undefined;
+
+      return binding ? attempts.journal.read(binding.attemptId) : undefined;
+    },
     takeOver: async (input) => takeOverAgentAttempt(await dependencies.openAttempts(), input),
     async brief(subject, attemptId, invocationId) {
       const attempts = await dependencies.openAttempts();

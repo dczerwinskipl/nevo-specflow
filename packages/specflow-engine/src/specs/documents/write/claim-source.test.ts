@@ -14,12 +14,14 @@ const heldBy = (phase: 'admitted' | 'dispatched' | 'unknown') =>
     phase,
   });
 
-describe('the refusal of a write while an agent execution claim holds the project', () => {
+describe('the refusal of a write while an agent execution claim holds the checkout', () => {
   it('names the running Turn and says to retry once it ended', () => {
     for (const phase of ['admitted', 'dispatched'] as const) {
       const conflict = claimConflictOf(heldBy(phase));
       expect(conflict.cause).toBe('busy-agent-turn');
-      expect(conflict.message).toContain(`(Session ${SESSION}) holds the project-wide write claim`);
+      expect(conflict.message).toContain(
+        `(Session ${SESSION}) holds the write claim of this checkout`,
+      );
       expect(conflict.message).toContain('Retry once the Turn has ended');
     }
   });

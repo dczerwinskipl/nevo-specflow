@@ -30,6 +30,12 @@ export const StartTurnSchema = Type.Object(
     providerModeId: Type.Optional(choice(128)),
     modelId: Type.Optional(choice(256)),
     effort: Type.Optional(choice(64)),
+    /**
+     * The agent attempt the owner writes to (the Session's `agentAttempt.attemptId` when the
+     * Composer was shown). A message to an attempt that ended meanwhile is refused (`TURN_CONFLICT`,
+     * reason `agent-attempt-closed`) and nothing is sent; it never becomes an ordinary Turn.
+     */
+    agentAttempt: Type.Optional(Type.Object({ attemptId: SessionUuidSchema }, closed)),
   },
   closed,
 );
@@ -61,7 +67,22 @@ export const RespondInteractionSchema = Type.Union([
 /** `201` of `POST /api/sessions`. */
 export const CreateSessionResultSchema = Type.Object({ sessionId: SessionIdSchema }, closed);
 /** `202` of `POST /api/sessions/:id/turns`. */
-export const StartTurnResultSchema = Type.Object({ turnId: TurnIdSchema }, closed);
+export const StartTurnResultSchema = Type.Object(
+  {
+    turnId: TurnIdSchema,
+    /**
+     * Only for a message in the Session of an open agent attempt, which always belongs to that
+     * attempt: `delivered` it was written into the agent's running Turn, which reads it at its next
+     * step; `queued` it waits until the agent's current step ends (then, or with the next Continue,
+     * the attempt continues with it); `continued` it started the attempt's continuation Turn as its
+     * note. `turnId` is the Turn that carries it.
+     */
+    delivery: Type.Optional(
+      Type.Union([Type.Literal('delivered'), Type.Literal('queued'), Type.Literal('continued')]),
+    ),
+  },
+  closed,
+);
 /** `202` of `POST /api/sessions/:id/turns/:turnId/cancel`. */
 export const CancelTurnResultSchema = Type.Object({ turnId: TurnIdSchema }, closed);
 /** `202` of `POST /api/sessions/:id/interactions/:interactionId/respond`. */

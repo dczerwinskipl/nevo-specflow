@@ -6,7 +6,7 @@ import {
 } from '../../../../shared/operational-list';
 import { useTranslation } from 'react-i18next';
 import type { ReactNode } from 'react';
-import { TaskProgress, readyToStartOf } from '../../../tasks';
+import { TaskProgress, inProgressOf, readyToStartOf } from '../../../tasks';
 import {
   rowMetadata,
   rowProgress,
@@ -188,9 +188,9 @@ function SpecProgress({ item }: { item: CurrentSpecRowModel }) {
   const { t } = useTranslation();
   const details = item.progress;
   const progress = rowProgress(details);
-  const ready = readyToStartOf(
-    item.summary.kind === 'workflow' ? item.summary.workflow : item.workflow,
-  );
+  const workflow = item.summary.kind === 'workflow' ? item.summary.workflow : item.workflow;
+  const ready = readyToStartOf(workflow);
+  const inProgress = inProgressOf(workflow);
 
   return (
     <Typography
@@ -214,6 +214,7 @@ function SpecProgress({ item }: { item: CurrentSpecRowModel }) {
           variant="compact"
           progress={details}
           {...(ready ? { ready } : {})}
+          {...(inProgress ? { inProgress } : {})}
           label={t('specifications.progressLabel', { title: item.title })}
         />
       ) : null}

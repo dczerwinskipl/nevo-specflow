@@ -7,8 +7,12 @@ import { ClaudeProtocolError, identifier, object } from './protocol';
 /** Literal caller text must not invoke slash commands or native @path/MCP expansion.
  * Supported by Claude >=2.1.248; certification must bind the installed executable.
  */
-export function claudeUserMessage(message: string, sessionId: string) {
+export function claudeUserMessage(message: string, sessionId: string, uuid?: string) {
   identifier(sessionId);
+  if (uuid !== undefined) {
+    identifier(uuid);
+  }
+
   if (!message.trim() || Buffer.byteLength(message) > 128 * 1024) {
     throw new ClaudeProtocolError();
   }
@@ -17,6 +21,8 @@ export function claudeUserMessage(message: string, sessionId: string) {
     type: 'user',
     session_id: sessionId,
     client_composed: true,
+    // Echoed back with `isReplay` once Claude takes it (`--replay-user-messages`).
+    ...(uuid !== undefined ? { uuid } : {}),
     message: { role: 'user', content: message },
     parent_tool_use_id: null,
   } as const;

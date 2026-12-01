@@ -123,6 +123,20 @@ export function createClaudeOperation(
   const operationSignal = internal.signal;
   const initializeId = randomUUID();
   const interruptId = randomUUID();
+  /** The uuid of the Turn's own request, which Claude echoes first (`--replay-user-messages`). */
+  const requestUuid = randomUUID();
+  /**
+   * Owner messages written into this Turn (`input`) that Claude has not echoed yet, by their uuid
+   * (the message id), in the order written. While any is open, a result is not the Turn's last:
+   * Claude takes the message after it and runs on in the same process.
+   */
+  const inputs = new Map<string, string>();
+  /** The owner messages Claude echoed already: an echo again is the same delivery. */
+  const echoed = new Set<string>();
+  /** Owner messages given before the request was sent: written right after it. */
+  const early: unknown[] = [];
+  /** False once the Turn's last result was read (or it stops): no input is taken any more. */
+  let accepting = true;
   let interruptSent = false;
   let cancellationDeadline: ReturnType<typeof setTimeout> | undefined;
   function cancel() {
@@ -137,6 +151,7 @@ export function createClaudeOperation(
     }
 
     interruptSent = true;
+    accepting = false;
     cancellationDeadline = setTimeout(() => internal.abort('interrupt-timeout'), 2000);
     cancellationDeadline.unref();
     void send({
@@ -287,7 +302,13 @@ export function createClaudeOperation(
           dispatched = true;
           signal.throwIfAborted();
           operationSignal.throwIfAborted();
-          await send(claudeUserMessage(invocation.request.message, context.nativeSessionId));
+          await send(
+            claudeUserMessage(invocation.request.message, context.nativeSessionId, requestUuid),
+          );
+          for (const frame of early.splice(0)) {
+            await send(frame);
+          }
+
           continue;
         }
 
@@ -446,6 +467,30 @@ export function createClaudeOperation(
           continue;
         }
 
+        if (frame.type === 'user' && frame.isReplay === true) {
+          // Claude took a message from its input: the Turn's request, or an owner message at this
+          // very point of the Turn (mid-Turn, or as the start of one more result).
+          const uuid = identifier(frame.uuid);
+          if (uuid === requestUuid) {
+            continue;
+          }
+
+          const text = inputs.get(uuid);
+          if (text === undefined) {
+            if (echoed.has(uuid)) {
+              continue;
+            }
+
+            throw new ClaudeProtocolError('It echoed a message SpecFlow did not send.');
+          }
+
+          inputs.delete(uuid);
+          echoed.add(uuid);
+          await protocol.flush();
+          await publish({ kind: 'owner-message', key: uuid, text });
+          continue;
+        }
+
         if (frame.type === 'result' && pending.size) {
           throw new ClaudeProtocolError(
             'It ended the Turn while a question or permission was open.',
@@ -454,6 +499,15 @@ export function createClaudeOperation(
 
         await protocol.accept(line);
         if (protocol.terminal) {
+          // An owner message Claude has not taken yet: it takes it after this result and runs on
+          // in the same process, so this result is not the Turn's last (a Stop ends it anyway).
+          if (inputs.size > 0 && !interruptSent && !signal.aborted) {
+            pendingOutcome = undefined;
+            protocol.reopen();
+            continue;
+          }
+
+          accepting = false;
           break;
         }
       }
@@ -461,6 +515,7 @@ export function createClaudeOperation(
       failure = error;
     } finally {
       closed = true;
+      accepting = false;
       clearTimeout(deadline);
       clearTimeout(cancellationDeadline);
       signal.removeEventListener('abort', cancel);
@@ -551,6 +606,31 @@ export function createClaudeOperation(
   return {
     done,
     settlement: settlement.promise,
+    async input(message) {
+      if (closed || !accepting || inputs.has(message.messageId)) {
+        throw new SessionError('TURN_CONFLICT', 'The Turn takes no more messages.', {
+          reason: 'turn-input-closed',
+        });
+      }
+
+      const frame = claudeUserMessage(message.text, context.nativeSessionId, message.messageId);
+      inputs.set(message.messageId, message.text);
+      if (!dispatched) {
+        early.push(frame);
+
+        return;
+      }
+
+      try {
+        await send(frame);
+      } catch {
+        inputs.delete(message.messageId);
+
+        throw new SessionError('TURN_CONFLICT', 'The Turn takes no more messages.', {
+          reason: 'turn-input-closed',
+        });
+      }
+    },
     async respond(key: string, response: RespondInteraction) {
       const entry = pending.get(key);
       if (closed || !entry?.live) {

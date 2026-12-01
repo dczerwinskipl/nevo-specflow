@@ -775,7 +775,8 @@
         "other": "Unavailable",
         "branch-protected": "Protected branch: Nevo does not commit there",
         "branch-not-allowed": "Branch is not on the project's list for commits",
-        "git-policy-invalid": "The project's Git configuration is invalid"
+        "git-policy-invalid": "The project's Git configuration is invalid",
+        "agent-working": "An agent is working in this checkout: wait until it stops"
       },
       "reasonInline": {
         "dirty": "has uncommitted Git changes",
@@ -787,7 +788,8 @@
         "other": "unavailable",
         "branch-protected": "is on a protected branch (Nevo does not commit there)",
         "branch-not-allowed": "is on a branch outside the project's list for commits",
-        "git-policy-invalid": "the project's Git configuration is invalid"
+        "git-policy-invalid": "the project's Git configuration is invalid",
+        "agent-working": "an agent is working in this checkout (wait until it stops)"
       },
       "specCount_one": "{{count}} specification",
       "specCount_few": "{{count}} specifications",
@@ -1810,6 +1812,8 @@
       "SESSION_RECOVERY_REQUIRED": "The outcome of the last Turn must be checked first. Check it above, then send again.",
       "SESSION_RECOVERY_REQUIRED_SESSION": "SpecFlow cannot safely continue this Session's agent conversation. Start a new Session to go on; this one stays readable.",
       "mode-model-unsupported": "The chosen work mode does not run this model. Pick another model or work mode and send again.",
+      "agent-attempt-closed": "The agent's attempt ended before your message reached it, so nothing was sent. Your message is kept.",
+      "agent-attempt-refused": "The agent cannot continue this attempt now, so nothing was sent. Your message is kept; the specification's Now says why.",
       "refused": "The message was not sent. Your message is kept; try again, or change the model or work mode."
     },
     "savedRequestUnreadable": "Saved request can't be read",
@@ -1938,9 +1942,6 @@
       "cancelled": "Cancelled",
       "interrupted": "Interrupted",
       "expired": "Expired"
-    },
-    "ownerMessageHold": {
-      "agent-attempt-open": "This session belongs to the agent's attempt, which is still open: a message here would run outside that attempt. To tell the agent something, use Continue with a note on the specification (stop the agent first if it is working), or Take over. You can write here again once the attempt has ended."
     },
     "workInspector": {
       "command": "Command",
@@ -2156,7 +2157,24 @@
       "changesLeft_other": "{{count}} files are uncommitted in the workspace now.",
       "noChangesLeft": "The workspace has no uncommitted changes now."
     },
-    "composerPlaceholder": "Message {{agent}}…"
+    "composerPlaceholder": "Message {{agent}}…",
+    "composerPlaceholderWorking": "Add an instruction for {{agent}}…",
+    "continueAttempt": "Continue",
+    "attemptMessage": {
+      "state": {
+        "queued": "Queued",
+        "delivered": "Delivered",
+        "not-delivered": "Not delivered"
+      },
+      "help": {
+        "queuedLive": "{{agent}} gets it at its next step.",
+        "queuedAfterStep": "{{agent}} gets it when it finishes the current step.",
+        "queuedStopped": "{{agent}} gets it when the attempt continues.",
+        "delivered": "Given to the agent in this attempt. This does not show whether it acted on it.",
+        "notDelivered": "The attempt ended before this message could be delivered."
+      },
+      "continueRefused": "{{agent}} did not continue: {{reason}} When that is resolved, send a message or press Continue."
+    }
   },
   "sessionStart": {
     "heading": "New session",
@@ -2600,10 +2618,15 @@
           "body": "This step continues the session of an earlier step, and that session no longer exists. SpecFlow does not start a new one in its place, because this step is meant to build on what that session knows.",
           "hint": "Do the step yourself with {{startLabel}}, or have the workflow changed so this step may start a new session."
         },
-        "projectBusy": {
-          "title": "The project is busy",
-          "body": "Another change is being saved in this project, so an agent cannot start now.",
-          "hint": "Wait until it ends, then check again."
+        "checkoutBusy": {
+          "title": "Another agent works in this checkout",
+          "body": "An agent is already working in the checkout this step works in (another task of this specification, or a specification that shares the checkout), so a second one cannot start there now. Agents of specifications in their own worktrees do not block this one.",
+          "hint": "Wait until it stops, then check again."
+        },
+        "agentLimit": {
+          "title": "As many agents as the project allows are working",
+          "body": "Agents of other specifications are working right now, as many as this project runs at once. Each one runs its own provider process, so the project limits how many run together.",
+          "hint": "Wait until one of them stops, then check again. A maintainer can raise the limit with sessions.maxConcurrentAgents in .nevo/config.yaml."
         },
         "demo": {
           "title": "Agents do not run in the demo",
@@ -3240,6 +3263,9 @@
       "confirming": "Confirming…",
       "reject": "Reject",
       "rejectTitle": "Reject the agent’s result",
+      "notDelivered_one": "Not delivered to the agent before it finished:",
+      "notDelivered_other": "Not delivered to the agent before it finished ({{count}}):",
+      "sendBack": "Send back to the agent with Reject",
       "rejectDescription": "{{step}} goes back to ready to start, with your feedback as its hand-off. The agent’s proposal {{result}} is not applied.",
       "rejectDescriptionDrafts": "{{step}} goes back to ready to start, with your feedback as its hand-off. The agent’s proposal {{result}} is not applied; the draft tasks and documents it wrote stay as they are.",
       "feedbackLabel": "What should change (required)",
@@ -3286,14 +3312,14 @@
       "retry": "Retry commit",
       "retrying": "Retrying…"
     },
-    "projectHold": {
+    "checkoutHold": {
       "session": "Session:",
       "unknown": {
-        "title": "Nothing can be saved in this project right now.",
+        "title": "Nothing can be saved in this checkout right now.",
         "body": "SpecFlow cannot tell whether an agent is still running. Check its outcome in"
       },
       "working": {
-        "body": "An agent is working in this project. Until it stops, starting, finishing or returning a step here is refused; this page updates by itself when it stops. It works on"
+        "body": "Another agent is working in this checkout. Until it stops, starting, finishing or returning a step here is refused; this page updates by itself when it stops. Agents in other specifications' worktrees do not block this page. It works on"
       }
     },
     "attemptHistory": {
@@ -3312,10 +3338,13 @@
         "commitFailed": "Finished, but not committed"
       },
       "ownerNote": "Your note for the agent: {{note}}",
+      "ownerNoteQueued": "Your note for the agent (queued): {{note}}",
+      "ownerNoteNotDelivered": "Your note for the agent (not delivered): {{note}}",
       "event": {
         "started": "Started",
         "handed-over": "Handed to the agent",
         "turn-started": "The agent started working",
+        "owner-message": "Owner note",
         "turn-ended": "The agent stopped",
         "proposal-refused": "Result not accepted",
         "return-requested": "Return requested",
@@ -3435,7 +3464,16 @@
       "readyToStart_one": "{{count}} ready to start",
       "readyToStart_other": "{{count}} ready to start",
       "readyToStart_few": "{{count}} ready to start",
-      "readyToStart_many": "{{count}} ready to start"
+      "readyToStart_many": "{{count}} ready to start",
+      "inProgress_one": "{{count}} in progress",
+      "inProgress_other": "{{count}} in progress",
+      "inProgress_few": "{{count}} in progress",
+      "inProgress_many": "{{count}} in progress",
+      "waiting_one": "{{count}} waiting",
+      "waiting_other": "{{count}} waiting",
+      "waiting_few": "{{count}} waiting",
+      "waiting_many": "{{count}} waiting",
+      "summary": "{{done}}: {{parts}}"
     },
     "terminal": {
       "allDone_one": "The task is done",

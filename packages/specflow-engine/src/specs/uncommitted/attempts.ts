@@ -177,7 +177,7 @@ export function isOwnAttemptCommit(
 const ownerAuthorities = new WeakSet<object>();
 
 /**
- * The in-process proof that a manual commit is the owner's commit of checkout files (ADR 0028) that
+ * The in-process proof that a manual commit is the owner's commit of checkout files (ADR 0029) that
  * takes paths of the attempts `attemptIds`, whose own commit (D15) FAILED: the owner commits that
  * work in its place, so those holds do not refuse it. A pending attempt commit (it has not run, or a
  * crash interrupted it) is never exempt: it is about to run. Minted only by the owner's commit

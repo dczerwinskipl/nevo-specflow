@@ -20,7 +20,7 @@
  * takes too while their content is the recorded one: they count for step 3, never for step 5, and
  * one that is also a ledger path of the scope is refused (`MANUAL_COMMIT_SUBSET_INVALID`).
  *
- * `adoptEdited` (internal only, the owner's commit of checkout files, ADR 0028): a declared path may
+ * `adoptEdited` (internal only, the owner's commit of checkout files, ADR 0029): a declared path may
  * also be a ledger path of the scope when someone edited it since the Engine wrote it (its recorded
  * content is not the entry's post-image). The owner commits what the file holds now: the path joins
  * the closure check of step 5 like a selected entry (files saved together still travel together),

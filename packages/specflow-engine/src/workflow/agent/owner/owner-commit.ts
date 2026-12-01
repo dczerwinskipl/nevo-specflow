@@ -13,7 +13,7 @@ import {
 } from '../journal/model';
 
 /**
- * The owner's commit of a failed agent attempt's work (ADR 0028), as the attempt records it: the
+ * The owner's commit of a failed agent attempt's work (ADR 0029), as the attempt records it: the
  * intent before the commit, its sha after, and the release of the attempt's hold once nothing of its
  * work is uncommitted. The commit itself is the owner's commit of checkout files
  * (`workflow/checkout-git/commit.ts`); this module only keeps the attempt's journal true to it.

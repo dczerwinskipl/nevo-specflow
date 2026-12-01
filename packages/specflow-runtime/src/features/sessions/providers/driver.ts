@@ -54,8 +54,9 @@ export interface Invocation {
       };
   providerContext?: { nativeSessionId: string; resume: boolean; scope?: string };
   /**
-   * Per-invocation `NEVO_*` entries of the provider process environment (a write Turn's broker
-   * endpoint and invocation capability, D11), and the values its diagnostics must redact. A writable
+   * Per-invocation entries of the provider process environment: the write Turn's Git configuration
+   * (`GIT_CONFIG_*`, no automatic housekeeping) and, for an agent attempt, its `NEVO_*` broker
+   * endpoint and invocation capability (D11); and the values its diagnostics must redact. A writable
    * driver merges `values` into the environment of the process it launches for this invocation.
    */
   runtimeEnvironment?: {
@@ -90,6 +91,13 @@ export interface ProviderOperation {
     source: 'native-result' | 'not-started' | 'forced-stop' | 'unverified';
     result?: Extract<DriverFact, { kind: 'outcome' }>;
   }>;
+  /**
+   * Writes an owner message into the running Turn (`SessionDriver.supportsTurnInput`): the agent
+   * reads it at its next step, and the driver reports an `owner-message` fact with `messageId` as
+   * its key when it did. Resolves once the message crossed the native transport; refused
+   * (`TURN_CONFLICT`, reason `turn-input-closed`) once the Turn takes no more input (it is ending, or ended).
+   */
+  input?(message: { readonly messageId: string; readonly text: string }): Promise<void>;
   /** Keys whose answers crossed the native transport, possibly an entire question group. */
   respond(key: string, response: RespondInteraction): Promise<{ deliveredKeys: readonly string[] }>;
 }
@@ -100,6 +108,11 @@ export interface SessionDriver {
    * Its identity must be durably correlated before any user input is dispatched. */
   readonly nativeContextMode?: 'reserved' | 'provider-assigned';
   supportsManagedWrites?: boolean;
+  /**
+   * A running Turn takes an owner message (`ProviderOperation.input`), read by the agent at its next
+   * step without stopping it.
+   */
+  supportsTurnInput?: boolean;
   /** The driver turns `Invocation.permissions` into its provider's native allowlist. */
   supportsPermissionAllowlist?: boolean;
   /**

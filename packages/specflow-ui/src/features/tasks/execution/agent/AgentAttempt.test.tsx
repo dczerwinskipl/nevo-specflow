@@ -403,6 +403,32 @@ describe('a result that waits for the owner', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('lists the messages the agent never got and sends them back with Reject', async () => {
+    const rejectResult = vi.fn(() => Promise.resolve(settled as never));
+    const shown = agentAttemptProjection('confirmation');
+    renderNow(
+      'confirmation',
+      { rejectResult },
+      {
+        projection: {
+          ...shown,
+          position: {
+            ...shown.position,
+            notDelivered: ['Also log the rollback.'],
+          } as typeof shown.position,
+        },
+      },
+    );
+
+    expect(screen.getByText(/Not delivered to the agent before it finished/)).toBeTruthy();
+    expect(screen.getByText('Also log the rollback.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Send back to the agent with Reject' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole<HTMLTextAreaElement>('textbox').value).toBe(
+      'Also log the rollback.',
+    );
+  });
+
   it('rejects only with the owner’s feedback', async () => {
     const rejectResult = vi.fn(() => Promise.resolve(settled as never));
     renderNow('confirmation', { rejectResult });

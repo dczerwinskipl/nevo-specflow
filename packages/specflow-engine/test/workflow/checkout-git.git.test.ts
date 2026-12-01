@@ -1,5 +1,5 @@
 // Integration (real project, real Git): the owner's Git state of a Specification checkout and the
-// owner's commit of chosen files (ADR 0028): each kind of file, the waits they imply, a commit of
+// owner's commit of chosen files (ADR 0029): each kind of file, the waits they imply, a commit of
 // SpecFlow's saves and outside files, a failed attempt's work (a partial commit keeps Confirm
 // waiting, the rest releases it), a taken-over attempt's work, and the refusals (split group, stale
 // state, a busy queue). Each case runs on a copy of one template (`../support/agent-attempt-project.ts`).

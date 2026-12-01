@@ -89,7 +89,7 @@ export {
   RUNTIME_AGENT_UNAVAILABLE_REASONS,
   ATTEMPT_COMMIT_AGENT_UNAVAILABLE_REASONS,
   type AgentAttemptView,
-  type ProjectHold,
+  type CheckoutHold,
   type AgentOption,
   type AgentUnavailableReason,
   type Availability,
@@ -232,6 +232,12 @@ export {
   type ProposeAgentFinishResult,
   type StartAgentAttemptInput,
   type StartAgentAttemptResult,
+  markAgentOwnerMessage,
+  recordAgentContinueRefusal,
+  pendingAgentOwnerMessages,
+  recordAgentOwnerMessage,
+  type AgentOwnerMessage,
+  type RecordAgentOwnerMessageResult,
 } from './agent';
 export {
   startSpecificationExecution,
@@ -304,7 +310,7 @@ export {
   type SetTaskStatusResult,
 } from './operations/task-status';
 export type { FinishInput } from './input-schema';
-export { TASK_STATUSES } from './state/model';
+export { TASK_STATUSES, agentAttemptBindingOf } from './state/model';
 export type {
   AgentActor,
   AgentAttemptBinding,

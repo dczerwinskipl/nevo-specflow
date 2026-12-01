@@ -31,7 +31,9 @@ export type AgentCase =
   | 'no-agent'
   | 'provider-not-ready'
   | 'model-not-offered'
-  | 'session-gone';
+  | 'session-gone'
+  | 'checkout-busy'
+  | 'agent-limit';
 
 /**
  * Hand to agent from the owner's own attempt while the owner's changes are not committed: the check
@@ -90,5 +92,21 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
     kind: 'unavailable',
     reason: 'session-unavailable',
     launch: { ...fresh, session: { mode: 'reuse', sessionId: SESSION_ID } },
+  },
+  // Another Task of this Specification has an agent working in the same worktree.
+  'checkout-busy': {
+    kind: 'unavailable',
+    reason: 'checkout-busy',
+    detail:
+      "The agent of Session s-91c2 is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.",
+    launch: fresh,
+  },
+  // Agents of three other Specifications work in their own worktrees: the project's limit.
+  'agent-limit': {
+    kind: 'unavailable',
+    reason: 'agent-limit',
+    detail:
+      '3 agents are already working in this project, as many as it allows at once (sessions.maxConcurrentAgents: 3). This one can start when one of them stops.',
+    launch: fresh,
   },
 };

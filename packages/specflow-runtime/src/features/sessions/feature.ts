@@ -2,7 +2,7 @@ import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
 import type { AgentStepOrigins } from './http/agent-step';
 
 import type { RuntimeFeature } from '../runtime-feature';
-import type { SessionsFeatureConfig } from './configuration';
+import { DEFAULT_MAX_CONCURRENT_AGENTS, type SessionsFeatureConfig } from './configuration';
 import { openSessionStore } from './persistence/store';
 import { createSessionCoordinator } from './lifecycle/coordinator';
 import { createMockDriver } from './providers/mock';
@@ -108,6 +108,8 @@ export function createSessionsFeature(
                 ? { settleAgentAttempt: options.settleAgentAttempt }
                 : {}),
               ...(options.agentTurns ? { agentTurns: options.agentTurns } : {}),
+              maxConcurrentAgents:
+                options.config?.maxConcurrentAgents ?? DEFAULT_MAX_CONCURRENT_AGENTS,
             })
           : undefined;
       if (options.config?.providers.mock.enabled) {
@@ -221,8 +223,11 @@ export function createSessionsFeature(
         ...(options.demoList ? { demoList: options.demoList } : {}),
         ...(options.demoReads ? { demoReads: options.demoReads } : {}),
         ...(options.agentStepOrigins ? { agentStepOrigins: options.agentStepOrigins } : {}),
-        ...(options.agentTurns?.ownerTurnHold
-          ? { ownerTurnHold: options.agentTurns.ownerTurnHold.bind(options.agentTurns) }
+        ...(options.agentTurns?.attemptMessaging && options.agentTurns.ownerMessage
+          ? {
+              attemptMessaging: options.agentTurns.attemptMessaging.bind(options.agentTurns),
+              ownerMessage: options.agentTurns.ownerMessage.bind(options.agentTurns),
+            }
           : {}),
       });
     },

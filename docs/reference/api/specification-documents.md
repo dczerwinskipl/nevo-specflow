@@ -55,7 +55,7 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
 - `GET /api/specs/{specId}/git` reads the Git state of the Specification's checkout (every
   uncommitted file by kind and what waits); `POST /api/specs/{specId}/git/commit` commits chosen
   files of it as the owner, a failed or taken-over agent attempt's work included
-  ([ADR 0028](../../architecture/decisions/0028-owner-commit-of-checkout-files.md)).
+  ([ADR 0029](../../architecture/decisions/0029-owner-commit-of-checkout-files.md)).
 
 Task document writes use the Task-scoped `.../documents` and
 `.../document-operations` routes. Saving content and committing it to Git are

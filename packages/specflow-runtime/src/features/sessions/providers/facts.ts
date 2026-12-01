@@ -13,6 +13,7 @@ import {
   NoticeSeveritySchema,
   ToolSubjectSchema,
 } from '@nevo/specflow-contracts/sessions';
+import { AGENT_OWNER_NOTE_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
 import { SessionError } from '../errors';
 import type { DriverFact } from '../persistence/protocol';
 
@@ -175,6 +176,10 @@ const schema = Type.Union([
     closed,
   ),
   Type.Object({ kind: Type.Literal('lost'), message: text(2048) }, closed),
+  Type.Object(
+    { kind: Type.Literal('owner-message'), key, text: text(AGENT_OWNER_NOTE_MAX_LENGTH) },
+    closed,
+  ),
   Type.Object(
     {
       kind: Type.Literal('progress'),

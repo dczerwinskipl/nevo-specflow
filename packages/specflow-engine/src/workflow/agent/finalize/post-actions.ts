@@ -99,7 +99,7 @@ async function singleFlight<T>(attemptId: string, run: () => Promise<T>): Promis
 
 /**
  * Runs `work` while no post action of the attempts `attemptIds` runs in this process (nor another
- * such section of them): the owner's commit of a failed attempt's work (ADR 0028) and the attempt's
+ * such section of them): the owner's commit of a failed attempt's work (ADR 0029) and the attempt's
  * Retry commit never interleave their records.
  */
 export async function exclusiveOfPostActions<T>(

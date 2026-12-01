@@ -241,7 +241,7 @@ export function CommittedRow({
   byOwner = false,
 }: {
   readonly sha?: string | undefined;
-  /** The owner committed the work in place of the attempt's failed commit (ADR 0028). */
+  /** The owner committed the work in place of the attempt's failed commit (ADR 0029). */
   readonly byOwner?: boolean;
 }) {
   const { t } = useTranslation();

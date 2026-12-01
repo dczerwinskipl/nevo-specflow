@@ -76,7 +76,7 @@ export interface AgentAttemptDependencies {
    */
   ownerWorkflowState(workspaceId: string, specId: string): Promise<readonly string[]>;
   /**
-   * Where the owner's commit `operationId` (a manual commit, ADR 0028) stands: `completed` with its
+   * Where the owner's commit `operationId` (a manual commit, ADR 0029) stands: `completed` with its
    * sha, `failed`, else still under way; `undefined` when it never reserved. What an owner's commit
    * recorded on a failed attempt resolves to after a crash. Absent: such records wait.
    */

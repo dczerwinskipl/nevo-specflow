@@ -1,7 +1,7 @@
 import type { AgentAttemptJournal } from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
 
-import { projectHoldOf, type HoldingClaim } from './project-hold';
+import { checkoutHoldOf, type HoldingClaim } from './checkout-hold';
 
 const journalOf = (taskId: string, sessionId: string) =>
   ({
@@ -26,16 +26,16 @@ describe('the project hold', () => {
       title: () => Promise.resolve('Screen'),
     };
 
-    expect(await projectHoldOf(claims, sources)).toEqual({
+    expect(await checkoutHoldOf(claims, sources)).toEqual({
       kind: 'agent-outcome-unknown',
       subject: { specId: 'spec-1', taskId: 'screen', title: 'Screen' },
       sessionId: 's-c',
     });
     journals.delete('unknown');
-    expect(await projectHoldOf(claims, sources)).toMatchObject({
+    expect(await checkoutHoldOf(claims, sources)).toMatchObject({
       kind: 'agent-working',
       subject: { taskId: 'api' },
     });
-    expect(await projectHoldOf(claims.slice(3), sources)).toBeUndefined();
+    expect(await checkoutHoldOf(claims.slice(3), sources)).toBeUndefined();
   });
 });

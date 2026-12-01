@@ -91,7 +91,7 @@ export interface ManualCommitCommand {
   readonly authorsJudged?: boolean;
   /**
    * `declared` may name edited ledger paths, committed as they are now (the owner's commit of
-   * checkout files, ADR 0028). Never set by a transport.
+   * checkout files, ADR 0029). Never set by a transport.
    */
   readonly adoptEdited?: boolean;
 }
@@ -116,7 +116,7 @@ export interface ManualCommitCommandOptions extends ManualCommitOptions {
    */
   readonly attemptCommit?: AttemptCommitAuthority;
   /**
-   * The proof that this commit is the owner's commit of checkout files (ADR 0028) over the failed
+   * The proof that this commit is the owner's commit of checkout files (ADR 0029) over the failed
    * attempt commits it names: their holds do not refuse it. Never set by a transport.
    */
   readonly ownerCommit?: OwnerCommitAuthority;

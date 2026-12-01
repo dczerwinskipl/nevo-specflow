@@ -24,7 +24,7 @@ export interface CheckoutGitRoutesOptions {
 }
 
 /**
- * The owner's Git state of a Specification's checkout and the commit of chosen files (ADR 0028):
+ * The owner's Git state of a Specification's checkout and the commit of chosen files (ADR 0029):
  * View reads the state, Manage commits (the capability of the manual commit of the ledger). The
  * Engine owns every rule; the routes authorize, bound the body and answer the document failure
  * vocabulary.

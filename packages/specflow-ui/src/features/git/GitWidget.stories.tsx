@@ -3,7 +3,7 @@ import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { GitWidgetFixture } from './GitWidget.stories-support';
 
 /*
- * The Repository block and the Commit panel (ADR 0028) on the real routed screens: the states of
+ * The Repository block and the Commit panel (ADR 0029) on the real routed screens: the states of
  * the reviewed mock as refined by the owner review of 2026-11-30 (compact block, overlay side
  * panel, the shared tree of files).
  */

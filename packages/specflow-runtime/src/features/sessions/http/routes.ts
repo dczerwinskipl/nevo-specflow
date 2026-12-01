@@ -29,6 +29,7 @@ import {
   type ProviderDescriptor,
 } from '@nevo/specflow-contracts/sessions';
 import type { SessionCoordinator } from '../lifecycle/coordinator';
+import type { AgentTurnAdmission } from '../effects/engine';
 import { SessionError } from '../errors';
 import { effective } from './projection';
 import {
@@ -108,8 +109,10 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
     demoReads?: DemoManagedSessionReads;
     /** The step and attempt of agent step execution Sessions (`agentStep` of every Session read). */
     agentStepOrigins?: AgentStepOrigins;
-    /** Why an owner Turn cannot start in a Session now (`AgentTurnAdmission.ownerTurnHold`). */
-    ownerTurnHold?: (specId: string, sessionId: string) => Promise<string | undefined>;
+    /** The Session's open agent attempt (`AgentTurnAdmission.attemptMessaging`). */
+    attemptMessaging?: AgentTurnAdmission['attemptMessaging'];
+    /** An owner message to the Session's open agent attempt (`AgentTurnAdmission.ownerMessage`). */
+    ownerMessage?: AgentTurnAdmission['ownerMessage'];
   },
 ): void {
   const agentStepOf = agentStepReader(options.agentStepOrigins);
@@ -232,13 +235,13 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
             snapshot.session.agentStep = agentStep;
           }
 
-          // Said before the owner writes, not only when the send is refused (the same hold as Start a Turn).
-          const hold =
-            identity.specId !== undefined && options.ownerTurnHold
-              ? await options.ownerTurnHold(identity.specId, identity.sessionId)
+          // The Composer writes to the open attempt, said before the owner writes.
+          const attempt =
+            identity.specId !== undefined && options.attemptMessaging
+              ? await options.attemptMessaging(identity.specId, identity.sessionId)
               : undefined;
-          if (hold !== undefined) {
-            snapshot.session.ownerMessageHold = { reason: 'agent-attempt-open', message: hold };
+          if (attempt) {
+            snapshot.session.agentAttempt = attempt;
           }
 
           return snapshot;
@@ -374,6 +377,7 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
             actor(request),
             query(request).after,
             agentStepOf,
+            options.attemptMessaging,
           );
         },
       );
@@ -423,16 +427,7 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
       {
         bodyLimit: 256 * 1024,
         preHandler: async (request) => {
-          // Before send: the Session of an open agent attempt takes no owner message (the attempt's
-          // own Turns start in-process, never through this route).
-          const identity = await authorizeExecution(request);
-          const hold =
-            identity.specId !== undefined && options.ownerTurnHold
-              ? await options.ownerTurnHold(identity.specId, identity.sessionId)
-              : undefined;
-          if (hold !== undefined) {
-            throw new SessionError('TURN_CONFLICT', hold, { reason: 'agent-attempt-open' });
-          }
+          await authorizeExecution(request);
         },
         config: { openApiResponses: sessionRouteErrors.start },
         schema: {
@@ -446,15 +441,47 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
         },
       },
       async (request, reply) => {
-        return reply
-          .code(202)
-          .send(
-            await coordinator().start(
-              actor(request),
-              ids(request).sessionId,
-              request.body as StartTurn,
-            ),
+        const body = request.body as StartTurn;
+        const { sessionId } = ids(request);
+        const identity = authorizedIdentity(request, sessionId);
+        // Prevented at the boundary: in the Session of an open agent attempt the message belongs
+        // to that attempt (its scope, permissions and journal), never to a separate chat Turn.
+        if (identity.specId !== undefined && options.ownerMessage) {
+          if (
+            body.agentAttempt &&
+            (body.mode ?? body.providerModeId ?? body.modelId ?? body.effort)
+          ) {
+            throw new SessionError(
+              'SESSION_INPUT_INVALID',
+              "A message to the agent's attempt keeps its agent, model and work mode.",
+            );
+          }
+
+          const routed = await options.ownerMessage(identity.specId, {
+            sessionId,
+            principal: actor(request),
+            requestId: body.requestId,
+            message: body.message,
+            ...(body.agentAttempt ? { expectedAttempt: body.agentAttempt.attemptId } : {}),
+          });
+          if (routed) {
+            return reply.code(202).send(routed);
+          }
+        } else if (body.agentAttempt || (await agentStepOf(request, identity))) {
+          // Fails closed: a message for an attempt, or in a Session an agent attempt worked in,
+          // where this Runtime cannot route it to the attempt (no home Specification, or agent
+          // execution is off) never starts a separate chat Turn. Every attempt Session has a home
+          // Specification: agent step execution refuses a Turn in any other.
+          throw new SessionError(
+            'TURN_CONFLICT',
+            "This message cannot reach the agent's attempt in this Runtime; nothing was sent.",
+            { reason: 'agent-attempt-closed' },
           );
+        }
+
+        const { agentAttempt: _none, ...input } = body;
+
+        return reply.code(202).send(await coordinator().start(actor(request), sessionId, input));
       },
     );
     feature.post(

@@ -30,7 +30,7 @@ import {
   useHeldAttemptCommit,
   type AttemptCommitHold,
 } from './useAttemptCommit';
-import { ConfirmApplies, RejectResultDialog } from './ConfirmationParts';
+import { ConfirmApplies, NotDeliveredMessages, RejectResultDialog } from './ConfirmationParts';
 import { LastHandoff } from '../progress/LastHandoff';
 import { commitLine } from '../progress/handoffView';
 import { useAgentAttemptCommands } from './useAgentAttemptCommands';
@@ -322,6 +322,8 @@ export function useAgentAttemptNow({
     );
   usePolling(needsPolling(projection), commands.refresh);
   const [rejecting, setRejecting] = useState(false);
+  /** The feedback a Reject starts with (the owner messages the agent never got), if any. */
+  const [rejectFeedback, setRejectFeedback] = useState<string | undefined>();
   const [takingOver, setTakingOver] = useState(false);
   const [continuingWithNote, setContinuingWithNote] = useState(false);
   const when = (at: string, timeOnlyToday = false) =>
@@ -430,6 +432,20 @@ export function useAgentAttemptNow({
             tone="waiting"
           />
           <ConfirmApplies confirmation={position} links={links} />
+          {position.notDelivered?.length ? (
+            <NotDeliveredMessages
+              messages={position.notDelivered}
+              {...(actions.reject
+                ? {
+                    onSendBack: () => {
+                      commands.reject.reset();
+                      setRejectFeedback(position.notDelivered!.join('\n\n'));
+                      setRejecting(true);
+                    },
+                  }
+                : {})}
+            />
+          ) : null}
           {heldElsewhere ? heldNote : null}
           {confirmationCommit && !committedLine ? (
             <AttemptCommitNote
@@ -468,6 +484,7 @@ export function useAgentAttemptNow({
               variant="secondary"
               onClick={() => {
                 commands.reject.reset();
+                setRejectFeedback(undefined);
                 setRejecting(true);
               }}
               disabled={commands.confirm.isPending || commitWaits}
@@ -486,6 +503,7 @@ export function useAgentAttemptNow({
           keepsDrafts={(position.confirms.approvesDrafts ?? []).length > 0}
           pending={commands.reject.isPending}
           error={commands.reject.error}
+          {...(rejectFeedback !== undefined ? { initialFeedback: rejectFeedback } : {})}
           onSubmit={(feedback) =>
             commands.reject.mutate(
               { step: position.step.id, attempt: attempt.number, feedback },

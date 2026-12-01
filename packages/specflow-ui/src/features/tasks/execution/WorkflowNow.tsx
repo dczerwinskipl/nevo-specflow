@@ -23,7 +23,7 @@ import { NowBlock } from './NowBlock';
 import { AgentStartDialog } from './agent/AgentStartDialog';
 import { blockerKeyOf } from './agent/AgentBlocker';
 import { useAgentAttemptNow } from './agent/AgentAttemptNow';
-import { ProjectHoldNote } from './agent/ProjectHoldNote';
+import { CheckoutHoldNote } from './agent/CheckoutHoldNote';
 import { offersAgent } from './agent/agentOption';
 import { ReturnStepDialog } from './ReturnStepDialog';
 import { StartTaskDialog, type PinPreview } from './StartTaskDialog';
@@ -563,9 +563,9 @@ export function WorkflowNow({
 
   // Another subject's agent holds the project: while its outcome is unknown nothing here can be
   // saved, so no action is offered and the note says where to check it.
-  const projectHold = projection.projectHold;
+  const checkoutHold = projection.checkoutHold;
   const workflowActions =
-    projectHold?.kind === 'agent-outcome-unknown' ? undefined : offeredActions;
+    checkoutHold?.kind === 'agent-outcome-unknown' ? undefined : offeredActions;
   // Who acts on the step now and what the owner is expected to do, in one sentence. An agent's
   // attempt says it in its own note.
   const personActor =
@@ -607,8 +607,8 @@ export function WorkflowNow({
           {handBlocked ? ` ${handBlocked}` : null}
         </Typography>
       ) : null}
-      {projectHold ? (
-        <ProjectHoldNote hold={projectHold} hasAction={offeredActions !== undefined} />
+      {checkoutHold ? (
+        <CheckoutHoldNote hold={checkoutHold} hasAction={offeredActions !== undefined} />
       ) : null}
       {agentNow?.note}
       {attemptedWait && commands.reevaluateWait.isError ? (

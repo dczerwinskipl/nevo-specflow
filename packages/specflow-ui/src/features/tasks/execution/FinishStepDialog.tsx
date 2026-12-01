@@ -72,7 +72,7 @@ export interface FinishStepDialogProps {
   readonly error: unknown;
   readonly onSubmit: () => void;
   /**
-   * The chosen artifacts that are uncommitted files (ADR 0028): Finish warns, never refuses, and
+   * The chosen artifacts that are uncommitted files (ADR 0029): Finish warns, never refuses, and
    * never commits them; `onCommitFirst` opens the Commit panel (the draft is kept).
    */
   readonly uncommitted?: readonly string[];

@@ -3908,22 +3908,99 @@
                 },
                 "additionalProperties": false
               },
-              "ownerMessageHold": {
+              "agentAttempt": {
                 "type": "object",
                 "required": [
-                  "reason",
-                  "message"
+                  "attemptId",
+                  "open",
+                  "input",
+                  "messages"
                 ],
                 "properties": {
-                  "reason": {
+                  "attemptId": {
                     "type": "string",
-                    "enum": [
-                      "agent-attempt-open"
+                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                  },
+                  "open": {
+                    "type": "boolean"
+                  },
+                  "input": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "live"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "after-step"
+                        ]
+                      }
                     ]
                   },
-                  "message": {
-                    "type": "string",
-                    "maxLength": 1024
+                  "messages": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "messageId",
+                        "text",
+                        "sentAt",
+                        "state"
+                      ],
+                      "properties": {
+                        "messageId": {
+                          "type": "string",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        },
+                        "text": {
+                          "type": "string",
+                          "maxLength": 4000
+                        },
+                        "sentAt": {
+                          "type": "string",
+                          "maxLength": 40
+                        },
+                        "state": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "queued"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "not-delivered"
+                              ]
+                            }
+                          ]
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "maxItems": 40
+                  },
+                  "continueRefusal": {
+                    "type": "object",
+                    "required": [
+                      "reason",
+                      "message"
+                    ],
+                    "properties": {
+                      "reason": {
+                        "type": "string",
+                        "maxLength": 100
+                      },
+                      "message": {
+                        "type": "string",
+                        "maxLength": 4000
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false
@@ -4650,7 +4727,13 @@
                                   {
                                     "type": "string",
                                     "enum": [
-                                      "project-busy"
+                                      "checkout-busy"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent-limit"
                                     ]
                                   },
                                   {
@@ -5192,7 +5275,13 @@
                                   {
                                     "type": "string",
                                     "enum": [
-                                      "project-busy"
+                                      "checkout-busy"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent-limit"
                                     ]
                                   },
                                   {
@@ -6453,6 +6542,14 @@
                   "confirmsDigest": {
                     "type": "string",
                     "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "notDelivered": {
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "maxLength": 4000
+                    },
+                    "maxItems": 1000
                   }
                 }
               },
@@ -7531,7 +7628,13 @@
                                   {
                                     "type": "string",
                                     "enum": [
-                                      "project-busy"
+                                      "checkout-busy"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent-limit"
                                     ]
                                   },
                                   {
@@ -8897,7 +9000,13 @@
                               {
                                 "type": "string",
                                 "enum": [
-                                  "project-busy"
+                                  "checkout-busy"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "agent-limit"
                                 ]
                               },
                               {
@@ -12473,7 +12582,13 @@
                           {
                             "type": "string",
                             "enum": [
-                              "project-busy"
+                              "checkout-busy"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "agent-limit"
                             ]
                           },
                           {
@@ -12889,7 +13004,7 @@
               }
             }
           },
-          "projectHold": {
+          "checkoutHold": {
             "type": "object",
             "required": [
               "kind",
@@ -14212,7 +14327,13 @@
                           {
                             "type": "string",
                             "enum": [
-                              "project-busy"
+                              "checkout-busy"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "agent-limit"
                             ]
                           },
                           {
@@ -15097,6 +15218,12 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "owner-message"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "turn-ended"
                                     ]
                                   },
@@ -15185,6 +15312,22 @@
                               "note": {
                                 "type": "string",
                                 "maxLength": 4000
+                              },
+                              "delivery": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "queued"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "not-delivered"
+                                    ]
+                                  }
+                                ]
                               }
                             }
                           },
@@ -18332,22 +18475,99 @@
                           },
                           "additionalProperties": false
                         },
-                        "ownerMessageHold": {
+                        "agentAttempt": {
                           "type": "object",
                           "required": [
-                            "reason",
-                            "message"
+                            "attemptId",
+                            "open",
+                            "input",
+                            "messages"
                           ],
                           "properties": {
-                            "reason": {
+                            "attemptId": {
                               "type": "string",
-                              "enum": [
-                                "agent-attempt-open"
+                              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                            },
+                            "open": {
+                              "type": "boolean"
+                            },
+                            "input": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "live"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "after-step"
+                                  ]
+                                }
                               ]
                             },
-                            "message": {
-                              "type": "string",
-                              "maxLength": 1024
+                            "messages": {
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "required": [
+                                  "messageId",
+                                  "text",
+                                  "sentAt",
+                                  "state"
+                                ],
+                                "properties": {
+                                  "messageId": {
+                                    "type": "string",
+                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                                  },
+                                  "text": {
+                                    "type": "string",
+                                    "maxLength": 4000
+                                  },
+                                  "sentAt": {
+                                    "type": "string",
+                                    "maxLength": 40
+                                  },
+                                  "state": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "queued"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-delivered"
+                                        ]
+                                      }
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "maxItems": 40
+                            },
+                            "continueRefusal": {
+                              "type": "object",
+                              "required": [
+                                "reason",
+                                "message"
+                              ],
+                              "properties": {
+                                "reason": {
+                                  "type": "string",
+                                  "maxLength": 100
+                                },
+                                "message": {
+                                  "type": "string",
+                                  "maxLength": 4000
+                                }
+                              },
+                              "additionalProperties": false
                             }
                           },
                           "additionalProperties": false
@@ -19170,6 +19390,12 @@
                               }
                             },
                             "additionalProperties": false
+                          },
+                          "delivery": {
+                            "type": "string",
+                            "enum": [
+                              "delivered"
+                            ]
                           },
                           "createdAt": {
                             "type": "string",
@@ -20849,6 +21075,12 @@
                               }
                             },
                             "additionalProperties": false
+                          },
+                          "delivery": {
+                            "type": "string",
+                            "enum": [
+                              "delivered"
+                            ]
                           },
                           "createdAt": {
                             "type": "string",
@@ -24753,6 +24985,19 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 64
+                  },
+                  "agentAttempt": {
+                    "type": "object",
+                    "required": [
+                      "attemptId"
+                    ],
+                    "properties": {
+                      "attemptId": {
+                        "type": "string",
+                        "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                      }
+                    },
+                    "additionalProperties": false
                   }
                 },
                 "additionalProperties": false
@@ -24788,6 +25033,28 @@
                   "properties": {
                     "turnId": {
                       "$ref": "#/components/schemas/TurnId"
+                    },
+                    "delivery": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "delivered"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "queued"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "continued"
+                          ]
+                        }
+                      ]
                     }
                   },
                   "additionalProperties": false
@@ -27882,7 +28149,13 @@
                                         {
                                           "type": "string",
                                           "enum": [
-                                            "project-busy"
+                                            "checkout-busy"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "agent-limit"
                                           ]
                                         },
                                         {
@@ -28817,6 +29090,12 @@
                                 "enum": [
                                   "git-policy-invalid"
                                 ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "agent-working"
+                                ]
                               }
                             ]
                           }
@@ -28906,6 +29185,12 @@
                               "type": "string",
                               "enum": [
                                 "git-policy-invalid"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "agent-working"
                               ]
                             }
                           ]
@@ -29668,7 +29953,13 @@
                                             {
                                               "type": "string",
                                               "enum": [
-                                                "project-busy"
+                                                "checkout-busy"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent-limit"
                                               ]
                                             },
                                             {
@@ -50537,7 +50828,13 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "project-busy"
+                                    "checkout-busy"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "agent-limit"
                                   ]
                                 },
                                 {
@@ -57933,7 +58230,13 @@
                                 {
                                   "type": "string",
                                   "enum": [
-                                    "project-busy"
+                                    "checkout-busy"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "agent-limit"
                                   ]
                                 },
                                 {

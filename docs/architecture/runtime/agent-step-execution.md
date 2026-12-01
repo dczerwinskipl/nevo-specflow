@@ -90,7 +90,9 @@ sequenceDiagram
    (`step-execution/operation.ts`) checks the position the owner was shown (`expected.step`, and
    `expected.attempt` for Continue), the projection's agent option and the Runtime's reasons
    (`availability.ts`, in this order: the definitions' reason, `demo`, `provider-not-ready`,
-   `project-busy`, `dirty-baseline` or `baseline-changed`). A refusal is
+   `checkout-busy` (another agent works in the subject's checkout), `agent-limit` (as many agents
+   as the project allows work elsewhere, `sessions.maxConcurrentAgents`), `dirty-baseline` or
+   `baseline-changed`). A refusal is
    `WORKFLOW_AGENT_UNAVAILABLE` with the option in `details.agent`, so the form can explain it; the
    dialog asks `GET .../agent-execution/check` when it opens.
 2. **Engine start.** `startAgentAttempt` runs the ordinary start in one `serialize` section with
@@ -256,7 +258,7 @@ finished, its transition, label, result and feedback.
 ## Proposal, attribution and finalize
 
 The proposal and its checks are in [workflow agent attempts](../workflow/workflow-agent-attempts.md#agent-attempts);
-the claim forms in [workspace execution claims](workspace-execution-claims.md#the-project-wide-resource).
+the claim forms in [workspace execution claims](workspace-execution-claims.md#the-checkout-is-the-claim).
 In short:
 
 - `proposeAgentFinish` runs under the `turn` form of the Turn's own claim, validates the input with
@@ -299,10 +301,14 @@ attempt's step events and the work it left, partial work never rolled back) are 
 attempt commit made a commit, `work.commit` names its `sha` and counts its paths (`documents`
 SpecFlow wrote, `files` the agent declared), from the post action's run record in the journal.
 
-Every projection of another subject carries `projectHold` while an agent Turn holds the project
-(`agent-working`, or `agent-outcome-unknown` while its process may still run), naming the subject it
-works on with its title and its Session. The Runtime derives it in `decorate` from the unsettled
-execution claims that carry an attempt and the attempt's journal, without Git.
+Every projection of another subject in the same checkout carries `checkoutHold` while an agent
+Turn holds that checkout (`agent-working`, or `agent-outcome-unknown` while its process may still
+run), naming the subject it works on with its title and its Session: another Task of the
+Specification, or another Specification bound to the same checkout. An agent in another checkout
+(another Specification's worktree) never holds it
+([ADR 0028](../decisions/0028-agent-executions-scoped-to-their-checkout.md)). The Runtime derives it
+in `decorate` from the unsettled execution claims of the subject's checkout that carry an attempt
+and the attempt's journal, without Git.
 
 ## Provider permissions (D20)
 
@@ -374,7 +380,10 @@ Create and settles it after, and the create endpoint's `onReady` hook runs the s
 ## Limits and non-goals
 
 The trust model is [ADR 0026, Trust model](../decisions/0026-agent-step-execution.md#trust-model-and-its-limits):
-cooperative, same OS user, no containment. One agent execution per project at a time. The demo
+cooperative, same OS user, no containment. One agent execution per checkout at a time; agents of
+Specifications in different worktrees run concurrently, up to the project's
+`sessions.maxConcurrentAgents` (default 3,
+[ADR 0028](../decisions/0028-agent-executions-scoped-to-their-checkout.md)). The demo
 Runtime runs no agent (`demo`; its routes answer 503 `WORKFLOW_UNAVAILABLE`). Unattended
 continuation (F01), an MCP transport over the broker, and Activity history step events are not
 implemented.

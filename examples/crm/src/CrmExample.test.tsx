@@ -11,10 +11,20 @@ describe('CrmExample', () => {
     expect(html).toContain('Search customers');
     expect(html).toContain('New customer');
     expect(html).toContain('lucide-users');
-    expect(html).toContain('--color-action-primary');
-    expect(html).toContain(`--color-brand-primary:${crmEnvironmentPrimary}`);
-    expect(html).toContain('--background-image-app-base:radial-gradient');
     expect(html).toContain('w-content-xwide');
+  });
+
+  it('scopes its brand on the shell and keeps its own darker action colour', () => {
+    const html = renderToStaticMarkup(<CrmExample width={1280} />);
+
+    expect(html).toContain('data-nevo-brand=""');
+    expect(html).toContain(`--color-brand-primary:${crmEnvironmentPrimary}`);
+    // The example's inline override replaces the derived action fill on the same element.
+    expect(html).toContain(
+      `--color-action-primary:color-mix(in oklab, ${crmIdentity.coreColor}, black 24%)`,
+    );
+    // Ambient light belongs to the theme's appearance, not to the brand.
+    expect(html).not.toContain('--background-image');
   });
 
   it('derives the environment seed from the example identity', () => {

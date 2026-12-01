@@ -61,6 +61,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
     <button
       ref={ref}
       aria-label={ariaLabel}
+      data-action-variant={variant}
       className={cn(iconButtonVariants({ variant, size }), className)}
       disabled={disabled}
       type={type}

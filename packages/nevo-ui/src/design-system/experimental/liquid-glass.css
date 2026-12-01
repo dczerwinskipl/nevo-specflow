@@ -42,7 +42,7 @@ html[data-nevo-appearance='liquid-glass'][data-nevo-theme='dark'] {
   --color-status-success: #82d1ac;
 
   /* Candidate material extensions (CRM V13, dark). */
-  --nevo-x-material-clear: rgba(24, 25, 28, 0.27);
+  --nevo-x-material-clear: rgba(24, 25, 28, 0.55);
   --nevo-x-material-clear-edge: rgba(255, 255, 255, 0.075);
   --nevo-x-material-clear-highlight: rgba(255, 255, 255, 0.44);
   --nevo-x-material-clear-highlight-return: rgba(255, 255, 255, 0.17);
@@ -101,7 +101,7 @@ html[data-nevo-appearance='liquid-glass'][data-nevo-theme='light'] {
   --color-scrollbar-thumb: rgba(35, 39, 47, 0.22);
   --color-scrollbar-thumb-hover: rgba(35, 39, 47, 0.34);
 
-  --nevo-x-material-clear: rgba(238, 240, 243, 0.44);
+  --nevo-x-material-clear: rgba(246, 247, 249, 0.74);
   --nevo-x-material-clear-edge: rgba(73, 80, 92, 0.1);
   --nevo-x-material-clear-highlight: rgba(255, 255, 255, 0.82);
   --nevo-x-material-clear-highlight-return: rgba(255, 255, 255, 0.32);
@@ -285,46 +285,65 @@ html[data-nevo-appearance='liquid-glass'] [aria-current]:not([aria-current='fals
   background-color: transparent;
 }
 
-/* ---------- Controls share the material language: actions convex, inputs concave ---------- */
-/* Depth comes from inset shadows only, so geometry and the ::before/::after slots stay free. */
+/* ---------- Controls share the material language: actions raised, fields recessed ---------- */
+/*
+ * Shared depth tokens (candidate extensions). Depth comes from inset light and a soft contact
+ * shadow only, so geometry and the ::before/::after slots stay untouched. Structural surfaces
+ * (group headers, progress tracks, segmented tracks) keep `surface-control`; only form fields
+ * get the recessed fill.
+ */
 html[data-nevo-appearance='liquid-glass'][data-nevo-theme='dark'] {
-  --color-surface-control: rgba(0, 0, 0, 0.2);
-  --nevo-x-control-edge: rgba(255, 255, 255, 0.08);
-  --nevo-x-convex:
-    inset 0 1px 0 rgba(255, 255, 255, 0.1), inset 0 -1px 0 rgba(0, 0, 0, 0.28),
-    0 1px 2px rgba(0, 0, 0, 0.28);
-  --nevo-x-convex-primary:
-    inset 0 1px 0 rgba(255, 255, 255, 0.24), inset 0 -1px 0 rgba(0, 0, 0, 0.2),
-    0 1px 2px rgba(0, 0, 0, 0.3);
-  --nevo-x-concave: inset 0 1px 2px rgba(0, 0, 0, 0.4), inset 0 -1px 0 rgba(255, 255, 255, 0.07);
+  --nevo-x-control-edge: rgba(255, 255, 255, 0.075);
+  --nevo-x-field-fill: rgba(0, 0, 0, 0.14);
+  --nevo-x-depth-raised: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 1px 1px rgba(0, 0, 0, 0.18);
+  --nevo-x-depth-raised-accent:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14), 0 1px 1px rgba(0, 0, 0, 0.2);
+  --nevo-x-depth-pressed: inset 0 1px 1px rgba(0, 0, 0, 0.25);
+  --nevo-x-depth-recessed:
+    inset 0 1px 1px rgba(0, 0, 0, 0.24), inset 0 -1px 0 rgba(255, 255, 255, 0.04);
 }
 
 html[data-nevo-appearance='liquid-glass'][data-nevo-theme='light'] {
-  --color-surface-control: rgba(35, 39, 47, 0.035);
-  --color-action-secondary: rgba(255, 255, 255, 0.75);
+  --color-action-secondary: rgba(255, 255, 255, 0.8);
   --color-action-secondary-hover: #ffffff;
-  --nevo-x-control-edge: rgba(35, 39, 47, 0.12);
-  --nevo-x-convex:
-    inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(35, 39, 47, 0.06),
-    0 1px 2px rgba(35, 39, 47, 0.1);
-  --nevo-x-convex-primary:
-    inset 0 1px 0 rgba(255, 255, 255, 0.28), inset 0 -1px 0 rgba(0, 0, 0, 0.14),
-    0 1px 2px rgba(35, 39, 47, 0.18);
-  --nevo-x-concave:
-    inset 0 1px 2px rgba(35, 39, 47, 0.12), inset 0 -1px 0 rgba(255, 255, 255, 0.95);
+  --nevo-x-control-edge: rgba(35, 39, 47, 0.11);
+  --nevo-x-field-fill: rgba(35, 39, 47, 0.02);
+  --nevo-x-depth-raised: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 1.5px rgba(35, 39, 47, 0.07);
+  --nevo-x-depth-raised-accent:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 1px 1.5px rgba(35, 39, 47, 0.14);
+  --nevo-x-depth-pressed: inset 0 1px 1px rgba(35, 39, 47, 0.1);
+  --nevo-x-depth-recessed:
+    inset 0 1px 1px rgba(35, 39, 47, 0.06), inset 0 -1px 0 rgba(255, 255, 255, 0.8);
 }
 
-/* Raised: secondary actions (their token class is the only stable variant hook). */
-html[data-nevo-appearance='liquid-glass'] .bg-action-secondary:not(:disabled) {
+/* Raised actions. `data-action-variant` is the stable hook on Button and IconButton. */
+html[data-nevo-appearance='liquid-glass'] [data-action-variant='primary']:not(:disabled) {
+  box-shadow: var(--nevo-x-depth-raised-accent);
+}
+
+html[data-nevo-appearance='liquid-glass'] [data-action-variant='secondary']:not(:disabled) {
   border-color: var(--nevo-x-control-edge);
-  box-shadow: var(--nevo-x-convex);
+  box-shadow: var(--nevo-x-depth-raised);
 }
 
-html[data-nevo-appearance='liquid-glass'] .bg-action-primary:not(:disabled) {
-  box-shadow: var(--nevo-x-convex-primary);
+html[data-nevo-appearance='liquid-glass'] [data-action-variant='secondary']:not(:disabled):hover {
+  border-color: var(--color-border-strong);
 }
 
-/* Recessed: text fields, input groups and select triggers. Disabled stays flat. */
+html[data-nevo-appearance='liquid-glass']
+  :is([data-action-variant='primary'], [data-action-variant='secondary']):not(:disabled):active {
+  box-shadow: var(--nevo-x-depth-pressed);
+}
+
+/* Recessed form fields. Disabled stays flat on `surface-subtle`, so it never looks enabled. */
+html[data-nevo-appearance='liquid-glass']
+  :is(.text-input, .text-area):not([data-control-surface='embedded']):not(:disabled),
+html[data-nevo-appearance='liquid-glass'] .input-group:not([data-disabled='true']),
+html[data-nevo-appearance='liquid-glass'] .select-trigger:not(:disabled) {
+  background: var(--nevo-x-field-fill);
+  box-shadow: var(--nevo-x-depth-recessed);
+}
+
 html[data-nevo-appearance='liquid-glass']
   :is(.text-input, .text-area):not([data-control-surface='embedded']):not(:disabled):not(
     :is(:hover, :focus-visible, [aria-invalid='true'])
@@ -334,13 +353,6 @@ html[data-nevo-appearance='liquid-glass']
     :is(:hover, :focus-within, [aria-invalid='true'])
   ) {
   border-color: var(--nevo-x-control-edge);
-}
-
-html[data-nevo-appearance='liquid-glass']
-  :is(.text-input, .text-area):not([data-control-surface='embedded']):not(:disabled),
-html[data-nevo-appearance='liquid-glass'] .input-group:not([data-disabled='true']),
-html[data-nevo-appearance='liquid-glass'] .select-trigger:not(:disabled) {
-  box-shadow: var(--nevo-x-concave);
 }
 
 /* ---------- Fallbacks ---------- */

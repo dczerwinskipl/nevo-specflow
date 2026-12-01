@@ -136,3 +136,25 @@ was too strong. Applied in the same experiment branch:
 
 Status: **REVISE**, decision with the owner. Still not for merge; any adoption would be a separate,
 reviewed change that promotes only approved tokens/recipes.
+
+## Iteration 2: control depth (2026-12-01)
+
+Owner direction: controls on the glass workspace share the material language. Actions are
+raised and form fields are recessed. A follow-up review asked for subtler depth and DS-clean hooks.
+
+- Depth tokens (candidate): `depth-raised`, `depth-raised-accent`, `depth-pressed`,
+  `depth-recessed`, `control-edge`, `field-fill`. They are inset light plus a soft contact
+  shadow, about 40% weaker than the first attempt. Geometry and pseudo-element slots are untouched.
+- Stable hook: `data-action-variant` added to `Button` and `IconButton`. It is inert in the
+  default appearance and replaces the colour-utility selectors.
+- Interactive and structural surfaces are separated: `surface-control` is unchanged, so group
+  headers and tracks stay flat. Only text fields, input groups and select triggers get the
+  recessed fill. Disabled stays flat on `surface-subtle`.
+- States: hover strengthens the edge, pressed swaps raised for a shallow inset, focus keeps the
+  existing ring.
+- Floating ☰/⋯ clear fill made denser (dark 0.27 → 0.55, light 0.44 → 0.74). Worst-case icon
+  contrast over scrolling content went from 2.1 / 2.4:1 to **3.2 / 3.5:1**, which meets 3:1.
+  The lens has no effect on it.
+
+DS findings added: buttons had no variant hook; `surface-control` mixes interactive and
+structural roles; there are no shared depth/elevation-material tokens.

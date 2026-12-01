@@ -91,6 +91,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
         buttonLabelOverflowClasses[labelOverflow].button,
         className,
       )}
+      data-action-variant={variant}
       disabled={disabled}
       type={type}
       {...props}

@@ -55,7 +55,10 @@ export function AccountMenu({
         </button>
       </MenuTrigger>
       <MenuContent align="start" aria-label={t('account.menu')} className="w-60" side="top">
-        <MenuLabel>{userName}</MenuLabel>
+        {/* The name is a standalone header followed by a separator (which adds its own margin), not
+            a group heading over items: trim the heading's larger bottom padding so the name sits
+            evenly between the menu edge and the separator. */}
+        <MenuLabel className="pb-1!">{userName}</MenuLabel>
         <MenuSeparator />
         <LocaleMenuItems />
         <MenuSeparator />

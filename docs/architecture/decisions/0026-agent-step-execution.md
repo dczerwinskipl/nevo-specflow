@@ -601,6 +601,18 @@ last dirty set, the return request, the take-over, the confirmation state and th
 local journal under `<stateRoot>/engine/operations/agent-attempt/`, never committed, so a refused
 proposal is never part of the Specification's history.
 
+**Unknown provider output (owner, 2026-12-01).** A frame type or `system` subtype the Claude adapter
+does not know never ends a Turn: it is ignored before anything reads it (no correlation, no
+deduplication, no effect), the Turn says once per kind that it was ignored (a `warning` notice in
+the conversation, naming only the kind) and the Runtime logs a warning with the kind, never the
+content. This holds at any point of the Turn, before `system/init` too. Claude adds frames over
+time (2.1.312 began sending `command_lifecycle` before `system/init`, which ended every Turn), and a
+new frame must never break every run. Strictness stays where SpecFlow acts: initialization, tool
+calls and results, permission requests and questions, the user echo and the result are validated as
+before and a malformed one ends the Turn; invalid JSON or a broken stream still ends it; background
+work (`system/task_started` and its progress) is known and refused. `command_lifecycle` is listed as
+known and harmless, so it is ignored without a warning.
+
 ## Trust model and its limits
 
 This is a cooperative protocol, not containment.

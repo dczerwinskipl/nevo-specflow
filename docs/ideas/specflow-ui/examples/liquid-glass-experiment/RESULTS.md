@@ -198,3 +198,22 @@ Remaining candidates, none applied:
 1. a navigation material on the existing sidebar (no layout change);
 2. a lighter structural fill for the NOW card and group headers in light;
 3. aligning the overlay rim with the controls' top-light direction.
+
+## Iteration 3 (2026-12-01)
+
+The owner accepted iteration 2 and asked for exactly three changes, plus removal of the
+optical renderer. Everything else is unchanged.
+
+1. **Active navigation material.** The sidebar background is unchanged. Only
+   `[data-navigation-state='active']` rows become a thin glass pane: translucent fill, top light
+   and a hairline edge, with no border or contact shadow, so they stay distinct from buttons.
+   The same rule covers the mobile drawer.
+2. **Lighter structural surfaces.** `surface-subtle` is now a tint over its parent: dark
+   `rgba(255,255,255,.035)` (was `#292b2f`), light `rgba(35,39,47,.045)` (was `#e6e8eb`).
+   `surface-control` follows it. The NOW card, the current-specification card, group headers and
+   tracks are lighter, and the hierarchy is kept. Disabled fields remain distinct from enabled ones.
+3. **One light direction.** Overlay rims (menus, popovers, dialogs, drawer) and the floating
+   clear rim now use a straight top highlight, like the controls and the workspace rim. The
+   125° and corner-radial gradients are gone.
+4. **Optical renderer removed.** The entry point only sets appearance and theme;
+   `&optics=` is gone. The floating controls use the CSS backdrop blur alone.

@@ -18,7 +18,8 @@ html[data-nevo-appearance='liquid-glass'][data-nevo-theme='dark'] {
   --color-canvas: #151618;
   --color-surface: #202124;
   --color-surface-raised: #292b2e;
-  --color-surface-subtle: #292b2f;
+  /* Structural fill: lighter than the CRM value so it no longer outweighs raised controls. */
+  --color-surface-subtle: rgba(255, 255, 255, 0.035);
   --color-surface-control: var(--color-surface-subtle);
   --color-surface-hover: rgba(255, 255, 255, 0.055);
   --color-surface-selected: rgba(255, 255, 255, 0.075);
@@ -68,7 +69,8 @@ html[data-nevo-appearance='liquid-glass'][data-nevo-theme='light'] {
   --color-canvas: #f0f1f3;
   --color-surface: #fbfbfc;
   --color-surface-raised: #ffffff;
-  --color-surface-subtle: #e6e8eb;
+  /* Structural fill: a tint over its parent, lighter than the CRM #e6e8eb. */
+  --color-surface-subtle: rgba(35, 39, 47, 0.045);
   --color-surface-control: var(--color-surface-subtle);
   --color-surface-hover: rgba(36, 40, 47, 0.055);
   --color-surface-selected: rgba(36, 40, 47, 0.075);
@@ -118,17 +120,12 @@ html[data-nevo-appearance='liquid-glass'][data-nevo-theme='light'] {
     0 -8px 24px rgb(36 43 59 / 0.08);
 }
 
-/* Shared, theme-independent optical parameters (CRM V13). */
+/* Shared, theme-independent backdrop parameters (CRM V13). */
 html[data-nevo-appearance='liquid-glass'] {
   --nevo-x-backdrop-clear: blur(10px) saturate(0.52);
   --nevo-x-backdrop-frosted: blur(16px) saturate(0.92);
   --nevo-x-backdrop-inspector: blur(10px) saturate(0.75);
   --nevo-x-backdrop-overlay: blur(3px);
-  --nevo-x-clear-saturation: 0.52;
-  --material-refraction-amplitude: 90;
-  --material-refraction-band: 8;
-  --material-refraction-blur: 10;
-  --material-refraction-scale: 8;
 }
 
 /*
@@ -175,7 +172,7 @@ html[data-nevo-appearance='liquid-glass'][data-nevo-theme='light'] .mobile-works
 
 /* ---------- Clear material: compact controls that float over scrolling content ---------- */
 /* The host owns size, radius, padding and position. Its ::after is the Nevo hit area, so the
-   optical rim uses ::before. */
+   rim uses ::before. */
 html[data-nevo-appearance='liquid-glass']
   :is(.mobile-floating-navigation > button, .workspace-floating-pill) {
   border-color: transparent;
@@ -186,11 +183,6 @@ html[data-nevo-appearance='liquid-glass']
 }
 
 html[data-nevo-appearance='liquid-glass']
-  :is(.mobile-floating-navigation > button, .workspace-floating-pill).nevo-x-lens-ready {
-  backdrop-filter: saturate(var(--nevo-x-clear-saturation)) var(--nevo-x-lens-filter);
-}
-
-html[data-nevo-appearance='liquid-glass']
   :is(.mobile-floating-navigation > button, .workspace-floating-pill)::before {
   position: absolute;
   z-index: 2;
@@ -198,16 +190,11 @@ html[data-nevo-appearance='liquid-glass']
   padding: 1px;
   border-radius: inherit;
   background:
-    radial-gradient(
-      ellipse at 12% 0%,
+    linear-gradient(
+      180deg,
       var(--nevo-x-material-clear-highlight) 0%,
-      var(--nevo-x-material-clear-highlight-side) 28%,
-      transparent 66%
-    ),
-    radial-gradient(
-      ellipse at 90% 100%,
-      var(--nevo-x-material-clear-highlight-return) 0%,
-      transparent 50%
+      var(--nevo-x-material-clear-highlight-side) 30%,
+      transparent 60%
     ),
     var(--nevo-x-material-clear-edge);
   content: '';
@@ -250,14 +237,10 @@ html[data-nevo-appearance='liquid-glass']
   inset: 0;
   padding: 1px;
   border-radius: inherit;
-  background: linear-gradient(
-    125deg,
-    var(--nevo-x-material-frosted-highlight),
-    var(--nevo-x-material-frosted-edge) 22%,
-    transparent 55%,
-    transparent 80%,
-    var(--nevo-x-material-frosted-edge)
-  );
+  /* Same light direction as the controls and the workspace rim: from the top. */
+  background:
+    linear-gradient(180deg, var(--nevo-x-material-frosted-highlight) 0, transparent 2px),
+    var(--nevo-x-material-frosted-edge);
   content: '';
   pointer-events: none;
   -webkit-mask:
@@ -281,6 +264,27 @@ html[data-nevo-appearance='liquid-glass'] :is(.drawer-overlay, .nevo-x-scrim) {
 }
 
 /* ---------- Active navigation: whole-item highlight, no leading stripe ---------- */
+/* The active row is a thin glass pane: translucent fill and top light with a hairline edge, but
+   no border or contact shadow, so it never reads as a button. Ordinary rows stay on the canvas. */
+html[data-nevo-appearance='liquid-glass'][data-nevo-theme='dark'] {
+  --nevo-x-nav-active-fill: rgba(255, 255, 255, 0.07);
+  --nevo-x-nav-active-depth:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09), inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+}
+
+html[data-nevo-appearance='liquid-glass'][data-nevo-theme='light'] {
+  --nevo-x-nav-active-fill: rgba(255, 255, 255, 0.62);
+  --nevo-x-nav-active-depth:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 0 0 1px rgba(35, 39, 47, 0.06);
+}
+
+html[data-nevo-appearance='liquid-glass'] [data-navigation-state='active'] {
+  background: var(--nevo-x-nav-active-fill);
+  box-shadow: var(--nevo-x-nav-active-depth);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+
 html[data-nevo-appearance='liquid-glass'] [aria-current]:not([aria-current='false'])::before {
   background-color: transparent;
 }

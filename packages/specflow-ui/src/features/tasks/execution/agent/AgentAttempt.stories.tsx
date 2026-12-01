@@ -207,7 +207,7 @@ export const EndedWithoutResult: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
-      await within(now).findByText(/stopped without a result at/, {}, wait),
+      await within(now).findByText(/stopped without a result ·/, {}, wait),
     ).toBeVisible();
     await expect(
       within(now).getByText('The agent stopped without proposing a result.'),
@@ -315,7 +315,7 @@ export const TakenOverWithHistory: Story = {
       return within(found);
     }, wait);
     await expect(attempt.getByText(/^Taken over by /)).toBeVisible();
-    await expect(attempt.getByText(/The agent stopped without a result at/)).toBeVisible();
+    await expect(attempt.getByText(/The agent stopped without a result ·/)).toBeVisible();
     // What it kept, collapsed: the documents by name, the other files by name and folder.
     await userEvent.click(attempt.getByRole('button', { name: '5 changed files' }));
     await expect(attempt.getByRole('button', { name: 'task.md' })).toBeVisible();

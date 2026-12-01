@@ -177,7 +177,11 @@ export function AgentSession({
   const ready = catalogue.status === 'ready' ? catalogue : undefined;
   const provider = ready?.providers.find((candidate) => candidate.providerId === choice.providerId);
   // The catalogue could not be read: the ids as recorded, through the shared formatter.
-  const agentLine = agentDisplayName({ provider: launch?.provider, model: launch?.model });
+  const agentLine = agentDisplayName({
+    provider: launch?.provider,
+    model: launch?.model,
+    effort: launch?.effort,
+  });
 
   return (
     <div className="grid gap-3">

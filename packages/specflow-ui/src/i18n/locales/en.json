@@ -575,7 +575,11 @@
         "place": "Place of work",
         "branch": "Branch",
         "step": "Stage",
-        "attempt": "Last attempt"
+        "attempt": "Last attempt",
+        "specificationId": "Specification identifier",
+        "workspaceId": "Workspace identifier",
+        "started": "Started",
+        "code": "Recorded code"
       }
     },
     "leave": {
@@ -1922,6 +1926,7 @@
       "test": "Ran tests",
       "web": "Fetched from the web",
       "other": "Tool call",
+      "question": "Asked you a question",
       "andMore": "{{label}} and {{count}} more"
     },
     "failureReason": {
@@ -3149,7 +3154,7 @@
         "stopping": "Attempt {{attempt}} · stopping the agent",
         "unknown": "Attempt {{attempt}} · the agent’s outcome is unknown",
         "sessionMissing": "Attempt {{attempt}} · the agent did not start",
-        "stopped": "Attempt {{attempt}} · the agent stopped without a result at {{at}}",
+        "stopped": "Attempt {{attempt}} · the agent stopped without a result · {{at}}",
         "refused": "Attempt {{attempt}} · the agent’s result was not accepted",
         "applying": "Attempt {{attempt}} · the agent proposed a result",
         "returnRequested": "Attempt {{attempt}} · return requested · waiting for the agent to stop",
@@ -3326,7 +3331,7 @@
     },
     "attemptHistory": {
       "truncated": "Older attempts are not shown.",
-      "stopped": "The agent stopped without a result at {{at}}.",
+      "stopped": "The agent stopped without a result · {{at}}.",
       "outcome": {
         "takenOverBy": "Taken over by {{who}}",
         "takenOver": "Taken over",
@@ -3384,7 +3389,12 @@
       "openSession": "Open session",
       "confirmedBy": "Confirmed by {{who}} · {{at}}",
       "rejectedBy": "Rejected by {{who}} · {{at}}",
-      "committedByOwner": "Committed by you"
+      "committedByOwner": "Committed by you",
+      "ownerUncommitted_one": "{{count}} changed file is not committed yet: commit it from Repository.",
+      "ownerUncommitted_few": "{{count}} changed files are not committed yet: commit them from Repository.",
+      "ownerUncommitted_many": "{{count}} changed files are not committed yet: commit them from Repository.",
+      "ownerUncommitted_other": "{{count}} changed files are not committed yet: commit them from Repository.",
+      "ownerNothingUncommitted": "Nothing is left uncommitted."
     },
     "feedback": {
       "view": "View feedback",

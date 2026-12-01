@@ -575,7 +575,11 @@
         "place": "Miejsce pracy",
         "branch": "Gałąź",
         "step": "Etap",
-        "attempt": "Ostatnia próba"
+        "attempt": "Ostatnia próba",
+        "specificationId": "Identyfikator specyfikacji",
+        "workspaceId": "Identyfikator przestrzeni roboczej",
+        "started": "Rozpoczęto",
+        "code": "Zapisany kod"
       }
     },
     "leave": {
@@ -1922,6 +1926,7 @@
       "test": "Uruchomiono testy",
       "web": "Pobrano z sieci",
       "other": "Wywołanie narzędzia",
+      "question": "Zadano Ci pytanie",
       "andMore": "{{label}} i {{count}} więcej"
     },
     "failureReason": {
@@ -3149,7 +3154,7 @@
         "stopping": "Podejście {{attempt}} · zatrzymywanie agenta",
         "unknown": "Podejście {{attempt}} · wynik pracy agenta jest nieznany",
         "sessionMissing": "Podejście {{attempt}} · agent się nie uruchomił",
-        "stopped": "Podejście {{attempt}} · agent zatrzymał się bez wyniku o {{at}}",
+        "stopped": "Podejście {{attempt}} · agent zatrzymał się bez wyniku · {{at}}",
         "refused": "Podejście {{attempt}} · wynik agenta nie został przyjęty",
         "applying": "Podejście {{attempt}} · agent zaproponował wynik",
         "returnRequested": "Podejście {{attempt}} · zażądano powrotu · czekanie na zatrzymanie agenta",
@@ -3326,7 +3331,7 @@
     },
     "attemptHistory": {
       "truncated": "Starsze podejścia nie są pokazane.",
-      "stopped": "Agent zatrzymał się bez wyniku o {{at}}.",
+      "stopped": "Agent zatrzymał się bez wyniku · {{at}}.",
       "outcome": {
         "takenOverBy": "Przejęte przez: {{who}}",
         "takenOver": "Przejęte",
@@ -3384,7 +3389,12 @@
       "openSession": "Otwórz sesję",
       "confirmedBy": "Potwierdzone przez {{who}} · {{at}}",
       "rejectedBy": "Odrzucone przez {{who}} · {{at}}",
-      "committedByOwner": "Zapisane w commicie przez Ciebie"
+      "committedByOwner": "Zapisane w commicie przez Ciebie",
+      "ownerUncommitted_one": "{{count}} zmieniony plik nie jest jeszcze zatwierdzony: zatwierdź go w Repozytorium.",
+      "ownerUncommitted_few": "{{count}} zmienione pliki nie są jeszcze zatwierdzone: zatwierdź je w Repozytorium.",
+      "ownerUncommitted_many": "{{count}} zmienionych plików nie jest jeszcze zatwierdzonych: zatwierdź je w Repozytorium.",
+      "ownerUncommitted_other": "{{count}} zmienionego pliku nie jest jeszcze zatwierdzone: zatwierdź je w Repozytorium.",
+      "ownerNothingUncommitted": "Nic nie zostało niezatwierdzone."
     },
     "feedback": {
       "view": "Pokaż uwagi",

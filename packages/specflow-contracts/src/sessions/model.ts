@@ -106,7 +106,18 @@ export const InteractionSchema = Type.Union([
       header: Type.Optional(text(128)),
       prompt: text(8192),
       options: Type.Optional(
-        Type.Array(Type.Object({ id: text(128), label: text(512) }, closed), { maxItems: 20 }),
+        Type.Array(
+          Type.Object(
+            {
+              id: text(128),
+              label: text(512),
+              /** What choosing the option means, as the provider explains it (one per option). */
+              description: Type.Optional(text(2048)),
+            },
+            closed,
+          ),
+          { maxItems: 20 },
+        ),
       ),
       allowText: Type.Boolean(),
       maxSelections: Type.Optional(Type.Integer({ minimum: 1, maximum: 20 })),

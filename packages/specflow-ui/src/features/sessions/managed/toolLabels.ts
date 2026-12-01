@@ -12,9 +12,23 @@ import type {
  * provider's tool name only stands in for an operation the UI has no words for.
  */
 export function toolVerb(t: TFunction, operation: ToolOperation | undefined, tool: string): string {
-  return operation && operation !== 'other'
-    ? t(`managedSession.toolVerb.${operation}`)
+  if (operation && operation !== 'other') {
+    return t(`managedSession.toolVerb.${operation}`);
+  }
+
+  return isQuestionTool(tool)
+    ? t('managedSession.toolVerb.question')
     : tool || t('managedSession.toolVerb.other');
+}
+
+/**
+ * A provider's tool that asks the person a question (Claude's `AskUserQuestion`): it has words of
+ * its own, never its raw tool name.
+ */
+const questionTools: ReadonlySet<string> = new Set(['AskUserQuestion']);
+
+function isQuestionTool(tool: string): boolean {
+  return questionTools.has(tool);
 }
 
 /** "Ran command · mkdir -p …": the verb, then the subject when there is one. */
@@ -81,6 +95,10 @@ export function workItemTitleParts(t: TFunction, item: WorkSummary): WorkTitlePa
         : toolVerb(t, item.operation, item.title.text),
       ...subject,
     };
+  }
+
+  if (isQuestionTool(item.title.text)) {
+    return { label: t('managedSession.toolVerb.question') };
   }
 
   return { label: item.title.text };

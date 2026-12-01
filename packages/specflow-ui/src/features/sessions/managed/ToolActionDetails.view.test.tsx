@@ -245,6 +245,23 @@ describe('ToolAction details', () => {
     expect(raw.getAttribute('aria-expanded')).toBe('true');
   });
 
+  it('names a command once under the screen header that already shows it: in its COMMAND section', async () => {
+    const command = 'mkdir -p /tmp/job && cd /tmp/job && ./job.sh';
+    renderDetail(
+      {
+        ...action,
+        title: { text: 'Bash', complete: true },
+        operation: 'command',
+        subject: command,
+      },
+      true,
+      { 'content-in': JSON.stringify({ command }), 'content-out': rawOutput },
+    );
+    await screen.findByRole('textbox', { name: 'Command' });
+
+    expect(document.querySelector('[data-tool-action-subject]')).toBeNull();
+  });
+
   it('wraps every block from the screen’s one Wrap lines, and remembers it', async () => {
     resetCodeWrapPreference();
     localStorage.clear();

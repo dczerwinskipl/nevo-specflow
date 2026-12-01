@@ -29,6 +29,7 @@ import {
 } from './AgentSession';
 import { NO_AGENT_REASONS, archetypeTitle, optionOfRefusal } from './agentOption';
 import { useAgentStart, type AgentStartOutcome } from './useAgentStart';
+import { carriedEffort } from './carriedEffort';
 import { productIcons } from '../../../../shared/product-icons';
 
 const CODE = <span className="font-mono whitespace-nowrap text-content-primary" />;
@@ -145,13 +146,27 @@ export function AgentStartDialog({
     : providers.isError
       ? { status: 'error' }
       : { status: 'loading' };
+  // The effort the owner last ran this work with on the same model (Create's choice included) is
+  // carried into this start; else the agent settings' effort.
+  const carried =
+    launch && catalogue.status === 'ready'
+      ? carriedEffort(
+          workspace?.sessions,
+          subject,
+          { providerId: launch.provider, modelId: launch.model },
+          catalogue.providers
+            .find((provider) => provider.providerId === launch.provider)
+            ?.models.find((model) => model.modelId === launch.model)?.efforts,
+        )
+      : undefined;
+  const launchEffort = carried ?? launch?.effort;
   const choice: FreshChoice =
     chosen ??
     (launch
       ? {
           providerId: launch.provider,
           modelId: launch.model,
-          ...(launch.effort ? { effort: launch.effort } : {}),
+          ...(launchEffort ? { effort: launchEffort } : {}),
         }
       : { providerId: '', modelId: '' });
   const chosenReady =

@@ -35,6 +35,7 @@ function agentOf(item: SessionListItem): SessionRowAgent {
     ...(item.providerTitle ? { providerTitle: item.providerTitle } : {}),
     ...(item.modelId ? { modelId: item.modelId } : {}),
     ...(item.modelTitle ? { modelTitle: item.modelTitle } : {}),
+    ...(item.effort ? { effort: item.effort } : {}),
   };
 }
 

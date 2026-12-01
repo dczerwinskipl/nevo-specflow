@@ -11,6 +11,7 @@ import {
   createProgressSteps,
 } from './createProgress';
 import type { CreateFailure } from '../errors/createFailure';
+import type { OperationStepView } from '../../../../shared/operations/progress/progressState';
 
 /**
  * The step checklist of the progress page: the named steps the Runtime reported (or ONE neutral
@@ -29,6 +30,7 @@ export function CreateOperationProgress({
   newWorkspace,
   monitoring,
   firstStep,
+  recordedSteps,
 }: {
   progress: OperationProgressView;
   reportedFailure: CreateFailure | undefined;
@@ -47,6 +49,11 @@ export function CreateOperationProgress({
    * completed, whether the agent started.
    */
   firstStep?: { readonly title: string; readonly started?: boolean } | undefined;
+  /**
+   * The checklist the Runtime's operation list records: drawn while the live stream has nothing to
+   * say (it is gone after a Runtime restart), so every step stays listed.
+   */
+  recordedSteps?: readonly OperationStepView[] | undefined;
 }) {
   const { t } = useTranslation();
   if (completed) {
@@ -72,7 +79,11 @@ export function CreateOperationProgress({
   return (
     <>
       <OperationProgress
-        steps={createProgressSteps(progress.steps, newWorkspace, firstStep?.title)}
+        steps={createProgressSteps(
+          progress.steps.length > 0 ? progress.steps : (recordedSteps ?? []),
+          newWorkspace,
+          firstStep?.title,
+        )}
         label={createProgressLabel}
         neutral={createNeutralProgress(monitoring && progress.lost)}
       />

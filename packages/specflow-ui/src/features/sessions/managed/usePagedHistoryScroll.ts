@@ -42,7 +42,10 @@ export function usePagedHistoryScroll(
   const apply = useCallback(
     (readerMayHaveMoved = false) => {
       const node = scroller.current;
-      if (!node) {
+      // A hidden scroller (its screen kept mounted under a detail) has no layout: nothing measured
+      // there is where the reader is, and the anchor taken before it hid puts them back once it
+      // shows again (Back from a tool's detail, dogfood 4b).
+      if (!node || node.getClientRects().length === 0) {
         return;
       }
 
@@ -122,6 +125,51 @@ export function usePagedHistoryScroll(
     [scroller],
   );
 
+  /**
+   * Where an entry is now: its distance below the scroller's top edge (`id`: the entry the reader
+   * acts on, such as the row they open), else the entry being read.
+   */
+  const readingPosition = useCallback(
+    (id?: string): { id: string; offset: number } | undefined => {
+      const node = scroller.current;
+      if (!node) {
+        return undefined;
+      }
+
+      const now = readHistoryAnchor(node);
+      const entry =
+        (id !== undefined ? now?.entries.find((candidate) => candidate.id === id) : undefined) ??
+        now?.entries[now.reading];
+
+      return entry ? { id: entry.id, offset: entry.offset } : undefined;
+    },
+    [scroller],
+  );
+
+  /**
+   * Puts the reader back where `readingPosition` saw them: that entry the same distance below the
+   * top edge, and makes it the entry being read. False when the entry is not rendered.
+   */
+  const restoreReading = useCallback(
+    (position: { id: string; offset: number }): boolean => {
+      const node = scroller.current;
+      const element = node?.querySelector<HTMLElement>(
+        `[${ENTRY_ATTRIBUTE}="${CSS.escape(position.id)}"]`,
+      );
+      if (!node || !element) {
+        return false;
+      }
+
+      const top = element.getBoundingClientRect().top - node.getBoundingClientRect().top;
+      node.scrollTop = Math.max(0, node.scrollTop + top - position.offset);
+      anchor.current = readHistoryAnchor(node, position.id);
+      known.current = node.scrollTop;
+
+      return true;
+    },
+    [scroller],
+  );
+
   /** Gives back the room `showAtTop` added below the list (the reader changed what it shows). */
   const releaseSpace = useCallback(() => {
     const list = scroller.current?.querySelector<HTMLElement>(`[${LIST_ATTRIBUTE}]`);
@@ -131,5 +179,5 @@ export function usePagedHistoryScroll(
     }
   }, [apply, scroller]);
 
-  return { layoutChanged, showAtTop, releaseSpace };
+  return { layoutChanged, showAtTop, releaseSpace, readingPosition, restoreReading };
 }

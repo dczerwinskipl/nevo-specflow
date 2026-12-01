@@ -30,6 +30,10 @@ import { CreateTechnicalDetails } from './CreateTechnicalDetails';
 import { useCreateOperationProgress } from './useCreateOperationProgress';
 import { useCreateProjectSpecification } from '../operation/useCreateProjectSpecification';
 import { useStillWorking } from './useStillWorking';
+import { createOperationRecord } from './createOperationRecord';
+import { useAppServices } from '../../../../app/useAppServices';
+import { useOperationsList } from '../../../../shared/operations/panel/useOperationsList';
+import { projectCreateOperationsUrl } from '../operations-panel/operationKind';
 import { initialWorkspaceChoice, type WorkspaceChoice } from '../workspace/model/workspaceChoice';
 
 /** How long the finished checklist stays in view before the new specification opens. */
@@ -82,6 +86,16 @@ export function CreateOperationPage({
   const { t } = useTranslation();
   const text = useMessage();
   const storage = useCreateOperationStorage();
+  const { operationsApi } = useAppServices();
+  // The Runtime's record of this Create: the real branch and the whole checklist, also after a
+  // Runtime restart (the live stream is gone) or on a device that did not send the request.
+  const operations = useOperationsList({
+    api: operationsApi,
+    listUrl: projectCreateOperationsUrl,
+  });
+  const record = createOperationRecord(
+    operations.list?.items.find((item) => item.operationId === operationId),
+  );
   const { announce, region } = useAnnouncer();
   const headingRef = useRef<HTMLHeadingElement>(null);
   const configurationId = useId();
@@ -159,7 +173,10 @@ export function CreateOperationPage({
   const settings = createSettingsModel(
     stored?.request,
     ownDraft?.goal,
-    ownDraft?.facts,
+    // The form previewed the branch (its key is only known once reserved): the record names it.
+    record?.branch && ownDraft?.facts
+      ? { ...ownDraft.facts, branch: record.branch }
+      : ownDraft?.facts,
     ownDraft?.title,
     { title: ownDraft?.archetypeTitle, documents: ownDraft?.documentFiles },
     ownDraft?.agent,
@@ -188,6 +205,7 @@ export function CreateOperationPage({
   // One heading carries the state and the name (the full name is in the configuration list).
   const headingText = text(createPageHeading(view, view === 'not-found' ? undefined : title));
   const newWorkspace =
+    record?.newWorkspace ??
     (settings?.place ?? (target?.kind === 'new-worktree' ? 'new' : 'main')) === 'new';
   // The one status line of the page; it is also what is announced, once per change.
   const status = createPageStatus({
@@ -256,7 +274,8 @@ export function CreateOperationPage({
                 target={target}
                 working={working}
                 completed={Boolean(created)}
-                commits={settings?.commit === true && !created?.uncommitted}
+                commits={(record?.commits ?? settings?.commit === true) && !created?.uncommitted}
+                recordedSteps={record?.steps}
                 newWorkspace={newWorkspace}
                 monitoring={flags.monitoring}
                 firstStep={
@@ -348,7 +367,12 @@ export function CreateOperationPage({
                   <CreateSettingsList settings={settings} />
                 </>
               )}
-              <CreateTechnicalDetails settings={settings} operationId={operationId} />
+              <CreateTechnicalDetails
+                settings={settings}
+                operationId={operationId}
+                record={record}
+                created={created}
+              />
             </section>
           )}
 

@@ -626,3 +626,85 @@ export const AnsweredQuestions: Story = {
     }
   },
 };
+
+/**
+ * Dogfood 4b: Back from a tool's detail returns the phone's Work history to where the reader was,
+ * the opened row at the same place on screen (it came back about 260 px off).
+ */
+export const BackFromToolDetailKeepsTheReadingPosition: Story = {
+  tags: ['integration'],
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  beforeEach: detailedView,
+  args: {
+    api: createWorkInspectorFixtureApi(
+      largeWorkTimelineItems(144).map((item) =>
+        item.kind === 'tool' ? { ...item, operation: 'command' as const, actionCount: 1 } : item,
+      ),
+    ),
+  },
+  play: async ({ canvasElement }) => {
+    await settleViewport(375, 667);
+    await openWork(canvasElement);
+    const region = () =>
+      canvasElement.querySelector<HTMLElement>('[data-workspace-surface="secondary"]')!;
+    const entries = () =>
+      [...region().querySelectorAll<HTMLElement>('[data-history-entry]')].filter(
+        (entry) => entry.getClientRects().length > 0,
+      );
+    const openable = (entry: HTMLElement) =>
+      entry.matches('button') ? entry : entry.querySelector<HTMLElement>('button');
+    await waitFor(() => expect(entries().filter(openable).length).toBeGreaterThan(10), {
+      timeout: 5000,
+    });
+    // What scrolls the list: the stacked page, or the screen's own viewport.
+    const scrollerOf = (element: HTMLElement) => {
+      let node = element.parentElement;
+      while (
+        node &&
+        !(
+          node.scrollHeight > node.clientHeight + 1 &&
+          ['auto', 'scroll'].includes(getComputedStyle(node).overflowY)
+        )
+      ) {
+        node = node.parentElement;
+      }
+
+      return node!;
+    };
+
+    const candidates = entries().filter(openable);
+    const entry = candidates[Math.floor(candidates.length / 2)]!;
+    const id = entry.getAttribute('data-history-entry')!;
+    const scroller = scrollerOf(entry);
+    scroller.scrollTop +=
+      entry.getBoundingClientRect().top - scroller.getBoundingClientRect().top - 260;
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const before = entry.getBoundingClientRect().top;
+    await userEvent.click(openable(entry)!);
+    const back = await waitFor(() => {
+      const button = [
+        ...region().querySelectorAll<HTMLElement>(
+          'button[aria-label^="Back"], button[aria-label^="Wróć do"]',
+        ),
+      ].find((candidate) => getComputedStyle(candidate).pointerEvents !== 'none');
+      if (
+        !button ||
+        entries().some((candidate) => candidate.getAttribute('data-history-entry') === id)
+      ) {
+        throw new Error('The detail should be open, with Back.');
+      }
+
+      return button;
+    });
+    await userEvent.click(back);
+    await waitFor(
+      () => {
+        const row = entries().find(
+          (candidate) => candidate.getAttribute('data-history-entry') === id,
+        );
+        void expect(Math.round((row?.getBoundingClientRect().top ?? Infinity) - before)).toBe(0);
+      },
+      { timeout: 2000 },
+    );
+  },
+};

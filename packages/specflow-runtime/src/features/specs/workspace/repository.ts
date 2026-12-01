@@ -36,6 +36,7 @@ export interface WorkspaceSessionRecord {
   readonly providerTitle?: string;
   readonly modelId?: string;
   readonly modelTitle?: string;
+  readonly effort?: string;
   readonly updatedAt: string;
 }
 export interface WorkspaceAttentionRecord {

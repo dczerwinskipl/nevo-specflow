@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 import { appearances, DEFAULT_APPEARANCE } from './appearances';
-import { DEFAULT_BRAND_PRIMARY } from './brand';
+import { DEFAULT_BRAND_PRIMARY, deriveBrandActions } from './brand';
 import { mixRgb, rgbFromHex, type RgbColor } from './color';
 import { brandDerivations, themeNames, themePalettes, type ThemeName } from './themes';
 
@@ -17,16 +17,18 @@ interface Rgba {
 
 const opaque = ({ r, g, b }: RgbColor) => `rgba(${r}, ${g}, ${b}, 1)`;
 
-/** Brand roles as the generated brand block derives them (color-mix in sRGB). */
+/** Brand roles as `brandScopeStyle` and the generated brand block derive them (sRGB). */
 function brandColors(theme: ThemeName, primary: string): Record<string, string> {
-  const brand = rgbFromHex(primary);
+  const actions = deriveBrandActions(primary);
+  const action = rgbFromHex(actions.actionPrimary);
   const derivation = brandDerivations[theme];
 
   return {
-    'action-primary': opaque(brand),
-    'focus-ring': opaque(mixRgb(brand, { r: 255, g: 255, b: 255 }, derivation.focusRingWhite)),
+    'action-primary': opaque(action),
+    'action-primary-hover': opaque(rgbFromHex(actions.actionPrimaryHover)),
+    'focus-ring': opaque(mixRgb(action, { r: 255, g: 255, b: 255 }, derivation.focusRingWhite)),
     'surface-primary': opaque(
-      mixRgb(brand, rgbFromHex(derivation.surfacePrimaryBase), 1 - derivation.surfacePrimaryBrand),
+      mixRgb(action, rgbFromHex(derivation.surfacePrimaryBase), 1 - derivation.surfacePrimaryBrand),
     ),
   };
 }
@@ -132,6 +134,17 @@ const textBackgrounds: [string, string[]][] = [
 
 const hierarchy = ['content-primary', 'content-secondary', 'content-muted'] as const;
 
+const brandHues: [string, string][] = [
+  ['blue (default)', DEFAULT_BRAND_PRIMARY],
+  ['magenta', '#c026d3'],
+  ['green', '#16a34a'],
+  ['orange', '#ea580c'],
+  ['yellow', '#eab308'],
+  ['cyan', '#06b6d4'],
+  ['red', '#ef4444'],
+  ['purple', '#7c3aed'],
+];
+
 describe.each(themeNames)('WCAG 2.2 AA semantic color pairs (%s)', (theme) => {
   const contrast = (foreground: string, surfaces: string[] = []) =>
     contrastOver(theme, foreground, surfaces);
@@ -211,18 +224,29 @@ describe.each(themeNames)('WCAG 2.2 AA semantic color pairs (%s)', (theme) => {
     expect(contrast('focus-ring', ['surface-raised'])).toBeGreaterThanOrEqual(3);
   });
 
-  it.each([
-    ['blue (default)', DEFAULT_BRAND_PRIMARY],
-    ['magenta', '#c026d3'],
-    ['green', '#16a34a'],
-    ['orange', '#ea580c'],
-  ])('keeps text on a %s brand surface (surface-primary) at 4.5:1', (_label, primary) => {
-    for (const foreground of ['content-primary', 'content-link']) {
-      expect(
-        contrastOver(theme, foreground, ['surface-primary'], primary),
-        foreground,
-      ).toBeGreaterThanOrEqual(4.5);
-    }
+  describe.each(brandHues)('with a %s brand', (_label, primary) => {
+    it('keeps the white label on the primary action and its hover at 4.5:1', () => {
+      for (const fill of ['action-primary', 'action-primary-hover']) {
+        expect(
+          contrastOver(theme, 'content-on-primary', [fill], primary),
+          fill,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
+    it('keeps text on the brand surface (surface-primary) at 4.5:1', () => {
+      for (const foreground of ['content-primary', 'content-link']) {
+        expect(
+          contrastOver(theme, foreground, ['surface-primary'], primary),
+          foreground,
+        ).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+
+    it('keeps the focus ring at 3:1 on canvas and workspace', () => {
+      expect(contrastOver(theme, 'focus-ring', [], primary)).toBeGreaterThanOrEqual(3);
+      expect(contrastOver(theme, 'focus-ring', workspace, primary)).toBeGreaterThanOrEqual(3);
+    });
   });
 });
 

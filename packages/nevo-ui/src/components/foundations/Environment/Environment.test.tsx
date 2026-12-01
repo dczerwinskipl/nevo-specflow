@@ -10,7 +10,9 @@ describe('environment foundations', () => {
     const html = renderToStaticMarkup(<AppBackground brandPrimary="#7c3aed" />);
 
     expect(html).toContain('data-nevo-brand=""');
-    expect(html).toContain('style="--color-brand-primary:#7c3aed"');
+    expect(html).toContain(
+      'style="--color-brand-primary:#7c3aed;--color-action-primary:#7c3aed;--color-action-primary-hover:#6831c7"',
+    );
     expect(html).not.toContain('--background-image');
   });
 

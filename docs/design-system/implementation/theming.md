@@ -44,11 +44,12 @@ generated file or put colour values into `design-system.css`.
 
 The generated file has four parts:
 
-- `@theme static`: dark palette, glass dark values and the default brand. It registers the Tailwind
-  utilities and is what an element sees without a theme attribute (Figma capture, unit tests).
-- The brand block, `:where(:root, [data-nevo-theme], [data-nevo-brand])`: derives
-  `action-primary`, `action-primary-hover`, `focus-ring`, `surface-primary`, `progress-fill` and the
-  action glow with `color-mix()` from `--color-brand-primary` and the theme's derivation parameters.
+- `@theme static`: dark palette, glass dark values and the default brand with its action fills. It
+  registers the Tailwind utilities and is what an element sees without a theme attribute (Figma
+  capture, unit tests).
+- The brand block, `:where(:root, [data-nevo-theme], [data-nevo-brand])`: derives `focus-ring`,
+  `surface-primary` and `progress-fill` from `--color-action-primary`, and the action glow from
+  `--color-brand-primary`, with `color-mix()` and the theme's derivation parameters.
 - One full, unlayered block per theme, `[data-nevo-theme='dark' | 'light']`. Each declares every
   role and material, including aliases such as `divider` or `content-placeholder`: a `var()` alias
   resolves where it is declared, so a nested scope must re-declare it.
@@ -112,11 +113,21 @@ border, fill or shadow uses a variant utility (for example Pagination's selected
 
 ## Brand scope
 
-`AppBackground brandPrimary` sets only `--color-brand-primary` (`brandScopeStyle`) and marks its
-element with `data-nevo-brand`. The brand block re-derives the brand roles there, so a runtime
-brand reaches action fills and the brand surface of its subtree. The ambient light belongs to the
-appearance and never follows the brand. Portaled overlays render under `<body>`, outside a brand
-scope: they use the page brand.
+Any brand colour is accepted. The primary action fill keeps the white label (`content-on-primary`)
+at 4.5:1 or more: `deriveBrandActions` (`brand.ts`) uses the brand unchanged when it already
+passes (the default `#2b6bff` does, at 4.52:1) and otherwise darkens it toward black in 1% steps
+until it passes. The hover fill is that fill with 16% more black. `color-mix()` cannot search for a
+value, so this runs in TypeScript.
+
+`AppBackground brandPrimary` sets `--color-brand-primary`, `--color-action-primary` and
+`--color-action-primary-hover` (`brandScopeStyle`) and marks its element with `data-nevo-brand`.
+The brand block re-derives the focus ring, the brand surface and the progress fill there from the
+action fill, so a light brand keeps a 3:1 focus ring on a light canvas and readable text on its
+brand surface. A consumer may still override any of these roles inline on the same element; the
+inline value wins. The ambient light belongs to the appearance and never follows the brand.
+
+Portaled overlays (menus, popovers, Select content, dialogs, drawers, toasts) render under
+`<body>`, outside a brand scope: they use the page brand. A local brand does not reach them yet.
 
 ## Theme API
 
@@ -146,7 +157,8 @@ storage key. No stored value means the default preference (Dark).
 ## Verification
 
 - `contrast.test.ts` checks both themes: primary, secondary and muted text are at least 4.5:1 on
-  every text background, and each step of the hierarchy is at least 1.2x lower in contrast; text on
-  `surface-primary` keeps 4.5:1 for several brand hues.
+  every text background, and each step of the hierarchy is at least 1.2x lower in contrast. Over
+  eight brand hues it checks the white label on the action fill and its hover (4.5:1), text on
+  `surface-primary` (4.5:1) and the focus ring on canvas and workspace (3:1).
 - Storybook has a theme toolbar; Chromatic snapshots visual stories in dark and light modes.
   `Nevo UI/Foundations/Themes` shows both themes side by side as nested scopes.

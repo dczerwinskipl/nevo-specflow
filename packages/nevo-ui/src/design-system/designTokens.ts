@@ -1,8 +1,7 @@
 import { appearances, DEFAULT_APPEARANCE, type AppearanceTokens } from './appearances';
-import { DEFAULT_BRAND_PRIMARY } from './brand';
+import { deriveBrandActions } from './brand';
 import {
   brandActionGlowAlpha,
-  brandActionHoverBlack,
   brandDerivations,
   colorRoles,
   DEFAULT_THEME,
@@ -34,13 +33,12 @@ function brandParameters(theme: ThemeName): AppearanceTokens {
   };
 }
 
+/* Action fills are computed in TypeScript (`brandScopeStyle`); the rest follows the theme. */
 const brandDerivedTokens: AppearanceTokens = {
-  '--color-action-primary': 'var(--color-brand-primary)',
-  '--color-action-primary-hover': `color-mix(in srgb, var(--color-brand-primary), #000000 ${percent(brandActionHoverBlack)})`,
   '--color-focus-ring':
-    'color-mix(in srgb, var(--color-brand-primary), #ffffff var(--brand-focus-ring-white))',
+    'color-mix(in srgb, var(--color-action-primary), #ffffff var(--brand-focus-ring-white))',
   '--color-surface-primary':
-    'color-mix(in srgb, var(--color-brand-primary) var(--brand-surface-primary-share), var(--brand-surface-primary-base))',
+    'color-mix(in srgb, var(--color-action-primary) var(--brand-surface-primary-share), var(--brand-surface-primary-base))',
   '--color-progress-fill': 'var(--color-action-primary)',
   '--drop-shadow-action-glow': `0 0 5px color-mix(in srgb, var(--color-brand-primary) ${percent(brandActionGlowAlpha)}, transparent)`,
 };
@@ -62,11 +60,16 @@ function block(selector: string, ...parts: string[]): string {
 }
 
 export function renderDesignTokensCss(): string {
+  const defaultBrand = deriveBrandActions();
   const defaultAppearance = appearances[DEFAULT_APPEARANCE];
   const blocks = [
     block(
       '@theme static',
-      declarations({ '--color-brand-primary': DEFAULT_BRAND_PRIMARY }),
+      declarations({
+        '--color-brand-primary': defaultBrand.primary,
+        '--color-action-primary': defaultBrand.actionPrimary,
+        '--color-action-primary-hover': defaultBrand.actionPrimaryHover,
+      }),
       declarations(brandDerivedTokens),
       declarations(brandParameters(DEFAULT_THEME)),
       declarations(paletteTokens(DEFAULT_THEME)),

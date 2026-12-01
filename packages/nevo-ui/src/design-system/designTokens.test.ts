@@ -4,7 +4,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { appearances, DEFAULT_APPEARANCE } from './appearances';
-import { brandScopeStyle, DEFAULT_BRAND_PRIMARY } from './brand';
+import { brandScopeStyle, deriveBrandActions, DEFAULT_BRAND_PRIMARY } from './brand';
 import { renderDesignTokensCss } from './designTokens';
 import { colorRoles, themeNames, themePalettes } from './themes';
 
@@ -79,20 +79,25 @@ describe('design tokens', () => {
   it('derives brand roles wherever a theme or a brand scope is set', () => {
     const brand = blockOf(css, ':where(:root, [data-nevo-theme], [data-nevo-brand])');
     for (const token of [
-      '--color-action-primary: var(--color-brand-primary)',
-      '--color-action-primary-hover: color-mix(',
-      '--color-focus-ring: color-mix(',
-      '--color-surface-primary: color-mix(',
+      '--color-focus-ring: color-mix(in srgb, var(--color-action-primary)',
+      '--color-surface-primary: color-mix(in srgb, var(--color-action-primary)',
       '--color-progress-fill: var(--color-action-primary)',
       '--drop-shadow-action-glow: 0 0 5px color-mix(',
     ]) {
       expect(brand).toContain(token);
     }
 
-    expect(blockOf(css, '@theme static')).toContain(
-      `--color-brand-primary: ${DEFAULT_BRAND_PRIMARY};`,
-    );
-    expect(brandScopeStyle('#7C3AED')).toEqual({ '--color-brand-primary': '#7c3aed' });
+    expect(brand).not.toContain('--color-action-primary:');
+    const theme = blockOf(css, '@theme static');
+    for (const [name, value] of Object.entries(brandScopeStyle())) {
+      expect(theme).toContain(`${name}: ${value};`);
+    }
+
+    expect(brandScopeStyle('#7C3AED')).toEqual({
+      '--color-brand-primary': '#7c3aed',
+      '--color-action-primary': '#7c3aed',
+      '--color-action-primary-hover': '#6831c7',
+    });
     expect(() => brandScopeStyle('var(--unknown)')).toThrow(/hex value/);
   });
 
@@ -136,5 +141,17 @@ describe('design tokens', () => {
     await scan(path.resolve('src'));
     await scan(path.resolve('../specflow-ui/src'));
     expect(offenders).toEqual([]);
+  });
+});
+
+describe('brand action fills', () => {
+  it('keeps a brand that already passes and darkens one that does not', () => {
+    expect(deriveBrandActions(DEFAULT_BRAND_PRIMARY)).toEqual({
+      primary: DEFAULT_BRAND_PRIMARY,
+      actionPrimary: DEFAULT_BRAND_PRIMARY,
+      actionPrimaryHover: '#245ad6',
+    });
+    expect(deriveBrandActions('#16a34a').actionPrimary).toBe('#12873d');
+    expect(deriveBrandActions('#eab308').actionPrimary).toBe('#937105');
   });
 });

@@ -22,7 +22,8 @@ const inputGroupVariants = tv({
   base: 'input-group flex h-control-height-default w-full items-center gap-2 rounded-control border border-solid px-control-padding-inline transition-colors',
   variants: {
     state: {
-      default: 'border-border-default bg-surface-control text-content-primary',
+      default:
+        'border-control-edge bg-surface-field text-content-primary shadow-(--shadow-recessed)',
       disabled: 'border-border-subtle bg-surface-subtle text-content-muted opacity-60',
     },
   },

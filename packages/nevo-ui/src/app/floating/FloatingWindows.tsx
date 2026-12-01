@@ -272,7 +272,7 @@ const floatingWindowVariants = tv({
   base: 'group/window min-w-0 shrink-0 overflow-hidden rounded-b-none rounded-t-composite border border-b-0',
   variants: {
     expanded: {
-      true: 'w-floating-window-expanded max-w-[calc(100vw-2rem)] border-border-default bg-surface-raised shadow-2xl',
+      true: 'material-frosted w-floating-window-expanded max-w-[calc(100vw-2rem)]',
       false:
         'w-floating-window-collapsed border-border-default bg-surface-raised hover:border-border-strong hover:bg-surface-hover',
     },

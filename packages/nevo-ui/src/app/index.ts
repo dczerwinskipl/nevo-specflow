@@ -63,3 +63,4 @@ export type {
   AppWorkspaceRegionProps,
   AppWorkspaceSecondaryRegionProps,
 } from './workspace/AppWorkspace';
+export * from './theme';

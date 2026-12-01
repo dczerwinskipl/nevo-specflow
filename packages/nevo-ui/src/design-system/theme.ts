@@ -21,11 +21,17 @@ export const colorTokens = [
     name: 'Surface/Control',
     cssVariable: '--color-surface-control',
   },
+  { stableId: 'Color/surface-field', name: 'Surface/Field', cssVariable: '--color-surface-field' },
   { stableId: 'Color/surface-hover', name: 'Surface/Hover', cssVariable: '--color-surface-hover' },
   {
     stableId: 'Color/surface-selected',
     name: 'Surface/Selected',
     cssVariable: '--color-surface-selected',
+  },
+  {
+    stableId: 'Color/navigation-active',
+    name: 'Surface/Navigation active',
+    cssVariable: '--color-navigation-active',
   },
   {
     stableId: 'Color/workspace-material',
@@ -111,6 +117,11 @@ export const colorTokens = [
     stableId: 'Color/border-control',
     name: 'Border/Control',
     cssVariable: '--color-border-control',
+  },
+  {
+    stableId: 'Color/control-edge',
+    name: 'Border/Control edge',
+    cssVariable: '--color-control-edge',
   },
   {
     stableId: 'Color/workspace-edge',

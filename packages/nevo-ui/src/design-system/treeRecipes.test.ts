@@ -58,15 +58,15 @@ describe('compact tree geometry', () => {
     expect(treeHintClassName).toContain('pl-tree-name-offset');
   });
 
-  it('marks the current place of a link tree with a tint and an accent bar, not a block', () => {
+  it('marks the current place of a link tree with a whole-row tint, not a block or a bar', () => {
     expect(treeLinkItemClassName).toContain('min-h-tree-row-height');
     expect(treeLinkItemClassName).toContain('after:h-[max(100%,var(--target-size))]');
     expect(treeLinkItemClassName).not.toMatch(/font-(semibold|medium|bold)/);
     expect(treeLinkItemClassName).not.toContain('bg-surface-selected');
     expect(treeLinkItemClassName).toContain(
-      '[&[aria-current]:not([aria-current=false])]:before:bg-content-link',
+      '[&[aria-current]:not([aria-current=false])]:bg-surface-hover',
     );
-    expect(treeLinkItemClassName).toContain('before:w-0.5');
+    expect(treeLinkItemClassName).not.toContain('before:');
   });
 
   it('puts the root section header text on the items content edge, one row high', () => {

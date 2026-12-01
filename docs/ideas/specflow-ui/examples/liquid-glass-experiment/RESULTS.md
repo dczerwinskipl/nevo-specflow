@@ -123,3 +123,16 @@ on vs off nearly indistinguishable.
 
 Keep production defaults as they are, close without merging, keep this report and the screenshot
 branch as evidence.
+
+## Owner feedback (2026-12-01)
+
+The owner disagreed with DISCARD: the candidate looks more interesting than the current
+appearance, especially for how small the change is. The only remark was that the overlay blur
+was too strong. Applied in the same experiment branch:
+
+- modal/drawer scrim blur 8 px → 3 px (`--nevo-x-backdrop-overlay`);
+- light `focus-ring` / `surface-primary` now also set at `<html>` level, so portaled menus and
+  dialogs get them (menu focus ring `#739dff` → `#2b6bff`; review finding 1).
+
+Status: **REVISE**, decision with the owner. Still not for merge; any adoption would be a separate,
+reviewed change that promotes only approved tokens/recipes.

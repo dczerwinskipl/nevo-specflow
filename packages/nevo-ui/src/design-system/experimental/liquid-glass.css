@@ -61,6 +61,9 @@ html[data-nevo-appearance='liquid-glass'][data-nevo-theme='dark'] {
 
 /* ---------- Existing Nevo semantic roles: Neutral Ambient light ---------- */
 html[data-nevo-appearance='liquid-glass'][data-nevo-theme='light'] {
+  /* Portaled overlays (menus, dialogs) live under <body>, outside .bg-app-base below. */
+  --color-surface-primary: #e4ebf7;
+  --color-focus-ring: var(--color-brand-primary);
   color-scheme: light;
   --color-canvas: #f0f1f3;
   --color-surface: #fbfbfc;
@@ -120,7 +123,7 @@ html[data-nevo-appearance='liquid-glass'] {
   --nevo-x-backdrop-clear: blur(10px) saturate(0.52);
   --nevo-x-backdrop-frosted: blur(16px) saturate(0.92);
   --nevo-x-backdrop-inspector: blur(10px) saturate(0.75);
-  --nevo-x-backdrop-overlay: blur(8px);
+  --nevo-x-backdrop-overlay: blur(3px);
   --nevo-x-clear-saturation: 0.52;
   --material-refraction-amplitude: 90;
   --material-refraction-band: 8;

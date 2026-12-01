@@ -385,6 +385,7 @@ it('survives a crash between the intent, the commit and its record: the replay r
   await expect(
     commitCheckoutFiles(engine, agent, { ...input, principal: 'local:someone-else' }),
   ).rejects.toMatchObject({ code: 'DOCUMENT_OPERATION_CONFLICT' });
+
   const replayed = await commitCheckoutFiles(engine, agent, input);
   expect(replayed).toMatchObject({ replayed: true, released: [attempt.attemptId] });
   expect(await attemptCommitOf(attempt.attemptId)).toMatchObject({ state: 'done' });
@@ -394,13 +395,12 @@ it('survives a crash between the intent, the commit and its record: the replay r
 it('refuses while an agent Turn works in the same checkout', async () => {
   await autoCommitDocuments(false);
   const spec = await newSpecification('Busy');
-  await put('README.md', '# Edited\n');
-  // The Turn is admitted and dispatched; it has not ended (no finalize).
+  // The Turn is admitted and dispatched and changes a file; it has not ended (no finalize).
   await agentAttempt(spec, {
     step: 'requirements',
     archetype: 'spec-writer',
     propose: false,
-    work: () => Promise.resolve(),
+    work: () => put('README.md', '# Edited\n'),
   });
   const head = git(root, 'rev-parse', 'HEAD');
   await expect(commit(spec, ['README.md'])).rejects.toMatchObject({ code: 'SPEC_BUSY' });

@@ -42,7 +42,7 @@ html[data-nevo-appearance='liquid-glass'][data-nevo-theme='dark'] {
   --color-status-success: #82d1ac;
 
   /* Candidate material extensions (CRM V13, dark). */
-  --nevo-x-material-clear: rgba(24, 25, 28, 0.55);
+  --nevo-x-material-clear: rgba(24, 25, 28, 0.76);
   --nevo-x-material-clear-edge: rgba(255, 255, 255, 0.075);
   --nevo-x-material-clear-highlight: rgba(255, 255, 255, 0.44);
   --nevo-x-material-clear-highlight-return: rgba(255, 255, 255, 0.17);
@@ -101,7 +101,7 @@ html[data-nevo-appearance='liquid-glass'][data-nevo-theme='light'] {
   --color-scrollbar-thumb: rgba(35, 39, 47, 0.22);
   --color-scrollbar-thumb-hover: rgba(35, 39, 47, 0.34);
 
-  --nevo-x-material-clear: rgba(246, 247, 249, 0.74);
+  --nevo-x-material-clear: rgba(246, 247, 249, 0.88);
   --nevo-x-material-clear-edge: rgba(73, 80, 92, 0.1);
   --nevo-x-material-clear-highlight: rgba(255, 255, 255, 0.82);
   --nevo-x-material-clear-highlight-return: rgba(255, 255, 255, 0.32);

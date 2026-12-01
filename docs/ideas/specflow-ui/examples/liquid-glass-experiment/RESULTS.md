@@ -158,3 +158,43 @@ raised and form fields are recessed. A follow-up review asked for subtler depth 
 
 DS findings added: buttons had no variant hook; `surface-control` mixes interactive and
 structural roles; there are no shared depth/elevation-material tokens.
+
+## Iteration 2 verification (2026-12-01)
+
+The owner accepted the control direction ("no further control changes"). Verification of whole
+screens followed. Controls themselves are unchanged.
+
+- **Whole screens** (baseline / dark / light): new specification form, overview, list, tasks,
+  documents, task detail, dialog, menus, focus, session (Storybook), mobile overview, drawer, form
+  and documents. Geometry is unchanged.
+- **States** in both themes, on the control-system catalog:
+  - invalid keeps its red border;
+  - disabled stays flat on `surface-subtle` and is clearly distinct from an enabled field;
+  - focus keeps the ring;
+  - pressed darkens the button and swaps the raised edge for a shallow inset.
+- **Floating ☰/⋯ contrast sweep:** overview, list and tasks, every 30 px of scroll, both
+  controls. The 0.55 fill still had a 2.8:1 dip in dark, so the clear fill was raised again to
+  dark 0.76 and light 0.88. Worst case is now **4.5:1 dark, 4.0:1 light**; median 6.6 / 4.4.
+  Blur radius had no measurable effect. The cost is less transparency: the controls read as
+  smoked or frosted glass rather than clear glass.
+- **Optics on/off** (6× edge crop and scroll filmstrips): at the fill needed for contrast, the
+  displacement is practically invisible in both themes. The renderer is kept for now (owner:
+  its value is visual), but on the current evidence it contributes nothing visible.
+
+### Material consistency
+
+| Layer                    | Material                                                                            | Assessment                                                                                            |
+| ------------------------ | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| Canvas                   | Neutral ambient, brand-independent                                                  | Consistent                                                                                            |
+| Workspace                | Stable solid surface, top light rim                                                 | Consistent; same top-light direction as controls                                                      |
+| Controls                 | Raised actions, recessed fields, shared depth tokens                                | Consistent; destructive and ghost stay flat by design                                                 |
+| Overlays                 | Frosted (menus, popovers), dense (dialogs), inspector (drawer), separate 3 px scrim | Consistent density ladder; the rim is a 125° gradient vs a straight top highlight on controls (minor) |
+| Floating controls        | Smoked/frosted clear material                                                       | Readable, but the least "glass" of the set now                                                        |
+| Navigation               | No material, whole-row active highlight                                             | The odd one out: flat on canvas while everything else has depth                                       |
+| Structural fills (light) | `surface-subtle` NOW card, group headers                                            | Heavier than the white raised controls; the main remaining light-theme imbalance                      |
+
+Remaining candidates, none applied:
+
+1. a navigation material on the existing sidebar (no layout change);
+2. a lighter structural fill for the NOW card and group headers in light;
+3. aligning the overlay rim with the controls' top-light direction.

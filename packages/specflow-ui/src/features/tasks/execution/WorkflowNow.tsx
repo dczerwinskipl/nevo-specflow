@@ -88,6 +88,8 @@ export interface WorkflowNowProps {
     /** Opens New task; offered beside Finish step at a step that produces Tasks. */
     readonly onNewTask?: () => void;
     readonly waitingContent?: ReactNode;
+    /** The Tasks' active works, when the Now is not at its wait step (there they follow the progress). */
+    readonly activeWorks?: ReactNode;
     readonly titleNote?: ReactNode;
   };
 }
@@ -692,6 +694,7 @@ export function WorkflowNow({
         {...(specification
           ? {
               waitingContent: specification.waitingContent,
+              activeWorks: specification.activeWorks,
               titleNote: specification.titleNote,
             }
           : {})}

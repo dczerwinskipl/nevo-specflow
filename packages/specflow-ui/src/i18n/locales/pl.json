@@ -2770,7 +2770,39 @@
       "dependenciesRemaining_few": "Pozostały {{count}} zależności",
       "dependenciesRemaining_many": "Pozostało {{count}} zależności",
       "dependenciesRemaining_other": "Pozostało {{count}} zależności",
-      "viewDependencies": "Pokaż zależności"
+      "viewDependencies": "Pokaż zależności",
+      "activeWorks": {
+        "heading": "Aktywne w zadaniach",
+        "needYou_one": "{{count}} czeka na Ciebie",
+        "needYou_few": "{{count}} czekają na Ciebie",
+        "needYou_many": "{{count}} czeka na Ciebie",
+        "needYou_other": "{{count}} czeka na Ciebie",
+        "showMore_one": "Pokaż {{count}} więcej",
+        "showMore_few": "Pokaż {{count}} więcej",
+        "showMore_many": "Pokaż {{count}} więcej",
+        "showMore_other": "Pokaż {{count}} więcej",
+        "hiddenNeedYou_one": "({{count}} czeka na Ciebie)",
+        "hiddenNeedYou_few": "({{count}} czekają na Ciebie)",
+        "hiddenNeedYou_many": "({{count}} czeka na Ciebie)",
+        "hiddenNeedYou_other": "({{count}} czeka na Ciebie)",
+        "attempt": "{{step}} · podejście {{attempt}}",
+        "state": {
+          "working": "Agent pracuje",
+          "waiting-for-owner": "Czeka na Twoją odpowiedź",
+          "awaiting-confirmation": "Gotowe do Twojego potwierdzenia",
+          "interrupted": "Przerwane, wymaga Twojej decyzji",
+          "stopping": "Zatrzymywanie agenta"
+        },
+        "time": {
+          "working": "{{duration}}",
+          "waiting-for-owner": "pytanie {{ago}}",
+          "awaiting-confirmation": "zakończone {{ago}}",
+          "interrupted": "zatrzymane {{ago}}",
+          "stopping": "{{duration}}"
+        },
+        "rowAgent": ". {{agent}}. Otwórz jego sesję",
+        "rowAgentTask": ". {{agent}}. Otwórz zadanie"
+      }
     },
     "blocker": {
       "dependencies_one": "Czeka na {{count}} zależność",
@@ -3432,7 +3464,8 @@
         "dependsOnBroken": "Zależy od uszkodzonych zadań: {{tasks}}. Przywróć ich pliki z Gita albo zmień zależności.",
         "dependsOnEnded": "Zależy od zadań, których nie da się już ukończyć: {{tasks}}. Zmień zależności albo anuluj zadanie.",
         "escalated": "Przekazane do specyfikacji: {{tasks}}. Zdecyduj o każdym zadaniu albo cofnij specyfikację do wcześniejszego kroku.",
-        "broken": "Pliki zadania są niespójne: przywróć je z Gita."
+        "broken": "Pliki zadania są niespójne: przywróć je z Gita.",
+        "interrupted": "Agent zatrzymał się bez wyniku: kontynuuj go, przejmij pracę albo cofnij krok."
       }
     },
     "summary": {

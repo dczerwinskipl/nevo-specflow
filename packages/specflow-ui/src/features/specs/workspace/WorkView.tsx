@@ -157,6 +157,7 @@ export function WorkView({ specId, data }: WorkViewProps) {
         // Its "In progress" group (default id `in-progress`): the blue part of the Task bar.
         inProgress={data.taskOverview?.rows.find((row) => row.groupId === 'in-progress')?.count}
         stuck={data.taskOverview?.stuck}
+        activeWorks={data.activeWorks}
         fullTaskHref={runtime.fullTaskHref}
         onOpenTask={(taskId) => runtime.openTask(taskId)}
         onOpenDocument={(documentId) => runtime.openDoc(documentId)}

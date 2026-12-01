@@ -151,6 +151,7 @@ export function mapWorkspaceResponse(
             ...(tasks.onHold !== undefined ? { onHold: tasks.onHold } : {}),
           },
           taskOverview: tasks.overview,
+          activeWorks: tasks.activeWorks,
         }
       : {}),
     documents:

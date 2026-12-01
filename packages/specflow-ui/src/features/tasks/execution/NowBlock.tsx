@@ -138,6 +138,11 @@ export interface NowBlockProps {
   readonly showHandoff?: boolean;
   /** Replaces the default waiting lines (the Overview's progress and its explanation). */
   readonly waitingContent?: ReactNode;
+  /**
+   * The Specification's "Active in Tasks" list: under its Task progress at the wait step (inside
+   * `waitingContent`), and after the position's supporting lines at any other step.
+   */
+  readonly activeWorks?: ReactNode;
   /** A line under the position's title (an abandonment's reason). */
   readonly titleNote?: ReactNode;
   /** A summary under the position (the step's purpose or Goal, a terminal Specification's Tasks). */
@@ -181,6 +186,7 @@ export function NowBlock({
   menu,
   showHandoff = true,
   waitingContent,
+  activeWorks,
   titleNote,
   summary,
   starting = false,
@@ -513,6 +519,7 @@ export function NowBlock({
           />
         ) : null}
         {supporting}
+        {supporting === waitingContent && waitingContent !== undefined ? null : activeWorks}
         {/* A wait step: what it waits for first (the Task progress), then how it continues. */}
         {quietAfterWaiting ? quietLine : null}
         {tasksOpen.map((transition) => (

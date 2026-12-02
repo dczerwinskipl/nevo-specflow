@@ -322,6 +322,7 @@ export function renderAgentBrief(input: BriefInput): string {
     repositoryInstructions !== undefined
       ? `This repository's rules for agents are in \`${oneLine(repositoryInstructions)}\` (from the repository root): read it before you start and follow it, for example how and where to build and run tests.`
       : "If the repository has an `AGENTS.md` file at its root, it holds the repository's rules for agents: read it before you start and follow it, for example how and where to build and run tests.",
+    'You work in a checkout SpecFlow created from Git: the project environment may not be prepared in it (dependencies, generated or build output). Before you run checks, prepare it as the repository instructions say.',
   );
 
   sections.push(

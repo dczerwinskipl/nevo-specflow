@@ -204,6 +204,10 @@ generated profile files.
   this project: setup, build, test and lint;
 - skills (later, not part of this decision) carry extra knowledge.
 
+The brief also says, in no technology of its own, that the agent works in a checkout created from
+Git that may not have the project environment prepared (dependencies, generated or build output)
+and should prepare it as the repository instructions say before running checks (#254).
+
 The brief lists the bound step's results exactly (each `--result` value with its label, target and
 whether feedback is required; a single-exit step finishes without `--result`), and a finish with
 another value is refused naming the allowed values the same way. It also states the command size

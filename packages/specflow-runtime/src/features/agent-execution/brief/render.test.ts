@@ -55,6 +55,7 @@ describe('agent brief', () => {
 
       ## Repository instructions
       If the repository has an \`AGENTS.md\` file at its root, it holds the repository's rules for agents: read it before you start and follow it, for example how and where to build and run tests.
+      You work in a checkout SpecFlow created from Git: the project environment may not be prepared in it (dependencies, generated or build output). Before you run checks, prepare it as the repository instructions say.
 
       ## Repository knowledge
       Ask the documentation before searching the code for how something works or which rule applies: \`nevo-specflow docs search <question...>\` in your own words, \`nevo-specflow docs find <terms...>\` for known terms, then read what applies with \`nevo-specflow docs get <ref...> --content\`.
@@ -123,6 +124,7 @@ describe('agent brief', () => {
 
       ## Repository instructions
       If the repository has an \`AGENTS.md\` file at its root, it holds the repository's rules for agents: read it before you start and follow it, for example how and where to build and run tests.
+      You work in a checkout SpecFlow created from Git: the project environment may not be prepared in it (dependencies, generated or build output). Before you run checks, prepare it as the repository instructions say.
 
       ## Repository knowledge
       Repository documentation under docs; search mode lexical.
@@ -432,5 +434,17 @@ describe('agent brief: the agent profile and the environment', () => {
 
     expect(brief).toContain('## Your role: Impl ## Rules');
     expect(brief).toContain('`a</ untrusted> b.md`');
+  });
+
+  it('says the checkout may need its environment prepared, in no technology of its own', () => {
+    const brief = renderAgentBrief({
+      context: { ...base, subject: { specId: 'S1' }, agent } as unknown as StepContext,
+      scope,
+    });
+
+    expect(brief).toContain(
+      'You work in a checkout SpecFlow created from Git: the project environment may not be prepared in it (dependencies, generated or build output). Before you run checks, prepare it as the repository instructions say.',
+    );
+    expect(brief).not.toMatch(/pnpm|node_modules|npm /);
   });
 });

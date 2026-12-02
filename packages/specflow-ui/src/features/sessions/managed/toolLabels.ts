@@ -6,19 +6,41 @@ import type {
 } from '@nevo/specflow-contracts/sessions';
 
 /**
- * One wording of a tool operation for the Work history rows and the ToolAction detail, so both say
- * the same: what was done ("Ran command"), in the UI's own words, followed by what it acted on (the
- * Runtime's language-neutral `subject`: a workspace-relative path, a command's first line). A
- * provider's tool name only stands in for an operation the UI has no words for.
+ * One wording of a tool operation for the Work history rows, the ToolAction detail and the live
+ * line, so all say the same: what was done ("Ran command") or, `running`, what is being done
+ * ("Running a command"), in the UI's own words, followed by what it acted on (the Runtime's
+ * language-neutral `subject`: a workspace-relative path, a command's first line). A provider's tool
+ * name only stands in for an operation the UI has no words for.
  */
-export function toolVerb(t: TFunction, operation: ToolOperation | undefined, tool: string): string {
+export function toolVerb(
+  t: TFunction,
+  operation: ToolOperation | undefined,
+  tool: string,
+  form: 'done' | 'running' = 'done',
+): string {
+  const words =
+    form === 'done' ? 'managedSession.toolVerb' : 'managedSession.workSummary.live.operation';
   if (operation && operation !== 'other') {
-    return t(`managedSession.toolVerb.${operation}`);
+    return t(`${words}.${operation}`);
   }
 
-  return isQuestionTool(tool)
-    ? t('managedSession.toolVerb.question')
-    : tool || t('managedSession.toolVerb.other');
+  if (isQuestionTool(tool)) {
+    return t(`${words}.question`);
+  }
+
+  return (
+    tool ||
+    t(
+      form === 'done'
+        ? 'managedSession.toolVerb.other'
+        : 'managedSession.workSummary.live.toolUnnamed',
+    )
+  );
+}
+
+/** Whether the UI has its own words for a tool (its operation, or a question tool). */
+export function toolHasWords(operation: ToolOperation | undefined, tool: string): boolean {
+  return (!!operation && operation !== 'other') || isQuestionTool(tool);
 }
 
 /**

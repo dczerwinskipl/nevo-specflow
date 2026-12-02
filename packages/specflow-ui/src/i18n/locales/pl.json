@@ -2107,7 +2107,20 @@
       },
       "live": {
         "tool": "{{label}}",
+        "toolOngoing": "{{verb}}…",
+        "toolOn": "{{verb}} · {{subject}}",
         "toolUnnamed": "Wykonuje narzędzie…",
+        "operation": {
+          "read": "Czyta plik",
+          "edit": "Edytuje plik",
+          "write": "Zapisuje plik",
+          "list": "Listuje pliki",
+          "search": "Przeszukuje",
+          "command": "Uruchamia polecenie",
+          "test": "Uruchamia testy",
+          "web": "Pobiera z sieci",
+          "question": "Zadaje Ci pytanie"
+        },
         "reasoning": "Myśli…",
         "responding": "Pisze odpowiedź",
         "commentary": "Opisuje postęp…",
@@ -2646,7 +2659,11 @@
           "title": "Agent nie jest gotowy",
           "body": "Agent wybrany przez przepływ nie może teraz wystartować.",
           "hint": "Napraw to i sprawdź ponownie.",
-          "bodyRefused": "SpecFlow nie uruchomił agenta: wybrany niżej agent lub model nie może teraz działać."
+          "bodyRefused": "SpecFlow nie uruchomił agenta: wybrany niżej agent lub model nie może teraz działać.",
+          "bodySessionsDisabled": "Sesje agentów są wyłączone w tym projekcie, więc żaden agent nie może wystartować.",
+          "hintSessionsDisabled": "Opiekun projektu może je włączyć i ponownie uruchomić Nevo SpecFlow; potem sprawdź ponownie.",
+          "settingSessionsDisabled": "Ustawienie: <code>sessions.enabled: true</code> w <code>.nevo/config.yaml</code>",
+          "bodyNotEnabled": "Agent wybrany przez przepływ nie jest włączony w tym Nevo SpecFlow."
         },
         "providerChecking": {
           "title": "SpecFlow jeszcze sprawdza agenta",
@@ -2664,12 +2681,17 @@
           "hint": "Poczekaj, aż się zatrzyma, i sprawdź ponownie.",
           "bodyHeld": "Agent pracujący nad <subject>{{title}}</subject> już pracuje w tym checkoucie, więc drugi nie może tu teraz wystartować. Agenci specyfikacji we własnych worktree nie blokują tego.",
           "bodyHeldUnknown": "SpecFlow nie wie, czy agent pracujący nad <subject>{{title}}</subject> nadal działa, więc dopóki to nie jest znane, nic nie może być zapisane w tym checkoucie.",
-          "hintUnknown": "Otwórz jego sesję i użyj tam „Sprawdź wynik”, potem sprawdź ponownie."
+          "hintUnknown": "Otwórz jego sesję i użyj tam „Sprawdź wynik”, potem sprawdź ponownie.",
+          "bodyOwnAttempt": "Agent nadal pracuje nad tą próbą, więc nie można jej jeszcze kontynuować.",
+          "bodyUnknown": "SpecFlow nie wie, czy agent nadal działa, więc dopóki to nie jest znane, nic nie może być zapisane w tym checkoucie.",
+          "bodyHolderUnknown": "SpecFlow nie wie, czy agent, który zajmuje ten checkout, nadal pracuje, więc dopóki to nie jest znane, nic nie może być tu zapisane.",
+          "hintHolderUnknown": "Sprawdź ponownie za chwilę."
         },
         "agentLimit": {
           "title": "Pracuje tylu agentów, ilu pozwala projekt",
           "body": "Teraz pracują agenci innych specyfikacji, tylu, ilu ten projekt uruchamia naraz. Każdy z nich to osobny proces dostawcy, więc projekt ogranicza, ile działa jednocześnie.",
-          "hint": "Poczekaj, aż któryś się zatrzyma, i sprawdź ponownie. Opiekun projektu może podnieść limit przez sessions.maxConcurrentAgents w .nevo/config.yaml."
+          "hint": "Poczekaj, aż któryś się zatrzyma, i sprawdź ponownie. Opiekun projektu może podnieść limit.",
+          "setting": "Ustawienie: <code>sessions.maxConcurrentAgents</code> w <code>.nevo/config.yaml</code>"
         },
         "demo": {
           "title": "W demo agenci nie działają",
@@ -2775,6 +2797,7 @@
       "postActionHeld": "Krok jest zakończony. {{edited}} zmieniono poza SpecFlow po zapisaniu przez SpecFlow, więc pliki tego zadania oraz zadań dodanych lub usuniętych od tego czasu pozostają niezatwierdzone; reszta stanu przepływu jest zatwierdzona. Zatwierdź te pliki w Git; w przeciwnym razie obejmie je Zamknięcie.",
       "alreadyFinished": "Ten krok został już zakończony. Poniżej widać, co można zrobić teraz.",
       "firstStepNotStarted": "Agent nie rozpoczął kroku {{step}} po utworzeniu specyfikacji.",
+      "firstStepNotStartedWhy": "{{why}}.",
       "firstStepNotStartedNext": "Nic nie zostało uruchomione. Użyj „Uruchom z agentem”, aby spróbować ponownie, albo rozpocznij krok samodzielnie.",
       "reevaluateWait": "Zakończ oczekiwanie",
       "retryWait": "Ponów zakończenie oczekiwania",
@@ -3519,6 +3542,7 @@
         "broken": "Pliki zadania są niespójne: przywróć je z Gita.",
         "interrupted": "Agent zatrzymał się bez wyniku: kontynuuj go, przejmij pracę albo cofnij krok.",
         "outcomeUnknown": "SpecFlow nie wie, czy agent nadal pracuje: sprawdź wynik w zadaniu.",
+        "outcomeUnknownSpecification": "SpecFlow nie wie, czy agent nadal pracuje: sprawdź wynik w jego sesji.",
         "sessionInput": "{{session}} czeka na Twoją odpowiedź"
       }
     },

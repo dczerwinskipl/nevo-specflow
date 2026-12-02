@@ -198,6 +198,16 @@ export type AgentOption =
       readonly reason: AgentUnavailableReason;
       /** Runtime reasons: what precisely blocks it (the provider's readiness, the holder). */
       readonly detail?: string;
+      /**
+       * Runtime reasons: what blocks it when the Runtime knows it as a fact, so a client says it
+       * in its own words (the contracts' `AGENT_UNAVAILABLE_CAUSES` documents each).
+       */
+      readonly cause?:
+        | 'sessions-disabled'
+        | 'provider-not-enabled'
+        | 'attempt-working'
+        | 'attempt-outcome-unknown'
+        | 'holder-outcome-unknown';
       /** `provider-not-ready`: the Runtime is still checking the provider (it passes by itself). */
       readonly checking?: true;
       /** `dirty-baseline`, `baseline-changed`, `owner-work-uncommitted`: the first paths of `count`. */

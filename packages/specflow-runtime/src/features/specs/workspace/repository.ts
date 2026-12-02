@@ -1,3 +1,7 @@
+import type {
+  AgentUnavailableCause,
+  AgentUnavailableReason,
+} from '@nevo/specflow-contracts/workflow';
 import type { ActiveWork, WorkspaceAttention } from '@nevo/specflow-contracts/specs/workspace';
 import type { TaskOverview } from '@nevo/specflow-contracts/tasks';
 import type { RequestAuthorization } from '../../auth';
@@ -66,6 +70,9 @@ export interface WorkspaceActivityRecord {
   readonly targetId?: string;
   /** Mandatory when a generic event contains Session-owned information. */
   readonly relatedSessionId?: string;
+  /** `first_step_not_started`: the agent option's reason and cause, when the refusal names one. */
+  readonly agentReason?: AgentUnavailableReason;
+  readonly agentCause?: AgentUnavailableCause;
 }
 export interface WorkspaceReadModel {
   readonly revision: string;

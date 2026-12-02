@@ -4762,6 +4762,40 @@
                               "detail": {
                                 "type": "string"
                               },
+                              "cause": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "sessions-disabled"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "provider-not-enabled"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "attempt-working"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "attempt-outcome-unknown"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "holder-outcome-unknown"
+                                    ]
+                                  }
+                                ]
+                              },
                               "checking": {
                                 "type": "boolean",
                                 "enum": [
@@ -5409,6 +5443,40 @@
                               },
                               "detail": {
                                 "type": "string"
+                              },
+                              "cause": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "sessions-disabled"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "provider-not-enabled"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "attempt-working"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "attempt-outcome-unknown"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "holder-outcome-unknown"
+                                    ]
+                                  }
+                                ]
                               },
                               "checking": {
                                 "type": "boolean",
@@ -7863,6 +7931,40 @@
                               "detail": {
                                 "type": "string"
                               },
+                              "cause": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "sessions-disabled"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "provider-not-enabled"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "attempt-working"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "attempt-outcome-unknown"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "holder-outcome-unknown"
+                                    ]
+                                  }
+                                ]
+                              },
                               "checking": {
                                 "type": "boolean",
                                 "enum": [
@@ -9334,6 +9436,40 @@
                           },
                           "detail": {
                             "type": "string"
+                          },
+                          "cause": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "sessions-disabled"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "provider-not-enabled"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "attempt-working"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "attempt-outcome-unknown"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "holder-outcome-unknown"
+                                ]
+                              }
+                            ]
                           },
                           "checking": {
                             "type": "boolean",
@@ -13017,6 +13153,40 @@
                       "detail": {
                         "type": "string"
                       },
+                      "cause": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "sessions-disabled"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "provider-not-enabled"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "attempt-working"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "attempt-outcome-unknown"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "holder-outcome-unknown"
+                            ]
+                          }
+                        ]
+                      },
                       "checking": {
                         "type": "boolean",
                         "enum": [
@@ -13864,6 +14034,40 @@
                       },
                       "detail": {
                         "type": "string"
+                      },
+                      "cause": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "sessions-disabled"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "provider-not-enabled"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "attempt-working"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "attempt-outcome-unknown"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "holder-outcome-unknown"
+                            ]
+                          }
+                        ]
                       },
                       "checking": {
                         "type": "boolean",
@@ -15301,6 +15505,40 @@
                       },
                       "detail": {
                         "type": "string"
+                      },
+                      "cause": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "enum": [
+                              "sessions-disabled"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "provider-not-enabled"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "attempt-working"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "attempt-outcome-unknown"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "holder-outcome-unknown"
+                            ]
+                          }
+                        ]
                       },
                       "checking": {
                         "type": "boolean",
@@ -16833,6 +17071,40 @@
                         },
                         "detail": {
                           "type": "string"
+                        },
+                        "cause": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "sessions-disabled"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "provider-not-enabled"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "attempt-working"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "attempt-outcome-unknown"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "holder-outcome-unknown"
+                              ]
+                            }
+                          ]
                         },
                         "checking": {
                           "type": "boolean",
@@ -20186,6 +20458,68 @@
                         },
                         "workId": {
                           "$ref": "#/components/schemas/WorkId"
+                        },
+                        "operation": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "read"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "edit"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "write"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "list"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "search"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "command"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "test"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "web"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "other"
+                              ]
+                            }
+                          ]
+                        },
+                        "subject": {
+                          "type": "string",
+                          "maxLength": 1024
                         },
                         "label": {
                           "type": "string",
@@ -29643,6 +29977,40 @@
                                     "detail": {
                                       "type": "string"
                                     },
+                                    "cause": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "sessions-disabled"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "provider-not-enabled"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "attempt-working"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "attempt-outcome-unknown"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "holder-outcome-unknown"
+                                          ]
+                                        }
+                                      ]
+                                    },
                                     "checking": {
                                       "type": "boolean",
                                       "enum": [
@@ -31555,6 +31923,40 @@
                                         },
                                         "detail": {
                                           "type": "string"
+                                        },
+                                        "cause": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "sessions-disabled"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "provider-not-enabled"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "attempt-working"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "attempt-outcome-unknown"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "holder-outcome-unknown"
+                                              ]
+                                            }
+                                          ]
                                         },
                                         "checking": {
                                           "type": "boolean",
@@ -52546,6 +52948,40 @@
                             "detail": {
                               "type": "string"
                             },
+                            "cause": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "sessions-disabled"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "provider-not-enabled"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-working"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-outcome-unknown"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "holder-outcome-unknown"
+                                  ]
+                                }
+                              ]
+                            },
                             "checking": {
                               "type": "boolean",
                               "enum": [
@@ -60047,6 +60483,40 @@
                             },
                             "detail": {
                               "type": "string"
+                            },
+                            "cause": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "sessions-disabled"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "provider-not-enabled"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-working"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "attempt-outcome-unknown"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "holder-outcome-unknown"
+                                  ]
+                                }
+                              ]
                             },
                             "checking": {
                               "type": "boolean",
@@ -71340,6 +71810,128 @@
                                           },
                                           "relatedSessionId": {
                                             "$ref": "#/components/schemas/SessionId"
+                                          },
+                                          "agentReason": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "not-an-executor"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "archetype-missing"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "provider-not-chosen"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "model-missing"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "session-unavailable"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "provider-not-ready"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "dirty-baseline"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "baseline-changed"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "owner-work-uncommitted"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "checkout-busy"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "agent-limit"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "demo"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "attempt-commit-pending"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "attempt-commit-failed"
+                                                ]
+                                              }
+                                            ]
+                                          },
+                                          "agentCause": {
+                                            "anyOf": [
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "sessions-disabled"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "provider-not-enabled"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "attempt-working"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "attempt-outcome-unknown"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "holder-outcome-unknown"
+                                                ]
+                                              }
+                                            ]
                                           }
                                         }
                                       }

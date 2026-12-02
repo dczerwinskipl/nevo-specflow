@@ -214,12 +214,34 @@ export const AgentWorkLeftBySchema = Type.Object({
 });
 export type AgentWorkLeftBy = Static<typeof AgentWorkLeftBySchema>;
 
+/**
+ * What precisely blocks an unavailable agent when the Runtime knows it as a fact rather than a
+ * provider's own words, so a client says it in its own words instead of `detail`:
+ *
+ * - `sessions-disabled` (`provider-not-ready`): managed agent Sessions are off in this Runtime;
+ * - `provider-not-enabled` (`provider-not-ready`): the provider the launch names is not enabled;
+ * - `attempt-working` (`checkout-busy`): Continue while this attempt's agent still works;
+ * - `attempt-outcome-unknown` (`checkout-busy`): Continue while SpecFlow cannot tell whether this
+ *   attempt's agent still runs (its own Session is where to check);
+ * - `holder-outcome-unknown` (`checkout-busy`): SpecFlow cannot tell whether the agent holding the
+ *   checkout still runs, and neither its subject nor its Session is known.
+ */
+export const AGENT_UNAVAILABLE_CAUSES = [
+  'sessions-disabled',
+  'provider-not-enabled',
+  'attempt-working',
+  'attempt-outcome-unknown',
+  'holder-outcome-unknown',
+] as const;
+export type AgentUnavailableCause = (typeof AGENT_UNAVAILABLE_CAUSES)[number];
+
 /** An agent that cannot do the step now, with the reason and the facts that explain it. */
 export const AgentUnavailableOptionSchema = Type.Object({
   kind: Type.Literal('unavailable'),
   reason: literals(AGENT_UNAVAILABLE_REASONS),
   /** What precisely blocks it, in plain words (the provider's readiness, the holder). */
   detail: Type.Optional(Type.String()),
+  cause: Type.Optional(literals(AGENT_UNAVAILABLE_CAUSES)),
   /**
    * `provider-not-ready` only: the Runtime is still checking the provider (it has not finished
    * its first check since the Runtime started). It passes by itself within seconds, with nothing

@@ -21,7 +21,25 @@ const ready: AgentRuntimeFacts = { sessions: true, provider: { ready: true } };
 describe('the agent option with the Runtime reasons', () => {
   it.each<[string, AgentRuntimeFacts, Partial<Extract<AgentOption, { kind: 'unavailable' }>>]>([
     ['the demo', { ...ready, demo: true }, { reason: 'demo' }],
-    ['Sessions off', { sessions: false }, { reason: 'provider-not-ready' }],
+    // Facts the Runtime knows itself carry a cause, so a client words them (not the detail).
+    [
+      'Sessions off',
+      { sessions: false },
+      { reason: 'provider-not-ready', cause: 'sessions-disabled' },
+    ],
+    [
+      'a provider not enabled in this Runtime',
+      {
+        sessions: true,
+        provider: { ready: false, detail: 'Not enabled.', cause: 'provider-not-enabled' },
+      },
+      { reason: 'provider-not-ready', cause: 'provider-not-enabled' },
+    ],
+    [
+      'a holder SpecFlow cannot tell is still running',
+      { ...ready, busy: { detail: 'Unknown.', cause: 'holder-outcome-unknown' } },
+      { reason: 'checkout-busy', cause: 'holder-outcome-unknown' },
+    ],
     [
       'a provider that is not ready',
       { sessions: true, provider: { ready: false, detail: 'Not signed in.' } },

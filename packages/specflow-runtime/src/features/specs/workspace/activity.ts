@@ -31,6 +31,9 @@ export interface WorkspaceActivityInput {
     readonly stepTitle: string;
     readonly detail: string;
     readonly at: string;
+    /** The agent option's reason and cause, when the refusal names one. */
+    readonly agentReason?: WorkspaceActivityRecord['agentReason'];
+    readonly agentCause?: WorkspaceActivityRecord['agentCause'];
   };
 }
 
@@ -71,6 +74,8 @@ export function composeWorkspaceActivity(
         event: 'first_step_not_started',
         title: refused.stepTitle,
         description: refused.detail,
+        ...(refused.agentReason ? { agentReason: refused.agentReason } : {}),
+        ...(refused.agentCause ? { agentCause: refused.agentCause } : {}),
       },
       sortKey: refused.at,
     });

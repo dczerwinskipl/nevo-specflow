@@ -264,24 +264,6 @@ export const ActiveTurnSchema = Type.Object(
   },
   closed,
 );
-export const CurrentActivitySchema = Type.Object(
-  {
-    kind: Type.Union([
-      Type.Literal('responding'),
-      Type.Literal('commentary'),
-      Type.Literal('reasoning'),
-      Type.Literal('tool'),
-      Type.Literal('waiting'),
-      Type.Literal('attention'),
-      Type.Literal('cancelling'),
-      Type.Literal('unknown'),
-    ]),
-    turnId: TurnIdSchema,
-    workId: Type.Optional(WorkIdSchema),
-    label: text(1024),
-  },
-  closed,
-);
 /** Closed ToolAction classification, taken only from the provider's own tool identity. */
 export const ToolOperationSchema = Type.Union([
   Type.Literal('read'),
@@ -300,6 +282,28 @@ export const ToolOperationSchema = Type.Union([
  * names the operation in its own words before it.
  */
 export const ToolSubjectSchema = text(1024);
+export const CurrentActivitySchema = Type.Object(
+  {
+    kind: Type.Union([
+      Type.Literal('responding'),
+      Type.Literal('commentary'),
+      Type.Literal('reasoning'),
+      Type.Literal('tool'),
+      Type.Literal('waiting'),
+      Type.Literal('attention'),
+      Type.Literal('cancelling'),
+      Type.Literal('unknown'),
+    ]),
+    turnId: TurnIdSchema,
+    workId: Type.Optional(WorkIdSchema),
+    /** The running tool's classification and what it acts on (`tool` only), so a client names
+     * it in its own words; `label` stays the provider's own title. */
+    operation: Type.Optional(ToolOperationSchema),
+    subject: Type.Optional(ToolSubjectSchema),
+    label: text(1024),
+  },
+  closed,
+);
 const operationCounts = Type.Object(
   {
     read: Type.Optional(SessionSequenceSchema),

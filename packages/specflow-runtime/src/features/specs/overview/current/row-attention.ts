@@ -22,8 +22,9 @@ export type OverviewSessionInputSource = (
 ) => Promise<OverviewSessionInput | undefined>;
 
 /**
- * The items the Tasks' open agent attempts add to Requires attention (`attempt-interrupted`,
- * `attempt-outcome-unknown`); `undefined` when the Tasks cannot be read now.
+ * The items open agent attempts add to Requires attention (`attempt-interrupted`,
+ * `attempt-outcome-unknown`: the Specification's own and its Tasks', the items its Overview lists);
+ * `undefined` when the Tasks cannot be read now.
  */
 export type OverviewAttemptAttentionSource = (
   specId: string,
@@ -67,8 +68,8 @@ export function permittedSessionInput(
 
 /**
  * A list row with the Overview's other Requires attention items added to its workflow's (dogfood
- * round 5, D9): the Sessions that wait for the owner's input and the Tasks' interrupted or unknown
- * agent attempts. The count is all of them; the first item is the one the Overview lists first (by
+ * round 5, D9): the Sessions that wait for the owner's input and the interrupted or unknown agent
+ * attempts (the Specification's own and its Tasks'). The count is all of them; the first item is the one the Overview lists first (by
  * priority, then in its order: a broken Task, a Session that waits for input, the workflow's items,
  * the attempts' items). A row whose workflow cannot be read stays as it is. Pure.
  */
@@ -108,9 +109,17 @@ function mayNeedOwner(spec: CurrentSpecRecord): boolean {
   return spec.signals !== null && spec.workflow !== null && spec.workflow.kind !== 'ended';
 }
 
-/** Whether a row's Tasks can have an open agent attempt: some Task is in progress at a wait step. */
+/**
+ * Whether a row can have an open agent attempt: an agent works on its own step (dogfood 5b: a hard
+ * kill left one interrupted that read "agent working"), or some Task is in progress at a wait step.
+ */
 function mayHaveAttempts(spec: CurrentSpecRecord): boolean {
-  return spec.workflow?.kind === 'step' && (spec.workflow.tasks?.inProgress ?? 0) > 0;
+  // A row where only the Specification's own agent works now takes the full Tasks inspection too:
+  // the price of one shared rule, the Overview's items, for the row and the Overview.
+  return (
+    spec.workflow?.kind === 'step' &&
+    (spec.workflow.attempt?.actor.class === 'agent' || (spec.workflow.tasks?.inProgress ?? 0) > 0)
+  );
 }
 
 /** Each item mapped by `map`, at most `limit` at once, results in the items' order. */

@@ -36,6 +36,8 @@ import {
   ATTEMPT_OUTCOME_UNKNOWN,
   activeWorksOf,
   openAgentAttemptsOf,
+  openSpecificationAttemptOf,
+  specificationAttemptAttentionOf,
   type AgentTurnActivity,
   type AgentTurnActivitySource,
 } from './active-works';
@@ -130,6 +132,8 @@ export function workspaceTasksOf(
   basis: Pick<InspectionBasis, 'reading' | 'catalogue'>,
   grouping: DashboardGrouping = DEFAULT_DASHBOARD_GROUPING,
   turns: ReadonlyMap<string, AgentTurnActivity> = new Map(),
+  /** The Specification's title and the Turn of its own open agent attempt, when one is read. */
+  specification?: { readonly title: string; readonly turn?: AgentTurnActivity },
 ): WorkspaceTasksContribution {
   const board = taskBoardOf(basis, grouping);
   const titles = new Map(
@@ -140,6 +144,15 @@ export function workspaceTasksOf(
     attempts: openAgentAttemptsOf(basis),
     attention: board.attention,
     turns,
+  });
+  // The Specification's own agent attempt adds its item here, so the Overview and the list row
+  // (which reads these items) say the same.
+  const own = specificationAttemptAttentionOf({
+    specId: basis.reading.inspection.specId,
+    specificationTitle: specification?.title ?? basis.reading.inspection.specId,
+    attempt: openSpecificationAttemptOf(basis),
+    turn: specification?.turn,
+    attention: board.attention,
   });
   const named = namedTaskIds(board.attention);
   for (const item of active.attention) {
@@ -174,6 +187,7 @@ export function workspaceTasksOf(
         ...board.progress,
         attention: [
           ...board.attention.map((item) => workspaceAttentionOf(item, titles)),
+          ...(own ? [own] : []),
           ...active.attention,
         ],
         overview: overviewOf(board, stuck),
@@ -256,11 +270,19 @@ export function createEngineWorkspaceTasks(
         return unavailable;
       }
 
-      return workspaceTasksOf(
-        basis,
-        DEFAULT_DASHBOARD_GROUPING,
-        agentTurns ? await turnsOf(agentTurns, specId, basis) : undefined,
-      );
+      const [turns, turn] = agentTurns
+        ? await Promise.all([
+            turnsOf(agentTurns, specId, basis),
+            openSpecificationAttemptOf(basis)
+              ? agentTurns({ kind: 'specification', specId }).catch(() => undefined)
+              : undefined,
+          ])
+        : [undefined, undefined];
+
+      return workspaceTasksOf(basis, DEFAULT_DASHBOARD_GROUPING, turns, {
+        title: basis.specificationTitle,
+        ...(turn ? { turn } : {}),
+      });
     } catch (error) {
       if (error instanceof TaskSourceUnavailableError) {
         return error.retryable ? busy : error.recovery ? recovery : unavailable;
@@ -272,10 +294,10 @@ export function createEngineWorkspaceTasks(
 }
 
 /**
- * The Requires attention items the Tasks' open agent attempts add (`attempt-interrupted`,
- * `attempt-outcome-unknown`), from the same reading as the workspace `tasks` section, for the
- * Specifications list row (dogfood round 5, D9): an interrupted Task attempt needs the owner there
- * as on the Overview. `undefined` when the Tasks cannot be read now.
+ * The Requires attention items open agent attempts add (`attempt-interrupted`,
+ * `attempt-outcome-unknown`: the Specification's own and its Tasks'), from the same reading as the
+ * workspace `tasks` section, for the Specifications list row (dogfood round 5, D9): an interrupted
+ * attempt needs the owner there as on the Overview. `undefined` when the Tasks cannot be read now.
  */
 export function createEngineAttemptAttention(
   source: TaskEngine,

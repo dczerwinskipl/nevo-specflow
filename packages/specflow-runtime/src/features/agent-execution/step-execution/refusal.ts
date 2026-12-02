@@ -39,7 +39,12 @@ export function stepExecutionRefusal(error: unknown): WorkflowFailure | undefine
     if (reason !== undefined) {
       return workflowFailure(
         new AgentUnavailableError(
-          { kind: 'unavailable', reason, detail: error.message },
+          {
+            kind: 'unavailable',
+            reason,
+            detail: error.message,
+            ...(error.code === 'SESSION_DISABLED' ? { cause: 'sessions-disabled' as const } : {}),
+          },
           error.message,
         ),
       );

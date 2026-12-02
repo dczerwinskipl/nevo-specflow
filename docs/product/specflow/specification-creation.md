@@ -246,8 +246,9 @@ vertically centred in the tile.
 - **The project's limit of agents at once.** The form asks the Runtime whether a new agent could
   start now (`GET /api/agent-execution/check`, the same judgement Run with agent and the start use).
   While as many agents as `sessions.maxConcurrentAgents` allows already work, the Agent section
-  shows the Run with agent blocker (**As many agents as the project allows are working**, the
-  Runtime's detail, the hint and **Check again**) and Create is blocked with "As many agents as the
+  shows the Run with agent blocker (**As many agents as the project allows are working**, why in
+  the UI's own words, the hint, the setting a maintainer changes on a secondary line, and **Check
+  again**) and Create is blocked with "As many agents as the
   project allows are working. Wait until one of them stops, then check again in the Agent
   section." Nothing is created for an agent that would not start. A check that fails blocks
   nothing: the Agent section says the limit could not be checked (an info note with **Check

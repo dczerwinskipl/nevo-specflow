@@ -923,6 +923,53 @@ describe('durable Session store', () => {
       }),
     ).rejects.toMatchObject({ code: 'INTERACTION_EXPIRED' });
   });
+  it('says what a running tool does, so a client names it in its own words', async () => {
+    const { sessionId } = await create();
+    const start = await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      input: { requestId: randomUUID(), message: 'Inspect' },
+    });
+    let driverSeq = 0;
+    const apply = async (fact: DriverFact) => {
+      validateDriverFact(fact);
+      await store!.call({ op: 'fact', sessionId, ...start, driverSeq: ++driverSeq, fact });
+      const snapshot = await snap(sessionId);
+      expect(sessionValidators.snapshot(snapshot)).toBe(true);
+
+      return snapshot.currentActivity;
+    };
+
+    await apply({ kind: 'work-open', key: 'w', workKind: 'tool', title: 'Read' });
+    const read = { kind: 'action-open', key: 'a', parentKey: 'w', title: 'Read' } as const;
+    expect(await apply({ ...read, operation: 'read', subject: 'docs/a.md' })).toMatchObject({
+      label: 'Read',
+      operation: 'read',
+      subject: 'docs/a.md',
+    });
+    // The newest running action names it, its own title included.
+    expect(
+      await apply({
+        kind: 'action-open',
+        key: 'b',
+        parentKey: 'w',
+        title: 'Bash',
+        operation: 'command',
+        subject: 'pnpm test',
+      }),
+    ).toMatchObject({ label: 'Bash', operation: 'command', subject: 'pnpm test' });
+    // The newer one closes: the older one still running names it again.
+    expect(await apply({ kind: 'action-update', key: 'b', state: 'completed' })).toMatchObject({
+      label: 'Read',
+      operation: 'read',
+    });
+    // None runs: only the Work, never an action that has closed.
+    const idle = await apply({ kind: 'action-update', key: 'a', state: 'completed' });
+    expect(idle).toMatchObject({ kind: 'tool', label: 'Read' });
+    expect(idle).not.toHaveProperty('operation');
+    expect(idle).not.toHaveProperty('subject');
+  });
   it('bounds activity labels for valid long and multi-byte Work titles', async () => {
     const { sessionId } = await create();
     const start = await store!.call<StartAdmission>({

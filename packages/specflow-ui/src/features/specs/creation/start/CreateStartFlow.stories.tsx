@@ -213,7 +213,12 @@ export const AgentFormAtTheAgentLimit: Story = {
     await expect(
       await section.findByText('Pracuje tylu agentów, ilu pozwala projekt'),
     ).toBeVisible();
-    await expect(section.getByText(/sessions\.maxConcurrentAgents: 3/)).toBeVisible();
+    // Polish words for the reason, never the Runtime's English sentence; the setting is its own line.
+    await expect(section.getByText(/tylu, ilu ten projekt uruchamia naraz/)).toBeVisible();
+    await expect(section.queryByText(/already working in this project/)).toBeNull();
+    await expect(section.getByText(/^Ustawienie:/)).toHaveTextContent(
+      'Ustawienie: sessions.maxConcurrentAgents w .nevo/config.yaml',
+    );
     await expect(section.getByRole('button', { name: 'Sprawdź ponownie' })).toBeVisible();
     await userEvent.type(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }), 'Limity');
     await expect(

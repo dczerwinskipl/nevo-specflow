@@ -44,6 +44,9 @@ import {
   type ConfirmationCommit,
 } from './agent/agentAttempt.stories-support';
 import {
+  HOLDER_SESSION_ID,
+  HOLDER_SESSION_TITLE,
+  HOLDER_TASK,
   SESSION_ID,
   SESSION_TITLE,
   agentOptions,
@@ -486,7 +489,7 @@ const heldTaskList = {
   ],
 };
 
-/** The projection of a subject while the agent of another subject (t-04) holds its checkout. */
+/** The projection of a subject while the agent of another subject (t-07) holds its checkout. */
 function withHold(
   base: WorkflowActionProjection,
   kind: 'agent-working' | 'agent-outcome-unknown',
@@ -495,12 +498,8 @@ function withHold(
     ...base,
     checkoutHold: {
       kind,
-      subject: {
-        specId: SPEC,
-        taskId: 't-04',
-        title: 'Token exchange endpoint and session cookie',
-      },
-      sessionId: SESSION_ID,
+      subject: { specId: SPEC, ...HOLDER_TASK },
+      sessionId: HOLDER_SESSION_ID,
     },
   };
 }
@@ -1101,15 +1100,32 @@ async function specificationWorkspace(
                         },
                       ]
                     : []),
+                  // The Session of the other Task whose agent holds the checkout or left files.
+                  ...(scenario.startsWith('hold-') ||
+                  scenario === 'agent-checkout-busy' ||
+                  scenario === 'agent-dirty-taken-over'
+                    ? [
+                        {
+                          id: HOLDER_SESSION_ID,
+                          title: HOLDER_SESSION_TITLE,
+                          status:
+                            scenario === 'hold-outcome-unknown'
+                              ? ('unknown' as const)
+                              : scenario === 'agent-dirty-taken-over'
+                                ? ('quiet' as const)
+                                : ('active' as const),
+                          taskIds: [HOLDER_TASK.taskId],
+                          providerId: 'claude',
+                          providerTitle: 'Claude',
+                          modelTitle: 'Sonnet 5',
+                          updatedAt: '2026-11-13T10:05:00.000Z',
+                        },
+                      ]
+                    : []),
                   {
                     id: SESSION_ID,
                     title: SESSION_TITLE,
-                    status:
-                      scenario === 'hold-outcome-unknown'
-                        ? 'unknown'
-                        : scenario === 'hold-working'
-                          ? 'active'
-                          : 'quiet',
+                    status: 'quiet',
                     taskIds: [TASK],
                     providerId: 'claude',
                     providerTitle: 'Claude',
@@ -1189,8 +1205,9 @@ async function specificationWorkspace(
     ]);
   }
 
-  if (scenario.startsWith('attempt-')) {
-    // The Task the agent works on, by the title its own page shows ("Kept so far" names it).
+  if (scenario.startsWith('attempt-') || agentCaseOf(scenario) || scenario.startsWith('hold-')) {
+    // The Task the agent works on, by the title its own page shows ("Kept so far" and Run with
+    // agent name it).
     return withTasks(
       data.groups.map((group) => ({
         ...group,

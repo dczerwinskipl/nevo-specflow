@@ -92,7 +92,11 @@ and contribute through narrow ports. Project mode never falls back to demo fixtu
   result being applied is still working; a process SpecFlow cannot tell has ended is
   `outcome-unknown`, never said to have stopped; ended without a result or never started is
   interrupted), and each interrupted or unknown one adds its Task's `attempt-interrupted` or
-  `attempt-outcome-unknown` attention item unless the Engine already has an item on that Task. The workspace composition then makes a working attempt whose Session has the Sessions
+  `attempt-outcome-unknown` attention item unless the Engine already has an item on that Task.
+  The Specification's own active agent attempt (its run at a step an agent works on) is read the
+  same way and adds a `specification` item with the same codes, unless the Engine already has a
+  Specification item for that step; the Turn it reads must be of the same step and attempt. The
+  Specifications list row reads these same items, so the row and the Overview agree. The workspace composition then makes a working attempt whose Session has the Sessions
   section's `session-input` item `waiting-for-owner`, and orders them: `needsOwner` first, then
   the most recent `activityAt`, then Task id. So an entry that needs the owner always has its
   Requires attention item, and the reverse. Each entry carries the step id and title, the attempt,

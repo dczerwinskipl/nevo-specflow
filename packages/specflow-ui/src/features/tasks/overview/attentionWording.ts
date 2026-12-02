@@ -93,9 +93,14 @@ export function attentionReason(
     // The Runtime's item for an agent attempt that stopped without a result (on its Task).
     case 'attempt-interrupted':
       return message('taskOverview.attention.reason.interrupted');
-    // The agent's process may still run: the owner checks its outcome on the Task.
+    // The agent's process may still run: the owner checks its outcome on the Task, or, for the
+    // Specification's own attempt (no Task), in its Session.
     case 'attempt-outcome-unknown':
-      return message('taskOverview.attention.reason.outcomeUnknown');
+      return message(
+        item.kind === 'specification'
+          ? 'taskOverview.attention.reason.outcomeUnknownSpecification'
+          : 'taskOverview.attention.reason.outcomeUnknown',
+      );
     // A Session that waits for the owner's input (an agent's question among them), named by its
     // title: the Sessions owner's sentence is English and names nothing.
     case 'session-input':

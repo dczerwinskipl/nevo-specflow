@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import type { ToolOperation, WorkDigest } from '@nevo/specflow-contracts/sessions';
+import { toolHasWords, toolVerb } from './toolLabels';
 import type { LiveActivity, WorkBlockModel } from './workBlockModel';
 
 /** Display order: what changed the workspace and what verified it first, lookups after. */
@@ -65,10 +66,23 @@ function kindList(counts: WorkDigest['opened'], t: TFunction) {
 
 function liveText(live: LiveActivity, t: TFunction): string {
   switch (live.kind) {
-    case 'tool':
-      return live.label
-        ? t('managedSession.workSummary.live.tool', { label: live.label })
-        : t('managedSession.workSummary.live.toolUnnamed');
+    case 'tool': {
+      // Worded as Work history words it (`toolVerb`): the UI's own words for a known operation,
+      // the provider's tool name only for one it has no words for.
+      const tool = live.label ?? '';
+      if (!toolHasWords(live.operation, tool)) {
+        return tool
+          ? t('managedSession.workSummary.live.tool', { label: tool })
+          : t('managedSession.workSummary.live.toolUnnamed');
+      }
+
+      const verb = toolVerb(t, live.operation, tool, 'running');
+
+      return live.subject
+        ? t('managedSession.workSummary.live.toolOn', { verb, subject: live.subject })
+        : t('managedSession.workSummary.live.toolOngoing', { verb });
+    }
+
     case 'reasoning':
       return t('managedSession.workSummary.live.reasoning');
     case 'responding':

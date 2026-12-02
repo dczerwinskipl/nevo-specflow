@@ -192,6 +192,8 @@ export function mapWorkspaceResponse(
               ...(event.event ? { event: event.event } : {}),
               title: event.title,
               description: event.description,
+              ...(event.agentReason ? { agentReason: event.agentReason } : {}),
+              ...(event.agentCause ? { agentCause: event.agentCause } : {}),
             };
             if (event.kind === 'info') {
               return [

@@ -381,6 +381,13 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
                           stepTitle: refused.step.title || refused.step.id,
                           detail: refused.detail ?? refused.code,
                           at: refused.at,
+                          // The agent reason, so the client says why in its own words.
+                          ...(refused.agent?.kind === 'unavailable'
+                            ? {
+                                agentReason: refused.agent.reason,
+                                ...(refused.agent.cause ? { agentCause: refused.agent.cause } : {}),
+                              }
+                            : {}),
                         },
                       }
                     : {}),

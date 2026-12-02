@@ -77,6 +77,32 @@ export function createProviderFacts({
   reviseWorkDigest,
   telemetry,
 }: FactDependencies) {
+  /**
+   * While the current activity is this tool Work, it names the Work's newest action still running
+   * (its title, operation and subject), so a client says it in its own words; once none runs, only
+   * the Work itself (its title), never an action that has closed.
+   */
+  function nameRunningAction(s: ReturnType<typeof session>, w: WorkSummary): void {
+    const activity = s.snapshot.currentActivity;
+    if (activity?.workId !== w.workId || activity.kind !== 'tool') {
+      return;
+    }
+
+    const live = get(
+      "SELECT data FROM actions WHERE work=? AND json_extract(data,'$.state') IN ('queued','active','waiting') ORDER BY ordinal DESC LIMIT 1",
+      w.workId,
+    );
+    const running = live ? decode<ToolActionSummary>(live) : undefined;
+    s.snapshot.currentActivity = {
+      turnId: activity.turnId,
+      workId: activity.workId,
+      kind: activity.kind,
+      ...(running?.operation ? { operation: running.operation } : {}),
+      ...(running?.subject ? { subject: running.subject } : {}),
+      label: prefix(Buffer.from(running?.title.text ?? w.title.text, 'utf8'), 1024),
+    };
+  }
+
   function applyFact(c: Extract<StoreCommand, { op: 'fact' }>, effectVerified = false): boolean {
     const s = session(c.sessionId),
       t = turn(c.turnId, c.sessionId);
@@ -323,6 +349,8 @@ export function createProviderFacts({
         }
       }
 
+      nameRunningAction(s, w);
+
       w.revision++;
       w.updatedAt = now();
       run('UPDATE work SET data=? WHERE id=?', JSON.stringify(w), w.workId);
@@ -361,6 +389,7 @@ export function createProviderFacts({
       }
 
       const w = decode<WorkSummary>(get('SELECT data FROM work WHERE id=?', String(row!.work)));
+      nameRunningAction(s, w);
       // The Work's first failure names what failed and why, so its row can say it.
       if (action.state === 'failed' && f.error && !w.failure) {
         w.failure = {

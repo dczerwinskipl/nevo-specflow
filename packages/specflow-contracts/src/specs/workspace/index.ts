@@ -8,6 +8,11 @@ import {
 import { AgentStepOriginSchema, SessionIdSchema } from '../../sessions/model';
 import { SpecIdSchema, TaskIdSchema, WorkspaceIdSchema } from '../../identifiers';
 import { DocumentContentStateSchema } from '../../documents/vocabulary';
+import { AGENT_UNAVAILABLE_CAUSES, AGENT_UNAVAILABLE_REASONS } from '../../workflow/projection';
+
+/** A closed string union of `values`. */
+const literals = <const T extends readonly string[]>(values: T) =>
+  Type.Unsafe<T[number]>(Type.Union(values.map((value) => Type.Literal(value))));
 export * from '../../tasks';
 export * from '../../documents';
 
@@ -178,6 +183,12 @@ const ActivitySchema = Type.Object({
   targetId: Type.Optional(IdSchema),
   /** Session provenance for generic events carrying Session data. */
   relatedSessionId: Type.Optional(SessionIdSchema),
+  /**
+   * `first_step_not_started` with an agent reason: the agent option's `reason` and `cause`, so a
+   * client says why in its own words (`description` is then the Runtime's English fallback).
+   */
+  agentReason: Type.Optional(literals(AGENT_UNAVAILABLE_REASONS)),
+  agentCause: Type.Optional(literals(AGENT_UNAVAILABLE_CAUSES)),
 });
 const RepoSchema = Type.Object({
   repositoryName: Type.Optional(Type.String()),

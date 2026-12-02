@@ -372,12 +372,13 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       };
     }
 
-    return {
-      ready: false,
-      detail: described
-        ? (described.reason ?? `The provider ${provider} is not ready.`)
-        : `The provider ${provider} is not enabled in this Runtime.`,
-    };
+    return described
+      ? { ready: false, detail: described.reason ?? `The provider ${provider} is not ready.` }
+      : {
+          ready: false,
+          detail: `The provider ${provider} is not enabled in this Runtime.`,
+          cause: 'provider-not-enabled' as const,
+        };
   }
 
   /**
@@ -551,6 +552,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           state === 'unknown'
             ? "SpecFlow cannot tell whether the agent's process is still running; check its outcome before continuing."
             : 'The agent is still working on this attempt.',
+        cause: state === 'unknown' ? 'attempt-outcome-unknown' : 'attempt-working',
         launch,
       };
     }

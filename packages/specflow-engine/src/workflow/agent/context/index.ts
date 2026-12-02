@@ -6,8 +6,15 @@ export type {
   ContextArchetype,
   ContextDocument,
   ContextDocumentType,
+  ContextProfile,
   ContextEntry,
   ContextInstructions,
   ContextReference,
 } from '../../operations/agent-step-context';
-export { agentContextInSection, readStepContext, stepContextInSection } from './read';
+export {
+  agentContextInSection,
+  agentProfileProblem,
+  readStepContext,
+  resolveStepProfile,
+  stepContextInSection,
+} from './read';

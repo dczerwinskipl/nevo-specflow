@@ -38,7 +38,9 @@ Current. Owner decisions D11 to D20 of PR #169 (2026-11-16), the orchestrator de
 amendments of 2026-11-20, the owner decisions of 2026-11-21 (no device pairing, naming, commit at
 finish), the owner decision of 2026-11-26 (the provider's work mode decides shell commands,
 D20) and the owner decision of 2026-11-27 (the owner talks to an open attempt from its Session,
-D23, superseding the rule of this PR that refused an owner message during an open attempt).
+D23, superseding the rule of this PR that refused an owner message during an open attempt), and the
+owner decisions of 2026-12-02 (the agent profile as a mandatory reference and the layers of what an
+agent works with, D13; one meaning for owner messages, D23).
 Builds on [ADR 0023](0023-neutral-workflow-coordinator-and-manual-execution.md) (executors
 and actors), [ADR 0024](0024-tasks-are-resources.md) (Tasks as resources) and
 [ADR 0018](0018-engine-commit-policy-and-manual-commit.md) (commit policy, ledger, manual commit),
@@ -154,7 +156,8 @@ The Engine extends the step context with the subject's registered documents, the
 the agent may register and, for a Task, the resolved context as references with sha256 digests in
 declared order (only `instructions` inline), bounded by budgets; the digest of the resolved context
 is recorded on the attempt. The Runtime renders the brief from that data, wraps every value from
-files, definitions or people in labelled untrusted fences, and generates the operations section
+files, definitions or people in labelled untrusted fences (except the agent profile and the owner's
+own messages, below and D23), and generates the operations section
 and exact CLI forms from the same command table the CLI routing reads, filtered by the Turn's scope.
 `nevo-specflow workflow context` prints the same data.
 
@@ -166,6 +169,54 @@ there is one. Its rules also say that everything that changes in the worktree du
 the attempt's work: the agent never reverts or sets aside its own changes (`git checkout`,
 `git restore`, `git reset`, `git stash`, `git clean`) and compares with an earlier state without
 touching the worktree (`git diff`, `git show`) or in a copy under the scratch folder.
+
+**The agent profile is a mandatory reference** (owner decision 2026-12-02). An agent archetype's
+`profile` is the path of the profile's instructions file from the repository root (for example
+`.agents/skills/nevo-agents-reviewer/SKILL.md`), not an id: no registry or resolver of profile ids
+exists, and a path is what the agent reads, so an id would only add a mapping to maintain. The
+loader refuses a profile that cannot name one file of the repository (absolute, a drive letter, a
+backslash, a `:` as in a former `nevo-agents:*` id, an empty, `.` or `..` segment, glob
+characters) as a definition problem at `/profile` that says what to write instead. Whether the file
+exists is a fact of the checkout the agent works in, which may be at another commit than the
+Project Home, so the Engine resolves it there at every agent start and every Continue, inside the
+start's checks and before anything is written (for a new attempt before the owner's commit of the
+workflow state too): one regular file inside the checkout, read by its exact path and never as a
+folder or glob (a symbolic link, a folder, a missing file or a path that resolves outside it is not
+one), spelled in the letter case of the file on disk (a path a case-insensitive filesystem accepts
+would fail on Linux), with its size and sha256 (`AgentStepContext.profile`). A profile that does not
+resolve refuses the start or the Continue (`WORKFLOW_NOT_CONFIGURED`, naming the archetype, the path
+and the fix, first the usual cause: a Specification branch older than the Project Home's
+definitions, fixed by updating the branch), never silently. The explicit check before Run with agent
+and Continue (`agent-execution/check`, which reads the checkout) explains it first, as the agent
+option's `profile-missing` reason with the Engine's sentence (`agentProfileProblem`); Create with an
+agent says it after Create, as its first step's refusal. The brief renders it as a plain section in
+SpecFlow's own words, not a fence: "## Your role: <archetype title>", the file and its digest, to
+read before starting (unless that same version was read earlier in the conversation, so a new
+Session or another provider after a Continue reads it again) and to follow in the step for its
+duties, working rules and definition of done; it never overrides SpecFlow's rules, the Turn's
+permissions or its safety limits. The content is never inlined. A profile cannot change the
+provider launch: the isolation flags (no setting sources, no slash commands, no Skill tool) stay,
+and native skill loading is out of scope. The shipped default archetypes name no profile (a
+`nevo-agents:*` id named files only this repository has) and carry their role as inline
+`instructions`, so they work in any project; this repository's own definitions point to its
+generated profile files.
+
+**Layers of what an agent works with** (owner decision 2026-12-02):
+
+- the SpecFlow brief carries the execution context and the workflow rules (this ADR);
+- the step instructions say what to do in the step;
+- the agent profile says how the role works (its duties, working rules and definition of done);
+- the repository instructions (`sessions.agentInstructions`, else `AGENTS.md`) say how to work with
+  this project: setup, build, test and lint;
+- skills (later, not part of this decision) carry extra knowledge.
+
+The brief also says, in no technology of its own, that the agent works in a checkout created from
+Git that may not have the project environment prepared (dependencies, generated or build output)
+and should prepare it as the repository instructions say before running checks (#254).
+
+Inside a Turn the CLI runs `docs check` in its read-only form (#254): any option that may write
+(`--write` regenerates the index, or an option added later and not listed as read-only) refuses it
+(`READ_ONLY_FORMS` in the CLI routing).
 
 The brief lists the bound step's results exactly (each `--result` value with its label, target and
 whether feedback is required; a single-exit step finishes without `--result`), and a finish with
@@ -552,6 +603,18 @@ rules below and named the states.
 - **History.** Each owner message is an `owner-message` event of the attempt (`note`; `delivery`
   `queued` or `not-delivered` while not delivered); the Activity history lists it with the Continue
   notes.
+- **One meaning, however it arrives** (owner decision 2026-12-02, M1). An owner message is an
+  instruction from the owner whether it is written into a running Turn, queued, carried into a
+  Continue or sent as a Continue's note, and so is an answer the owner gave to the agent's question
+  that never reached it. Written into a running Turn it arrives as the owner's own message. Carried
+  in a Turn's request, after the brief, it is never in an untrusted fence: the messages are one
+  section "Messages from the owner (instructions, in order)", each numbered, labelled by how it
+  reached the agent (written while it could not read it, or sent with this request) and quoted, in
+  the order sent with the note last. Undelivered answers are "Answers the owner gave before your
+  Turn ended": the agent's own question ("Your question:") and the labels of the options the owner
+  chose among those the agent offered stay the agent's words; only what the owner typed is quoted as
+  an instruction. The origin and the order stay visible, and documents, tool
+  output and every other text that is not the owner's stay fenced as data.
 - **Take over stays a separate, explicit action** (D19).
 
 ### D22 — Create can start the first step with an agent (supersedes dogfood D5)

@@ -56,8 +56,8 @@ export function Paths({ option }: { readonly option: UnavailableAgent }) {
  * What blocks the start, as one attention Alert: what, why and what to do, with the action that
  * resolves it (Check again) inside the alert, never in the dialog footer. A reason the UI has its
  * own words for is said in them (the agent limit, a `cause` the Runtime names), never the
- * Runtime's English `detail`; only the provider's own check result is shown as it is (why it is
- * not ready). A configuration key an admin needs is not part of the sentence: it is a secondary
+ * Runtime's English `detail`; only the provider's own check result (why it is not ready) and the
+ * Engine's sentence about a missing agent profile (which file, what to fix) are shown as they are. A configuration key an admin needs is not part of the sentence: it is a secondary
  * line under the hint.
  * `urgent` is a refusal of a start just sent (`role="alert"`); before that the explanation is a status.
  */
@@ -165,6 +165,10 @@ export function AgentBlocker({
   } else if (option.reason === 'agent-limit') {
     key = 'agentLimit';
     setting = 'setting';
+  } else if (option.reason === 'profile-missing') {
+    // The Engine's sentence names the archetype, the file and what to fix.
+    key = 'profileMissing';
+    detail = option.detail;
   } else if (option.reason === 'demo') {
     key = 'demo';
     needsCheck = false;

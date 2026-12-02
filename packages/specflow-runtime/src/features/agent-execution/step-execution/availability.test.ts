@@ -113,6 +113,18 @@ describe('the agent option with the Runtime reasons', () => {
       },
     ],
     [
+      'an agent profile the agent could not read, before a dirty checkout',
+      {
+        ...ready,
+        profile: { detail: 'The agent profile of the archetype "implementer" is not a file.' },
+        baseline: { reason: 'dirty-baseline', paths: ['src/a.ts'], count: 1 },
+      },
+      {
+        reason: 'profile-missing',
+        detail: 'The agent profile of the archetype "implementer" is not a file.',
+      },
+    ],
+    [
       'a dirty checkout',
       { ...ready, baseline: { reason: 'dirty-baseline', paths: ['src/a.ts'], count: 3 } },
       { reason: 'dirty-baseline', paths: ['src/a.ts'], count: 3 },

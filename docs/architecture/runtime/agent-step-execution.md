@@ -91,8 +91,9 @@ sequenceDiagram
    `expected.attempt` for Continue), the projection's agent option and the Runtime's reasons
    (`availability.ts`, in this order: the definitions' reason, `demo`, `provider-not-ready`,
    `checkout-busy` (another agent works in the subject's checkout), `agent-limit` (as many agents
-   as the project allows work elsewhere, `sessions.maxConcurrentAgents`), `dirty-baseline` or
-   `baseline-changed`). A refusal is
+   as the project allows work elsewhere, `sessions.maxConcurrentAgents`), and, from the checkout
+   read with the baseline, `profile-missing` (the archetype's agent profile is not a file the agent
+   can read there; `detail` is the Engine's sentence), `dirty-baseline` or `baseline-changed`). A refusal is
    `WORKFLOW_AGENT_UNAVAILABLE` with the option in `details.agent`, so the form can explain it; the
    dialog asks `GET .../agent-execution/check` when it opens. Before a Specification exists,
    Create with an agent asks `GET /api/agent-execution/check` (`admission`): the project's limit of
@@ -113,8 +114,8 @@ sequenceDiagram
    request whose Turn is not dispatched yet reads the context again (`readAgentTurnContext`) and is
    refused `WORKFLOW_STATE_CONFLICT` when its digest is not the Turn's; Continue briefs a new Turn
    with the current context. A Continue's `message` (the owner's note for the agent, at most
-   `AGENT_OWNER_NOTE_MAX_LENGTH` = 4000 characters) is appended to that brief under "Note from the
-   owner" in the same Turn, with the attempt's scope and allowlist, and recorded on the Turn in the
+   `AGENT_OWNER_NOTE_MAX_LENGTH` = 4000 characters) is appended to that brief, after the queued
+   owner messages, under "Messages from the owner (instructions, in order)" in the same Turn (D23), with the attempt's scope and allowlist, and recorded on the Turn in the
    journal (`ownerNote`; a `turn-started` history event carries it as `note`). A retried request whose Turn was dispatched already is answered from
    the attempt without a new brief.
 3. **Session and Turn.** Session, Turn and invocation ids are derived from the request id, so a
@@ -124,8 +125,8 @@ sequenceDiagram
    never finishes the earlier choice under a new one. A fresh Session is created with the id the actor
    already names (origin `workflow`, title "Agent step execution"); a continued Session that moves
    into a Task's step is associated with that Task (`associate-tasks`). The Turn starts in
-   `workspace-write` mode with the brief, the owner's optional note (fenced as untrusted) and the
-   allowlist.
+   `workspace-write` mode with the brief, the owner's messages and optional note (instructions,
+   quoted and in order, never fenced as untrusted) and the allowlist.
 4. **Claim and capability.** The claim intent carries `attempt {attemptId}`. Inside the admission
    section the Turn must still be the attempt's last Turn, and the attempt neither ended, returned
    nor taken over (`assertAgentTurnAdmissible`). The capability is minted with the scope the Engine
@@ -229,13 +230,16 @@ set, every command is placed before its action runs:
   (`specs list`, `specs documents list|read|validate|status`, `tasks list|inspect`,
   `workflow actions|context`, `project inspect`, `definitions list|show|validate`, `commit status`,
   `docs list|get|find|context|search`; `docs search` starts no index catch-up);
+- `READ_ONLY_FORMS`: a command that is a local read only in its read-only form, with the options it
+  may be given: `docs check` with none. Any other option given (`docs check --write` regenerates the
+  index) refuses it with `AGENT_SCOPE_REFUSED`, naming the option and the read-only form;
 - `BROKERED` (from `AGENT_BROKERED_COMMANDS`): `specs documents add|save|classify`,
   `tasks create|edit|remove`, `workflow finish` (with `--changed <path>`), sent to the broker;
 - everything else is refused with `AGENT_SCOPE_REFUSED` before an Engine opens, including the owner
   commands `workflow confirm|reject|retry-commit|take-over|return|start`, `tasks status`,
   `specs close|abandon` and `commit`. A table test requires every registered command to be in
-  exactly one of `READS`, `BROKERED` and `REFUSED`, so a new command is closed to agents until it is
-  placed.
+  exactly one of `READS`, `BROKERED`, `READ_ONLY_FORMS` and `REFUSED`, so a new command is closed to
+  agents until it is placed.
 
 The brief (`brief/render.ts`, `operations.ts`) lists the writes the scope admits and the reads,
 with their exact forms, from the same table (`AGENT_COMMANDS`), so it never names a refused command.

@@ -2693,6 +2693,11 @@
           "hint": "Poczekaj, aż któryś się zatrzyma, i sprawdź ponownie. Opiekun projektu może podnieść limit.",
           "setting": "Ustawienie: <code>sessions.maxConcurrentAgents</code> w <code>.nevo/config.yaml</code>"
         },
+        "profileMissing": {
+          "title": "Agent nie może odczytać swojego profilu w tym checkoucie",
+          "body": "Rola agenta wskazuje plik profilu, który agent musi przeczytać przed startem, a checkout specyfikacji go nie ma.",
+          "hint": "Napraw to zgodnie z opisem, potem sprawdź ponownie."
+        },
         "demo": {
           "title": "W demo agenci nie działają",
           "body": "Demo nie uruchamia agentów.",

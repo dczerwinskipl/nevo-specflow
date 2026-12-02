@@ -3,7 +3,7 @@ schemaVersion: 1
 id: spec-writer
 title: Spec writer
 description: Gathers requirements with the owner and writes a bounded, decision-complete Specification.
-profile: nevo-agents:spec-writer
+profile: .agents/skills/nevo-agents-spec-writer/SKILL.md
 preferredProvider: claude
 providers:
   - provider: claude

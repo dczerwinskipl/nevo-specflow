@@ -2693,6 +2693,11 @@
           "hint": "Wait until one of them stops, then check again. A project maintainer can raise the limit.",
           "setting": "Setting: <code>sessions.maxConcurrentAgents</code> in <code>.nevo/config.yaml</code>"
         },
+        "profileMissing": {
+          "title": "The agent cannot read its profile in this checkout",
+          "body": "The agent role names a profile file the agent must read before it starts, and the specification's checkout does not have it.",
+          "hint": "Fix it as described, then check again."
+        },
         "demo": {
           "title": "Agents do not run in the demo",
           "body": "The demo runs no agents.",

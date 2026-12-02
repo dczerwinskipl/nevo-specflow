@@ -83,6 +83,7 @@ export function compileAgentContext(facts: AgentContextFacts): AgentStepContext 
     documents: facts.documents,
     documentTypes: facts.documentTypes,
     ...(facts.archetype ? { archetype: facts.archetype } : {}),
+    ...(facts.profile ? { profile: facts.profile } : {}),
     ...(taskContext ? { taskContext } : {}),
   };
 }

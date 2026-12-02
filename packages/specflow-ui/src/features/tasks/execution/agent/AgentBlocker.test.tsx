@@ -113,4 +113,14 @@ describe('AgentBlocker', () => {
     expect(screen.getByText('Check again in a moment.')).toBeTruthy();
     expect(screen.queryByText(/Open its session/)).toBeNull();
   });
+
+  it("shows the Engine's sentence about a missing agent profile, with Check again", () => {
+    const sentence =
+      'The implementer archetype names the agent profile .nevo/agents/implementer.md, which is not in this checkout. Commit it, then check again.';
+    renderBlocker({ kind: 'unavailable', reason: 'profile-missing', detail: sentence });
+
+    expect(screen.getByText('The agent cannot read its profile in this checkout')).toBeTruthy();
+    expect(screen.getByText(sentence)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
+  });
 });

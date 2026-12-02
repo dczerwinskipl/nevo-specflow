@@ -27,7 +27,7 @@ import { defaultAgentAllowlist } from '@nevo/specflow-contracts/runtime';
 
 import { SessionError, type SessionCoordinator } from '../../sessions';
 import { AgentUnavailableError } from '../../workflow';
-import { oneLine, untrusted } from '../brief/render';
+import { renderOwnerAnswers, renderOwnerMessages, type OwnerAnswer } from '../brief/owner-messages';
 import {
   agentLimitDetail,
   chosenLaunch,
@@ -173,14 +173,22 @@ function continueRefusalOf(error: unknown): { reason: string; message: string } 
   };
 }
 
-/** The owner's answer to a question as the agent's own question tool states one: labels, text. */
-function answerText(question: NonNullable<WorkSummary['question']>): string {
-  const labels = question.answer.optionIds.map(
-    (id) => question.options?.find((option) => option.id === id)?.label ?? id,
-  );
-
-  return [...labels, ...(question.answer.text ? [question.answer.text] : [])].join(', ');
+/**
+ * The owner's answer to the agent's question: the agent's question, the labels of the options the
+ * owner chose (the agent's own words) and what the owner typed (the only instruction text).
+ */
+function ownerAnswerOf(question: NonNullable<WorkSummary['question']>): OwnerAnswer {
+  return {
+    question: question.text,
+    chosen: question.answer.optionIds.map(
+      (id) => question.options?.find((option) => option.id === id)?.label ?? id,
+    ),
+    ...(question.answer.text ? { text: question.answer.text } : {}),
+  };
 }
+
+/** A section after the brief: an empty line before it, when it has lines. */
+const prefixed = (lines: readonly string[]): string[] => (lines.length > 0 ? ['', ...lines] : []);
 
 function invalid(message: string): never {
   throw new WorkflowError('WORKFLOW_INPUT_INVALID', message);
@@ -465,12 +473,19 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
     const { baseline: _unchecked, ...checked } = option;
 
-    return workspaceId === undefined
-      ? checked
-      : withRuntimeReasons(checked, {
-          ...facts,
-          baseline: await engine.baseline(subject, workspaceId, expected),
-        });
+    if (workspaceId === undefined) {
+      return checked;
+    }
+
+    // Read with the baseline, so the owner learns before the start that the agent could not read
+    // its profile (the start refuses it the same way).
+    const profile = await engine.profileProblem(subject.specId, checked.launch.archetype);
+
+    return withRuntimeReasons(checked, {
+      ...facts,
+      ...(profile !== undefined ? { profile: { detail: profile } } : {}),
+      baseline: await engine.baseline(subject, workspaceId, expected),
+    });
   }
 
   /** Where the attempt's current Turn is: its Session, then its execution claim. */
@@ -1349,30 +1364,15 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         brief.text,
         // Answers the owner gave that never reached the agent: it is not asked them again. Only
         // what the owner answered; a question not listed stays unanswered.
-        ...(answers.length > 0
-          ? [
-              '',
-              '## Answers the owner gave before your Turn ended',
-              'Your Turn ended before these answers reached you. Questions not listed here were not answered.',
-              '',
-              ...answers.flatMap((question) => [
-                `Question: ${oneLine(question.text)}`,
-                untrusted('owner', answerText(question)),
-                '',
-              ]),
-            ]
-          : []),
-        // The owner's messages the agent had not read yet, then the note sent with this request.
-        ...(carried.length > 0
-          ? [
-              '',
-              '## Messages from the owner',
-              ...carried.flatMap((entry) => [untrusted('owner', entry.text), '']),
-            ]
-          : []),
-        ...(request.message !== undefined
-          ? ['', '## Note from the owner', untrusted('owner', request.message)]
-          : []),
+        ...prefixed(renderOwnerAnswers(answers.map(ownerAnswerOf))),
+        // The owner's messages the agent had not read yet, then the note sent with this request:
+        // instructions, in the order sent (D23), like a message written into a running Turn.
+        ...prefixed(
+          renderOwnerMessages({
+            queued: carried.map((entry) => entry.text),
+            ...(request.message !== undefined ? { note: request.message } : {}),
+          }),
+        ),
       ].join('\n');
       await sessions.start(
         request.principal,

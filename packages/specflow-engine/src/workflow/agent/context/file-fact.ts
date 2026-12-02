@@ -1,4 +1,4 @@
-import { lstat, readFile, realpath } from 'node:fs/promises';
+import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
 
 import { sha256Hex } from '../../../hash';
@@ -35,6 +35,26 @@ export function isCheckoutRelative(path: string): boolean {
     !/^[A-Za-z]:/u.test(path) &&
     !path.split('/').some((segment) => segment === '' || segment === '.' || segment === '..')
   );
+}
+
+/**
+ * A checkout-relative `path` as the checkout's directory entries spell it, segment by segment: equal
+ * to `path` when every segment is written as named on disk; on a case-insensitive filesystem a
+ * segment written in another letter case comes back as the entry's own spelling. A segment no entry
+ * matches keeps its spelling.
+ */
+export async function checkoutSpelling(root: string, path: string): Promise<string> {
+  const spelled: string[] = [];
+  for (const segment of path.split('/')) {
+    const names = await readdir(join(root, ...spelled)).catch(() => [] as string[]);
+    spelled.push(
+      names.includes(segment)
+        ? segment
+        : (names.find((name) => name.toLowerCase() === segment.toLowerCase()) ?? segment),
+    );
+  }
+
+  return spelled.join('/');
 }
 
 /** Failures that mean "no such file here": the path cannot name one (or names none). */

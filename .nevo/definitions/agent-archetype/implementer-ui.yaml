@@ -3,7 +3,7 @@ schemaVersion: 1
 id: implementer-ui
 title: UI implementer
 description: Implements scoped UI and design-system changes from an established UX contract.
-profile: nevo-agents:implementer-ui
+profile: .agents/skills/nevo-agents-implementer-ui/SKILL.md
 preferredProvider: claude
 providers:
   - provider: claude

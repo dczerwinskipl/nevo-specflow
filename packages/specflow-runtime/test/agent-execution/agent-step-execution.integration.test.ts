@@ -99,6 +99,19 @@ async function project() {
   git('commit', '-qm', 'initial');
   const engine = await bootstrapProjectHome(checkout);
   await installDefinitionsForTesting(engine);
+  // The project's task planner names an agent profile file of the repository (D13).
+  const planner = join(checkout, '.nevo/definitions/agent-archetype/task-planner.yaml');
+  await writeFile(
+    planner,
+    (await readFile(planner, 'utf8')).replace(
+      /^description: .*$/mu,
+      '$&\nprofile: profiles/planner.md',
+    ),
+  );
+  await mkdir(join(checkout, 'profiles'));
+  await writeFile(join(checkout, 'profiles/planner.md'), '# Planner\n\nPlan small Tasks.\n');
+  git('add', '-A');
+  git('commit', '-qm', 'definitions');
   // The owner does the first three steps by hand; their execution state is committed, so the
   // checkout is clean for the agent.
   const workflow = await openWorkflow(engine);
@@ -170,7 +183,9 @@ async function runtime(
 it('runs an agent attempt: a document, a Task draft and a finish proposal, finalized when the Turn ends', async () => {
   const { checkout, specId, engine } = await project();
   const seen: Record<string, AgentBrokerResponse> = {};
+  const briefs: string[] = [];
   const driver = createWritableTestDriver(async (invocation) => {
+    briefs.push(invocation.request.message);
     const broker = agentBrokerEnvironment(invocation.runtimeEnvironment?.values ?? {})!;
     const send = (
       requestId: string,
@@ -265,6 +280,12 @@ it('runs an agent attempt: a document, a Task draft and a finish proposal, final
       },
     },
   });
+  // The agent was told to read and follow the profile file, resolved in its checkout, unfenced.
+  expect(briefs[0]).toContain('## Your role: Task planner');
+  expect(briefs[0]).toMatch(
+    /Your agent profile is the file `profiles\/planner\.md` \(from the repository root; sha256 [0-9a-f]{64}\)/u,
+  );
+  expect(briefs[0]).not.toContain('archetype.profile');
   expect(seen.document).toMatchObject({ ok: true });
   expect(seen.draft).toMatchObject({ ok: true, value: { result: { taskId: 'api' } } });
   expect(seen.otherStep).toMatchObject({

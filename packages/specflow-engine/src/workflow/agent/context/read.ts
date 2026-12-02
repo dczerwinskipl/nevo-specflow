@@ -1,6 +1,8 @@
 import { ANY_TASK_TYPE } from '@nevo/specflow-contracts/documents';
 import { findStep } from '@nevo/workflow';
 
+import type { ExecutionCatalogue } from '../../definitions/catalogue';
+import type { WorkStep } from '../../definitions/model';
 import { WorkflowError } from '../../errors';
 import {
   executionTasks,
@@ -8,11 +10,72 @@ import {
   loadTask,
   type WorkflowDependencies,
 } from '../../operations/loaded-execution';
-import type { AgentStepContext } from '../../operations/agent-step-context';
+import type { AgentStepContext, ContextProfile } from '../../operations/agent-step-context';
 import { compileStepContext, type StepContext } from '../../operations/step-context';
 import { forOneRead } from '../../operations/task-references';
 import type { WorkflowSubject } from '../../state/model';
-import { gatherAgentContext, type AgentContextSource } from './gather';
+import {
+  gatherAgentContext,
+  resolveAgentProfile,
+  type AgentContextSource,
+  type ProfileReference,
+} from './gather';
+
+/** The agent profile the work step's agent archetype names, if any. */
+export function profileOfStep(
+  catalogue: ExecutionCatalogue,
+  step: WorkStep,
+): ProfileReference | undefined {
+  const id = step.annotations.archetype;
+  const profile = id !== undefined ? catalogue.archetype(id)?.profile : undefined;
+
+  return id !== undefined && profile !== undefined ? { archetype: id, path: profile } : undefined;
+}
+
+/**
+ * The step's agent profile resolved in the Specification's checkout, without reading anything else
+ * of the agent context: what an agent start checks before the owner's commit. Read-only; refuses
+ * `WORKFLOW_NOT_CONFIGURED` when the profile does not resolve.
+ */
+export async function resolveStepProfile(
+  catalogue: ExecutionCatalogue,
+  source: AgentContextSource,
+  specId: string,
+  step: WorkStep,
+): Promise<ContextProfile | undefined> {
+  const profile = profileOfStep(catalogue, step);
+
+  return profile ? resolveAgentProfile(source, specId, profile) : undefined;
+}
+
+/**
+ * Why the agent profile of an agent archetype cannot be used in the Specification's checkout now,
+ * in plain words, or `undefined` when it can (or the archetype names none): the explain-before-action
+ * check of Run with agent and Continue. Read-only.
+ */
+export async function agentProfileProblem(
+  catalogue: ExecutionCatalogue,
+  source: AgentContextSource,
+  specId: string,
+  archetype: string,
+): Promise<string | undefined> {
+  const path = catalogue.archetype(archetype)?.profile;
+  if (path === undefined) {
+    return undefined;
+  }
+
+  try {
+    await resolveAgentProfile(source, specId, { archetype, path });
+
+    return undefined;
+  } catch (error) {
+    if (error instanceof WorkflowError && error.code === 'WORKFLOW_NOT_CONFIGURED') {
+      return error.message;
+    }
+
+    throw error;
+  }
+}
 
 /**
  * The step context of the active attempt of a subject, with the agent data (D13): what
@@ -53,7 +116,13 @@ export async function stepContextInSection(
     attempt: position.attempt,
     catalogue: dependencies.catalogue,
     ...(loaded.task ? { task: loaded.task } : {}),
-    agent: await gatherAgentContext(reading, source, subject, loaded.task),
+    agent: await gatherAgentContext(
+      reading,
+      source,
+      subject,
+      loaded.task,
+      profileOfStep(dependencies.catalogue, step),
+    ),
     allowedTaskTypes: snapshot.specification?.value.taskTypes ?? [ANY_TASK_TYPE],
     ...executionTasks(dependencies.catalogue, snapshot),
   });
@@ -68,6 +137,8 @@ export async function agentContextInSection(
   dependencies: WorkflowDependencies,
   source: AgentContextSource,
   subject: WorkflowSubject,
+  /** The work step the attempt works on: its agent archetype's profile is resolved. */
+  step?: WorkStep,
 ): Promise<AgentStepContext> {
   const task =
     subject.kind === 'task'
@@ -78,5 +149,11 @@ export async function agentContextInSection(
         ).task
       : undefined;
 
-  return gatherAgentContext(forOneRead(dependencies), source, subject, task);
+  return gatherAgentContext(
+    forOneRead(dependencies),
+    source,
+    subject,
+    task,
+    step ? profileOfStep(dependencies.catalogue, step) : undefined,
+  );
 }

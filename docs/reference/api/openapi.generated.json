@@ -4742,6 +4742,12 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "profile-missing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "demo"
                                     ]
                                   },
@@ -5419,6 +5425,12 @@
                                     "type": "string",
                                     "enum": [
                                       "agent-limit"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "profile-missing"
                                     ]
                                   },
                                   {
@@ -7911,6 +7923,12 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "profile-missing"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "demo"
                                     ]
                                   },
@@ -9412,6 +9430,12 @@
                                 "type": "string",
                                 "enum": [
                                   "agent-limit"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "profile-missing"
                                 ]
                               },
                               {
@@ -13133,6 +13157,12 @@
                           {
                             "type": "string",
                             "enum": [
+                              "profile-missing"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
                               "demo"
                             ]
                           },
@@ -14010,6 +14040,12 @@
                             "type": "string",
                             "enum": [
                               "agent-limit"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "profile-missing"
                             ]
                           },
                           {
@@ -15481,6 +15517,12 @@
                             "type": "string",
                             "enum": [
                               "agent-limit"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "profile-missing"
                             ]
                           },
                           {
@@ -17047,6 +17089,12 @@
                               "type": "string",
                               "enum": [
                                 "agent-limit"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "profile-missing"
                               ]
                             },
                             {
@@ -29957,6 +30005,12 @@
                                         {
                                           "type": "string",
                                           "enum": [
+                                            "profile-missing"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
                                             "demo"
                                           ]
                                         },
@@ -31899,6 +31953,12 @@
                                               "type": "string",
                                               "enum": [
                                                 "agent-limit"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "profile-missing"
                                               ]
                                             },
                                             {
@@ -52928,6 +52988,12 @@
                                 {
                                   "type": "string",
                                   "enum": [
+                                    "profile-missing"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
                                     "demo"
                                   ]
                                 },
@@ -60459,6 +60525,12 @@
                                   "type": "string",
                                   "enum": [
                                     "agent-limit"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "profile-missing"
                                   ]
                                 },
                                 {
@@ -71877,6 +71949,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "agent-limit"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "profile-missing"
                                                 ]
                                               },
                                               {

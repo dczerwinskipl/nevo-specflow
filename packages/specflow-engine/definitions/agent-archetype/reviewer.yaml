@@ -3,7 +3,7 @@ schemaVersion: 1
 id: reviewer
 title: Reviewer
 description: Independent, evidence-based review of a scoped change, preferably by another provider than the author.
-profile: nevo-agents:reviewer
+instructions: 'Review the change independently against its Specification, Task and the repository rules, using evidence from the code and the checks rather than the author''s summary. Report each finding with its location, impact and the fix you expect, say which checks you ran and their outcome (passed, failed, not run, or left to CI), and do not take over the implementation.'
 independent: true
 preferredProvider: codex
 providers:

@@ -27,7 +27,8 @@ import { defaultAgentAllowlist } from '@nevo/specflow-contracts/runtime';
 
 import { SessionError, type SessionCoordinator } from '../../sessions';
 import { AgentUnavailableError } from '../../workflow';
-import { oneLine, untrusted } from '../brief/render';
+import { renderOwnerAnswers, renderOwnerMessages } from '../brief/owner-messages';
+import { oneLine } from '../brief/render';
 import {
   agentLimitDetail,
   chosenLaunch,
@@ -181,6 +182,9 @@ function answerText(question: NonNullable<WorkSummary['question']>): string {
 
   return [...labels, ...(question.answer.text ? [question.answer.text] : [])].join(', ');
 }
+
+/** A section after the brief: an empty line before it, when it has lines. */
+const prefixed = (lines: readonly string[]): string[] => (lines.length > 0 ? ['', ...lines] : []);
 
 function invalid(message: string): never {
   throw new WorkflowError('WORKFLOW_INPUT_INVALID', message);
@@ -1347,30 +1351,22 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         brief.text,
         // Answers the owner gave that never reached the agent: it is not asked them again. Only
         // what the owner answered; a question not listed stays unanswered.
-        ...(answers.length > 0
-          ? [
-              '',
-              '## Answers the owner gave before your Turn ended',
-              'Your Turn ended before these answers reached you. Questions not listed here were not answered.',
-              '',
-              ...answers.flatMap((question) => [
-                `Question: ${oneLine(question.text)}`,
-                untrusted('owner', answerText(question)),
-                '',
-              ]),
-            ]
-          : []),
-        // The owner's messages the agent had not read yet, then the note sent with this request.
-        ...(carried.length > 0
-          ? [
-              '',
-              '## Messages from the owner',
-              ...carried.flatMap((entry) => [untrusted('owner', entry.text), '']),
-            ]
-          : []),
-        ...(request.message !== undefined
-          ? ['', '## Note from the owner', untrusted('owner', request.message)]
-          : []),
+        ...prefixed(
+          renderOwnerAnswers(
+            answers.map((question) => ({
+              question: oneLine(question.text),
+              answer: answerText(question),
+            })),
+          ),
+        ),
+        // The owner's messages the agent had not read yet, then the note sent with this request:
+        // instructions, in the order sent (D23), like a message written into a running Turn.
+        ...prefixed(
+          renderOwnerMessages([
+            ...carried.map((entry) => entry.text),
+            ...(request.message !== undefined ? [request.message] : []),
+          ]),
+        ),
       ].join('\n');
       await sessions.start(
         request.principal,

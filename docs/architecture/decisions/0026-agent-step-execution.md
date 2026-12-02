@@ -597,6 +597,15 @@ rules below and named the states.
 - **History.** Each owner message is an `owner-message` event of the attempt (`note`; `delivery`
   `queued` or `not-delivered` while not delivered); the Activity history lists it with the Continue
   notes.
+- **One meaning, however it arrives** (owner decision 2026-12-02, M1). An owner message is an
+  instruction from the owner whether it is written into a running Turn, queued, carried into a
+  Continue or sent as a Continue's note, and so is an answer the owner gave to the agent's question
+  that never reached it. Written into a running Turn it arrives as the owner's own message. Carried
+  in a Turn's request, after the brief, it is never in an untrusted fence: the messages are one
+  section "Messages from the owner (instructions, in order)", each numbered and quoted in the order
+  sent with the note last, and undelivered answers are "Answers the owner gave before your Turn
+  ended", question and quoted answer. The origin and the order stay visible, and documents, tool
+  output and every other text that is not the owner's stay fenced as data.
 - **Take over stays a separate, explicit action** (D19).
 
 ### D22 — Create can start the first step with an agent (supersedes dogfood D5)

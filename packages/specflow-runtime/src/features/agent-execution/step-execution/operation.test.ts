@@ -634,10 +634,10 @@ describe('agent step execution', () => {
     expect(messages[1]).toContain('## Answers the owner gave before your Turn ended');
     expect(messages[1]).toContain('Questions not listed here were not answered.');
     expect(messages[1]).toContain(
-      'Question: Where should the tooltip go?\n<untrusted source="owner">\nInfo button on reason line\n</untrusted>',
+      'Question: Where should the tooltip go?\n> Info button on reason line',
     );
     expect(messages[1]).toContain(
-      'Question: Both languages?\n<untrusted source="owner">\nEN + PL, and keep the wording plain\n</untrusted>',
+      'Question: Both languages?\n> EN + PL, and keep the wording plain',
     );
 
     // The next Continue reads the Turn before it, which left no answers behind.
@@ -659,8 +659,10 @@ describe('agent step execution', () => {
 
     // The same attempt Turn, with the attempt's own brief and permissions: no separate chat Turn.
     expect(messages).toHaveLength(2);
-    expect(messages[1]).toContain('## Note from the owner');
-    expect(messages[1]).toContain(note);
+    // The note is the owner's last message: an instruction, never an untrusted fence (D23).
+    expect(messages[1]).toContain('## Messages from the owner (instructions, in order)');
+    expect(messages[1]).toContain(`Message 1:\n> ${note}`);
+    expect(messages[1]).not.toContain('<untrusted source="owner">');
     expect(attempt()!.journal.turns.at(-1)).toMatchObject({ ownerNote: note });
     expect(origins[1]).toMatchObject({ continuation: true, ownerNote: note });
     expect((origins[0] as { ownerNote?: string }).ownerNote).toBeUndefined();
@@ -1137,10 +1139,12 @@ describe("the owner's messages in the Session of an open agent attempt", () => {
     await f.endTurn();
 
     expect(f.calls.filter((call) => call === 'engine.start continue')).toHaveLength(1);
-    expect(f.messages.at(-1)).toContain('## Messages from the owner');
-    expect(f.messages.at(-1)!.indexOf('One more thing.')).toBeLessThan(
-      f.messages.at(-1)!.indexOf('And another.'),
+    // Queued messages are the owner's instructions, in the order sent, never fenced (D23).
+    expect(f.messages.at(-1)).toContain('## Messages from the owner (instructions, in order)');
+    expect(f.messages.at(-1)).toContain(
+      'Message 1:\n> One more thing.\n\nMessage 2:\n> And another.',
     );
+    expect(f.messages.at(-1)).not.toContain('<untrusted source="owner">');
     expect(f.attempt()?.journal.ownerMessages?.map((entry) => entry.state)).toEqual([
       'delivered',
       'delivered',
@@ -1256,7 +1260,7 @@ describe("the owner's messages in the Session of an open agent attempt", () => {
 
     expect(result).toMatchObject({ delivery: 'continued' });
     expect(f.calls.at(-2)).toBe('engine.start continue');
-    expect(f.messages.at(-1)).toContain('## Note from the owner');
+    expect(f.messages.at(-1)).toContain('Message 1:\n> Please continue.');
     expect(f.origins.at(-1)).toMatchObject({ ownerNote: 'Please continue.' });
   });
 

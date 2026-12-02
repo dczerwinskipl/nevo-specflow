@@ -113,8 +113,8 @@ sequenceDiagram
    request whose Turn is not dispatched yet reads the context again (`readAgentTurnContext`) and is
    refused `WORKFLOW_STATE_CONFLICT` when its digest is not the Turn's; Continue briefs a new Turn
    with the current context. A Continue's `message` (the owner's note for the agent, at most
-   `AGENT_OWNER_NOTE_MAX_LENGTH` = 4000 characters) is appended to that brief under "Note from the
-   owner" in the same Turn, with the attempt's scope and allowlist, and recorded on the Turn in the
+   `AGENT_OWNER_NOTE_MAX_LENGTH` = 4000 characters) is appended to that brief, after the queued
+   owner messages, under "Messages from the owner (instructions, in order)" in the same Turn (D23), with the attempt's scope and allowlist, and recorded on the Turn in the
    journal (`ownerNote`; a `turn-started` history event carries it as `note`). A retried request whose Turn was dispatched already is answered from
    the attempt without a new brief.
 3. **Session and Turn.** Session, Turn and invocation ids are derived from the request id, so a
@@ -124,8 +124,8 @@ sequenceDiagram
    never finishes the earlier choice under a new one. A fresh Session is created with the id the actor
    already names (origin `workflow`, title "Agent step execution"); a continued Session that moves
    into a Task's step is associated with that Task (`associate-tasks`). The Turn starts in
-   `workspace-write` mode with the brief, the owner's optional note (fenced as untrusted) and the
-   allowlist.
+   `workspace-write` mode with the brief, the owner's messages and optional note (instructions,
+   quoted and in order, never fenced as untrusted) and the allowlist.
 4. **Claim and capability.** The claim intent carries `attempt {attemptId}`. Inside the admission
    section the Turn must still be the attempt's last Turn, and the attempt neither ended, returned
    nor taken over (`assertAgentTurnAdmissible`). The capability is minted with the scope the Engine

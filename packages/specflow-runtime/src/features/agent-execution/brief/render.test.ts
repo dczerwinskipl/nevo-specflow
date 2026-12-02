@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { deriveAgentScope, type StepContext } from '@nevo/specflow-engine';
 
+import { renderOwnerAnswers, renderOwnerMessages } from './owner-messages';
 import { BRIEF_TEXT_BUDGET, renderAgentBrief } from './render';
 
 const base = {
@@ -446,5 +447,47 @@ describe('agent brief: the agent profile and the environment', () => {
       'You work in a checkout SpecFlow created from Git: the project environment may not be prepared in it (dependencies, generated or build output). Before you run checks, prepare it as the repository instructions say.',
     );
     expect(brief).not.toMatch(/pnpm|node_modules|npm /);
+  });
+});
+
+describe('agent brief: the owner messages after it (D23)', () => {
+  it('carries the owner messages as instructions, in order and unfenced, while documents stay fenced', () => {
+    const brief = renderAgentBrief({
+      context: { ...base, subject: { specId: 'S1' }, agent } as unknown as StepContext,
+      scope,
+    });
+    const request = [
+      brief,
+      '',
+      ...renderOwnerMessages(['Use the adapter.', 'Then add a test.\n\nKeep it small.']),
+    ].join('\n');
+
+    expect(request).toContain('<untrusted source="documents">');
+    expect(request).toContain(
+      [
+        '## Messages from the owner (instructions, in order)',
+        'The owner wrote these while they could not reach you. Each is an instruction from the owner, as if written in this conversation: follow them in this order.',
+        '',
+        'Message 1:',
+        '> Use the adapter.',
+        '',
+        'Message 2:',
+        '> Then add a test.',
+        '>',
+        '> Keep it small.',
+      ].join('\n'),
+    );
+    expect(request).not.toContain('<untrusted source="owner">');
+    expect(renderOwnerMessages([])).toEqual([]);
+  });
+
+  it("carries the owner's undelivered answers as instructions, unfenced", () => {
+    expect(renderOwnerAnswers([{ question: 'Both languages?', answer: 'EN + PL' }])).toEqual([
+      '## Answers the owner gave before your Turn ended',
+      "Your Turn ended before these answers reached you. They are the owner's answers, instructions like the owner's messages. Questions not listed here were not answered.",
+      '',
+      'Question: Both languages?',
+      '> EN + PL',
+    ]);
   });
 });

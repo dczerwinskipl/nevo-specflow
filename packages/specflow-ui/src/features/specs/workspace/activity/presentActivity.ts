@@ -67,3 +67,29 @@ export function presentActivityEvent(
       return { ...event, time };
   }
 }
+
+/**
+ * The events with "Specification created" at the instant its Create finished (`createdAt`, an ISO
+ * date-time) instead of the manifest's bare date, when both name the same day; otherwise as given.
+ */
+export function withCreatedTime(
+  events: readonly ActivityEvent[],
+  createdAt: string | undefined,
+): readonly ActivityEvent[] {
+  const instant = createdAt && DATE_TIME.test(createdAt) ? new Date(createdAt) : undefined;
+  if (!instant || Number.isNaN(instant.getTime())) {
+    return events;
+  }
+
+  const pad = (value: number) => String(value).padStart(2, '0');
+  const days = new Set([
+    createdAt!.slice(0, 10),
+    `${instant.getFullYear()}-${pad(instant.getMonth() + 1)}-${pad(instant.getDate())}`,
+  ]);
+
+  return events.map((event) =>
+    isSpecificationCreatedEvent(event) && days.has(event.time)
+      ? { ...event, time: createdAt! }
+      : event,
+  );
+}

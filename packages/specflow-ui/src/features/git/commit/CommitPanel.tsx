@@ -12,6 +12,7 @@ import {
   DrawerTitle,
   Field,
   IconButton,
+  InlineNote,
   TextArea,
   Typography,
   useVisualViewportInset,
@@ -25,7 +26,15 @@ import { productIcons } from '../../../shared/product-icons';
 import { TreeSearchField } from '../../../shared/document-tree';
 import { CommitFileTree } from './CommitFileTree';
 import { useCheckoutGitState } from '../read-model';
-import { buildCommitTree, filesUnder, folderPaths, selectionOf, toggled } from './commitTree';
+import {
+  buildCommitTree,
+  filesUnder,
+  folderPaths,
+  followers,
+  nameOf,
+  selectionOf,
+  toggled,
+} from './commitTree';
 
 /** Below the wide-screen width the panel is a full screen (`lg`). */
 const NARROW = '(max-width: 63.999rem)';
@@ -149,7 +158,19 @@ function CommitPanelContent({
     },
   });
   const busy = commit.isPending;
-  const toggle = (subset: readonly CheckoutFile[]) => setChosen(toggled(files, subset, chosen));
+  // The files saved together that followed the last toggle, and whether they were chosen or left
+  // out: tinted in the tree and named in one note, replaced by the next toggle (no toasts).
+  const [follow, setFollow] = useState<{ paths: readonly string[]; chosen: boolean }>();
+  const toggle = (subset: readonly CheckoutFile[]) => {
+    const next = toggled(files, subset, chosen);
+    const moved = followers(subset, chosen, next);
+    setFollow(moved.length > 0 ? { paths: moved, chosen: next.has(moved[0]!) } : undefined);
+    setChosen(next);
+  };
+
+  const followed = useMemo(() => new Set(follow?.paths ?? []), [follow]);
+  // One count: the file count while every file is chosen, "N of M" once the choice is partial.
+  const partial = picked.length !== files.length;
 
   const toggleFolder = (path: string) =>
     setCollapsed((current) => {
@@ -206,9 +227,11 @@ function CommitPanelContent({
           >
             {t('git.commit.title')}
           </DrawerTitle>
-          <span className="shrink-0 text-body-sm text-content-muted">
-            {t('git.commit.fileCount', { count: files.length })}
-          </span>
+          {partial ? null : (
+            <span className="shrink-0 text-body-sm text-content-muted" data-commit-file-count="">
+              {t('git.commit.fileCount', { count: files.length })}
+            </span>
+          )}
           <span className="hidden lg:contents">
             <IconButton
               icon="close"
@@ -244,9 +267,20 @@ function CommitPanelContent({
             />
             {t('git.commit.selectAll')}
           </label>
-          <span className="text-content-muted" data-commit-count="">
-            {t('git.commit.count', { selected: picked.length, total: files.length })}
-          </span>
+          {partial ? (
+            <span className="text-content-muted" data-commit-count="">
+              {t('git.commit.count', { selected: picked.length, total: files.length })}
+            </span>
+          ) : null}
+        </div>
+        <div role="status" aria-live="polite" className="empty:hidden">
+          {follow ? (
+            <InlineNote data-commit-follow-note="">
+              {t(follow.chosen ? 'git.commit.followedOn' : 'git.commit.followedOff', {
+                names: follow.paths.map(nameOf).join(', '),
+              })}
+            </InlineNote>
+          ) : null}
         </div>
       </div>
       <DrawerBody className="px-3 py-2">
@@ -260,6 +294,8 @@ function CommitPanelContent({
               busy={busy}
               onToggleFolder={toggleFolder}
               onToggleFiles={toggle}
+              files={files}
+              followed={followed}
             />
           ) : (
             <Typography as="p" variant="body-sm" className="px-2 py-3 text-content-muted">

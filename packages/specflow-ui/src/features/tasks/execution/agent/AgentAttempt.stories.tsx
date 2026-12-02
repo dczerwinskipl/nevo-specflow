@@ -207,7 +207,7 @@ export const EndedWithoutResult: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
-      await within(now).findByText(/stopped without a result at/, {}, wait),
+      await within(now).findByText(/stopped without a result ·/, {}, wait),
     ).toBeVisible();
     await expect(
       within(now).getByText('The agent stopped without proposing a result.'),
@@ -315,7 +315,7 @@ export const TakenOverWithHistory: Story = {
       return within(found);
     }, wait);
     await expect(attempt.getByText(/^Taken over by /)).toBeVisible();
-    await expect(attempt.getByText(/The agent stopped without a result at/)).toBeVisible();
+    await expect(attempt.getByText(/The agent stopped without a result ·/)).toBeVisible();
     // What it kept, collapsed: the documents by name, the other files by name and folder.
     await userEvent.click(attempt.getByRole('button', { name: '5 changed files' }));
     await expect(attempt.getByRole('button', { name: 'task.md' })).toBeVisible();
@@ -335,9 +335,7 @@ export const FinishedCommitted: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     // One line of the Last hand-off: what was committed and the commit's short id.
-    await expect(
-      await within(now).findByText('2 documents and 3 files · 3f9a1c7', {}, wait),
-    ).toBeVisible();
+    await expect(await within(now).findByText('Work committed · 3f9a1c7', {}, wait)).toBeVisible();
   },
 };
 
@@ -351,7 +349,7 @@ export const HoldOutcomeUnknownOnOtherSubject: Story = {
     const now = await findNow(canvasElement);
     const alert = await within(now).findByRole('alert', {}, wait);
     await expect(
-      within(alert).getByText('Nothing can be saved in this project right now.'),
+      within(alert).getByText('Nothing can be saved in this checkout right now.'),
     ).toBeVisible();
     await expect(
       within(alert).getByRole('link', { name: 'Token exchange endpoint and session cookie' }),
@@ -369,7 +367,7 @@ export const HoldWorkingOnOtherSubject: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
-      await within(now).findByText(/An agent is working in this project/, {}, wait),
+      await within(now).findByText(/Another agent is working in this checkout/, {}, wait),
     ).toBeVisible();
     await expect(within(now).queryByRole('alert')).toBeNull();
     await expect(within(now).getByRole('button', { name: 'Finish step' })).toBeEnabled();
@@ -426,7 +424,7 @@ export const ConfirmationCommitted: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     // The agent's result names what its commit holds and the commit's short id, on one line.
-    await expect(await within(now).findByText('7 documents · 3f9c2a1', {}, wait)).toBeVisible();
+    await expect(await within(now).findByText('Work committed · 3f9c2a1', {}, wait)).toBeVisible();
     await expect(within(now).getByRole('button', { name: 'Confirm' })).toBeEnabled();
   },
 };
@@ -523,12 +521,12 @@ function timelineOf(aside: HTMLElement): string[] {
  * 5.5" where it fits, else the model alone beside the mark; never cut, always whole for assistive
  * technology.
  */
-async function expectActorLinesOnOneLine(aside: HTMLElement) {
+async function expectActorLinesOnOneLine(aside: HTMLElement, model_ = 'Opus 5.5') {
   for (const line of Array.from(aside.querySelectorAll<HTMLElement>('[data-attempt-actor]'))) {
     const name = line.querySelector<HTMLElement>('[data-agent-name]')!;
-    await expect(name).toHaveAccessibleName('Claude Code · Opus 5.5');
+    await expect(name).toHaveAccessibleName(`Claude Code · ${model_}`);
     const model = name.querySelector<HTMLElement>('[data-agent-model]')!;
-    await expect(model.textContent).toBe('Opus 5.5');
+    await expect(model.textContent).toBe(model_);
     await expect(model.scrollWidth).toBeLessThanOrEqual(model.clientWidth);
     await expect(model.getBoundingClientRect().top).toBeLessThan(
       name.getBoundingClientRect().top + 2,
@@ -642,7 +640,8 @@ export const Nevo2ActivityHistory: Story = {
       // The owner's Confirm is a line of the review it decided, not an entry of its own.
       await expect(history.getByText(/^Confirmed by dominikczerwinski · /)).toBeVisible();
       await expect(history.getAllByRole('button', { name: /changed files?$/ })).toHaveLength(5);
-      await expectActorLinesOnOneLine(historyOf(canvasElement));
+      // The effort chosen for the Sessions is named with the model (dogfood 4b).
+      await expectActorLinesOnOneLine(historyOf(canvasElement), 'Opus 5.5 · high');
     }
   },
 };

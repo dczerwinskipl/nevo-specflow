@@ -62,6 +62,11 @@ export const NewSession: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
     await expect(within(dialog).getByText('Run with agent: Implementation')).toBeVisible();
+    // The Task by its title, never its key (dogfood 4b).
+    await expect(
+      within(dialog).getByText(/this step of Return users to where they were on its own/),
+    ).toBeVisible();
+    await expect(within(dialog).queryByText(/this step of t-04/)).toBeNull();
     await expect(await within(dialog).findByRole('radio', { name: /Claude/ }, wait)).toBeChecked();
     await expect(within(dialog).getByText('nevo-1/single-sign-on')).toBeVisible();
     // The work mode the Runtime names for this launch.

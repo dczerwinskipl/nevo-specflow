@@ -79,7 +79,8 @@ export function usePagedHistory<TItem, S extends PagedState<TItem>, TPage extend
   // A commit that changed what the list holds or shows (an older page, the tail, a filter, an
   // indicator) is applied before the auto-loader below reads the position (same commit, earlier
   // in declaration order); changes inside rendered entries reach the owner by themselves.
-  const { layoutChanged, showAtTop, releaseSpace } = usePagedHistoryScroll(scroller, content);
+  const { layoutChanged, showAtTop, releaseSpace, readingPosition, restoreReading } =
+    usePagedHistoryScroll(scroller, content);
   useLayoutEffect(layoutChanged, [layoutChanged, state, tail]);
 
   async function loadOlder(begin?: () => void) {
@@ -150,5 +151,8 @@ export function usePagedHistory<TItem, S extends PagedState<TItem>, TPage extend
     loadMore,
     showAtTop,
     releaseSpace,
+    /** Where the reader is now (kept when a detail opens, `restoreReading` on Back). */
+    readingPosition,
+    restoreReading,
   };
 }

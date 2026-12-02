@@ -189,6 +189,7 @@ export function createSessionCatalogue({ get, all, projectId, associations }: De
             ...(session.title ? { title: session.title } : {}),
             providerId: session.providerId,
             ...(session.modelId ? { modelId: session.modelId } : {}),
+            ...(session.effort ? { effort: session.effort } : {}),
             mode: session.mode,
             ...(session.providerModeId ? { providerModeId: session.providerModeId } : {}),
             readiness: session.readiness,

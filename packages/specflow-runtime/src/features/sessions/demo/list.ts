@@ -102,6 +102,7 @@ export function createDemoSessionList(options: {
           providerTitle: detail.configuration.providerTitle,
           modelId: detail.configuration.modelId,
           modelTitle: detail.configuration.modelTitle,
+          ...(detail.configuration.effort ? { effort: detail.configuration.effort } : {}),
           readiness: 'ready',
           createdAt: at,
           updatedAt: at,

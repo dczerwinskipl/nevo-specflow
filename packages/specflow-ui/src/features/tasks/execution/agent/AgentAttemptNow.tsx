@@ -258,7 +258,27 @@ function ContinueRefused({
  * A Return during the attempt is a request (`returnRequest`): the step goes back once the agent's
  * process is proven ended. Take over (`takeOver`) joins Continue once it is.
  */
-export function useAgentAttemptNow({
+export function useAgentAttemptNow(input: {
+  readonly headingId: string;
+  readonly subject: WorkflowSubjectRef;
+  readonly projection: WorkflowActionProjection;
+  readonly links: NowLinks;
+}): AgentNow | undefined {
+  const { t } = useTranslation();
+  const now = useAgentAttemptNowParts(input);
+  // The Last hand-off keeps the commit of the attempt that handed over, also while the next step
+  // runs: one line in every state ("Work committed · 4bd0b9e").
+  const handoffCommit = commitLine(t, useFinishedAttemptCommit(input.subject, input.projection));
+  if (now?.showHandoff === false || now?.handoffCommit || !handoffCommit) {
+    return now;
+  }
+
+  return now
+    ? { ...now, handoffCommit }
+    : { note: null, keepsMenu: true, showHandoff: true, handoffCommit };
+}
+
+function useAgentAttemptNowParts({
   subject,
   projection,
   links,
@@ -290,7 +310,7 @@ export function useAgentAttemptNow({
     hold.subject.taskId !== undefined && hold.subject.taskId !== subject.taskId
       ? t('workflowExecution.attemptCommit.stepOfTask', {
           step: hold.stepTitle || hold.step,
-          task: hold.subject.taskId,
+          task: taskTitle(hold.subject.taskId) ?? hold.subject.taskId,
         })
       : hold.stepTitle || hold.step;
   const held = useHeldAttemptCommit(projection, heldStepTitle);
@@ -337,6 +357,7 @@ export function useAgentAttemptNow({
       model,
       providerTitle: session?.providerTitle,
       modelTitle: session?.modelTitle,
+      effort: session?.effort,
       catalogue: titles.catalogue,
     };
   };

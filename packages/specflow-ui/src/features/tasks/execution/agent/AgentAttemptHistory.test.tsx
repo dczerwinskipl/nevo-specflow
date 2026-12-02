@@ -61,7 +61,7 @@ describe('the agent attempt in the history', () => {
     renderAttempt(takenOverAttemptHistory(), 'implement', 2, { openDocument });
 
     expect(screen.getByText(/^Taken over by /)).toBeTruthy();
-    expect(screen.getByText(/The agent stopped without a result at/)).toBeTruthy();
+    expect(screen.getByText(/The agent stopped without a result ·/)).toBeTruthy();
     expect(screen.getByText('Kept in the checkout, not committed')).toBeTruthy();
     // Empty groups have no row: no Tasks.
     expect(screen.queryByRole('button', { name: /tasks?$/ })).toBeNull();

@@ -41,7 +41,11 @@ const question = Type.Object(
     options: Type.Optional(
       Type.Array(
         Type.Object(
-          { id: Type.String({ minLength: 1, maxLength: 128 }), label: text(512) },
+          {
+            id: Type.String({ minLength: 1, maxLength: 128 }),
+            label: text(512),
+            description: Type.Optional(text(2048)),
+          },
           closed,
         ),
         { maxItems: 20 },
@@ -291,6 +295,9 @@ export function validateDriverFact(fact: DriverFact): void {
     } else {
       for (const option of i.options ?? []) {
         bounded(option.label, 512);
+        if (option.description !== undefined) {
+          bounded(option.description, 2048);
+        }
       }
 
       if (new Set(i.options?.map((o) => o.id)).size !== (i.options?.length ?? 0)) {

@@ -1034,6 +1034,8 @@ async function specificationWorkspace(
                         // As the live Runtime names them: the provider's own product title.
                         providerTitle: 'Claude Code',
                         modelTitle: 'Opus 5.5',
+                        // The effort the owner chose at Create (dogfood 4b: "Opus 5.5 · high").
+                        effort: 'high',
                         updatedAt: session.at,
                       }))
                     : []),

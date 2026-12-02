@@ -18,6 +18,8 @@ export interface SessionRowAgent {
   readonly providerTitle?: string;
   readonly modelId?: string;
   readonly modelTitle?: string;
+  /** The model's effort the Session runs with ("high"): it follows the model, as the picker shows it. */
+  readonly effort?: string;
 }
 
 /** Effective Session readiness (the Runtime's provider projection). */
@@ -33,11 +35,13 @@ const AGENT_FACT_MAX_WIDTH = '16rem';
 
 /**
  * The agent fact (specification-sessions.md "Rows"): the model's title, else its raw id, else the
- * provider. Assistive technology reads the provider too, since the mark showing it is decorative.
+ * provider, with the model's effort ("Opus 5.5 · high") as the shared agent name puts it.
+ * Assistive technology reads the provider too, since the mark showing it is decorative.
  */
 export function sessionAgentFact(agent: SessionRowAgent, t: TFunction): CompactFactItem {
   const provider = sessionProviderName(agent);
-  const model = agent.modelTitle ?? agent.modelId;
+  const modelName = agent.modelTitle ?? agent.modelId;
+  const model = modelName && agent.effort ? `${modelName} · ${agent.effort}` : modelName;
 
   return model
     ? {

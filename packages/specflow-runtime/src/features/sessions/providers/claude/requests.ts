@@ -118,19 +118,14 @@ export function prepareClaudeQuestion(frame: unknown) {
       throw new ClaudeProtocolError();
     }
 
-    const details = options
-      .filter((option) => option.description)
-      .map((option) => option.label + ': ' + option.description)
-      .join('\n');
+    // Each option's description travels with its option (the client shows it under that option),
+    // never folded into the prompt as one block.
     const prompt = [
       nativeText,
       question.multiSelect
         ? 'Select any applicable options or enter your answer.'
         : 'Select one option or enter your answer.',
-      details,
-    ]
-      .filter(Boolean)
-      .join('\n\n');
+    ].join('\n\n');
     if (Buffer.byteLength(prompt) > 8192) {
       throw new ClaudeProtocolError();
     }
@@ -144,7 +139,7 @@ export function prepareClaudeQuestion(frame: unknown) {
         prompt,
         allowText: true,
         maxSelections: question.multiSelect ? options.length : 1,
-        options: options.map(({ id, label }) => ({ id, label })),
+        options,
       },
       native: {
         question: nativeText,

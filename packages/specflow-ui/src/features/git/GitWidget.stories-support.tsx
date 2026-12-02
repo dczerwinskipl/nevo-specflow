@@ -41,6 +41,27 @@ const TAKEN_OVER: readonly CheckoutFile[] = [
   file(`${DIR}/decisions.md`, { kind: 'outside' }),
 ];
 
+/**
+ * The live case of nevo-2 (owner, 2026-12-01): adding a document registers it in
+ * `specification.yaml`, so the two are saved together; plus a path five folders deep with
+ * siblings at every level (the tree's indent at 375 px).
+ */
+const REGISTERED: readonly CheckoutFile[] = [
+  file(`${DIR}/Test/research.md`, { status: 'A', group: `${DIR}/Test/research.md` }),
+  file(`${DIR}/specification.yaml`, { group: `${DIR}/Test/research.md` }),
+  file('packages/identity/README.md', { kind: 'outside' }),
+  file('packages/identity/src/index.ts', { kind: 'outside' }),
+  file('packages/identity/src/sign-in/index.ts', { kind: 'outside' }),
+  file('packages/identity/src/sign-in/providers/index.ts', { kind: 'outside' }),
+  file('packages/identity/src/sign-in/providers/enterprise/saml-assertion-consumer.ts', {
+    kind: 'outside',
+    status: 'A',
+  }),
+  file('packages/identity/src/sign-in/providers/enterprise/oidc-federation.ts', {
+    kind: 'outside',
+  }),
+];
+
 /** Many files over several packages (the tree at 30 and at 100+ files). */
 function many(count: number): readonly CheckoutFile[] {
   const packages = ['identity', 'shared', 'billing', 'notifications', 'admin'];
@@ -77,7 +98,8 @@ export type GitWidgetCase =
   | 'commit-30'
   | 'commit-120'
   | 'committing'
-  | 'commit-failed';
+  | 'commit-failed'
+  | 'commit-registered';
 
 function stateOf(git: GitWidgetCase): CheckoutGitState {
   if (git === 'no-git') {
@@ -95,7 +117,9 @@ function stateOf(git: GitWidgetCase): CheckoutGitState {
             ? many(30)
             : git === 'commit-120'
               ? many(120)
-              : DIRTY;
+              : git === 'commit-registered'
+                ? REGISTERED
+                : DIRTY;
 
   return {
     git: 'on',

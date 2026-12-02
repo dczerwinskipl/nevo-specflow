@@ -17,6 +17,7 @@ import {
 import { useAgentTitles } from './modelTitles';
 import type { WorkflowTimelineEntry } from './workflowTimeline';
 import { DecisionLine, FeedbackLink } from '../feedback/FeedbackParts';
+import { useCheckoutGitState } from '../../../git/read-model';
 import { hasFeedback, type FeedbackRef } from '../feedback/feedbackRef';
 
 /** A step by its title, as the history titles its entries. */
@@ -153,6 +154,35 @@ function OutcomeLine({ outcome }: { readonly outcome: AttemptOutcomeView }) {
   );
 }
 
+/**
+ * What became of the owner's own work in their latest ended attempt (Finish commits only the
+ * workflow's state, never the owner's files): the checkout's uncommitted files, or that nothing is
+ * left uncommitted. Older attempts say nothing: the checkout only tells about now. Nothing while
+ * Git is off or not read yet.
+ */
+function OwnerWorkLine({ specId }: { readonly specId: string }) {
+  const { t } = useTranslation();
+  const git = useCheckoutGitState(specId);
+  if (git.hidden || !git.state) {
+    return null;
+  }
+
+  const count = git.state.files.length;
+
+  return (
+    <Typography
+      as="p"
+      variant="body-sm"
+      className={count > 0 ? 'text-content-secondary' : 'text-content-muted'}
+      data-owner-work=""
+    >
+      {count > 0
+        ? t('workflowExecution.attemptHistory.ownerUncommitted', { count })
+        : t('workflowExecution.attemptHistory.ownerNothingUncommitted')}
+    </Typography>
+  );
+}
+
 function MetaLine({ children }: { readonly children: string }) {
   return (
     <Typography as="p" variant="body-sm" className="text-content-muted" data-attempt-time="">
@@ -222,6 +252,12 @@ export function WorkflowHistoryEntry({
     case 'attempt': {
       const { item } = entry;
       const outcome = plainOutcome(t, item, items);
+      // The owner's latest attempt, ended: what became of their files is said with it.
+      const latest = Math.max(
+        ...items.map((other) => (other.kind === 'attempt' ? other.sequence : 0)),
+      );
+      const ownerWork =
+        item.actor.class === 'human' && item.endedAt !== undefined && item.sequence === latest;
 
       return (
         <Entry
@@ -243,6 +279,7 @@ export function WorkflowHistoryEntry({
             )}
           </MetaLine>
           {item.confirmation ? <DecisionLine confirmation={item.confirmation} /> : null}
+          {ownerWork ? <OwnerWorkLine specId={specId} /> : null}
           {hasFeedback(item) && onOpenFeedback ? (
             <FeedbackLink onOpen={openAttempt(item)!} />
           ) : null}

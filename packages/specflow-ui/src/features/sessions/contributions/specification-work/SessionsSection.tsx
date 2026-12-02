@@ -44,6 +44,7 @@ function agentOf(session: SessionSummary): SessionRowAgent | undefined {
         ...(session.providerTitle ? { providerTitle: session.providerTitle } : {}),
         ...(session.modelId ? { modelId: session.modelId } : {}),
         ...(session.modelTitle ? { modelTitle: session.modelTitle } : {}),
+        ...(session.effort ? { effort: session.effort } : {}),
       }
     : undefined;
 }

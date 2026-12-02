@@ -24,10 +24,7 @@
         var(--mobile-workspace-header-height, 3.5rem)
     )
   );
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.09),
-    inset 0 0 0 1px rgb(255 255 255 / 0.025),
-    0 -8px 24px rgb(0 0 0 / 0.2);
+  box-shadow: var(--shadow-sheet);
 }
 
 /* A sheet without material: same geometry, no border, fill or shadow (`stackedSurface="plain"`). */
@@ -106,44 +103,13 @@
     transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
+/* The clear material (fill, backdrop and rim) comes from materials.css; the floating
+   navigation adds a borderless pill with its own contact shadow. */
 .mobile-floating-navigation > button {
-  border-color: rgb(255 255 255 / 0.11);
+  border-color: transparent;
   border-radius: 9999px;
-  background: color-mix(in srgb, var(--color-surface-raised) 88%, transparent);
-  -webkit-backdrop-filter: blur(var(--blur-sm));
-  backdrop-filter: blur(var(--blur-sm));
-  /* Drop-shadow component matches Tailwind's own `shadow-lg` literally (see
-   * `node_modules/tailwindcss/theme.css`'s `--shadow-lg`) — this screen's one shared "floating
-   * surface above content" elevation, also applied via the `shadow-lg` utility class to the
-   * Composer bar and the "jump to latest" pill in `ManagedSession.tsx`, so all three floating
-   * controls share one elevation rather than three different shadow values. The inset highlight
-   * is a separate "material" effect (the frosted edge), not the elevation shadow, so it is kept as-is.
-   */
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.08),
-    0 10px 15px -3px rgb(0 0 0 / 0.1),
-    0 4px 6px -4px rgb(0 0 0 / 0.1);
+  box-shadow: var(--shadow-material-clear);
   pointer-events: none;
-}
-
-/*
- * Opaque "floating pill" background for a control that floats directly over scrolling content
- * outside the mobile floating-navigation row above (today: `ManagedSession`'s own "jump to
- * latest" pill) — the DS `Button` `secondary` variant's own background token
- * (`--color-action-secondary`) is deliberately translucent, meant for a control sitting on an
- * already-opaque surface, which let scrolled content show through a genuinely floating pill
- * (the pill must be opaque like the other floating navigation buttons). Declared here, unlayered (this file is `@import`-ed directly by
- * `design-system.css`, before Tailwind's own `@layer utilities`), so it reliably overrides the
- * variant's `bg-action-secondary` utility class regardless of Tailwind's internal utility
- * ordering — un-layered CSS always wins over a `@layer`-declared rule per the CSS Cascade Layers
- * spec, the same precedence `.mobile-floating-navigation > button` above already relies on for
- * the same reason. Shares that rule's own opaque material (color-mix + backdrop-blur) so every
- * floating control on a stacked/mobile layout reads as the same surface.
- */
-.workspace-floating-pill {
-  background: color-mix(in srgb, var(--color-surface-raised) 88%, transparent);
-  -webkit-backdrop-filter: blur(var(--blur-sm));
-  backdrop-filter: blur(var(--blur-sm));
 }
 
 /*
@@ -156,67 +122,6 @@
   background:
     linear-gradient(var(--color-workspace-material), var(--color-workspace-material)),
     var(--color-canvas);
-}
-
-/*
- * A `position: sticky; top: 0` bar that docks at the top of its scroller: transparent at rest, the
- * docked material and a bottom divider once docked. Three parts: `.workspace-docked-scope` on a
- * common ancestor, `.workspace-docked-sentinel` (an absolutely positioned 1 px box at the bar's
- * resting top, inside the scroller) and `.workspace-docked-sticky` on the bar, which is positioned
- * and keeps a transparent 1 px bottom border for the divider.
- *
- * Where scroll-driven animations exist, the scroller's own position drives one `::before` layer
- * (the material and the divider over the border) through the sentinel's view timeline: its opacity
- * goes from 0 to 1 within the one pixel of scroll at which the sentinel leaves the scrollport's top,
- * which is where the bar docks. No script and no observer; an opacity animation can run on the
- * compositor, in step with the scroll. Elsewhere the bar keeps the docked material at all times
- * (nothing scrolled underneath shows through) and the product sets the divider (its border colour)
- * from its own stuck detection.
- */
-.workspace-docked-sticky {
-  background:
-    linear-gradient(var(--color-workspace-material), var(--color-workspace-material)),
-    var(--color-canvas);
-}
-
-@supports (animation-timeline: view()) {
-  .workspace-docked-scope {
-    timeline-scope: --workspace-docked;
-  }
-
-  .workspace-docked-sentinel {
-    view-timeline: --workspace-docked block;
-  }
-
-  .workspace-docked-sticky {
-    background: none;
-  }
-
-  .workspace-docked-sticky::before {
-    content: '';
-    position: absolute;
-    inset: 0 0 -1px;
-    z-index: -1;
-    pointer-events: none;
-    background:
-      linear-gradient(to top, var(--color-divider) 1px, transparent 1px),
-      linear-gradient(var(--color-workspace-material), var(--color-workspace-material)),
-      var(--color-canvas);
-    opacity: 0;
-    animation: workspace-docked-surface linear both;
-    animation-timeline: --workspace-docked;
-    animation-range: exit 0% exit 100%;
-  }
-}
-
-@keyframes workspace-docked-surface {
-  from {
-    opacity: 0;
-  }
-
-  to {
-    opacity: 1;
-  }
 }
 
 [data-header-covered='true'] > .mobile-floating-navigation {

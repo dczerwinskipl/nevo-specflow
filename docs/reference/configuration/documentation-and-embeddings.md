@@ -13,11 +13,13 @@ read_when:
   - changing the semantic search step of nevo-specflow init
   - diagnosing a docs or ai.embeddings configuration error
   - choosing a relevance cutoff (minSimilarity) for semantic search results
+  - configuring optional verification of vector-only search results with ai.reranking
 summary: >
   The docs namespace (root, search.semantic), the documentation settings file <docs.root>/docs.yaml
   (taxonomy, proposals, exclude) and the ai.embeddings endpoint (baseUrl, model, optional
   protocol, spaceId, dimensions, apiKeyEnv, queryInstruction, minSimilarity, batchSize, timeoutMs): which file
-  holds them, how they merge, their validation and defaults, and documentation-only configuration.
+  holds them, how they merge, their validation and defaults, optional ai.reranking candidate
+  verification, and documentation-only configuration.
 related:
   - adr.0020-documentation-discovery-is-a-product-capability
   - adr.0021-product-neutral-ai-semantic-search-engine
@@ -29,7 +31,7 @@ related:
 
 The documentation capability (`@nevo/specflow-docs`,
 [ADR 0020](../../architecture/decisions/0020-documentation-discovery-is-a-product-capability.md))
-owns two configuration namespaces, `docs` and `ai.embeddings`, and the documentation settings file
+owns the configuration namespaces `docs`, `ai.embeddings` and optional `ai.reranking`, and the documentation settings file
 `<docs.root>/docs.yaml`. The [`nevo-specflow docs`](../cli/nevo-specflow-docs.md) commands and
 Runtime config loading validate the namespaces with the same rules. All three files are optional; a
 missing file or key means the default.
@@ -364,6 +366,50 @@ configuration with `runtime` is an initialized project; `init` refuses it.
 
 Enabling semantic search in an already initialized project is not offered by any command: edit
 the two files as shown.
+
+## Optional verification of vector-only results
+
+`ai.reranking` selects an external TEI-compatible `POST /rerank` endpoint. It is optional and has
+no default model or threshold. Like embeddings, it may be set in project or local configuration;
+local values override individual keys. The Runtime uses only its own trusted configuration for
+all workspace searches, never a workspace checkout's AI endpoints or secrets.
+
+```yaml
+ai:
+  reranking:
+    baseUrl: http://127.0.0.1:11436
+    minScore: 0.01
+    minQueryLength: 4
+    timeoutMs: 3000
+    # apiKeyEnv: RERANKING_API_KEY
+```
+
+`baseUrl` and `minScore` are required together. The URL must be HTTP(S), without credentials,
+query or fragment; `/rerank` is appended. `apiKeyEnv` names an upper-case environment variable,
+never a literal secret. `minScore` is a finite number from 0 to 1 inclusive. `timeoutMs` is a
+positive integer at most 3000 (default 3000), clipped to the remaining search answer budget.
+The service owns its model and instruction; calibrate the threshold whenever either changes.
+The example threshold is meaningful only for the evaluated Qwen3-Reranker-8B NF4 profile, together
+with the embedding cosine floor 0.36. It is not a universal answerability threshold.
+
+After ordinary ranking, only documents without a word match are verified, using their best
+section's embedding text (metadata and body). Verification removes hits below `minScore`, preserves
+ordering and word matches, and never fills the removed places with other candidates. Thus hybrid
+search may return fewer results or none. The same verification applies when counting omitted
+proposals; both rankings share one query embedding and one verification operation over distinct
+candidate texts (HTTP batches of at most 32, sharing one deadline). No verification request is made when there are no vector-only candidates.
+
+`minQueryLength` is an optional non-negative integer (default 0). It counts Unicode letters and
+numbers after NFKC normalization, ignoring punctuation, spaces and emoji. Below it only word
+matches are retained, in both proposal visibility rankings, without a verification request.
+The evaluated English/Polish profile uses 4: short labels such as UI or Git still match by words;
+short unknown terms require lexical evidence. Other language profiles may need a different bound.
+
+The normalized response must contain exactly one finite score in [0, 1] for every input index.
+When verification is needed, a missing API-key variable, endpoint failure, malformed response or timeout makes both rankings
+lexical with reason `endpoint-unreachable`; unverified vector hits are never returned. There is
+no reranker cache or index rebuild. A retained hit still does not guarantee that a document answers
+the question, particularly when its words match.
 
 ## Effective search mode
 

@@ -111,6 +111,13 @@ The account trigger uses the effective user supplied by the Runtime session cont
 mode shows the local identity but has no meaningless sign-out action. Authenticated sessions expose
 sign out. Locale selection is available in both modes.
 
+The account menu also holds the theme: after the locale items, a separator and a radio group with
+Light, Dark and System. Dark is the default, also for users who never chose a theme. The choice is
+kept in the browser (`nevo-specflow.theme`), System follows the operating system's colour scheme
+live, and the page applies the stored theme before its first paint (a bootstrap script injected
+into `index.html`), so it never flashes the other theme. Login and other standalone screens follow
+the stored theme but offer no selector. Mechanism: [Themes, appearance and brand](../../../design-system/implementation/theming.md).
+
 Signing out first invalidates the Runtime browser session, then explicitly navigates to `/login`.
 Do not rely on an already-mounted protected route to rerun its `beforeLoad` guard automatically.
 
@@ -165,8 +172,8 @@ Figma resources.
 ## Interaction and accessibility
 
 Navigation uses real links and router state. Interactive controls use semantic elements, visible
-focus treatment, keyboard behavior, and accessible labels from Nevo UI contracts. Locale choices
-use menu radio semantics rather than visually simulating selection with ordinary actions. Login
+focus treatment, keyboard behavior, and accessible labels from Nevo UI contracts. Locale and theme
+choices use menu radio semantics rather than visually simulating selection with ordinary actions. Login
 methods remain keyboard accessible, errors use semantic alerts, and busy controls are disabled and
 expose `aria-busy`.
 

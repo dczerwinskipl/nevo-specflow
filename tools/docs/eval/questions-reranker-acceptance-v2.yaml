@@ -1,0 +1,89 @@
+# Frozen before the first prediction on this set. Earlier sets are regression/development data.
+# Do not use these results to select the model, instruction, threshold or expected owners.
+questions:
+  - question: What does unclassified mean in the Specification document tree?
+    lang: en
+    expected: [product.specflow.specification-documents]
+  - question: Which settings define the proposal and excluded paths of a docs corpus?
+    lang: en
+    expected: [reference.configuration.documentation-and-embeddings]
+  - question: How are concurrent Engine Git writers coordinated across processes?
+    lang: en
+    expected: [engineering.shared.specflow-git-recovery]
+  - question: Which owner joins Task reads with workflow, claims and operation progress?
+    lang: en
+    expected: [architecture.runtime.task-read-composition]
+  - question: Where is the provider-neutral Session driver wire protocol defined?
+    lang: en
+    expected: [reference.protocols.session-provider-driver]
+  - question: Which command generates the OpenAPI artifact?
+    lang: en
+    expected: [reference.api.openapi]
+  - question: Jak zapisywany jest wybrany język interfejsu?
+    lang: pl
+    expected: [product.shared.localization]
+  - question: Jak zachowuje się UI po wygaśnięciu uwierzytelnienia providera?
+    lang: pl
+    expected: [product.specflow.ui.authentication-recovery]
+  - question: Jak sprawdzić, czy workspace można bezpiecznie zamknąć?
+    lang: pl
+    expected: [reference.api.workspaces]
+  - question: Co oznacza proposalsLeftOut w wyniku wyszukiwania?
+    lang: pl
+    expected: [reference.api.workspace-docs]
+  - question: Jak zablokować dwa uruchomienia na jednym worktree?
+    lang: pl
+    expected: [architecture.runtime.workspace-execution-claims]
+  - question: Jak rozstrzygnąć, czy funkcja należy do shared, czy do feature?
+    lang: pl
+    expected: [engineering.shared.code-organization]
+  - question: artifact packag
+    lang: en
+    class: partial
+    expected: [engineering.repository.product-packaging]
+  - question: stream deliv
+    lang: en
+    class: partial
+    expected: [reference.api.sessions]
+  - question: równoległe uruchom
+    lang: pl
+    class: partial
+    expected: [architecture.runtime.workspace-execution-claims]
+  - question: odmowa autoryz
+    lang: pl
+    class: partial
+    expected: [reference.api.authorization]
+  - question: recovry after faild Git commt
+    lang: en
+    class: typo
+    expected: [engineering.shared.specflow-git-recovery]
+  - question: manul workflw task excution
+    lang: en
+    class: typo
+    expected: [product.specflow.ui.workflow-execution]
+  - question: zdarznia postepu operacjii
+    lang: pl
+    class: typo
+    expected: [reference.api.operation-progress]
+  - question: odczyt pliku w konkretnej rewizjii
+    lang: pl
+    class: typo
+    expected: [reference.api.specification-documents]
+  - question: How do I rotate the Postgres database credentials?
+    lang: en
+    expected: []
+  - question: Which CLI command connects to an S3 bucket?
+    lang: en
+    expected: []
+  - question: How do I schedule a Slack reminder?
+    lang: en
+    expected: []
+  - question: Jak podłączyć drukarkę do sieci Wi-Fi?
+    lang: pl
+    expected: []
+  - question: Gdzie składa się wniosek urlopowy?
+    lang: pl
+    expected: []
+  - question: Jak zmienić adres dostawy zamówienia?
+    lang: pl
+    expected: []

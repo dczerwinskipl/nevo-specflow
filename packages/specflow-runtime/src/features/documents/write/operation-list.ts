@@ -7,7 +7,7 @@ import {
 import type { FastifyInstance, RawServerBase } from 'fastify';
 
 import { requireCapabilityInAnyScope } from '../../auth';
-import { specScope } from '../../specs';
+import { specScope, type ProjectIdSource } from '../../specs';
 import {
   registerOperationListRoute,
   type OperationListConfig,
@@ -80,8 +80,10 @@ export function createManualCommitOperationSource(engine: SpecFlowEngine): Opera
 }
 
 export interface DocumentOperationListOptions {
-  /** Absent Engine answers 503 OPERATIONS_UNAVAILABLE. */
-  readonly engine?: SpecFlowEngine | undefined;
+  /** No sources answers 503 OPERATIONS_UNAVAILABLE. */
+  readonly sources?: readonly OperationListSource[] | undefined;
+  /** The Runtime's project; see `specScope`. */
+  readonly projectId?: ProjectIdSource | undefined;
   readonly registry: OperationProgressRegistry;
   readonly config?: Partial<OperationListConfig>;
   readonly now?: () => Date;
@@ -98,12 +100,7 @@ export function registerDocumentOperationList<RawServer extends RawServerBase>(
   registerOperationListRoute(app, {
     path: DOCUMENT_OPERATIONS_PATH,
     summary: 'List document operations across Specifications',
-    sources: options.engine
-      ? [
-          createDocumentOperationSource(options.engine),
-          createManualCommitOperationSource(options.engine),
-        ]
-      : undefined,
+    sources: options.sources,
     registry: options.registry,
     authorize: requireCapabilityInAnyScope({
       resource: SpecCapabilities,
@@ -116,7 +113,7 @@ export function registerDocumentOperationList<RawServer extends RawServerBase>(
         ? authorization.can({
             resource: SpecCapabilities,
             capability: SpecCapabilities.capabilities.View,
-            scope: specScope(options.engine?.context.project.projectId, row.subject.specId),
+            scope: specScope(options.projectId?.(), row.subject.specId),
           })
         : authorization.can({
             resource: SpecCapabilities,

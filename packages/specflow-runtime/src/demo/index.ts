@@ -1,6 +1,7 @@
 import type { FastifyInstance, RawServerBase } from 'fastify';
 import {
   createDemoDocumentReadSource,
+  createDemoDocumentWriteSource,
   createDemoDocuments,
   createDemoTaskDocuments,
   registerDemoDocumentRoutes,
@@ -35,8 +36,6 @@ export { DemoOperationError, type DemoFailureStage, type DemoState } from './sta
 export interface DemoEnvironmentOptions extends DemoStateOptions {
   /** Seed synthetic showcase content (nested document tree) used by the demo server. */
   showcase?: boolean;
-  /** Simulated commit latency of every document write, in ms (default 0). */
-  documentCommitLatencyMs?: number;
   /** Brings the demo workflow to its catalogue (default: `seedDemoWorkflow`); tests replace it. */
   seed?: typeof seedDemoWorkflow;
 }
@@ -50,9 +49,6 @@ export function createDemoEnvironment(options: DemoEnvironmentOptions = {}) {
   const sessions = createDemoSessions(state);
   const documents = createDemoDocuments(state, {
     showcase: options.showcase === true,
-    ...(options.documentCommitLatencyMs !== undefined
-      ? { commitLatencyMs: options.documentCommitLatencyMs }
-      : {}),
     onPathsChanged: (specId, paths) => sessions.refreshDocuments(specId, paths),
   });
   const specs = createDemoSpecs(state, documents);
@@ -144,6 +140,8 @@ export function createDemoRuntime(environment: DemoEnvironment) {
   );
   const sessionList = sessions.list(repositories.catalogue);
 
+  const documentWrites = createDemoDocumentWriteSource(documents, repositories.catalogue);
+
   return {
     environment,
     ...repositories,
@@ -164,6 +162,10 @@ export function createDemoRuntime(environment: DemoEnvironment) {
       definitions: taskReads.definitions,
     }),
     documentReadSource: createDemoDocumentReadSource(documents, repositories.catalogue),
+    /** The write routes' port over the demo documents; Git-disabled answers. */
+    documentWriteSource: documentWrites.source,
+    /** The document-operations list's source: nothing, a demo write settles before it returns. */
+    documentOperationSource: documentWrites.operationSource,
     /** The Task documents of the demo Tasks, served at the real Task document routes. */
     taskDocuments: taskDocuments.source,
     /** The Engine behind the Task reads, lists and commands and the workflow routes. */

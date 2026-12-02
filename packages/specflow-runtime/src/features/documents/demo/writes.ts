@@ -196,6 +196,79 @@ export function planSave(
   };
 }
 
+const BATCH_SAVE_MAX_DOCUMENTS = 25;
+const BATCH_SAVE_MAX_TOTAL_BYTES = 4 * 1024 * 1024;
+
+/**
+ * `POST .../documents/save`: 1..25 documents saved together. Every document is resolved and every
+ * `expectedRevision` is checked before the new state exists; stale ones are reported together.
+ */
+export function planSaveAll(
+  documents: DemoSpecDocuments,
+  entries: readonly { documentId: string; content: string; expectedRevision: string }[],
+): PlannedWrite {
+  if (entries.length < 1 || entries.length > BATCH_SAVE_MAX_DOCUMENTS) {
+    throw refuse('DOCUMENT_OPERATION_INVALID', 'A batch save names 1 to 25 documents.', {
+      cause: 'limit-exceeded',
+    });
+  }
+
+  if (new Set(entries.map((entry) => entry.documentId)).size !== entries.length) {
+    throw refuse('DOCUMENT_OPERATION_INVALID', 'A document appears twice in the batch.');
+  }
+
+  const total = entries.reduce((sum, entry) => sum + Buffer.byteLength(entry.content, 'utf8'), 0);
+  if (total > BATCH_SAVE_MAX_TOTAL_BYTES) {
+    throw refuse('DOCUMENT_TOO_LARGE', 'The batch exceeds the total content limit.');
+  }
+
+  const targets = entries.map((entry) => {
+    const located = locate(documents, entry.documentId);
+    if (!located) {
+      throw refuse('DOCUMENT_NOT_FOUND', 'Unknown document.');
+    }
+
+    if (located.kind === 'dangling') {
+      throw refuse('DOCUMENT_FILE_MISSING', 'The registered document has no file.', {
+        reason: 'dangling',
+      });
+    }
+
+    if (!isEditable(observe(located.path, located.file))) {
+      throw refuse('DOCUMENT_NOT_EDITABLE', 'The document is not editable.', {
+        reason: 'not-editable',
+      });
+    }
+
+    if (Buffer.byteLength(entry.content, 'utf8') > TEXT_CONTENT_MAX_BYTES) {
+      throw refuse('DOCUMENT_TOO_LARGE', 'The content is above the save limit.');
+    }
+
+    return { entry, located };
+  });
+  const conflicts = targets
+    .filter(({ entry, located }) => located.file.revision !== entry.expectedRevision)
+    .map(({ located }) => ({ documentId: located.id, revision: located.file.revision }));
+  if (conflicts.length > 0) {
+    throw refuse('DOCUMENT_REVISION_CONFLICT', 'Documents changed since they were read.', {
+      conflicts,
+    });
+  }
+
+  const files = new Map(documents.files);
+  for (const { entry, located } of targets) {
+    files.set(located.path, textFile(entry.content));
+  }
+
+  return {
+    registry: documents.registry,
+    files,
+    folders: documents.folders,
+    affectedPaths: targets.map(({ located }) => located.path),
+    removedDocumentIds: [],
+  };
+}
+
 /**
  * `POST .../documents`: files from a template of the Specification's archetype or from content, plus
  * explicit folders. Choices: a template entry without `type` is registered with the template's

@@ -1,4 +1,6 @@
 import type {
+  BatchSaveInput,
+  BatchSaveResult,
   CommitInfo,
   CreateDocumentsInput,
   DocumentOperationInput,
@@ -10,15 +12,20 @@ import type { DemoFolderInput } from '@nevo/specflow-contracts/demo';
 import { DocumentError, OVERVIEW_DOCUMENT_ID, deriveDocumentTitle } from '@nevo/specflow-engine';
 import type { DemoSpecification } from '../../demo-catalogue';
 import type { DemoState } from '../../../demo/state';
-import { allFolders, decodeText, sha256, type DemoSpecDocuments } from './model';
+import { allFolders, decodeText, type DemoSpecDocuments } from './model';
 import { demoTree, documentIdOf } from './projection';
 import { scaffoldDocuments, type DemoScaffoldInput } from './scaffold';
 import { seedDocuments } from './seed';
-import { assertWritable, planCreate, planOperation, planSave, type PlannedWrite } from './writes';
+import {
+  assertWritable,
+  planCreate,
+  planOperation,
+  planSave,
+  planSaveAll,
+  type PlannedWrite,
+} from './writes';
 
 type Find = (specId: string) => Promise<DemoSpecification | undefined>;
-
-const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 /**
  * Documents-owned demo operations over the shared demo state. Every Specification has one in-memory
@@ -30,14 +37,11 @@ export function createDemoDocuments(
   state: DemoState,
   options: {
     showcase?: boolean;
-    /** Simulated commit latency of every write, in ms (default 0). Other writes meanwhile: `SPEC_BUSY`. */
-    commitLatencyMs?: number;
     /** Told after a specification's document paths changed; wired by the demo composition root. */
     onPathsChanged?: (specId: string, paths: readonly string[]) => void;
   } = {},
 ) {
   const seeded = new Map<string, DemoSpecDocuments>();
-  const latency = options.commitLatencyMs ?? 0;
 
   /** The directory of a Specification whose record is known (created, or seeded on first use). */
   const directoryOf = (specId: string, record?: DemoSpecification) => {
@@ -97,15 +101,6 @@ export function createDemoDocuments(
       });
     }
 
-    if (latency > 0) {
-      documents.busy = true;
-      try {
-        await delay(latency);
-      } finally {
-        documents.busy = false;
-      }
-    }
-
     const pathsBefore = pathsOf(documents).join('\n');
     documents.registry = planned.registry;
     documents.files = planned.files;
@@ -121,11 +116,12 @@ export function createDemoDocuments(
     return result;
   }
 
-  // The demo commits at once (like auto-commit on): a committed state with a stable fake sha.
-  const commitOf = (operationId: string, revision: string): CommitInfo => ({
-    state: 'committed',
-    sha: sha256(operationId + ':' + revision).slice(0, 40),
-  });
+  // The demo has no Git: a write settles at once, as in a Git-disabled project.
+  const commitNow = (): CommitInfo => {
+    const at = state.now();
+
+    return { state: 'not-applicable', reason: 'git-disabled', queuedAt: at, settledAt: at };
+  };
   const operationResult =
     (operationId: string) =>
     (documents: DemoSpecDocuments, planned: PlannedWrite): DocumentOperationResult => {
@@ -146,7 +142,7 @@ export function createDemoDocuments(
         }),
         removedDocumentIds: planned.removedDocumentIds,
         folders: allFolders(documents),
-        commit: commitOf(operationId, revision),
+        commit: commitNow(),
       };
     };
 
@@ -207,9 +203,37 @@ export function createDemoDocuments(
               revision,
               ...(type !== undefined ? { type } : {}),
             },
-            commit: commitOf(input.operationId, revision),
+            commit: commitNow(),
           };
         },
+      );
+    },
+    saveAll(
+      subject: string,
+      specId: string,
+      input: BatchSaveInput,
+      find: Find,
+    ): Promise<BatchSaveResult> {
+      return write(
+        subject,
+        specId,
+        find,
+        { name: 'documents/save', operationId: input.operationId, input },
+        (documents) => planSaveAll(documents, input.documents),
+        (documents, planned) => ({
+          operationId: input.operationId,
+          documents: planned.affectedPaths.map((path) => {
+            const type = documents.registry.find((entry) => entry.path === path)?.type;
+
+            return {
+              id: documentIdOf(documents, path),
+              path,
+              revision: documents.files.get(path)!.revision,
+              ...(type !== undefined ? { type } : {}),
+            };
+          }),
+          commit: commitNow(),
+        }),
       );
     },
     create(subject: string, specId: string, input: CreateDocumentsInput, find: Find) {

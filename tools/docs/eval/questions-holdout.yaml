@@ -3,6 +3,9 @@
 # this set; run it only to check a choice made on questions.yaml:
 #   pnpm docs:eval --questions tools/docs/eval/questions-holdout.yaml --random 150 ...
 # Same format and classes as questions.yaml. Its query words must not be copied into docs/.
+# Extended (more partial, typo and no-answer questions, and a `random` section with zzzqqq) from
+# the documentation alone, before the recalibration of the default floor and without running the
+# eval on the new questions.
 
 questions:
   # Partial words
@@ -39,6 +42,47 @@ questions:
     lang: en
     class: partial
     expected: [architecture.runtime.workspace-execution-claims]
+  - question: provid
+    lang: en
+    class: partial
+    expected: [architecture.ai.provider-boundary]
+  - question: worktre
+    lang: en
+    class: partial
+    expected: [reference.configuration.specflow-git-worktrees]
+  - question: embedd
+    lang: en
+    class: partial
+    expected: [reference.configuration.documentation-and-embeddings]
+  - question: storyb
+    lang: en
+    class: partial
+    expected: [design-system.implementation.storybook.guidelines]
+  - question: autoryz
+    lang: pl
+    class: partial
+    expected: [architecture.runtime.authorization, reference.api.authorization]
+  - question: sesj
+    lang: pl
+    class: partial
+    expected: [architecture.ai.session-commands]
+  # Partial words that start no word of docs/ (another language)
+  - question: wyszukiw
+    lang: pl
+    class: partial
+    expected: [product.specflow.ui.documentation-reader-search]
+  - question: dokumentac
+    lang: pl
+    class: partial
+    expected: [product.specflow.ui.documentation-reader]
+  - question: wyszuk
+    lang: pl
+    class: partial
+    expected: [product.specflow.ui.documentation-reader-search]
+  - question: uprawnien
+    lang: pl
+    class: partial
+    expected: [reference.configuration.authorization, architecture.runtime.authorization]
 
   # Typos
   - question: tailwnd tokens
@@ -73,6 +117,34 @@ questions:
     lang: pl
     class: typo
     expected: [engineering.shared.operation-progress, reference.api.operation-progress]
+  - question: sesion telemetry observatons
+    lang: en
+    class: typo
+    expected: [architecture.ai.session-telemetry-observations, reference.api.session-telemetry]
+  - question: workflw definitons and gaets
+    lang: en
+    class: typo
+    expected: [architecture.workflow.workflow-definitions-and-gates]
+  - question: commmit convenstions
+    lang: en
+    class: typo
+    expected: [engineering.repository.commit-conventions]
+  - question: provder readines and auth
+    lang: en
+    class: typo
+    expected: [ideas.specflow-runtime.ai-adapters.provider-readiness-auth]
+  - question: lokalizacaj interfejsu
+    lang: pl
+    class: typo
+    expected: [product.shared.localization]
+  - question: autoryzcja w API
+    lang: pl
+    class: typo
+    expected: [reference.api.authorization, architecture.runtime.authorization]
+  - question: wyszukwianie w dokumentacji
+    lang: pl
+    class: typo
+    expected: [product.specflow.ui.documentation-reader-search]
 
   # Correct questions and terms
   - question: operation progress events
@@ -104,3 +176,31 @@ questions:
   - question: Jak skonfigurować VPN do biura?
     lang: pl
     expected: []
+  - question: How do I export a Specification to a PDF file?
+    lang: en
+    expected: []
+  - question: Which Slack channel receives Runtime alerts?
+    lang: en
+    expected: []
+  - question: How are Runtime licenses billed per seat?
+    lang: en
+    expected: []
+  - question: What is the password policy for user accounts?
+    lang: en
+    expected: []
+  - question: Jak zmienić język interfejsu na niemiecki?
+    lang: pl
+    expected: []
+  - question: Gdzie zobaczę koszty tokenów w miesiącu?
+    lang: pl
+    expected: []
+
+  # Strings that mean nothing (hand-written)
+  - { question: zzzqqq, class: random, expected: [] }
+  - { question: qqxzv wkjhp, class: random, expected: [] }
+  - { question: mmnbvcxz, class: random, expected: [] }
+  - { question: plokijuhyg, class: random, expected: [] }
+  - { question: "ёжик щ ъь", class: random, expected: [] }
+  - { question: "9a8b7c6d", class: random, expected: [] }
+  - { question: "~~~ ^^^ |||", class: random, expected: [] }
+  - { question: bzzt flarn vopple, lang: en, class: random, expected: [] }

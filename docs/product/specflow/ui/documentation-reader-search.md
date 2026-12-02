@@ -90,7 +90,7 @@ The status row (at least one target tall) holds the count and the proposals chec
 #### Semantic-only matches
 
 - **When no result contains the query's words:** hybrid search always returns its best candidates,
-  so a query that matches nothing (`zzzqqq`) still lists documents. The UI tells this case apart
+  so a query that matches nothing, such as a random string, still lists documents. The UI tells this case apart
   with the server's `wordMatch`, not with the marks (a word can match only in a heading, which the
   excerpt drops, or only in the frontmatter, where a hit has no sections):
   - only in `hybrid` mode, and only when **no result has `wordMatch`**, one quiet line says "No word

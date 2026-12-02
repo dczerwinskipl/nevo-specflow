@@ -1,0 +1,49 @@
+version: 3
+specId: b5ad984e-a072-4bed-a769-52cdc4ffc288
+taskId: extend-holdout-questions
+run:
+  workflow:
+    id: task-standard
+    version: 1
+    revision: d8f1dfadc18806683432c558886ca6f99de4d5311e46419a35ce19334549ce20
+  position:
+    state: ready
+    step: review
+  attempts:
+    - step: implement
+      attempt: 1
+      sequence: 1
+      startedAt: 2026-12-02T08:10:52.052Z
+      actor:
+        class: agent
+        details:
+          archetype: implementer
+          provider: claude
+          providerTitle: Claude Code
+          model: sonnet
+          modelTitle: Sonnet 5.5
+          sessionId: bafe58fb-d255-4484-8beb-8f0f42215f87
+      hostData:
+        kind: agent-attempt
+        attemptId: 7f9b23dd-4cb3-401b-a99b-26b579de6b70
+        workspaceId: 817c6bdf-c5a1-48bd-bb71-ee368a2c5a6f
+        contextDigest: 6c73a496d51f4c7db17f4cbf788f9b27c2988400adcb24d122b6671a1ab63259
+        launch:
+          session: fresh
+      endedAt: 2026-12-02T08:12:02.953Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: implementer
+          provider: claude
+          providerTitle: Claude Code
+          model: sonnet
+          modelTitle: Sonnet 5.5
+          sessionId: bafe58fb-d255-4484-8beb-8f0f42215f87
+      requestDigest: e08b94ec204f17f0d2726e89619bdba85f447dc3fbd28ccc94b24febb8998e44
+      outcome:
+        kind: transition
+        transition: implemented
+        feedback: "Not run (refused or no yaml module in worktree): docs check, eval load. Ids picked from docs/index.generated.json by hand. docs/index.generated.* may need regeneration for the reworded sentence."
+        artifacts: []
+  returns: []

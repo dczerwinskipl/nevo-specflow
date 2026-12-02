@@ -278,6 +278,12 @@ export const NowProgressWidth: Story = {
           .closest<HTMLElement>('[class~="@container/app-content"]')!
           .getBoundingClientRect().width;
         await expect(pane < 48 * rem).toBe(width <= 768);
+        if (width <= 768) {
+          // Stacked, the pane follows the viewport less the sheet's edges (768 → 734 px), so each
+          // width measures its own layout, not the previous one's.
+          await expect(Math.abs(pane - (width - 34))).toBeLessThan(1);
+        }
+
         const step = now().querySelector<HTMLElement>('[data-step-progress]')!;
         const track = step.querySelector<HTMLElement>('[role="img"]')!;
         // The Now's content: the region the step block sits in, less its padding.

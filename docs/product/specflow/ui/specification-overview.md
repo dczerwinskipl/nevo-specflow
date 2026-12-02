@@ -192,7 +192,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   filtered to that group
   (`?group=<groupId>`); a group that fits shows no link. The section therefore never exceeds
   row groups × 2 rows. Compact groups (Done, Cancelled, Ended) are groups like the others, never
-  bare links: the same banded group header with the count, **collapsed by default**, that opens in
+  bare links: the same banded group header with the count, that opens and closes in
   place to the group's Tasks as the Tasks page lists them (read with its `?group=<groupId>` filter
   only once opened). Every group starts open except Done, which starts collapsed (Cancelled and Ended
   open too, owner 2026-12-02); the user's toggle of a group is remembered for the visit, so coming back to the

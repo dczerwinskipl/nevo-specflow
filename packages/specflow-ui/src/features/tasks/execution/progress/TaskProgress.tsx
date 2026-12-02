@@ -57,7 +57,8 @@ function taskProgressSummary(
  * on one line, the bar across the full width under it.
  *
  * - `block` (the Now): the count as the region's primary content (`title-sm`), at most
- *   {@link progressBlockMeasure} wide from the wide breakpoint, as the step track above it;
+ *   {@link progressBlockMeasure} wide once the workspace pane is 48rem wide (container query
+ *   `@min-[48rem]/app-content`), as the step track above it;
  * - `compact` (a list row): body text and the compact bar, in the grammar of the row's workflow
  *   (`StepProgress` compact); `label` names the Specification for assistive technology, which does
  *   not see the row.

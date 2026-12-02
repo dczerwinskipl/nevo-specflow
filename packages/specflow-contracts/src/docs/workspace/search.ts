@@ -37,8 +37,8 @@ const envelope = {
   results: Type.Array(WorkspaceDocsSearchHitSchema),
   /**
    * Proposals the same query would have returned with
-   * `includeProposals=true` and the same `limit` (and the same relevance cutoff,
-   * `ai.embeddings.minSimilarity`); `0` when they were included.
+   * `includeProposals=true` and the same `limit` (and the same effective relevance
+   * floor, configured or built-in); `0` when they were included.
    */
   proposalsLeftOut: Type.Integer({
     minimum: 0,

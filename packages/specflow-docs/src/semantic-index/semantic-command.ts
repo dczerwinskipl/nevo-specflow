@@ -159,6 +159,18 @@ function printStatus(ctx: DocsCommandContext, report: SemanticStatus): void {
     ctx.stdout(activity);
   }
 
+  const { relevanceFloor } = report;
+  if (relevanceFloor !== undefined) {
+    const model = report.endpoint?.model ?? '';
+    ctx.stdout(
+      relevanceFloor.source === 'configured'
+        ? `relevance floor: ${String(relevanceFloor.minSimilarity)} (configured)`
+        : relevanceFloor.source === 'default'
+          ? `relevance floor: ${String(relevanceFloor.minSimilarity)} (built-in default for ${model} with its query instruction)`
+          : `relevance floor: none (no built-in default for ${model}; set ai.embeddings.minSimilarity, see choosing a cutoff)`,
+    );
+  }
+
   ctx.stdout(
     report.mode === 'hybrid'
       ? 'search mode: hybrid'

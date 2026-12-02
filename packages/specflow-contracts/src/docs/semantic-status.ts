@@ -125,7 +125,28 @@ export const DocsIndexActivitySchema = Type.Union([
 ]);
 export type DocsIndexActivity = Static<typeof DocsIndexActivitySchema>;
 
+const floorValue = Type.Number({ minimum: 0, exclusiveMaximum: 1 });
+
+/**
+ * The relevance floor a search applies to vector-only matches: `configured`
+ * (`ai.embeddings.minSimilarity`), `default` (built in for the model and query instruction) or
+ * `none`.
+ */
+export const DocsStatusRelevanceFloorSchema = Type.Union([
+  Type.Object(
+    { source: Type.Literal('configured'), minSimilarity: floorValue },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    { source: Type.Literal('default'), minSimilarity: floorValue },
+    { additionalProperties: false },
+  ),
+  Type.Object({ source: Type.Literal('none') }, { additionalProperties: false }),
+]);
+
 const statusFields = {
+  /** Present when semantic search is enabled and an endpoint is configured. */
+  relevanceFloor: Type.Optional(DocsStatusRelevanceFloorSchema),
   /** `docs.search.semantic`. */
   enabled: Type.Boolean(),
   /** `null` without `ai.embeddings`. */

@@ -12,6 +12,7 @@ import type {
 import type { DocsConfiguration } from '../config/docs-configuration';
 import type { EmbeddingsSettings } from '../embeddings/embeddings-settings';
 import { embeddingFailureReason, isBusyFailure } from '../embeddings/endpoint-reasons';
+import { effectiveRelevanceFloor } from '../embeddings/relevance-floor';
 import { providersFor, type SemanticEnvironment } from './environment';
 import { planAgainstIndex, type EndpointIdentity } from './freshness';
 import type { DocsIndex } from './index-store';
@@ -126,6 +127,9 @@ export async function semanticStatus(
     index: indexState,
     activity,
     failed: enabled && reason !== undefined && reason.code !== 'index-building',
+    ...(enabled && settings !== undefined
+      ? { relevanceFloor: effectiveRelevanceFloor(settings) }
+      : {}),
   };
 
   return reason === undefined

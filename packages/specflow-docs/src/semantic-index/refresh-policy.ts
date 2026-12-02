@@ -42,7 +42,10 @@ export interface IndexVectors {
    * leaving them to run (`createEmbeddingProviders`).
    */
   readonly providersAbortedBy: (signal: AbortSignal) => EmbeddingProviders;
-  /** `ai.embeddings.minSimilarity`: the vector ranking's relevance floor of every search. */
+  /**
+   * The effective relevance floor of every search (`effectiveRelevanceFloor`): the configured
+   * `ai.embeddings.minSimilarity`, else the built-in default of the model and instruction.
+   */
   readonly minSimilarity?: number;
   /**
    * Runs a full refresh in the background for a gap above `READ_REFRESH_MAX_CHUNKS`. Absent: the

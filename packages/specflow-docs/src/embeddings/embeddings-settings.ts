@@ -31,10 +31,10 @@ export interface EmbeddingsSettings {
   /** Prefix for query texts only (instruction-tuned models). */
   readonly queryInstruction?: string;
   /**
-   * Relevance floor of the vector ranking: sections whose raw cosine similarity to the query is
-   * below it are not fused (`SearchVectors.minSimilarity`), `0 <= minSimilarity < 1`. Its scale
-   * depends on the model and the query instruction, so there is no default; absent, every section
-   * with a positive similarity is fused. Not part of the index identity.
+   * The configured relevance floor of the vector ranking: sections whose raw cosine similarity to
+   * the query is below it are not fused (`SearchVectors.minSimilarity`), `0 <= minSimilarity < 1`.
+   * Its scale depends on the model and the query instruction. Absent, a built-in default may apply
+   * (`effectiveRelevanceFloor`, `relevance-floor.ts`). Not part of the index identity.
    */
   readonly minSimilarity?: number;
   readonly batchSize?: number;

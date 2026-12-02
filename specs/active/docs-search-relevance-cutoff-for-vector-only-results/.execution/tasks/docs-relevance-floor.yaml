@@ -1,0 +1,49 @@
+version: 3
+specId: b5ad984e-a072-4bed-a769-52cdc4ffc288
+taskId: docs-relevance-floor
+run:
+  workflow:
+    id: task-standard
+    version: 1
+    revision: d8f1dfadc18806683432c558886ca6f99de4d5311e46419a35ce19334549ce20
+  position:
+    state: ready
+    step: review
+  attempts:
+    - step: implement
+      attempt: 1
+      sequence: 1
+      startedAt: 2026-12-02T10:18:24.129Z
+      actor:
+        class: agent
+        details:
+          archetype: implementer
+          provider: claude
+          providerTitle: Claude Code
+          model: sonnet
+          modelTitle: Sonnet 5.5
+          sessionId: 836d4311-e9e9-4254-8306-17b3483538da
+      hostData:
+        kind: agent-attempt
+        attemptId: da73631a-700b-42af-9d2a-c574e75d348e
+        workspaceId: 817c6bdf-c5a1-48bd-bb71-ee368a2c5a6f
+        contextDigest: 28096e5cf77cb79165d2bdc38a537b145c23cf75b5707404ed9e0c6bba9fbba4
+        launch:
+          session: fresh
+      endedAt: 2026-12-02T10:27:40.771Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: implementer
+          provider: claude
+          providerTitle: Claude Code
+          model: sonnet
+          modelTitle: Sonnet 5.5
+          sessionId: 836d4311-e9e9-4254-8306-17b3483538da
+      requestDigest: 11593339cca2f9057c63c691d59f10d7758354b628222f370c1ccc7336a35d52
+      outcome:
+        kind: transition
+        transition: implemented
+        feedback: Default-pair coverage uses injected tables (table is empty until calibration); the Runtime test and the status tests use a configured floor, since the built-in table has no entry yet.
+        artifacts: []
+  returns: []

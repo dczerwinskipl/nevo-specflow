@@ -20,6 +20,7 @@ import { afterAll, afterEach, describe, expect, it, vi } from 'vitest';
 
 import { DEFAULT_DOCS_SETTINGS, parseDocsConfig } from '../config/docs-settings';
 import { QUERY_TIMEOUT_MS } from '../embeddings/embedding-providers';
+import type { EmbeddingsSettings } from '../embeddings/embeddings-settings';
 import { openFileSystemCorpus } from '../corpus/corpus';
 import { contextualHeader, createDocsChunkSource } from '../semantic-index/chunk-source';
 import { openDocsIndex, openProjectIndex } from '../semantic-index/index-store';
@@ -164,6 +165,42 @@ describe('searchDocumentationWithLeftOut', () => {
       results: [],
       proposalsLeftOut: 0,
     });
+  });
+
+  it('openDocsSearch passes the effective floor: configured, built-in default or none', () => {
+    const open = (
+      embeddings: Partial<EmbeddingsSettings>,
+      relevanceFloors?: Parameters<typeof openDocsSearch>[0]['relevanceFloors'],
+    ) =>
+      openDocsSearch({
+        corpus,
+        configuration: {
+          docs: settings,
+          embeddings: {
+            protocol: 'openai-compatible',
+            baseUrl: 'http://127.0.0.1:1/v1',
+            model: 'm',
+            ...embeddings,
+          },
+        },
+        env: {},
+        createProvider: () => createFakeEmbeddingProvider(),
+        index: {
+          chunks: createDocsChunkSource({ corpus }),
+          store: createInMemoryVectorStore(),
+          writes: admitted(),
+        },
+        ...(relevanceFloors === undefined ? {} : { relevanceFloors }),
+      });
+    const floorOf = (search: DocsSearch) =>
+      'store' in search.vectors ? search.vectors.minSimilarity : 'not vectors';
+    const table = [{ model: 'm', queryInstruction: 'q: ', minSimilarity: 0.4, report: 'r' }];
+
+    expect(floorOf(open({ queryInstruction: 'q: ' }, table))).toBe(0.4);
+    expect(floorOf(open({ queryInstruction: 'q: ', minSimilarity: 0 }, table))).toBe(0);
+    expect(floorOf(open({ queryInstruction: 'q: ', minSimilarity: 0.2 }, table))).toBe(0.2);
+    expect(floorOf(open({ queryInstruction: 'q:' }, table))).toBeUndefined();
+    expect(floorOf(open({}))).toBeUndefined();
   });
 
   it('counts on the lexical path too', async () => {

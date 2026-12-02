@@ -2,7 +2,11 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } 
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { PROBE_TEXT, inspectFileStoreWriter } from '@nevo/ai-semantic-search';
+import {
+  PROBE_TEXT,
+  inspectFileStoreWriter,
+  type EmbeddingProvider,
+} from '@nevo/ai-semantic-search';
 import { createFakeEmbeddingProvider } from '@nevo/ai-semantic-search/testing';
 import { seedIndexIfMissing, type CreateEmbeddingProvider } from '@nevo/specflow-docs';
 import type { FastifyBaseLogger } from 'fastify';
@@ -78,35 +82,40 @@ const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 const silent = { warn: vi.fn(), debug: vi.fn() } as unknown as FastifyBaseLogger;
 
 /** Workspaces by id; the background refresh's document requests wait for `gate`. */
-function harness(workspaces: Map<string, WorkspaceResolution>, home: string) {
+function harness(
+  workspaces: Map<string, WorkspaceResolution>,
+  home: string,
+  trusted: { minSimilarity?: number } = {},
+  provider: () => EmbeddingProvider = () => createFakeEmbeddingProvider(),
+) {
   const baseUrls: string[] = [];
   const searchEmbeds: string[] = [];
   const gate = deferred();
   const embedding = deferred();
   const createProvider: CreateEmbeddingProvider = (settings, { signal }) => {
     baseUrls.push(settings.baseUrl);
-    const provider = createFakeEmbeddingProvider();
+    const fake = provider();
     if (signal === undefined || !backgroundSignals.has(signal)) {
       // A search's own provider: the query and the read-time refresh.
       return {
-        ...provider,
+        ...fake,
         embed: (texts, purpose) => {
           searchEmbeds.push(purpose);
 
-          return provider.embed(texts, purpose);
+          return fake.embed(texts, purpose);
         },
       };
     }
 
     return {
-      ...provider,
+      ...fake,
       embed: async (texts, purpose) => {
         if (texts[0] !== PROBE_TEXT) {
           embedding.resolve();
           await gate.promise;
         }
 
-        return provider.embed(texts, purpose);
+        return fake.embed(texts, purpose);
       },
     };
   };
@@ -119,7 +128,12 @@ function harness(workspaces: Map<string, WorkspaceResolution>, home: string) {
       return Promise.resolve(workspaces.get(id) ?? { status: 'not-registered' });
     },
     projectHome: () => home,
-    trustedEmbeddings: { protocol: 'openai-compatible', baseUrl: TRUSTED, model: 'm' },
+    trustedEmbeddings: {
+      protocol: 'openai-compatible',
+      baseUrl: TRUSTED,
+      model: 'm',
+      ...trusted,
+    },
     env: {},
     createProvider,
     log: silent,
@@ -222,6 +236,46 @@ describe('workspace documentation instances', () => {
       h.open();
       await h.corpora.close();
     }
+  });
+
+  it('answers a nonsense query with nothing when the effective floor is above every similarity', async () => {
+    // Query (1, 0), every section (0.6, 0.8): similarity 0.6, no word of the query in any document.
+    const fixed = (): EmbeddingProvider => ({
+      protocol: 'fixed',
+      model: 'fixed',
+      space: 'fixed',
+      dimensions: 2,
+      embed: (texts, purpose) =>
+        Promise.resolve({
+          ok: true,
+          vectors: texts.map(() => new Float32Array(purpose === 'query' ? [1, 0] : [0.6, 0.8])),
+        }),
+      probe: () => Promise.resolve({ ok: true, latencyMs: 0, dimensions: 2 }),
+    });
+    const home = checkout('home-floor');
+    const workspaces = new Map<string, WorkspaceResolution>([
+      ['home', { status: 'available', root: home, projectHome: true }],
+    ]);
+    const request = { query: 'zzzqqq', limit: 5, includeProposals: false, snippets: false };
+    const answer = async (trusted: { minSimilarity?: number }) => {
+      const h = harness(workspaces, home, trusted, fixed);
+      try {
+        return await h.docs.search('home', request);
+      } finally {
+        h.open();
+        await h.corpora.close();
+      }
+    };
+
+    expect(await answer({ minSimilarity: 0.7 })).toMatchObject({
+      kind: 'ok',
+      value: { result: { mode: 'hybrid', results: [], proposalsLeftOut: 0 } },
+    });
+    // Control: a floor below the similarity keeps the section found by meaning.
+    expect(await answer({ minSimilarity: 0.5 })).toMatchObject({
+      kind: 'ok',
+      value: { result: { mode: 'hybrid', results: [{ id: 'home-floor-doc' }] } },
+    });
   });
 
   it('runs one background refresh at a time, and a release waits for it and writes nothing after', async () => {

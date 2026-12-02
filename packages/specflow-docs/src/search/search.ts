@@ -18,6 +18,10 @@ import type { DocsCorpus } from '../corpus/corpus';
 import { rankByContent } from '../frontmatter/frontmatter-search';
 import { asString } from '../frontmatter/contract';
 import {
+  effectiveRelevanceFloor,
+  type BUILT_IN_RELEVANCE_FLOORS,
+} from '../embeddings/relevance-floor';
+import {
   createEmbeddingProviders,
   QUERY_TIMEOUT_MS,
   type CreateEmbeddingProvider,
@@ -80,6 +84,8 @@ export interface OpenDocsSearchOptions {
   readonly index: DocsIndex;
   /** Catches a large gap up in the background (`IndexVectors.catchUp`). */
   readonly catchUp?: IndexCatchUp;
+  /** Test seam; production uses `BUILT_IN_RELEVANCE_FLOORS`. */
+  readonly relevanceFloors?: typeof BUILT_IN_RELEVANCE_FLOORS;
 }
 
 export function openDocsSearch(options: OpenDocsSearchOptions): DocsSearch {
@@ -98,6 +104,8 @@ export function openDocsSearch(options: OpenDocsSearchOptions): DocsSearch {
     return { chunks: index.chunks, vectors: { reason: created.reason, writes: index.writes } };
   }
 
+  const floor = effectiveRelevanceFloor(endpoint.embeddings, options.relevanceFloors);
+
   return {
     chunks: index.chunks,
     vectors: {
@@ -105,9 +113,7 @@ export function openDocsSearch(options: OpenDocsSearchOptions): DocsSearch {
       writes: index.writes,
       providers: created.providers,
       providersAbortedBy: created.providersAbortedBy,
-      ...(endpoint.embeddings.minSimilarity === undefined
-        ? {}
-        : { minSimilarity: endpoint.embeddings.minSimilarity }),
+      ...(floor.source === 'none' ? {} : { minSimilarity: floor.minSimilarity }),
       ...(options.catchUp ? { catchUp: options.catchUp } : {}),
       ...(index.directory === undefined
         ? {}

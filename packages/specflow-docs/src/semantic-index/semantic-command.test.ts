@@ -322,3 +322,57 @@ describe('an endpoint busy with a running refresh', () => {
     }
   });
 });
+
+describe('semantic status relevance floor', () => {
+  function project(name: string, config: string): string {
+    const dir = join(root, name);
+    mkdirSync(join(dir, 'docs'), { recursive: true });
+    mkdirSync(join(dir, '.nevo'), { recursive: true });
+    writeFileSync(join(dir, '.nevo', 'config.yaml'), config);
+
+    return dir;
+  }
+
+  const embeddings = (extra = '') =>
+    `ai:\n  embeddings:\n    baseUrl: http://127.0.0.1:1/v1\n    model: fake-embedding\n${extra}`;
+  const on = 'docs:\n  search:\n    semantic: true\n';
+  const status = async (dir: string) => {
+    const options = { createEmbeddingProvider: provider };
+    const json = await runDocs(dir, ['semantic', 'status', '--json'], undefined, options);
+    const text = await runDocs(dir, ['semantic', 'status'], undefined, options);
+    const parsed = JSON.parse(json.stdout.join('\n')) as Record<string, unknown>;
+    expect(Value.Check(DocsStatusSchema, parsed)).toBe(true);
+
+    return { json: parsed, line: text.stdout.find((l) => l.startsWith('relevance floor:')), text };
+  };
+
+  it('reports a configured floor, including 0', async () => {
+    const a = await status(
+      project('floor-configured', `${on}${embeddings('    minSimilarity: 0.3\n')}`),
+    );
+    expect(a.json.relevanceFloor).toEqual({ source: 'configured', minSimilarity: 0.3 });
+    expect(a.line).toBe('relevance floor: 0.3 (configured)');
+    const b = await status(project('floor-zero', `${on}${embeddings('    minSimilarity: 0\n')}`));
+    expect(b.json.relevanceFloor).toEqual({ source: 'configured', minSimilarity: 0 });
+    expect(b.line).toBe('relevance floor: 0 (configured)');
+  });
+
+  it('reports none for a pair outside the built-in table, right before the search mode', async () => {
+    const run = await status(project('floor-none', `${on}${embeddings()}`));
+    expect(run.json.relevanceFloor).toEqual({ source: 'none' });
+    expect(run.line).toBe(
+      'relevance floor: none (no built-in default for fake-embedding; set ai.embeddings.minSimilarity, see choosing a cutoff)',
+    );
+    const lines = run.text.stdout;
+    expect(lines[lines.findIndex((l) => l.startsWith('search mode:')) - 1]).toBe(run.line);
+  });
+
+  it('has no floor when semantic search is disabled or no endpoint is configured', async () => {
+    const off = await status(project('floor-off', embeddings('    minSimilarity: 0.3\n')));
+    expect(off.json).not.toHaveProperty('relevanceFloor');
+    expect(off.line).toBeUndefined();
+    const none = await status(project('floor-no-endpoint', on));
+    expect(none.json).not.toHaveProperty('relevanceFloor');
+    expect(none.line).toBeUndefined();
+  });
+});

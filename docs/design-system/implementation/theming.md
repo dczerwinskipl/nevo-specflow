@@ -113,7 +113,7 @@ Depth lives in the shared recipes, not in attribute selectors:
 Structural surfaces (group headers, progress and segmented tracks) keep `surface-control`.
 
 `cn` combines conditional classes with `clsx` and resolves conflicting Tailwind utilities with
-`tailwind-merge`, configured for Nevo typography and geometry tokens. For the same property and
+`tailwind-merge`, configured for Nevo typography sizes and named geometry tokens. For the same property and
 state, the last utility wins: a consumer's `pb-1` replaces a recipe's `pb-2`. Font size and text
 colour remain independent, as do different responsive and interaction variants. Material classes
 are component recipes, not interchangeable utilities. Express interaction changes through state

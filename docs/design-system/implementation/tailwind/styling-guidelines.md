@@ -64,8 +64,9 @@ signal to split it (see [React guidelines](../react/component-guidelines.md)).
 
 Reusable Nevo components and their consumers use the exported `cn` helper. It preserves `clsx`
 inputs and resolves conflicting utilities in argument order, with consumer classes last. Nevo's
-named typography, spacing and radius scales are registered with the merger; colours and themed
-shadow variables are resolved independently. Do not use Tailwind's leading or trailing `!`
+named typography sizes are registered with the merger separately from colours. Spacing and radius
+utilities accept named theme tokens without a duplicated token inventory; themed shadow variables
+are resolved independently. Do not use Tailwind's leading or trailing `!`
 modifier. Keep state/specificity policy with the component owner rather than escalating selectors
 in consumers.
 

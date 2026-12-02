@@ -51,4 +51,16 @@ describe('cn', () => {
       }
     }
   });
+
+  it('recognizes named geometry from consumer themes without another token inventory', () => {
+    const token = 'progress-track-compact';
+    for (const prefix of ['h', 'w', 'min-h', 'max-w', 'size', 'p', 'm', 'gap', 'gap-x']) {
+      expect(cn(`${prefix}-${token}`, `${prefix}-2`)).toBe(`${prefix}-2`);
+      expect(cn(`${prefix}-2`, `${prefix}-${token}`)).toBe(`${prefix}-${token}`);
+    }
+
+    expect(cn('rounded-product-panel', 'rounded-none')).toBe('rounded-none');
+    expect(cn('px-control-padding-default', 'pl-1')).toBe('px-control-padding-default pl-1');
+    expect(cn('pl-1', 'px-control-padding-default')).toBe('px-control-padding-default');
+  });
 });

@@ -878,7 +878,7 @@ export const NewDocument: Story = {
       dialog.getByRole('radio', { name: /Decisions/ }).getAttribute('aria-checked'),
     ).toBe('true');
     await expect(dialog.getByText('Suggested by Team feature')).toBeTruthy();
-    const name = dialog.getByRole<HTMLInputElement>('textbox', { name: 'File name' });
+    const name = dialog.getByRole<HTMLInputElement>('textbox', { name: 'Path' });
     await expect(name.value).toBe('decisions.md');
     await userEvent.click(dialog.getByRole('radio', { name: /Note/ }));
     await expect(name.value).toBe('note.md');
@@ -888,12 +888,12 @@ export const NewDocument: Story = {
       dialog.getByText('This path already exists. Choose a different name or folder.'),
     ).toBeTruthy();
     await userEvent.clear(name);
-    await userEvent.type(name, 'meeting-notes');
+    await userEvent.type(name, 'research/api/meeting-notes');
     await userEvent.click(dialog.getByRole('button', { name: 'Create' }));
     await waitFor(() =>
       expect(calls.addDocuments).toHaveBeenCalledWith(
         expect.objectContaining({
-          documents: [{ path: 'meeting-notes.md', type: 'note', content: '' }],
+          documents: [{ path: 'research/api/meeting-notes.md', type: 'note', content: '' }],
         }),
       ),
     );
@@ -901,7 +901,7 @@ export const NewDocument: Story = {
     await expect(
       await dialog.findByText(/Another change to this specification is in progress/),
     ).toBeTruthy();
-    await expect(name.value).toBe('meeting-notes');
+    await expect(name.value).toBe('research/api/meeting-notes');
     // Trying again succeeds: the dialog closes and a toast confirms what was added.
     await userEvent.click(dialog.getByRole('button', { name: 'Create' }));
     await expectToast('meeting-notes.md added (Note)');

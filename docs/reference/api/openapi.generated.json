@@ -3850,6 +3850,9 @@
                   "cancel": {
                     "type": "boolean"
                   },
+                  "message": {
+                    "type": "boolean"
+                  },
                   "questions": {
                     "type": "boolean"
                   },
@@ -18759,6 +18762,9 @@
                               "type": "boolean"
                             },
                             "cancel": {
+                              "type": "boolean"
+                            },
+                            "message": {
                               "type": "boolean"
                             },
                             "questions": {

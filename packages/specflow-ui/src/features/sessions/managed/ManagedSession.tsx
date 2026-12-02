@@ -516,7 +516,9 @@ function ManagedSessionConversation({
     !!snapshot &&
     !state.commandBusy &&
     (!!state.pending ||
-      (snapshot.session.capabilities.start && (!!agentAttempt || !pairUnsupported))) &&
+      (agentAttempt
+        ? !!snapshot.session.capabilities.message
+        : snapshot.session.capabilities.start && !pairUnsupported)) &&
     (!!state.pending || !!state.draft.trim());
   // The composer shows one adaptive Send/Stop action, not two simultaneous
   // buttons: Stop only while a Turn is actually running and cancellable, Send/Retry otherwise.

@@ -113,6 +113,14 @@ export function effective(
     s.session.readiness === 'ready' &&
     !s.activeTurn &&
     (s.session.mode !== 'workspace-write' || permissions['execute-write']);
+  // A message to the open agent attempt is admitted while its Turn runs (delivered mid-Turn) or
+  // continues it when none runs (ADR 0026 D23): the route's own admission, not `start`'s idle rule.
+  // A Turn whose outcome is unknown is neither: it is settled first (Check outcome).
+  s.session.capabilities.message =
+    permissions.manage &&
+    !s.session.archivedAt &&
+    s.activeTurn?.state !== 'unknown' &&
+    (s.session.mode !== 'workspace-write' || permissions['execute-write']);
   s.session.capabilities.cancel =
     permissions.manage && !!s.activeTurn && s.activeTurn.state !== 'unknown';
   s.session.readiness = effectiveReadiness(s.session, !!s.activeTurn, provider);

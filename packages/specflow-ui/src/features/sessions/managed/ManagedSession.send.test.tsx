@@ -379,7 +379,13 @@ describe("the Composer of an open agent attempt's Session", () => {
       ...served,
       session: {
         ...served.session,
-        capabilities: { ...served.session.capabilities, cancel: true },
+        // As the Runtime projects them: Start waits for the running Turn, a message does not.
+        capabilities: {
+          ...served.session.capabilities,
+          start: !working,
+          cancel: working,
+          message: true,
+        },
         agentAttempt: { attemptId: ATTEMPT, open: true, input: 'live', messages: [], ...attempt },
       },
       ...(working

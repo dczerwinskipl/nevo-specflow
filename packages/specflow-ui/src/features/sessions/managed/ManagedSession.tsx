@@ -122,8 +122,8 @@ function EntryRow({
     return (
       <article data-entry-id={entry.id} className="group/message relative grid justify-end">
         {srLabel}
-        {/* `bg-surface-primary` — a brand-derived token (`brandEnvironment.ts`'s own
-            `surfacePrimary`, mixed 55% toward black) rather than the brand's full-saturation
+        {/* `bg-surface-primary` — a brand-derived token (a quiet tint of the brand per theme, see
+            Nevo UI `themes.ts` `brandDerivations`) rather than the brand's full-saturation
             `--color-action-primary`, which reads as a loud button fill rather than a quiet "this
             one is mine" message surface. A neutral `bg-surface-subtle` would give the user's own
             messages no visual identity distinct from the rest of the conversation. */}
@@ -696,18 +696,12 @@ function ManagedSessionConversation({
                   >
                     {/* `variant="secondary"`'s own background token (`--color-action-secondary`)
                         is deliberately translucent — it is meant for a control sitting on an
-                        already-opaque surface, not one floating directly over scrolling content
-                        (it must stay opaque like the other floating buttons). `workspace-floating-pill`
-                        (`AppWorkspace.css`) overrides it to the same opaque material the mobile
-                        floating-navigation row's own buttons use, and reliably wins the cascade
-                        over the variant's Tailwind utility regardless of class order — see that
-                        rule's own doc comment. `shadow-lg` is this screen's shared "subtle
-                        floating surface" elevation (also applied to the Composer bar below, and
-                        mirrored by value in the floating-navigation row's own shadow) — not the
-                        heavier `shadow-xl` this used before, which read as too strong for a small
-                        pill. */}
+                        already-opaque surface, not one floating directly over scrolling content.
+                        `workspace-floating-pill` (Nevo UI `materials.css`) gives it the clear
+                        material the mobile floating-navigation buttons use; the variant keeps its
+                        own border and raised depth. */}
                     <Button
-                      className="workspace-floating-pill shadow-lg"
+                      className="workspace-floating-pill"
                       variant="secondary"
                       onClick={() => {
                         conversationScroll.followLatest();
@@ -876,11 +870,7 @@ function ManagedSessionConversation({
                             {t('managedSession.message')}
                           </label>
                           <MessageComposer
-                            // `shadow-lg` (a subtle shadow for every floating/elevated surface on this
-                            // screen, this bar included). Shares its literal value with
-                            // the "jump to latest" pill's own `shadow-lg` below and with the mobile
-                            // floating-navigation row's shadow (`AppWorkspace.css`), so all three read as
-                            // one coherent elevation rather than three different weights.
+                            // `shadow-lg`: the subtle elevation of this docked bar over the conversation.
                             //
                             // The DS `standalone` surface (`bg-surface-raised`) is opaque on purpose:
                             // the conversation scrolls underneath the docked Composer and must never

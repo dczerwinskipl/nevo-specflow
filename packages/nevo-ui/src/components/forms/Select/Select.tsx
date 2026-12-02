@@ -57,10 +57,10 @@ export const SelectGroup = SelectPrimitive.Group;
 export const selectTriggerDefaults = { state: 'default' } as const;
 
 export const selectTriggerVariants = tv({
-  base: 'select-trigger inline-flex h-control-height-default w-full min-w-0 cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-control border border-solid bg-surface-control px-control-padding-default text-left text-body-md text-content-primary transition-colors data-[placeholder]:text-content-placeholder disabled:cursor-not-allowed [&>[data-design-slot=value]]:min-w-0 [&>[data-design-slot=value]]:flex-1 [&>[data-design-slot=value]]:overflow-hidden [&>[data-design-slot=value]]:text-ellipsis [&>[data-design-slot=value]]:whitespace-nowrap [&>[data-design-slot=value]>*]:block [&>[data-design-slot=value]>*]:overflow-hidden [&>[data-design-slot=value]>*]:text-ellipsis [&>[data-design-slot=value]>*]:whitespace-nowrap [&>[data-design-slot=value]_*]:whitespace-nowrap [&>[data-design-slot=value]_*]:text-ellipsis [&>[data-design-slot=value]_*]:overflow-hidden',
+  base: 'select-trigger inline-flex h-control-height-default w-full min-w-0 cursor-pointer items-center justify-between gap-2 overflow-hidden rounded-control border border-solid bg-surface-field px-control-padding-default shadow-(--shadow-recessed) text-left text-body-md text-content-primary transition-colors data-[placeholder]:text-content-placeholder disabled:cursor-not-allowed [&>[data-design-slot=value]]:min-w-0 [&>[data-design-slot=value]]:flex-1 [&>[data-design-slot=value]]:overflow-hidden [&>[data-design-slot=value]]:text-ellipsis [&>[data-design-slot=value]]:whitespace-nowrap [&>[data-design-slot=value]>*]:block [&>[data-design-slot=value]>*]:overflow-hidden [&>[data-design-slot=value]>*]:text-ellipsis [&>[data-design-slot=value]>*]:whitespace-nowrap [&>[data-design-slot=value]_*]:whitespace-nowrap [&>[data-design-slot=value]_*]:text-ellipsis [&>[data-design-slot=value]_*]:overflow-hidden',
   variants: {
     state: {
-      default: 'border-border-default',
+      default: 'border-control-edge',
       focus: 'border-focus-ring',
       disabled: 'border-border-subtle bg-surface-subtle text-content-muted opacity-60',
       invalid: 'border-border-error',

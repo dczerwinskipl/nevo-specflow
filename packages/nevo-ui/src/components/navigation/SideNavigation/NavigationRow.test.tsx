@@ -15,7 +15,7 @@ describe('Navigation row', () => {
     expect(renderToStaticMarkup(<NavigationRow {...props} />)).toContain('bg-action-primary');
     const surface = renderToStaticMarkup(<NavigationRow {...props} selectionTreatment="surface" />);
     expect(surface).not.toContain('bg-action-primary');
-    expect(surface).toContain('bg-surface-selected');
+    expect(surface).toContain('bg-navigation-active');
     expect(surface).toContain('font-semibold');
   });
   it('keeps route/disclosure siblings and leaves collapsed content inert', () => {

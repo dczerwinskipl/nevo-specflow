@@ -1,9 +1,10 @@
 import type { ArchetypeCatalogue, DocumentTree as Tree } from '@nevo/specflow-contracts/documents';
 import type { DocumentRelation } from '@nevo/specflow-contracts/workflow';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { InlineNote, Spinner, Typography, cn, treeSectionHeaderClassName } from '@nevo/ui';
+import { Button, InlineNote, Spinner, cn } from '@nevo/ui';
 import {
+  TreePane,
   TreeSearchEmpty,
   treePaneBlockClassName,
   treePaneTextClassName,
@@ -24,11 +25,13 @@ import {
 import type { TreeFocus } from './useTreeFocus';
 
 /**
- * The tree as the explorer shows it: the root header, the search and type filter, the levels with
+ * The tree as the explorer shows it: the search and type filter, the levels with
  * their inline entry and row menus, and the notes about what the tree does not show. It holds no
  * state; the explorer owns it.
  */
 export function ExplorerTree({
+  preamble,
+  notice,
   tree,
   catalogue,
   relations,
@@ -53,6 +56,8 @@ export function ExplorerTree({
   onToggleFolder,
   onOpen,
 }: {
+  preamble?: ReactNode;
+  notice?: ReactNode;
   tree: Tree;
   catalogue?: ArchetypeCatalogue;
   /** How the Specification's workflow uses each document now, by document id. */
@@ -69,7 +74,7 @@ export function ExplorerTree({
   active?: string;
   busy: boolean;
   unknown: boolean;
-  /** An operation has been running long enough to show the header spinner. */
+  /** An operation has been running long enough to show the search spinner. */
   working: boolean;
   closed: readonly string[];
   openedEmpty: readonly string[];
@@ -89,35 +94,43 @@ export function ExplorerTree({
   const filtering = activeFilterCount(filter) > 0;
 
   return (
-    <>
-      {/* The root of the tree is a section header (no chevron, never collapses). */}
-      <div className={cn(treeSectionHeaderClassName, 'mx-2')}>
-        <Typography
-          as="h2"
-          id={rootHeadingId}
-          variant="section-label"
-          className="min-w-0 flex-1 truncate text-content-muted"
-        >
-          {t('documents.tree.rootTitle')}
-        </Typography>
-        {working && <Spinner size="sm" data-testid="documents-tree-busy" />}
-      </div>
-      {(tree.documents.length > 0 || tree.dangling.length > 0) && (
-        <TreeFilterBar
-          filter={filter}
-          types={treeTypes(rows)}
-          typeTitle={typeTitle}
-          showReset={!(filtering && filtered.matches === 0)}
-          status={
-            filtering && filtered.matches > 0
-              ? t('documents.tree.filter.shown', {
-                  count: filtered.matches,
-                  total: rows.documents.length,
-                })
-              : undefined
-          }
-          onChange={onFilterChange}
-        />
+    <TreePane
+      direction="both"
+      header={
+        <>
+          <h2 id={rootHeadingId} className="sr-only">
+            {t('documents.tree.rootTitle')}
+          </h2>
+          {(tree.documents.length > 0 || tree.dangling.length > 0) && (
+            <TreeFilterBar
+              filter={filter}
+              working={working}
+              types={treeTypes(rows)}
+              typeTitle={typeTitle}
+              onChange={onFilterChange}
+            />
+          )}
+          {working && tree.documents.length === 0 && tree.dangling.length === 0 && (
+            <div className={treePaneTextClassName}>
+              <Spinner size="sm" data-testid="documents-tree-busy" />
+            </div>
+          )}
+        </>
+      }
+    >
+      {preamble}
+      {filtering && filtered.matches > 0 && (
+        <div className="flex min-w-0 items-center justify-between gap-2 pr-3 pl-4">
+          <span role="status" className="min-w-0 truncate text-body-sm text-content-muted">
+            {t('documents.tree.filter.shown', {
+              count: filtered.matches,
+              total: rows.documents.length,
+            })}
+          </span>
+          <Button variant="ghost" size="sm" onClick={() => onFilterChange(noTreeFilter)}>
+            {t('documents.tree.filter.reset', { count: activeFilterCount(filter) })}
+          </Button>
+        </div>
       )}
       {/* Attention notes: what the tree hides or could not read, before the list or the empty
           result, so a long list never pushes them out of view. */}
@@ -207,6 +220,7 @@ export function ExplorerTree({
           {t('documents.tree.relationsUnavailable')}
         </InlineNote>
       )}
-    </>
+      {notice}
+    </TreePane>
   );
 }

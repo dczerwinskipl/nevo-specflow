@@ -126,9 +126,10 @@ export function createClaudeOperation(
   const groups = new Map<string, Questions>();
   const seen = new Map<string, string>();
   /**
-   * The request ids of Claude's control requests SpecFlow answered (written). Claude echoes each
-   * answer back with `--replay-user-messages` (measured with Claude 2.1.312: the answer as written,
-   * or an error of the same request id when too large to echo); an echo is no new answer.
+   * The request ids of Claude's control requests SpecFlow answered (written) and Claude has not
+   * echoed yet. Claude echoes each answer back once with `--replay-user-messages` (Claude 2.1.312
+   * echoes it as written, a 200 KB answer whole); the echo is matched by its request id only, so
+   * its form does not matter. An echo is no new answer; a second echo of the same id is refused.
    */
   const answered = new Set<string>();
   let owner: ClaudeProcess | undefined;
@@ -309,11 +310,11 @@ export function createClaudeOperation(
           }
 
           // Claude's echo of an answer SpecFlow wrote to one of its requests: not an answer to
-          // SpecFlow, nothing to act on. Any other control response is still refused below.
+          // SpecFlow, nothing to act on, taken once. Any other control response is refused below.
           if (
             initialized &&
             typeof response.request_id === 'string' &&
-            answered.has(response.request_id)
+            answered.delete(response.request_id)
           ) {
             continue;
           }

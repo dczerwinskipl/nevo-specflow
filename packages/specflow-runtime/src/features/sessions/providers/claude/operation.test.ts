@@ -974,8 +974,7 @@ describe('owner messages written into a running Claude Turn', () => {
 
 describe("Claude's echo of SpecFlow's own control responses (--replay-user-messages)", () => {
   // Claude 2.1.312 with `--replay-user-messages` writes every control_response it took for one of
-  // its own requests back to its output, as it was sent (or as an error of the same request id
-  // when it is too large to echo).
+  // its own requests back to its output once, as it was sent.
   const echoOf = (frame: Record<string, unknown>) => ({ ...frame });
   const answer = () => ({
     requestId: randomUUID(),
@@ -1000,11 +999,6 @@ describe("Claude's echo of SpecFlow's own control responses (--replay-user-messa
     await f.operation.respond('question:request_1:1', answer());
     const response = f.sent.find((sent) => sent.type === 'control_response')!;
     f.push(echoOf(response));
-    // Too large to echo whole: the same request id as an error.
-    f.push({
-      type: 'control_response',
-      response: { subtype: 'error', request_id: 'request_1', error: 'too large' },
-    });
     f.result();
     await f.operation.done;
 
@@ -1028,6 +1022,25 @@ describe("Claude's echo of SpecFlow's own control responses (--replay-user-messa
     await f.operation.done;
 
     expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+  });
+
+  it('refuses a second echo of the same answer', async () => {
+    const f = fixture();
+    await f.ready();
+    f.push(f.question());
+    await vi.waitFor(() => expect(f.facts.some((fact) => fact.kind === 'interaction')).toBe(true));
+    await f.operation.respond('question:request_1:0', answer());
+    const response = f.sent.find((sent) => sent.type === 'control_response')!;
+    f.push(echoOf(response));
+    f.push(echoOf(response));
+    await f.operation.done;
+
+    expect(f.facts.at(-1)).toEqual({
+      kind: 'lost',
+      message:
+        claudeLoss.rejected +
+        ' It answered a control request SpecFlow did not send or no longer waits for.',
+    });
   });
 
   it.each([

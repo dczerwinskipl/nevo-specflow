@@ -24,17 +24,18 @@ import {
   WorkInspectorHost,
   openWork,
 } from './managedSession.workInspectorHost.stories-support';
-import { resetWorkHistoryView } from './workHistoryViewPreference';
+import { holdWorkHistoryView, resetWorkHistoryView } from './workHistoryViewPreference';
 
-/** Every operation its own row (the detailed view), for a story that checks single rows. */
+/**
+ * Every operation its own row (the detailed view), for a story that checks single rows. Held in
+ * this page only: Storybook runs a story's cleanup before the next story of the same file, never
+ * after the file's last one, so a choice written to the browser's storage stayed for the story
+ * files run after it.
+ */
 function detailedView() {
-  window.localStorage.setItem('nevo:work-history:view', 'detailed');
-  resetWorkHistoryView();
+  holdWorkHistoryView('detailed');
 
-  return () => {
-    window.localStorage.removeItem('nevo:work-history:view');
-    resetWorkHistoryView();
-  };
+  return resetWorkHistoryView;
 }
 
 /**

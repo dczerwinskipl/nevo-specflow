@@ -49,6 +49,15 @@ export function useWorkHistoryView(): readonly [WorkHistoryView, (view: WorkHist
   ] as const;
 }
 
+/**
+ * Test support: this page shows `view` as if the person had chosen it, without writing the
+ * browser's storage, which outlives the page and is shared by every page of the origin (a story's
+ * choice written there leaked into the story files run after it).
+ */
+export function holdWorkHistoryView(view: WorkHistoryView): void {
+  override = view;
+}
+
 /** Test support: forget a choice made in this page. */
 export function resetWorkHistoryView(): void {
   override = undefined;

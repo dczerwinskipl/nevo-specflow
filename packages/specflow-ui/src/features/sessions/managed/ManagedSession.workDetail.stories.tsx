@@ -265,10 +265,11 @@ export const DetailedToggleByWidth: Story = {
     await settleViewport(1440, 900);
     await openTurnWork(canvasElement, 2);
     await waitFor(() => expect(toggle()).toBeVisible());
-    // Desktop: the words are shown beside the icon, and the control is not the primary fill.
+    // Desktop: the words are shown beside the icon, and the control is not the primary fill (the
+    // pressed state's accent tint, `aria-pressed:bg-action-primary/15`, is not a fill).
     await expect(toggle()).toHaveTextContent('Pokaż każdą operację');
     await expect(toggle()).toHaveAttribute('aria-pressed', 'false');
-    await expect(toggle().className).not.toContain('bg-action-primary');
+    await expect(toggle().className.split(/\s+/)).not.toContain('bg-action-primary');
     await userEvent.click(toggle());
     await waitFor(() => expect(toggle()).toHaveAttribute('aria-pressed', 'true'));
     await userEvent.click(toggle());

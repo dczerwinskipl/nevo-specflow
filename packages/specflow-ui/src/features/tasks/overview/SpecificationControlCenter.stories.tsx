@@ -58,7 +58,9 @@ export const Default: Story = {
     );
     const block = handoff.closest<HTMLElement>('[data-now-handoff]')!;
     await expect(within(block).getByText('Breakdown approved')).toBeVisible();
-    await expect(await within(block).findByText('4 documents · 05f9d80', {}, wait)).toBeVisible();
+    await expect(
+      await within(block).findByText('Work committed · 05f9d80', {}, wait),
+    ).toBeVisible();
     await expect(within(block).queryByText(/No gaps or conflicts/)).toBeNull();
     await userEvent.click(within(block).getByRole('button', { name: 'View feedback' }));
     const view = await feedbackView();

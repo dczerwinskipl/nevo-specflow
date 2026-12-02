@@ -19,7 +19,7 @@ const ICONS: Record<HandoffTone, { readonly name: IconName; readonly className: 
 /**
  * The last hand-off of a workflow (or the agent's result waiting for the owner): its outcome as the
  * row's title, then one line each for the step, who handed it over and when, what was committed
- * ("[commit] 3 documents · 3ca401a") and "View feedback ›", which opens the shared Feedback view
+ * ("[commit] Work committed · 3ca401a") and "View feedback ›", which opens the shared Feedback view
  * (workflow-execution.md, "Feedback"). Feedback is never previewed here: one place presents it. The
  * row itself opens nothing (one chevron per block: View feedback's; the history is the header's
  * action). Shared by the Specification's and a Task's Now.
@@ -38,7 +38,7 @@ export function LastHandoff({
   readonly outcome: string;
   /** The step, who handed it over and when, one line each: ["Review the breakdown", "Claude Code · Opus 5.5", "Nov 25, 5:09 PM"]. */
   readonly lines?: readonly string[];
-  /** What was committed: "3 documents · 3ca401a". */
+  /** What was committed: "Work committed · 3ca401a". */
   readonly commit?: string;
   readonly tone: HandoffTone;
   /** Opens the hand-off's feedback in the Feedback view; absent: the hand-off left none. */

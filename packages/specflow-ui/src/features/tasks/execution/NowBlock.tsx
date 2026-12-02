@@ -160,7 +160,7 @@ export interface NowBlockProps {
    * still shows the agent and its Session.
    */
   readonly executor?: ReactNode;
-  /** What the attempt that handed over committed ("4 documents · 05f9d80"). */
+  /** What the attempt that handed over committed ("Work committed · 05f9d80"). */
   readonly handoffCommit?: string;
   /**
    * The agent's process runs (`useAgentAttemptNow`): the state line leads with the in-progress mark

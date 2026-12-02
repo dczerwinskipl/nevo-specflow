@@ -40,11 +40,15 @@
     "./design-system/theme": {
       "types": "./dist/design-system/theme.d.ts",
       "import": "./dist/design-system/theme.js"
+    },
+    "./design-system/theme-preference": {
+      "types": "./dist/design-system/themePreference.d.ts",
+      "import": "./dist/design-system/themePreference.js"
     }
   },
   "scripts": {
-    "build": "pnpm generate:brand-environment && vite build && tsc -p tsconfig.build.json && node scripts/ship-fonts.mjs && node scripts/verify-package.mjs",
-    "generate:brand-environment": "tsx scripts/generate-brand-environment.mts",
+    "build": "pnpm generate:tokens && vite build && tsc -p tsconfig.build.json && node scripts/ship-fonts.mjs && node scripts/verify-package.mjs",
+    "generate:tokens": "tsx scripts/generate-design-tokens.mts",
     "check:token-classes": "tsx scripts/token-classes.ts",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.test.json && tsc -p tsconfig.tools.json",
     "lint": "eslint .",

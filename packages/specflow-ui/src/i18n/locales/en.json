@@ -1160,6 +1160,7 @@
       "goalHelp": "Saved in the specification overview. The agent reads it first.",
       "footNote": "Opens the agent’s session once it starts.",
       "submit": "Create and run with agent",
+      "admissionFailed": "Could not check the project’s limit of agents at once. Create is not blocked: the start checks it again, and the page after Create says if the agent could not start.",
       "prerequisite": {
         "ownerFirst": "The first step is yours. Use Manually.",
         "noWorkflow": "No agent can start this archetype. Use Manually.",

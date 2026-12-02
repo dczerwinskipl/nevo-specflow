@@ -41,11 +41,14 @@ const catalogue: DemoCatalogue = {
 function Fixture({
   providers = managedProviders,
   admission = {},
+  admissionFails = false,
   onProjectStarted = () => undefined,
 }: {
   providers?: ProviderDescriptor[];
   /** What the project says about starting a new agent now (its limit of agents at once). */
   admission?: AgentAdmissionCheck;
+  /** The project's limit cannot be checked (the Runtime does not answer). */
+  admissionFails?: boolean;
   onProjectStarted?: (operationId: string) => void;
 }) {
   const client = useMemo(createSpecFlowQueryClient, []);
@@ -60,14 +63,15 @@ function Fixture({
         ...defaults.projectCreationApi,
         archetypes: () => Promise.resolve(catalogue),
         createOptions: () => Promise.resolve(createOptionsWireFixture('default')),
-        agentAdmission: () => Promise.resolve(admission),
+        agentAdmission: () =>
+          admissionFails ? Promise.reject(new Error('unavailable')) : Promise.resolve(admission),
       },
       managedSessionsApi: {
         ...defaults.managedSessionsApi,
         providers: () => Promise.resolve({ items: providers }),
       },
     });
-  }, [providers, admission]);
+  }, [providers, admission, admissionFails]);
 
   return (
     <QueryClientProvider client={client}>
@@ -217,6 +221,22 @@ export const AgentFormAtTheAgentLimit: Story = {
     ).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'Utwórz i uruchom z agentem' }));
     await expect(args.onProjectStarted).not.toHaveBeenCalled();
+  },
+};
+
+/** The limit could not be checked: said in the Agent section, and Create is not blocked by it. */
+export const AgentFormAdmissionCheckFailed: Story = {
+  args: { onProjectStarted: fn(), admissionFails: true },
+  play: async ({ canvas, userEvent, args }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Z agentem/ }));
+    const section = within(
+      (await canvas.findByRole('heading', { name: 'Agent' })).closest('section')!,
+    );
+    await expect(await section.findByText(/Nie udało się sprawdzić limitu agentów/)).toBeVisible();
+    await canvas.findByRole('radio', { name: 'Nowe środowisko pracy' });
+    await userEvent.type(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }), 'Limity');
+    await userEvent.click(canvas.getByRole('button', { name: 'Utwórz i uruchom z agentem' }));
+    await waitFor(() => expect(args.onProjectStarted).toHaveBeenCalled());
   },
 };
 

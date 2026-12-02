@@ -1160,6 +1160,7 @@
       "goalHelp": "Zapisany w przeglądzie specyfikacji. Agent czyta go najpierw.",
       "footNote": "Otworzy sesję agenta, gdy ten wystartuje.",
       "submit": "Utwórz i uruchom z agentem",
+      "admissionFailed": "Nie udało się sprawdzić limitu agentów działających naraz w projekcie. Tworzenie nie jest zablokowane: start sprawdzi go ponownie, a strona po utworzeniu powie, jeśli agent nie wystartował.",
       "prerequisite": {
         "ownerFirst": "Pierwszy krok należy do Ciebie. Wybierz Ręcznie.",
         "noWorkflow": "Agent nie może zacząć tego archetypu. Wybierz Ręcznie.",
@@ -2620,7 +2621,7 @@
           "more": "i jeszcze {{count}}",
           "hint": "Zacommituj je albo cofnij te, których nie potrzebujesz, i sprawdź ponownie.",
           "bodyTakenOver": "Te pliki agent zostawił niezacommitowane w <subject>{{title}}</subject>, zanim jego krok został przejęty. Agent startuje z zacommitowanego checkoutu, żeby wszystko, co zmieni się potem, było jego pracą.",
-          "bodyStopped": "Te pliki agent <subject>{{title}}</subject> zostawił niezacommitowane, gdy zatrzymał się bez wyniku. Agent startuje z zacommitowanego checkoutu, żeby wszystko, co zmieni się potem, było jego pracą."
+          "bodyStopped": "Te pliki agent pracujący nad <subject>{{title}}</subject> zostawił niezacommitowane, gdy zatrzymał się bez wyniku. Agent startuje z zacommitowanego checkoutu, żeby wszystko, co zmieni się potem, było jego pracą."
         },
         "ownerWork": {
           "title": "Najpierw zacommituj lub cofnij swoje zmiany",

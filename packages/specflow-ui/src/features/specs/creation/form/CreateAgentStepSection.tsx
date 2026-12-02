@@ -1,6 +1,6 @@
 import { useId, useRef, type RefObject } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { Icon, Typography, cn } from '@nevo/ui';
+import { Icon, InlineNote, Typography, cn } from '@nevo/ui';
 import type { ArchetypeFirstStep } from '@nevo/specflow-contracts/documents';
 import { productIcons } from '../../../../shared/product-icons';
 import { TextAction } from '../../../../shared/actions/TextAction';
@@ -34,6 +34,7 @@ export function CreateAgentStepSection({
   onUseManual,
   providersRef,
   blocker,
+  blockerCheckFailed = false,
   checkingBlocker = false,
   onCheckBlocker,
 }: {
@@ -52,6 +53,8 @@ export function CreateAgentStepSection({
    * as Run with agent explains it, with Check again; absent when nothing project-wide blocks it.
    */
   blocker?: UnavailableAgent | undefined;
+  /** The project's limit could not be checked: said, without blocking (the start checks it). */
+  blockerCheckFailed?: boolean;
   checkingBlocker?: boolean;
   onCheckBlocker?: () => void;
 }) {
@@ -142,6 +145,14 @@ export function CreateAgentStepSection({
               onRefresh={onRefresh}
               focusFallback={() => fallback.current}
             />
+          )}
+          {blockerCheckFailed && (
+            <InlineNote tone="info" role="status">
+              {t('create.agentStep.admissionFailed')}{' '}
+              <TextAction disabled={checkingBlocker} onClick={onCheckBlocker}>
+                {t('sessionStart.diagnostics.checkAgain')}
+              </TextAction>
+            </InlineNote>
           )}
           {blocker && (
             <AgentBlocker

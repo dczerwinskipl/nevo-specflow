@@ -250,7 +250,8 @@ vertically centred in the tile.
   Runtime's detail, the hint and **Check again**) and Create is blocked with "As many agents as the
   project allows are working. Wait until one of them stops, then check again in the Agent
   section." Nothing is created for an agent that would not start. A check that fails blocks
-  nothing: the start judges the limit itself, and the progress page explains a refusal.
+  nothing: the Agent section says the limit could not be checked (an info note with **Check
+  again**), the start judges the limit itself, and the progress page explains a refusal.
 - **Going back keeps the draft.** Back to ways to start and the other way (or Use Manually) keep the
   name, goal, archetype, workspace and agent. Leaving Create altogether still asks first.
 - **Progress.** The checklist ends with **Starting the agent on <step>**. The Runtime owns the start

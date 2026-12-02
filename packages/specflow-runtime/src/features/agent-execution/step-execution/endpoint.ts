@@ -169,11 +169,8 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
       onRequest: requireCapability({
         resource: SpecCapabilities,
         capability: SpecCapabilities.capabilities.Create,
-        scope: (): Readonly<Record<string, string>> => {
-          const projectId = options.projectId?.();
-
-          return projectId === undefined ? {} : { projectId };
-        },
+        // As Create's own routes (`/api/specs/create-options`, `POST /api/specs`) ask it.
+        scope: {},
       }),
       schema: {
         tags: ['Workflow'],

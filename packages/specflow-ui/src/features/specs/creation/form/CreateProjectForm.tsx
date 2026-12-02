@@ -551,6 +551,7 @@ export function CreateProjectForm({
                   onUseManual={() => onUseManual?.(currentDraft())}
                   providersRef={providersRef}
                   blocker={agentBlocker}
+                  blockerCheckFailed={admission.isError}
                   checkingBlocker={admission.isFetching}
                   onCheckBlocker={() => void admission.refetch()}
                 />

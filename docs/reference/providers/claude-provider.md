@@ -180,11 +180,14 @@ binding are not exposed.
 Terminal facts are held until the process owner has stopped the tree; a protocol outcome with
 unverified settlement stays unknown. Abort with positive settlement becomes cancelled or
 interrupted. Cancellation attempts native interrupt first, with a bounded forced-stop fallback; a
-forced stop without a native result keeps the Engine claim unknown. A writer outcome is published
-only after Engine settles the receipt.
+forced stop without a native result keeps the Engine claim unknown. The one exception is SpecFlow's
+own stop of a process whose output it refused (below): once its tree is proven stopped it settles
+`interrupted` (`host-stopped`). A writer outcome is published only after Engine settles the
+receipt.
 
 Native `api_error` results (including HTTP 429) become safe structured failures; native error prose
-is excluded. Loss without an authoritative outcome stays unknown. Provider-supplied thinking text is
+is excluded. Loss without an authoritative outcome (Claude ended on its own, the connection
+failed, or a tree that cannot be proven stopped) stays unknown. Provider-supplied thinking text is
 reasoning content; numeric `system/thinking_tokens` frames, foreground `tool_progress` metadata
 (including the 30-second heartbeat whose parent is the open tool call itself) and
 `system/permission_denied` for an open tool call (its error tool result follows) and the

@@ -549,8 +549,9 @@ run, a return waits or its result is being applied.
   **Check outcome** (main) asks the machine running SpecFlow again; if it still cannot tell, end the
   agent's process there, then check again. Distinct from Stopping: nobody asked it to stop, and it
   blocks its whole checkout, not one step. The ⋯ menu is gone. An agent SpecFlow stopped itself
-  (it refused the agent's output) is never shown here: its process is proven ended, so the attempt
-  is **Stopped without a result**, with the reason in its Session.
+  (it refused the agent's output) is shown here only when its process tree cannot be proven ended;
+  once it is proven ended the attempt is **Stopped without a result**, with the reason in its
+  Session.
 
 ### Other subjects while an agent holds the checkout
 

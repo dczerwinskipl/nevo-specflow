@@ -119,6 +119,56 @@ both only when both apply.
   describes the current content relative to that baseline, not whether an edit happened.
   `authored` → nothing. Unknown (no `contentState`) → nothing.
 
+#### Content-state presentation
+
+Owner decision, 2026-11-30: use a small filled neutral dot on the existing document glyph, a separate
+warning for an actual workflow blocker, and the initial-content choice in the existing filter
+popover. Keep compact rows and file-name priority. This replaces the earlier hollow-circle control
+and dedicated filter counter; it adds no document-state or filtering framework.
+
+The dot is a learned cue: an independent first read associated it with unread or modified content.
+The owner accepted it explicitly after that limitation was reported. Its meaning is therefore
+stated in the row tooltip/accessibility text and plainly in the opened document; the symbol alone
+MUST NOT be described as self-explanatory.
+
+- `baseline` means that the document still contains its initial content. Present it neutrally;
+  do not assert quality, completeness or that the user must perform a particular edit.
+- `authored` removes that initial-content fact. It MUST NOT imply that the document is complete,
+  reviewed or ready. An unavailable content state MUST NOT imply readiness.
+- Use the existing shared document-state policy and row presentation owner for both content and
+  workflow states. Pass the real content state to that policy; do not classify it independently
+  in the tree and the file menu or create a separate presentation framework for this one state.
+- The initial-content dot belongs on the existing document glyph and takes no additional width
+  from the file name. Preserve the document's existing type/format icon and the main file's icon.
+  The dot is decorative within the file-opening control, with no separate hit target or Tab stop.
+  Clicking the glyph or name opens the file. The reader shows the initial-content explanation
+  plainly near the document heading; a tooltip is only a shortcut, not the touch explanation.
+- Actual workflow requirements remain separate from the content marker. Their existing adaptive
+  control uses the `28rem` row-container threshold, not the screen width, with a warning triangle
+  for an actual blocker and the full reason in its disclosure.
+- The initial-content explanation is concise: **Initial content only**; **This document still
+  contains its initial content.**; **This does not block workflow progress.** Localize faithfully.
+  Do not use the stronger "requires authoring" copy. The note about non-blocking content must not
+  obscure a separate actual workflow blocker on the same document.
+- The file's ellipsis menu remains for file operations. State disclosure is independent of it.
+- Integrate the initial-content choice into the existing filter popover instead of a dedicated
+  count/toggle above the tree. Compose it with the existing path/name and type filters. Clearing
+  the search preserves the content filter; the shared Clear filters action resets all active
+  filters. Preserve active filter recovery when its count becomes zero; unknown content states
+  are not initial content. The existing filter trigger remains reachable for a single type and
+  for an active zero-result content choice; recovery focus returns to that trigger when the
+  selected file leaves the content filter after a save. Its badge counts selected type choices
+  plus the content choice, excluding the separate search field.
+- A filter must not silently conceal existing problems: retain hidden-missing-file feedback and
+  disclose when active filters hide workflow-blocking documents. This adds no blocking policy.
+
+**Deferred: unfinished-document lifecycle.** Owner decision, 2026-11-29: #225 covers the
+untouched-template cue only. An explicit per-document Draft/Ready authoring state is tracked in
+[issue #232](https://github.com/dczerwinskipl/nevo-specflow/issues/232), outside this PR. It needs
+its own persisted source and state-transition decisions. The Documentation reader's frontmatter
+status, the Specification/Task status and unsaved editor drafts remain different facts. Editing
+alone MUST NOT mark a document ready. This task adds no hard blocking policy.
+
 #### Workflow relations
 
 - **Relation.** How the workflow's gates use the document now: **Needed to finish <step>**,
@@ -127,26 +177,31 @@ both only when both apply.
   gate and always names that step. A row shows the relations of its own registry only (`scope`): a
   Task step's gate on a Specification document is not shown on the Specification's rows.
 
-#### Combined row label
+#### Combined row meaning
 
-- **Together.** "Initial content only · needed to finish Write the specification": the content state
-  first, then the relation.
+Content and workflow facts stay distinct and use the existing shared state-policy owner; they
+must not be reclassified independently by each row and its actions menu.
 
-| Content state | Relation                                                       | Label (this tree)                                         | Tone                             |
-| ------------- | -------------------------------------------------------------- | --------------------------------------------------------- | -------------------------------- |
-| baseline      | none                                                           | Initial content only                                      | muted (a standing fact)          |
-| authored      | none                                                           | none                                                      | —                                |
-| any           | needed to finish / needed to start, blocking now (`blocksNow`) | [Initial content only · n]eeded to finish / start <step>  | attention, with its warning icon |
-| any           | needed to start, not blocking now; used                        | [Initial content only · n]eeded to start / used in <step> | secondary (the work at hand)     |
+| Content state | Workflow relation                                | Meaning to communicate                                                                    |
+| ------------- | ------------------------------------------------ | ----------------------------------------------------------------------------------------- |
+| baseline      | none                                             | Still has initial content; neutral fact without blocking work                             |
+| authored      | none                                             | Content changed; no claim of completeness or readiness                                    |
+| unknown       | none                                             | No content-state knowledge; no claim of readiness                                         |
+| any           | needed to finish / needed to start, blocking now | Concrete unmet requirement and its consequence, plus initial-content fact when applicable |
+| any           | needed to start, not blocking now; used          | Existing workflow relation, plus initial-content fact when applicable                     |
 
-- The attention tone is only for a relation whose gate refuses the action the run waits for now (`blocksNow`); the content state never adds attention.
-- The tooltip adds the full label, the gate and the sections it still lacks ("Needs the Acceptance section").
+The existing workflow blocker retains its separate meaning and consequence. In this tree a relation
+is the dominant summary when present; the independent disclosure retains its full step, gate and
+missing sections, and the initial-content explanation when applicable. A content fact never dilutes
+the warning about an actual blocker.
+
+- The state disclosure adds the full label, the gate and the sections it still lacks ("Needs the Acceptance section").
 - In a narrow row (under `28rem`) the Overview and Task detail shorten the label: the relation drops its step ("Needed to finish", "Initial content · needed to finish"; "Used in this step" stays as it is), since Now beside it names the step.
-- This tree keeps the step: only a label that does not fit beside the name takes its own line under it, right-aligned, and wraps there over more lines when it needs them (never cut); the name is not cut for it.
+- This tree keeps the full step and reason in the state disclosure. Its control adapts between a compact glyph and concise text by row width; a narrow status must not introduce a second line or displace the file name.
 
-- While the workflow projection loads, the rows show their content state only (no layout change when the relations arrive).
+- While the workflow projection loads, the rows show their known content state only; absence of a loaded relation is not evidence that no workflow requirement applies.
 - When it cannot be read, the rows keep their content state and a quiet note after the list says that the workflow's requirements could not be loaded, so no row silently reads as "not needed". (The Overview shows no label until the projection has answered, then the final ones: its header never flips between "N · initial content only" and per-row labels.) A save or a tree operation refreshes the projection, so a gate the change satisfies stops saying "needed".
-- Once the run ended no gate relates a document, so a closed Specification shows only **Initial content only**.
+- Once the run ended no gate relates a document, so a closed Specification may still carry the non-blocking initial-content cue.
 - Rows are never reordered by their label.
 - The archetype's expected types (3.4) are a separate, type-level fact and never say "needed".
 

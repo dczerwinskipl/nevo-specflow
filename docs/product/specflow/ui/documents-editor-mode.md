@@ -28,6 +28,11 @@ document owns only what they mean in the product. Approved mock: Storybook
 
 - **Layout:** tree is Primary, document Secondary (`AppWorkspace fit="available"`). Wide 25/75, Compact 1/3–2/3; tree max 360 px. At workspace width 840 px or more it is permanently visible, never a drawer.
 
+- **Initial content:** when the authoritative document-tree read reports initial content, show its
+  plain explanation near the opened document's heading. Meaning and copy belong to
+  [Documents tree — content-state presentation](documents-tree.md#content-state-presentation).
+  This explains the glyph marker on touch and does not add an editing action or readiness state.
+
 ### Contents and properties
 
 Only Markdown **preview** with at least two H1–H4 headings has Contents.

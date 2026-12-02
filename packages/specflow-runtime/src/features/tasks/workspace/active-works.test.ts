@@ -12,6 +12,7 @@ import {
   ATTEMPT_OUTCOME_UNKNOWN,
   activeWorksOf,
   openAgentAttemptsOf,
+  specificationAttemptAttentionOf,
   type AgentTurnActivity,
   type OpenAgentAttempt,
 } from './active-works';
@@ -311,5 +312,51 @@ describe('openAgentAttemptsOf', () => {
         endedAt: '2026-12-01T11:00:00.000Z',
       }),
     ]);
+  });
+});
+
+describe('specificationAttemptAttentionOf', () => {
+  const own = { step: { id: 'implement', title: 'Implementation' }, attempt: 1, startedAt: 'x' };
+  const input = (overrides: Partial<Parameters<typeof specificationAttemptAttentionOf>[0]>) =>
+    specificationAttemptAttentionOf({
+      specId: 'spec',
+      specificationTitle: 'Spec',
+      attempt: own,
+      turn: turn({ turn: 'ended' }),
+      attention: [],
+      ...overrides,
+    });
+
+  it('says an interrupted or unknown attempt on the Specification, by its step', () => {
+    expect(input({})).toMatchObject({
+      kind: 'specification',
+      targetId: 'spec',
+      code: ATTEMPT_INTERRUPTED,
+      stepTitle: 'Implementation',
+    });
+    expect(input({ turn: turn({ turn: 'unknown' }) })).toMatchObject({
+      code: ATTEMPT_OUTCOME_UNKNOWN,
+    });
+    expect(Value.Check(WorkspaceAttentionSchema, input({}))).toBe(true);
+  });
+
+  it('adds nothing while it works, for another step, or when the Engine names that step already', () => {
+    expect(input({ turn: turn() })).toBeUndefined();
+    expect(input({ turn: turn({ turn: 'ended', step: 'review' }) })).toBeUndefined();
+    expect(input({ attempt: undefined })).toBeUndefined();
+    expect(
+      input({
+        attention: [
+          {
+            subject: { kind: 'specification', specId: 'spec' },
+            step: 'implement',
+            reason: 'step-ready',
+            actor: 'owner',
+            action: 'start-step',
+            message: 'Start Implementation.',
+          } as unknown as AttentionItem,
+        ],
+      }),
+    ).toBeUndefined();
   });
 });

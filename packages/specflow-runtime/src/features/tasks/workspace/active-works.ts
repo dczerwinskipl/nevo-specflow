@@ -38,12 +38,15 @@ export interface AgentTurnActivity {
   readonly endedAt?: string;
 }
 
-/** The Runtime's reading of a Task's open agent attempt; `undefined` when it knows none. */
-export type AgentTurnActivitySource = (subject: {
-  readonly kind: 'task';
-  readonly specId: string;
-  readonly taskId: string;
-}) => Promise<AgentTurnActivity | undefined>;
+/**
+ * The Runtime's reading of a subject's open agent attempt (a Task's, or the Specification's own);
+ * `undefined` when it knows none.
+ */
+export type AgentTurnActivitySource = (
+  subject:
+    | { readonly kind: 'task'; readonly specId: string; readonly taskId: string }
+    | { readonly kind: 'specification'; readonly specId: string },
+) => Promise<AgentTurnActivity | undefined>;
 
 /** The attention code of a Task whose agent attempt is interrupted (the owner decides). */
 export const ATTEMPT_INTERRUPTED = 'attempt-interrupted';
@@ -107,6 +110,45 @@ export function openAgentAttemptsOf(
 }
 
 /**
+ * The Specification's own active agent attempt (its run at a step an agent works on), as ONE Engine
+ * reading recorded it; `undefined` when there is none, or its pinned workflow changed. Pure.
+ */
+export function openSpecificationAttemptOf(
+  basis: Pick<InspectionBasis, 'reading' | 'catalogue'>,
+): SpecificationAttempt | undefined {
+  const specification = basis.reading.inspection.specification;
+  const run = specification?.record.run;
+  const position = run?.position;
+  if (!run || specification.definitionChanged || position?.state !== 'active') {
+    return undefined;
+  }
+
+  const record = run.attempts.find(
+    (candidate) => candidate.step === position.step && candidate.attempt === position.attempt,
+  );
+  if (!record || record.actor?.class !== 'agent') {
+    return undefined;
+  }
+
+  const title = basis.catalogue
+    .workflow(run.workflow.id)
+    ?.steps.find((step) => step.id === position.step)?.title;
+
+  return {
+    step: { id: position.step, title: title ?? position.step },
+    attempt: position.attempt,
+    startedAt: record.startedAt,
+  };
+}
+
+/** What the state of an active agent attempt is read from: its step, number and start. */
+export interface SpecificationAttempt {
+  readonly step: { readonly id: string; readonly title: string };
+  readonly attempt: number;
+  readonly startedAt: string;
+}
+
+/**
  * Where an active agent attempt stands, from its Turn: `working` while the Turn runs or its
  * proposed result is applied (and when the Runtime cannot read the Turn: nothing says it stopped),
  * `stopping` once the owner stopped it, `outcome-unknown` when SpecFlow cannot tell whether its
@@ -114,8 +156,8 @@ export function openAgentAttemptsOf(
  * `interrupted`: the Turn ended without a result that moved the run, or it never got its Session
  * (the owner continues, takes over or returns). With the time that state began.
  */
-function activeStateOf(
-  attempt: OpenAgentAttempt,
+export function activeStateOf(
+  attempt: Pick<OpenAgentAttempt, 'step' | 'attempt' | 'startedAt'>,
   turn: AgentTurnActivity | undefined,
 ): { readonly state: ActiveWork['state']; readonly at: string } {
   const current =
@@ -141,31 +183,72 @@ function activeStateOf(
   }
 }
 
-/** The Requires attention item of an interrupted attempt, or one whose outcome is unknown, on its Task. */
-function attemptItem(
-  attempt: OpenAgentAttempt,
+/**
+ * The Requires attention item of an interrupted attempt, or one whose outcome is unknown, on what it
+ * works on: its Task, or the Specification itself (the Overview and the list row say the same).
+ */
+export function attemptItem(
+  target:
+    | { readonly kind: 'task'; readonly taskId: string; readonly title: string }
+    | { readonly kind: 'specification'; readonly specId: string; readonly title: string },
+  stepTitle: string,
   state: 'interrupted' | 'outcome-unknown',
 ): WorkspaceAttention {
+  const where = target.kind === 'task' ? ' on the Task' : '';
+
   return {
-    id: `task-attention.${attempt.taskId}`,
-    kind: 'task',
-    title: attempt.taskTitle,
-    targetId: attempt.taskId,
+    id:
+      target.kind === 'task'
+        ? `task-attention.${target.taskId}`
+        : `specification-attention.${target.specId}.attempt`,
+    kind: target.kind,
+    title: target.title,
+    targetId: target.kind === 'task' ? target.taskId : target.specId,
     priority: 'normal',
     ...(state === 'interrupted'
       ? {
-          reason:
-            'The agent stopped without a result: continue it, take it over or return the step on the Task.',
+          reason: `The agent stopped without a result: continue it, take it over or return the step${where}.`,
           code: ATTEMPT_INTERRUPTED,
         }
       : {
-          reason:
-            'SpecFlow cannot tell whether the agent is still working: check its outcome on the Task.',
+          reason: `SpecFlow cannot tell whether the agent is still working: check its outcome${where}.`,
           code: ATTEMPT_OUTCOME_UNKNOWN,
         }),
-    stepTitle: attempt.step.title,
+    stepTitle,
     actor: 'owner',
   };
+}
+
+/**
+ * The Requires attention item the Specification's own active agent attempt adds: interrupted or
+ * outcome unknown by its Turn ({@link activeStateOf}, which reads only a Turn of the same step and
+ * attempt), unless the Engine already has an item on the Specification for that step. Pure.
+ */
+export function specificationAttemptAttentionOf(input: {
+  readonly specId: string;
+  readonly specificationTitle: string;
+  readonly attempt: SpecificationAttempt | undefined;
+  readonly turn: AgentTurnActivity | undefined;
+  readonly attention: readonly AttentionItem[];
+}): WorkspaceAttention | undefined {
+  const { attempt } = input;
+  if (!attempt) {
+    return undefined;
+  }
+
+  const { state } = activeStateOf(attempt, input.turn);
+  const named = input.attention.some(
+    (item) => item.subject.kind === 'specification' && item.step === attempt.step.id,
+  );
+  if ((state !== 'interrupted' && state !== 'outcome-unknown') || named) {
+    return undefined;
+  }
+
+  return attemptItem(
+    { kind: 'specification', specId: input.specId, title: input.specificationTitle },
+    attempt.step.title,
+    state,
+  );
 }
 
 /**
@@ -214,7 +297,13 @@ export function activeWorksOf(input: {
       ({ state, at } = activeStateOf(attempt, input.turns.get(attempt.taskId)));
       // At most one item per Task: one the Engine already has (a hold) stands for it.
       if ((state === 'interrupted' || state === 'outcome-unknown') && !named.has(attempt.taskId)) {
-        attention.push(attemptItem(attempt, state));
+        attention.push(
+          attemptItem(
+            { kind: 'task', taskId: attempt.taskId, title: attempt.taskTitle },
+            attempt.step.title,
+            state,
+          ),
+        );
       }
     }
 

@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import type { RequestAuthorization } from '../../../auth';
 import type { CurrentSpecRecord } from '../repository/model';
 import { getCurrentOverview } from './get-overview';
-import type { SpecificationAttemptTurn } from './row-attention';
 
 const everyone = {
   can: () => true,
@@ -214,83 +213,6 @@ describe('getCurrentOverview', () => {
       classification: { section: 'in-progress' },
     });
     expect(errors).toHaveLength(1);
-    expect(Value.Check(CurrentSpecsOverviewSchema, overview)).toBe(true);
-  });
-
-  it("adds the Specification's own interrupted agent attempt, never one that still works", async () => {
-    const agentStep = (id: string, number = 1): CurrentSpecRecord =>
-      record({
-        id,
-        workflow: {
-          kind: 'step',
-          state: 'active',
-          step: { title: 'Gather requirements', position: 1, count: 7 },
-          attempt: {
-            number,
-            startedAt: '2026-12-02T14:09:58.884Z',
-            actor: { class: 'agent', details: { provider: 'claude', archetype: 'spec-writer' } },
-          },
-        },
-      });
-    const turns: Record<string, SpecificationAttemptTurn> = {
-      // A hard kill ended the Turn without a result (dogfood 5b, nevo-10).
-      killed: { step: 'requirements', attempt: 1, turn: 'ended' },
-      working: { step: 'requirements', attempt: 1, turn: 'working' },
-      applying: { step: 'requirements', attempt: 1, turn: 'ended', applying: true },
-      lost: { step: 'requirements', attempt: 1, turn: 'unknown' },
-      // A reading of another attempt is never applied to the row's.
-      stale: { step: 'requirements', attempt: 1, turn: 'ended' },
-    };
-    const reads: string[] = [];
-    const overview = await getCurrentOverview({
-      authorization: everyone,
-      repository: {
-        readCurrent: () =>
-          Promise.resolve({
-            revision: 'r',
-            items: [
-              agentStep('killed'),
-              agentStep('working'),
-              agentStep('applying'),
-              agentStep('lost'),
-              agentStep('stale', 2),
-              record({ id: 'owner' }),
-            ],
-          }),
-        readArchive: () => Promise.resolve({ revision: 'r', items: [] }),
-      },
-      sections: ['requires-attention', 'in-progress', 'not-started', 'ended'],
-      rowAttention: {
-        specificationAttempt: (specId) => {
-          reads.push(specId);
-
-          return Promise.resolve(turns[specId]);
-        },
-      },
-    });
-    const item = (id: string) => overview.items.find((entry) => entry.id === id);
-
-    expect(item('killed')).toMatchObject({
-      classification: { section: 'requires-attention', count: 1 },
-      attention: {
-        first: {
-          kind: 'specification',
-          targetId: 'killed',
-          code: 'attempt-interrupted',
-          stepTitle: 'Gather requirements',
-        },
-      },
-    });
-    expect(item('lost')).toMatchObject({
-      attention: { first: { code: 'attempt-outcome-unknown' } },
-    });
-    for (const id of ['working', 'applying', 'stale']) {
-      expect(item(id)).toMatchObject({ classification: { section: 'in-progress' } });
-      expect(item(id)?.attention).toBeUndefined();
-    }
-
-    // Only a row whose own step an agent works on is read.
-    expect(reads).not.toContain('owner');
     expect(Value.Check(CurrentSpecsOverviewSchema, overview)).toBe(true);
   });
 });

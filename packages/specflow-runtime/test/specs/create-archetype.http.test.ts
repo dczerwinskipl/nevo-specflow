@@ -89,7 +89,7 @@ describe('GET /api/specs/archetypes', () => {
         archetypes: { id: string; version: number; documents: { id: string }[] }[];
         documentTypes: { id: string; instructions: string }[];
       }>();
-      expect(response.headers.etag).toBe(`"${catalogue.revision}"`);
+      expect(response.headers.etag).toMatch(new RegExp(`^"${catalogue.revision}\.[0-9a-f]{16}"$`));
       expect(catalogue.defaultArchetypeId).toBeUndefined();
       expect(catalogue.archetypes.map((item) => item.id)).toEqual([
         'architecture',
@@ -223,6 +223,44 @@ describe('definition problems on the catalogue route', () => {
       const rewordedBody = reworded.json<{ revision: string }>();
       expect(reworded.statusCode).toBe(200);
       expect(rewordedBody.revision).toBe(broken.json<{ revision: string }>().revision);
+    } finally {
+      await context.app.close();
+    }
+  });
+
+  it('serves the first step of the bound workflow and changes the ETag when only it changes', async () => {
+    const context = await server();
+    try {
+      const get = (extra: Record<string, string> = {}) =>
+        context.app.inject({
+          method: 'GET',
+          url: '/api/specs/archetypes',
+          headers: { ...context.headers, ...extra },
+        });
+      type Body = {
+        revision: string;
+        archetypes: { id: string; firstStep?: { id: string; title: string; agent: boolean } }[];
+      };
+      const before = await get();
+      const first = before.json<Body>();
+      expect(first.archetypes.find((item) => item.id === 'feature')?.firstStep).toEqual({
+        id: 'requirements',
+        title: 'Gather requirements',
+        agent: true,
+      });
+      expect((await get({ 'if-none-match': before.headers.etag! })).statusCode).toBe(304);
+
+      const file = definition(context.root, 'workflow', 'specification-standard.yaml');
+      const text = await readFile(file, 'utf8');
+      await writeFile(file, text.replace('title: Gather requirements', 'title: Collect requirements'));
+      const after = await get({ 'if-none-match': before.headers.etag! });
+      expect(after.statusCode).toBe(200);
+      expect(after.headers.etag).not.toBe(before.headers.etag);
+      const changed = after.json<Body>();
+      expect(changed.revision).toBe(first.revision);
+      expect(changed.archetypes.find((item) => item.id === 'feature')?.firstStep?.title).toBe(
+        'Collect requirements',
+      );
     } finally {
       await context.app.close();
     }

@@ -41,3 +41,6 @@ E6 was delivered.
 In attempt 1 of Gather requirements, the owner pressed **Start workflow** expecting the agent to
 gather the requirements, and got an owner attempt. The owner files this Now-block wording as a
 separate UI bug (decisions.md, D1).
+
+
+Owner note (dogfood 5, 2 Dec): archetype-first-step taken over by the owner after the agent stop. (research.md)

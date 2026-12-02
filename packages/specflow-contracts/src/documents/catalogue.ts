@@ -57,6 +57,17 @@ export const ArchetypeWorkflowSchema = Type.Object(
   { additionalProperties: false },
 );
 
+/** The first step of an archetype's bound workflow; `agent`: an agent can execute it. */
+export const ArchetypeFirstStepSchema = Type.Object(
+  {
+    id: Type.String({ minLength: 1 }),
+    title: Type.String({ minLength: 1 }),
+    agent: Type.Boolean(),
+  },
+  { additionalProperties: false },
+);
+export type ArchetypeFirstStep = Static<typeof ArchetypeFirstStepSchema>;
+
 export const ArchetypeInfoSchema = Type.Object(
   {
     id: CatalogueIdSchema,
@@ -68,6 +79,8 @@ export const ArchetypeInfoSchema = Type.Object(
     requirements: Type.Array(ArchetypeRequirementSchema),
     documents: Type.Array(ArchetypeTemplateInfoSchema),
     workflow: Type.Optional(ArchetypeWorkflowSchema),
+    /** Absent without a valid execution binding. */
+    firstStep: Type.Optional(ArchetypeFirstStepSchema),
   },
   { additionalProperties: false },
 );

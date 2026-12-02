@@ -1,6 +1,47 @@
-import type { ArchetypeCatalogue } from '@nevo/specflow-contracts/documents';
+import type { ArchetypeCatalogue, ArchetypeFirstStep } from '@nevo/specflow-contracts/documents';
 
+import {
+  resolveSpecificationExecution,
+  type ExecutionCatalogue,
+} from '../../workflow/definitions/catalogue';
 import type { ProjectCatalogue } from '../definitions/project-catalogue';
+
+/**
+ * The first step of the archetype's bound workflow; absent without a valid binding. `agent` is true
+ * for a work step whose executors include `agent`.
+ */
+function firstStepFact(
+  execution: ExecutionCatalogue | undefined,
+  archetypeId: string,
+): { firstStep: ArchetypeFirstStep } | Record<string, never> {
+  const firstStep = firstStepOf(execution, archetypeId);
+
+  return firstStep ? { firstStep } : {};
+}
+
+function firstStepOf(
+  execution: ExecutionCatalogue | undefined,
+  archetypeId: string,
+): ArchetypeFirstStep | undefined {
+  if (!execution) {
+    return undefined;
+  }
+  const resolved = resolveSpecificationExecution(execution, archetypeId);
+  if (resolved.kind !== 'resolved') {
+    return undefined;
+  }
+  const { workflow } = resolved;
+  const step = workflow.steps.find((item) => item.id === workflow.entryStep);
+  if (!step) {
+    return undefined;
+  }
+
+  return {
+    id: step.id,
+    title: step.title,
+    agent: step.kind === 'work' && step.executors.includes('agent'),
+  };
+}
 
 /**
  * The catalogue in its public (contract) shape: the resolved definitions plus `revision`. A template
@@ -10,7 +51,7 @@ import type { ProjectCatalogue } from '../definitions/project-catalogue';
  */
 export function toArchetypeCatalogue(
   source: Pick<ProjectCatalogue, 'catalogue'> &
-    Partial<Pick<ProjectCatalogue, 'problems' | 'problemsTruncated'>> & {
+    Partial<Pick<ProjectCatalogue, 'problems' | 'problemsTruncated' | 'execution'>> & {
       readonly unstableRead?: boolean;
     },
 ): ArchetypeCatalogue {
@@ -55,6 +96,7 @@ export function toArchetypeCatalogue(
         ...(template.instructions !== undefined ? { instructions: template.instructions } : {}),
         content: template.content,
       })),
+      ...firstStepFact(source.execution, archetype.id),
     })),
   };
 }

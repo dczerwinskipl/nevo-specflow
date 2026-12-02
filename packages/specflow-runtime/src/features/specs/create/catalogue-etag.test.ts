@@ -33,3 +33,29 @@ describe('catalogueEtag', () => {
     expect(catalogueEtag({ ...base, unstableRead: true })).not.toBe('"abc"');
   });
 });
+
+describe('catalogueEtag first steps', () => {
+  const withStep = (title: string, agent = true): ArchetypeCatalogue => ({
+    ...base,
+    archetypes: [
+      {
+        id: 'feature',
+        version: 1,
+        title: 'Feature',
+        description: 'd',
+        useWhen: 'u',
+        requirements: [],
+        documents: [],
+        firstStep: { id: 'first', title, agent },
+      },
+    ],
+  });
+
+  it('changes with the first step although the revision does not', () => {
+    const tag = catalogueEtag(withStep('One'));
+    expect(tag).not.toBe('"abc"');
+    expect(catalogueEtag(withStep('One'))).toBe(tag);
+    expect(catalogueEtag(withStep('Other'))).not.toBe(tag);
+    expect(catalogueEtag(withStep('One', false))).not.toBe(tag);
+  });
+});

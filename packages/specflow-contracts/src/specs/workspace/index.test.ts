@@ -22,6 +22,7 @@ function workspace() {
           total: 0,
           attention: [],
           overview: { rows: [], compact: [] },
+          activeWorks: [],
         },
       },
       documents: { state: 'unavailable', reason: 'not_implemented' },

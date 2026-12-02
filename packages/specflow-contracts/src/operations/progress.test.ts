@@ -13,8 +13,14 @@ const operationId = '3f0a6d4e-8f2a-4b6e-9d0a-1c2b3d4e5f60';
 const at = '2026-01-01T00:00:00.000Z';
 
 describe('operation progress contract', () => {
-  it('registers the Specification create kind with a stable public step vocabulary', () => {
-    expect(Object.keys(OPERATION_KINDS)).toEqual(['specification-create']);
+  it('registers the Specification create and agent start kinds with stable public step vocabularies', () => {
+    expect(Object.keys(OPERATION_KINDS)).toEqual(['specification-create', 'agent-step-execution']);
+    expect(OPERATION_KINDS['agent-step-execution'].steps).toEqual([
+      'checking',
+      'recording',
+      'opening-session',
+      'starting-agent',
+    ]);
     expect(OPERATION_KINDS['specification-create'].steps).toEqual([
       'reserving',
       'preparing-workspace',

@@ -29,6 +29,12 @@ it.each(['tested', 'provisional', 'unsupported'])(
     expect(
       Value.Check(ProviderDescriptorSchema, {
         ...descriptor,
+        reasonCode: 'PROVIDER_EXECUTION_DISABLED',
+      }),
+    ).toBe(true);
+    expect(
+      Value.Check(ProviderDescriptorSchema, {
+        ...descriptor,
         reasonCode: 'arbitrary-native-error',
       }),
     ).toBe(false);

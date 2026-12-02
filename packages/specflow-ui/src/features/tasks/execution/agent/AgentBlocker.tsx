@@ -92,7 +92,8 @@ export function AgentBlocker({
   urgent = false,
 }: {
   readonly option: UnavailableAgent;
-  readonly specId: string;
+  /** The Specification whose checkout is meant; absent before one exists (Create with an agent). */
+  readonly specId?: string;
   readonly step: string;
   /** The agent role's name ("Implementer agent"); absent when the Runtime names none. */
   readonly role: string | undefined;
@@ -131,7 +132,7 @@ export function AgentBlocker({
     extra = (
       <>
         <Paths option={option} />
-        <CheckoutPath specId={specId} />
+        {specId !== undefined ? <CheckoutPath specId={specId} /> : null}
       </>
     );
   } else if ((NO_AGENT_REASONS as readonly string[]).includes(option.reason)) {

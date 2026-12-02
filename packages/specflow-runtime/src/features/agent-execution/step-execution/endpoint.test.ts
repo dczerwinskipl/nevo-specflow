@@ -19,14 +19,17 @@ import type { AgentStepExecution } from './operation';
 const SPEC = 'spec-1';
 const alice = { kind: 'user' as const, id: 'alice' };
 const viewer = { kind: 'user' as const, id: 'viewer' };
+const creator = { kind: 'user' as const, id: 'creator' };
 const policy = createAuthorization({
   resources: [SpecCapabilities],
   roles: {
     manage: [SpecCapabilities.capabilities.View, SpecCapabilities.capabilities.Manage],
     viewer: [SpecCapabilities.capabilities.View],
+    create: [SpecCapabilities.capabilities.Create],
   },
   assignments: [
     { subject: alice, role: 'manage', scope: { specId: SPEC } },
+    { subject: creator, role: 'create', scope: {} },
     { subject: viewer, role: 'viewer', scope: { specId: SPEC } },
   ],
 });
@@ -62,6 +65,24 @@ const ask = (
   });
 
 describe('agent step execution routes', () => {
+  it('answers whether a new agent could start in the project, for one who may create', async () => {
+    const blocker = {
+      kind: 'unavailable' as const,
+      reason: 'agent-limit' as const,
+      detail: '3 agents are already working in this project.',
+    };
+    const check = (user: typeof alice) =>
+      appWith({ admission: () => Promise.resolve({ blocker }) }, user).inject({
+        method: 'GET',
+        url: '/api/agent-execution/check',
+      });
+
+    const allowed = await check(creator);
+    expect(allowed.statusCode).toBe(200);
+    expect(allowed.json()).toEqual({ blocker });
+    expect((await check(viewer)).statusCode).toBe(403);
+  });
+
   it('explains an unavailable agent with its reason and paths (409, before anything starts)', async () => {
     const app = appWith({
       startAgentStepExecution: () =>

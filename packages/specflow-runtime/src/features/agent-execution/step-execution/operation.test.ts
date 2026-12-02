@@ -656,6 +656,19 @@ describe('agent step execution', () => {
     expect(shown.kind === 'ready' ? shown.next?.agent.kind : undefined).toBe('available');
   });
 
+  it('tells Create with an agent the project limit before anything exists, as a start judges it', async () => {
+    const full = fakes({
+      slots: { claims: ['live-1', 'live-2'], live: ['live-1', 'live-2'], max: 2 },
+    });
+    await expect(full.execution.admission()).resolves.toMatchObject({
+      blocker: { kind: 'unavailable', reason: 'agent-limit' },
+    });
+    expect(full.calls).toEqual([]);
+
+    const free = fakes({ slots: { claims: ['live-1'], live: ['live-1'], max: 2 } });
+    await expect(free.execution.admission()).resolves.toEqual({});
+  });
+
   it("names the agent holding the checkout for another subject, never for the subject's own", async () => {
     const hold: CheckoutHold = {
       kind: 'agent-outcome-unknown',

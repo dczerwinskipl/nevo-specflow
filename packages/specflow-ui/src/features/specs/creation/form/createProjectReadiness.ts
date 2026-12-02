@@ -33,6 +33,12 @@ export interface AgentPathReadiness {
   readonly anyAvailable: boolean;
   /** The chosen agent can start. */
   readonly chosenAvailable: boolean;
+  /**
+   * Whether the project lets a new agent start now (`GET /api/agent-execution/check`): `loading`
+   * until it answered, `blocked` while its limit of agents at once is reached. A check that failed
+   * blocks nothing (`ready`): the start judges the limit itself.
+   */
+  readonly admission?: 'loading' | 'ready' | 'blocked';
 }
 
 /** Whether the project Create form can be submitted and, if not, the one reason shown in the footer. */
@@ -137,7 +143,15 @@ function agentPathProblem(
     return { message: message('create.agentStep.prerequisite.noAgent') };
   }
 
-  return agent.chosenAvailable
-    ? undefined
-    : { message: message('create.prerequisite.provider'), field: 'provider' };
+  if (!agent.chosenAvailable) {
+    return { message: message('create.prerequisite.provider'), field: 'provider' };
+  }
+
+  if (agent.admission === 'loading') {
+    return { message: message('create.agentStep.prerequisite.agentsLoading') };
+  }
+
+  return agent.admission === 'blocked'
+    ? { message: message('create.agentStep.prerequisite.agentLimit') }
+    : undefined;
 }

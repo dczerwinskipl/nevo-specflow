@@ -5,6 +5,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, waitFor, within } from 'storybook/test';
 import type { DemoCatalogue } from '@nevo/specflow-contracts/demo';
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
+import type { AgentAdmissionCheck } from '@nevo/specflow-contracts/workflow';
 import { TestServicesRouterContext } from '../../../../../test-support/app/TestServicesRouterContext';
 import { createSpecFlowQueryClient } from '../../../../app/queryClient';
 import { VisitStateProvider } from '../../../../app/VisitStateProvider';
@@ -39,9 +40,12 @@ const catalogue: DemoCatalogue = {
 
 function Fixture({
   providers = managedProviders,
+  admission = {},
   onProjectStarted = () => undefined,
 }: {
   providers?: ProviderDescriptor[];
+  /** What the project says about starting a new agent now (its limit of agents at once). */
+  admission?: AgentAdmissionCheck;
   onProjectStarted?: (operationId: string) => void;
 }) {
   const client = useMemo(createSpecFlowQueryClient, []);
@@ -56,13 +60,14 @@ function Fixture({
         ...defaults.projectCreationApi,
         archetypes: () => Promise.resolve(catalogue),
         createOptions: () => Promise.resolve(createOptionsWireFixture('default')),
+        agentAdmission: () => Promise.resolve(admission),
       },
       managedSessionsApi: {
         ...defaults.managedSessionsApi,
         providers: () => Promise.resolve({ items: providers }),
       },
     });
-  }, [providers]);
+  }, [providers, admission]);
 
   return (
     <QueryClientProvider client={client}>
@@ -177,6 +182,41 @@ export const AgentFormOtherAgentsUnavailable: Story = {
     await expect(section.queryByRole('button', { name: 'Jak naprawić' })).toBeNull();
     // The other agents still say why, in their own tiles.
     await expect(section.getByRole('radio', { name: /Codex/ })).toBeInTheDocument();
+  },
+};
+
+/**
+ * As many agents as the project allows already work (dogfood 5, D5): the Agent section explains it
+ * before submit, as Run with agent does, and Create does not offer a start that would fail.
+ */
+export const AgentFormAtTheAgentLimit: Story = {
+  args: {
+    onProjectStarted: fn(),
+    admission: {
+      blocker: {
+        kind: 'unavailable',
+        reason: 'agent-limit',
+        detail:
+          '3 agents are already working in this project, as many as it allows at once (sessions.maxConcurrentAgents: 3). This one can start when one of them stops.',
+      },
+    },
+  },
+  play: async ({ canvas, userEvent, args }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Z agentem/ }));
+    const section = within(
+      (await canvas.findByRole('heading', { name: 'Agent' })).closest('section')!,
+    );
+    await expect(
+      await section.findByText('Pracuje tylu agentów, ilu pozwala projekt'),
+    ).toBeVisible();
+    await expect(section.getByText(/sessions\.maxConcurrentAgents: 3/)).toBeVisible();
+    await expect(section.getByRole('button', { name: 'Sprawdź ponownie' })).toBeVisible();
+    await userEvent.type(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' }), 'Limity');
+    await expect(
+      await canvas.findByText(/Pracuje już tylu agentów, ilu projekt pozwala naraz/),
+    ).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Utwórz i uruchom z agentem' }));
+    await expect(args.onProjectStarted).not.toHaveBeenCalled();
   },
 };
 

@@ -214,6 +214,27 @@ export const AgentWorkLeftBySchema = Type.Object({
 });
 export type AgentWorkLeftBy = Static<typeof AgentWorkLeftBySchema>;
 
+/** An agent that cannot do the step now, with the reason and the facts that explain it. */
+export const AgentUnavailableOptionSchema = Type.Object({
+  kind: Type.Literal('unavailable'),
+  reason: literals(AGENT_UNAVAILABLE_REASONS),
+  /** What precisely blocks it, in plain words (the provider's readiness, the holder). */
+  detail: Type.Optional(Type.String()),
+  /**
+   * `dirty-baseline`, `baseline-changed`, `owner-work-uncommitted`: the paths (the first of
+   * `count`), checkout-relative.
+   */
+  paths: Type.Optional(array(Type.String())),
+  count: Type.Optional(Type.Integer({ minimum: 0 })),
+  /** `checkout-busy`: the agent attempt holding the checkout, when one does (what it works on). */
+  holder: Type.Optional(CheckoutHoldSchema),
+  /** `dirty-baseline`: the ended agent attempt these paths are the work of, when its journal says so. */
+  leftBy: Type.Optional(AgentWorkLeftBySchema),
+  /** The launch that would be used once the blocker is resolved, when one resolves. */
+  launch: Type.Optional(AgentLaunchSchema),
+  independent: Type.Optional(Type.Literal(true)),
+});
+
 export const AgentOptionSchema = Type.Union([
   Type.Object({
     kind: Type.Literal('available'),
@@ -245,25 +266,7 @@ export const AgentOptionSchema = Type.Union([
      */
     workMode: Type.Optional(Type.Object({ providerModeId: Type.String(), title: Type.String() })),
   }),
-  Type.Object({
-    kind: Type.Literal('unavailable'),
-    reason: literals(AGENT_UNAVAILABLE_REASONS),
-    /** What precisely blocks it, in plain words (the provider's readiness, the holder). */
-    detail: Type.Optional(Type.String()),
-    /**
-     * `dirty-baseline`, `baseline-changed`, `owner-work-uncommitted`: the paths (the first of
-     * `count`), checkout-relative.
-     */
-    paths: Type.Optional(array(Type.String())),
-    count: Type.Optional(Type.Integer({ minimum: 0 })),
-    /** `checkout-busy`: the agent attempt holding the checkout, when one does (what it works on). */
-    holder: Type.Optional(CheckoutHoldSchema),
-    /** `dirty-baseline`: the ended agent attempt these paths are the work of, when its journal says so. */
-    leftBy: Type.Optional(AgentWorkLeftBySchema),
-    /** The launch that would be used once the blocker is resolved, when one resolves. */
-    launch: Type.Optional(AgentLaunchSchema),
-    independent: Type.Optional(Type.Literal(true)),
-  }),
+  AgentUnavailableOptionSchema,
 ]);
 export type AgentOption = Static<typeof AgentOptionSchema>;
 

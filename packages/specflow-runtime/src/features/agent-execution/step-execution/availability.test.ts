@@ -2,6 +2,7 @@ import type { AgentLaunch, AgentOption } from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
 
 import {
+  agentLimitDetail,
   chosenLaunch,
   withRuntimeReasons,
   sessionWorkMode,
@@ -179,5 +180,13 @@ describe('the work mode of a continued agent Session', () => {
     expect(sessionWorkMode({ providerModes }, 'plan')).toBeUndefined();
     expect(sessionWorkMode({ providerModes }, undefined)).toBeUndefined();
     expect(sessionWorkMode(undefined, 'auto')).toBeUndefined();
+  });
+});
+
+describe("the project's limit of agents at once", () => {
+  it('blocks only once as many agents work as the project allows', () => {
+    expect(agentLimitDetail(undefined)).toBeUndefined();
+    expect(agentLimitDetail({ running: 2, max: 3 })).toBeUndefined();
+    expect(agentLimitDetail({ running: 3, max: 3 })).toContain('sessions.maxConcurrentAgents: 3');
   });
 });

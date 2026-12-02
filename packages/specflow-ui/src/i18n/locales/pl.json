@@ -1165,7 +1165,8 @@
         "noWorkflow": "Agent nie może zacząć tego archetypu. Wybierz Ręcznie.",
         "agentsLoading": "Sprawdzanie, którzy agenci mogą wystartować…",
         "agentsFailed": "Nie udało się sprawdzić agentów. Sprawdź ponownie w sekcji Agent.",
-        "noAgent": "Żaden agent nie może teraz wystartować. Napraw jednego powyżej albo wróć i utwórz specyfikację ręcznie."
+        "noAgent": "Żaden agent nie może teraz wystartować. Napraw jednego powyżej albo wróć i utwórz specyfikację ręcznie.",
+        "agentLimit": "Pracuje już tylu agentów, ilu projekt pozwala naraz. Poczekaj, aż któryś się zatrzyma, i sprawdź ponownie w sekcji Agent."
       }
     }
   },

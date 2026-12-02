@@ -59,6 +59,35 @@ const launchOf = (option: AgentOption): Pick<Unavailable, 'launch' | 'independen
     : {};
 
 /**
+ * Why no agent can start in this project now, in plain words, when the project's limit of agents at
+ * once is reached (`running >= max`); `undefined` otherwise. One judgement for every start: Run with
+ * agent and Continue (through {@link withRuntimeReasons}) and Create with an agent, before anything
+ * exists.
+ */
+export function agentLimitDetail(agents: AgentRuntimeFacts['agents']): string | undefined {
+  if (!agents || agents.running < agents.max) {
+    return undefined;
+  }
+
+  const { running, max, awaitingRecovery = 0 } = agents;
+  const held =
+    awaitingRecovery === 0
+      ? ''
+      : awaitingRecovery === 1
+        ? ' One of them is an attempt awaiting recovery after a crash: it keeps its slot until ' +
+          'its Session is recovered (open it and use Check outcome).'
+        : ` ${String(awaitingRecovery)} of them are attempts awaiting recovery after a crash: ` +
+          'they keep their slots until their Sessions are recovered (open each and use Check ' +
+          'outcome).';
+
+  return (
+    `${String(running)} agents are already working in this project, as many as it allows at ` +
+    `once (sessions.maxConcurrentAgents: ${String(max)}). This one can start when one of them ` +
+    `stops.${held}`
+  );
+}
+
+/**
  * The agent option with the Runtime's reasons applied, in the order an owner resolves them: what the
  * definitions say first (unchanged), then the demo, a provider that cannot run, another agent in the
  * subject's checkout, the project's limit of agents at once, and the checkout's baseline. The launch stays on an unavailable option, so the dialog can show which
@@ -94,24 +123,9 @@ export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts
     });
   }
 
-  if (facts.agents && facts.agents.running >= facts.agents.max) {
-    const { running, max, awaitingRecovery = 0 } = facts.agents;
-    const held =
-      awaitingRecovery === 0
-        ? ''
-        : awaitingRecovery === 1
-          ? ' One of them is an attempt awaiting recovery after a crash: it keeps its slot until ' +
-            'its Session is recovered (open it and use Check outcome).'
-          : ` ${String(awaitingRecovery)} of them are attempts awaiting recovery after a crash: ` +
-            'they keep their slots until their Sessions are recovered (open each and use Check ' +
-            'outcome).';
-
-    return unavailable('agent-limit', {
-      detail:
-        `${String(running)} agents are already working in this project, as many as it allows at ` +
-        `once (sessions.maxConcurrentAgents: ${String(max)}). This one can start when one of them ` +
-        `stops.${held}`,
-    });
+  const limit = agentLimitDetail(facts.agents);
+  if (limit !== undefined) {
+    return unavailable('agent-limit', { detail: limit });
   }
 
   if (facts.baseline) {

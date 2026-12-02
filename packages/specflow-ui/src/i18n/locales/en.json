@@ -1165,7 +1165,8 @@
         "noWorkflow": "No agent can start this archetype. Use Manually.",
         "agentsLoading": "Checking which agents can start…",
         "agentsFailed": "Could not check which agents can start. Check again in the Agent section.",
-        "noAgent": "No agent can start right now. Fix one above, or go back and create it manually."
+        "noAgent": "No agent can start right now. Fix one above, or go back and create it manually.",
+        "agentLimit": "As many agents as the project allows are working. Wait until one of them stops, then check again in the Agent section."
       }
     }
   },

@@ -6,7 +6,13 @@ import { productIcons } from '../../../../shared/product-icons';
 import { TextAction } from '../../../../shared/actions/TextAction';
 import { workModeFor } from '@nevo/specflow-contracts/sessions';
 import { AgentAvailabilityNote, agentCanStart } from '../../../sessions';
-import { AgentSession, type AgentCatalogue, type FreshChoice } from '../../../tasks';
+import {
+  AgentBlocker,
+  AgentSession,
+  type AgentCatalogue,
+  type FreshChoice,
+  type UnavailableAgent,
+} from '../../../tasks';
 import { createControlWidth } from '../createFormLayout';
 
 /**
@@ -27,6 +33,9 @@ export function CreateAgentStepSection({
   onChoice,
   onUseManual,
   providersRef,
+  blocker,
+  checkingBlocker = false,
+  onCheckBlocker,
 }: {
   /** The selected archetype's first step; undefined when it starts no workflow. */
   firstStep: ArchetypeFirstStep | undefined;
@@ -38,6 +47,13 @@ export function CreateAgentStepSection({
   onUseManual: () => void;
   /** The agent tiles, so a blocked Create can lead to them. */
   providersRef?: RefObject<HTMLDivElement | null>;
+  /**
+   * Why no agent can start in this project now (the project's limit of agents at once), explained
+   * as Run with agent explains it, with Check again; absent when nothing project-wide blocks it.
+   */
+  blocker?: UnavailableAgent | undefined;
+  checkingBlocker?: boolean;
+  onCheckBlocker?: () => void;
 }) {
   const { t } = useTranslation();
   const headingId = useId();
@@ -125,6 +141,15 @@ export function CreateAgentStepSection({
               refreshing={refreshing}
               onRefresh={onRefresh}
               focusFallback={() => fallback.current}
+            />
+          )}
+          {blocker && (
+            <AgentBlocker
+              option={blocker}
+              step={firstStep.title}
+              role={undefined}
+              checking={checkingBlocker}
+              onCheckAgain={onCheckBlocker}
             />
           )}
         </div>

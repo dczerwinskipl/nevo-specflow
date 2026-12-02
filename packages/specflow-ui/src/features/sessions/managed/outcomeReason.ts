@@ -4,7 +4,11 @@ import type { ConversationEntry } from '@nevo/specflow-contracts/sessions';
 type TurnError = NonNullable<ConversationEntry['error']>;
 
 /** Stable failure reasons the UI words itself (`TurnError.reason`). */
-const knownReasons = ['claude-policy-check-failed'] as const;
+const knownReasons = [
+  'claude-policy-check-failed',
+  'project-busy',
+  'execution-workspace-unavailable',
+] as const;
 /** Error codes the Runtime records without words of its own in the conversation. */
 const explainedCodes = ['TURN_CONFLICT', 'PROCESS_STOPPED'] as const;
 

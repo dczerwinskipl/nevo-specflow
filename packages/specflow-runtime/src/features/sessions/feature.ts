@@ -201,6 +201,7 @@ export function createSessionsFeature(
               : undefined,
             options.workspaceOccupancy,
             options.invocationCapabilities,
+            app.log,
           )
         : undefined;
       if (coordinator) {

@@ -9,6 +9,7 @@ import type { SessionEffects, SessionEffectIdentity } from './effects';
 import type { SessionDriver, Invocation, EmitFact } from '../providers/driver';
 import { createMockDriver } from '../providers/mock';
 import { SessionError } from '../errors';
+import type { SessionLog } from './log';
 import type { TurnOutcome } from '@nevo/specflow-contracts/sessions';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
@@ -27,13 +28,17 @@ afterEach(async () => {
 /**
  * `lostProcess`: the driver records this native process and dispatches, then loses the agent (as a
  * Runtime crash does), leaving the Turn and its claim unknown. `failedAdmissions`: that many claim
- * admissions fail as an Engine error that is no refusal (a busy control lock), with no claim.
+ * admissions fail as an Engine error that is no refusal, with no claim. `recovery.gate`: the
+ * Engine's reconcile waits for it (`entered` resolves once one waits); `recovery.fails`: it fails.
  */
 async function fixture(
   failTerminal = false,
   lostProcess?: NativeProcessIdentity,
   failedAdmissions = 0,
+  recovery: { gate?: Promise<void>; fails?: boolean; log?: SessionLog } = {},
 ) {
+  const entered = Promise.withResolvers<void>();
+  let reconciles = 0;
   root = await mkdtemp(join(tmpdir(), 'managed-effects-'));
   let phase = 'admitted',
     receipt: TurnOutcome = 'completed',
@@ -82,7 +87,17 @@ async function fixture(
         },
       });
     },
-    reconcile(identity) {
+    async reconcile(identity) {
+      reconciles++;
+      entered.resolve();
+      await recovery.gate;
+      if (recovery.fails) {
+        throw new SessionError(
+          'SESSION_RECOVERY_REQUIRED',
+          'Engine execution evidence could not be confirmed.',
+        );
+      }
+
       // As the Engine does: a claim that was never admitted (or only admitted) and no native
       // dispatch is admitted under the lock and retired as not dispatched.
       if (!identity.nativeDispatched && (owner === undefined || phase === 'admitted')) {
@@ -91,18 +106,14 @@ async function fixture(
       }
 
       if (phase === 'not-dispatched' && owner?.binding === identity.binding) {
-        return Promise.resolve(
-          identity.nativeDispatched
-            ? undefined
-            : { process: 'stopped', outcome: 'interrupted', source: 'not-dispatched' },
-        );
+        return identity.nativeDispatched
+          ? undefined
+          : { process: 'stopped', outcome: 'interrupted', source: 'not-dispatched' };
       }
 
-      return Promise.resolve(
-        phase === 'settled' && owner?.binding === identity.binding
-          ? { process: 'stopped', outcome: receipt, source: 'native-result' }
-          : undefined,
-      );
+      return phase === 'settled' && owner?.binding === identity.binding
+        ? { process: 'stopped', outcome: receipt, source: 'native-result' }
+        : undefined;
     },
     settleStopped(identity) {
       // The claim lifecycle: only an unsettled, dispatched claim of the same binding settles.
@@ -186,7 +197,18 @@ async function fixture(
       return store.call(command);
     },
   };
-  runtime = createSessionCoordinator(wrapped, driver, 'project', true, context, effects);
+  runtime = createSessionCoordinator(
+    wrapped,
+    driver,
+    'project',
+    true,
+    context,
+    effects,
+    undefined,
+    undefined,
+    undefined,
+    recovery.log,
+  );
   const { sessionId } = await runtime.create('actor', {
     requestId: randomUUID(),
     providerId: 'controlled',
@@ -197,6 +219,8 @@ async function fixture(
   return {
     sessionId,
     start,
+    entered: entered.promise,
+    reconciles: () => reconciles,
     phase: () => phase,
     scope: (value: string) => {
       scope = value;
@@ -285,6 +309,67 @@ it('settles a Turn whose claim admission failed as not started, without a click 
   ).toBe(true);
   expect(f.phase()).toBe('not-dispatched');
   expect(f.start).not.toHaveBeenCalled();
+}, 20000);
+
+it('keeps the Turn unknown and reports why when the settlement at its end fails', async () => {
+  const warn = vi.fn();
+  const f = await fixture(false, undefined, 1, { fails: true, log: { warn } });
+  await runtime!.start('actor', f.sessionId, { requestId: randomUUID(), message: 'Write' });
+  await vi.waitFor(() =>
+    expect(warn).toHaveBeenCalledWith(
+      expect.objectContaining({ sessionId: f.sessionId }),
+      'A Turn with an unknown outcome could not be settled when it ended.',
+    ),
+  );
+  expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn?.state).toBe('unknown');
+  // The failure that ended it unknown was reported too, with what the Engine said.
+  expect(warn).toHaveBeenCalledWith(
+    expect.objectContaining({ err: expect.any(SessionError) as unknown, driverInvoked: false }),
+    expect.stringContaining('An agent Turn ended with an unknown outcome') as string,
+  );
+  expect(f.start).not.toHaveBeenCalled();
+}, 20000);
+
+it('settles once when Check outcome races the settlement at the end of the Turn', async () => {
+  const warn = vi.fn();
+  const gate = Promise.withResolvers<void>();
+  const f = await fixture(false, undefined, 1, { gate: gate.promise, log: { warn } });
+  await runtime!.start('actor', f.sessionId, { requestId: randomUUID(), message: 'Write' });
+  // The settlement at the Turn's end waits in the Engine; the owner presses Check outcome now.
+  await f.entered;
+  const turnId = (await runtime!.snapshot(f.sessionId, 'actor')).activeTurn!.turnId;
+  const checked = runtime!.reconcile('actor', f.sessionId, turnId, randomUUID());
+  // Both ask the Engine before either settles the Turn.
+  await vi.waitFor(() => expect(f.reconciles()).toBe(2));
+  gate.resolve();
+  await expect(checked).resolves.toMatchObject({ outcome: 'interrupted' });
+  await vi.waitFor(async () =>
+    expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn).toBeUndefined(),
+  );
+  const snapshot = await runtime!.snapshot(f.sessionId, 'actor');
+  expect(snapshot.entries.filter((entry) => entry.kind === 'outcome')).toHaveLength(1);
+  expect(warn).not.toHaveBeenCalledWith(
+    expect.anything(),
+    expect.stringContaining('could not be settled') as string,
+  );
+}, 20000);
+
+it('closes promptly while a settlement at the end of a Turn still waits, and says nothing of it', async () => {
+  const warn = vi.fn();
+  const gate = Promise.withResolvers<void>();
+  const f = await fixture(false, undefined, 1, { gate: gate.promise, log: { warn } });
+  await runtime!.start('actor', f.sessionId, { requestId: randomUUID(), message: 'Write' });
+  await f.entered;
+  const closing = Date.now();
+  await runtime!.close();
+  expect(Date.now() - closing).toBeLessThan(4000);
+  runtime = undefined;
+  gate.resolve();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(warn).not.toHaveBeenCalledWith(
+    expect.anything(),
+    expect.stringContaining('could not be settled') as string,
+  );
 }, 20000);
 
 /** A real process standing in for the agent, with the identity a launch records for it. */

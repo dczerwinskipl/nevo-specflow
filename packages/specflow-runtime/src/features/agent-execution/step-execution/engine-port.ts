@@ -27,6 +27,7 @@ import {
   type RecordAgentOwnerMessageResult,
   type OwnerReturnResult,
   type CheckoutHold,
+  type AgentWorkLeftBy,
   type ReturnToStepInput,
   type TakeOverAgentAttemptInput,
   type TakeOverAgentAttemptResult,
@@ -39,6 +40,7 @@ import {
 
 import { renderAgentBrief } from '../brief/render';
 import { checkoutHoldOf } from './checkout-hold';
+import { workLeftBy } from './left-by';
 import type { AgentRuntimeFacts } from './availability';
 
 /** The agent attempt the subject's active step is in, as the Engine recorded it. */
@@ -237,6 +239,52 @@ export function createAgentStepEngine(dependencies: {
     return page.items.filter((record) => record.phase !== 'settled');
   }
 
+  /** The agent attempt holding a checkout, from that checkout's unsettled claims. */
+  async function holdOf(
+    claims: Awaited<ReturnType<typeof unsettled>>,
+  ): Promise<CheckoutHold | undefined> {
+    if (!claims.some((record) => record.intent.attempt)) {
+      return undefined;
+    }
+
+    const attempts = await dependencies.openAttempts();
+
+    return checkoutHoldOf(claims, {
+      journal: (attemptId) => attempts.journal.read(attemptId),
+      title: (subject) => titleOf(attempts, subject),
+    });
+  }
+
+  /**
+   * The ended agent attempt of the Specification whose work the dirty paths are (the last agent
+   * attempt of each of its subjects), when its journal says so.
+   */
+  async function leftByOf(
+    specId: string,
+    workspaceId: string,
+    dirty: { readonly paths: readonly string[]; readonly count: number },
+  ): Promise<AgentWorkLeftBy | undefined> {
+    const attempts = await dependencies.openAttempts();
+    const snapshot = await readExecutionSnapshotForRead(attempts.workflow, specId);
+    const runs = [
+      snapshot.specification?.value.run,
+      ...snapshot.runs.map((entry) => entry.value.run),
+    ];
+    const candidates = runs.flatMap((run) => {
+      const binding = [...(run?.attempts ?? [])]
+        .reverse()
+        .map((record) => agentAttemptBindingOf(record))
+        .find((found) => found !== undefined);
+
+      return binding ? [binding.attemptId] : [];
+    });
+
+    return workLeftBy(dirty, workspaceId, candidates, {
+      journal: (attemptId) => attempts.journal.read(attemptId),
+      title: (subject) => titleOf(attempts, subject),
+    });
+  }
+
   return {
     actions: async (subject) => inspectActionsForRead(await dependencies.openWorkflow(), subject),
     async activeAttempt(subject) {
@@ -250,16 +298,23 @@ export function createAgentStepEngine(dependencies: {
     claimPhase: async (invocationId) =>
       (await inspectWorkspaceExecution(engine, invocationId))?.phase,
     async busyWriter(workspaceId) {
-      const held = (await unsettled()).find((record) => holdsCheckout(record, workspaceId));
+      const claims = (await unsettled()).filter((record) => holdsCheckout(record, workspaceId));
+      const held = claims[0];
       if (!held) {
         return undefined;
       }
 
+      // Named by what its agent works on (the attempt's subject; its Session names the step), never
+      // by a bare Session id.
+      const holder = await holdOf(claims);
+      const unknown = holder ? holder.kind === 'agent-outcome-unknown' : held.phase === 'unknown';
+      const agent = holder ? `the agent working on ${holder.subject.title}` : 'an agent';
+
       return {
-        detail:
-          held.phase === 'unknown'
-            ? `SpecFlow cannot tell whether the agent of Session ${held.intent.ownerId} is still running; nothing can be saved in this checkout until that is known.`
-            : `The agent of Session ${held.intent.ownerId} is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.`,
+        detail: unknown
+          ? `SpecFlow cannot tell whether ${agent} is still running; nothing can be saved in this checkout until that is known.`
+          : `${agent.charAt(0).toUpperCase()}${agent.slice(1)} is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.`,
+        ...(holder ? { holder } : {}),
       };
     },
     async runningAgents() {
@@ -268,17 +323,7 @@ export function createAgentStepEngine(dependencies: {
         .map((record) => record.intent.operationId);
     },
     async checkoutHold(workspaceId) {
-      const items = (await unsettled()).filter((record) => holdsCheckout(record, workspaceId));
-      if (!items.some((record) => record.intent.attempt)) {
-        return undefined;
-      }
-
-      const attempts = await dependencies.openAttempts();
-
-      return checkoutHoldOf(items, {
-        journal: (attemptId) => attempts.journal.read(attemptId),
-        title: (subject) => titleOf(attempts, subject),
-      });
+      return holdOf((await unsettled()).filter((record) => holdsCheckout(record, workspaceId)));
     },
     async archetypeAllowlist(archetype, provider) {
       return (await dependencies.openWorkflow()).catalogue
@@ -299,12 +344,20 @@ export function createAgentStepEngine(dependencies: {
         const reason =
           error instanceof AttributionRefusalError ? BASELINE_REASONS[error.code] : undefined;
         if (error instanceof AttributionRefusalError && reason !== undefined) {
+          const dirty = { paths: error.attribution.paths, count: error.attribution.count };
+          // The work an ended agent attempt left, when its journal says so (not "changed outside").
+          const leftBy =
+            reason === 'dirty-baseline'
+              ? await leftByOf(subject.specId, workspaceId, dirty)
+              : undefined;
+
           return {
             reason,
             // The Engine's sentence: which files and what to do about them.
             detail: error.message,
-            paths: [...error.attribution.paths],
-            count: error.attribution.count,
+            paths: [...dirty.paths],
+            count: dirty.count,
+            ...(leftBy ? { leftBy } : {}),
           };
         }
 

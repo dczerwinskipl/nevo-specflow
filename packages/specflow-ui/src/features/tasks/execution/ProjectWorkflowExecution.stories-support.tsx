@@ -584,7 +584,7 @@ function handoffHistory(projection: WorkflowActionProjection): WorkflowHistory {
 
 /** The projection reads no Git: a dirty checkout shows only in the check and the refused start. */
 const projectedAgent = (agentCase: AgentCase) =>
-  agentOptions[agentCase === 'dirty' ? 'fresh' : agentCase];
+  agentOptions[agentCase === 'dirty' || agentCase === 'dirty-taken-over' ? 'fresh' : agentCase];
 
 /** The checkout's Git in a story: off unless the story gives one (`features/git` stories). */
 const GIT_OFF: CheckoutGitApi = {

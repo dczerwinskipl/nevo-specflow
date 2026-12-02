@@ -2617,7 +2617,9 @@
           "title": "Commit or undo these changes first",
           "body": "These files changed outside SpecFlow and are not committed. The agent starts from a committed checkout, so that everything that changes afterwards is its own work. (Documents and tasks SpecFlow saved itself do not block it.)",
           "more": "and {{count}} more",
-          "hint": "Commit them, or undo the ones you do not need, then check again."
+          "hint": "Commit them, or undo the ones you do not need, then check again.",
+          "bodyTakenOver": "These files are what the agent left uncommitted in <subject>{{title}}</subject> before you took its step over. The agent starts from a committed checkout, so that everything that changes afterwards is its own work.",
+          "bodyStopped": "These files are what the agent of <subject>{{title}}</subject> left uncommitted when it stopped without a result. The agent starts from a committed checkout, so that everything that changes afterwards is its own work."
         },
         "ownerWork": {
           "title": "Commit or undo your changes first",
@@ -2645,7 +2647,10 @@
         "checkoutBusy": {
           "title": "Another agent works in this checkout",
           "body": "An agent is already working in the checkout this step works in (another task of this specification, or a specification that shares the checkout), so a second one cannot start there now. Agents of specifications in their own worktrees do not block this one.",
-          "hint": "Wait until it stops, then check again."
+          "hint": "Wait until it stops, then check again.",
+          "bodyHeld": "The agent working on <subject>{{title}}</subject> is already working in this checkout, so a second one cannot start here now. Agents of specifications in their own worktrees do not block this one.",
+          "bodyHeldUnknown": "SpecFlow cannot tell whether the agent working on <subject>{{title}}</subject> is still running, so nothing can be saved in this checkout until that is known.",
+          "hintUnknown": "Open its session and use Check outcome there, then check again."
         },
         "agentLimit": {
           "title": "As many agents as the project allows are working",

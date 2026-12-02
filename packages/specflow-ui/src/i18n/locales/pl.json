@@ -2617,7 +2617,9 @@
           "title": "Najpierw zacommituj lub cofnij te zmiany",
           "body": "Te pliki zmieniono poza SpecFlow i nie są zacommitowane. Agent startuje z zacommitowanego checkoutu, żeby wszystko, co zmieni się potem, było jego pracą. (Dokumenty i zadania zapisane przez SpecFlow nie blokują startu.)",
           "more": "i jeszcze {{count}}",
-          "hint": "Zacommituj je albo cofnij te, których nie potrzebujesz, i sprawdź ponownie."
+          "hint": "Zacommituj je albo cofnij te, których nie potrzebujesz, i sprawdź ponownie.",
+          "bodyTakenOver": "Te pliki agent zostawił niezacommitowane w <subject>{{title}}</subject>, zanim przejąłeś jego krok. Agent startuje z zacommitowanego checkoutu, żeby wszystko, co zmieni się potem, było jego pracą.",
+          "bodyStopped": "Te pliki agent <subject>{{title}}</subject> zostawił niezacommitowane, gdy zatrzymał się bez wyniku. Agent startuje z zacommitowanego checkoutu, żeby wszystko, co zmieni się potem, było jego pracą."
         },
         "ownerWork": {
           "title": "Najpierw zacommituj lub cofnij swoje zmiany",
@@ -2645,7 +2647,10 @@
         "checkoutBusy": {
           "title": "W tym checkoucie pracuje już inny agent",
           "body": "W checkoucie, w którym działa ten krok, pracuje już agent (inne zadanie tej specyfikacji albo specyfikacja dzieląca ten checkout), więc drugi nie może tam teraz wystartować. Agenci specyfikacji we własnych worktree nie blokują tego.",
-          "hint": "Poczekaj, aż się zatrzyma, i sprawdź ponownie."
+          "hint": "Poczekaj, aż się zatrzyma, i sprawdź ponownie.",
+          "bodyHeld": "Agent pracujący nad <subject>{{title}}</subject> już pracuje w tym checkoucie, więc drugi nie może tu teraz wystartować. Agenci specyfikacji we własnych worktree nie blokują tego.",
+          "bodyHeldUnknown": "SpecFlow nie wie, czy agent pracujący nad <subject>{{title}}</subject> nadal działa, więc dopóki to nie jest znane, nic nie może być zapisane w tym checkoucie.",
+          "hintUnknown": "Otwórz jego sesję i użyj tam „Sprawdź wynik”, potem sprawdź ponownie."
         },
         "agentLimit": {
           "title": "Pracuje tylu agentów, ilu pozwala projekt",

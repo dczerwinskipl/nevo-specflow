@@ -1,5 +1,10 @@
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
-import type { AgentLaunch, AgentOption } from '@nevo/specflow-engine';
+import type {
+  AgentLaunch,
+  AgentOption,
+  AgentWorkLeftBy,
+  CheckoutHold,
+} from '@nevo/specflow-engine';
 
 /**
  * What the Runtime knows about starting an agent now, beyond the definitions (explain before
@@ -12,8 +17,11 @@ export interface AgentRuntimeFacts {
   readonly sessions: boolean;
   /** The readiness of the launch's provider; absent when the option has no launch. */
   readonly provider?: { readonly ready: boolean; readonly detail?: string };
-  /** Another agent holds the subject's checkout (its Turn is unsettled). */
-  readonly busy?: { readonly detail: string };
+  /**
+   * Another agent holds the subject's checkout (its Turn is unsettled), with the agent attempt that
+   * holds it when one does.
+   */
+  readonly busy?: { readonly detail: string; readonly holder?: CheckoutHold };
   /**
    * The project's limit of agents at once (`sessions.maxConcurrentAgents`) and how many work now in
    * other checkouts; reached when `running >= max`.
@@ -37,6 +45,8 @@ export interface AgentRuntimeFacts {
     readonly detail?: string;
     readonly paths: readonly string[];
     readonly count: number;
+    /** `dirty-baseline`: the ended agent attempt these paths are the work of, when it is known. */
+    readonly leftBy?: AgentWorkLeftBy;
   };
 }
 
@@ -78,7 +88,10 @@ export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts
   }
 
   if (facts.busy) {
-    return unavailable('checkout-busy', { detail: facts.busy.detail });
+    return unavailable('checkout-busy', {
+      detail: facts.busy.detail,
+      ...(facts.busy.holder ? { holder: facts.busy.holder } : {}),
+    });
   }
 
   if (facts.agents && facts.agents.running >= facts.agents.max) {
@@ -106,6 +119,7 @@ export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts
       ...(facts.baseline.detail ? { detail: facts.baseline.detail } : {}),
       paths: facts.baseline.paths,
       count: facts.baseline.count,
+      ...(facts.baseline.leftBy ? { leftBy: facts.baseline.leftBy } : {}),
     });
   }
 

@@ -225,7 +225,7 @@ function inspect(server: Server): Promise<CreateOperationInspection> {
           agent: {
             kind: 'unavailable',
             reason: 'checkout-busy',
-            detail: 'The agent of Session s-7 is working in this checkout; wait until it stops.',
+            detail: 'An agent is working in this checkout; wait until it stops.',
           },
         },
       });

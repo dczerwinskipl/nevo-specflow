@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
+import { Trans, useTranslation } from 'react-i18next';
 import { Alert, Button } from '@nevo/ui';
 import { useWorkspaces } from '../../../workspaces/read-model';
 import { CopyAction } from '../specification/CopyAction';
 import { NO_AGENT_REASONS, type UnavailableAgent } from './agentOption';
+import type { CheckoutHold } from '@nevo/specflow-contracts/workflow';
+import { AttemptSessionLine, SubjectLink } from './CheckoutHoldNote';
 
 const MONO = 'font-mono text-content-primary [overflow-wrap:anywhere]';
 /** At most this many changed files are named, as the Close dialog lists them; the rest are counted. */
@@ -106,8 +108,26 @@ export function AgentBlocker({
   let extra: ReactNode = null;
   let detail = false;
   let needsCheck = true;
+  // The agent attempt the blocker is about, named by what it works on (a link) and its Session.
+  let attempt:
+    | {
+        readonly body: string;
+        readonly subject: CheckoutHold['subject'];
+        readonly sessionId: string;
+      }
+    | undefined;
+  let hint: string | undefined;
   if (option.reason === 'dirty-baseline' || option.reason === 'owner-work-uncommitted') {
     key = option.reason === 'dirty-baseline' ? 'dirty' : 'ownerWork';
+    if (option.reason === 'dirty-baseline' && option.leftBy) {
+      // The files are what a stopped or taken-over agent attempt left, not changes from outside.
+      attempt = {
+        body: option.leftBy.ended === 'taken-over' ? 'bodyTakenOver' : 'bodyStopped',
+        subject: option.leftBy.subject,
+        sessionId: option.leftBy.sessionId,
+      };
+    }
+
     extra = (
       <>
         <Paths option={option} />
@@ -124,6 +144,15 @@ export function AgentBlocker({
   } else if (option.reason === 'checkout-busy') {
     key = 'checkoutBusy';
     detail = true;
+    if (option.holder) {
+      const unknown = option.holder.kind === 'agent-outcome-unknown';
+      attempt = {
+        body: unknown ? 'bodyHeldUnknown' : 'bodyHeld',
+        subject: option.holder.subject,
+        sessionId: option.holder.sessionId,
+      };
+      hint = unknown ? 'hintUnknown' : undefined;
+    }
   } else if (option.reason === 'agent-limit') {
     key = 'agentLimit';
     detail = true;
@@ -144,19 +173,30 @@ export function AgentBlocker({
     >
       <div className="grid gap-2">
         <p>
-          {detail && option.detail
-            ? option.detail
-            : urgent && key === 'providerNotReady'
-              ? t('workflowExecution.agent.blocker.providerNotReady.bodyRefused', values)
-              : t(
-                  `${base}.body${key === 'noAgent' && unnamed ? 'Unnamed' : ''}` as 'workflowExecution.agent.blocker.dirty.body',
-                  values,
-                )}
+          {attempt ? (
+            <Trans
+              i18nKey={`${base}.${attempt.body}` as 'workflowExecution.agent.blocker.dirty.body'}
+              values={{ title: attempt.subject.title }}
+              components={{ subject: <SubjectLink subject={attempt.subject} /> }}
+            />
+          ) : detail && option.detail ? (
+            option.detail
+          ) : urgent && key === 'providerNotReady' ? (
+            t('workflowExecution.agent.blocker.providerNotReady.bodyRefused', values)
+          ) : (
+            t(
+              `${base}.body${key === 'noAgent' && unnamed ? 'Unnamed' : ''}` as 'workflowExecution.agent.blocker.dirty.body',
+              values,
+            )
+          )}
         </p>
         {extra}
+        {attempt && attempt.sessionId !== '' ? (
+          <AttemptSessionLine specId={attempt.subject.specId} sessionId={attempt.sessionId} />
+        ) : null}
         <p>
           {t(
-            `${base}.hint${key === 'noAgent' && unnamed ? 'Unnamed' : ''}` as 'workflowExecution.agent.blocker.dirty.hint',
+            `${base}.${hint ?? `hint${key === 'noAgent' && unnamed ? 'Unnamed' : ''}`}` as 'workflowExecution.agent.blocker.dirty.hint',
             values,
           )}
         </p>

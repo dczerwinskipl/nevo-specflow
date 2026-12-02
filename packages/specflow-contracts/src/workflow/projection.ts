@@ -178,6 +178,42 @@ export const AgentLaunchSchema = Type.Object({
 });
 export type AgentLaunch = Static<typeof AgentLaunchSchema>;
 
+/**
+ * The agent that holds the checkout this subject works in, working on another subject (the
+ * projection's own agent attempt is `agentAttempt`): while its Turn runs (`agent-working`) or
+ * SpecFlow cannot tell whether its process still runs (`agent-outcome-unknown`), nothing else can be
+ * saved in that checkout. Agents in other checkouts (another Specification's worktree) never hold
+ * it. `subject` names what it works on (a Task with `taskId`) and its title; `sessionId` its
+ * Session. Read from the execution claims and the attempt's journal, without Git.
+ */
+export const CheckoutHoldSchema = Type.Object({
+  kind: literals(['agent-working', 'agent-outcome-unknown'] as const),
+  subject: Type.Object({
+    specId: SpecIdSchema,
+    taskId: Type.Optional(TaskIdSchema),
+    title: Type.String(),
+  }),
+  sessionId: Type.String(),
+});
+export type CheckoutHold = Static<typeof CheckoutHoldSchema>;
+
+/**
+ * The ended agent attempt whose work an unavailable agent option's uncommitted paths are, when its
+ * journal says so: every path named is in the dirty set recorded when its last Turn settled. It was
+ * `stopped` (its Turn ended without a result and it is still open) or `taken-over` by the owner.
+ * `subject` names what it worked on and `sessionId` its Session.
+ */
+export const AgentWorkLeftBySchema = Type.Object({
+  ended: literals(['stopped', 'taken-over'] as const),
+  subject: Type.Object({
+    specId: SpecIdSchema,
+    taskId: Type.Optional(TaskIdSchema),
+    title: Type.String(),
+  }),
+  sessionId: Type.String(),
+});
+export type AgentWorkLeftBy = Static<typeof AgentWorkLeftBySchema>;
+
 export const AgentOptionSchema = Type.Union([
   Type.Object({
     kind: Type.Literal('available'),
@@ -220,6 +256,10 @@ export const AgentOptionSchema = Type.Union([
      */
     paths: Type.Optional(array(Type.String())),
     count: Type.Optional(Type.Integer({ minimum: 0 })),
+    /** `checkout-busy`: the agent attempt holding the checkout, when one does (what it works on). */
+    holder: Type.Optional(CheckoutHoldSchema),
+    /** `dirty-baseline`: the ended agent attempt these paths are the work of, when its journal says so. */
+    leftBy: Type.Optional(AgentWorkLeftBySchema),
     /** The launch that would be used once the blocker is resolved, when one resolves. */
     launch: Type.Optional(AgentLaunchSchema),
     independent: Type.Optional(Type.Literal(true)),
@@ -364,25 +404,6 @@ export const AgentAttemptViewSchema = Type.Object({
   work: AgentAttemptWorkSchema,
 });
 export type AgentAttemptView = Static<typeof AgentAttemptViewSchema>;
-
-/**
- * The agent that holds the checkout this subject works in, working on another subject (the
- * projection's own agent attempt is `agentAttempt`): while its Turn runs (`agent-working`) or
- * SpecFlow cannot tell whether its process still runs (`agent-outcome-unknown`), nothing else can be
- * saved in that checkout. Agents in other checkouts (another Specification's worktree) never hold
- * it. `subject` names what it works on (a Task with `taskId`) and its title; `sessionId` its
- * Session. Read from the execution claims and the attempt's journal, without Git.
- */
-export const CheckoutHoldSchema = Type.Object({
-  kind: literals(['agent-working', 'agent-outcome-unknown'] as const),
-  subject: Type.Object({
-    specId: SpecIdSchema,
-    taskId: Type.Optional(TaskIdSchema),
-    title: Type.String(),
-  }),
-  sessionId: Type.String(),
-});
-export type CheckoutHold = Static<typeof CheckoutHoldSchema>;
 
 export const GATE_UNSATISFIED_REASONS = [
   'no-document',

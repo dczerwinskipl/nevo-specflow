@@ -1113,7 +1113,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         throw new SessionError(
           'TURN_CONFLICT',
           "SpecFlow cannot tell whether the agent's last Turn is still running. Check its outcome " +
-            'first, then send the message again; nothing was sent.',
+            "first (Check outcome, in this Session or in the specification's Now), then send the " +
+            'message again; nothing was sent.',
           { reason: 'agent-outcome-unknown' },
         );
       }

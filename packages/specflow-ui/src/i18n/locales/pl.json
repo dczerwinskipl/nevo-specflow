@@ -1835,7 +1835,7 @@
       "mode-model-unsupported": "Wybrany tryb pracy nie obsługuje tego modelu. Wybierz inny model lub tryb pracy i wyślij ponownie.",
       "agent-attempt-closed": "Próba agenta zakończyła się, zanim Twoja wiadomość do niego dotarła, więc nic nie wysłano. Twoja wiadomość została zachowana.",
       "agent-attempt-refused": "Agent nie może teraz kontynuować tej próby, więc nic nie wysłano. Twoja wiadomość została zachowana; powód widać w sekcji Teraz specyfikacji.",
-      "agent-outcome-unknown": "SpecFlow nie wie, czy ostatnia tura agenta nadal trwa, więc nic nie wysłano. Najpierw sprawdź jej wynik, potem wyślij ponownie. Twoja wiadomość została zachowana.",
+      "agent-outcome-unknown": "SpecFlow nie wie, czy ostatnia tura agenta nadal trwa, więc nic nie wysłano. Najpierw użyj Sprawdź wynik w sekcji Teraz specyfikacji, potem wyślij ponownie. Twoja wiadomość została zachowana.",
       "refused": "Wiadomość nie została wysłana. Wiadomość zostaje; spróbuj ponownie albo zmień model lub tryb pracy."
     },
     "savedRequestUnreadable": "Nie można odczytać zapisanego żądania",

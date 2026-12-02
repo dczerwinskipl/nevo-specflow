@@ -1219,6 +1219,35 @@ describe("the owner's messages in the Session of an open agent attempt", () => {
     },
   );
 
+  it('replays a message recorded before the Turn outcome became unknown with its earlier result, never twice', async () => {
+    const f = fakes({ running: true });
+    const started = await f.execution.startAgentStepExecution(request(START));
+    const live = await f.execution.ownerMessage(message(M1, 'Written while it ran.'));
+    f.input.refused = true;
+    const queued = await f.execution.ownerMessage(message(M2, 'Queued while it ended.'));
+    expect([live?.delivery, queued?.delivery]).toEqual(['delivered', 'queued']);
+    const delivering = f.calls.filter((call) => call.startsWith('session.deliver')).length;
+
+    f.live.unknown = 'session';
+    // A retry of a recorded message is its record, not a new message: the same answer.
+    expect(await f.execution.ownerMessage(message(M1, 'Written while it ran.'))).toEqual({
+      delivery: 'delivered',
+      turnId: started.turnId,
+    });
+    expect(await f.execution.ownerMessage(message(M2, 'Queued while it ended.'))).toEqual({
+      delivery: 'queued',
+      turnId: started.turnId,
+    });
+
+    // Nothing written into the Turn again, recorded again or continued.
+    expect(f.calls.filter((call) => call.startsWith('session.deliver'))).toHaveLength(delivering);
+    expect(f.attempt()?.journal.ownerMessages?.map((entry) => entry.text)).toEqual([
+      'Written while it ran.',
+      'Queued while it ended.',
+    ]);
+    expect(f.calls.filter((call) => call === 'engine.start continue')).toHaveLength(0);
+  });
+
   it('with no Turn running, starts the continuation with the message as its note', async () => {
     const f = fakes();
     await f.execution.startAgentStepExecution(request(START));

@@ -525,7 +525,16 @@ rules below and named the states.
   meanwhile, and the Composer keeps what the owner types. By state: **running**, a message is
   delivered or queued as above; **unknown**, sending is refused; **interrupted with the process
   stopped**, the message is Continue's note; **completed**, the message starts a new Turn of the
-  attempt's continuation (below).
+  attempt's continuation (below). A message queued while the Turn ran, before it became unknown,
+  stays queued: it is listed among the attempt's messages, never continues by itself while the
+  outcome is unknown (a Turn that becomes unknown is stopped, so the automatic continuation does not
+  run), and the owner's next explicit Continue (or message) after the check carries it. **Known
+  window:** the in-memory per-Session lock does not cover the Turn's own running → unknown
+  transition (`managed-invocation.ts`), so a Send racing it can still end as one such queued
+  message. The refusal applies the same when only the execution claim is unknown and the Session's
+  Turn is not: the Session then shows no unknown-outcome alert and offers Send, the Runtime refuses
+  it, and the refusal points to **Check outcome** in the specification's Now, where that claim is
+  checked.
 - **Agent stopped or waiting (no Turn runs): the continuation.** The message is Continue's note,
   through the Continue-with-note path with the same request, journal and baseline rules; the
   explicit Continue in Now is unchanged. A Continue the attempt refuses refuses the message

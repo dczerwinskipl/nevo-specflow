@@ -365,8 +365,12 @@ RESULT                        Copy    the original output, verbatim, no gutter
     to check the outcome first, and the placeholder is the plain **Message Claude Code…**. The
     Composer stays editable and keeps what is typed, through the state changing to unknown and back
     and when the view opens again. A Send that reaches the Runtime after the Turn became unknown is
-    refused (`agent-outcome-unknown`): nothing was sent, the alert says to check the outcome first,
-    and the draft is kept.
+    refused (`agent-outcome-unknown`) and the draft is kept; while this Session shows the unknown
+    outcome alert, that alert alone says it, otherwise (SpecFlow lost only the agent's execution
+    claim) a refusal alert says nothing was sent and points to **Check outcome** in the
+    specification's Now. A message queued while the agent was still working, before its outcome
+    became unknown, stays listed as Queued: it is never sent by itself while the outcome is unknown,
+    and the next Continue after the check carries it.
   - Take over stays the explicit action on the Specification.
 - Model and effort are one picker; effort appears only when the provider allows the override. A
   provider without models or without the model override renders no picker.

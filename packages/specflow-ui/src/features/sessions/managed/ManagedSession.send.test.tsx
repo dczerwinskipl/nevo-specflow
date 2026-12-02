@@ -371,6 +371,22 @@ describe('the conversation', () => {
   });
 });
 
+/** The Runtime's definite refusal of a message to an agent attempt, with its reason. */
+const attemptRefusal = (reason: string) =>
+  new ApiError({
+    kind: 'conflict',
+    operation: 'sessions.start',
+    outcome: 'not-applied',
+    retryable: false,
+    status: 409,
+    code: 'TURN_CONFLICT',
+    cause: new HttpClientError('409', {
+      kind: 'http',
+      status: 409,
+      data: { code: 'TURN_CONFLICT', details: { reason } },
+    }),
+  });
+
 describe("the Composer of an open agent attempt's Session", () => {
   const ATTEMPT = '00000000-0000-4000-8000-0000000000a1';
   const M1 = '00000000-0000-4000-8000-0000000000f1';
@@ -602,6 +618,42 @@ describe("the Composer of an open agent attempt's Session", () => {
     expect(start.mock.calls[0]![1]).toMatchObject({ message: 'Half of an instruction, finished' });
   });
 
+  it('leaves an unknown outcome refusal to the unknown outcome alert alone', async () => {
+    const start = vi
+      .fn<ManagedSessionsApi['start']>()
+      .mockRejectedValue(attemptRefusal('agent-outcome-unknown'));
+    const working = withRuntimeTitles(attemptSession(true));
+    const live = liveFixtureApi(working);
+    renderSession(start, { ...live.api, start }, working);
+    await settle();
+    await act(() => live.watched());
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    fireEvent.change(editor, { target: { value: 'Raced the unknown outcome' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await settle();
+    await act(async () => {
+      live.pushChange({
+        kind: 'session',
+        changes: {
+          projection: {
+            session: {
+              ...working.session,
+              capabilities: { ...working.session.capabilities, message: false, cancel: false },
+            },
+            activeTurn: { ...working.activeTurn!, state: 'unknown' },
+            currentActivity: null,
+            interaction: null,
+          },
+        },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(screen.getByText(/Nothing can be sent until the outcome is checked/)).toBeTruthy();
+    expect(screen.queryByText(/cannot tell whether the agent's last Turn/)).toBeNull();
+    expect(editor.value).toBe('Raced the unknown outcome');
+  });
+
   it('with the agent stopped, the same action continues the attempt', async () => {
     const start = vi
       .fn<ManagedSessionsApi['start']>()
@@ -621,22 +673,10 @@ describe("the Composer of an open agent attempt's Session", () => {
   it.each([
     ['agent-attempt-closed', /attempt ended before your message reached it/],
     ['agent-attempt-refused', /cannot continue this attempt now/],
+    // Only the agent's execution claim is unknown: this Session shows no unknown outcome alert.
+    ['agent-outcome-unknown', /cannot tell whether the agent's last Turn is still running/],
   ])('keeps the message when the attempt refuses it (%s)', async (reason, copy) => {
-    const start = vi.fn<ManagedSessionsApi['start']>().mockRejectedValue(
-      new ApiError({
-        kind: 'conflict',
-        operation: 'sessions.start',
-        outcome: 'not-applied',
-        retryable: false,
-        status: 409,
-        code: 'TURN_CONFLICT',
-        cause: new HttpClientError('409', {
-          kind: 'http',
-          status: 409,
-          data: { code: 'TURN_CONFLICT', details: { reason } },
-        }),
-      }),
-    );
+    const start = vi.fn<ManagedSessionsApi['start']>().mockRejectedValue(attemptRefusal(reason));
     renderSession(start, {}, attemptSession(false));
     await settle();
     const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');

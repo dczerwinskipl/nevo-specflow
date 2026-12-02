@@ -928,7 +928,9 @@ function ManagedSessionConversation({
                         </Alert>
                       </ComposerNotice>
                     ) : (
-                      state.commandError && (
+                      state.commandError &&
+                      // The unknown outcome alert above already says it (its single owner).
+                      !(unknownTurn && state.sendFailure === 'agent-outcome-unknown') && (
                         <ComposerNotice>
                           {state.sendFailure === 'unconfirmed' && state.pending ? (
                             // Outcome unknown: Retry (the Send button) confirms the same request; the

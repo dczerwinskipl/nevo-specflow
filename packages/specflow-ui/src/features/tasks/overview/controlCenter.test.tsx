@@ -4,7 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthSessionResponse } from '@nevo/specflow-contracts/authentication';
-import type { SpecificationWorkspaceResponse } from '@nevo/specflow-contracts/specs/workspace';
+import type {
+  ActiveWork,
+  SpecificationWorkspaceResponse,
+} from '@nevo/specflow-contracts/specs/workspace';
 import { createAuthStore } from '../../../auth/store';
 import { createSpecFlowRouter } from '../../../app/router';
 import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModules';
@@ -14,6 +17,7 @@ import { createSpecFlowAppServices } from '../../../services';
 import { installWorkspaceWidth } from '../../../test-support/workspaceWidth.test-support';
 import { fakeTaskAuthoringApi } from '../authoring/authoring.test-support';
 import { SPEC } from '../execution/projections.stories-support';
+import { OVERVIEW_REFRESH_MS } from '../execution/specification/useSpecificationOverviewRefresh';
 import {
   controlCenterProjection,
   controlCenterTaskList,
@@ -212,6 +216,106 @@ describe('Specification control center', () => {
     // Under its group's heading the row names neither its state nor its key.
     expect(row?.textContent).toBe('Token exchange endpoint and session cookieBackend');
     expect(row?.dataset.taskAttention).toBeUndefined();
+  });
+
+  it('follows an attempt changed on another device while the Overview stays open', async () => {
+    // Dogfood round 5 D2: the Overview re-read only while an attempt worked, so a start, a
+    // Continue or a finish made elsewhere never reached an open page. Only the interval is faked.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      let server: 'nothing' | ActiveWork['state'] = 'nothing';
+      const workspace = async () => {
+        const response = await controlCenterWorkspace('waiting');
+        const tasks = response.sections.tasks;
+        if (server === 'nothing' || tasks.state !== 'available') {
+          return response;
+        }
+
+        const work: ActiveWork = {
+          taskId: 'T-02',
+          taskTitle: 'Token exchange endpoint and session cookie',
+          step: { id: 'implementation', title: 'Implementation' },
+          attempt: 1,
+          state: server,
+          needsOwner: server === 'interrupted',
+          actor: { provider: 'claude', providerTitle: 'Claude Code' },
+          activityAt: new Date().toISOString(),
+        };
+
+        return {
+          ...response,
+          sections: {
+            ...response.sections,
+            tasks: {
+              state: 'available' as const,
+              data: {
+                ...tasks.data,
+                activeWorks: [work],
+                attention: [
+                  ...(server === 'interrupted'
+                    ? [
+                        {
+                          id: 'task-attention.T-02',
+                          kind: 'task' as const,
+                          title: work.taskTitle,
+                          targetId: 'T-02',
+                          stepTitle: 'Implementation',
+                          priority: 'normal' as const,
+                          actor: 'owner' as const,
+                          code: 'attempt-interrupted',
+                          reason: 'The agent stopped without a result.',
+                        },
+                      ]
+                    : []),
+                  ...tasks.data.attention.filter((item) => item.targetId !== 'T-02'),
+                ],
+              },
+            },
+          },
+        };
+      };
+
+      // Requires attention's reason of an interrupted attempt (`attempt-interrupted`).
+      const STOPPED = /continue it, take it over or return the step/;
+      const { specificationActions } = await renderAt(`/specs/${SPEC}`, 'waiting', workspace);
+      await screen.findByRole('region', { name: 'Now' });
+      expect(screen.queryByRole('region', { name: 'Active in Tasks' })).toBeNull();
+      const reads = specificationActions.mock.calls.length;
+      const tick = () =>
+        act(async () => {
+          await vi.advanceTimersByTimeAsync(OVERVIEW_REFRESH_MS);
+        });
+
+      // Run with agent on another device, then the agent stops without a result there.
+      server = 'interrupted';
+      await tick();
+      const active = await screen.findByRole('region', { name: 'Active in Tasks' });
+      expect(
+        active.querySelector('[data-now-active-work]')?.getAttribute('data-now-active-work'),
+      ).toBe('interrupted');
+      expect(await screen.findByText(STOPPED)).toBeTruthy();
+      // The Specification's own Now is read again too (a step change shows without a reload).
+      expect(specificationActions.mock.calls.length).toBeGreaterThan(reads);
+
+      // Continue on another device: nothing here works by itself, and the page still follows it.
+      server = 'working';
+      await tick();
+      await waitFor(() =>
+        expect(
+          document.querySelector('[data-now-active-work]')?.getAttribute('data-now-active-work'),
+        ).toBe('working'),
+      );
+      expect(screen.queryByText(STOPPED)).toBeNull();
+
+      // Finished there: the list is gone.
+      server = 'nothing';
+      await tick();
+      await waitFor(() =>
+        expect(screen.queryByRole('region', { name: 'Active in Tasks' })).toBeNull(),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('sends one start for repeated clicks on a Requires attention action while it runs', async () => {

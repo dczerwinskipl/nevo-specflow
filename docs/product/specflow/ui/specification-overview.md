@@ -103,8 +103,11 @@ dashboard configuration). The Overview renders what the reads deliver.
   "(k need you)" when hidden rows need the owner) expands the list in place. It is absent when
   nothing is active (an In progress Task with nothing happening is not listed), and outside a wait
   step it follows the position's lines. What needs the owner is also in Requires attention, with its
-  action: this list is for getting there. While an agent works the Overview reads the whole workspace
-  again every 10 s (there is no Tasks-only read) and the list updates in place. Then the quiet line "Continues by itself when
+  action: this list is for getting there. An open Overview reads the whole workspace and the
+  Specification's workflow again every 10 s while the page is visible, whatever is active (there is
+  no Tasks-only read): an attempt started, continued, taken over or finished on another device, and
+  an agent that finishes or moves the step by itself, reach the list, the Task progress and Requires
+  attention without a reload. Then the quiet line "Continues by itself when
   every task is done or cancelled". The step progress, the Task progress and the Last hand-off's
   wording ([workflow execution](workflow-execution.md)) are shared with the
   [Specifications list](specs-overview.md), which shows them compact: a row says what this Now says,

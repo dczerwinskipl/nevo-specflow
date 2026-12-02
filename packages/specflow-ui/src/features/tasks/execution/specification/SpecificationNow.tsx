@@ -107,12 +107,7 @@ export function SpecificationNow({
   // "Active in Tasks": directly under the Task progress at the wait step, else after the position.
   const activeList =
     activeWorks && activeWorks.length > 0 ? (
-      <NowActiveWorks
-        specId={workflow.specId}
-        works={activeWorks}
-        taskHref={fullTaskHref}
-        onOpenTask={onOpenTask}
-      />
+      <NowActiveWorks works={activeWorks} taskHref={fullTaskHref} onOpenTask={onOpenTask} />
     ) : null;
   const waitingContent = (
     <>

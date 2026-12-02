@@ -8,7 +8,7 @@ run:
     revision: a0a0d6ac5d2707ca0bb78266bb27168ec1c32fa57cfebf0ba478a5c1f0a3a1b3
   position:
     state: ready
-    step: review
+    step: implement
   attempts:
     - step: implement
       attempt: 1
@@ -45,5 +45,42 @@ run:
         kind: transition
         transition: implemented
         feedback: "Added hybrid-empty tests and story assertions. NOT run: node_modules missing in the worktree, so lint/typecheck/test could not execute."
+        artifacts: []
+    - step: review
+      attempt: 1
+      sequence: 2
+      startedAt: 2026-12-02T10:12:53.974Z
+      actor:
+        class: agent
+        details:
+          archetype: reviewer
+          provider: claude
+          providerTitle: Claude Code
+          model: opus
+          modelTitle: Opus 5.5
+          sessionId: d919e092-a9f2-4b2f-86a1-2b433e50c81b
+      hostData:
+        kind: agent-attempt
+        attemptId: cd2ab6a5-65de-4c90-a88d-51fc17739341
+        workspaceId: 817c6bdf-c5a1-48bd-bb71-ee368a2c5a6f
+        contextDigest: 416bde615865ae3ba60a030229bcd5db5234f2f8d4daa81bc25b66fe4fe1b8fe
+        launch:
+          session: fresh
+      endedAt: 2026-12-02T10:17:48.670Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: reviewer
+          provider: claude
+          providerTitle: Claude Code
+          model: opus
+          modelTitle: Opus 5.5
+          sessionId: d919e092-a9f2-4b2f-86a1-2b433e50c81b
+      requestDigest: 29e2e81bff591f10a680eed11595d078c38ab58f73bbee9d11ddee4cd53659ff
+      outcome:
+        kind: transition
+        transition: changes-requested
+        result: fail
+        feedback: "Verified after pnpm install and building the deps (pnpm --filter '@nevo/specflow-ui^...' build): typecheck passes, searchStatusModel.test.ts passes (8/8), and the DocsReader Search* story play functions pass (15/15, run from tools/storybook). The default 'reader' fixture already answers in hybrid mode, so the two stories really do cover the hybrid branch. EN/PL strings are unchanged. Changes requested: (1) BLOCKING: eslint fails at packages/specflow-ui/src/features/docs/tree-pane/searchStatusModel.test.ts:130 (padding-line-between-statements; add a blank line before the statement). (2) In the same test, the last two expects only check the fixture's own proposalsLeftOut values, so they test nothing. Remove them. (3) ux.md 'Only proposals pass' requires the text 'Nothing in the current documentation matches. N proposals do.' SearchOnlyProposals checks only the checkbox, so also assert that text, for example via queryByText(/Nothing in the current documentation matches\\. \\d+ proposals? do/). Optional: in SearchNoMatches, also assert the 'Try other words, or browse the tree.' hint."
         artifacts: []
   returns: []

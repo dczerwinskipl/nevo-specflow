@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -335,6 +336,38 @@ describe('an agent that stopped', () => {
     expect(screen.getByRole('button', { name: 'Continue' }).hasAttribute('disabled')).toBe(true);
     // Dogfood round 5 D6: the page no longer waits for Check again.
     expect(needsPolling(projection)).toBe(true);
+  });
+
+  it('reads again after a Continue refused while the provider was being checked, and lets it go', async () => {
+    const start = vi.fn(() =>
+      Promise.reject(
+        refusal('WORKFLOW_AGENT_UNAVAILABLE', {
+          details: {
+            agent: { kind: 'unavailable', reason: 'provider-not-ready', checking: true },
+          },
+        }),
+      ),
+    );
+    renderNow('stopped', { startAgentExecution: start });
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      fireEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Continue' }),
+      );
+      expect(await screen.findByText('SpecFlow is still checking the agent')).toBeTruthy();
+
+      // The next read carries the provider's readiness itself: the pinned refusal gives way.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+      });
+      await waitFor(() =>
+        expect(screen.queryByText('SpecFlow is still checking the agent')).toBeNull(),
+      );
+      expect(screen.getByRole('button', { name: 'Continue' }).hasAttribute('disabled')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('says the Session is gone when it is', () => {

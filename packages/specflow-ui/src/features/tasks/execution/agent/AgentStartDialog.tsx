@@ -33,6 +33,8 @@ import { agentStartProgressLabel, agentStartProgressSteps } from './agentStartPr
 import { OperationProgress } from '../../../../shared/operations/progress/OperationProgress';
 import { useOperationProgress } from '../../../../shared/operations/progress/useOperationProgress';
 import { carriedEffort } from './carriedEffort';
+import { providerChecking } from './agentAttempt';
+import { usePolling } from './usePolling';
 import { productIcons } from '../../../../shared/product-icons';
 
 const CODE = <span className="font-mono whitespace-nowrap text-content-primary" />;
@@ -264,6 +266,15 @@ export function AgentStartDialog({
     start.reset();
     void check.refetch();
   };
+
+  // A start refused only because the Runtime was still checking the provider passes by itself: the
+  // dialog checks again, and the refusal gives way once a check no longer says it is checking.
+  usePolling(providerChecking(refusedOption), async () => {
+    const read = await check.refetch();
+    if (read.data && !providerChecking(read.data.agent)) {
+      start.reset();
+    }
+  });
 
   const submit = () => {
     start.mutate(

@@ -17,7 +17,13 @@ import { TextAction } from '../../../../shared/actions';
 import { KeptDocuments } from './KeptDocuments';
 import { AgentBlocker, Paths } from './AgentBlocker';
 import { SessionLink } from './AgentSession';
-import { agentStageOf, continueRefusal, needsPolling, ownRefusal } from './agentAttempt';
+import {
+  agentStageOf,
+  continueRefusal,
+  needsPolling,
+  ownRefusal,
+  providerChecking,
+} from './agentAttempt';
 import type { UnavailableAgent } from './agentOption';
 import { usePolling } from './usePolling';
 import { useSessionFacts } from './useSessionFacts';
@@ -340,7 +346,18 @@ function useAgentAttemptNowParts({
       held.hold.step === position.step.id &&
       held.hold.attempt === position.attempt.number
     );
-  usePolling(needsPolling(projection), commands.refresh);
+  // A Continue refused only because the Runtime was still checking the provider passes by itself:
+  // the block reads again, and the refusal gives way to what the new read says (the projection
+  // carries the provider's readiness itself, `checking` included).
+  const continueChecking =
+    commands.continueAttempt.isError &&
+    providerChecking(workflowRefusalOf(commands.continueAttempt.error).agent);
+  usePolling(needsPolling(projection) || continueChecking, async () => {
+    await commands.refresh();
+    if (continueChecking) {
+      commands.continueAttempt.reset();
+    }
+  });
   const [rejecting, setRejecting] = useState(false);
   /** The feedback a Reject starts with (the owner messages the agent never got), if any. */
   const [rejectFeedback, setRejectFeedback] = useState<string | undefined>();

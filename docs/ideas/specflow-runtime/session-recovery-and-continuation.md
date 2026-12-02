@@ -299,7 +299,7 @@ successful prompt exchange.
 
 R0 should identify what is already shipped rather than reimplement process/claim recovery.
 R1–R3 are the smallest useful increment for the original lost-provider-context case.
-R4 is required before promising equivalent continuation of an *active workflow attempt*.
+R4 is required before promising equivalent continuation of an _active workflow attempt_.
 
 ## Non-goals and open decisions
 

@@ -2683,7 +2683,9 @@
           "bodyHeldUnknown": "SpecFlow cannot tell whether the agent working on <subject>{{title}}</subject> is still running, so nothing can be saved in this checkout until that is known.",
           "hintUnknown": "Open its session and use Check outcome there, then check again.",
           "bodyOwnAttempt": "The agent is still working on this attempt, so it cannot be continued yet.",
-          "bodyUnknown": "SpecFlow cannot tell whether the agent is still running, so nothing can be saved in this checkout until that is known."
+          "bodyUnknown": "SpecFlow cannot tell whether the agent is still running, so nothing can be saved in this checkout until that is known.",
+          "bodyHolderUnknown": "SpecFlow cannot tell whether the agent that holds this checkout is still working, so nothing can be saved here until that is known.",
+          "hintHolderUnknown": "Check again in a moment."
         },
         "agentLimit": {
           "title": "As many agents as the project allows are working",

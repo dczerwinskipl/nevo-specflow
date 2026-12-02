@@ -322,7 +322,7 @@ export function createAgentStepEngine(dependencies: {
           : `${agent.charAt(0).toUpperCase()}${agent.slice(1)} is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.`,
         ...(holder
           ? { holder }
-          : { ...(unknown ? { cause: 'attempt-outcome-unknown' as const } : {}) }),
+          : { ...(unknown ? { cause: 'holder-outcome-unknown' as const } : {}) }),
       };
     },
     async runningAgents() {

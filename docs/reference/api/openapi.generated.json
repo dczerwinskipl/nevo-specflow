@@ -4787,6 +4787,12 @@
                                     "enum": [
                                       "attempt-outcome-unknown"
                                     ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "holder-outcome-unknown"
+                                    ]
                                   }
                                 ]
                               },
@@ -5462,6 +5468,12 @@
                                     "type": "string",
                                     "enum": [
                                       "attempt-outcome-unknown"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "holder-outcome-unknown"
                                     ]
                                   }
                                 ]
@@ -7944,6 +7956,12 @@
                                     "enum": [
                                       "attempt-outcome-unknown"
                                     ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "holder-outcome-unknown"
+                                    ]
                                   }
                                 ]
                               },
@@ -9443,6 +9461,12 @@
                                 "type": "string",
                                 "enum": [
                                   "attempt-outcome-unknown"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "holder-outcome-unknown"
                                 ]
                               }
                             ]
@@ -13154,6 +13178,12 @@
                             "enum": [
                               "attempt-outcome-unknown"
                             ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "holder-outcome-unknown"
+                            ]
                           }
                         ]
                       },
@@ -14029,6 +14059,12 @@
                             "type": "string",
                             "enum": [
                               "attempt-outcome-unknown"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "holder-outcome-unknown"
                             ]
                           }
                         ]
@@ -15494,6 +15530,12 @@
                             "type": "string",
                             "enum": [
                               "attempt-outcome-unknown"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "holder-outcome-unknown"
                             ]
                           }
                         ]
@@ -17054,6 +17096,12 @@
                               "type": "string",
                               "enum": [
                                 "attempt-outcome-unknown"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "holder-outcome-unknown"
                               ]
                             }
                           ]
@@ -29954,6 +30002,12 @@
                                           "enum": [
                                             "attempt-outcome-unknown"
                                           ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
+                                            "holder-outcome-unknown"
+                                          ]
                                         }
                                       ]
                                     },
@@ -31894,6 +31948,12 @@
                                               "type": "string",
                                               "enum": [
                                                 "attempt-outcome-unknown"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "holder-outcome-unknown"
                                               ]
                                             }
                                           ]
@@ -52913,6 +52973,12 @@
                                   "enum": [
                                     "attempt-outcome-unknown"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "holder-outcome-unknown"
+                                  ]
                                 }
                               ]
                             },
@@ -60442,6 +60508,12 @@
                                   "type": "string",
                                   "enum": [
                                     "attempt-outcome-unknown"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "holder-outcome-unknown"
                                   ]
                                 }
                               ]

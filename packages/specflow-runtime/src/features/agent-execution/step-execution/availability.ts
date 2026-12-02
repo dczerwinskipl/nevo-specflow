@@ -34,7 +34,7 @@ export interface AgentRuntimeFacts {
     readonly detail: string;
     readonly holder?: CheckoutHold;
     /** SpecFlow cannot tell whether the holder (without a known subject) still runs. */
-    readonly cause?: 'attempt-outcome-unknown';
+    readonly cause?: 'holder-outcome-unknown';
   };
   /**
    * The project's limit of agents at once (`sessions.maxConcurrentAgents`) and how many work now in

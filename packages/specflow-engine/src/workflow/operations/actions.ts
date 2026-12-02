@@ -206,7 +206,8 @@ export type AgentOption =
         | 'sessions-disabled'
         | 'provider-not-enabled'
         | 'attempt-working'
-        | 'attempt-outcome-unknown';
+        | 'attempt-outcome-unknown'
+        | 'holder-outcome-unknown';
       /** `provider-not-ready`: the Runtime is still checking the provider (it passes by itself). */
       readonly checking?: true;
       /** `dirty-baseline`, `baseline-changed`, `owner-work-uncommitted`: the first paths of `count`. */

@@ -147,6 +147,10 @@ export function AgentBlocker({
     } else if (option.cause === 'attempt-outcome-unknown') {
       body = 'bodyUnknown';
       hint = 'hintUnknown';
+    } else if (option.cause === 'holder-outcome-unknown') {
+      // No subject and no Session to open: nothing to check but the checkout itself.
+      body = 'bodyHolderUnknown';
+      hint = 'hintHolderUnknown';
     }
 
     if (option.holder) {

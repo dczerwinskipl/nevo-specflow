@@ -221,14 +221,17 @@ export type AgentWorkLeftBy = Static<typeof AgentWorkLeftBySchema>;
  * - `sessions-disabled` (`provider-not-ready`): managed agent Sessions are off in this Runtime;
  * - `provider-not-enabled` (`provider-not-ready`): the provider the launch names is not enabled;
  * - `attempt-working` (`checkout-busy`): Continue while this attempt's agent still works;
- * - `attempt-outcome-unknown` (`checkout-busy`): SpecFlow cannot tell whether the agent holding the
- *   checkout (this attempt's, or one without a known subject) still runs.
+ * - `attempt-outcome-unknown` (`checkout-busy`): Continue while SpecFlow cannot tell whether this
+ *   attempt's agent still runs (its own Session is where to check);
+ * - `holder-outcome-unknown` (`checkout-busy`): SpecFlow cannot tell whether the agent holding the
+ *   checkout still runs, and neither its subject nor its Session is known.
  */
 export const AGENT_UNAVAILABLE_CAUSES = [
   'sessions-disabled',
   'provider-not-enabled',
   'attempt-working',
   'attempt-outcome-unknown',
+  'holder-outcome-unknown',
 ] as const;
 export type AgentUnavailableCause = (typeof AGENT_UNAVAILABLE_CAUSES)[number];
 

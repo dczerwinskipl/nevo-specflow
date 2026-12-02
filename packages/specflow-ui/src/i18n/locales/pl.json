@@ -2683,7 +2683,9 @@
           "bodyHeldUnknown": "SpecFlow nie wie, czy agent pracujący nad <subject>{{title}}</subject> nadal działa, więc dopóki to nie jest znane, nic nie może być zapisane w tym checkoucie.",
           "hintUnknown": "Otwórz jego sesję i użyj tam „Sprawdź wynik”, potem sprawdź ponownie.",
           "bodyOwnAttempt": "Agent nadal pracuje nad tą próbą, więc nie można jej jeszcze kontynuować.",
-          "bodyUnknown": "SpecFlow nie wie, czy agent nadal działa, więc dopóki to nie jest znane, nic nie może być zapisane w tym checkoucie."
+          "bodyUnknown": "SpecFlow nie wie, czy agent nadal działa, więc dopóki to nie jest znane, nic nie może być zapisane w tym checkoucie.",
+          "bodyHolderUnknown": "SpecFlow nie wie, czy agent, który zajmuje ten checkout, nadal pracuje, więc dopóki to nie jest znane, nic nie może być tu zapisane.",
+          "hintHolderUnknown": "Sprawdź ponownie za chwilę."
         },
         "agentLimit": {
           "title": "Pracuje tylu agentów, ilu pozwala projekt",

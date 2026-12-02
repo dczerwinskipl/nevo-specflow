@@ -87,4 +87,30 @@ describe('AgentBlocker', () => {
     });
     expect(screen.getByText('Claude is not signed in on this machine.')).toBeTruthy();
   });
+
+  it('never points to a Session for a holder SpecFlow cannot tell about and cannot name', () => {
+    const { container } = renderBlocker(
+      {
+        kind: 'unavailable',
+        reason: 'checkout-busy',
+        cause: 'holder-outcome-unknown',
+        detail: 'SpecFlow cannot tell whether an agent is still running.',
+      },
+      'pl',
+    );
+
+    expect(screen.getByText(/agent, który zajmuje ten checkout, nadal pracuje/)).toBeTruthy();
+    expect(screen.getByText('Sprawdź ponownie za chwilę.')).toBeTruthy();
+    expect(container.textContent).not.toMatch(/sesj/i);
+    expect(container.textContent).not.toContain('SpecFlow cannot tell');
+    cleanup();
+
+    renderBlocker({
+      kind: 'unavailable',
+      reason: 'checkout-busy',
+      cause: 'holder-outcome-unknown',
+    });
+    expect(screen.getByText('Check again in a moment.')).toBeTruthy();
+    expect(screen.queryByText(/Open its session/)).toBeNull();
+  });
 });

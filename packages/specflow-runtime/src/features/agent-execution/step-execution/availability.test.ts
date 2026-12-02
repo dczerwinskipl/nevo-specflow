@@ -37,8 +37,8 @@ describe('the agent option with the Runtime reasons', () => {
     ],
     [
       'a holder SpecFlow cannot tell is still running',
-      { ...ready, busy: { detail: 'Unknown.', cause: 'attempt-outcome-unknown' } },
-      { reason: 'checkout-busy', cause: 'attempt-outcome-unknown' },
+      { ...ready, busy: { detail: 'Unknown.', cause: 'holder-outcome-unknown' } },
+      { reason: 'checkout-busy', cause: 'holder-outcome-unknown' },
     ],
     [
       'a provider that is not ready',

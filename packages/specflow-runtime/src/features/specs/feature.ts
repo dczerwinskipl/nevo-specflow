@@ -20,6 +20,7 @@ import {
   createEngineSpecsOverviewRepository,
   type OverviewExecution,
 } from './overview/repository/engine-repository';
+import type { OverviewSessionInputSource } from './overview/current/session-input';
 import { specificationWorkspaceEndpoint } from './workspace/endpoint';
 import { createEngineWorkspaceRepository } from './workspace/engine-repository';
 import type {
@@ -37,6 +38,8 @@ export interface SpecsFeatureDependencies {
   readonly contributions?: WorkspaceContributions;
   /** The workflow owner's execution facts of each listed Specification (project mode Overview). */
   readonly overviewExecution?: OverviewExecution;
+  /** The Sessions that wait for the owner's input, per Specification (project mode list rows). */
+  readonly overviewSessionInput?: OverviewSessionInputSource;
   readonly sessions?: SessionReferenceOwner;
   /** The Runtime's project when there is no Engine to read it from (demo catalogue); see `specScope`. */
   readonly projectId?: ProjectIdSource;
@@ -154,6 +157,9 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
         repository,
         currentSections: config.overview.current.sections,
         projectId,
+        ...(options.dependencies?.overviewSessionInput
+          ? { sessionInput: options.dependencies.overviewSessionInput }
+          : {}),
       });
       app.register(specificationWorkspaceEndpoint, {
         repository: workspaceRepository,

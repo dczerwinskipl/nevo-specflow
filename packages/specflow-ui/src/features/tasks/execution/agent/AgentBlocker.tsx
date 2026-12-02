@@ -41,6 +41,10 @@ export function blockerKeyOf(option: UnavailableAgent): string {
     return 'noAgent';
   }
 
+  if (option.reason === 'provider-not-ready' && option.checking) {
+    return 'providerChecking';
+  }
+
   const keys: Partial<Record<UnavailableAgent['reason'], string>> = {
     'provider-not-ready': 'providerNotReady',
     'session-unavailable': 'sessionUnavailable',
@@ -116,6 +120,10 @@ export function AgentBlocker({
     );
   } else if ((NO_AGENT_REASONS as readonly string[]).includes(option.reason)) {
     key = 'noAgent';
+  } else if (option.reason === 'provider-not-ready' && option.checking) {
+    // Only the Runtime's first check of the provider is pending (it just started): nothing to fix,
+    // and the page checks again by itself (dogfood round 5, D6).
+    key = 'providerChecking';
   } else if (option.reason === 'provider-not-ready') {
     key = 'providerNotReady';
     detail = true;

@@ -488,6 +488,10 @@ started.") with **Check again** inside the alert. Then, in order:
    - **The agent is not ready**: the Runtime's own words about which agent and why. For a new
      session the picker marks it and choosing a ready agent enables **Run with agent**; a continued
      session has no picker and stays blocked.
+   - **SpecFlow is still checking the agent**: the Runtime has just started and has not finished
+     its first check of the provider (`checking`). It is not a fault: "Nothing needs fixing. It
+     takes a few seconds, and this page checks again by itself." The dialog and the Now's Continue
+     read again by themselves until the check ends; **Check again** stays.
    - **The session to continue is gone**: the workflow continues the session that did the step
      before and it no longer exists; SpecFlow does not start another in its place. Do the step with
      **Start step**, or have the workflow changed. The Session section shows the gone title struck
@@ -515,7 +519,8 @@ started.") with **Check again** inside the alert. Then, in order:
 ### While the agent works
 
 The Now block reads the attempt again every few seconds while the agent works, is stopping, may still
-run, a return waits or its result is being applied.
+run, a return waits, its result is being applied, or Continue waits only for SpecFlow's first check
+of the provider after a restart.
 
 - **Working**: the title reads "Agent working · <step>" after the blue spinner; the executor row
   names the agent and, under it, the attempt ("Attempt 2 · agent working since <time>", blue), with

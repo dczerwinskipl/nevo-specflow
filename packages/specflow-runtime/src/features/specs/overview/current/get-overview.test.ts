@@ -74,4 +74,69 @@ describe('getCurrentOverview', () => {
     });
     expect(Value.Check(CurrentSpecsOverviewSchema, overview)).toBe(true);
   });
+
+  it('leads a row with a Session that waits for the owner, as the Overview does (D9)', async () => {
+    // An agent attempt at the step asked a question: the workflow itself has no attention item.
+    const asking = record({
+      id: 'asking',
+      workflow: {
+        kind: 'step',
+        state: 'active',
+        step: { title: 'Gather requirements', position: 1, count: 7 },
+        attempt: {
+          number: 1,
+          startedAt: '2026-12-02T08:12:00.000Z',
+          actor: { class: 'agent', details: { provider: 'claude' } } as never,
+        },
+      },
+    });
+    const sessionItem = {
+      id: 'session-attention.s1',
+      kind: 'session' as const,
+      title: 'Gather requirements · attempt 1',
+      reason: 'The session waits for your input.',
+      targetId: 's1',
+      priority: 'high' as const,
+      code: 'session-input',
+      actor: 'owner' as const,
+      action: 'answer-session' as const,
+    };
+    const hidden = { ...sessionItem, id: 'session-attention.s2', targetId: 's2' };
+    const overview = await getCurrentOverview({
+      authorization: {
+        ...everyone,
+        // The caller may not see Session s2.
+        can: (check: { scope: { sessionId?: string } }) => check.scope.sessionId !== 's2',
+      } as unknown as RequestAuthorization,
+      repository: {
+        readCurrent: () =>
+          Promise.resolve({ revision: 'r', items: [asking, record({ id: 'quiet' })] }),
+        readArchive: () => Promise.resolve({ revision: 'r', items: [] }),
+      },
+      sections: ['requires-attention', 'in-progress', 'not-started', 'ended'],
+      sessionInput: (specId) =>
+        Promise.resolve(
+          specId === 'asking'
+            ? {
+                attention: [sessionItem, hidden],
+                identities: [
+                  { projectId: 'p', sessionId: 's1', specId: 'asking' },
+                  { projectId: 'p', sessionId: 's2', specId: 'asking' },
+                ],
+              }
+            : { attention: [], identities: [] },
+        ),
+    });
+
+    expect(overview.items[0]).toMatchObject({
+      id: 'asking',
+      classification: { section: 'requires-attention', count: 1 },
+      attention: { first: { kind: 'session', targetId: 's1', code: 'session-input' } },
+    });
+    expect(overview.items[1]).toMatchObject({
+      id: 'quiet',
+      classification: { section: 'in-progress' },
+    });
+    expect(Value.Check(CurrentSpecsOverviewSchema, overview)).toBe(true);
+  });
 });

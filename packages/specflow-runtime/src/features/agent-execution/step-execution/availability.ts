@@ -10,8 +10,15 @@ export interface AgentRuntimeFacts {
   readonly demo?: boolean;
   /** Managed Sessions with write support are enabled in this Runtime. */
   readonly sessions: boolean;
-  /** The readiness of the launch's provider; absent when the option has no launch. */
-  readonly provider?: { readonly ready: boolean; readonly detail?: string };
+  /**
+   * The readiness of the launch's provider; absent when the option has no launch. `checking`: not
+   * ready only because the Runtime has not finished checking it yet (it just started).
+   */
+  readonly provider?: {
+    readonly ready: boolean;
+    readonly detail?: string;
+    readonly checking?: true;
+  };
   /** Another agent holds the subject's checkout (its Turn is unsettled). */
   readonly busy?: { readonly detail: string };
   /**
@@ -74,6 +81,7 @@ export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts
   if (facts.provider && !facts.provider.ready) {
     return unavailable('provider-not-ready', {
       detail: facts.provider.detail ?? `The provider ${option.launch.provider} is not ready.`,
+      ...(facts.provider.checking ? { checking: true as const } : {}),
     });
   }
 

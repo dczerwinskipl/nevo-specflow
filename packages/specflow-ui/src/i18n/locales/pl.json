@@ -485,6 +485,7 @@
       "recoveryRequired": "Wymaga sprawdzenia",
       "failed": "Nie powiodło się",
       "completed": "Zakończono",
+      "agentNotStarted": "Agent nie wystartował",
       "queued": "W kolejce",
       "scheduled": "Zaplanowano",
       "unknown": "Nieznany stan"
@@ -499,10 +500,12 @@
       "gitUnsettled": "Zatrzymane w trakcie pracy Gita. Otwórz, aby zobaczyć polecenie odzyskania",
       "lockRecovery": "Blokada projektu wymaga odzyskania. Otwórz, aby zobaczyć polecenie",
       "createInterrupted": "Zatrzymane razem z Runtime. Nic nie zostało utworzone",
-      "resumeForbidden": "Nie wznowiono: nie możesz już tu tworzyć"
+      "resumeForbidden": "Nie wznowiono: nie możesz już tu tworzyć",
+      "agentNotStarted": "Specyfikacja została utworzona, ale jej agent nie wystartował. Otwórz, aby zobaczyć dlaczego"
     },
     "announce": {
       "completed": "{{name}}: zakończono",
+      "agentNotStarted": "{{name}}: utworzono, ale agent nie wystartował",
       "attention": "{{name}} wymaga sprawdzenia",
       "failed": "{{name}}: operacja nie powiodła się"
     }
@@ -2636,6 +2639,11 @@
           "body": "Agent wybrany przez przepływ nie może teraz wystartować.",
           "hint": "Napraw to i sprawdź ponownie.",
           "bodyRefused": "SpecFlow nie uruchomił agenta: wybrany niżej agent lub model nie może teraz działać."
+        },
+        "providerChecking": {
+          "title": "SpecFlow jeszcze sprawdza agenta",
+          "body": "SpecFlow właśnie wystartował i nie skończył jeszcze sprawdzać, czy agent wybrany przez przepływ może działać.",
+          "hint": "Nic nie trzeba naprawiać. To trwa kilka sekund, a ta strona sprawdzi ponownie sama."
         },
         "sessionUnavailable": {
           "title": "Sesji do kontynuacji już nie ma",

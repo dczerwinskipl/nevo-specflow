@@ -58,6 +58,18 @@ function stepDetail(
   });
 }
 
+/**
+ * A Create whose agent start of the first step did not happen (the project's agent limit, a provider
+ * that cannot run): the Specification exists, but the operation did not do all it was asked, so it
+ * is never shown as plainly completed (dogfood round 5, D9). The list marks that start `skipped`.
+ */
+export function agentNotStarted(item: OperationListItem): boolean {
+  return (
+    item.status === 'completed' &&
+    (item.steps ?? []).some((step) => step.id === 'starting-agent' && step.status === 'skipped')
+  );
+}
+
 export function presentOperation(
   item: OperationListItem,
   kind: OperationKindPresentation | undefined,
@@ -90,6 +102,16 @@ export function presentOperation(
       name,
       action: message('operations.row.checkResult'),
       ...(detail ? { detail } : {}),
+    };
+  }
+
+  if (agentNotStarted(item)) {
+    return {
+      tone: 'attention',
+      status: message('operations.status.agentNotStarted'),
+      name,
+      detail: message('operations.row.agentNotStarted'),
+      action: message('operations.row.checkResult'),
     };
   }
 

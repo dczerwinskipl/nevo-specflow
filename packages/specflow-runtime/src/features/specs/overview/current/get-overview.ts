@@ -9,12 +9,22 @@ import type { SpecsOverviewRepository } from '../repository/read-repository';
 import type { CurrentSpecRecord } from '../repository/model';
 import { canViewSpec, filterAuthorizedSpecs } from '../filter-authorized-specs';
 import { classifyCurrentSpec } from './classify-spec';
+import {
+  permittedSessionInput,
+  withSessionInput,
+  type OverviewSessionInputSource,
+} from './session-input';
 
 export interface GetCurrentOverviewDependencies {
   readonly authorization: RequestAuthorization;
   readonly repository: SpecsOverviewRepository;
   readonly sections: readonly CurrentSpecSectionId[];
   readonly projectId?: string | undefined;
+  /**
+   * The Sessions that wait for the owner's input, per Specification (project mode): part of what
+   * its Overview's Requires attention lists, so the row says the same.
+   */
+  readonly sessionInput?: OverviewSessionInputSource;
 }
 
 export async function getCurrentOverview(
@@ -28,7 +38,26 @@ export async function getCurrentOverview(
     dependencies.projectId,
     snapshot.items,
   );
-  const candidates = visible.map(toOverviewItem);
+  const sessionInput = dependencies.sessionInput;
+  const composed = sessionInput
+    ? await Promise.all(
+        visible.map(async (spec) => {
+          if (spec.workflow === null) {
+            return spec;
+          }
+
+          const input = await sessionInput(spec.id);
+
+          return input
+            ? withSessionInput(
+                spec,
+                permittedSessionInput(spec.id, input, dependencies.authorization),
+              )
+            : spec;
+        }),
+      )
+    : visible;
+  const candidates = composed.map(toOverviewItem);
   // Unknown sources must never disappear merely because a project configured its sections without
   // it.
   const sections: CurrentSpecSectionId[] = [...dependencies.sections];

@@ -171,7 +171,7 @@ export const CurrentSpecOverviewItemSchema = Type.Object(
         {
           additionalProperties: false,
           description:
-            "The workflow's attention item the Specification's Overview lists first under Requires attention (the same record), with the titles of the Tasks it names. Present when the workflow has attention items; classification.count is how many.",
+            "The item the Specification's Overview lists first under Requires attention (the same record): a workflow attention item, or a Session that waits for the owner's input (an agent's question), with the titles of the Tasks it names. Present when there are such items; classification.count is how many.",
         },
       ),
     ),

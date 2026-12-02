@@ -485,6 +485,7 @@
       "recoveryRequired": "Needs a check",
       "failed": "Failed",
       "completed": "Completed",
+      "agentNotStarted": "Agent did not start",
       "queued": "Queued",
       "scheduled": "Scheduled",
       "unknown": "Status unknown"
@@ -499,10 +500,12 @@
       "gitUnsettled": "Stopped while Git was working. Open it for the recovery command",
       "lockRecovery": "The project lock needs a recovery. Open it for the command",
       "createInterrupted": "Stopped with the Runtime. Nothing was created",
-      "resumeForbidden": "Not continued: you may no longer create here"
+      "resumeForbidden": "Not continued: you may no longer create here",
+      "agentNotStarted": "The specification was created, but its agent did not start. Open it to see why"
     },
     "announce": {
       "completed": "{{name}} is done",
+      "agentNotStarted": "{{name}} was created, but its agent did not start",
       "attention": "{{name}} needs a check",
       "failed": "{{name}} failed"
     }
@@ -2636,6 +2639,11 @@
           "body": "The agent the workflow chose cannot start now.",
           "hint": "Fix that, then check again.",
           "bodyRefused": "SpecFlow did not start the agent: the agent or model chosen below cannot run now."
+        },
+        "providerChecking": {
+          "title": "SpecFlow is still checking the agent",
+          "body": "SpecFlow has just started and has not finished checking that the agent the workflow chose can run.",
+          "hint": "Nothing needs fixing. It takes a few seconds, and this page checks again by itself."
         },
         "sessionUnavailable": {
           "title": "The session to continue is gone",

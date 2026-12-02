@@ -108,8 +108,10 @@ no trailing arrow and no row actions menu.
   lists first (the same record, `attention.first`): its intervention ("Resolve 2 blocking tasks"),
   else its action in the Overview's words ("Start Review the breakdown"; on a Task with the Task's
   title, "Resume · API"), else its reason; warning icon, attention tone. The step track stays under
-  it, and its line says how many more items there are ("1 more item requires attention"). An
-  attention signal that is not the workflow's (a Session, demo only) keeps its passive icon
+  it, and its line says how many more items there are ("1 more item requires attention"). A
+  Session that waits for the owner's input (an agent's question) is one of these items, as on the
+  Overview: the row leads with it and never says "agent working since" while the agent waits for
+  you. An attention signal that is not the workflow's (demo evidence only) keeps its passive icon
   (review: document inspection; blocked: warning; input, decision or unknown reason: conversation)
   with the step block as its one concurrent qualifier; without a workflow position a Session count
   ("1 session active") is that qualifier. Summary prose is never a link.

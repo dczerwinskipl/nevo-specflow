@@ -66,6 +66,7 @@ import { createWorkspaceOccupancy, createWorkspacesFeature } from '../features/w
 import {
   createEngineAssociationTargets,
   createSessionAssociationsFeature,
+  createSpecificationSessionInput,
   createStoreSessionAssociations,
   createWorkspaceSessionContribution,
   type AssociationTargets,
@@ -332,6 +333,16 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
   // and `documents` sections, the Session association registry of the `sessions`
   // section, and both feed the partial `activity` history, unless a contribution was injected (tests).
   const specContributions = dependencies.specs?.contributions ?? demo?.contributions;
+  // Agent step execution Sessions are named by their step and attempt, in the workspace and the list.
+  const agentSteps = taskEngine
+    ? {
+        agentSteps: {
+          origins: (specId: string) => agentStepOrigins(taskEngine.openWorkflow, specId),
+          title: (stored: string | undefined, origin: AgentStepOrigin) =>
+            shownSessionTitle(stored, agentStepTitle(origin)),
+        },
+      }
+    : {};
   // The Specifications feature keeps Create's first-step results; bound once it is composed below.
   const firstStepRefusals: {
     of?: (specId: string) => Promise<FirstStepNotStarted | undefined>;
@@ -381,16 +392,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
               sessions: createWorkspaceSessionContribution({
                 sessions: sessionsFeature.runtime,
                 projectId,
-                ...(taskEngine
-                  ? {
-                      agentSteps: {
-                        origins: (specId: string) =>
-                          agentStepOrigins(taskEngine.openWorkflow, specId),
-                        title: (stored: string | undefined, origin: AgentStepOrigin) =>
-                          shownSessionTitle(stored, agentStepTitle(origin)),
-                      },
-                    }
-                  : {}),
+                ...agentSteps,
               }),
             }
           : {}),
@@ -423,6 +425,15 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       ...(taskEngine
         ? { overviewExecution: createEngineOverviewExecution(taskEngine, app.log) }
         : {}),
+      // A list row's Requires attention includes the Sessions that wait for the owner's input.
+      ...(demo
+        ? {}
+        : {
+            overviewSessionInput: createSpecificationSessionInput({
+              sessions: sessionsFeature.runtime,
+              ...agentSteps,
+            }),
+          }),
       sessions: sessionReferences,
       projectId,
       // Create's first-step intent: the Runtime starts the first step with an agent after Create.

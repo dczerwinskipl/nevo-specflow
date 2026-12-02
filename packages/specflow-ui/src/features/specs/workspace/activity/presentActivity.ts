@@ -49,6 +49,13 @@ export function presentActivityEvent(
   switch (event.event) {
     case 'specification_created':
       return { ...event, time, title: t('specification.activitySpecificationCreated') };
+    case 'first_step_not_started':
+      // The title carries the step, the description the Runtime's reason (shown as given).
+      return {
+        ...event,
+        time,
+        title: t('specification.activityFirstStepNotStarted', { step: event.title }),
+      };
     case 'session_started':
       return {
         ...event,

@@ -124,6 +124,11 @@ export function createSessionsFeature(
             executable: claude.executable,
             managedWrites: effects !== undefined,
             logRejection: (reason) => app.log.warn({ provider: 'claude' }, reason),
+            logIgnored: (kind) =>
+              app.log.warn(
+                { provider: 'claude', frame: kind },
+                'Claude sent a frame SpecFlow does not know; it was ignored.',
+              ),
           }),
         );
       }

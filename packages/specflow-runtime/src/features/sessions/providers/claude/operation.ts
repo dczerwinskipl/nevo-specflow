@@ -10,6 +10,7 @@ import { ProviderProcessError } from '../process';
 import {
   claudeFrameName,
   createClaudeProtocol,
+  ignoredClaudeFrame,
   ClaudeProtocolError,
   claudeToolOperations,
   identifier,
@@ -96,6 +97,8 @@ export function createClaudeOperation(
     productCli?: () => Promise<ProductCliTrust>;
     /** Records why SpecFlow refused Claude's output (the Runtime log); the Turn keeps it too. */
     onRejected?: (reason: string) => void;
+    /** The Runtime log: Claude sent a frame SpecFlow does not know, ignored (once per kind and Turn). */
+    onIgnored?: (kind: string) => void;
   },
 ): ProviderOperation {
   const context = invocation.providerContext;
@@ -212,6 +215,7 @@ export function createClaudeOperation(
     invocation.executionContext.kind === 'no-effects'
       ? undefined
       : invocation.executionContext.workspace,
+    options.onIgnored,
   );
   async function outcome(fact: Extract<DriverFact, { kind: 'outcome' }>) {
     // Safe adapter messages must survive reload through the normal bounded conversation,
@@ -309,6 +313,13 @@ export function createClaudeOperation(
             await send(frame);
           }
 
+          continue;
+        }
+
+        // A frame SpecFlow does not act on, at any point of the Turn (before system/init too), is
+        // ignored by the protocol: it never ends the Turn and never causes an effect.
+        if (ignoredClaudeFrame(frame)) {
+          await protocol.accept(line);
           continue;
         }
 

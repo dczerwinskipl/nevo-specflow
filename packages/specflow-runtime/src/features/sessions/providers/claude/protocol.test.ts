@@ -357,13 +357,50 @@ describe('Claude full-message protocol', () => {
       f.accept({ type: 'system', uuid: 's1', session_id: sessionId, ...change }),
     ).rejects.toMatchObject({ detail: expect.stringContaining(change.subtype) as string });
   });
-  it('names an unknown system frame subtype in its refusal', async () => {
+  it('ignores an unknown frame type or system subtype with one warning per kind, and goes on', async () => {
+    const ignored: string[] = [];
+    const facts: DriverFact[] = [];
+    const protocol = createClaudeProtocol(
+      (fact) => {
+        facts.push(fact);
+
+        return Promise.resolve();
+      },
+      sessionId,
+      undefined,
+      false,
+      undefined,
+      (kind) => ignored.push(kind),
+    );
+    const accept = (frame: Record<string, unknown>) => protocol.accept(JSON.stringify(frame));
+    await accept({ type: 'system', subtype: 'code_change_published', session_id: sessionId });
+    await accept({ type: 'system', subtype: 'code_change_published', session_id: sessionId });
+    await accept({ type: 'future_frame', session_id: 'another-session', payload: { a: 1 } });
+    // Known as harmless: no warning.
+    await accept({ type: 'command_lifecycle', session_id: sessionId });
+    expect(ignored).toEqual(['system/code_change_published', 'future_frame']);
+    expect(
+      facts
+        .filter((fact) => fact.kind === 'text' && fact.notice === 'warning')
+        .map((fact) => (fact.kind === 'text' ? fact.text : '')),
+    ).toEqual([
+      'Claude sent output SpecFlow does not know (system/code_change_published). SpecFlow ignored it and the Turn went on.',
+      'Claude sent output SpecFlow does not know (future_frame). SpecFlow ignored it and the Turn went on.',
+    ]);
+    // Never interpreted: no correlation from the foreign session id, no terminal state.
+    expect(facts.some((fact) => fact.kind === 'correlation')).toBe(false);
+    expect(protocol.terminal).toBe(false);
+  });
+  it('still refuses a malformed frame it acts on, and invalid JSON', async () => {
     await expect(
-      fixture().accept({ type: 'system', subtype: 'code_change_published', session_id: sessionId }),
-    ).rejects.toMatchObject({
-      detail:
-        'It sent a system frame of subtype code_change_published, which SpecFlow does not know.',
-    });
+      fixture().accept({ type: 'assistant', message: { id: 'missing_uuid', content: [] } }),
+    ).rejects.toThrow();
+    await expect(
+      fixture().accept({ type: 'system', subtype: 'task_started' }),
+    ).rejects.toMatchObject({ detail: expect.stringContaining('background work') as string });
+    await expect(
+      createClaudeProtocol(() => Promise.resolve(), sessionId).accept('{not json'),
+    ).rejects.toThrow();
   });
   it.each([{ tool_use_id: 'tool-2' }, { tool_name: 'Edit' }, { tool_use_id: undefined }])(
     'rejects a permission denial that is not of an open call: %j',

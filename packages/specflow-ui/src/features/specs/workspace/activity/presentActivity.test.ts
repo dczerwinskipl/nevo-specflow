@@ -77,3 +77,28 @@ describe('presentActivityEvent', () => {
     ).toEqual({ id: 'other', kind: 'info', time: 'Teraz', title: 'Własny', description: 'Opis' });
   });
 });
+
+describe('a refused first-step start in the Activity history', () => {
+  it('names the step in the title and keeps the Runtime reason as the description', () => {
+    const i18n = createSpecFlowI18n('en');
+    expect(
+      presentActivityEvent(
+        {
+          id: 'first-step-not-started',
+          event: 'first_step_not_started',
+          kind: 'info',
+          time: '2026-11-08T11:55:00.000Z',
+          title: 'Gather requirements',
+          description: 'Claude Code is not ready.',
+        },
+        i18n.t,
+        now,
+        'en',
+      ),
+    ).toMatchObject({
+      title: 'The agent did not start Gather requirements',
+      description: 'Claude Code is not ready.',
+      time: '5 minutes ago',
+    });
+  });
+});

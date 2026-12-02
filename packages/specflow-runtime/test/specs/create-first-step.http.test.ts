@@ -94,7 +94,11 @@ function fakeStarter(options: { refuse?: boolean; fail?: boolean } = {}) {
   return { starter, start };
 }
 
-async function server(engine: SpecFlowEngine, starter: FirstStepStarter) {
+async function server(
+  engine: SpecFlowEngine,
+  starter: FirstStepStarter,
+  options: { readonly listen?: boolean } = {},
+) {
   const store = new InMemoryAuthenticationStore();
   const session = store.createSession({
     userId: 'demo-user',
@@ -110,7 +114,12 @@ async function server(engine: SpecFlowEngine, starter: FirstStepStarter) {
     { auth: { store }, specs: { engine, firstStepStarter: starter }, operations: { registry } },
   );
   apps.push(app);
-  await app.ready();
+  // The startup steps run once the server listens (as `nevo-specflow start` does).
+  if (options.listen === false) {
+    await app.ready();
+  } else {
+    await app.listen({ host: '127.0.0.1', port: 0 });
+  }
 
   const post = (body: Record<string, unknown>, prefer?: string) =>
     app.inject({
@@ -216,6 +225,81 @@ describe('Create with a first-step intent (real Git)', () => {
     expect(otherAgent.json()).toMatchObject({ code: 'CREATE_CONFLICT' });
     const { firstStep: _dropped, ...withoutIntent } = body;
     expect((await post(withoutIntent)).statusCode).toBe(409);
+  }, 240000);
+
+  it('starts the agent once after a restart during its start, only when the server listens and the provider is ready (B1)', async () => {
+    const engine = await project();
+    const operationId = randomUUID();
+    // The Runtime was killed during the agent start: the Create completed, the intent has no result.
+    const created = await createSpecificationForTesting(engine, {
+      archetype: { id: 'minimal', version: 1 },
+      operationId,
+      title: 'Killed during the agent start',
+      created: '2026-11-27',
+      target: { kind: 'existing', workspaceId: engine.workspace.workspaceId },
+    });
+    await createFileFirstStepIntentStore(firstStepIntentDirectory(engine)).write({
+      version: 1,
+      operationId,
+      principal: 'owner-principal',
+      request: firstStep,
+      step: { id: 'requirements', title: 'Gather requirements' },
+      createdAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+
+    // The provider answers its first check a moment after the restart; a start judged before that
+    // would be refused as "provider not ready".
+    let providerReady = false;
+    let release!: () => void;
+    const checked = new Promise<void>((resolve) => {
+      release = () => {
+        providerReady = true;
+        resolve();
+      };
+    });
+    const start = vi.fn<FirstStepStarter['start']>((input) =>
+      providerReady
+        ? Promise.resolve({ sessionId: `session-${input.operationId}`, attemptId: 'attempt-1' })
+        : Promise.reject(new Error('not ready')),
+    );
+    const starter: FirstStepStarter = {
+      start,
+      ready: () => checked,
+      refusal: (error) =>
+        error instanceof Error && error.message === 'not ready'
+          ? {
+              code: 'WORKFLOW_AGENT_UNAVAILABLE',
+              agent: { kind: 'unavailable', reason: 'provider-not-ready' },
+              detail: 'The provider claude is not ready.',
+            }
+          : undefined,
+    };
+
+    const restarted = await server(engine, starter, { listen: false });
+    // Ready but not listening: nothing is started yet.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(start).not.toHaveBeenCalled();
+    await restarted.app.listen({ host: '127.0.0.1', port: 0 });
+    // Listening, but the provider has not answered: still nothing is judged.
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    expect(start).not.toHaveBeenCalled();
+
+    release();
+    await vi.waitFor(async () =>
+      expect((await restarted.inspect(operationId)).json()).toMatchObject({
+        status: 'completed',
+        specId: created.specId,
+        firstStep: { status: 'started', sessionId: `session-${operationId}` },
+      }),
+    );
+    expect(start).toHaveBeenCalledTimes(1);
+    await restarted.app.close();
+
+    // Another restart never starts it again.
+    const again = fakeStarter();
+    await server(engine, again.starter);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(again.start).not.toHaveBeenCalled();
   }, 240000);
 
   it('keeps the Create completed when the start is refused, with why', async () => {

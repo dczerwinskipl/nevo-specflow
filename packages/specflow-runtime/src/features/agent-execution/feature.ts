@@ -18,6 +18,7 @@ import {
 } from '@nevo/specflow-engine';
 
 import type { RuntimeFeature } from '../runtime-feature';
+import type { OperationEventsStreamOptions, OperationProgressRegistry } from '../operations';
 import {
   SessionError,
   type AgentAttemptSettlement,
@@ -63,6 +64,13 @@ export interface AgentExecutionFeatureOptions {
   projectId?: ProjectIdSource;
   /** The project's limit of agents writing at once (`sessions.maxConcurrentAgents`). */
   maxConcurrentAgents?: number;
+  /** The repository's instructions for agents (`sessions.agentInstructions`), named in each brief. */
+  agentInstructions?: string;
+  /** Live progress of an agent start (SSE); absent: no stream is served. */
+  progress?: {
+    readonly registry: OperationProgressRegistry;
+    readonly stream?: OperationEventsStreamOptions;
+  };
   /** Test seams. */
   documents?: BrokerDocuments;
   workflow?: BrokerWorkflow;
@@ -119,6 +127,9 @@ export function createAgentExecutionFeature(
       engine,
       openWorkflow: () => openWorkflow(engine, workflowOptions()),
       openAttempts,
+      ...(options.agentInstructions !== undefined
+        ? { agentInstructions: options.agentInstructions }
+        : {}),
     }),
     sessions: () => options.coordinator?.(),
     ...(options.maxConcurrentAgents !== undefined
@@ -144,6 +155,14 @@ export function createAgentExecutionFeature(
       return { sessionId: result.sessionId, attemptId: result.attemptId };
     },
     refusal: firstStepRefusal,
+    // The providers' first readiness check (each catalogue read waits only for what still runs of
+    // it), so a start right after the Runtime started is judged against what the providers say.
+    async ready() {
+      await options
+        .coordinator?.()
+        ?.providers()
+        .catch(() => undefined);
+    },
   };
 
   /**
@@ -307,6 +326,7 @@ export function createAgentExecutionFeature(
       app.register(agentStepExecutionEndpoint, {
         agentStepExecution,
         ...(options.projectId ? { projectId: options.projectId } : {}),
+        ...(options.progress ? { progress: options.progress } : {}),
       });
       // The post actions of attempts a crash left pending after their finalize (the Session
       // recovery, registered before, finalized the Turns whose process is proven stopped).

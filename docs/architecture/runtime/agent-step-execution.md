@@ -367,7 +367,13 @@ the new Specification's first step as the stored principal, with the request id
 (`step-execution/refusal.ts`: a Session refusal becomes the agent option the owner can act on). The
 intent owner is `features/specs/create/first-step.ts` with its store `first-step-store.ts`
 (`<stateRoot>/runtime/create-first-step/`); `run-create.ts` admits the intent before the Engine
-Create and settles it after, and the create endpoint's `onReady` hook runs the startup resume.
+Create and settles it after, and the create endpoint's `onListen` hook runs the startup resume
+(never before the server listens). Every start first waits for `FirstStepStarter.ready()`, the
+providers' first readiness check; a `provider-not-ready` refusal is retried in the process and
+recorded only when it outlasts the retries, always with its reason (`detail`) and time (`at`) and the
+Specification it belongs to. `notStartedOf(specId)` reads it back for the actions projection
+(`firstStepNotStarted`, composed in `features/workflow/feature.ts`) and the Activity history
+(`first_step_not_started`, `features/specs/workspace/activity.ts`).
 
 | Crash or failure                                                                  | State left                           | Resolution                                                                                             |
 | --------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------ |
@@ -376,6 +382,24 @@ Create and settles it after, and the create endpoint's `onReady` hook runs the s
 | Create completed, start not made or not recorded                                  | Intent pending, journal completed    | The startup step makes the start with the derived request id (an earlier start is found again).        |
 | Start failed for a passing reason (store unavailable, unexpected error, shutdown) | Intent pending                       | Retried in the process, then by the startup step; the derived request id finds a start made meanwhile. |
 | Start refused                                                                     | Intent settled `not-started`         | Nothing to recover: Run with agent, a new request, from the Create page or the Overview.               |
+| Runtime restarted during the start; provider not checked yet                      | Intent pending, journal completed    | The startup step waits for the server to listen and the providers' first check, then starts it once.   |
+
+## The cost and the stages of a start
+
+A start is one workflow operation in the Engine (`startAgentAttempt` runs in `workflow.operation`)
+and in the Runtime port (`engine-port.ts`: the archetype lookup, the start and the brief's scope read
+together), so the Project Home is proved with Git once, at the first control-lock admission, as for
+every workflow mutation ([Project Home](project-home-and-workspaces.md)). Before (dogfood 4b) each of
+its four Specification lookups outside a lock section resolved the Project Home again: 18 full
+resolutions, about 118 Git processes per Run with agent; now 2 resolutions, about 20 processes. On a
+quiet workstation that is 4.4–4.9 s down to 1.1 s; under load each process takes several times longer,
+which is how one start took 33–51 s.
+
+While the request runs, `GET <workflow>/agent-execution/{requestId}/events` streams its stages
+(operation kind `agent-step-execution`, display only): `checking` (the agent, the provider and the
+checkout), `recording` (the owner's commit and the attempt), `opening-session` (a fresh Session;
+`skipped` when the Session continues) and `starting-agent` (the Turn). The Run with agent dialog
+shows them instead of a bare "Starting…".
 
 ## Limits and non-goals
 

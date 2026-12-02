@@ -135,14 +135,16 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
     }
   });
 
-  // The Runtime startup steps, in the background after the server is ready (the Session
-  // coordinator recovered first): Creates a previous Runtime accepted and did not see through are
-  // run again (resumed or settled from their journal), then a Create that completed while this
-  // Runtime was stopped before its agent start is started, as the principal stored with it.
+  // The Runtime startup steps, in the background once the server listens (the Session coordinator
+  // recovered first; a start then waits for the providers' first readiness check): Creates a
+  // previous Runtime accepted and did not see through are run again (resumed or settled from their
+  // journal), then a Create that completed while this Runtime was stopped before its agent start is
+  // started, as the principal stored with it. Never before the server listens: an agent started
+  // then could not reach the Runtime, and its provider is still being checked.
   const firstStep = options.firstStep;
   const resumeEngine = options.engine;
   if (resumeEngine && (requests || firstStep)) {
-    app.addHook('onReady', () => {
+    app.addHook('onListen', (done) => {
       const resumed = (async () => {
         if (requests) {
           await resumeAcceptedCreates({
@@ -209,6 +211,7 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
           );
       })();
       track(resumed);
+      done();
     });
   }
 

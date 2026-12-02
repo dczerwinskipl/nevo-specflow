@@ -168,11 +168,17 @@ const BASELINE_REASONS: Partial<
   WORKFLOW_OWNER_WORK_UNCOMMITTED: 'owner-work-uncommitted',
 };
 
+/** Runs `work` as one workflow operation of `attempts` (one Git proof of the Project Home). */
+const inOperation = <T>(attempts: AgentAttemptDependencies, work: () => Promise<T>): Promise<T> =>
+  (attempts.workflow.operation ?? ((run: () => Promise<T>) => run()))(work);
+
 /** The production port over an opened Engine. */
 export function createAgentStepEngine(dependencies: {
   readonly engine: SpecFlowEngine;
   readonly openWorkflow: () => Promise<WorkflowDependencies>;
   readonly openAttempts: () => Promise<AgentAttemptDependencies>;
+  /** The repository's instructions for agents the project names (the brief points to them). */
+  readonly agentInstructions?: string;
 }): AgentStepEngine {
   const { engine } = dependencies;
 
@@ -214,7 +220,13 @@ export function createAgentStepEngine(dependencies: {
       ...(context.archetype
         ? { archetype: { id: context.archetype.id, title: context.archetype.title } }
         : {}),
-      text: renderAgentBrief({ context, scope }),
+      text: renderAgentBrief({
+        context,
+        scope,
+        ...(dependencies.agentInstructions !== undefined
+          ? { repositoryInstructions: dependencies.agentInstructions }
+          : {}),
+      }),
     };
   }
 
@@ -302,15 +314,20 @@ export function createAgentStepEngine(dependencies: {
     async start(input) {
       const workflow = await dependencies.openWorkflow();
       const attempts = await dependencies.openAttempts();
-      const started = await startAgentAttempt(attempts, {
-        ...input,
-        ...(input.subject.kind === 'specification'
-          ? { archetype: await workflow.references.archetype(input.subject.specId) }
-          : {}),
-      });
-      const { attemptId } = started.binding;
 
-      return { attemptId, brief: await rendered(attempts, attemptId, started.context) };
+      // The archetype lookup, the start and the brief's scope read are one workflow operation: the
+      // Project Home is proved with Git once for all of them, not once per Specification lookup.
+      return inOperation(attempts, async () => {
+        const started = await startAgentAttempt(attempts, {
+          ...input,
+          ...(input.subject.kind === 'specification'
+            ? { archetype: await workflow.references.archetype(input.subject.specId) }
+            : {}),
+        });
+        const { attemptId } = started.binding;
+
+        return { attemptId, brief: await rendered(attempts, attemptId, started.context) };
+      });
     },
     async work(_subject, active) {
       const attempts = await dependencies.openAttempts();
@@ -341,9 +358,14 @@ export function createAgentStepEngine(dependencies: {
     takeOver: async (input) => takeOverAgentAttempt(await dependencies.openAttempts(), input),
     async brief(subject, attemptId, invocationId) {
       const attempts = await dependencies.openAttempts();
-      const context = await readAgentTurnContext(attempts, { subject, attemptId, invocationId });
 
-      return rendered(attempts, attemptId, context);
+      return inOperation(attempts, async () =>
+        rendered(
+          attempts,
+          attemptId,
+          await readAgentTurnContext(attempts, { subject, attemptId, invocationId }),
+        ),
+      );
     },
   };
 }

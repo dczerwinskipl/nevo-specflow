@@ -120,6 +120,7 @@
     "activityHistoryForbiddenDescription": "You don't have permission to view this specification's history.",
     "activitySpecificationCreated": "Specification created",
     "activitySessionStarted": "Session started",
+    "activityFirstStepNotStarted": "The agent did not start {{step}}",
     "documentPreviewTitle": "Document preview",
     "markdownTable": "Table",
     "markdownCodeBlock": "Code block",
@@ -2586,6 +2587,13 @@
       "checkingAgain": "Checking…",
       "submit": "Run with agent",
       "submitting": "Starting…",
+      "progress": {
+        "label": "What the start is doing",
+        "checking": "Checking the agent and the checkout",
+        "recording": "Saving the workflow state and recording the attempt",
+        "opening-session": "Opening a new session",
+        "starting-agent": "Starting the agent"
+      },
       "role": "{{name}} agent",
       "roleFallback": "agent",
       "blocker": {
@@ -2731,6 +2739,8 @@
       "postActionAttemptCommit": "The change is saved, but its commit waits for the agent’s work in this specification to be committed first. Retry that commit; the next commit then takes this change too.",
       "postActionHeld": "The step is finished. {{edited}} changed outside SpecFlow after SpecFlow wrote it, so the files of its Task, and of Tasks added or removed since, stay uncommitted; the rest of the workflow state is committed. Commit those files with Git; otherwise Close includes them.",
       "alreadyFinished": "This step was already finished. What you can do now is shown below.",
+      "firstStepNotStarted": "The agent did not start {{step}} after the specification was created.",
+      "firstStepNotStartedNext": "Nothing was started. Run with agent to try again, or start the step yourself.",
       "reevaluateWait": "End wait",
       "retryWait": "Retry ending wait",
       "waitTransitionMissing": "The pinned workflow is missing a transition for when all tasks close. Editing the definition does not update this run.",

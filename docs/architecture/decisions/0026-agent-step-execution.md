@@ -158,6 +158,15 @@ files, definitions or people in labelled untrusted fences, and generates the ope
 and exact CLI forms from the same command table the CLI routing reads, filtered by the Turn's scope.
 `nevo-specflow workflow context` prints the same data.
 
+The brief points to the repository's own rules for agents (dogfood 4b): the Claude provider runs
+with no setting sources, so it reads no `CLAUDE.md`, and Claude Code does not read `AGENTS.md`. A
+Repository instructions section names the file the project sets in `sessions.agentInstructions` (a
+repository-relative path), else tells the agent to read `AGENTS.md` at the repository root when
+there is one. Its rules also say that everything that changes in the worktree during the attempt is
+the attempt's work: the agent never reverts or sets aside its own changes (`git checkout`,
+`git restore`, `git reset`, `git stash`, `git clean`) and compares with an earlier state without
+touching the worktree (`git diff`, `git show`) or in a copy under the scratch folder.
+
 The brief lists the bound step's results exactly (each `--result` value with its label, target and
 whether feedback is required; a single-exit step finishes without `--result`), and a finish with
 another value is refused naming the allowed values the same way. It also states the command size
@@ -546,7 +555,7 @@ page could make the second call.
   Specification as the stored principal, with `expected.step` the first step and a request id
   derived from the operation id, so a replay or a resumed start never starts a second attempt. One
   start per operation runs at a time in a process.
-- **Restart.** A Runtime startup step (after the server is ready, in the background) starts every
+- **Restart.** A Runtime startup step (once the server listens, in the background) starts every
   intent whose Create completed while no start was made, and drops intents whose Create never
   reserved anything. An unfinished Create's intent waits for that Create's own retry, which settles
   it on completion.
@@ -556,13 +565,25 @@ page could make the second call.
 - **Final only for a real answer.** A start made, or a refusal that is about the agent, the step or
   the checkout, is recorded as the result. A failure that may pass (the Session store unavailable,
   an unexpected error, the Runtime shutting down) is retried in the process a few times and then
-  left pending, so the startup step makes it after the next start. The intent of a Create that was
+  left pending, so the startup step makes it after the next start.
+- **Judged against what the providers say (dogfood 4b, B1).** A start, the resumed one included, is
+  made only once the agents' providers answered their first readiness check (`FirstStepStarter.ready`:
+  the Session coordinator's first catalogue read), and the startup step runs only after the server
+  listens. Before that the provider's readiness is `unknown` and the start was refused
+  `provider-not-ready` and recorded as final: a restart during the agent start after Create left a
+  Specification whose agent never started although the agent was available. A
+  `provider-not-ready` refusal is still retried in the process (the same bounded retries); only one
+  that outlasts them is recorded. The intent of a Create that was
   definitely refused is dropped with it; pending intents of Creates that never completed are pruned
   after 30 days.
 - **Result.** The operation reports `in-progress` until the start is settled; the completed result
-  carries `firstStep`: `started` (Session and attempt) or `not-started` (the refusal code and, when
-  the refusal is about the agent or the checkout, its agent option). A refused start never undoes
-  the Create: the Specification exists and Run with agent, a new request, is the way on.
+  carries `firstStep`: `started` (Session and attempt) or `not-started` (the refusal code, always
+  `detail`, the reason in words, the time `at` and, when the refusal is about the agent or the
+  checkout, its agent option). A refused start never undoes the Create: the Specification exists
+  and Run with agent, a new request, is the way on. The refusal is also said where the owner looks
+  later: the Specification's actions projection carries it as `firstStepNotStarted` while the run
+  has not started (Now says the agent did not start, why, and that nothing was started), and the
+  Activity history has a `first_step_not_started` event.
 
 ### Access is the configured authentication mode (D21 superseded)
 
@@ -579,6 +600,18 @@ workspace, the context digest and the launch. The Turn bindings, the proposal an
 last dirty set, the return request, the take-over, the confirmation state and the post actions are a
 local journal under `<stateRoot>/engine/operations/agent-attempt/`, never committed, so a refused
 proposal is never part of the Specification's history.
+
+**Unknown provider output (owner, 2026-12-01).** A frame type or `system` subtype the Claude adapter
+does not know never ends a Turn: it is ignored before anything reads it (no correlation, no
+deduplication, no effect), the Turn says once per kind that it was ignored (a `warning` notice in
+the conversation, naming only the kind) and the Runtime logs a warning with the kind, never the
+content. This holds at any point of the Turn, before `system/init` too. Claude adds frames over
+time (2.1.312 began sending `command_lifecycle` before `system/init`, which ended every Turn), and a
+new frame must never break every run. Strictness stays where SpecFlow acts: initialization, tool
+calls and results, permission requests and questions, the user echo and the result are validated as
+before and a malformed one ends the Turn; invalid JSON or a broken stream still ends it; background
+work (`system/task_started` and its progress) is known and refused. `command_lifecycle` is listed as
+known and harmless, so it is ignored without a warning.
 
 ## Trust model and its limits
 

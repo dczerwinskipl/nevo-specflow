@@ -45,7 +45,7 @@ first workflow step with that agent, as the caller (it also needs project-wide `
 first step comes from `GET /api/specs/archetypes` (`archetypes[].firstStep`: `id`, `title`, `agent`);
 a step only the owner can do is refused with 400 `CREATE_OPERATION_INVALID`. The operation stays
 `in-progress` (step `starting-agent`) until the start is settled; the completed result then carries
-`firstStep` (`started` with `sessionId` and `attemptId`, or `not-started` with `code` and `agent`).
+`firstStep` (`started` with `sessionId` and `attemptId`, or `not-started` with `code`, `detail` (the reason in words), `at` and, for a refusal about the agent or the checkout, `agent`).
 The intent is stored with the operation and resumed after a Runtime restart; a retry must carry the
 same intent (409 `CREATE_CONFLICT`). The agents to choose from are read before Create with
 `GET /api/session-providers` without a context (authorized as a standalone Session start, not as

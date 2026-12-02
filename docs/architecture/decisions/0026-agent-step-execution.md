@@ -514,6 +514,27 @@ rules below and named the states.
   baseline, a busy project, an execution limit), the refusal is recorded on the journal
   (`continueRefusal`, cleared when a Turn is bound) and the Composer says it beside the queued
   messages with what to do; they wait for the owner's Continue.
+- **Outcome unknown: no message** (owner decision 2026-12-02). While the attempt's Turn is
+  `unknown` (its Session's Turn, or its execution claim, cannot tell whether the agent still runs),
+  it is not a waiting state: a message could neither be written into a Turn that may have ended nor
+  queued behind one that may never end. The Runtime refuses it before anything is recorded
+  (`TURN_CONFLICT`, reason `agent-outcome-unknown`): nothing is recorded, queued or continued, and
+  there is no queue for this state. Continue is refused the same way (the agent option
+  `checkout-busy`, its detail saying to check the outcome first). The owner checks the outcome
+  (reconcile, `Check outcome`) and then sends; the Session's `capabilities.message` is false
+  meanwhile, and the Composer keeps what the owner types. By state: **running**, a message is
+  delivered or queued as above; **unknown**, sending is refused; **interrupted with the process
+  stopped**, the message is Continue's note; **completed**, the message starts a new Turn of the
+  attempt's continuation (below). A message queued while the Turn ran, before it became unknown,
+  stays queued: it is listed among the attempt's messages, never continues by itself while the
+  outcome is unknown (a Turn that becomes unknown is stopped, so the automatic continuation does not
+  run), and the owner's next explicit Continue (or message) after the check carries it. **Known
+  window:** the in-memory per-Session lock does not cover the Turn's own running → unknown
+  transition (`managed-invocation.ts`), so a Send racing it can still end as one such queued
+  message. The refusal applies the same when only the execution claim is unknown and the Session's
+  Turn is not: the Session then shows no unknown-outcome alert and offers Send, the Runtime refuses
+  it, and the refusal points to **Check outcome** in the specification's Now, where that claim is
+  checked.
 - **Agent stopped or waiting (no Turn runs): the continuation.** The message is Continue's note,
   through the Continue-with-note path with the same request, journal and baseline rules; the
   explicit Continue in Now is unchanged. A Continue the attempt refuses refuses the message

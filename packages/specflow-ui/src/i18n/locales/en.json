@@ -1835,6 +1835,7 @@
       "mode-model-unsupported": "The chosen work mode does not run this model. Pick another model or work mode and send again.",
       "agent-attempt-closed": "The agent's attempt ended before your message reached it, so nothing was sent. Your message is kept.",
       "agent-attempt-refused": "The agent cannot continue this attempt now, so nothing was sent. Your message is kept; the specification's Now says why.",
+      "agent-outcome-unknown": "SpecFlow cannot tell whether the agent's last Turn is still running, so nothing was sent. Use Check outcome in the specification's Now first, then send again. Your message is kept.",
       "refused": "The message was not sent. Your message is kept; try again, or change the model or work mode."
     },
     "savedRequestUnreadable": "Saved request can't be read",
@@ -2127,6 +2128,7 @@
     "reconcile": {
       "title": "It is not known how the last Turn ended",
       "body": "SpecFlow did not receive the outcome from the provider. The request may have run — it will not be sent again.",
+      "sendBlocked": "Nothing can be sent until the outcome is checked. You can keep typing; your message stays here.",
       "action": "Check outcome",
       "checking": "Checking…",
       "noManage": "Someone who manages this session can check the outcome.",

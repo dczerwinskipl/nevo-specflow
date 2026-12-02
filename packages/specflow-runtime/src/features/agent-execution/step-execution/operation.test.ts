@@ -115,7 +115,11 @@ function fakes(
     providerUnchecked?: boolean;
   } = {},
 ) {
-  const live = { running: options.running === true || options.waiting !== undefined };
+  const live: {
+    running: boolean;
+    /** Where SpecFlow lost track of the running Turn: its claim, or its Session's Turn. */
+    unknown?: 'claim' | 'session';
+  } = { running: options.running === true || options.waiting !== undefined };
   /** Owner messages written into running Turns, in order, and what runs once each was read. */
   const delivered: { turnId: string; text: string; read: () => Promise<void> }[] = [];
   /** A running Turn refuses input (it is ending). */
@@ -146,7 +150,10 @@ function fakes(
   const engine: AgentStepEngine = {
     actions: () => Promise.resolve(attempt ? active : (options.before ?? ready)),
     activeAttempt: () => Promise.resolve(attempt),
-    claimPhase: () => Promise.resolve(live.running ? 'dispatched' : 'settled'),
+    claimPhase: () =>
+      Promise.resolve(
+        live.unknown === 'claim' ? 'unknown' : live.running ? 'dispatched' : 'settled',
+      ),
     busyWriter: () => Promise.resolve(undefined),
     runningAgents: () => Promise.resolve(options.slots?.claims ?? []),
     checkoutHold: () => Promise.resolve(options.hold),
@@ -367,7 +374,12 @@ function fakes(
       const turnId = attempt?.journal.turns.at(-1)?.turnId;
 
       return Promise.resolve({
-        activeTurn: options.waiting && turnId ? { turnId, state: 'waitingForUser' } : undefined,
+        activeTurn:
+          live.unknown === 'session' && turnId
+            ? { turnId, state: 'unknown' }
+            : options.waiting && turnId
+              ? { turnId, state: 'waitingForUser' }
+              : undefined,
         ...(options.waiting && turnId
           ? { interaction: { kind: options.waiting, interactionId: 'interaction-1', turnId } }
           : {}),
@@ -1162,6 +1174,78 @@ describe("the owner's messages in the Session of an open agent attempt", () => {
     expect(await restarted.ownerMessage(message(M3, 'Go on.'))).toEqual(continued);
     expect(f.calls.filter((call) => call === 'engine.start continue')).toHaveLength(1);
     expect((await restarted.attemptMessaging(subject, sessionId))?.messages).toEqual([]);
+  });
+
+  it.each(['session', 'claim'] as const)(
+    'refuses a message and a Continue while the Turn outcome is unknown (%s), recording and queueing nothing',
+    async (lost) => {
+      const f = fakes({ running: true });
+      await f.execution.startAgentStepExecution(request(START));
+      f.live.unknown = lost;
+      const callsBefore = f.calls.length;
+
+      await expect(f.execution.ownerMessage(message(M1, 'Are you there?'))).rejects.toMatchObject({
+        code: 'TURN_CONFLICT',
+        details: { reason: 'agent-outcome-unknown' },
+      });
+      await expect(
+        f.execution.ownerMessage(message(M2, 'Are you there?', ATTEMPT)),
+      ).rejects.toMatchObject({
+        code: 'TURN_CONFLICT',
+        details: { reason: 'agent-outcome-unknown' },
+      });
+      await expect(
+        f.execution.startAgentStepExecution(request(M3, { attempt: 1 })),
+      ).rejects.toMatchObject({
+        option: { kind: 'unavailable', reason: 'checkout-busy' },
+      });
+
+      // Nothing recorded, written into the Turn, queued or continued.
+      expect(f.attempt()?.journal.ownerMessages ?? []).toEqual([]);
+      expect(f.delivered).toEqual([]);
+      expect(
+        f.calls
+          .slice(callsBefore)
+          .filter((call) => /^(engine\.start|session\.(deliver|start))/.test(call)),
+      ).toEqual([]);
+      expect(f.attempt()?.journal.turns).toHaveLength(1);
+      expect((await f.execution.attemptMessaging(subject, sessionId))?.messages).toEqual([]);
+
+      // Once the outcome is known again, the same draft goes as an ordinary message.
+      delete f.live.unknown;
+      expect((await f.execution.ownerMessage(message(M1, 'Are you there?')))?.delivery).toBe(
+        'delivered',
+      );
+    },
+  );
+
+  it('replays a message recorded before the Turn outcome became unknown with its earlier result, never twice', async () => {
+    const f = fakes({ running: true });
+    const started = await f.execution.startAgentStepExecution(request(START));
+    const live = await f.execution.ownerMessage(message(M1, 'Written while it ran.'));
+    f.input.refused = true;
+    const queued = await f.execution.ownerMessage(message(M2, 'Queued while it ended.'));
+    expect([live?.delivery, queued?.delivery]).toEqual(['delivered', 'queued']);
+    const delivering = f.calls.filter((call) => call.startsWith('session.deliver')).length;
+
+    f.live.unknown = 'session';
+    // A retry of a recorded message is its record, not a new message: the same answer.
+    expect(await f.execution.ownerMessage(message(M1, 'Written while it ran.'))).toEqual({
+      delivery: 'delivered',
+      turnId: started.turnId,
+    });
+    expect(await f.execution.ownerMessage(message(M2, 'Queued while it ended.'))).toEqual({
+      delivery: 'queued',
+      turnId: started.turnId,
+    });
+
+    // Nothing written into the Turn again, recorded again or continued.
+    expect(f.calls.filter((call) => call.startsWith('session.deliver'))).toHaveLength(delivering);
+    expect(f.attempt()?.journal.ownerMessages?.map((entry) => entry.text)).toEqual([
+      'Written while it ran.',
+      'Queued while it ended.',
+    ]);
+    expect(f.calls.filter((call) => call === 'engine.start continue')).toHaveLength(0);
   });
 
   it('with no Turn running, starts the continuation with the message as its note', async () => {

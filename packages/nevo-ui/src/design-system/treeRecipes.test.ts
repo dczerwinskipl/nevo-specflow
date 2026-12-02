@@ -168,7 +168,7 @@ describe('tree row actions and labels', () => {
     expect(treeSecondaryStateLabelClassName).toContain('text-content-secondary');
     expect(treeAttentionStateLabelClassName).toContain('text-status-attention');
     // Important: the selected row recolours its first icon; the warning glyph keeps its tone.
-    expect(treeAttentionGlyphClassName).toContain('text-status-attention!');
+    expect(treeAttentionGlyphClassName).toContain('text-status-attention');
   });
 
   it('puts trailing labels and markers on the first line, as the icon', () => {

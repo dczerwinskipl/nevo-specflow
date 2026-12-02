@@ -62,8 +62,8 @@ const drawerSheetMaxHeightClassNames: Record<DrawerSize, string> = {
 /** Lets `DrawerHeader` reserve room for the built-in close action only when it is rendered. */
 const DrawerCloseContext = createContext(true);
 
-const drawerCloseClassName = 'absolute! right-4 top-4';
-const drawerTopCloseClassName = 'absolute! right-4 top-[calc(1rem+env(safe-area-inset-top))]';
+const drawerCloseClassName = 'absolute right-4 top-4';
+const drawerTopCloseClassName = 'absolute right-4 top-[calc(1rem+env(safe-area-inset-top))]';
 
 export type DrawerContentProps = ComponentPropsWithoutRef<typeof Dialog.Content> & {
   container?: HTMLElement | null;

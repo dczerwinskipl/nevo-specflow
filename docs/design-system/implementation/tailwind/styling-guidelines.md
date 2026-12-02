@@ -62,6 +62,13 @@ Compose conditional classes explicitly through a `clsx` / `cn` helper. Keep the
 conditions readable; if a component needs a large conditional class matrix, that is a
 signal to split it (see [React guidelines](../react/component-guidelines.md)).
 
+Reusable Nevo components and their consumers use the exported `cn` helper. It preserves `clsx`
+inputs and resolves conflicting utilities in argument order, with consumer classes last. Nevo's
+named typography, spacing and radius scales are registered with the merger; colours and themed
+shadow variables are resolved independently. Do not use Tailwind's leading or trailing `!`
+modifier. Keep state/specificity policy with the component owner rather than escalating selectors
+in consumers.
+
 ## 6. Source detection
 
 Tailwind's content/source scanning must see every file that produces classes. Don't

@@ -19,6 +19,10 @@ export interface UseSpecificationWorkspaceResult {
   readonly error: unknown;
   readonly errorStatus: number | undefined;
   readonly isDomainNotFound: boolean;
+  /** When the last successful read landed (0 before one). */
+  readonly dataUpdatedAt: number;
+  /** When the last failed read settled (0 before one). */
+  readonly errorUpdatedAt: number;
   /** Reads again; resolves with whether that read failed. */
   readonly refetch: () => Promise<{ readonly isError: boolean }>;
 }
@@ -58,6 +62,8 @@ export function useSpecificationWorkspace(
     error: query.error,
     errorStatus,
     isDomainNotFound,
+    dataUpdatedAt: query.dataUpdatedAt,
+    errorUpdatedAt: query.errorUpdatedAt,
     refetch: query.refetch,
   };
 }

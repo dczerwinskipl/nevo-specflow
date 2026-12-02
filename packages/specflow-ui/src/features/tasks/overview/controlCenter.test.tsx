@@ -318,6 +318,58 @@ describe('Specification control center', () => {
     }
   });
 
+  it('re-reads quietly in the background and says only a persistent failure', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    try {
+      let next: 'ok' | 'pending' | 'fail' = 'ok';
+      let release: () => void = () => undefined;
+      const workspace = () => {
+        if (next === 'fail') {
+          return Promise.reject(new Error('429'));
+        }
+
+        const read = controlCenterWorkspace('waiting');
+
+        return next === 'pending'
+          ? new Promise<SpecificationWorkspaceResponse>((resolve) => {
+              release = () => resolve(read);
+            })
+          : read;
+      };
+
+      await renderAt(`/specs/${SPEC}`, 'waiting', workspace);
+      await screen.findByRole('region', { name: 'Now' });
+      const tick = () =>
+        act(async () => {
+          await vi.advanceTimersByTimeAsync(OVERVIEW_REFRESH_MS);
+        });
+      const stale = () => screen.queryByText('Showing previously loaded data');
+
+      // A background re-read in flight is not the owner's Refresh: nothing says "Refreshing".
+      next = 'pending';
+      await tick();
+      expect(screen.queryByText('Refreshing…')).toBeNull();
+      await act(async () => {
+        release();
+        await Promise.resolve();
+      });
+
+      // One failed tick (a blip, a 429) shows nothing; a second in a row says the data may be stale.
+      next = 'fail';
+      await tick();
+      expect(stale()).toBeNull();
+      await tick();
+      expect(await screen.findByText('Showing previously loaded data')).toBeTruthy();
+
+      // The next good read clears it.
+      next = 'ok';
+      await tick();
+      await waitFor(() => expect(stale()).toBeNull());
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('sends one start for repeated clicks on a Requires attention action while it runs', async () => {
     let finish = () => undefined as void;
     const start = vi.fn(

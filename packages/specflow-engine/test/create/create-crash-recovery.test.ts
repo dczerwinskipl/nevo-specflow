@@ -25,6 +25,7 @@ import {
 import { withProjectControlLock } from '../../src/project/control-lock';
 import { CREATE_JOURNAL_RELATIVE_DIR } from '../../src/specs/create/journal';
 import { createGitTestProject, git } from '../support/git-project';
+import { onLinux } from '../support/platform';
 import {
   awaitProcessMarker,
   readProcessCheckpoint,
@@ -301,14 +302,23 @@ describe('E2.T04 — actual process termination and fresh-process recovery', () 
     try {
       await awaitProcessMarker(child.signal, child.process, 45000, 30);
       const checkpoint = await readProcessCheckpoint(child.signal, 'staged');
-      // The holder runs: neither the startup step nor a waiter takes its lock.
-      expect(await releaseAbandonedProjectControlLock(engine.context)).toEqual({
-        status: 'kept',
-        reason: 'holder-alive',
-      });
+      // The holder runs: neither the startup step nor a waiter takes its lock. Linux proves it alive
+      // (procfs start time); without procfs, and without the Runtime's start-time source on Windows,
+      // a live PID cannot be told from a reused one and stays `holder-unknown` (ADR 0027): kept too,
+      // and the waiter is sent to the operator instead of being told to retry.
+      const kept = await releaseAbandonedProjectControlLock(engine.context);
+      const reason = kept.status === 'kept' ? kept.reason : undefined;
+      expect(kept.status).toBe('kept');
+      expect(onLinux ? ['holder-alive'] : ['holder-alive', 'holder-unknown']).toContain(reason);
       await expect(
         withProjectControlLock(engine.context, () => Promise.resolve(), { waitMs: 50 }),
-      ).rejects.toMatchObject({ code: 'CONTROL_LOCK_BUSY' });
+      ).rejects.toMatchObject({
+        code: reason === 'holder-unknown' ? 'CONTROL_LOCK_RECOVERY_REQUIRED' : 'CONTROL_LOCK_BUSY',
+      });
+      expect(await inspectProjectControlLock(engine.context)).toMatchObject({
+        status: 'held',
+        pid: checkpoint.pid,
+      });
       const outcome = await terminateCheckpointPid(checkpoint.pid, child.process);
       expect(outcome.code, outcome.log).not.toBe(0);
     } finally {

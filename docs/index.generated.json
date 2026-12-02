@@ -5276,7 +5276,8 @@
       ],
       "summary": "Proposed second axis next to the provider mode. An admin-assigned access policy (\"Full access\" or \"Workspace only\") that the user cannot change, enforced with the provider's native sandbox and deny rules where possible.",
       "related": [
-        "adr.0026-agent-step-execution"
+        "adr.0026-agent-step-execution",
+        "adr.0028-agent-executions-scoped-to-their-checkout"
       ],
       "scope": "specflow",
       "areas": [

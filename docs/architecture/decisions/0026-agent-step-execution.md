@@ -658,7 +658,13 @@ This is a cooperative protocol, not containment.
   worktrees need containment first (plan 06, F08). Superseded by
   [ADR 0028](0028-agent-executions-scoped-to-their-checkout.md): the claim is the checkout's, so
   agents of Specifications in different worktrees run concurrently.
-- An agent never approves: approvals wait for Confirm.
+- An agent's writes through the broker never approve: approvals wait for the owner's Confirm. This
+  is not a guarantee in Auto: a command Claude's classifier allows can drop the Turn's variables or
+  retarget the CLI and run as the owner's local CLI, outside the broker's scope (D20). The claim
+  still refuses such writes to the agent's own Specification while its Turn runs, but since
+  [ADR 0028](0028-agent-executions-scoped-to-their-checkout.md) not to a Specification in another
+  checkout. Mitigation is an open owner question, proposed in
+  [agent access policy](../../ideas/specflow-runtime/agent-access-policy.md).
 - With Git off, no attribution check runs and nothing is committed.
 - The broker, the capability registry and the finalize are new crash boundaries, each covered by
   replay from durable state (see [agent step execution](../runtime/agent-step-execution.md)).

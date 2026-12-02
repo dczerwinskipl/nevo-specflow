@@ -116,6 +116,13 @@ What is really shared, and what is not:
   would need a worktree per Task, a separate decision.
 - A misbehaving agent that writes in another checkout is detected there (dirty baseline at the next
   start, the finish's judgement), as before; it was never prevented.
+- The Auto bypass of [ADR 0026](0026-agent-step-execution.md) D20 reaches further. An agent in Auto
+  that runs the product CLI without the Turn's variables (`env -u NEVO_AGENT_CAPABILITY …`) or with
+  `--project-root` acts as the owner's local CLI. Under the project-wide claim its own unsettled
+  claim refused every workflow write in the project; now it refuses only those of its own checkout,
+  so an agent on Specification A can confirm, return or edit Specification B in another checkout.
+  Not addressed here: mitigation is the open owner question of the
+  [agent access policy](../../ideas/specflow-runtime/agent-access-policy.md).
 - The NOW page and Run with agent say which checkout is busy, or that the project's limit is
   reached, instead of "the project is busy".
 

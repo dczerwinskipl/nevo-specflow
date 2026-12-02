@@ -1,0 +1,94 @@
+# Frozen before evaluating the final joint profile (embedding floor 0.37, reranker floor 0.05).
+# Independent validation after questions-holdout.yaml exposed a false negative in the first profile.
+# Do not tune thresholds, expected owners, instructions or document wording against these results.
+questions:
+  - question: How are dependency updates and vulnerability checks handled?
+    lang: en
+    expected: [engineering.repository.dependencies-and-security]
+  - question: What does the CI pipeline verify before integration?
+    lang: en
+    expected: [engineering.repository.ci]
+  - question: How is the distributable product artifact assembled?
+    lang: en
+    expected: [engineering.repository.product-packaging]
+  - question: How should file I/O be separated from deterministic policy?
+    lang: en
+    expected: [engineering.shared.effects-and-io]
+  - question: Jak dodać nowy język aplikacji?
+    lang: pl
+    expected: [product.shared.localization]
+  - question: Jak sprzątać zasoby po zakończeniu operacji asynchronicznej?
+    lang: pl
+    expected: [engineering.shared.async-and-lifecycle]
+  - question: Jak uruchomić zbudowany produkt do testowania go na własnym repozytorium?
+    lang: pl
+    expected: [engineering.repository.dogfooding]
+  - question: Kiedy kod powinien trafić do shared zamiast do feature?
+    lang: pl
+    expected: [engineering.shared.code-organization]
+  - question: packag
+    lang: en
+    class: partial
+    expected: [engineering.repository.product-packaging]
+  - question: dogfood
+    lang: en
+    class: partial
+    expected: [engineering.repository.dogfooding]
+  - question: dependen
+    lang: en
+    class: partial
+    expected: [engineering.repository.dependencies-and-security]
+  - question: kontynu
+    lang: pl
+    class: partial
+    expected: [architecture.workflow.workflow-continuation-and-attention]
+  - question: asynchronicz
+    lang: pl
+    class: partial
+    expected: [engineering.shared.async-and-lifecycle]
+  - question: lokali
+    lang: pl
+    class: partial
+    expected: [product.shared.localization]
+  - question: dependncy vulnerabilties
+    lang: en
+    class: typo
+    expected: [engineering.repository.dependencies-and-security]
+  - question: continous integraton pipline
+    lang: en
+    class: typo
+    expected: [engineering.repository.ci]
+  - question: asyncronous resorce cleanp
+    lang: en
+    class: typo
+    expected: [engineering.shared.async-and-lifecycle]
+  - question: aktualizacjia zaleznosci
+    lang: pl
+    class: typo
+    expected: [engineering.repository.dependencies-and-security]
+  - question: tlumacznia aplikacjii
+    lang: pl
+    class: typo
+    expected: [product.shared.localization]
+  - question: pakownaie produktu
+    lang: pl
+    class: typo
+    expected: [engineering.repository.product-packaging]
+  - question: Where is the company's travel reimbursement form?
+    lang: en
+    expected: []
+  - question: How can I connect my washing machine to Wi-Fi?
+    lang: en
+    expected: []
+  - question: Which office room has a spare HDMI cable?
+    lang: en
+    expected: []
+  - question: Jak zarezerwować firmowy samochód?
+    lang: pl
+    expected: []
+  - question: Jaka jest temperatura pieczenia chleba?
+    lang: pl
+    expected: []
+  - question: Gdzie kupić bilet miesięczny na tramwaj?
+    lang: pl
+    expected: []

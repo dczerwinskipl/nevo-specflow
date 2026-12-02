@@ -641,8 +641,20 @@ export const AccountNavigation: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: /Demo/ }));
     const menu = document.querySelector<HTMLElement>('[role="menu"][aria-label="User menu"]');
-    if (menu?.querySelectorAll('[role="menuitemradio"]').length !== 2) {
-      throw new Error('Overview navigation must expose the real account and locale menu.');
+    const group = (name: string) => {
+      const label = [...(menu?.querySelectorAll('[role="group"]') ?? [])].find(
+        (candidate) =>
+          document.getElementById(candidate.getAttribute('aria-labelledby') ?? '')?.textContent ===
+          name,
+      );
+
+      return label?.querySelectorAll('[role="menuitemradio"]').length ?? 0;
+    };
+
+    if (!menu || group('Language') !== 2 || group('Theme') !== 3) {
+      throw new Error(
+        'Overview navigation must expose the real account menu with its language and theme choices.',
+      );
     }
 
     const signOut = [...menu.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) =>

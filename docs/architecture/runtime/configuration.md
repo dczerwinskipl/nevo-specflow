@@ -116,14 +116,14 @@ version-control capability owns `git`, whose keys and defaults are in
 [SpecFlow Git/worktree configuration](../../reference/configuration/specflow-git-worktrees.md). The documentation
 capability (`@nevo/specflow-docs`,
 [ADR 0020](../decisions/0020-documentation-discovery-is-a-product-capability.md)) owns the `docs`
-namespace and, while it is the only consumer, `ai.embeddings`. Runtime config loading invokes that
+namespace and, while it is the only consumer, `ai.embeddings` and optional `ai.reranking`. Runtime config loading invokes that
 package's parsers for these namespaces like any other feature parser. The `nevo-specflow docs`
 command uses the same parsers but is not Runtime config loading: it works without either config
-file (using the defaults in ADR 0020), reads and validates only `docs` and `ai.embeddings`, and does
+file (using the defaults in ADR 0020), reads and validates only `docs`, `ai.embeddings` and `ai.reranking`, and does
 not require the `runtime` section.
 
 **Documentation-only configuration.** A `.nevo/config.yaml` with only a `docs` section (and
-optionally `ai.embeddings`) is a valid configuration for the `docs` commands; using documentation
+optionally `ai.embeddings` and `ai.reranking`) is a valid configuration for the `docs` commands; using documentation
 does not require initializing the project. It is not an initialized project: the `runtime` section
 is the initialization marker. Runtime config loading and `nevo-specflow project bootstrap` refuse a
 project configuration without `runtime` and name `nevo-specflow init`, which completes the file (see
@@ -214,6 +214,11 @@ Current ownership is explicit:
   config overrides it, the local value winning per key. The embedding API key is never stored in
   either file: configuration holds only the name of the environment variable that contains it.
   Either file may be absent; the local file alone may configure the endpoint.
+
+- `ai.reranking`: optional result-verification endpoint, allowed in both files and merged per key
+  like embeddings; API keys are named through environment variables. It changes neither index
+  identity nor embedding configuration. Runtime workspace searches use only the Runtime's trusted
+  settings, including for this endpoint.
 
 A local file that attempts to set project-owned policy is rejected before composition. Likewise,
 project config cannot contain local-owned credentials or workstation-specific TLS paths.

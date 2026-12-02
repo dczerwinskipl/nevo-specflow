@@ -100,9 +100,46 @@ const protectedAction = { available: false, reason: 'protected' } as const;
  * the tree block shows its own notes alone: a missing file, an entry that could not be read and
  * the listing limit. `plain`: that tree without the notes (the usual tree).
  */
-type Scenario = 'states' | 'read-only' | 'conflict' | 'project' | 'tree-notes' | 'plain';
+type Scenario =
+  | 'states'
+  | 'read-only'
+  | 'conflict'
+  | 'project'
+  | 'tree-notes'
+  | 'plain'
+  | 'long-tree'
+  | 'initial-content';
 
 function treeFor(scenario: Scenario): DocumentTree {
+  if (scenario === 'initial-content') {
+    const tree = treeFor('plain');
+
+    return {
+      ...tree,
+      documents: tree.documents.map((doc) => ({
+        ...doc,
+        ...(doc.id === 'ux-2'
+          ? { path: 'architecture/research-for-the-initial-content-indicator.md' }
+          : {}),
+        contentState: doc.id === 'ux-2' || doc.id === 'overview' ? 'baseline' : 'authored',
+      })),
+    };
+  }
+
+  if (scenario === 'long-tree') {
+    return {
+      ...treeFor('plain'),
+      documents: documentTreeFixture({
+        documents: Array.from({ length: 40 }, (_, index) => ({
+          id: `meeting-${index + 1}`,
+          path: `notes/meeting-${String(index + 1).padStart(2, '0')}-identity-provider-integration.md`,
+          classification: 'unclassified',
+          type: undefined,
+        })),
+      }).documents,
+    };
+  }
+
   if (scenario === 'project') {
     return treeFor('states');
   }
@@ -417,8 +454,18 @@ function Workspace({
 
           return Promise.reject(new Error('Not part of this story'));
         },
-        save: () => {
+        save: (_spec, documentId) => {
           calls.save();
+
+          if (scenario === 'initial-content') {
+            tree = {
+              ...tree,
+              documents: tree.documents.map((document) =>
+                document.id === documentId ? { ...document, contentState: 'authored' } : document,
+              ),
+            };
+          }
+
           const code =
             saveRefusal ?? (scenario === 'conflict' ? 'DOCUMENT_REVISION_CONFLICT' : undefined);
 
@@ -487,7 +534,16 @@ export const Default: Story = {
   argTypes: {
     scenario: {
       control: 'inline-radio',
-      options: ['states', 'tree-notes', 'plain', 'read-only', 'conflict', 'project'],
+      options: [
+        'states',
+        'tree-notes',
+        'plain',
+        'long-tree',
+        'initial-content',
+        'read-only',
+        'conflict',
+        'project',
+      ],
     },
     path: {
       control: 'select',
@@ -511,7 +567,7 @@ export const NarrowTreeEntry: Story = {
   play: async ({ userEvent }) => {
     await settleViewport(390, 844);
     const screen = body();
-    const filter = await screen.findByRole('button', { name: 'Filter by type' });
+    const filter = await screen.findByRole('button', { name: 'Filters' });
     await expect(filter).toBeVisible();
     await expect(screen.queryByRole('button', { name: 'Back to Documents' })).toBeNull();
 
@@ -525,9 +581,7 @@ export const NarrowTreeEntry: Story = {
     const back = await screen.findByRole('button', { name: 'Back to Documents' });
     back.focus();
     await userEvent.keyboard('{Enter}');
-    await expect(
-      await screen.findByRole('button', { name: 'Filter by type: 1 chosen' }),
-    ).toBeVisible();
+    await expect(await screen.findByRole('button', { name: 'Filters: 1 active' })).toBeVisible();
     await waitFor(() => expect(row()).toHaveFocus());
     await expect(screen.queryByRole('button', { name: /^overview\.md/ })).toBeNull();
   },
@@ -609,8 +663,7 @@ export const TreeMessageHierarchy: Story = {
 };
 
 /**
- * A plain tree: the search bar has no surface of its own and is not sticky; a search that finds
- * nothing shows only the empty result.
+ * A plain tree uses the shared fixed search; a search that finds nothing shows the empty result.
  */
 export const TreeSearchWithoutMatches: Story = {
   args: { scenario: 'plain' },
@@ -619,11 +672,165 @@ export const TreeSearchWithoutMatches: Story = {
     const screen = body();
     const field = await screen.findByRole('searchbox', { name: 'Search files' });
     const bar = field.closest<HTMLElement>('[role="search"]')!;
-    await expect(getComputedStyle(bar).position).toBe('static');
+    await expect(bar.closest('.scroll-area-viewport')).toBeNull();
     await expect(getComputedStyle(bar).backgroundImage).toBe('none');
+    await expect(getComputedStyle(bar).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    const style = getComputedStyle(bar);
+    await expect([
+      style.paddingTop,
+      style.paddingRight,
+      style.paddingBottom,
+      style.paddingLeft,
+    ]).toEqual(['12px', '12px', '12px', '12px']);
+    await expect(style.borderBottomWidth).toBe('0px');
     await userEvent.type(field, 'zzzqqq');
     await screen.findByText('No matching files');
     await expect(screen.queryByText(/could not be read|missing file|first entries/)).toBeNull();
+  },
+};
+
+/** Both trees use the same fixed search core; Documents adds no repeated visible root title. */
+export const TreeSearchPinsWithFiles: Story = {
+  args: { scenario: 'long-tree' },
+  play: async ({ userEvent }) => {
+    for (const width of [320, 390, 900, 1440]) {
+      await settleViewport(width, 600);
+      const field = await body().findByRole('searchbox', { name: 'Search files' });
+      const folder = body().getByRole('button', { name: 'notes' });
+      if (folder.getAttribute('aria-expanded') !== 'true') {
+        await userEvent.click(folder);
+      }
+
+      const bar = field.closest<HTMLElement>('[role="search"]')!;
+      const pane = bar.closest('[data-tree-pane]')!;
+      const scroller = pane.querySelector<HTMLElement>('.scroll-area-viewport')!;
+      await expect(bar.closest('.scroll-area-viewport')).toBeNull();
+      await expect(pane.querySelectorAll('.scroll-area-viewport')).toHaveLength(1);
+      await expect(getComputedStyle(bar).backgroundImage).toBe('none');
+      await expect(getComputedStyle(bar).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+      await expect(getComputedStyle(bar).paddingTop).toBe('12px');
+      const rootName = body().getByRole('heading', { name: 'Specification documents' });
+      await expect(rootName.getBoundingClientRect().height).toBeLessThanOrEqual(1);
+      await expect(body().getByRole('list', { name: 'Specification documents' })).toBeTruthy();
+      const top = bar.getBoundingClientRect().top - pane.getBoundingClientRect().top;
+      scroller.scrollTop = scroller.scrollHeight;
+      await waitFor(() => expect(scroller.scrollTop).toBeGreaterThan(0));
+      await expect(bar.getBoundingClientRect().top - pane.getBoundingClientRect().top).toBe(top);
+      await expect(scroller.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+        bar.getBoundingClientRect().bottom,
+      );
+      await waitFor(() =>
+        expect(scroller.closest('.scroll-area')!.getAttribute('data-edge-top')).toBe('true'),
+      );
+      // Native focus scrolling now reveals a row inside its own viewport; no sticky clearance is needed.
+      const row = body().getByRole('button', { name: /^meeting-20-identity-provider/ });
+      row.focus();
+      await waitFor(() =>
+        expect(row.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+          scroller.getBoundingClientRect().top,
+        ),
+      );
+      await expect(row.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+        scroller.getBoundingClientRect().bottom,
+      );
+      const scrollAfterRowFocus = scroller.scrollTop;
+      field.focus();
+      await expect(field).toHaveFocus();
+      await expect(scroller.scrollTop).toBe(scrollAfterRowFocus);
+      scroller.scrollTop = 0;
+    }
+
+    await settleViewport();
+  },
+};
+
+/** Inspectable state, independent actions, type/content composition and native Back. */
+export const InitialContentIndicators: Story = {
+  args: { scenario: 'initial-content' },
+  globals: { viewport: { value: 'phone390', isRotated: false } },
+  beforeEach: async () => {
+    await (await browserPage()).viewport(390, 700);
+  },
+  play: async ({ userEvent }) => {
+    const screen = body();
+    await screen.findByRole('searchbox', { name: 'Search files' });
+    await settleViewport(390, 700);
+    await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Initial content only (2)' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /^UX$/ }));
+    await expect(
+      await screen.findByRole('checkbox', { name: 'Initial content only (1)' }),
+    ).toBeChecked();
+    await userEvent.keyboard('{Escape}');
+    await expect(screen.getByRole('button', { name: 'Filters: 2 active' })).toBeVisible();
+    await expect(screen.queryByRole('button', { name: /^overview.md/ })).toBeNull();
+    const name = 'research-for-the-initial-content-indicator.md';
+    const row = () =>
+      screen.getByRole('button', { name: new RegExp('^' + name + ' UX Initial content only$') });
+    const glyphMark = row().querySelector<HTMLElement>('[data-tree-glyph-mark]')!;
+    await expect(glyphMark).toBeVisible();
+    await userEvent.click(glyphMark);
+    const fact = () =>
+      screen.getByText('Initial content only', { selector: '[data-document-content-state] p' })
+        .parentElement!;
+    await waitFor(() =>
+      expect(
+        within(fact()).getByText('This document still contains its initial content.'),
+      ).toBeVisible(),
+    );
+    await expect(within(fact()).getByText('This does not block workflow progress.')).toBeVisible();
+    await userEvent.click(screen.getByRole('button', { name: 'Back to Documents' }));
+    await waitFor(() => expect(row()).toHaveFocus());
+    await userEvent.click(screen.getByRole('button', { name: 'Actions: ' + name }));
+    await expect(
+      within(await screen.findByRole('menu')).queryByText('Initial content only'),
+    ).toBeNull();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(screen.getByRole('button', { name: 'Clear filters (2)' }));
+    await expect(screen.getByRole('button', { name: 'Filters' })).toBeVisible();
+    await settleViewport();
+  },
+};
+
+export const InitialContentLastMatchSaved: Story = {
+  args: { scenario: 'initial-content' },
+  globals: { viewport: { value: 'phone390', isRotated: false } },
+  beforeEach: async () => {
+    await (await browserPage()).viewport(390, 700);
+  },
+  play: async ({ userEvent }) => {
+    const screen = body();
+    const search = await screen.findByRole('searchbox', { name: 'Search files' });
+    await settleViewport(390, 700);
+    await userEvent.type(search, 'research-for-the-initial');
+    await userEvent.click(screen.getByRole('button', { name: 'Filters' }));
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Initial content only (1)' }));
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(
+      screen.getByRole('button', {
+        name: /^research-for-the-initial-content-indicator.md UX Initial content only$/,
+      }),
+    );
+    await userEvent.click(await screen.findByRole('button', { name: 'Edit document' }));
+    const editor = await screen.findByRole('textbox', { name: /Content of/ });
+    await userEvent.click(editor);
+    await userEvent.keyboard('{Control>}{End}{/Control} Authored content.');
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await expect(await screen.findByText('Saved')).toBeVisible();
+    await waitFor(() => expect(document.querySelector('[data-document-content-state]')).toBeNull());
+    await userEvent.click(screen.getByRole('button', { name: 'Back to Documents' }));
+    const filters = await screen.findByRole('button', { name: 'Filters: 1 active' });
+    await waitFor(() => expect(filters).toHaveFocus());
+    await expect(await screen.findByText('No matching files')).toBeVisible();
+    await userEvent.click(filters);
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Initial content only (0)' }));
+    await userEvent.keyboard('{Escape}');
+    await expect(
+      await screen.findByRole('button', {
+        name: /^research-for-the-initial-content-indicator.md UX$/,
+      }),
+    ).toBeVisible();
+    await settleViewport();
   },
 };
 

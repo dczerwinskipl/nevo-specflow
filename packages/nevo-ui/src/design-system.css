@@ -1,5 +1,5 @@
 @import 'tailwindcss';
-@import './design-system/brand-environment.generated.css';
+@import './design-system/tokens.generated.css';
 @import './app/workspace/AppWorkspace.css';
 @import './app/shell/StandaloneShell.css';
 @import './components/data/DataTable/DataTable.css';
@@ -11,65 +11,21 @@
 @import './components/overlays/Menu/Menu.css';
 @import './components/overlays/Popover/Popover.css';
 @import './components/patterns/MessageComposer/MessageComposer.css';
+@import './design-system/materials.css';
 @source './';
 
 /*
  * Nevo UI foundations.
  *
  * Everything in this file is part of the product-facing design contract:
- * semantic colors, typography, component styles and the global application base.
+ * geometry, typography, component styles and the global application base. Colours, materials
+ * and depth are generated per theme into tokens.generated.css (see themes.ts and appearances.ts).
  * Capture-gallery presentation lives separately in gallery.css.
  */
 @theme static {
   --font-sans:
     Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-mono: 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
-
-  --color-canvas: #0a0a0a;
-  --color-surface: rgba(255, 255, 255, 0.018);
-  --color-surface-raised: #121212;
-  --color-surface-subtle: rgba(255, 255, 255, 0.025);
-  --color-surface-control: rgba(255, 255, 255, 0.045);
-  --color-surface-hover: rgba(255, 255, 255, 0.06);
-  --color-surface-selected: rgba(255, 255, 255, 0.09);
-  /* The darker tab strip behind editor tabs (ItemTabs density="rail"): the canvas at 60%, so the
-     active tab, which takes the panel's own surface, reads as joined to the content below. */
-  --color-tab-strip: rgba(10, 10, 10, 0.6);
-  --color-workspace-material: rgba(255, 255, 255, 0.045);
-  --color-overlay: rgba(0, 0, 0, 0.66);
-
-  --color-action-secondary: rgba(255, 255, 255, 0.045);
-  --color-action-secondary-hover: rgba(255, 255, 255, 0.07);
-
-  --color-border-default: rgba(255, 255, 255, 0.095);
-  --color-border-strong: rgba(255, 255, 255, 0.17);
-  --color-border-subtle: rgba(255, 255, 255, 0.05);
-  /* Boundary of state-bearing glyphs (unchecked Checkbox/Radio, OFF Switch): >= 3:1 non-text. */
-  --color-border-control: rgba(255, 255, 255, 0.34);
-  --color-workspace-edge: rgba(255, 255, 255, 0.12);
-  --color-divider: rgba(255, 255, 255, 0.06);
-
-  --color-content-primary: #f3f4f6;
-  --color-content-secondary: #c5c7cc;
-  --color-content-muted: #8f929a;
-  --color-content-placeholder: #85888f;
-  --color-content-on-primary: #ffffff;
-  --color-content-link: #60a5fa;
-  --color-content-link-hover: #93c5fd;
-
-  --color-action-danger: #ef4444;
-  --color-action-danger-subtle: rgba(239, 68, 68, 0.05);
-
-  --color-status-info: #60a5fa;
-  --color-status-success: #34d399;
-  --color-status-attention: #fbbf24;
-  --color-status-danger: #f87171;
-
-  --color-content-error: #ef4444;
-  --color-border-error: #ef4444;
-  --color-scrollbar-thumb: rgba(255, 255, 255, 0.16);
-  --color-scrollbar-thumb-hover: rgba(255, 255, 255, 0.26);
-  --color-scroll-edge-indicator: color-mix(in srgb, var(--color-content-primary) 8%, transparent);
 
   --spacing-icon-sm: 0.875rem;
   --spacing-icon-md: 1.125rem;
@@ -98,10 +54,6 @@
   --spacing-floating-window-collapsed: 11rem;
   --spacing-floating-window-expanded: 25rem;
 
-  --color-progress-fill: var(--color-action-primary);
-  /* The empty part of a progress track (continuous track, pending segments): a step above
-     surface-control so the track reads as a whole bar on the workspace surface. */
-  --color-progress-track: rgba(255, 255, 255, 0.08);
   /* Shared control geometry: inline 24px, compact 32px, default 36px. */
   --spacing-control-height-inline: 1.5rem;
   --spacing-control-height-compact: 2rem;
@@ -220,7 +172,6 @@
 }
 
 :root {
-  color-scheme: dark;
   font-synthesis: none;
   /* Runtime target size consumed by hitAreaClassName. Visual control sizes never change with it. */
   --target-size: var(--spacing-target-min);
@@ -252,28 +203,18 @@ body {
 }
 
 /* The scrollbar keeps the global greyed thumb on workspace surfaces too: a black thumb read as a
-   heavy, unstyled bar on these dark materials. Only the edge shadow differs here. */
+   heavy, unstyled bar on these materials. Only the edge shadow differs here. */
 .workspace-surface-material,
 .mobile-workspace-scroll-area {
-  --color-scroll-edge-indicator: rgba(0, 0, 0, 0.34);
+  --color-scroll-edge-indicator: var(--color-scroll-edge-indicator-workspace);
 }
 
 .workspace-surface-material::before {
   position: absolute;
   inset: 0;
   border-radius: inherit;
-  background: linear-gradient(
-      90deg,
-      rgba(255, 255, 255, 0.14) 0%,
-      rgba(255, 255, 255, 0.065) 18%,
-      rgba(255, 255, 255, 0.018) 52%,
-      rgba(255, 255, 255, 0.055) 84%,
-      rgba(255, 255, 255, 0.1) 100%
-    )
-    top / 100% 1px no-repeat;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.075),
-    inset 0 0 0 1px rgba(255, 255, 255, 0.025);
+  background: var(--background-image-workspace-rim) top / 100% 1px no-repeat;
+  box-shadow: var(--shadow-workspace-rim);
   content: '';
   pointer-events: none;
 }

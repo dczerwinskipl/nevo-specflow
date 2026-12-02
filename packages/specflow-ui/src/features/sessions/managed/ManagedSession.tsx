@@ -142,8 +142,8 @@ function EntryRow({
     return (
       <article data-entry-id={entry.id} className="group/message relative grid min-w-0 justify-end">
         {srLabel}
-        {/* `bg-surface-primary` — a brand-derived token (`brandEnvironment.ts`'s own
-            `surfacePrimary`, mixed 55% toward black) rather than the brand's full-saturation
+        {/* `bg-surface-primary` — a brand-derived token (a quiet tint of the brand per theme, see
+            Nevo UI `themes.ts` `brandDerivations`) rather than the brand's full-saturation
             `--color-action-primary`, which reads as a loud button fill rather than a quiet "this
             one is mine" message surface. A neutral `bg-surface-subtle` would give the user's own
             messages no visual identity distinct from the rest of the conversation. */}
@@ -805,17 +805,18 @@ function ManagedSessionConversation({
                   >
                     {/* A small round down arrow just above the Composer (owner, 2026-11-26: the
                         labelled pill covered several lines of the transcript); its words are its
-                        accessible name and tooltip. `workspace-floating-pill` (`AppWorkspace.css`)
-                        gives it the opaque floating material the mobile floating-navigation
-                        buttons use (the secondary variant's own background is translucent), and
-                        `shadow-lg` is this screen's shared subtle floating elevation. */}
+                        accessible name and tooltip. The secondary variant's own background is
+                        translucent, meant for a control on an already-opaque surface;
+                        `workspace-floating-pill` (Nevo UI `materials.css`) gives it the clear
+                        material the mobile floating-navigation buttons use, and the variant keeps
+                        its own border and raised depth. */}
                     <IconButton
                       aria-label={t('managedSession.latest')}
                       title={t('managedSession.latest')}
                       icon={ArrowDown}
                       size="md"
                       variant="secondary"
-                      className="workspace-floating-pill rounded-full shadow-lg"
+                      className="workspace-floating-pill rounded-full"
                       data-return-to-latest=""
                       onClick={() => {
                         conversationScroll.followLatest();
@@ -1040,11 +1041,7 @@ function ManagedSessionConversation({
                             {t('managedSession.message')}
                           </label>
                           <MessageComposer
-                            // `shadow-lg` (a subtle shadow for every floating/elevated surface on this
-                            // screen, this bar included). Shares its literal value with
-                            // the "jump to latest" pill's own `shadow-lg` below and with the mobile
-                            // floating-navigation row's shadow (`AppWorkspace.css`), so all three read as
-                            // one coherent elevation rather than three different weights.
+                            // `shadow-lg`: the subtle elevation of this docked bar over the conversation.
                             //
                             // The DS `standalone` surface (`bg-surface-raised`) is opaque on purpose:
                             // the conversation scrolls underneath the docked Composer and must never

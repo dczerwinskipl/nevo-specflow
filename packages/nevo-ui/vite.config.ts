@@ -24,6 +24,10 @@ export default defineConfig({
         'design-system/color': resolve(import.meta.dirname, 'src/design-system/color.ts'),
         'design-system/resources': resolve(import.meta.dirname, 'src/design-system/resources.ts'),
         'design-system/theme': resolve(import.meta.dirname, 'src/design-system/theme.ts'),
+        'design-system/themePreference': resolve(
+          import.meta.dirname,
+          'src/design-system/themePreference.ts',
+        ),
         styles: resolve(import.meta.dirname, 'src/design-system.css'),
       },
       formats: ['es'],

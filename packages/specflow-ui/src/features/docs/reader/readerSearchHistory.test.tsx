@@ -11,7 +11,7 @@ import {
   useNavigate,
   useRouter,
 } from '@tanstack/react-router';
-import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { WorkspaceDocsSearch } from '@nevo/specflow-contracts/docs';
 import { appI18n } from '../../../i18n';
 import { DocsSearchPanel } from '../tree-pane/DocsSearchPanel';
@@ -65,6 +65,15 @@ vi.mock('../read-model', () => ({
 afterEach(cleanup);
 
 beforeAll(async () => {
+  // Query/history tests use jsdom; viewport geometry is covered by the composed browser stories.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe = vi.fn();
+      unobserve = vi.fn();
+      disconnect = vi.fn();
+    },
+  );
   await appI18n.changeLanguage('en');
 });
 
@@ -84,7 +93,7 @@ function Reader() {
     <DocsSearchPanel
       workspaceId={workspaceId}
       historyEntry={historyEntryOf(location.state)}
-      scrollRoot={null}
+      viewportRef={null}
       search={readerSearchOf(location)}
       onSearchChange={writeSearch}
       proposals={new Set()}
@@ -173,3 +182,5 @@ describe('the search in the reader address', () => {
     expect(screen.getByText('tree')).toBeTruthy();
   });
 });
+
+afterAll(() => vi.unstubAllGlobals());

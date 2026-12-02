@@ -31,7 +31,7 @@ import {
   ITEM_TAB_COMPRESSED_WIDTH,
   ITEM_TABS_OVERFLOW_WIDTH,
 } from '../../components/navigation/ItemTabs/itemTabsLayout';
-import { workspaceSurfaceClassName } from '../../design-system/brandEnvironment';
+import { workspaceSurfaceClassName } from '../../design-system/environmentRecipes';
 import { cn } from '../../lib';
 import { useAppWorkspace } from '../shell/AppShell';
 import { AppContentScrollProvider } from './AppContent';

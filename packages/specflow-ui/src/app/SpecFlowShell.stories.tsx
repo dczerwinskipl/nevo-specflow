@@ -565,8 +565,13 @@ export const AuthenticatedAccount: Story = {
       throw new Error('Authenticated account menu should expose sign out.');
     }
 
-    if (accountMenu.querySelectorAll('[role="menuitemradio"]').length !== 2) {
-      throw new Error('Account menu should expose both language choices as radio items.');
+    const radioGroups = [...accountMenu.querySelectorAll('[role="group"]')].map(
+      (group) => group.querySelectorAll('[role="menuitemradio"]').length,
+    );
+    if (radioGroups.join() !== '2,3') {
+      throw new Error(
+        'Account menu should expose the language choices, then Light, Dark and System, as radio items.',
+      );
     }
 
     await userEvent.keyboard('{Escape}');

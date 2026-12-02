@@ -6,6 +6,8 @@ import { productIcons } from '../../../shared/product-icons';
 
 /** What the workspace header menu (and the tabs) can ask the explorer to do. */
 export interface DocumentTreeController {
+  /** The saved file left the content filter: return to the control that can reveal it. */
+  focusAfterReturn: (id: string | undefined) => void;
   create: (kind: 'document' | 'folder') => void;
   /** Opens New document in the main folder, with `type` selected (Expected documents Add). */
   newDocument: (type?: string) => void;

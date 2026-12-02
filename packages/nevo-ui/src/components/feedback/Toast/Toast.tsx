@@ -31,7 +31,7 @@ export const Toast = forwardRef<
     <ToastPrimitive.Root
       ref={ref}
       className={cn(
-        'relative flex flex-col gap-1 rounded-composite border border-border-default bg-surface-raised p-4 pr-12 text-content-primary shadow-2xl',
+        'material-frosted relative flex flex-col gap-1 rounded-composite border border-border-default p-4 pr-12 text-content-primary',
         className,
       )}
       {...props}

@@ -2,6 +2,7 @@ import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from '
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, InlineNote, MarkdownDocument, ScrollArea, Typography } from '@nevo/ui';
 import { useMessage } from '../../../i18n/message';
+import type { DocumentStateLabel } from '../workflow/documentState';
 import { apiErrorCode } from '../../../shared/http/apiErrorCode';
 import {
   readOnlyLine,
@@ -178,17 +179,24 @@ function SaveRefusal({ session }: { session: DocumentEditorSession }) {
 }
 
 /** Document content (preview, source, image or file). Identity and actions live in the workspace header. */
-export function DocumentEditor() {
+export function DocumentEditor({ contentLabel }: { contentLabel?: DocumentStateLabel } = {}) {
   const session = useDocumentEditor();
   if (!session) {
     return null;
   }
 
-  return <DocumentContentView session={session} />;
+  return <DocumentContentView session={session} contentLabel={contentLabel} />;
 }
 
-function DocumentContentView({ session }: { session: DocumentEditorSession }) {
+function DocumentContentView({
+  session,
+  contentLabel,
+}: {
+  session: DocumentEditorSession;
+  contentLabel?: DocumentStateLabel;
+}) {
   const { t } = useTranslation();
+  const text = useMessage();
   const { document, draft, editorRoot, save, setDraft, reportGuidanceRoom } = session;
   const kind = documentKindOf(document);
   const plainText = kind.id === 'text';
@@ -244,18 +252,36 @@ function DocumentContentView({ session }: { session: DocumentEditorSession }) {
   // The preview carries the type line in its reading column, on the document's one text edge; the
   // other views (source, image, file) show it above them on the same gutter.
   const preview = !(view === 'image' || view === 'file' || view === 'edit' || view === 'source');
-  const previewLead =
-    typeLine || session.readOnlyReason ? (
+  const contentFact = contentLabel ? (
+    <div
+      className="grid gap-1 text-body-sm text-content-secondary"
+      data-document-content-state="initial"
+    >
+      <p className="font-medium">{text(contentLabel.text)}</p>
+      {contentLabel.details.map((line, index) => (
+        <p key={index}>{text(line)}</p>
+      ))}
+    </div>
+  ) : undefined;
+  const documentLead =
+    typeLine || contentFact ? (
       <div className="grid gap-2">
         {typeLine}
+        {contentFact}
+      </div>
+    ) : undefined;
+  const previewLead =
+    documentLead || session.readOnlyReason ? (
+      <div className="grid gap-2">
+        {documentLead}
         {session.readOnlyReason ? readOnlyLine : null}
       </div>
     ) : undefined;
 
   return (
     <div ref={rootRef} className="flex h-full min-h-0 w-full flex-col">
-      {typeLine && !preview && (
-        <div className={`shrink-0 pt-2 ${documentGutterClassName}`}>{typeLine}</div>
+      {documentLead && !preview && (
+        <div className={`shrink-0 pt-2 ${documentGutterClassName}`}>{documentLead}</div>
       )}
       <SaveRefusal session={session} />
       {view === 'image' ? (

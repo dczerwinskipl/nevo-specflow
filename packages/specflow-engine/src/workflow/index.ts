@@ -228,6 +228,7 @@ export {
 export {
   engineAgentContextSource,
   gatherAgentContext,
+  readAgentSessionContext,
   readStepContext,
   type AgentContextSource,
   type AgentStepContext,

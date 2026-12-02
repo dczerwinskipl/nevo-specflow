@@ -1,6 +1,7 @@
 export { compileAgentContext } from './compile';
 export { engineAgentContextSource } from './engine-source';
-export { gatherAgentContext, type AgentContextSource } from './gather';
+export { gatherAgentContext, gatherSessionContext, type AgentContextSource } from './gather';
+export { readAgentSessionContext } from './session';
 export type {
   AgentStepContext,
   ContextArchetype,

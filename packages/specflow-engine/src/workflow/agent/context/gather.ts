@@ -47,6 +47,24 @@ export interface AgentContextSource {
 }
 
 /**
+ * The documents and document types of a Session's home Specification, outside any attempt: the
+ * document and type part of {@link gatherAgentContext}, compiled the same way and under the same
+ * budgets. It is a read that takes no claim and no lock.
+ */
+export async function gatherSessionContext(
+  source: AgentContextSource,
+  specId: string,
+): Promise<Pick<AgentStepContext, 'documents' | 'documentTypes'>> {
+  const [documents, catalogue] = await Promise.all([
+    source.documents({ kind: 'specification', specId }),
+    source.catalogue(specId),
+  ]);
+  const { documentTypes } = compileAgentContext({ documents, ...catalogue });
+
+  return { documents, documentTypes };
+}
+
+/**
  * The agent data of a subject's step context: read the facts (inside the caller's `serialize`),
  * then compile them. For a Task the effective context list (explicit or default) is resolved entry by
  * entry, in its declared order.

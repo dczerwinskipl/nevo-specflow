@@ -1,6 +1,9 @@
+import { createHash } from 'node:crypto';
+
 import { AGENT_BROKER_ENVIRONMENT } from '@nevo/specflow-contracts/runtime';
 import {
   admitAgentTurn,
+  readAgentSessionContext,
   agentAttemptScope,
   assertAgentTurnAdmissible,
   settleAbandonedAgentTurn,
@@ -38,6 +41,7 @@ import type { BrokerEndpoint } from './broker/endpoint';
 import { createBrokerServer } from './broker/server';
 import { createAgentStepEngine } from './step-execution/engine-port';
 import { createEngineBrokerWorkflow } from './broker/workflow';
+import { renderAdHocBrief } from './brief/render';
 import { createCapabilityRegistry } from './capability/registry';
 import { redactCapabilities } from './capability/redaction';
 
@@ -59,6 +63,7 @@ export interface AgentExecutionFeatureOptions {
   coordinator?: () => SessionCoordinator | undefined;
   projectId?: ProjectIdSource;
   /** Test seams. */
+  sessionContext?: typeof readAgentSessionContext;
   documents?: BrokerDocuments;
   workflow?: BrokerWorkflow;
   openEndpoint?: () => Promise<BrokerEndpoint>;
@@ -163,9 +168,25 @@ export function createAgentExecutionFeature(
     return { scope: found.scope, actor: journal.actor };
   }
 
+  /**
+   * The brief of an ad-hoc write Turn (C4, S6). A documents read that fails does not stop the Turn:
+   * the brief is rendered without the list and says so. A rendering that fails does, so that an
+   * ad-hoc Turn is never dispatched without its brief.
+   */
+  async function adHocBrief(scope: AgentWriteScope): Promise<string> {
+    const context = await (options.sessionContext ?? readAgentSessionContext)(
+      engine,
+      scope.specId,
+    ).catch(() => undefined);
+
+    return renderAdHocBrief({ specification: scope.specId, scope, ...context });
+  }
+
   const capabilities: InvocationCapabilities = {
     async mint(binding) {
       const { scope, actor } = await scopeOf(binding);
+      // Rendered before the capability exists, so a failure leaves nothing to revoke.
+      const rendered = scope.kind === 'ad-hoc' ? await adHocBrief(scope) : undefined;
       const endpoint = await server.endpoint();
       const handle = registry.mint({
         invocationId: binding.invocationId,
@@ -177,6 +198,14 @@ export function createAgentExecutionFeature(
         scope,
         actor,
       });
+      const brief =
+        rendered === undefined
+          ? undefined
+          : (() => {
+              const text = redactCapabilities(rendered, [handle.value]);
+
+              return { text, sha256: createHash('sha256').update(text).digest('hex') };
+            })();
 
       return {
         environment: {
@@ -187,6 +216,7 @@ export function createAgentExecutionFeature(
         activate: () => handle.activate(),
         revoke: () => handle.revoke(),
         redact: (text) => redactCapabilities(text, [handle.value]),
+        ...(brief ? { brief } : {}),
       };
     },
   };

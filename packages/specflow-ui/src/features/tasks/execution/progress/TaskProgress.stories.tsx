@@ -96,3 +96,55 @@ export const States: Story = {
     ).toBeVisible();
   },
 };
+
+/** The Now's Task bar in a workspace pane of the given width (`@container/app-content`). */
+function PaneBars() {
+  return (
+    <div className="grid gap-8">
+      {(['36rem', '47.5rem', '64rem'] as const).map((width) => (
+        <div
+          key={width}
+          className="@container/app-content shrink-0 border border-dashed border-border-default p-4"
+          style={{ width }}
+          data-pane={width}
+        >
+          <TaskProgress
+            progress={{ completed: 4, total: 11, cancelled: 0, ended: 0, onHold: 0 }}
+            inProgress={2}
+            ready={3}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The workspace pane decides the bar's width, not the viewport (owner, 2026-12-02): on a wide
+ * screen a pane narrower than 48rem (the navigation and a detail panel open) is laid out like a
+ * tablet, the labels and the bar across its full width; a wider pane caps both at 22rem. The
+ * labels and the bar share one width.
+ */
+export const PaneWidth: Story = {
+  tags: ['contract', '!autodocs'],
+  render: () => <PaneBars />,
+  play: async ({ canvasElement }) => {
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    const measure = (width: string) => {
+      const pane = canvasElement.querySelector<HTMLElement>(`[data-pane="${width}"]`)!;
+      const block = pane.querySelector<HTMLElement>('[data-now-tasks-progress]')!;
+      const labels = block.firstElementChild!.getBoundingClientRect();
+      const bar = block.querySelector<HTMLElement>('[role="img"]')!.getBoundingClientRect();
+      const content = pane.clientWidth - 2 * parseFloat(getComputedStyle(pane).paddingLeft);
+
+      return { block: block.getBoundingClientRect().width, labels, bar, content };
+    };
+
+    for (const width of ['36rem', '47.5rem', '64rem']) {
+      const { block, labels, bar, content } = measure(width);
+      await expect(Math.abs(labels.left - bar.left)).toBeLessThan(1);
+      await expect(Math.abs(labels.width - bar.width)).toBeLessThan(1);
+      await expect(Math.abs(block - (width === '64rem' ? 22 * rem : content))).toBeLessThan(1);
+    }
+  },
+};

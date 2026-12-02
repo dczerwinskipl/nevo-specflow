@@ -258,8 +258,10 @@ export const Waiting: Story = {
 
 /**
  * The Now draws its two bars as the Specifications list does: the step track spans its block, the
- * position on the step's label line. On a phone (375, 412 px) both blocks span the Now's content;
- * from the wide breakpoint (1280, 1920 px) they stop at the list's Workflow width (22rem).
+ * position on the step's label line, the label line as wide as the bar. The workspace pane decides
+ * the width, not the viewport: while the pane is narrower than 48rem (a phone at 375 and 412 px, a
+ * tablet at 768 px) both blocks span the Now's content; in a wider pane (1024, 1280, 1920 px) they
+ * stop at the list's Workflow width (22rem). A narrow pane on a wide screen: `TaskProgress` stories.
  */
 export const NowProgressWidth: Story = {
   tags: ['contract', '!autodocs'],
@@ -270,8 +272,12 @@ export const NowProgressWidth: Story = {
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const now = () => canvasElement.querySelector<HTMLElement>('[data-workflow-now]')!;
     try {
-      for (const width of [375, 412, 1280, 1920]) {
+      for (const width of [375, 412, 768, 1024, 1280, 1920]) {
         await settleViewport(width, 900);
+        const pane = now()
+          .closest<HTMLElement>('[class~="@container/app-content"]')!
+          .getBoundingClientRect().width;
+        await expect(pane < 48 * rem).toBe(width <= 768);
         const step = now().querySelector<HTMLElement>('[data-step-progress]')!;
         const track = step.querySelector<HTMLElement>('[role="img"]')!;
         // The Now's content: the region the step block sits in, less its padding.
@@ -283,10 +289,14 @@ export const NowProgressWidth: Story = {
           '[data-step-progress], [data-now-tasks-progress]',
         )) {
           const blockWidth = block.getBoundingClientRect().width;
-          if (width < 768) {
+          const labels = block.firstElementChild!.getBoundingClientRect();
+          const bar = block.querySelector<HTMLElement>('[role="img"]')!.getBoundingClientRect();
+          await expect(Math.abs(labels.left - bar.left)).toBeLessThan(1);
+          await expect(Math.abs(labels.right - bar.right)).toBeLessThan(1);
+          if (pane < 48 * rem) {
             await expect(Math.abs(blockWidth - content)).toBeLessThan(1);
           } else {
-            await expect(blockWidth).toBeLessThanOrEqual(22 * rem + 0.5);
+            await expect(Math.abs(blockWidth - 22 * rem)).toBeLessThan(1);
           }
         }
       }

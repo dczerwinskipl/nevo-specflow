@@ -80,7 +80,7 @@ function changesByItself(work: ActiveWork): boolean {
  * Keeps the Specification's workspace read fresh while an agent works in one of its Tasks: the list
  * (and the Task progress) update in place, without a loading state, as each read lands.
  */
-export function useActiveWorksRefresh(specId: string, works: readonly ActiveWork[] | undefined) {
+function useActiveWorksRefresh(specId: string, works: readonly ActiveWork[] | undefined) {
   const queryClient = useQueryClient();
   usePolling(
     (works ?? []).some(changesByItself),
@@ -218,10 +218,12 @@ function ActiveWorkRow({
  * Requires attention, with its action: this list is for getting there.
  */
 export function NowActiveWorks({
+  specId,
   works,
   taskHref,
   onOpenTask,
 }: {
+  readonly specId: string;
   readonly works: readonly ActiveWork[];
   readonly taskHref: (taskId: string) => string;
   readonly onOpenTask: (taskId: string) => void;
@@ -229,6 +231,8 @@ export function NowActiveWorks({
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const timeOf = useTimeText();
+  // While an agent works in a Task, the list (and the Task progress) update in place.
+  useActiveWorksRefresh(specId, works);
   if (works.length === 0) {
     return null;
   }

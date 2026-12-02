@@ -139,6 +139,7 @@ describe('Engine-backed specification workspace read', () => {
               onHold: 0,
               attention: [],
               overview: { rows: [], compact: [] },
+              activeWorks: [],
             },
           },
           documents: body.sections.documents,

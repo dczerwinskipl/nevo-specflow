@@ -7,7 +7,7 @@ import type { TaskProgressData } from '../../../specs/read-model';
 import { terminalSummary } from '../../overview/progress';
 import { TaskProgress } from '../progress/TaskProgress';
 import { WorkflowNow } from '../WorkflowNow';
-import { NowActiveWorks, useActiveWorksRefresh } from './NowActiveWorks';
+import { NowActiveWorks } from './NowActiveWorks';
 import type { FeedbackRef } from '../feedback/feedbackRef';
 import { documentGateFix, stepPurpose } from '../presentation';
 import {
@@ -64,8 +64,6 @@ export function SpecificationNow({
   const workflow = useSpecificationWorkflow();
   const visible = useSpecificationNowVisible();
   const projection = workflow?.projection;
-  // While an agent works in a Task, the list and the progress update in place.
-  useActiveWorksRefresh(workflow?.specId ?? '', visible ? activeWorks : undefined);
   if (!workflow || !visible) {
     return fallback;
   }
@@ -109,7 +107,12 @@ export function SpecificationNow({
   // "Active in Tasks": directly under the Task progress at the wait step, else after the position.
   const activeList =
     activeWorks && activeWorks.length > 0 ? (
-      <NowActiveWorks works={activeWorks} taskHref={fullTaskHref} onOpenTask={onOpenTask} />
+      <NowActiveWorks
+        specId={workflow.specId}
+        works={activeWorks}
+        taskHref={fullTaskHref}
+        onOpenTask={onOpenTask}
+      />
     ) : null;
   const waitingContent = (
     <>

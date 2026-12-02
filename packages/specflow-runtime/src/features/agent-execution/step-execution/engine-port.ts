@@ -257,7 +257,8 @@ export function createAgentStepEngine(dependencies: {
 
   /**
    * The ended agent attempt of the Specification whose work the dirty paths are (the last agent
-   * attempt of each of its subjects), when its journal says so.
+   * attempt of each of its subjects), when its journal says so and the files still hold the bytes it
+   * left (the checkout's status is read again for their hashes).
    */
   async function leftByOf(
     specId: string,
@@ -265,6 +266,11 @@ export function createAgentStepEngine(dependencies: {
     dirty: { readonly paths: readonly string[]; readonly count: number },
   ): Promise<AgentWorkLeftBy | undefined> {
     const attempts = await dependencies.openAttempts();
+    const current = await attempts.boundary.facts(workspaceId);
+    if (!current || current.incomplete) {
+      return undefined;
+    }
+
     const snapshot = await readExecutionSnapshotForRead(attempts.workflow, specId);
     const runs = [
       snapshot.specification?.value.run,
@@ -279,7 +285,7 @@ export function createAgentStepEngine(dependencies: {
       return binding ? [binding.attemptId] : [];
     });
 
-    return workLeftBy(dirty, workspaceId, candidates, {
+    return workLeftBy(dirty, current.paths, workspaceId, candidates, {
       journal: (attemptId) => attempts.journal.read(attemptId),
       title: (subject) => titleOf(attempts, subject),
     });

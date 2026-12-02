@@ -243,7 +243,7 @@ async function startInOperation(
       // a baseline the Engine can attribute (B3), with the owner's workflow state committed, and the
       // agent context is read, once. The brief is rendered from it and its digest is recorded, so
       // what the attempt and its Turn record is what the agent is briefed with.
-      async admit() {
+      async admit(step) {
         const facts = await admitAgentTurn(dependencies, {
           subject,
           workspaceId: input.workspaceId,
@@ -256,7 +256,7 @@ async function startInOperation(
           );
         }
 
-        agent = await agentContextInSection(workflow, dependencies.context, subject);
+        agent = await agentContextInSection(workflow, dependencies.context, subject, step);
         const contextDigest = agent.taskContext?.digest;
         const attemptData: AgentAttemptBinding = {
           kind: 'agent-attempt',

@@ -68,11 +68,26 @@ export interface ContextInstructions {
 
 export type ContextEntry = ContextReference | ContextInstructions;
 
+/**
+ * The agent profile of the step's agent archetype, resolved in the checkout the Turn works in: the
+ * file the brief tells the agent to read and follow before it starts (a reference, never inlined).
+ */
+export interface ContextProfile {
+  /** The agent archetype whose `profile` names the file. */
+  readonly archetype: string;
+  /** Relative to the root of the checkout the Turn works in. */
+  readonly path: string;
+  readonly bytes: number;
+  readonly sha256: string;
+}
+
 /** The agent data of one step context. */
 export interface AgentStepContext {
   readonly documents: readonly ContextDocument[];
   readonly documentTypes: readonly ContextDocumentType[];
   readonly archetype?: ContextArchetype;
+  /** The step's agent profile, when its agent archetype names one. */
+  readonly profile?: ContextProfile;
   /** For a Task: the resolved context in its declared order (absent for a Specification step). */
   readonly taskContext?: {
     readonly entries: readonly ContextEntry[];
@@ -114,6 +129,7 @@ export interface AgentContextFacts {
   readonly documents: readonly ContextDocument[];
   readonly documentTypes: readonly ContextDocumentType[];
   readonly archetype?: ContextArchetype;
+  readonly profile?: ContextProfile;
   readonly taskId?: string;
   readonly entries?: readonly ContextEntryFact[];
 }

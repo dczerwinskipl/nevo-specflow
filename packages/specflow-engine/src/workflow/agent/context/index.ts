@@ -6,6 +6,7 @@ export type {
   ContextArchetype,
   ContextDocument,
   ContextDocumentType,
+  ContextProfile,
   ContextEntry,
   ContextInstructions,
   ContextReference,

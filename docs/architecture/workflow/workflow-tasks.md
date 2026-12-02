@@ -214,8 +214,11 @@ id, title, summary, type, dependencies, status, last status change, position sta
 kind), so the spec writer sees drafts, holds and escalations and new Tasks can depend on existing
 ones.
 
-The step context also exposes the bound archetype (profile and instructions), the Task's type
-instructions and the step instructions. Together these are the custom instructions per step.
+The step context also exposes the bound archetype (its profile path and instructions), the
+Task's type instructions and the step instructions. Together these are the custom instructions per
+step. For an agent attempt the Engine resolves the profile file in the attempt's checkout (path,
+size, sha256); the brief names it in a "Your role" section the agent must read and follow, never
+inlined (ADR 0026 D13).
 
 ### Escalation
 

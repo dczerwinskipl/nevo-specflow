@@ -1,5 +1,9 @@
 import { WorkflowError } from '../../errors';
-import { AGENT_CONTEXT_ENTRIES_MAX, AGENT_CONTEXT_HASHED_BYTES_MAX } from '../../limits';
+import {
+  AGENT_CONTEXT_ENTRIES_MAX,
+  AGENT_CONTEXT_HASHED_BYTES_MAX,
+  AGENT_CONTEXT_REFERENCE_BYTES_MAX,
+} from '../../limits';
 import type { ExecutionTask, WorkflowSubject } from '../../state/model';
 import type { GateScopeRef } from '../../gates/evaluate';
 import { effectiveContextOf } from '../../operations/task-policy';
@@ -13,6 +17,7 @@ import type {
   ContextDocumentType,
   ContextEntryFact,
   ContextFileFact,
+  ContextProfile,
   HashBudget,
 } from '../../operations/agent-step-context';
 
@@ -46,20 +51,29 @@ export interface AgentContextSource {
   ): Promise<ContextFileFact | undefined>;
 }
 
+/** The agent profile a step's agent archetype names (`profile`, a repository-relative path). */
+export interface ProfileReference {
+  readonly archetype: string;
+  readonly path: string;
+}
+
 /**
  * The agent data of a subject's step context: read the facts (inside the caller's `serialize`),
  * then compile them. For a Task the effective context list (explicit or default) is resolved entry by
- * entry, in its declared order.
+ * entry, in its declared order. `profile`, the step's agent profile, is resolved in the checkout the
+ * Turn works in; a profile that is not a file there refuses the context (`WORKFLOW_NOT_CONFIGURED`).
  */
 export async function gatherAgentContext(
   dependencies: Pick<WorkflowDependencies, 'references'>,
   source: AgentContextSource,
   subject: WorkflowSubject,
   task: ExecutionTask | undefined,
+  profile?: ProfileReference,
 ): Promise<AgentStepContext> {
-  const [documents, catalogue] = await Promise.all([
+  const [documents, catalogue, resolvedProfile] = await Promise.all([
     source.documents(subject),
     source.catalogue(subject.specId),
+    profile ? resolveProfile(source, subject.specId, profile) : undefined,
   ]);
   const list = task ? (await effectiveContextOf(dependencies, task.specId, task)).entries : [];
   if (list.length > AGENT_CONTEXT_ENTRIES_MAX) {
@@ -78,8 +92,40 @@ export async function gatherAgentContext(
   return compileAgentContext({
     documents,
     ...catalogue,
+    ...(resolvedProfile ? { profile: resolvedProfile } : {}),
     ...(task && entries ? { taskId: task.taskId, entries } : {}),
   });
+}
+
+/**
+ * The agent profile as a file of the checkout: one regular file inside it (a symbolic link, a
+ * folder, a missing file or a path that resolves outside the checkout is not one), with its digest.
+ * Never silently left out: the agent would be told to follow instructions it cannot read.
+ */
+async function resolveProfile(
+  source: AgentContextSource,
+  specId: string,
+  profile: ProfileReference,
+): Promise<ContextProfile> {
+  const fact = await source.checkoutFile(specId, profile.path, {
+    remaining: AGENT_CONTEXT_REFERENCE_BYTES_MAX,
+  });
+  const fix = `Add the file to the repository, or correct or remove "profile" in the agent archetype definition "${profile.archetype}".`;
+  if (fact?.path !== profile.path || fact.files !== undefined) {
+    throw new WorkflowError(
+      'WORKFLOW_NOT_CONFIGURED',
+      `The agent profile of the archetype "${profile.archetype}", ${profile.path}, is not a file in the Specification's checkout (it is missing, a folder, a symbolic link or outside the repository), so the agent cannot read it. ${fix}`,
+    );
+  }
+
+  if (fact.sha256 === undefined) {
+    throw new WorkflowError(
+      'WORKFLOW_NOT_CONFIGURED',
+      `The agent profile of the archetype "${profile.archetype}", ${profile.path}, is ${String(fact.bytes)} bytes, over the ${String(AGENT_CONTEXT_REFERENCE_BYTES_MAX)} bytes a context file may have. Shorten it, or point "profile" to a shorter file.`,
+    );
+  }
+
+  return { archetype: profile.archetype, path: fact.path, bytes: fact.bytes, sha256: fact.sha256 };
 }
 
 async function resolveEntries(

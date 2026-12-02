@@ -1,6 +1,8 @@
 import { ANY_TASK_TYPE } from '@nevo/specflow-contracts/documents';
 import { findStep } from '@nevo/workflow';
 
+import type { ExecutionCatalogue } from '../../definitions/catalogue';
+import type { WorkStep } from '../../definitions/model';
 import { WorkflowError } from '../../errors';
 import {
   executionTasks,
@@ -12,7 +14,18 @@ import type { AgentStepContext } from '../../operations/agent-step-context';
 import { compileStepContext, type StepContext } from '../../operations/step-context';
 import { forOneRead } from '../../operations/task-references';
 import type { WorkflowSubject } from '../../state/model';
-import { gatherAgentContext, type AgentContextSource } from './gather';
+import { gatherAgentContext, type AgentContextSource, type ProfileReference } from './gather';
+
+/** The agent profile the work step's agent archetype names, if any. */
+export function profileOfStep(
+  catalogue: ExecutionCatalogue,
+  step: WorkStep,
+): ProfileReference | undefined {
+  const id = step.annotations.archetype;
+  const profile = id !== undefined ? catalogue.archetype(id)?.profile : undefined;
+
+  return id !== undefined && profile !== undefined ? { archetype: id, path: profile } : undefined;
+}
 
 /**
  * The step context of the active attempt of a subject, with the agent data (D13): what
@@ -53,7 +66,13 @@ export async function stepContextInSection(
     attempt: position.attempt,
     catalogue: dependencies.catalogue,
     ...(loaded.task ? { task: loaded.task } : {}),
-    agent: await gatherAgentContext(reading, source, subject, loaded.task),
+    agent: await gatherAgentContext(
+      reading,
+      source,
+      subject,
+      loaded.task,
+      profileOfStep(dependencies.catalogue, step),
+    ),
     allowedTaskTypes: snapshot.specification?.value.taskTypes ?? [ANY_TASK_TYPE],
     ...executionTasks(dependencies.catalogue, snapshot),
   });
@@ -68,6 +87,8 @@ export async function agentContextInSection(
   dependencies: WorkflowDependencies,
   source: AgentContextSource,
   subject: WorkflowSubject,
+  /** The work step the attempt works on: its agent archetype's profile is resolved. */
+  step?: WorkStep,
 ): Promise<AgentStepContext> {
   const task =
     subject.kind === 'task'
@@ -78,5 +99,11 @@ export async function agentContextInSection(
         ).task
       : undefined;
 
-  return gatherAgentContext(forOneRead(dependencies), source, subject, task);
+  return gatherAgentContext(
+    forOneRead(dependencies),
+    source,
+    subject,
+    task,
+    step ? profileOfStep(dependencies.catalogue, step) : undefined,
+  );
 }

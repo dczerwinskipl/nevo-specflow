@@ -257,6 +257,7 @@ export {
   type ContextArchetype,
   type ContextDocument,
   type ContextDocumentType,
+  type ContextProfile,
   type ContextEntry,
   type ContextInstructions,
   type ContextReference,

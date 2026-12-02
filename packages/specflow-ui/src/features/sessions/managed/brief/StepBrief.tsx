@@ -29,7 +29,7 @@ const UNTRUSTED = /<untrusted source="([^"]*)">\r?\n?([\s\S]*?)\r?\n?<\/untruste
 
 /**
  * A brief split into SpecFlow's own words and the `<untrusted source="…">` blocks it gives the
- * agent as data (the step's purpose, the agent profile, the previous step's hand-off).
+ * agent as data (the step's purpose, the previous step's hand-off).
  */
 export function briefParts(text: string): BriefPart[] {
   const parts: BriefPart[] = [];

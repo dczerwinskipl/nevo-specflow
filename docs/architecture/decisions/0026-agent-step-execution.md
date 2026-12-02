@@ -38,7 +38,9 @@ Current. Owner decisions D11 to D20 of PR #169 (2026-11-16), the orchestrator de
 amendments of 2026-11-20, the owner decisions of 2026-11-21 (no device pairing, naming, commit at
 finish), the owner decision of 2026-11-26 (the provider's work mode decides shell commands,
 D20) and the owner decision of 2026-11-27 (the owner talks to an open attempt from its Session,
-D23, superseding the rule of this PR that refused an owner message during an open attempt).
+D23, superseding the rule of this PR that refused an owner message during an open attempt), and the
+owner decisions of 2026-12-02 (the agent profile as a mandatory reference and the layers of what an
+agent works with, D13; one meaning for owner messages, D23).
 Builds on [ADR 0023](0023-neutral-workflow-coordinator-and-manual-execution.md) (executors
 and actors), [ADR 0024](0024-tasks-are-resources.md) (Tasks as resources) and
 [ADR 0018](0018-engine-commit-policy-and-manual-commit.md) (commit policy, ledger, manual commit),
@@ -154,7 +156,8 @@ The Engine extends the step context with the subject's registered documents, the
 the agent may register and, for a Task, the resolved context as references with sha256 digests in
 declared order (only `instructions` inline), bounded by budgets; the digest of the resolved context
 is recorded on the attempt. The Runtime renders the brief from that data, wraps every value from
-files, definitions or people in labelled untrusted fences, and generates the operations section
+files, definitions or people in labelled untrusted fences (except the agent profile and the owner's
+own messages, below and D23), and generates the operations section
 and exact CLI forms from the same command table the CLI routing reads, filtered by the Turn's scope.
 `nevo-specflow workflow context` prints the same data.
 
@@ -166,6 +169,40 @@ there is one. Its rules also say that everything that changes in the worktree du
 the attempt's work: the agent never reverts or sets aside its own changes (`git checkout`,
 `git restore`, `git reset`, `git stash`, `git clean`) and compares with an earlier state without
 touching the worktree (`git diff`, `git show`) or in a copy under the scratch folder.
+
+**The agent profile is a mandatory reference** (owner decision 2026-12-02). An agent archetype's
+`profile` is the path of the profile's instructions file from the repository root (for example
+`.agents/skills/nevo-agents-reviewer/SKILL.md`), not an id: no registry or resolver of profile ids
+exists, and a path is what the agent reads, so an id would only add a mapping to maintain. The
+loader refuses a profile that cannot name one file of the repository (absolute, a drive letter, a
+backslash, a `:` as in a former `nevo-agents:*` id, an empty, `.` or `..` segment, glob
+characters) as a definition problem at `/profile` that says what to write instead. Whether the file
+exists is a fact of the checkout the agent works in, which may be at another commit than the
+Project Home, so the Engine resolves it there at every agent start and every Continue, inside the
+start's checks and before anything is written, through the same checkout read as a Task context
+`path` reference: one regular file inside the checkout (a symbolic link, a folder, a missing file or
+a path that resolves outside it is not one), with its size and sha256 (`AgentStepContext.profile`).
+A profile that does not resolve refuses the start or the Continue (`WORKFLOW_NOT_CONFIGURED`, naming
+the archetype, the path and the fix), never silently. The brief renders it as a plain section in
+SpecFlow's own words, not a fence: "## Your role: <archetype title>", the file and its digest, to
+read before starting (unless that same version was read earlier in the conversation, so a new
+Session or another provider after a Continue reads it again) and to follow in the step for its
+duties, working rules and definition of done; it never overrides SpecFlow's rules, the Turn's
+permissions or its safety limits. The content is never inlined. A profile cannot change the
+provider launch: the isolation flags (no setting sources, no slash commands, no Skill tool) stay,
+and native skill loading is out of scope. The shipped default archetypes name no profile (a
+`nevo-agents:*` id named files only this repository has) and carry their role as inline
+`instructions`, so they work in any project; this repository's own definitions point to its
+generated profile files.
+
+**Layers of what an agent works with** (owner decision 2026-12-02):
+
+- the SpecFlow brief carries the execution context and the workflow rules (this ADR);
+- the step instructions say what to do in the step;
+- the agent profile says how the role works (its duties, working rules and definition of done);
+- the repository instructions (`sessions.agentInstructions`, else `AGENTS.md`) say how to work with
+  this project: setup, build, test and lint;
+- skills (later, not part of this decision) carry extra knowledge.
 
 The brief lists the bound step's results exactly (each `--result` value with its label, target and
 whether feedback is required; a single-exit step finishes without `--result`), and a finish with

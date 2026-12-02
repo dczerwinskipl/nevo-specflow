@@ -10,8 +10,6 @@ describe('briefParts', () => {
       'text',
       'step.purpose',
       'text',
-      'archetype.profile',
-      'text',
       'handoff',
       'text',
     ]);

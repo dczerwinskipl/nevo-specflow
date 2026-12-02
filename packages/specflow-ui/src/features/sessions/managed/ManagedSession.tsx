@@ -725,6 +725,7 @@ function ManagedSessionConversation({
                               providerTitle: snapshot.session.providerTitle ?? provider?.title,
                               model: snapshot.session.modelId,
                               modelTitle: snapshot.session.modelTitle,
+                              effort: snapshot.session.effort,
                             }}
                           />
                         );

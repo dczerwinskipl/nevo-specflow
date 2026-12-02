@@ -160,4 +160,33 @@ export function toggled(
   return next;
 }
 
+/** The other files saved together with `file` (its group), in path order; none outside a group. */
+export function partnersOf(
+  files: readonly CheckoutFile[],
+  file: CheckoutFile,
+): readonly CheckoutFile[] {
+  return file.group
+    ? files.filter((other) => other.group === file.group && other.path !== file.path)
+    : [];
+}
+
+/** The Specification's manifest: adding a document registers it there. */
+export const isManifest = (file: CheckoutFile) => nameOf(file.path) === 'specification.yaml';
+
+/**
+ * The files a toggle of `subset` chose or left out beyond `subset` itself: the files saved
+ * together that followed it (shown with why, so the coupling is never a surprise).
+ */
+export function followers(
+  subset: readonly CheckoutFile[],
+  before: ReadonlySet<string>,
+  after: ReadonlySet<string>,
+): readonly string[] {
+  const toggledPaths = new Set(subset.map((file) => file.path));
+
+  return [...new Set([...before, ...after])].filter(
+    (path) => !toggledPaths.has(path) && before.has(path) !== after.has(path),
+  );
+}
+
 export { nameOf };

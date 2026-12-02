@@ -320,6 +320,7 @@ export function AgentIdentityLine({
     providerTitle: actor?.providerTitle ?? session.providerTitle,
     model: item.agent.model ?? actor?.model,
     modelTitle: actor?.modelTitle ?? session.modelTitle,
+    effort: session.effort,
     catalogue,
   };
 

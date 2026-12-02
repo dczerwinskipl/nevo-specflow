@@ -54,7 +54,8 @@ type Server =
   | 'commit-failed'
   | 'agent-started'
   | 'agent-not-started';
-type Stream = 'steps' | 'unavailable' | 'commit-steps' | 'commit-steps-existing' | 'agent-steps';
+type Stream =
+  'steps' | 'unavailable' | 'commit-steps' | 'commit-steps-existing' | 'agent-steps' | 'restarted';
 
 const firstStepRef = { id: 'requirements', title: 'Zbieranie wymagań' };
 
@@ -137,9 +138,47 @@ function operationsFor(behavior: Stream): OperationsApi {
           ];
 
   return {
-    list: () => Promise.resolve({ kind: 'unavailable' as const }),
+    // After a Runtime restart the stream is gone; the operation list still records the Create.
+    list: () =>
+      Promise.resolve(
+        behavior === 'restarted'
+          ? {
+              kind: 'list' as const,
+              list: {
+                items: [
+                  {
+                    operationId,
+                    kind: 'specification-create',
+                    status: 'in-progress',
+                    title: 'Limity płatności',
+                    subject: { specId: createdSpec.specId, slug: 'limity-platnosci' },
+                    target: {
+                      workspaceKind: 'new-worktree' as const,
+                      workspaceId: createdSpec.workspaceId,
+                      branch: 'feature/k7f2-limity-platnosci',
+                    },
+                    currentStep: 'starting-agent',
+                    steps: [
+                      { id: 'reserving', status: 'done' as const },
+                      { id: 'preparing-workspace', status: 'done' as const },
+                      { id: 'writing-specification', status: 'done' as const },
+                      { id: 'committing-specification', status: 'done' as const },
+                      { id: 'registering', status: 'done' as const },
+                      { id: 'starting-agent', status: 'running' as const },
+                    ],
+                    startedAt: '2026-10-20T14:32:08Z',
+                    updatedAt: '2026-10-20T14:34:12Z',
+                  },
+                ],
+                counts: { inProgress: 1, recoveryRequired: 0, failed: 0, completed: 0 },
+                truncated: false,
+                generatedAt: '2026-10-20T14:34:12Z',
+              },
+            }
+          : { kind: 'unavailable' as const },
+      ),
     async *watchProgress(_streamUrl, signal) {
-      if (behavior === 'unavailable') {
+      if (behavior === 'unavailable' || behavior === 'restarted') {
         throw new Error('Stream unavailable');
       }
 
@@ -912,6 +951,33 @@ export const AgentPathCreating: Story = {
     const settings = settingsList(canvas);
     await expect(settings.getByText('Claude · Claude Sonnet')).toBeInTheDocument();
     await expect(settings.getByText('Zbieranie wymagań')).toBeInTheDocument();
+  },
+};
+
+/**
+ * The Runtime restarted while the agent was starting: the live stream is gone, the operation list
+ * still records every step and the branch the reservation made (the form only previewed it).
+ */
+export const AgentPathAfterRestart: Story = {
+  args: {
+    request: newWorkspace,
+    facts: { ...newWorkspaceFacts, branch: 'feature/…-limity-platnosci' },
+    agent: true,
+    stream: 'restarted',
+  },
+  play: async ({ canvas, canvasElement }) => {
+    await waitFor(() => expect(steps(canvasElement).getAllByRole('listitem')).toHaveLength(6));
+    await expect(steps(canvasElement).getAllByRole('listitem').at(-1)).toHaveTextContent(
+      'Uruchamianie agenta: Zbieranie wymagań',
+    );
+    const settings = settingsList(canvas);
+    await expect(settings.getByText('feature/k7f2-limity-platnosci')).toBeInTheDocument();
+    await expect(settings.queryByText('feature/…-limity-platnosci')).toBeNull();
+    // The technical details name what the Create can be found by, not only the operation id.
+    canvas.getByRole('button', { name: 'Szczegóły techniczne' }).click();
+    await expect(await canvas.findByText('Identyfikator specyfikacji')).toBeVisible();
+    await expect(canvas.getByText(createdSpec.specId)).toBeVisible();
+    await expect(canvas.getByText('Rozpoczęto')).toBeVisible();
   },
 };
 

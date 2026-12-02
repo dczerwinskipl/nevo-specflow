@@ -61,7 +61,10 @@ export function handoffView(
   };
 }
 
-/** A committed attempt as one line: "4 documents · 05f9d80" (beside the commit icon). Undefined otherwise. */
+/**
+ * A committed attempt as one line, the same wording whatever it changed: "Work committed · 05f9d80"
+ * (beside the commit icon; what it changed is in the attempt's history). Undefined otherwise.
+ */
 export function commitLine(
   t: TFunction,
   commit: AttemptCommitView | undefined,
@@ -70,18 +73,7 @@ export function commitLine(
     return undefined;
   }
 
-  const counts = [
-    commit.documents
-      ? t('workflowExecution.attemptCommit.countDocuments', { count: commit.documents })
-      : undefined,
-    commit.files
-      ? t('workflowExecution.attemptCommit.countFiles', { count: commit.files })
-      : undefined,
-  ].filter(Boolean);
-  const what =
-    counts.length > 0
-      ? counts.join(t('workflowExecution.attemptCommit.and'))
-      : t('workflowExecution.now.handoffCommittedAll');
-
-  return [what, commit.sha?.slice(0, 7)].filter(Boolean).join(' · ');
+  return [t('workflowExecution.now.handoffCommittedAll'), commit.sha?.slice(0, 7)]
+    .filter(Boolean)
+    .join(' · ');
 }

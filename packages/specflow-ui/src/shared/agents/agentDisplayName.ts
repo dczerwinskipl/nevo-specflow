@@ -27,7 +27,8 @@ export interface AgentNameSource {
 /**
  * An agent's two parts: the provider (the tool) and the model, each by one source order
  * (workflow-execution.md, "Naming the agent"): what the attempt or its Session actually ran, then
- * the provider catalogue's title, then the id (a provider's made readable).
+ * the provider catalogue's title, then the id (a provider's made readable). The model carries its
+ * effort when one is given ("Opus 5.5 · high"): the effort follows the model, as the picker shows it.
  */
 export function agentNameParts(agent: AgentNameSource): {
   readonly provider: string | undefined;
@@ -38,8 +39,9 @@ export function agentNameParts(agent: AgentNameSource): {
     (agent.provider
       ? (agent.catalogue?.provider?.(agent.provider) ?? readableProvider(agent.provider))
       : undefined);
-  const model =
+  const modelName =
     agent.modelTitle ?? agent.catalogue?.model?.(agent.provider, agent.model) ?? agent.model;
+  const model = modelName && agent.effort ? `${modelName} · ${agent.effort}` : modelName;
 
   return { provider, model };
 }
@@ -53,7 +55,7 @@ export function agentNameParts(agent: AgentNameSource): {
 export function agentDisplayName(agent: AgentNameSource): string {
   const { provider, model } = agentNameParts(agent);
 
-  return [provider, model, model ? agent.effort : undefined].filter(Boolean).join(' · ');
+  return [provider, model].filter(Boolean).join(' · ');
 }
 
 /** A provider's id made readable, `claude` is "Claude": the fallback when no title names it. */

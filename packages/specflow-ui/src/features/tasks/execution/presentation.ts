@@ -43,6 +43,8 @@ export function personLabel(t: TFunction, actorId: string, viewer: Viewer = {}):
 export interface SessionTitles {
   readonly providerTitle?: string | undefined;
   readonly modelTitle?: string | undefined;
+  /** The model's effort the Session runs with ("high"). */
+  readonly effort?: string | undefined;
 }
 
 /** Where an agent's name comes from ({@link agentDisplayName}): its Session, then the catalogue. */
@@ -80,6 +82,8 @@ export function agentOfActor(
     providerTitle: actor.details.providerTitle ?? session?.providerTitle,
     model: actor.details.model,
     modelTitle: actor.details.modelTitle ?? session?.modelTitle,
+    // The attempt records no effort; its Session runs with the one chosen at the start.
+    effort: session?.effort,
     catalogue: titles.catalogue,
   };
 }

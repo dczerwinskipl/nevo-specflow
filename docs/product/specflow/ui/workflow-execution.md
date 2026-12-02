@@ -438,6 +438,10 @@ the name is never cut, and the whole name stays the accessible name and the tool
 screens follow the same rule: a row shows the mark and the model, the Session's header the whole
 name.
 
+The model carries its effort when the Session runs with one, "Claude Code · Opus 5.5 · high"
+(dogfood 4b): the Session's effort, from the Sessions read. Run with agent preselects the effort
+last run on the same provider and model for this Specification or Task (Create's choice included).
+
 The Run with agent dialog has no Session yet: it names the catalogue's choice, and the recorded ids
 when the catalogue cannot be read.
 
@@ -700,6 +704,11 @@ history, and Back returns to the history. It is not a route.
   longer exists").
 - Then Now is a person's attempt: "Attempt 3 · in progress since <time> · started by you · taken
   over from the agent", with Finish step.
+- In the Activity history the owner's latest ended attempt says what is left of their work: "N
+  changed files are not committed yet: commit them from Repository." or "Nothing is left
+  uncommitted." This reads the checkout as it is now, so older attempts say nothing. **Known gap**
+  (dogfood 4b): the history records no commit of an owner's attempt, so it cannot name that
+  attempt's own commit (sha) the way an agent attempt's "Committed · sha" does.
 
 ### Hand to agent
 

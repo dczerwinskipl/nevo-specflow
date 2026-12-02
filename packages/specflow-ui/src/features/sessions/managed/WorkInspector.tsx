@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { ToolActionSummary, WorkCounts, WorkSummary } from '@nevo/specflow-contracts/sessions';
@@ -43,6 +43,8 @@ import {
   absorbPage,
   absorbWorkPage,
   clearFocus,
+  armReading,
+  clearReading,
   focusWork,
   createViewStoreRegistry,
   initialPagedState,
@@ -570,6 +572,8 @@ function Work({ data }: { data: Data }) {
     loadMore,
     showAtTop,
     releaseSpace,
+    readingPosition,
+    restoreReading,
   } = usePagedHistory({
     store: view,
     merge: mergeWorkItems,
@@ -660,7 +664,33 @@ function Work({ data }: { data: Data }) {
     coveredTop,
     scrollReady,
   ]);
+  // Back from a Work's detail: the reader is where they left (dogfood 4b, a phone came back about
+  // 260 px off). Only once the detail showed (`armReading`): a screen still leaving for it never
+  // takes it. After the workspace's own layout, which starts a stacked page at its top.
+  const [reading] = useState(() => {
+    const saved = view.get().reading;
+
+    return saved?.armed ? saved : undefined;
+  });
+  useEffect(() => {
+    if (!reading || focus || !tailLoaded || !scrollReady) {
+      return undefined;
+    }
+
+    const frame = requestAnimationFrame(() => {
+      restoreReading(reading);
+      view.update(clearReading);
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [reading, focus, tailLoaded, scrollReady, restoreReading, view]);
   const openActions: OpenActions = (item, permissionId) => {
+    // The row opened comes back to the same place on screen.
+    const position = readingPosition(item.workId);
+    if (position) {
+      view.update((value) => ({ ...value, reading: position }));
+    }
+
     const target = actionTarget(item);
     void navigation.navTo('actions', {
       workId: item.workId,
@@ -835,6 +865,10 @@ function Actions({ data, params }: { data: Data; params: ActionsParams }) {
   const olderError = state.error;
   const loadGate = useLoadGate(query, state.items.length > 0);
   const single = isSingleAction(items.length, hasOlder);
+  // The detail shows: Back to the Work history puts the reader where they left it.
+  useEffect(() => {
+    data.workView(data.turnId).update(armReading);
+  }, [data]);
   // The permission folded into this tool Work in the Work list, read from the Turn view it came from.
   const turnItems = useViewState(data.workView(data.turnId)).items;
   const permission = params.permissionId

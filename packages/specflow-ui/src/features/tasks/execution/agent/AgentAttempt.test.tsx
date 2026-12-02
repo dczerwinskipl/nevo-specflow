@@ -551,7 +551,7 @@ describe('the commit of a finished attempt', () => {
     );
 
     // One line of the Last hand-off: what was committed, then the commit's short id.
-    expect(await screen.findByText('1 document and 3 files · 3f9a1c7')).toBeTruthy();
+    expect(await screen.findByText('Work committed · 3f9a1c7')).toBeTruthy();
   });
 
   it('reads nothing when a person finished the step before', () => {

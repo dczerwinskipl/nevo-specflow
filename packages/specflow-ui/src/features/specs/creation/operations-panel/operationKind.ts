@@ -2,9 +2,10 @@ import { message } from '../../../../i18n/message';
 import type { OperationKindPresentation } from '../../../../shared/operations';
 import { createOperationEventsUrl } from '../api/api.project';
 import { createStepTitle } from '../progress/createProgress';
+import { specificationOperationsUrl } from '../../read-model/operations';
 
 /** Route of the Create list of a project Runtime (served by the Specifications feature). */
-export const projectCreateOperationsUrl = '/api/specs/operations';
+export const projectCreateOperationsUrl = specificationOperationsUrl;
 
 /** The demo Runtime mirrors the same list contract under its own namespace. */
 export const demoCreateOperationsUrl = '/api/demo/specifications/operations';

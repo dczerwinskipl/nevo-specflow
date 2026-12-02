@@ -32,6 +32,7 @@ import { useAgentStart, type AgentStartOutcome } from './useAgentStart';
 import { agentStartProgressLabel, agentStartProgressSteps } from './agentStartProgress';
 import { OperationProgress } from '../../../../shared/operations/progress/OperationProgress';
 import { useOperationProgress } from '../../../../shared/operations/progress/useOperationProgress';
+import { carriedEffort } from './carriedEffort';
 import { productIcons } from '../../../../shared/product-icons';
 
 const CODE = <span className="font-mono whitespace-nowrap text-content-primary" />;
@@ -100,6 +101,14 @@ export function AgentStartDialog({
     enabled: start.isPending,
   });
   const startStages = start.isPending ? agentStartProgressSteps(startProgress.steps) : [];
+  const workspace = useSpecificationWorkspace(subject.specId, specificationApi).data;
+  // A Task is named by its title, as everywhere else (dogfood 4b: the dialog named its key).
+  const task =
+    subject.taskId === undefined
+      ? undefined
+      : (workspace?.taskGroups
+          .flatMap((group) => group.tasks)
+          .find((candidate) => candidate.id === subject.taskId)?.title ?? subject.taskId);
   // Literal keys (not a prefix) so the catalogue check sees every key the dialog uses.
   const copy = handOver
     ? {
@@ -110,7 +119,7 @@ export function AgentStartDialog({
                 attempt: handOver.attempt,
               })
             : t('workflowExecution.agent.hand.descriptionTask', {
-                task: subject.taskId,
+                task,
                 attempt: handOver.attempt,
               }),
         submit: t('workflowExecution.agent.hand.submit'),
@@ -121,11 +130,10 @@ export function AgentStartDialog({
         description:
           subject.taskId === undefined
             ? t('workflowExecution.agent.descriptionSpecification')
-            : t('workflowExecution.agent.descriptionTask', { task: subject.taskId }),
+            : t('workflowExecution.agent.descriptionTask', { task }),
         submit: t('workflowExecution.agent.submit'),
         submitting: t('workflowExecution.agent.submitting'),
       };
-  const workspace = useSpecificationWorkspace(subject.specId, specificationApi).data;
   const [chosen, setChosen] = useState<FreshChoice | undefined>(initialChoice);
 
   const refusedOption = start.isError ? optionOfRefusal(start.error) : undefined;
@@ -155,13 +163,27 @@ export function AgentStartDialog({
     : providers.isError
       ? { status: 'error' }
       : { status: 'loading' };
+  // The effort the owner last ran this work with on the same model (Create's choice included) is
+  // carried into this start; else the agent settings' effort.
+  const carried =
+    launch && catalogue.status === 'ready'
+      ? carriedEffort(
+          workspace?.sessions,
+          subject,
+          { providerId: launch.provider, modelId: launch.model },
+          catalogue.providers
+            .find((provider) => provider.providerId === launch.provider)
+            ?.models.find((model) => model.modelId === launch.model)?.efforts,
+        )
+      : undefined;
+  const launchEffort = carried ?? launch?.effort;
   const choice: FreshChoice =
     chosen ??
     (launch
       ? {
           providerId: launch.provider,
           modelId: launch.model,
-          ...(launch.effort ? { effort: launch.effort } : {}),
+          ...(launchEffort ? { effort: launchEffort } : {}),
         }
       : { providerId: '', modelId: '' });
   const chosenReady =

@@ -23,3 +23,4 @@ export type {
   StartSessionAction,
   TaskProgressData,
 } from './model';
+export { specificationOperationsUrl } from './operations';

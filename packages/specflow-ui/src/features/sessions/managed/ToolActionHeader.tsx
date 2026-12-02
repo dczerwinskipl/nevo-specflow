@@ -117,6 +117,12 @@ export function ToolActionHeader({
 }) {
   const { t } = useTranslation();
   const { heading, subject } = toolActionHeading(t, item);
+  // Where the screen's header names the action, its subtitle is the whole subject unless the action
+  // is on a file (then only the file's name, `actionTarget`): the whole subject is not repeated here
+  // (dogfood 4b: a command read three times, in the header, here and in the COMMAND section).
+  const fileAction =
+    item.operation === 'read' || item.operation === 'edit' || item.operation === 'write';
+  const showSubject = subject !== undefined && (withHeading || fileAction);
 
   return (
     <div className="grid min-w-0 gap-1">
@@ -131,7 +137,7 @@ export function ToolActionHeader({
       ) : (
         <span className="min-w-0 text-content-primary [overflow-wrap:anywhere]">{heading}</span>
       )}
-      {subject && (
+      {showSubject && (
         <Typography
           as="p"
           variant="body-sm"

@@ -155,6 +155,37 @@ export interface WorkViewState extends PagedState<WorkSummary> {
   openGroups: ReadonlySet<string>;
   /** Work the history was opened at (a Conversation work row): shown, then cleared (`focusWork`). */
   focus?: readonly string[];
+  /**
+   * Where the reader was when they opened a Work's detail: the entry being read and its distance
+   * from the scroller's top edge. `armed` once the detail shows (`armReading`): the Work screen
+   * shown again after it (Back) puts the reader there, then clears it (`clearReading`).
+   */
+  reading?: ReadingPosition & { readonly armed?: true };
+}
+
+/** The detail opened from the Work history shows: Back to the history restores the position. */
+export function armReading(state: WorkViewState): WorkViewState {
+  return state.reading && !state.reading.armed
+    ? { ...state, reading: { ...state.reading, armed: true } }
+    : state;
+}
+
+/** The entry the reader is reading and how far below the scroller's top edge it is. */
+export interface ReadingPosition {
+  readonly id: string;
+  readonly offset: number;
+}
+
+/** The reading position has been put back (or can no longer be): the view is the reader's again. */
+export function clearReading(state: WorkViewState): WorkViewState {
+  if (state.reading === undefined) {
+    return state;
+  }
+
+  const next = { ...state };
+  delete next.reading;
+
+  return next;
 }
 
 export const initialWorkViewState = (): WorkViewState => ({

@@ -19,7 +19,7 @@ const meta = {
     heading: 'Last hand-off',
     outcome: 'Breakdown approved',
     lines: ['Review the breakdown', 'Claude Code · Opus 5.5', 'Nov 25, 5:09 PM'],
-    commit: '3 documents · 3ca401a',
+    commit: 'Work committed · 3ca401a',
     tone: 'done',
     onOpenFeedback: fn(),
   },
@@ -28,7 +28,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /**
- * Owner review (PR 169): the outcome, the step, the agent, when, "[commit] 3 documents · 3ca401a"
+ * Owner review (PR 169): the outcome, the step, the agent, when, "[commit] Work committed · 3ca401a"
  * and one "View feedback ›" that opens the Feedback view. No preview, fade or nested toggle.
  */
 export const Approved: Story = {
@@ -38,7 +38,7 @@ export const Approved: Story = {
       canvas.queryByRole('button', { name: /Show feedback|Open full feedback/ }),
     ).toBeNull();
     await expect(canvas.getByText('Claude Code · Opus 5.5')).toBeVisible();
-    await expect(canvas.getByText('3 documents · 3ca401a')).toBeVisible();
+    await expect(canvas.getByText('Work committed · 3ca401a')).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'View feedback' }));
     await expect(args.onOpenFeedback).toHaveBeenCalledOnce();
   },
@@ -81,6 +81,6 @@ export const LongTitles: Story = {
       'Claude Code · Opus 5.5',
       'Yesterday 5:09 PM',
     ],
-    commit: '14 documents and 32 files · 3ca401a',
+    commit: 'Work committed · 3ca401a',
   },
 };

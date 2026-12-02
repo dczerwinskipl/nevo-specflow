@@ -2,6 +2,7 @@
 export { useRequestSessionRecovery, useSessionReturn } from './SessionStateProvider';
 export { SessionRecoveryNotice } from './recovery/SessionRecoveryNotice';
 export { SessionProviderIcon } from './shared/SessionProviderIcon';
+export { sessionTitleOf } from './shared/agentStepTitle';
 export { createManagedSessionsApi, type ManagedSessionsApi } from './managed/api';
 export { SessionReadyEmptyState } from './managed/empty/SessionReadyEmptyState';
 export { SessionNamingStatus } from './managed/naming/SessionNamingStatus';

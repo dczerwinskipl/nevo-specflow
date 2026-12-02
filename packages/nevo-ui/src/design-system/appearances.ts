@@ -38,7 +38,7 @@ export const appearances = {
            cover the whole screen on a phone, so the page behind must not show through (its
            saturated actions read as patches in the panel): the most opaque panel fill. */
         '--color-material-dense': 'rgba(32, 33, 36, 0.88)',
-        '--color-material-inspector': 'rgba(32, 33, 36, 0.95)',
+        '--color-material-inspector': 'rgba(32, 33, 36, 0.97)',
         /* Controls: actions are raised, form fields recessed. */
         '--color-surface-field': 'rgba(0, 0, 0, 0.14)',
         '--color-control-edge': 'rgba(255, 255, 255, 0.075)',
@@ -71,7 +71,7 @@ export const appearances = {
         '--color-material-frosted-edge': 'rgba(255, 255, 255, 0.18)',
         '--color-material-frosted-highlight': 'rgba(255, 255, 255, 0.76)',
         '--color-material-dense': 'rgba(249, 250, 251, 0.91)',
-        '--color-material-inspector': 'rgba(249, 250, 251, 0.96)',
+        '--color-material-inspector': 'rgba(249, 250, 251, 0.98)',
         '--color-surface-field': 'rgba(35, 39, 47, 0.02)',
         '--color-control-edge': 'rgba(35, 39, 47, 0.11)',
         '--color-navigation-active': 'rgba(255, 255, 255, 0.62)',

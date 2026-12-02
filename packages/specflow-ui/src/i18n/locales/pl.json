@@ -2619,7 +2619,7 @@
           "body": "Te pliki zmieniono poza SpecFlow i nie są zacommitowane. Agent startuje z zacommitowanego checkoutu, żeby wszystko, co zmieni się potem, było jego pracą. (Dokumenty i zadania zapisane przez SpecFlow nie blokują startu.)",
           "more": "i jeszcze {{count}}",
           "hint": "Zacommituj je albo cofnij te, których nie potrzebujesz, i sprawdź ponownie.",
-          "bodyTakenOver": "Te pliki agent zostawił niezacommitowane w <subject>{{title}}</subject>, zanim przejąłeś jego krok. Agent startuje z zacommitowanego checkoutu, żeby wszystko, co zmieni się potem, było jego pracą.",
+          "bodyTakenOver": "Te pliki agent zostawił niezacommitowane w <subject>{{title}}</subject>, zanim jego krok został przejęty. Agent startuje z zacommitowanego checkoutu, żeby wszystko, co zmieni się potem, było jego pracą.",
           "bodyStopped": "Te pliki agent <subject>{{title}}</subject> zostawił niezacommitowane, gdy zatrzymał się bez wyniku. Agent startuje z zacommitowanego checkoutu, żeby wszystko, co zmieni się potem, było jego pracą."
         },
         "ownerWork": {

@@ -710,6 +710,18 @@ describe('durable Session store', () => {
       ],
       answer: { optionIds: ['a'], text: 'Sessions last' },
     });
+    // Answered, not delivered yet: what a continuation carries if the Turn ends now.
+    const undelivered = () =>
+      store!.call({ op: 'undelivered-answers', sessionId, turnId: start.turnId });
+    await expect(undelivered()).resolves.toEqual([(await read()).question]);
+    await store!.call({
+      op: 'response-delivered',
+      sessionId,
+      turnId: start.turnId,
+      invocationId: start.invocationId,
+      nativeKeys: ['q'],
+    });
+    await expect(undelivered()).resolves.toEqual([]);
   });
   it('checks single-selection answers before durable admission and expires native-cancelled questions', async () => {
     const { sessionId } = await create();

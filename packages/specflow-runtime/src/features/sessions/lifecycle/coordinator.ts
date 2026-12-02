@@ -7,6 +7,7 @@ import type {
   ArchiveSession,
   ReconcileTurnResult,
   RequestOrigin,
+  WorkSummary,
 } from '@nevo/specflow-contracts/sessions';
 import { SessionLimits, utf8Bytes } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../errors';
@@ -961,6 +962,16 @@ export function createSessionCoordinator(
     /** Whether the Session has the Turn `turnId` (a Turn start that may have been admitted). */
     hasTurn: (sessionId: string, turnId: string) =>
       call<boolean>({ op: 'has-turn', sessionId, turnId }),
+    /**
+     * The questions of the Turn `turnId` the owner answered whose answers never reached the agent
+     * (the Turn ended before the native batch was answered), in the order asked.
+     */
+    undeliveredAnswers: (sessionId: string, turnId: string) =>
+      call<NonNullable<WorkSummary['question']>[]>({
+        op: 'undelivered-answers',
+        sessionId,
+        turnId,
+      }),
     /** In-process workflow orchestration only: adds Tasks of its home Specification to a Session. */
     async associateTasks(sessionId: string, specId: string, taskIds: readonly string[]) {
       accepting();

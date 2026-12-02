@@ -229,13 +229,16 @@ set, every command is placed before its action runs:
   (`specs list`, `specs documents list|read|validate|status`, `tasks list|inspect`,
   `workflow actions|context`, `project inspect`, `definitions list|show|validate`, `commit status`,
   `docs list|get|find|context|search`; `docs search` starts no index catch-up);
+- `READ_ONLY_FORMS`: a command that is a local read only in its read-only form, with the options it
+  may be given: `docs check` with none. Any other option given (`docs check --write` regenerates the
+  index) refuses it with `AGENT_SCOPE_REFUSED`, naming the option and the read-only form;
 - `BROKERED` (from `AGENT_BROKERED_COMMANDS`): `specs documents add|save|classify`,
   `tasks create|edit|remove`, `workflow finish` (with `--changed <path>`), sent to the broker;
 - everything else is refused with `AGENT_SCOPE_REFUSED` before an Engine opens, including the owner
   commands `workflow confirm|reject|retry-commit|take-over|return|start`, `tasks status`,
   `specs close|abandon` and `commit`. A table test requires every registered command to be in
-  exactly one of `READS`, `BROKERED` and `REFUSED`, so a new command is closed to agents until it is
-  placed.
+  exactly one of `READS`, `BROKERED`, `READ_ONLY_FORMS` and `REFUSED`, so a new command is closed to
+  agents until it is placed.
 
 The brief (`brief/render.ts`, `operations.ts`) lists the writes the scope admits and the reads,
 with their exact forms, from the same table (`AGENT_COMMANDS`), so it never names a refused command.

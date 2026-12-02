@@ -1,12 +1,21 @@
 // The CLI inside an agent Turn (D11 point 2): a fake broker, never a real pipe.
-import type { Command } from 'commander';
+import { Command } from 'commander';
 import { describe, expect, it } from 'vitest';
 
 import type { DocumentsEngineApi } from '../documents/api';
 import { ReportedFailure } from '../exit-code';
 import { createProgram } from '../program';
 import { agentRouteOf, type AgentBrokerTransport, type BrokerResponse } from './client';
-import { BROKERED, READS, REFUSED, catchUpLaunchFor, commandPath, placementOf } from './routing';
+import {
+  BROKERED,
+  READS,
+  READ_ONLY_FORMS,
+  REFUSED,
+  catchUpLaunchFor,
+  commandPath,
+  guardAgentCommand,
+  placementOf,
+} from './routing';
 
 const SPEC = '11111111-1111-4111-8111-111111111111';
 const AGENT = { NEVO_AGENT_CAPABILITY: 'nvcap_x', NEVO_AGENT_BROKER: 'broker-endpoint' } as const;
@@ -284,14 +293,67 @@ describe('the placement of every command', () => {
 
   it('lists every registered command exactly once, and no command that does not exist', () => {
     const paths = registered();
+    const readOnlyForms = new Set(READ_ONLY_FORMS.keys());
     for (const path of paths) {
-      const sets = [READS, BROKERED, REFUSED].filter((set) => set.has(path));
+      const sets = [READS, BROKERED, readOnlyForms, REFUSED].filter((set) => set.has(path));
       expect(sets, path).toHaveLength(1);
     }
 
-    for (const path of [...READS, ...BROKERED, ...REFUSED]) {
+    for (const path of [...READS, ...BROKERED, ...readOnlyForms, ...REFUSED]) {
       expect(paths, path).toContain(path);
     }
+  });
+
+  it.each<[string, readonly string[], 'read' | 'refused']>([
+    ['docs check', [], 'read'],
+    ['docs check', ['write'], 'refused'],
+    ['docs check', ['somethingNew'], 'refused'],
+    ['docs semantic index', [], 'refused'],
+  ])('places %s with options %j as %s', (path, given, placement) => {
+    expect(placementOf(path, given)).toBe(placement);
+  });
+
+  it('refuses docs check --write, which changes files, before it runs', async () => {
+    const h = harness(AGENT);
+    const failure = await run(h, 'docs', 'check', '--write').catch((error: unknown) => error);
+
+    expect(failure).toBeInstanceOf(ReportedFailure);
+    expect(h.err.join('\n')).toContain(
+      'AGENT_SCOPE_REFUSED: "nevo-specflow docs check --write" is not available to an agent in this Turn, since it may change files; run "nevo-specflow docs check" without --write, which only checks.',
+    );
+    expect(h.engineCalls).toEqual([]);
+    expect(h.sent).toEqual([]);
+  });
+
+  it('lets the read-only docs check run inside an agent Turn, and refuses any option it does not list', () => {
+    // The command as the product defines it (`docs check [--write]`), without opening a corpus.
+    const command = (): Command => {
+      const docs = new Command('nevo-specflow').command('docs');
+      const check = docs
+        .command('check')
+        .option('--write', 'regenerate the index', false)
+        .option('--json', 'JSON output')
+        .action(() => undefined);
+
+      return check;
+    };
+
+    const route = agentRouteOf(AGENT, { send: () => Promise.reject(new Error('no broker')) });
+    const err: string[] = [];
+    const output = { stdout: () => undefined, stderr: (line: string) => err.push(line) };
+
+    const plain = command();
+    plain.parse([], { from: 'user' });
+    expect(() => guardAgentCommand(route, plain, output)).not.toThrow();
+
+    const writing = command();
+    writing.parse(['--write'], { from: 'user' });
+    expect(() => guardAgentCommand(route, writing, output)).toThrow(ReportedFailure);
+
+    const unlisted = command();
+    unlisted.parse(['--json'], { from: 'user' });
+    expect(() => guardAgentCommand(route, unlisted, output)).toThrow(ReportedFailure);
+    expect(err.join('\n')).toContain('"nevo-specflow docs check --json" is not available');
   });
 
   it('refuses tasks status, a write of the Task status', async () => {

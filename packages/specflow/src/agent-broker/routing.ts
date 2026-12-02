@@ -28,13 +28,12 @@ export const BROKERED: ReadonlySet<string> = AGENT_BROKERED_COMMANDS;
 
 /**
  * Every other registered command, listed on purpose: a table test requires each registered command
- * to be in exactly one of the three sets, so a new command cannot slip into an agent Turn unseen.
- * Anything not in READS or BROKERED is refused whether or not it is listed here.
+ * to be in exactly one of READS, BROKERED, READ_ONLY_FORMS and this set, so a new command cannot slip
+ * into an agent Turn unseen. Anything not in the others is refused whether or not it is listed here.
  */
 export const REFUSED: ReadonlySet<string> = new Set([
   'auth hash-password',
   'definitions install',
-  'docs check',
   'docs semantic index',
   'docs semantic status',
   'init',
@@ -70,6 +69,16 @@ export const REFUSED: ReadonlySet<string> = new Set([
   'workflow take-over',
 ]);
 
+/**
+ * Commands that are a local read only in their read-only form (#254): each lists the options it
+ * may be given inside an agent Turn. Any other option given on the command line (`docs check
+ * --write` regenerates the documentation index) refuses it, so an option added later stays closed
+ * to an agent until someone lists it here.
+ */
+export const READ_ONLY_FORMS: ReadonlyMap<string, readonly string[]> = new Map([
+  ['docs check', []],
+]);
+
 export type CommandPlacement = 'read' | 'brokered' | 'refused';
 
 /** The words of a command below the executable: `specs documents add`. */
@@ -82,13 +91,37 @@ export function commandPath(command: Command): string {
   return words.join(' ');
 }
 
-export function placementOf(path: string): CommandPlacement {
+/**
+ * Where a command runs. `given`: the options given on the command line (attribute names), which
+ * decide a command of {@link READ_ONLY_FORMS}; without them such a command counts as its read-only form.
+ */
+export function placementOf(path: string, given: readonly string[] = []): CommandPlacement {
   if (BROKERED.has(path)) {
     return 'brokered';
   }
 
+  const allowed = READ_ONLY_FORMS.get(path);
+  if (allowed) {
+    return given.every((option) => allowed.includes(option)) ? 'read' : 'refused';
+  }
+
   return READS.has(path) ? 'read' : 'refused';
 }
+
+/** The options of `command` given on the command line or the environment, not left at a default. */
+function givenOptions(command: Command): string[] {
+  return command.options
+    .map((option) => option.attributeName())
+    .filter((name) => {
+      const source = command.getOptionValueSource(name);
+
+      return source !== undefined && source !== 'default';
+    });
+}
+
+/** Commander's attribute name of an option back in its command-line spelling. */
+const kebab = (name: string): string =>
+  name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`);
 
 interface RefusalOutput {
   readonly stdout: (line: string) => void;
@@ -140,10 +173,24 @@ export function guardAgentCommand(
   }
 
   const path = commandPath(command);
-  const placement = placementOf(path);
+  const given = givenOptions(command);
+  const placement = placementOf(path, given);
   const json = command.opts<{ json?: boolean }>().json;
   if (placement === 'read') {
     return;
+  }
+
+  if (READ_ONLY_FORMS.has(path)) {
+    const flags = given
+      .filter((option) => !READ_ONLY_FORMS.get(path)!.includes(option))
+      .map((option) => `--${kebab(option)}`)
+      .join(' ');
+    refuse(
+      output,
+      json,
+      path,
+      `"nevo-specflow ${path} ${flags}" is not available to an agent in this Turn, since it may change files; run "nevo-specflow ${path}" without ${flags}, which only checks.`,
+    );
   }
 
   if (route.kind === 'broken') {

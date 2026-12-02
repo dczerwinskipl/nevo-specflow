@@ -208,6 +208,10 @@ The brief also says, in no technology of its own, that the agent works in a chec
 Git that may not have the project environment prepared (dependencies, generated or build output)
 and should prepare it as the repository instructions say before running checks (#254).
 
+Inside a Turn the CLI runs `docs check` in its read-only form (#254): any option that may write
+(`--write` regenerates the index, or an option added later and not listed as read-only) refuses it
+(`READ_ONLY_FORMS` in the CLI routing).
+
 The brief lists the bound step's results exactly (each `--result` value with its label, target and
 whether feedback is required; a single-exit step finishes without `--result`), and a finish with
 another value is refused naming the allowed values the same way. It also states the command size

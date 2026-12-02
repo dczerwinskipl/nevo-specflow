@@ -78,6 +78,22 @@ export function rejection(failure: unknown, reading?: string): string | undefine
   return detail ? claudeLoss.rejected + ' ' + detail : claudeLoss.rejected;
 }
 
+/** The request id a control_response SpecFlow writes answers; undefined for any other frame. */
+function controlResponseId(frame: unknown): string | undefined {
+  if (typeof frame !== 'object' || frame === null) {
+    return undefined;
+  }
+
+  const { type, response } = frame as { type?: unknown; response?: unknown };
+  if (type !== 'control_response' || typeof response !== 'object' || response === null) {
+    return undefined;
+  }
+
+  const id = (response as { request_id?: unknown }).request_id;
+
+  return typeof id === 'string' ? id : undefined;
+}
+
 /** One owner for the bidirectional transport. Waiting for user input never blocks the
  * reader; only persistence and bounded writes apply backpressure. Outcomes are held
  * until process-tree disposal supplies settlement evidence.
@@ -109,6 +125,12 @@ export function createClaudeOperation(
   const pending = new Map<string, { group: Questions; index: number; live: boolean }>();
   const groups = new Map<string, Questions>();
   const seen = new Map<string, string>();
+  /**
+   * The request ids of Claude's control requests SpecFlow answered (written). Claude echoes each
+   * answer back with `--replay-user-messages` (measured with Claude 2.1.312: the answer as written,
+   * or an error of the same request id when too large to echo); an echo is no new answer.
+   */
+  const answered = new Set<string>();
   let owner: ClaudeProcess | undefined;
   let closed = false;
   const distrustReported = new Set<string>();
@@ -184,6 +206,12 @@ export function createClaudeOperation(
       }
 
       if (live()) {
+        // Recorded before the write: Claude may echo the answer as soon as it takes it.
+        const answer = controlResponseId(frame);
+        if (answer !== undefined) {
+          answered.add(answer);
+        }
+
         await owner.write(line);
       }
     });
@@ -276,6 +304,16 @@ export function createClaudeOperation(
             interruptSent &&
             response.request_id === interruptId &&
             response.subtype === 'success'
+          ) {
+            continue;
+          }
+
+          // Claude's echo of an answer SpecFlow wrote to one of its requests: not an answer to
+          // SpecFlow, nothing to act on. Any other control response is still refused below.
+          if (
+            initialized &&
+            typeof response.request_id === 'string' &&
+            answered.has(response.request_id)
           ) {
             continue;
           }
@@ -593,6 +631,7 @@ export function createClaudeOperation(
 
       pending.clear();
       seen.clear();
+      answered.clear();
       if (unverified) {
         await publish({ kind: 'lost', message: 'Claude process-tree settlement is unknown.' });
       } else if (result) {

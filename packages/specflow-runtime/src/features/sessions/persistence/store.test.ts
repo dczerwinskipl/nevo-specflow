@@ -723,6 +723,50 @@ describe('durable Session store', () => {
     });
     await expect(undelivered()).resolves.toEqual([]);
   });
+  it('keeps an answer the Turn never delivered once the Turn is settled interrupted', async () => {
+    const { sessionId } = await create();
+    const start = await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      input: { requestId: randomUUID(), message: 'Ask me' },
+    });
+    let driverSeq = 0;
+    const emit = (fact: DriverFact) =>
+      store!.call({ op: 'fact', sessionId, ...start, driverSeq: ++driverSeq, fact });
+    await emit({ kind: 'work-open', key: 'q', workKind: 'interaction', title: 'Question' });
+    await emit({
+      kind: 'interaction',
+      key: 'q',
+      interaction: {
+        kind: 'question',
+        prompt: 'Which batches?',
+        allowText: true,
+        maxSelections: 1,
+        options: [{ id: 'a', label: 'All' }],
+      },
+    });
+    await store!.call({
+      op: 'respond',
+      actor: 'user',
+      sessionId,
+      interactionId: (await snap(sessionId)).interaction!.interactionId,
+      input: { requestId: randomUUID(), kind: 'question', answer: { optionIds: ['a'] } },
+    });
+    // The Runtime stopped before the native batch was answered: no response-delivered.
+    await emit({ kind: 'outcome', outcome: 'interrupted' });
+    expect((await snap(sessionId)).activeTurn).toBeUndefined();
+
+    await expect(
+      store!.call({ op: 'undelivered-answers', sessionId, turnId: start.turnId }),
+    ).resolves.toEqual([
+      {
+        text: 'Which batches?',
+        options: [{ id: 'a', label: 'All' }],
+        answer: { optionIds: ['a'] },
+      },
+    ]);
+  });
   it('checks single-selection answers before durable admission and expires native-cancelled questions', async () => {
     const { sessionId } = await create();
     const start = await store!.call<StartAdmission>({

@@ -33,7 +33,10 @@ export const colorRoles = [
   'border-subtle',
   /* Boundary of state-bearing glyphs (unchecked Checkbox/Radio, OFF Switch): >= 3:1 non-text. */
   'border-control',
+  /* A divider inside a section (between a section's groups or rows). */
   'divider',
+  /* A divider between page sections: clearly stronger than any divider inside them. */
+  'divider-section',
   'content-primary',
   'content-secondary',
   'content-muted',
@@ -80,6 +83,7 @@ export const themePalettes: Record<ThemeName, Record<ColorRole, string>> = {
     'border-subtle': 'rgba(255, 255, 255, 0.045)',
     'border-control': 'rgba(255, 255, 255, 0.35)',
     divider: 'var(--color-border-default)',
+    'divider-section': 'var(--color-border-strong)',
     'content-primary': '#f0f0f2',
     'content-secondary': '#b3b5bb',
     'content-muted': '#a0a3ab',
@@ -120,6 +124,7 @@ export const themePalettes: Record<ThemeName, Record<ColorRole, string>> = {
     'border-subtle': 'rgba(35, 39, 47, 0.05)',
     'border-control': 'rgba(35, 39, 47, 0.55)',
     divider: 'var(--color-border-default)',
+    'divider-section': 'var(--color-border-strong)',
     'content-primary': '#24272d',
     'content-secondary': '#555a63',
     'content-muted': '#636973',

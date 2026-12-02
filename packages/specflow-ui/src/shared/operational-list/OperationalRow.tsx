@@ -273,7 +273,7 @@ export function OperationalRow({
           </div>
           {metadata ? (
             <div
-              className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-body-sm text-content-secondary [overflow-wrap:anywhere]"
+              className="flex min-w-0 max-w-full flex-wrap items-center gap-x-2 gap-y-1 text-body-sm text-content-muted [overflow-wrap:anywhere]"
               data-spec-metadata="true"
             >
               {metadata}

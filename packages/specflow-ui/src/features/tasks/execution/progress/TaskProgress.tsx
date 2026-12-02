@@ -96,11 +96,11 @@ export function TaskProgress({
 
   if (variant === 'compact') {
     return (
-      <span className="flex min-w-0 flex-col gap-1.5" data-task-progress="">
+      <span className="flex min-w-0 flex-col gap-1" data-task-progress="">
         <span className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
-          <span className="min-w-0 text-content-primary">{count}</span>
+          <span className="min-w-0 text-content-secondary">{count}</span>
           {side ? (
-            <span className="min-w-0 text-content-secondary" data-task-progress-side="">
+            <span className="min-w-0 text-content-muted" data-task-progress-side="">
               {side}
             </span>
           ) : null}

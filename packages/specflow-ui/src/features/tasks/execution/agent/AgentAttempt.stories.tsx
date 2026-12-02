@@ -340,7 +340,7 @@ export const FinishedCommitted: Story = {
 };
 
 /*
- * Another subject's agent holds the project. Its outcome unknown: the Overview says nothing can be
+ * Another subject's agent holds this checkout (ADR 0028). Its outcome unknown: the Overview says nothing can be
  * saved, links the holding Task and its Session, and offers no action of its own.
  */
 export const HoldOutcomeUnknownOnOtherSubject: Story = {

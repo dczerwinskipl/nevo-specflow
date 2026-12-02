@@ -1,4 +1,4 @@
-import { useState, type MouseEvent } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import {
   Alert,
   Button,
@@ -20,12 +20,35 @@ import type { SpecificationWorkSectionContext } from '../../../specs';
 import { useSpecificationWorkflow } from '../../execution/specification/SpecificationWorkflow';
 import { TaskGroupHeader } from '../../list/TaskGroupHeader';
 import { CollapsedTaskGroup } from './CollapsedTaskGroup';
+import { useSupportSectionChoice } from '../../authoring/supportSectionState';
 import { TaskRow } from '../../list/TaskRow';
 import { taskRowViewOf } from '../../list/taskListModel';
 import { getGroupTone } from '../../list/presentation';
 import { emptyTasks } from '../../overview/tasksStepLine';
 import { productIcons } from '../../../../shared/product-icons';
 import { unreadableCauseOfSection, unreadableCopy } from '../../../../shared/unreadable/unreadable';
+
+/** The visit-scoped choice key of one Overview Tasks group. */
+const groupChoiceKey = (specId: string, groupId: string) => `overview/${specId}/tasks/${groupId}`;
+
+/**
+ * One group's open or collapsed state: every group starts open except Done; the user's toggle is
+ * remembered for the visit (`useSupportSectionChoice`), so leaving the Overview and coming back
+ * keeps it.
+ */
+function GroupDisclosure({
+  choiceKey,
+  defaultOpen,
+  children,
+}: {
+  readonly choiceKey: string;
+  readonly defaultOpen: boolean;
+  readonly children: (expanded: boolean, setExpanded: (open: boolean) => void) => ReactNode;
+}) {
+  const [choice, choose] = useSupportSectionChoice(choiceKey);
+
+  return children(choice ?? defaultOpen, choose);
+}
 
 /** A plain click opens in the app; a modified click keeps the browser's own behaviour. */
 const plainClick = (event: MouseEvent) =>
@@ -58,34 +81,6 @@ export function emptyTasksLine(
 export function TasksSummarySection({ data, actions }: SpecificationWorkSectionContext) {
   const { t } = useTranslation();
   const workflow = useSpecificationWorkflow();
-  // Groups start open; a collapsed one stays collapsed while the section lives (the Specifications
-  // list's own disclosure).
-  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(() => new Set());
-  // The groups summarised by their count start collapsed; opened ones stay open while the section
-  // lives.
-  const [opened, setOpened] = useState<ReadonlySet<string>>(() => new Set());
-  const toggleOpened = (groupId: string) =>
-    setOpened((current) => {
-      const next = new Set(current);
-      if (next.has(groupId)) {
-        next.delete(groupId);
-      } else {
-        next.add(groupId);
-      }
-
-      return next;
-    });
-  const toggleGroup = (groupId: string) =>
-    setCollapsed((current) => {
-      const next = new Set(current);
-      if (next.has(groupId)) {
-        next.delete(groupId);
-      } else {
-        next.add(groupId);
-      }
-
-      return next;
-    });
   const availability = data.sectionAvailability?.tasks;
   if (
     availability === 'unavailable' &&
@@ -202,80 +197,95 @@ export function TasksSummarySection({ data, actions }: SpecificationWorkSectionC
           const views = row.tasks.map(taskRowViewOf);
           const headingId = `tasks-summary-group-${row.groupId}`;
           const bodyId = `${headingId}-rows`;
-          const expanded = !collapsed.has(row.groupId);
 
           return (
-            <section
+            <GroupDisclosure
               key={row.groupId}
-              className="grid min-w-0 gap-1 rounded-control pt-3"
-              aria-labelledby={headingId}
-              data-summary-group={row.groupId}
+              choiceKey={groupChoiceKey(data.id, row.groupId)}
+              defaultOpen
             >
-              {/* The group's name and count lead it, in the one group header of every grouped list
+              {(expanded, setExpanded) => (
+                <section
+                  key={row.groupId}
+                  className="grid min-w-0 gap-1 rounded-control pt-3"
+                  aria-labelledby={headingId}
+                  data-summary-group={row.groupId}
+                >
+                  {/* The group's name and count lead it, in the one group header of every grouped list
                   (the Tasks page's, the Specifications list's): its rows never repeat the state. */}
-              <TaskGroupHeader
-                // The Runtime's group name, as configured: no copy of the UI's own.
-                name={row.name}
-                count={row.count}
-                isCollapsed={!expanded}
-                tone={getGroupTone({
-                  id: row.groupId,
-                  name: row.name,
-                  collapsed: false,
-                  rows: views,
-                })}
-                controlsId={bodyId}
-                headingId={headingId}
-                onToggle={() => toggleGroup(row.groupId)}
-              />
-              {expanded ? (
-                <div id={bodyId} className="grid min-w-0 gap-1">
-                  <InformationList aria-labelledby={headingId}>
-                    {views.map((view) => (
-                      <TaskRow
-                        key={view.id}
-                        row={view}
-                        fullTaskHref={actions.fullTaskHref(view.id)}
-                        onOpen={(taskId) => actions.openTask(taskId)}
-                        specificationTitle={data.title}
-                        titleOf={titleOf}
-                        inGroup
-                      />
-                    ))}
-                  </InformationList>
-                  {row.more > 0 ? (
-                    <Typography as="p" variant="body-sm" className="px-2 pb-2">
-                      {/* Inside its group, so "Show 3 more" needs no group name (owner, 2026-11-25). */}
-                      <Link
-                        href={actions.tasksHref({ group: row.groupId })}
-                        onClick={openGroup(row.groupId)}
-                        data-summary-more={row.groupId}
-                        // Read on its own (a links list), the link still names its group.
-                        aria-label={t('taskOverview.summary.moreIn', {
-                          count: row.more,
-                          group: row.name,
-                        })}
-                      >
-                        {t('taskOverview.summary.showMore', { count: row.more })}
-                      </Link>
-                    </Typography>
+                  <TaskGroupHeader
+                    // The Runtime's group name, as configured: no copy of the UI's own.
+                    name={row.name}
+                    count={row.count}
+                    isCollapsed={!expanded}
+                    tone={getGroupTone({
+                      id: row.groupId,
+                      name: row.name,
+                      collapsed: false,
+                      rows: views,
+                    })}
+                    controlsId={bodyId}
+                    headingId={headingId}
+                    onToggle={() => setExpanded(!expanded)}
+                  />
+                  {expanded ? (
+                    <div id={bodyId} className="grid min-w-0 gap-1">
+                      <InformationList aria-labelledby={headingId}>
+                        {views.map((view) => (
+                          <TaskRow
+                            key={view.id}
+                            row={view}
+                            fullTaskHref={actions.fullTaskHref(view.id)}
+                            onOpen={(taskId) => actions.openTask(taskId)}
+                            specificationTitle={data.title}
+                            titleOf={titleOf}
+                            inGroup
+                          />
+                        ))}
+                      </InformationList>
+                      {row.more > 0 ? (
+                        <Typography as="p" variant="body-sm" className="px-2 pb-2">
+                          {/* Inside its group, so "Show 3 more" needs no group name (owner, 2026-11-25). */}
+                          <Link
+                            href={actions.tasksHref({ group: row.groupId })}
+                            onClick={openGroup(row.groupId)}
+                            data-summary-more={row.groupId}
+                            // Read on its own (a links list), the link still names its group.
+                            aria-label={t('taskOverview.summary.moreIn', {
+                              count: row.more,
+                              group: row.name,
+                            })}
+                          >
+                            {t('taskOverview.summary.showMore', { count: row.more })}
+                          </Link>
+                        </Typography>
+                      ) : null}
+                    </div>
                   ) : null}
-                </div>
-              ) : null}
-            </section>
+                </section>
+              )}
+            </GroupDisclosure>
           );
         })}
         {/* Groups summarised by their count (Done, Cancelled): the same group, collapsed by default. */}
         {overview.compact.map((group) => (
-          <CollapsedTaskGroup
+          <GroupDisclosure
             key={group.groupId}
-            specId={data.id}
-            group={group}
-            expanded={opened.has(group.groupId)}
-            onToggle={() => toggleOpened(group.groupId)}
-            actions={actions}
-            specificationTitle={data.title}
-          />
+            choiceKey={groupChoiceKey(data.id, group.groupId)}
+            // Only Done starts collapsed (owner, 2026-12-02); Cancelled and Ended start open.
+            defaultOpen={group.groupId !== 'done'}
+          >
+            {(expanded, setExpanded) => (
+              <CollapsedTaskGroup
+                specId={data.id}
+                group={group}
+                expanded={expanded}
+                onToggle={() => setExpanded(!expanded)}
+                actions={actions}
+                specificationTitle={data.title}
+              />
+            )}
+          </GroupDisclosure>
         ))}
       </div>
     </WorkspaceSection>

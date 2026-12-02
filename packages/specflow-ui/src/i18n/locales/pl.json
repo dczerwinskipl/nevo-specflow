@@ -3764,7 +3764,8 @@
     },
     "entry": {
       "specification": {
-        "label": "Dokumentacja"
+        "label": "Dokumentacja",
+        "open": "Otwórz dokumentację"
       }
     }
   },

@@ -1,7 +1,8 @@
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from '@tanstack/react-router';
 import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
-import { Alert, Button, Icon, InlineNote, Typography } from '@nevo/ui';
+import { Alert, Button, Icon, InlineNote, Typography, cn } from '@nevo/ui';
+import { workspaceSectionDivider } from '../../../shared/workspace-section';
 import type { TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { SpecificationWorkspaceData } from '../../specs/read-model';
@@ -210,7 +211,7 @@ export function TaskAuthoringView({
         onOpenDocument={onOpenDocument}
       />
       {/* The Specification's checkout, where the Task's work is uncommitted (B2). */}
-      <div className="border-t border-border-default py-4 empty:hidden @min-[40rem]/task:py-5">
+      <div className={cn(workspaceSectionDivider, 'empty:hidden')}>
         <CheckoutRepository specId={specId} title={workspace?.title ?? specId} />
       </div>
       <TaskContextSection

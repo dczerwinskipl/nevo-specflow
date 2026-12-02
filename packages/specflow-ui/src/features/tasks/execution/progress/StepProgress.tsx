@@ -36,13 +36,10 @@ export function StepProgress({
     const position = track && track.label !== track.count ? track.label : undefined;
 
     return (
-      <span
-        className="flex min-w-0 flex-col gap-1.5 [overflow-wrap:anywhere]"
-        data-step-progress=""
-      >
+      <span className="flex min-w-0 flex-col gap-1 [overflow-wrap:anywhere]" data-step-progress="">
         <span className="flex min-w-0 items-baseline justify-between gap-x-3">
           <span
-            className={cn('min-w-0 text-content-primary', titleClassName)}
+            className={cn('min-w-0 text-content-secondary', titleClassName)}
             data-step-progress-title=""
           >
             {title}
@@ -50,7 +47,7 @@ export function StepProgress({
           {track ? (
             <span
               aria-hidden="true"
-              className="shrink-0 whitespace-nowrap text-content-secondary"
+              className="shrink-0 whitespace-nowrap text-content-muted"
               data-step-progress-count=""
             >
               {track.count}
@@ -70,7 +67,7 @@ export function StepProgress({
           </span>
         ) : null}
         {position || detail ? (
-          <span className="text-content-secondary" data-step-progress-detail="">
+          <span className="text-content-muted" data-step-progress-detail="">
             {position ? <span aria-hidden="true">{position}</span> : null}
             {position && detail ? ' · ' : null}
             {detail}

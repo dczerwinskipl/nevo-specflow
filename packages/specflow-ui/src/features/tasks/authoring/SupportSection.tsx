@@ -1,6 +1,10 @@
 import type { ReactNode } from 'react';
 import { Collapsible, Icon, useWorkspaceCapabilities, type IconGlyph } from '@nevo/ui';
-import { WorkspaceSection } from '../../../shared/workspace-section';
+import {
+  WorkspaceSection,
+  workspaceSectionDivider,
+  workspaceSectionTitle,
+} from '../../../shared/workspace-section';
 import { useSupportSectionChoice } from './supportSectionState';
 
 /** How many items a section shows open by default: Documents rows, or Context / Depends on entries. */
@@ -66,10 +70,7 @@ export function SupportSection({
 
   if (supportsSplit) {
     return (
-      <WorkspaceSection
-        aria-labelledby={id}
-        className="border-t border-border-default py-4 @min-[40rem]/task:py-5"
-      >
+      <WorkspaceSection aria-labelledby={id} className={workspaceSectionDivider}>
         <WorkspaceSection.Header
           id={id}
           headingTag="h2"
@@ -85,10 +86,7 @@ export function SupportSection({
   }
 
   return (
-    <section
-      aria-labelledby={id}
-      className="border-t border-border-default py-4 @min-[40rem]/task:py-5"
-    >
+    <section aria-labelledby={id} className={workspaceSectionDivider}>
       {/* Inline density: the chevron starts at the section edge and the panel is not indented. */}
       <Collapsible
         isExpanded={open}
@@ -107,7 +105,7 @@ export function SupportSection({
                   aria-hidden="true"
                   className="shrink-0 text-content-muted transition-transform [transition-duration:var(--motion-duration-fast)] group-data-[expanded]/collapsible:rotate-90 motion-reduce:transition-none"
                 />
-                <span id={id} className="text-section-label uppercase text-content-primary">
+                <span id={id} className={workspaceSectionTitle}>
                   {title}
                 </span>
                 {meta !== undefined ? (

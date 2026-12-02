@@ -1,4 +1,6 @@
+import { useMemo } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { expect, within } from 'storybook/test';
 import type { TaskOverview } from '@nevo/specflow-contracts/specs/workspace';
 import { StoryLocalization } from '../../../../i18n/StoryLocalization';
@@ -7,10 +9,44 @@ import type { SpecificationWorkspaceData } from '../../../specs/read-model';
 import { createFakeWorkspaceRuntime } from '../../../specs/workspace/WorkspaceContext';
 import { controlCenterWorkspace } from '../../overview/controlCenter.stories-support';
 import { TasksSummarySection } from './TasksSummarySection';
-import { tasksPreviewFixtures, type TasksPreviewFixture } from './tasksPreview.stories-support';
+import {
+  previewRow,
+  tasksPreviewFixtures,
+  type TasksPreviewFixture,
+} from './tasksPreview.stories-support';
+import { createSpecFlowQueryClient } from '../../../../app/queryClient';
+import { createSpecFlowAppServices } from '../../../../services';
+import { TestServicesRouterContext } from '../../../../../test-support/app/TestServicesRouterContext';
 import { expectGroupHeaderBand } from '../../../../shared/operational-list/groupHeader.stories-support';
 
 const empty: TaskOverview = { rows: [], compact: [] };
+
+/**
+ * The Tasks page read an open count-only group (Cancelled starts open) makes: its Tasks, as the
+ * Tasks page lists them.
+ */
+function storyServices() {
+  return createSpecFlowAppServices({
+    taskApi: {
+      getTask: () => Promise.reject(new Error('No Task read in this story')),
+      getTaskList: (specId, query) =>
+        Promise.resolve({
+          specId,
+          groups: [
+            {
+              id: query.group ?? 'cancelled',
+              name: 'Cancelled',
+              summary: 'compact' as const,
+              collapsed: false,
+              tasks: [previewRow('T-30', 'Legacy SAML bridge', 'Backend', 'blocked')],
+            },
+          ],
+          progress: { completed: 0, total: 0, cancelled: 1, ended: 0, onHold: 0 },
+          attention: [],
+        }),
+    },
+  });
+}
 
 function TasksSummaryStory({
   fixture,
@@ -19,24 +55,32 @@ function TasksSummaryStory({
   readonly fixture: TasksPreviewFixture | 'empty';
   readonly data?: SpecificationWorkspaceData;
 }) {
+  const { query, services } = useMemo(
+    () => ({ query: createSpecFlowQueryClient(), services: storyServices() }),
+    [],
+  );
   if (!data) {
     return null;
   }
 
   return (
-    <StoryLocalization locale="en">
-      {/* About the Overview's work column at 1440 (two columns), narrower in the mobile story. */}
-      <div className="w-full max-w-[62rem] p-4">
-        <TasksSummarySection
-          specId="sso"
-          data={{
-            ...data,
-            taskOverview: fixture === 'empty' ? empty : tasksPreviewFixtures[fixture],
-          }}
-          actions={createFakeWorkspaceRuntime()}
-        />
-      </div>
-    </StoryLocalization>
+    <QueryClientProvider client={query}>
+      <TestServicesRouterContext services={services}>
+        <StoryLocalization locale="en">
+          {/* About the Overview's work column at 1440 (two columns), narrower in the mobile story. */}
+          <div className="w-full max-w-[62rem] p-4">
+            <TasksSummarySection
+              specId="sso"
+              data={{
+                ...data,
+                taskOverview: fixture === 'empty' ? empty : tasksPreviewFixtures[fixture],
+              }}
+              actions={createFakeWorkspaceRuntime()}
+            />
+          </div>
+        </StoryLocalization>
+      </TestServicesRouterContext>
+    </QueryClientProvider>
   );
 }
 
@@ -89,7 +133,12 @@ export const TwentyFiveTasks: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole('link', { name: 'Show 3 more tasks: Waiting' });
-    await expect(canvasElement.querySelectorAll('[data-row-task]')).toHaveLength(8);
+    // The row groups' previews are bounded (2 each); the open Cancelled group lists its own Tasks.
+    await expect(
+      canvasElement.querySelectorAll(
+        '[data-summary-group]:not([data-summary-compact]) [data-row-task]',
+      ),
+    ).toHaveLength(8);
     const held = canvasElement.querySelector<HTMLElement>('[data-row-task="T-07"]')!;
     // The overlay and the hold reason, one line each.
     await expect(held.querySelector('[data-task-overlay]')).toHaveTextContent(
@@ -98,13 +147,15 @@ export const TwentyFiveTasks: Story = {
     await expect(held.querySelector('[data-collection-supporting]')).toHaveTextContent(
       'Waiting for the identity provider sandbox account from IT.',
     );
-    // Done and Cancelled are groups like the others, collapsed by default, never bare links.
-    for (const name of ['Done', 'Cancelled']) {
-      await expect(canvas.getByRole('button', { name: `Expand ${name} section` })).toHaveAttribute(
-        'aria-expanded',
-        'false',
-      );
-    }
+    // Done and Cancelled are groups like the others, never bare links: only Done starts collapsed
+    // (owner, 2026-12-02).
+    await expect(canvas.getByRole('button', { name: 'Expand Done section' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    await expect(
+      canvas.getByRole('button', { name: 'Collapse Cancelled section' }),
+    ).toHaveAttribute('aria-expanded', 'true');
 
     await expect(canvas.queryByRole('link', { name: 'Done 10' })).toBeNull();
   },

@@ -739,9 +739,13 @@ function services(
           : Promise.resolve(storyWorkspaces),
     },
     taskApi: {
-      // Only the hold reason of the blocked story's held Task is read from the Tasks page read.
-      getTaskList: () =>
-        scenario === 'close-blocked' ? Promise.resolve(heldTaskList as never) : never(),
+      // The blocked story reads its held Task's hold reason; an open Overview group reads its Tasks.
+      getTaskList: (specId, query) =>
+        scenario === 'close-blocked'
+          ? Promise.resolve(heldTaskList as never)
+          : query.group
+            ? groupTaskList(scenario, specId, query.group)
+            : never(),
       getTask: () => {
         const response = taskResponse('started');
 
@@ -890,6 +894,40 @@ type WorkspaceTasks = Extract<
   { state: 'available' }
 >['data'];
 
+/** A workspace Task as the Tasks page row: neutral facts, the story reads its title, type and status. */
+function listEntryOf(task: WorkspaceTasks['groups'][number]['tasks'][number]) {
+  return {
+    id: task.id,
+    title: task.title,
+    type: task.type ?? { id: 'task', title: 'Task' },
+    dependsOn: task.dependsOn ?? [],
+    status: task.status,
+    facts: {
+      preparation: 'ready' as const,
+      escalated: false,
+      position: { state: 'not-started' as const },
+      startable: false,
+      startBlockers: [],
+      definitionChanged: false,
+    },
+  };
+}
+
+/** The Tasks page read of one group (`?group=`), from the scenario's own Tasks. */
+async function groupTaskList(scenario: WorkflowStoryScenario, specId: string, groupId: string) {
+  const workspace = await specificationWorkspace(scenario);
+  const tasks = workspace.sections.tasks;
+  const group =
+    tasks.state === 'available' ? tasks.data.groups.find((item) => item.id === groupId) : undefined;
+
+  return {
+    specId,
+    groups: group ? [{ ...group, tasks: group.tasks.map(listEntryOf) }] : [],
+    progress: { completed: 0, total: 0, cancelled: 0, ended: 0, onHold: 0 },
+    attention: [],
+  };
+}
+
 /**
  * The Tasks section as the Runtime keeps it consistent: the groups, the counts Now and the Close
  * facts read (`completed`/`total` without the cancelled ones), and the Overview's compact summary
@@ -912,13 +950,25 @@ function tasksSection(
       total: all.length - cancelled,
       cancelled,
       onHold: count('on-hold'),
+      // As the Runtime builds it: a `row` group previews its first two Tasks (and starts open), a
+      // `compact` one is its count (and starts collapsed).
       overview: {
-        rows: [],
-        compact: groups.map((group) => ({
-          groupId: group.id,
-          name: group.name,
-          count: group.tasks.length,
-        })),
+        rows: groups
+          .filter((group) => group.summary === 'row' && group.tasks.length > 0)
+          .map((group) => ({
+            groupId: group.id,
+            name: group.name,
+            count: group.tasks.length,
+            tasks: group.tasks.slice(0, 2).map(listEntryOf),
+            more: Math.max(0, group.tasks.length - 2),
+          })),
+        compact: groups
+          .filter((group) => group.summary !== 'row' && group.tasks.length > 0)
+          .map((group) => ({
+            groupId: group.id,
+            name: group.name,
+            count: group.tasks.length,
+          })),
       },
     },
   };

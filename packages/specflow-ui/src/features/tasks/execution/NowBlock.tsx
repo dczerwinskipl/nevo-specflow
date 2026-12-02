@@ -21,6 +21,8 @@ import { StepProgress } from './progress/StepProgress';
 import { handoffView } from './progress/handoffView';
 import { StartBlockerLines, type NowLinks } from './StartBlockerLines';
 import { useViewer } from './useViewer';
+import { WorkspaceSection } from '../../../shared/workspace-section';
+import { productIcons } from '../../../shared/product-icons';
 import { useAgentTitles } from './agent/modelTitles';
 import { NowExecutor } from './NowExecutor';
 import { ReadinessLine } from './ReadinessLine';
@@ -474,12 +476,14 @@ export function NowBlock({
     // Below a 40rem page the block is a flush band across the body padding, not a card in the sheet.
     <AccentBlock aria-labelledby={headingId} role="region" bleed="narrow" data-workflow-now="">
       <div className="grid gap-3">
-        <div className="flex min-h-6 items-center justify-between gap-2">
-          <Typography as="h2" variant="section-label" id={headingId} tabIndex={-1}>
-            {t('workflowExecution.now.heading')}
-          </Typography>
-          {menu}
-        </div>
+        {/* The shared section title, with Now's own icon like every other section. */}
+        <WorkspaceSection.Header
+          id={headingId}
+          title={t('workflowExecution.now.heading')}
+          icon={productIcons.now}
+          headingTag="h2"
+          actions={menu}
+        />
         {status}
         {/* A polite live region: a refresh after an action announces the new position. */}
         <div className={cn('grid', track ? 'gap-2' : 'gap-0.5')} aria-live="polite">

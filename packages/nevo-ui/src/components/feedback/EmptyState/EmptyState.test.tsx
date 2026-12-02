@@ -65,6 +65,16 @@ describe('EmptyState', () => {
     expect(html).toContain('Later');
   });
 
+  it('draws a one-line inline state as a quiet note, and keeps a title that leads an explanation', () => {
+    const note = renderToStaticMarkup(<EmptyState variant="inline" title="No sessions yet" />);
+    expect(note).toContain('text-body-sm text-content-muted');
+    expect(note).not.toContain('text-content-primary');
+    const explained = renderToStaticMarkup(
+      <EmptyState variant="inline" title="No tasks" description="Later" />,
+    );
+    expect(explained).toContain('text-body-md font-medium text-content-primary');
+  });
+
   it('takes a custom illustration element in place of the glyph', () => {
     const html = renderToStaticMarkup(
       <EmptyState icon={<span data-illustration="true" />} title="No data" />,

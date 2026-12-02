@@ -6,7 +6,7 @@ import { tv } from 'tailwind-variants/lite';
 const progressVariants = tv({
   base: 'overflow-hidden rounded-full',
   variants: {
-    size: { default: 'h-progress-track', compact: 'h-1' },
+    size: { default: 'h-progress-track', compact: 'h-progress-track-compact' },
     representation: {
       segmented: 'flex w-full gap-0.5',
       continuous: 'w-full bg-progress-track',
@@ -30,6 +30,15 @@ export type ProgressPosition =
   | { readonly state: 'abandoned'; readonly step: number };
 
 type PositionSegment = 'before' | 'current' | 'after' | 'next' | 'completed' | 'ended';
+
+/**
+ * A compact track supports a row's name (owner review 2026-12-01): the steps already passed recede
+ * to a quieter neutral so the current step carries the track. Passed, current and later steps stay
+ * three distinct tones.
+ */
+const compactPositionSegmentClasses: Partial<Record<PositionSegment, string>> = {
+  before: 'bg-content-muted/45',
+};
 
 const positionSegmentClasses: Record<PositionSegment, string> = {
   before: 'bg-content-secondary/60',
@@ -234,7 +243,8 @@ export const Progress = forwardRef<HTMLDivElement, ProgressProps>(function Progr
             data-progress-segment={kind}
             className={cn(
               'h-full min-w-1 shrink rounded-[2px]',
-              positionSegmentClasses[kind],
+              (size === 'compact' ? compactPositionSegmentClasses[kind] : undefined) ??
+                positionSegmentClasses[kind],
               positionSegmentWidth[positionWidth][kind === 'current' ? 'current' : 'step'],
             )}
           />

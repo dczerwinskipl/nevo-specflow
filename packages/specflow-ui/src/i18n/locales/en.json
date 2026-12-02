@@ -2118,6 +2118,8 @@
     },
     "outcomeReason": {
       "claude-policy-check-failed": "SpecFlow could not check Claude's settings on this computer. Try again; if it keeps failing, restart the Runtime.",
+      "project-busy": "The agent did not start: another SpecFlow operation was changing the project at that moment. Nothing was written. Try again.",
+      "execution-workspace-unavailable": "The agent did not start: the workspace it was started for was not available (moved, removed or no longer bound to this specification). Nothing was written. Check the workspace, then try again.",
       "TURN_CONFLICT": "Another agent or a specification change is still writing to this project. Wait until it finishes, or check the outcome of a Turn whose outcome is unknown, then send the message again.",
       "PROCESS_STOPPED": "The agent process stopped before SpecFlow could record how the Turn ended.",
       "failed": "The agent could not finish this Turn.",

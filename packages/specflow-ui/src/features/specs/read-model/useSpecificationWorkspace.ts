@@ -1,10 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useRouter } from '@tanstack/react-router';
 import type { SpecFlowAppServices } from '../../../services';
 import { specsWorkspaceOperation, type SpecificationApi } from './api';
 import { specificationKeys } from './queries';
 import { asApiError } from '../../../api';
+import { liveReadNetwork } from '../../../shared/http/liveReads';
 import type { SpecificationWorkspaceData } from './model';
 import { mapWorkspaceResponse } from './mapWorkspaceResponse';
 
@@ -34,9 +35,11 @@ export function useSpecificationWorkspace(
   // Services are resolved lazily inside the query function, so observers that are disabled
   // (no matched Specification) or rendered outside a routed context never need them.
   const router = useRouter({ warn: false });
+  const queryClient = useQueryClient();
+  const queryKey = specificationKeys.detail(specId);
 
   const query = useQuery({
-    queryKey: specificationKeys.detail(specId),
+    queryKey,
     queryFn: async ({ signal }) =>
       mapWorkspaceResponse(
         await (api ?? requireServices(router).specificationApi).getSpecificationWorkspace(
@@ -45,6 +48,7 @@ export function useSpecificationWorkspace(
         ),
       ),
     enabled: Boolean(specId),
+    ...liveReadNetwork(queryClient, queryKey),
   });
 
   const failure = asApiError(query.error, { operation: specsWorkspaceOperation, method: 'GET' });

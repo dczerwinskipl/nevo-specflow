@@ -574,6 +574,11 @@ notice of its own for that reason, the [outcome event](#turn-outcome)'s cause wo
 - `TURN_CONFLICT` (the write was refused at admission because another project writer, for example
   an unresolved Turn's claim, is still held): wait for it, or check the outcome of the Turn whose
   outcome is unknown, then send again.
+- `TURN_CONFLICT` with reason `project-busy` (another SpecFlow operation held the project's control
+  lock while the claim was being admitted) or `execution-workspace-unavailable` (the workspace the
+  Turn was started for was moved, removed or is no longer bound to the Specification): the agent
+  did not start and nothing was written; the cause says so and to try again (after checking the
+  workspace).
 - `PROCESS_STOPPED` (settled on native-stop evidence after a Runtime restart): the agent process
   stopped before SpecFlow could record how the Turn ended. What it may have left is the event's
   consequence line.

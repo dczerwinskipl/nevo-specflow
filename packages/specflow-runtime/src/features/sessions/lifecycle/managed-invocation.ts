@@ -4,6 +4,7 @@ import type { Invocation, SessionDriver, ProviderOperation, EmitFact } from '../
 import { validateDriverFact } from '../providers/facts';
 import { SessionError } from '../errors';
 import { planPermissionAllowlist } from './permission-allowlist';
+import { failureDetails, type SessionLog } from './log';
 import type { SessionEffects, SessionEffectClaim } from './effects';
 import {
   redactFact,
@@ -31,6 +32,8 @@ export function createManagedInvocation(options: {
   signal: AbortSignal;
   stop(): void;
   persist: EmitFact;
+  /** Where a failure that ends the Turn without a known outcome is reported. */
+  log?: SessionLog;
   finalize(
     result: Outcome,
     source: 'native-result' | 'not-dispatched',
@@ -87,7 +90,21 @@ export function createManagedInvocation(options: {
   let dispatchAttempted = false,
     dispatched = false;
 
-  async function unknown(message: string) {
+  const identity = () => ({
+    sessionId: options.invocation.sessionId,
+    turnId: options.invocation.turnId,
+    invocationId: options.invocation.invocationId,
+  });
+  async function unknown(message: string, error?: unknown) {
+    options.log?.warn(
+      {
+        ...(error !== undefined ? failureDetails(error) : {}),
+        ...identity(),
+        driverInvoked,
+        dispatchAttempted,
+      },
+      'An agent Turn ended with an unknown outcome: ' + message,
+    );
     await revoke();
     options.stop();
     // An admitted claim keeps its not-dispatched proof for recovery; only a possibly dispatched
@@ -364,12 +381,16 @@ export function createManagedInvocation(options: {
           await options.finalize(result, 'not-dispatched');
 
           return;
-        } catch {
+        } catch (settlement) {
           /* Preserve ambiguous publication; recovery reads the same claim. */
+          options.log?.warn(
+            { ...failureDetails(settlement), ...identity() },
+            'An agent Turn that never started could not be settled.',
+          );
         }
       }
 
-      await unknown('Agent lifecycle or Engine settlement could not be persisted.');
+      await unknown('Agent lifecycle or Engine settlement could not be persisted.', error);
     } finally {
       started.resolve(undefined);
       await revoke();

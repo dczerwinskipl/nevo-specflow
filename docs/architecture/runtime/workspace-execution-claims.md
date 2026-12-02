@@ -285,7 +285,14 @@ writer of this checkout prevents agent execution") and `EXECUTION_LIMIT` to `TUR
 `reason: agent-limit` and the Engine's sentence (how many agents work, the limit and its key); a
 Turn refused this way before its driver was invoked finishes `failed` as `not-dispatched`, with
 `TURN_CONFLICT` (and the reason) on its outcome entry so the UI says why and what to do. Agent step
-execution explains both before the start (`checkout-busy`, `agent-limit`). Every other Engine error maps to `SESSION_RECOVERY_REQUIRED`.
+execution explains both before the start (`checkout-busy`, `agent-limit`). Two more admission
+failures prove that no claim was published and are refused the same way: `CONTROL_LOCK_BUSY`
+(thrown before the admission's lock section runs) as `TURN_CONFLICT` with `reason: project-busy`,
+and `EXECUTION_CONFLICT` (workspace unavailable, incarnation or Specification binding changed,
+checked before publication) with `reason: execution-workspace-unavailable`. Every other Engine
+error maps to `SESSION_RECOVERY_REQUIRED`, which keeps the Engine's code and message as the error's
+`cause` for the Runtime's log (never in the client's error details); only admission maps these
+two, never dispatch, abandon or settlement.
 Admission also refuses with `SESSION_RECOVERY_REQUIRED` when the Turn's workspace root or identity
 hash is not the Engine's workspace, or when the claim is already past `admitted`.
 

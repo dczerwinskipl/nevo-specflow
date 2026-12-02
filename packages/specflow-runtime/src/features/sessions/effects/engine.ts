@@ -5,6 +5,8 @@ import {
   abandonWorkspaceExecutionAdmission,
   settleWorkspaceExecution,
   inspectWorkspaceExecution,
+  ProjectControlLockError,
+  WorkspaceExecutionError,
   type SpecFlowEngine,
   type WorkspaceExecutionIntent,
   type WorkspaceExecutionReceipt,
@@ -78,6 +80,34 @@ export interface AgentTurnAdmission {
       readonly expectedAttempt?: string;
     },
   ): Promise<Required<StartTurnResult> | undefined>;
+}
+
+/**
+ * An admission failure that proves no claim was recorded, as a refusal with its reason: the project
+ * control lock stayed busy (thrown before the admission's section runs), or the claimed workspace or
+ * the Specification's binding to it is not what the Turn was started for (checked before the claim
+ * is published). The Turn then ends as never started instead of with an unknown outcome.
+ */
+function notAdmitted(error: unknown): SessionError | undefined {
+  if (error instanceof ProjectControlLockError && error.code === 'CONTROL_LOCK_BUSY') {
+    return new SessionError(
+      'TURN_CONFLICT',
+      'Another SpecFlow operation held the project while the agent was starting.',
+      { reason: 'project-busy' },
+      { cause: error },
+    );
+  }
+
+  if (error instanceof WorkspaceExecutionError && error.code === 'EXECUTION_CONFLICT') {
+    return new SessionError(
+      'TURN_CONFLICT',
+      'The workspace the agent was started for was not available.',
+      { reason: 'execution-workspace-unavailable' },
+      { cause: error },
+    );
+  }
+
+  return undefined;
 }
 
 export function createEngineSessionEffects(
@@ -182,9 +212,12 @@ export function createEngineSessionEffects(
         });
       }
 
+      // The Engine's own code and message stay with the error for the Runtime's log.
       throw new SessionError(
         'SESSION_RECOVERY_REQUIRED',
         'Engine execution evidence could not be confirmed.',
+        undefined,
+        { cause: error },
       );
     }
   }
@@ -226,6 +259,8 @@ export function createEngineSessionEffects(
           ...(options.maxConcurrentAgents !== undefined
             ? { maxConcurrent: options.maxConcurrentAgents }
             : {}),
+        }).catch((error: unknown) => {
+          throw notAdmitted(error) ?? error;
         }),
       );
       if (record.phase !== 'admitted') {

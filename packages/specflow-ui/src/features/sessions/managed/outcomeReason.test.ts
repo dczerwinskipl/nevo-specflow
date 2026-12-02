@@ -14,6 +14,20 @@ describe('outcome cause', () => {
     );
   });
 
+  it.each(['project-busy', 'execution-workspace-unavailable'])(
+    'words an agent that did not start (%s) itself, not as the generic Turn conflict',
+    (reason) => {
+      for (const language of ['en', 'pl'] as const) {
+        const t = createSpecFlowI18n(language).t;
+        const error = { code: 'TURN_CONFLICT', message: 'Runtime words.', reason };
+        const said = outcomeCause('failed', error, [], t);
+        expect(said).toBe(t(`managedSession.outcomeReason.${reason}` as never));
+        expect(said).not.toBe(t('managedSession.outcomeReason.TURN_CONFLICT'));
+        expect(said).not.toContain('outcomeReason');
+      }
+    },
+  );
+
   it("says SpecFlow's own notice of the Turn as the actual cause, before the error code", () => {
     const t = createSpecFlowI18n('en').t;
     const error = { code: 'PROCESS_STOPPED', message: 'The agent process stopped.' };

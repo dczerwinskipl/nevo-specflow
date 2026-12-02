@@ -11,6 +11,7 @@ import type {
 } from '@nevo/specflow-contracts/sessions';
 import { SessionLimits, utf8Bytes } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../errors';
+import { failureDetails, type SessionLog } from './log';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { SessionStore } from '../persistence/store';
 import {
@@ -103,6 +104,8 @@ export function createSessionCoordinator(
   },
   /** Gives a write Turn of a Specification's Session its invocation capability (D11). */
   invocationCapabilities?: InvocationCapabilities,
+  /** Where contained failures are reported (the Runtime's logger). */
+  log?: SessionLog,
 ) {
   const driverList: readonly SessionDriver[] = Array.isArray(drivers)
     ? drivers
@@ -399,6 +402,32 @@ export function createSessionCoordinator(
     });
   }
 
+  /**
+   * {@link recover} of one Turn that just detached unknown in this Runtime; no proof keeps it
+   * unknown. Skipped once the Runtime is closing (startup recovery asks then): shutdown neither
+   * waits for it nor reports what closing interrupted.
+   */
+  async function settleDetached(sessionId: string, turnId: string) {
+    try {
+      const [candidate] = await call<EffectRecoveryCandidate[]>({
+        op: 'effect-candidates',
+        sessionId,
+        turnId,
+      });
+      if (candidate && !closed) {
+        await recover(candidate, 'runtime-recovery', candidate.invocationId);
+      }
+    } catch (error) {
+      // Missing proof remains unknown: Check outcome or startup recovery asks again.
+      if (!closed) {
+        log?.warn(
+          { ...failureDetails(error), sessionId, turnId },
+          'A Turn with an unknown outcome could not be settled when it ended.',
+        );
+      }
+    }
+  }
+
   return {
     store,
     telemetry,
@@ -439,8 +468,16 @@ export function createSessionCoordinator(
           afterSession = candidate.sessionId;
           try {
             await recover(candidate, 'runtime-recovery', candidate.invocationId);
-          } catch {
-            /* Missing proof remains unknown; continue past it without redispatch. */
+          } catch (error) {
+            // Missing proof remains unknown; continue past it without redispatch.
+            log?.warn(
+              {
+                ...failureDetails(error),
+                sessionId: candidate.sessionId,
+                turnId: candidate.turnId,
+              },
+              'A Turn with an unknown outcome could not be settled at startup.',
+            );
           }
         }
       }
@@ -788,6 +825,7 @@ export function createSessionCoordinator(
                 signal: controller.signal,
                 stop: () => controller.abort('persistence-loss'),
                 persist: emit,
+                ...(log ? { log } : {}),
                 finalize: async (result, source, recovered = false) => {
                   await call({
                     op: 'reconcile-effect',
@@ -883,6 +921,13 @@ export function createSessionCoordinator(
             turnHold?.end();
             if (active.get(admitted.turnId) === live) {
               active.delete(admitted.turnId);
+            }
+
+            // A write Turn left unknown is settled at once when the evidence Check outcome uses
+            // already proves it (ADR 0027), e.g. a claim admission that failed before any provider
+            // process existed; otherwise it stays unknown, as startup recovery would leave it.
+            if (writing && uncertain && !closed) {
+              await settleDetached(sessionId, admitted.turnId);
             }
           }
         })();

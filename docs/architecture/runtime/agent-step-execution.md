@@ -94,7 +94,9 @@ sequenceDiagram
    as the project allows work elsewhere, `sessions.maxConcurrentAgents`), `dirty-baseline` or
    `baseline-changed`). A refusal is
    `WORKFLOW_AGENT_UNAVAILABLE` with the option in `details.agent`, so the form can explain it; the
-   dialog asks `GET .../agent-execution/check` when it opens.
+   dialog asks `GET .../agent-execution/check` when it opens. Before a Specification exists,
+   Create with an agent asks `GET /api/agent-execution/check` (`admission`): the project's limit of
+   agents at once, judged by the same `agentLimitDetail`, as `blocker`.
 2. **Engine start.** `startAgentAttempt` runs the ordinary start in one `serialize` section with
    the trusted `AgentActor {archetype, provider, model, sessionId}`, an expected position (a stale
    one refuses), the baseline admission and the attempt binding as `hostData`

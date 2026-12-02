@@ -4779,6 +4779,100 @@
                                 "type": "integer",
                                 "minimum": 0
                               },
+                              "holder": {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "subject",
+                                  "sessionId"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "agent-working"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "agent-outcome-unknown"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "subject": {
+                                    "type": "object",
+                                    "required": [
+                                      "specId",
+                                      "title"
+                                    ],
+                                    "properties": {
+                                      "specId": {
+                                        "$ref": "#/components/schemas/SpecId"
+                                      },
+                                      "taskId": {
+                                        "$ref": "#/components/schemas/TaskId"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "sessionId": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "leftBy": {
+                                "type": "object",
+                                "required": [
+                                  "ended",
+                                  "subject",
+                                  "sessionId"
+                                ],
+                                "properties": {
+                                  "ended": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "stopped"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "taken-over"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "subject": {
+                                    "type": "object",
+                                    "required": [
+                                      "specId",
+                                      "title"
+                                    ],
+                                    "properties": {
+                                      "specId": {
+                                        "$ref": "#/components/schemas/SpecId"
+                                      },
+                                      "taskId": {
+                                        "$ref": "#/components/schemas/TaskId"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "sessionId": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
                               "launch": {
                                 "type": "object",
                                 "required": [
@@ -5332,6 +5426,100 @@
                               "count": {
                                 "type": "integer",
                                 "minimum": 0
+                              },
+                              "holder": {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "subject",
+                                  "sessionId"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "agent-working"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "agent-outcome-unknown"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "subject": {
+                                    "type": "object",
+                                    "required": [
+                                      "specId",
+                                      "title"
+                                    ],
+                                    "properties": {
+                                      "specId": {
+                                        "$ref": "#/components/schemas/SpecId"
+                                      },
+                                      "taskId": {
+                                        "$ref": "#/components/schemas/TaskId"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "sessionId": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "leftBy": {
+                                "type": "object",
+                                "required": [
+                                  "ended",
+                                  "subject",
+                                  "sessionId"
+                                ],
+                                "properties": {
+                                  "ended": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "stopped"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "taken-over"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "subject": {
+                                    "type": "object",
+                                    "required": [
+                                      "specId",
+                                      "title"
+                                    ],
+                                    "properties": {
+                                      "specId": {
+                                        "$ref": "#/components/schemas/SpecId"
+                                      },
+                                      "taskId": {
+                                        "$ref": "#/components/schemas/TaskId"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "sessionId": {
+                                    "type": "string"
+                                  }
+                                }
                               },
                               "launch": {
                                 "type": "object",
@@ -7692,6 +7880,100 @@
                                 "type": "integer",
                                 "minimum": 0
                               },
+                              "holder": {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "subject",
+                                  "sessionId"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "agent-working"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "agent-outcome-unknown"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "subject": {
+                                    "type": "object",
+                                    "required": [
+                                      "specId",
+                                      "title"
+                                    ],
+                                    "properties": {
+                                      "specId": {
+                                        "$ref": "#/components/schemas/SpecId"
+                                      },
+                                      "taskId": {
+                                        "$ref": "#/components/schemas/TaskId"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "sessionId": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "leftBy": {
+                                "type": "object",
+                                "required": [
+                                  "ended",
+                                  "subject",
+                                  "sessionId"
+                                ],
+                                "properties": {
+                                  "ended": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "stopped"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "taken-over"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "subject": {
+                                    "type": "object",
+                                    "required": [
+                                      "specId",
+                                      "title"
+                                    ],
+                                    "properties": {
+                                      "specId": {
+                                        "$ref": "#/components/schemas/SpecId"
+                                      },
+                                      "taskId": {
+                                        "$ref": "#/components/schemas/TaskId"
+                                      },
+                                      "title": {
+                                        "type": "string"
+                                      }
+                                    }
+                                  },
+                                  "sessionId": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
                               "launch": {
                                 "type": "object",
                                 "required": [
@@ -9069,6 +9351,100 @@
                           "count": {
                             "type": "integer",
                             "minimum": 0
+                          },
+                          "holder": {
+                            "type": "object",
+                            "required": [
+                              "kind",
+                              "subject",
+                              "sessionId"
+                            ],
+                            "properties": {
+                              "kind": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent-working"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "agent-outcome-unknown"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "subject": {
+                                "type": "object",
+                                "required": [
+                                  "specId",
+                                  "title"
+                                ],
+                                "properties": {
+                                  "specId": {
+                                    "$ref": "#/components/schemas/SpecId"
+                                  },
+                                  "taskId": {
+                                    "$ref": "#/components/schemas/TaskId"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "sessionId": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "leftBy": {
+                            "type": "object",
+                            "required": [
+                              "ended",
+                              "subject",
+                              "sessionId"
+                            ],
+                            "properties": {
+                              "ended": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "stopped"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "taken-over"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "subject": {
+                                "type": "object",
+                                "required": [
+                                  "specId",
+                                  "title"
+                                ],
+                                "properties": {
+                                  "specId": {
+                                    "$ref": "#/components/schemas/SpecId"
+                                  },
+                                  "taskId": {
+                                    "$ref": "#/components/schemas/TaskId"
+                                  },
+                                  "title": {
+                                    "type": "string"
+                                  }
+                                }
+                              },
+                              "sessionId": {
+                                "type": "string"
+                              }
+                            }
                           },
                           "launch": {
                             "type": "object",
@@ -12658,6 +13034,100 @@
                         "type": "integer",
                         "minimum": 0
                       },
+                      "holder": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "subject",
+                          "sessionId"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "agent-working"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "agent-outcome-unknown"
+                                ]
+                              }
+                            ]
+                          },
+                          "subject": {
+                            "type": "object",
+                            "required": [
+                              "specId",
+                              "title"
+                            ],
+                            "properties": {
+                              "specId": {
+                                "$ref": "#/components/schemas/SpecId"
+                              },
+                              "taskId": {
+                                "$ref": "#/components/schemas/TaskId"
+                              },
+                              "title": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "sessionId": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "leftBy": {
+                        "type": "object",
+                        "required": [
+                          "ended",
+                          "subject",
+                          "sessionId"
+                        ],
+                        "properties": {
+                          "ended": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "stopped"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "taken-over"
+                                ]
+                              }
+                            ]
+                          },
+                          "subject": {
+                            "type": "object",
+                            "required": [
+                              "specId",
+                              "title"
+                            ],
+                            "properties": {
+                              "specId": {
+                                "$ref": "#/components/schemas/SpecId"
+                              },
+                              "taskId": {
+                                "$ref": "#/components/schemas/TaskId"
+                              },
+                              "title": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "sessionId": {
+                            "type": "string"
+                          }
+                        }
+                      },
                       "launch": {
                         "type": "object",
                         "required": [
@@ -13411,6 +13881,100 @@
                       "count": {
                         "type": "integer",
                         "minimum": 0
+                      },
+                      "holder": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "subject",
+                          "sessionId"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "agent-working"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "agent-outcome-unknown"
+                                ]
+                              }
+                            ]
+                          },
+                          "subject": {
+                            "type": "object",
+                            "required": [
+                              "specId",
+                              "title"
+                            ],
+                            "properties": {
+                              "specId": {
+                                "$ref": "#/components/schemas/SpecId"
+                              },
+                              "taskId": {
+                                "$ref": "#/components/schemas/TaskId"
+                              },
+                              "title": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "sessionId": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "leftBy": {
+                        "type": "object",
+                        "required": [
+                          "ended",
+                          "subject",
+                          "sessionId"
+                        ],
+                        "properties": {
+                          "ended": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "stopped"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "taken-over"
+                                ]
+                              }
+                            ]
+                          },
+                          "subject": {
+                            "type": "object",
+                            "required": [
+                              "specId",
+                              "title"
+                            ],
+                            "properties": {
+                              "specId": {
+                                "$ref": "#/components/schemas/SpecId"
+                              },
+                              "taskId": {
+                                "$ref": "#/components/schemas/TaskId"
+                              },
+                              "title": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "sessionId": {
+                            "type": "string"
+                          }
+                        }
                       },
                       "launch": {
                         "type": "object",
@@ -14755,6 +15319,100 @@
                         "type": "integer",
                         "minimum": 0
                       },
+                      "holder": {
+                        "type": "object",
+                        "required": [
+                          "kind",
+                          "subject",
+                          "sessionId"
+                        ],
+                        "properties": {
+                          "kind": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "agent-working"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "agent-outcome-unknown"
+                                ]
+                              }
+                            ]
+                          },
+                          "subject": {
+                            "type": "object",
+                            "required": [
+                              "specId",
+                              "title"
+                            ],
+                            "properties": {
+                              "specId": {
+                                "$ref": "#/components/schemas/SpecId"
+                              },
+                              "taskId": {
+                                "$ref": "#/components/schemas/TaskId"
+                              },
+                              "title": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "sessionId": {
+                            "type": "string"
+                          }
+                        }
+                      },
+                      "leftBy": {
+                        "type": "object",
+                        "required": [
+                          "ended",
+                          "subject",
+                          "sessionId"
+                        ],
+                        "properties": {
+                          "ended": {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "stopped"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "taken-over"
+                                ]
+                              }
+                            ]
+                          },
+                          "subject": {
+                            "type": "object",
+                            "required": [
+                              "specId",
+                              "title"
+                            ],
+                            "properties": {
+                              "specId": {
+                                "$ref": "#/components/schemas/SpecId"
+                              },
+                              "taskId": {
+                                "$ref": "#/components/schemas/TaskId"
+                              },
+                              "title": {
+                                "type": "string"
+                              }
+                            }
+                          },
+                          "sessionId": {
+                            "type": "string"
+                          }
+                        }
+                      },
                       "launch": {
                         "type": "object",
                         "required": [
@@ -16051,6 +16709,408 @@
     }
   },
   "paths": {
+    "/api/agent-execution/check": {
+      "get": {
+        "operationId": "getAgentExecutionCheck",
+        "summary": "Check whether a new agent could start in this project now",
+        "tags": [
+          "Workflow"
+        ],
+        "description": "Read-only, before anything is created: `blocker` is the project's reason no agent can start now (`agent-limit` while as many agents as `sessions.maxConcurrentAgents` allows work), absent otherwise. Requires project-wide spec.create. The start judges the provider, the checkout and the step itself.",
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "blocker": {
+                      "type": "object",
+                      "required": [
+                        "kind",
+                        "reason"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "type": "string",
+                          "enum": [
+                            "unavailable"
+                          ]
+                        },
+                        "reason": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "not-an-executor"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "archetype-missing"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "provider-not-chosen"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "model-missing"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "session-unavailable"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "provider-not-ready"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "dirty-baseline"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "baseline-changed"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "owner-work-uncommitted"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "checkout-busy"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "agent-limit"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "demo"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "attempt-commit-pending"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "attempt-commit-failed"
+                              ]
+                            }
+                          ]
+                        },
+                        "detail": {
+                          "type": "string"
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          },
+                          "maxItems": 1000
+                        },
+                        "count": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "holder": {
+                          "type": "object",
+                          "required": [
+                            "kind",
+                            "subject",
+                            "sessionId"
+                          ],
+                          "properties": {
+                            "kind": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "agent-working"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "agent-outcome-unknown"
+                                  ]
+                                }
+                              ]
+                            },
+                            "subject": {
+                              "type": "object",
+                              "required": [
+                                "specId",
+                                "title"
+                              ],
+                              "properties": {
+                                "specId": {
+                                  "$ref": "#/components/schemas/SpecId"
+                                },
+                                "taskId": {
+                                  "$ref": "#/components/schemas/TaskId"
+                                },
+                                "title": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "sessionId": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "leftBy": {
+                          "type": "object",
+                          "required": [
+                            "ended",
+                            "subject",
+                            "sessionId"
+                          ],
+                          "properties": {
+                            "ended": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "stopped"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "taken-over"
+                                  ]
+                                }
+                              ]
+                            },
+                            "subject": {
+                              "type": "object",
+                              "required": [
+                                "specId",
+                                "title"
+                              ],
+                              "properties": {
+                                "specId": {
+                                  "$ref": "#/components/schemas/SpecId"
+                                },
+                                "taskId": {
+                                  "$ref": "#/components/schemas/TaskId"
+                                },
+                                "title": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "sessionId": {
+                              "type": "string"
+                            }
+                          }
+                        },
+                        "launch": {
+                          "type": "object",
+                          "required": [
+                            "archetype",
+                            "provider",
+                            "model",
+                            "session"
+                          ],
+                          "properties": {
+                            "archetype": {
+                              "type": "string"
+                            },
+                            "provider": {
+                              "type": "string"
+                            },
+                            "model": {
+                              "type": "string"
+                            },
+                            "effort": {
+                              "type": "string"
+                            },
+                            "session": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "mode"
+                                  ],
+                                  "properties": {
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "fresh"
+                                      ]
+                                    }
+                                  }
+                                },
+                                {
+                                  "type": "object",
+                                  "required": [
+                                    "mode",
+                                    "sessionId"
+                                  ],
+                                  "properties": {
+                                    "mode": {
+                                      "type": "string",
+                                      "enum": [
+                                        "reuse"
+                                      ]
+                                    },
+                                    "sessionId": {
+                                      "type": "string"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        "independent": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflicts with the current state of the resource.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "The request is well-formed but cannot be processed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkflowError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/logout": {
       "post": {
         "operationId": "postAuthLogout",
@@ -28594,6 +29654,100 @@
                                       "type": "integer",
                                       "minimum": 0
                                     },
+                                    "holder": {
+                                      "type": "object",
+                                      "required": [
+                                        "kind",
+                                        "subject",
+                                        "sessionId"
+                                      ],
+                                      "properties": {
+                                        "kind": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent-working"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "agent-outcome-unknown"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "subject": {
+                                          "type": "object",
+                                          "required": [
+                                            "specId",
+                                            "title"
+                                          ],
+                                          "properties": {
+                                            "specId": {
+                                              "$ref": "#/components/schemas/SpecId"
+                                            },
+                                            "taskId": {
+                                              "$ref": "#/components/schemas/TaskId"
+                                            },
+                                            "title": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        "sessionId": {
+                                          "type": "string"
+                                        }
+                                      }
+                                    },
+                                    "leftBy": {
+                                      "type": "object",
+                                      "required": [
+                                        "ended",
+                                        "subject",
+                                        "sessionId"
+                                      ],
+                                      "properties": {
+                                        "ended": {
+                                          "anyOf": [
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "stopped"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "taken-over"
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "subject": {
+                                          "type": "object",
+                                          "required": [
+                                            "specId",
+                                            "title"
+                                          ],
+                                          "properties": {
+                                            "specId": {
+                                              "$ref": "#/components/schemas/SpecId"
+                                            },
+                                            "taskId": {
+                                              "$ref": "#/components/schemas/TaskId"
+                                            },
+                                            "title": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        "sessionId": {
+                                          "type": "string"
+                                        }
+                                      }
+                                    },
                                     "launch": {
                                       "type": "object",
                                       "required": [
@@ -30412,6 +31566,100 @@
                                         "count": {
                                           "type": "integer",
                                           "minimum": 0
+                                        },
+                                        "holder": {
+                                          "type": "object",
+                                          "required": [
+                                            "kind",
+                                            "subject",
+                                            "sessionId"
+                                          ],
+                                          "properties": {
+                                            "kind": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "agent-working"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "agent-outcome-unknown"
+                                                  ]
+                                                }
+                                              ]
+                                            },
+                                            "subject": {
+                                              "type": "object",
+                                              "required": [
+                                                "specId",
+                                                "title"
+                                              ],
+                                              "properties": {
+                                                "specId": {
+                                                  "$ref": "#/components/schemas/SpecId"
+                                                },
+                                                "taskId": {
+                                                  "$ref": "#/components/schemas/TaskId"
+                                                },
+                                                "title": {
+                                                  "type": "string"
+                                                }
+                                              }
+                                            },
+                                            "sessionId": {
+                                              "type": "string"
+                                            }
+                                          }
+                                        },
+                                        "leftBy": {
+                                          "type": "object",
+                                          "required": [
+                                            "ended",
+                                            "subject",
+                                            "sessionId"
+                                          ],
+                                          "properties": {
+                                            "ended": {
+                                              "anyOf": [
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "stopped"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "taken-over"
+                                                  ]
+                                                }
+                                              ]
+                                            },
+                                            "subject": {
+                                              "type": "object",
+                                              "required": [
+                                                "specId",
+                                                "title"
+                                              ],
+                                              "properties": {
+                                                "specId": {
+                                                  "$ref": "#/components/schemas/SpecId"
+                                                },
+                                                "taskId": {
+                                                  "$ref": "#/components/schemas/TaskId"
+                                                },
+                                                "title": {
+                                                  "type": "string"
+                                                }
+                                              }
+                                            },
+                                            "sessionId": {
+                                              "type": "string"
+                                            }
+                                          }
                                         },
                                         "launch": {
                                           "type": "object",
@@ -51309,6 +52557,100 @@
                               "type": "integer",
                               "minimum": 0
                             },
+                            "holder": {
+                              "type": "object",
+                              "required": [
+                                "kind",
+                                "subject",
+                                "sessionId"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "agent-working"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "agent-outcome-unknown"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "subject": {
+                                  "type": "object",
+                                  "required": [
+                                    "specId",
+                                    "title"
+                                  ],
+                                  "properties": {
+                                    "specId": {
+                                      "$ref": "#/components/schemas/SpecId"
+                                    },
+                                    "taskId": {
+                                      "$ref": "#/components/schemas/TaskId"
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "sessionId": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "leftBy": {
+                              "type": "object",
+                              "required": [
+                                "ended",
+                                "subject",
+                                "sessionId"
+                              ],
+                              "properties": {
+                                "ended": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "stopped"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "taken-over"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "subject": {
+                                  "type": "object",
+                                  "required": [
+                                    "specId",
+                                    "title"
+                                  ],
+                                  "properties": {
+                                    "specId": {
+                                      "$ref": "#/components/schemas/SpecId"
+                                    },
+                                    "taskId": {
+                                      "$ref": "#/components/schemas/TaskId"
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "sessionId": {
+                                  "type": "string"
+                                }
+                              }
+                            },
                             "launch": {
                               "type": "object",
                               "required": [
@@ -58716,6 +60058,100 @@
                             "count": {
                               "type": "integer",
                               "minimum": 0
+                            },
+                            "holder": {
+                              "type": "object",
+                              "required": [
+                                "kind",
+                                "subject",
+                                "sessionId"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "agent-working"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "agent-outcome-unknown"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "subject": {
+                                  "type": "object",
+                                  "required": [
+                                    "specId",
+                                    "title"
+                                  ],
+                                  "properties": {
+                                    "specId": {
+                                      "$ref": "#/components/schemas/SpecId"
+                                    },
+                                    "taskId": {
+                                      "$ref": "#/components/schemas/TaskId"
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "sessionId": {
+                                  "type": "string"
+                                }
+                              }
+                            },
+                            "leftBy": {
+                              "type": "object",
+                              "required": [
+                                "ended",
+                                "subject",
+                                "sessionId"
+                              ],
+                              "properties": {
+                                "ended": {
+                                  "anyOf": [
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "stopped"
+                                      ]
+                                    },
+                                    {
+                                      "type": "string",
+                                      "enum": [
+                                        "taken-over"
+                                      ]
+                                    }
+                                  ]
+                                },
+                                "subject": {
+                                  "type": "object",
+                                  "required": [
+                                    "specId",
+                                    "title"
+                                  ],
+                                  "properties": {
+                                    "specId": {
+                                      "$ref": "#/components/schemas/SpecId"
+                                    },
+                                    "taskId": {
+                                      "$ref": "#/components/schemas/TaskId"
+                                    },
+                                    "title": {
+                                      "type": "string"
+                                    }
+                                  }
+                                },
+                                "sessionId": {
+                                  "type": "string"
+                                }
+                              }
                             },
                             "launch": {
                               "type": "object",

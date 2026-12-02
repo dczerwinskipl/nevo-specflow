@@ -1,5 +1,10 @@
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
-import type { AgentLaunch, AgentOption } from '@nevo/specflow-engine';
+import type {
+  AgentLaunch,
+  AgentOption,
+  AgentWorkLeftBy,
+  CheckoutHold,
+} from '@nevo/specflow-engine';
 
 /**
  * What the Runtime knows about starting an agent now, beyond the definitions (explain before
@@ -19,8 +24,11 @@ export interface AgentRuntimeFacts {
     readonly detail?: string;
     readonly checking?: true;
   };
-  /** Another agent holds the subject's checkout (its Turn is unsettled). */
-  readonly busy?: { readonly detail: string };
+  /**
+   * Another agent holds the subject's checkout (its Turn is unsettled), with the agent attempt that
+   * holds it when one does.
+   */
+  readonly busy?: { readonly detail: string; readonly holder?: CheckoutHold };
   /**
    * The project's limit of agents at once (`sessions.maxConcurrentAgents`) and how many work now in
    * other checkouts; reached when `running >= max`.
@@ -44,6 +52,8 @@ export interface AgentRuntimeFacts {
     readonly detail?: string;
     readonly paths: readonly string[];
     readonly count: number;
+    /** `dirty-baseline`: the ended agent attempt these paths are the work of, when it is known. */
+    readonly leftBy?: AgentWorkLeftBy;
   };
 }
 
@@ -54,6 +64,35 @@ const launchOf = (option: AgentOption): Pick<Unavailable, 'launch' | 'independen
   option.kind === 'available'
     ? { launch: option.launch, ...(option.independent ? { independent: true as const } : {}) }
     : {};
+
+/**
+ * Why no agent can start in this project now, in plain words, when the project's limit of agents at
+ * once is reached (`running >= max`); `undefined` otherwise. One judgement for every start: Run with
+ * agent and Continue (through {@link withRuntimeReasons}) and Create with an agent, before anything
+ * exists.
+ */
+export function agentLimitDetail(agents: AgentRuntimeFacts['agents']): string | undefined {
+  if (!agents || agents.running < agents.max) {
+    return undefined;
+  }
+
+  const { running, max, awaitingRecovery = 0 } = agents;
+  const held =
+    awaitingRecovery === 0
+      ? ''
+      : awaitingRecovery === 1
+        ? ' One of them is an attempt awaiting recovery after a crash: it keeps its slot until ' +
+          'its Session is recovered (open it and use Check outcome).'
+        : ` ${String(awaitingRecovery)} of them are attempts awaiting recovery after a crash: ` +
+          'they keep their slots until their Sessions are recovered (open each and use Check ' +
+          'outcome).';
+
+  return (
+    `${String(running)} agents are already working in this project, as many as it allows at ` +
+    `once (sessions.maxConcurrentAgents: ${String(max)}). This one can start when one of them ` +
+    `stops.${held}`
+  );
+}
 
 /**
  * The agent option with the Runtime's reasons applied, in the order an owner resolves them: what the
@@ -86,27 +125,15 @@ export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts
   }
 
   if (facts.busy) {
-    return unavailable('checkout-busy', { detail: facts.busy.detail });
+    return unavailable('checkout-busy', {
+      detail: facts.busy.detail,
+      ...(facts.busy.holder ? { holder: facts.busy.holder } : {}),
+    });
   }
 
-  if (facts.agents && facts.agents.running >= facts.agents.max) {
-    const { running, max, awaitingRecovery = 0 } = facts.agents;
-    const held =
-      awaitingRecovery === 0
-        ? ''
-        : awaitingRecovery === 1
-          ? ' One of them is an attempt awaiting recovery after a crash: it keeps its slot until ' +
-            'its Session is recovered (open it and use Check outcome).'
-          : ` ${String(awaitingRecovery)} of them are attempts awaiting recovery after a crash: ` +
-            'they keep their slots until their Sessions are recovered (open each and use Check ' +
-            'outcome).';
-
-    return unavailable('agent-limit', {
-      detail:
-        `${String(running)} agents are already working in this project, as many as it allows at ` +
-        `once (sessions.maxConcurrentAgents: ${String(max)}). This one can start when one of them ` +
-        `stops.${held}`,
-    });
+  const limit = agentLimitDetail(facts.agents);
+  if (limit !== undefined) {
+    return unavailable('agent-limit', { detail: limit });
   }
 
   if (facts.baseline) {
@@ -114,6 +141,7 @@ export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts
       ...(facts.baseline.detail ? { detail: facts.baseline.detail } : {}),
       paths: facts.baseline.paths,
       count: facts.baseline.count,
+      ...(facts.baseline.leftBy ? { leftBy: facts.baseline.leftBy } : {}),
     });
   }
 

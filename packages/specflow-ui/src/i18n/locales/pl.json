@@ -1163,12 +1163,14 @@
       "goalHelp": "Zapisany w przeglądzie specyfikacji. Agent czyta go najpierw.",
       "footNote": "Otworzy sesję agenta, gdy ten wystartuje.",
       "submit": "Utwórz i uruchom z agentem",
+      "admissionFailed": "Nie udało się sprawdzić limitu agentów działających naraz w projekcie. Tworzenie nie jest zablokowane: start sprawdzi go ponownie, a strona po utworzeniu powie, jeśli agent nie wystartował.",
       "prerequisite": {
         "ownerFirst": "Pierwszy krok należy do Ciebie. Wybierz Ręcznie.",
         "noWorkflow": "Agent nie może zacząć tego archetypu. Wybierz Ręcznie.",
         "agentsLoading": "Sprawdzanie, którzy agenci mogą wystartować…",
         "agentsFailed": "Nie udało się sprawdzić agentów. Sprawdź ponownie w sekcji Agent.",
-        "noAgent": "Żaden agent nie może teraz wystartować. Napraw jednego powyżej albo wróć i utwórz specyfikację ręcznie."
+        "noAgent": "Żaden agent nie może teraz wystartować. Napraw jednego powyżej albo wróć i utwórz specyfikację ręcznie.",
+        "agentLimit": "Pracuje już tylu agentów, ilu projekt pozwala naraz. Poczekaj, aż któryś się zatrzyma, i sprawdź ponownie w sekcji Agent."
       }
     }
   },
@@ -2620,7 +2622,9 @@
           "title": "Najpierw zacommituj lub cofnij te zmiany",
           "body": "Te pliki zmieniono poza SpecFlow i nie są zacommitowane. Agent startuje z zacommitowanego checkoutu, żeby wszystko, co zmieni się potem, było jego pracą. (Dokumenty i zadania zapisane przez SpecFlow nie blokują startu.)",
           "more": "i jeszcze {{count}}",
-          "hint": "Zacommituj je albo cofnij te, których nie potrzebujesz, i sprawdź ponownie."
+          "hint": "Zacommituj je albo cofnij te, których nie potrzebujesz, i sprawdź ponownie.",
+          "bodyTakenOver": "Te pliki agent zostawił niezacommitowane w <subject>{{title}}</subject>, zanim jego krok został przejęty. Agent startuje z zacommitowanego checkoutu, żeby wszystko, co zmieni się potem, było jego pracą.",
+          "bodyStopped": "Te pliki agent pracujący nad <subject>{{title}}</subject> zostawił niezacommitowane, gdy zatrzymał się bez wyniku. Agent startuje z zacommitowanego checkoutu, żeby wszystko, co zmieni się potem, było jego pracą."
         },
         "ownerWork": {
           "title": "Najpierw zacommituj lub cofnij swoje zmiany",
@@ -2653,7 +2657,10 @@
         "checkoutBusy": {
           "title": "W tym checkoucie pracuje już inny agent",
           "body": "W checkoucie, w którym działa ten krok, pracuje już agent (inne zadanie tej specyfikacji albo specyfikacja dzieląca ten checkout), więc drugi nie może tam teraz wystartować. Agenci specyfikacji we własnych worktree nie blokują tego.",
-          "hint": "Poczekaj, aż się zatrzyma, i sprawdź ponownie."
+          "hint": "Poczekaj, aż się zatrzyma, i sprawdź ponownie.",
+          "bodyHeld": "Agent pracujący nad <subject>{{title}}</subject> już pracuje w tym checkoucie, więc drugi nie może tu teraz wystartować. Agenci specyfikacji we własnych worktree nie blokują tego.",
+          "bodyHeldUnknown": "SpecFlow nie wie, czy agent pracujący nad <subject>{{title}}</subject> nadal działa, więc dopóki to nie jest znane, nic nie może być zapisane w tym checkoucie.",
+          "hintUnknown": "Otwórz jego sesję i użyj tam „Sprawdź wynik”, potem sprawdź ponownie."
         },
         "agentLimit": {
           "title": "Pracuje tylu agentów, ilu pozwala projekt",
@@ -3227,7 +3234,7 @@
       "stoppingNote": "Poproszono agenta o zatrzymanie. Krok {{step}} pozostaje zablokowany, dopóki SpecFlow nie zobaczy, że proces agenta się zakończył; wtedy można kontynuować lub wrócić.",
       "unknown": {
         "title": "SpecFlow nie wie, czy agent nadal pracuje.",
-        "body": "Jego proces może nadal działać, więc dopóki to nie jest znane, nic w tym projekcie nie może być zapisane: kroki, dokumenty i zadania każdej specyfikacji czekają. „Sprawdź wynik” ponownie pyta komputer, na którym działa SpecFlow. Jeśli nadal nie da się tego ustalić, zakończ tam proces agenta i sprawdź jeszcze raz."
+        "body": "Jego proces może nadal działać, więc dopóki to nie jest znane, nic nie może być zapisane w checkoucie, w którym pracuje: kroki, dokumenty i zadania tej specyfikacji oraz innych specyfikacji w tym samym checkoucie czekają, podobnie jak zmiany definicji workflow projektu. Specyfikacje we własnych worktree działają dalej. „Sprawdź wynik” ponownie pyta komputer, na którym działa SpecFlow. Jeśli nadal nie da się tego ustalić, zakończ tam proces agenta i sprawdź jeszcze raz."
       },
       "missing": {
         "title": "Agent się nie uruchomił.",

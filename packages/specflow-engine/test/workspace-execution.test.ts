@@ -147,7 +147,7 @@ it('blocks new Create and Close reservations while a native CLI owns the project
   await abandonWorkspaceExecutionAdmission(engine, intent);
 });
 // B1: the refusal names the real holder (the agent Session's Turn), not a Create or Close.
-it('refuses a Task change while an agent Turn holds the Specification checkout, naming its Session', async () => {
+it('refuses a Task change while an agent Turn holds the Specification checkout, its Session in the details', async () => {
   const { engine, intent } = await fixture();
   await installProjectDefinitions(engine);
   const spec = await createSpecificationForTesting(engine, {
@@ -165,12 +165,14 @@ it('refuses a Task change while an agent Turn holds the Specification checkout, 
     type: 'implementation',
     actor: { class: 'human', details: { actorId: 'local:owner', trust: 'local' } },
   });
-  // The kernel admission refuses before the commit admission (F05), naming the Session.
+  // The kernel admission refuses before the commit admission (F05), the Session in its details.
   await expect(refused).rejects.toMatchObject({
     code: 'WORKFLOW_SPECIFICATION_BUSY',
     busy: { cause: 'agent-turn', sessionId: intent.ownerId },
   });
-  await expect(refused).rejects.toThrow(`agent Session Turn (Session ${intent.ownerId})`);
+  await expect(refused).rejects.toThrow(
+    'An agent Session Turn holds the write claim of this checkout',
+  );
 
   // With Git on, the owning Turn's write passes both the kernel and the commit admission (D11).
   await markWorkspaceExecutionDispatched(engine, intent);

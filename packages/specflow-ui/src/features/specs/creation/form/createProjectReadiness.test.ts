@@ -178,6 +178,18 @@ describe('projectCreateReadiness', () => {
         'create.prerequisite.provider',
         'provider',
       ],
+      [
+        "the project's limit still being checked",
+        { admission: 'loading' as const },
+        'create.agentStep.prerequisite.agentsLoading',
+        undefined,
+      ],
+      [
+        "the project's limit of agents at once",
+        { admission: 'blocked' as const },
+        'create.agentStep.prerequisite.agentLimit',
+        undefined,
+      ],
     ])('is blocked by %s, after the archetype', (_name, change, key, field) => {
       const result = projectCreateReadiness({ ...base, agent: { ...agent, ...change } });
       expect(result).toEqual({

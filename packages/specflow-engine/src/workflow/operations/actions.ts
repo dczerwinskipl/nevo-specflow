@@ -203,6 +203,10 @@ export type AgentOption =
       /** `dirty-baseline`, `baseline-changed`, `owner-work-uncommitted`: the first paths of `count`. */
       readonly paths?: readonly string[];
       readonly count?: number;
+      /** `checkout-busy` (Runtime): the agent attempt holding the checkout, when one does. */
+      readonly holder?: CheckoutHold;
+      /** `dirty-baseline` (Runtime): the ended agent attempt these paths are the work of. */
+      readonly leftBy?: AgentWorkLeftBy;
       /** The launch once the blocker is resolved (a Runtime reason over a resolved launch). */
       readonly launch?: AgentLaunch;
       readonly independent?: true;
@@ -613,6 +617,16 @@ export interface SpecificationLevelActions {
  */
 export interface CheckoutHold {
   readonly kind: 'agent-working' | 'agent-outcome-unknown';
+  readonly subject: { readonly specId: string; readonly taskId?: string; readonly title: string };
+  readonly sessionId: string;
+}
+
+/**
+ * The ended agent attempt whose work a dirty checkout's paths are, by its journal's dirty set:
+ * `stopped` (still open, its Turn ended without a result) or `taken-over` by the owner.
+ */
+export interface AgentWorkLeftBy {
+  readonly ended: 'stopped' | 'taken-over';
   readonly subject: { readonly specId: string; readonly taskId?: string; readonly title: string };
   readonly sessionId: string;
 }

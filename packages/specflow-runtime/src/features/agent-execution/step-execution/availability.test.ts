@@ -2,6 +2,7 @@ import type { AgentLaunch, AgentOption } from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
 
 import {
+  agentLimitDetail,
   chosenLaunch,
   withRuntimeReasons,
   sessionWorkMode,
@@ -36,8 +37,54 @@ describe('the agent option with the Runtime reasons', () => {
     ],
     [
       'another agent in the checkout',
-      { ...ready, busy: { detail: 'The agent of Session s is working.' } },
-      { reason: 'checkout-busy', detail: 'The agent of Session s is working.' },
+      { ...ready, busy: { detail: 'An agent is working in this checkout.' } },
+      { reason: 'checkout-busy', detail: 'An agent is working in this checkout.' },
+    ],
+    [
+      'another agent attempt in the checkout, named by what it works on',
+      {
+        ...ready,
+        busy: {
+          detail: 'The agent working on Sign-in is working in this checkout.',
+          holder: {
+            kind: 'agent-working',
+            subject: { specId: 'spec-1', taskId: 'task-1', title: 'Sign-in' },
+            sessionId: 'session-1',
+          },
+        },
+      },
+      {
+        reason: 'checkout-busy',
+        holder: {
+          kind: 'agent-working',
+          subject: { specId: 'spec-1', taskId: 'task-1', title: 'Sign-in' },
+          sessionId: 'session-1',
+        },
+      },
+    ],
+    [
+      'the work a taken-over agent attempt left',
+      {
+        ...ready,
+        baseline: {
+          reason: 'dirty-baseline',
+          paths: ['src/a.ts'],
+          count: 1,
+          leftBy: {
+            ended: 'taken-over',
+            subject: { specId: 'spec-1', title: 'Spec' },
+            sessionId: 'session-1',
+          },
+        },
+      },
+      {
+        reason: 'dirty-baseline',
+        leftBy: {
+          ended: 'taken-over',
+          subject: { specId: 'spec-1', title: 'Spec' },
+          sessionId: 'session-1',
+        },
+      },
     ],
     [
       'as many agents as the project allows at once, elsewhere',
@@ -141,5 +188,13 @@ describe('the work mode of a continued agent Session', () => {
     expect(sessionWorkMode({ providerModes }, 'plan')).toBeUndefined();
     expect(sessionWorkMode({ providerModes }, undefined)).toBeUndefined();
     expect(sessionWorkMode(undefined, 'auto')).toBeUndefined();
+  });
+});
+
+describe("the project's limit of agents at once", () => {
+  it('blocks only once as many agents work as the project allows', () => {
+    expect(agentLimitDetail(undefined)).toBeUndefined();
+    expect(agentLimitDetail({ running: 2, max: 3 })).toBeUndefined();
+    expect(agentLimitDetail({ running: 3, max: 3 })).toContain('sessions.maxConcurrentAgents: 3');
   });
 });

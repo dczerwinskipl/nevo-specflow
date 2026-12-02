@@ -196,8 +196,8 @@ const RepoSchema = Type.Object({
  *   `awaiting-confirmation` item);
  * - `interrupted`: its Turn ended without a result that moved the run, or it never got its
  *   Session; the owner decides (the Task's `attempt-interrupted` item);
- * - `outcome-unknown`: SpecFlow cannot tell whether its process still runs (every project write
- *   waits); the owner checks the outcome (the Task's `attempt-outcome-unknown` item);
+ * - `outcome-unknown`: SpecFlow cannot tell whether its process still runs (every write in its
+ *   checkout waits); the owner checks the outcome (the Task's `attempt-outcome-unknown` item);
  * - `stopping`: the owner stopped it and its process has not ended yet.
  */
 export const ACTIVE_WORK_STATES = [

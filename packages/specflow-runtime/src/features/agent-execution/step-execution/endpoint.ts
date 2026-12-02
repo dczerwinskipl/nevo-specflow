@@ -10,6 +10,7 @@ import {
 } from '@nevo/specflow-contracts/operations';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import {
+  AgentAdmissionCheckSchema,
   AgentStepExecutionCheckSchema,
   AgentStepExecutionRequestSchema,
   AgentStepExecutionResultSchema,
@@ -159,6 +160,30 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
 
     return options.agentStepExecution;
   };
+
+  // Whether a new agent could start in this project now: what Create with an agent explains before
+  // the owner submits (no Specification exists yet, so the grant is project-wide spec.create).
+  typed.get(
+    '/api/agent-execution/check',
+    {
+      onRequest: requireCapability({
+        resource: SpecCapabilities,
+        capability: SpecCapabilities.capabilities.Create,
+        // As Create's own routes (`/api/specs/create-options`, `POST /api/specs`) ask it.
+        scope: {},
+      }),
+      schema: {
+        tags: ['Workflow'],
+        summary: 'Check whether a new agent could start in this project now',
+        description:
+          "Read-only, before anything is created: `blocker` is the project's reason no agent can start now (`agent-limit` while as many agents as `sessions.maxConcurrentAgents` allows work), absent otherwise. Requires project-wide spec.create. The start judges the provider, the checkout and the step itself.",
+        response: { 200: AgentAdmissionCheckSchema, ...errors },
+      },
+    },
+    refusing(async (_request, reply) =>
+      reply.code(200).send(toWire(await execution().admission())),
+    ),
+  );
 
   const subjects = [
     {

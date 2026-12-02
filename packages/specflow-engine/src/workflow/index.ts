@@ -90,6 +90,7 @@ export {
   ATTEMPT_COMMIT_AGENT_UNAVAILABLE_REASONS,
   type AgentAttemptView,
   type CheckoutHold,
+  type AgentWorkLeftBy,
   type AgentOption,
   type AgentUnavailableReason,
   type Availability,

@@ -193,6 +193,26 @@ export function CreateProjectForm({
         ?.modelId ?? '',
   };
   const firstStep = archetype?.firstStep;
+  // The project's limit of agents at once, checked as Run with agent checks it: explained in the
+  // Agent section before submit instead of a Create whose agent then does not start.
+  const admissionApi = projectCreationApi.agentAdmission;
+  const admission = useQuery({
+    queryKey: projectCreationKeys.agentAdmission,
+    queryFn: ({ signal }) => admissionApi!(signal),
+    enabled: agentPath && admissionApi !== undefined,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    retry: false,
+  });
+  const agentBlocker = admission.data?.blocker;
+  const admissionState =
+    !agentPath || admissionApi === undefined || admission.isError
+      ? ('ready' as const)
+      : admission.isPending
+        ? ('loading' as const)
+        : agentBlocker
+          ? ('blocked' as const)
+          : ('ready' as const);
 
   // Only unsaved edits ask before leaving; an operation outlives this screen (it has its page).
   const leaveGuard = useCreateLeaveGuard({
@@ -223,6 +243,7 @@ export function CreateProjectForm({
             chosenAvailable: readyAgents
               ? agentCanStart(readyAgents.catalogue, agent.providerId)
               : false,
+            admission: admissionState,
           },
         }
       : {}),
@@ -529,6 +550,10 @@ export function CreateProjectForm({
                   onChoice={setAgentChoice}
                   onUseManual={() => onUseManual?.(currentDraft())}
                   providersRef={providersRef}
+                  blocker={agentBlocker}
+                  blockerCheckFailed={admission.isError}
+                  checkingBlocker={admission.isFetching}
+                  onCheckBlocker={() => void admission.refetch()}
                 />
                 <Separator />
               </>

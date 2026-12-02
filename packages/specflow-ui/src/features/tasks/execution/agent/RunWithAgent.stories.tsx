@@ -184,6 +184,29 @@ export const CheckoutBusy: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
     await expect(within(dialog).getByText('Another agent works in this checkout')).toBeVisible();
+    // Named by the Task it works on and its Session (the step), never by a Session id (D8).
+    await expect(
+      within(dialog).getByRole('link', { name: 'Token exchange endpoint and session cookie' }),
+    ).toBeVisible();
+    await expect(
+      within(dialog).getByRole('link', { name: 'Implement token exchange' }),
+    ).toBeVisible();
+    await expect(within(dialog).queryByText(/Session s-/)).toBeNull();
+    await expectFooter(dialog, false);
+  },
+};
+
+/** The uncommitted files are what the agent left in a step the owner took over, not outside edits. */
+export const DirtyTakenOver: Story = {
+  args: { scenario: 'agent-dirty-taken-over' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDialog(canvasElement);
+    await expect(within(dialog).getByText('Commit or undo these changes first')).toBeVisible();
+    await expect(within(dialog).getByText(/before you took its step over/)).toBeVisible();
+    await expect(within(dialog).queryByText(/changed outside SpecFlow/)).toBeNull();
+    await expect(
+      within(dialog).getByRole('link', { name: 'Token exchange endpoint and session cookie' }),
+    ).toBeVisible();
     await expectFooter(dialog, false);
   },
 };

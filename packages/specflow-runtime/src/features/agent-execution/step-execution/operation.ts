@@ -29,6 +29,7 @@ import { SessionError, type SessionCoordinator } from '../../sessions';
 import { AgentUnavailableError } from '../../workflow';
 import { oneLine, untrusted } from '../brief/render';
 import {
+  agentLimitDetail,
   chosenLaunch,
   sessionWorkMode,
   withOfferedModel,
@@ -827,6 +828,22 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       position: { step: next.step.id },
       agent: await judged(next.agent, subject, { step: next.step.id }, true),
     };
+  }
+
+  /**
+   * Whether a new agent could start in this project now, before anything exists for it (Create with
+   * an agent, explain before action): the project's limit of agents at once, judged as every start
+   * judges it. The provider, the checkout and the step are the start's own checks.
+   */
+  async function admission(): Promise<{
+    readonly blocker?: Extract<AgentOption, { kind: 'unavailable' }>;
+  }> {
+    const max = dependencies.maxConcurrentAgents;
+    const detail = max === undefined ? undefined : agentLimitDetail(await agentSlots(max));
+
+    return detail === undefined
+      ? {}
+      : { blocker: { kind: 'unavailable', reason: 'agent-limit', detail } };
   }
 
   async function allowlistOf(actor: AgentActor): Promise<readonly string[]> {
@@ -1672,6 +1689,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   return {
     decorate,
     check,
+    admission,
     turnActivity,
     startAgentStepExecution,
     stopAgentStepExecution,

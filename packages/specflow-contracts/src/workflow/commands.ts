@@ -9,6 +9,7 @@ import {
   ATTENTION_REASONS,
   AgentAttemptWorkSchema,
   AgentOptionSchema,
+  AgentUnavailableOptionSchema,
   BlockingTaskSchema,
   ExitBlockerSchema,
   LAUNCH_BLOCKERS,
@@ -790,6 +791,19 @@ export const AgentStepExecutionCheckSchema = Type.Object(
   { additionalProperties: false },
 );
 export type AgentStepExecutionCheck = Static<typeof AgentStepExecutionCheckSchema>;
+
+/**
+ * `GET /api/agent-execution/check`: whether a new agent could start in this project now, before
+ * anything is created for it (Create with an agent explains it before submit). `blocker`: the
+ * project's reason, the same option Run with agent shows: `agent-limit` while as many agents as
+ * `sessions.maxConcurrentAgents` allows work. Absent: nothing project-wide blocks a start (the
+ * provider, the checkout and the step are judged by the start itself).
+ */
+export const AgentAdmissionCheckSchema = Type.Object(
+  { blocker: Type.Optional(AgentUnavailableOptionSchema) },
+  { additionalProperties: false },
+);
+export type AgentAdmissionCheck = Static<typeof AgentAdmissionCheckSchema>;
 
 /**
  * Take over (F17, D19): the owner ends the active agent attempt `step#attempt` the owner was shown

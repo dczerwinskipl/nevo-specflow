@@ -197,8 +197,47 @@ describe('Claude bidirectional operation', () => {
   const unsupported =
     claudeLoss.rejected +
     ' It started background work (task_started), which SpecFlow does not support.';
+  it('settles as interrupted when SpecFlow stops Claude for unsupported output', async () => {
+    const f = fixture();
+    await f.ready();
+    f.push({ type: 'system', subtype: 'task_started' });
+    await f.operation.done;
+    // SpecFlow's own stop, with the tree proven ended: the outcome is known.
+    const interrupted = {
+      kind: 'outcome',
+      outcome: 'interrupted',
+      error: { code: 'INTERRUPTED', message: unsupported },
+    } as const;
+    await expect(f.operation.settlement).resolves.toEqual({
+      process: 'stopped',
+      source: 'host-stopped',
+      result: interrupted,
+    });
+    expect(f.facts.slice(-2)).toEqual([
+      {
+        kind: 'text',
+        key: 'provider-error',
+        channel: 'commentary',
+        text: unsupported,
+        notice: 'error',
+      },
+      interrupted,
+    ]);
+    expect(f.facts.some((fact) => fact.kind === 'lost')).toBe(false);
+    expect(f.rejected).toEqual([unsupported]);
+  });
+  it('keeps a refusal unknown while the process tree is not proven ended', async () => {
+    const f = fixture('unknown');
+    await f.ready();
+    f.push({ type: 'system', subtype: 'task_started' });
+    await f.operation.done;
+    await expect(f.operation.settlement).resolves.toEqual({
+      process: 'unknown',
+      source: 'unverified',
+    });
+    expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
+  });
   it.each([
-    ['an unsupported frame', unsupported],
     ['the end of its output', claudeLoss.exited],
     ['a failed connection', claudeLoss.connection],
   ] as const)(
@@ -206,15 +245,11 @@ describe('Claude bidirectional operation', () => {
     async (_, reason) => {
       const f = fixture();
       await f.ready();
-      if (reason === unsupported) {
-        f.push({ type: 'system', subtype: 'task_started' });
-      } else {
-        f.endOutput(
-          reason === claudeLoss.connection
-            ? new ProviderProcessError('PROTOCOL_FAILED', 'Provider input stream is unavailable.')
-            : undefined,
-        );
-      }
+      f.endOutput(
+        reason === claudeLoss.connection
+          ? new ProviderProcessError('PROTOCOL_FAILED', 'Provider input stream is unavailable.')
+          : undefined,
+      );
 
       await f.operation.done;
       // Still unknown: the agent may have changed the workspace before it stopped.
@@ -232,8 +267,8 @@ describe('Claude bidirectional operation', () => {
         },
         { kind: 'lost', message: reason },
       ]);
-      // The Runtime log records a refusal with its reason, and nothing else.
-      expect(f.rejected).toEqual(reason === unsupported ? [reason] : []);
+      // Nothing was refused: the Runtime log records no refusal.
+      expect(f.rejected).toEqual([]);
     },
   );
   it('names the frame it was reading when a refusal has no own reason', async () => {
@@ -242,8 +277,12 @@ describe('Claude bidirectional operation', () => {
     f.push({ type: 'rate_limit_event', uuid: 'r1', session_id: 'another-session' });
     await f.operation.done;
     expect(f.facts.at(-1)).toEqual({
-      kind: 'lost',
-      message: claudeLoss.rejected + ' SpecFlow could not accept its rate_limit_event frame.',
+      kind: 'outcome',
+      outcome: 'interrupted',
+      error: {
+        code: 'INTERRUPTED',
+        message: claudeLoss.rejected + ' SpecFlow could not accept its rate_limit_event frame.',
+      },
     });
   });
   it('verifies native inventory before accepting a host permission or question request', async () => {
@@ -530,14 +569,16 @@ describe('Claude bidirectional operation', () => {
     });
     expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
   });
-  it('turns malformed post-dispatch protocol into unknown instead of fabricated failure', async () => {
+  it('turns malformed post-dispatch protocol into a stop by SpecFlow, never a fabricated failure', async () => {
     const f = fixture();
     await f.ready();
     // A frame SpecFlow acts on, malformed (an assistant frame without its uuid).
     f.push({ type: 'assistant', message: { id: 'm', content: [] } });
     await f.operation.done;
-    expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
-    expect(f.facts.some((fact) => fact.kind === 'outcome')).toBe(false);
+    const outcomes = f.facts.filter((fact) => fact.kind === 'outcome');
+    expect(outcomes).toHaveLength(1);
+    expect(outcomes[0]).toMatchObject({ outcome: 'interrupted', error: { code: 'INTERRUPTED' } });
+    expect(outcomes[0]!.error!.message.startsWith(claudeLoss.rejected)).toBe(true);
   });
   it('replays a run with unknown frames before system/init and mid-Turn: ignored, the Turn completes', async () => {
     let initialized = false;
@@ -968,7 +1009,7 @@ describe('owner messages written into a running Claude Turn', () => {
     await f.ready();
     echo(f, randomUUID(), 'Not ours');
     await f.operation.done;
-    expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
+    expect(f.facts.at(-1)).toMatchObject({ kind: 'outcome', outcome: 'interrupted' });
   });
 });
 

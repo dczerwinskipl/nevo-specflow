@@ -7,10 +7,13 @@ import { useSessionFacts } from './useSessionFacts';
 
 const STRONG = 'font-medium text-content-primary';
 
-/** The subject that holds the project, as a link to its page where a router exists. */
-function SubjectLink({ hold }: { readonly hold: CheckoutHold }) {
+/** What an agent attempt works on (a Specification, or a Task with `taskId`), with its title. */
+type AttemptSubject = CheckoutHold['subject'];
+
+/** The subject an agent attempt works on, as a link to its page where a router exists. */
+export function SubjectLink({ subject }: { readonly subject: AttemptSubject }) {
   const router = useRouter({ warn: false });
-  const { specId, taskId, title } = hold.subject;
+  const { specId, taskId, title } = subject;
   if (!router) {
     return <span className={STRONG}>{title}</span>;
   }
@@ -35,6 +38,28 @@ function SubjectLink({ hold }: { readonly hold: CheckoutHold }) {
     >
       {title}
     </Link>
+  );
+}
+
+/**
+ * "Session: <title>" of an agent attempt, its title (which names the step and attempt) as a link to
+ * the Session, read as every link to the agent's Session reads it.
+ */
+export function AttemptSessionLine({
+  specId,
+  sessionId,
+}: {
+  readonly specId: string;
+  readonly sessionId: string;
+}) {
+  const { t } = useTranslation();
+  const { title } = useSessionFacts(specId, sessionId);
+
+  return (
+    <p>
+      {t('workflowExecution.checkoutHold.session')}{' '}
+      <SessionLink sessionId={sessionId} title={title} />
+    </p>
   );
 }
 
@@ -65,14 +90,16 @@ export function CheckoutHoldNote({
     return (
       <InlineNote tone="attention" role="alert" data-checkout-hold={hold.kind}>
         <span className={STRONG}>{t('workflowExecution.checkoutHold.unknown.title')}</span>{' '}
-        {t('workflowExecution.checkoutHold.unknown.body')} <SubjectLink hold={hold} />.{session}
+        {t('workflowExecution.checkoutHold.unknown.body')} <SubjectLink subject={hold.subject} />.
+        {session}
       </InlineNote>
     );
   }
 
   return hasAction ? (
     <InlineNote tone="info" role="status" data-checkout-hold={hold.kind}>
-      {t('workflowExecution.checkoutHold.working.body')} <SubjectLink hold={hold} />.{session}
+      {t('workflowExecution.checkoutHold.working.body')} <SubjectLink subject={hold.subject} />.
+      {session}
     </InlineNote>
   ) : null;
 }

@@ -243,6 +243,15 @@ vertically centred in the tile.
   and the note **Opens the agent's session once it starts.** An archetype whose first step only the
   owner can do shows only "The first step is yours." with **Use Manually**, which switches to the
   manual form and keeps the draft; Create is blocked with the same line.
+- **The project's limit of agents at once.** The form asks the Runtime whether a new agent could
+  start now (`GET /api/agent-execution/check`, the same judgement Run with agent and the start use).
+  While as many agents as `sessions.maxConcurrentAgents` allows already work, the Agent section
+  shows the Run with agent blocker (**As many agents as the project allows are working**, the
+  Runtime's detail, the hint and **Check again**) and Create is blocked with "As many agents as the
+  project allows are working. Wait until one of them stops, then check again in the Agent
+  section." Nothing is created for an agent that would not start. A check that fails blocks
+  nothing: the Agent section says the limit could not be checked (an info note with **Check
+  again**), the start judges the limit itself, and the progress page explains a refusal.
 - **Going back keeps the draft.** Back to ways to start and the other way (or Use Manually) keep the
   name, goal, archetype, workspace and agent. Leaving Create altogether still asks first.
 - **Progress.** The checklist ends with **Starting the agent on <step>**. The Runtime owns the start

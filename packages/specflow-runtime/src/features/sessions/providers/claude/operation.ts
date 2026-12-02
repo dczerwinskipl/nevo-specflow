@@ -31,8 +31,10 @@ export type ClaudeProcess = Pick<
 type Questions = Extract<ReturnType<typeof prepareClaudeRequest>, { kind: 'questions' }>;
 
 /**
- * Why a dispatched operation ended without Claude's authoritative result. Each stays an unknown
- * outcome (the agent may have changed the workspace), but each names what actually happened.
+ * Why a dispatched operation ended without Claude's authoritative result, naming what actually
+ * happened. `rejected` is SpecFlow's own stop: once the process tree is proven ended its outcome is
+ * known (interrupted, `host-stopped`). The others stay an unknown outcome: Claude ended or the
+ * connection failed on their own, and the agent may have changed the workspace.
  */
 export const claudeLoss = {
   /** This adapter refused a Claude frame and stopped the process; Claude itself was available. */
@@ -579,9 +581,21 @@ export function createClaudeOperation(
         disposition?.process.state === 'unknown' ||
         (failure instanceof ProviderProcessError &&
           failure.cleanup.some((issue) => issue.code === 'PROCESS_NOT_STOPPED'));
+      // SpecFlow refused Claude's output and stopped the process itself, and the tree is proven
+      // ended: the outcome is known (interrupted, by SpecFlow), not an uncertain one (ADR 0027).
+      const refusal =
+        !unverified && dispatched && !signal.aborted && !lost && !pendingOutcome
+          ? rejection(failure, reading)
+          : undefined;
       let result: Extract<DriverFact, { kind: 'outcome' }> | undefined;
       if (!unverified && pendingOutcome && !lost) {
         result = pendingOutcome;
+      } else if (refusal !== undefined) {
+        result = {
+          kind: 'outcome',
+          outcome: 'interrupted',
+          error: { code: 'INTERRUPTED', message: refusal },
+        };
       } else if (!unverified && signal.aborted) {
         result = {
           kind: 'outcome',
@@ -615,11 +629,13 @@ export function createClaudeOperation(
         ? 'unverified'
         : pendingOutcome && !lost
           ? 'native-result'
-          : !dispatched
-            ? 'not-started'
-            : signal.aborted
-              ? 'forced-stop'
-              : 'unverified';
+          : refusal !== undefined
+            ? 'host-stopped'
+            : !dispatched
+              ? 'not-started'
+              : signal.aborted
+                ? 'forced-stop'
+                : 'unverified';
       settlement.resolve({
         process: unverified ? 'unknown' : 'stopped',
         source,
@@ -636,6 +652,14 @@ export function createClaudeOperation(
       if (unverified) {
         await publish({ kind: 'lost', message: 'Claude process-tree settlement is unknown.' });
       } else if (result) {
+        if (refusal !== undefined) {
+          options.onRejected?.(refusal);
+          // What Claude said before SpecFlow stopped it stays, ahead of the reason.
+          if (!protocol.terminal) {
+            await protocol.flush();
+          }
+        }
+
         await outcome(result);
       } else if (!lost) {
         const rejected = rejection(failure, reading);

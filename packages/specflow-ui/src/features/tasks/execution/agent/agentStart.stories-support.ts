@@ -28,6 +28,7 @@ export type AgentCase =
   | 'reuse'
   | 'independent'
   | 'dirty'
+  | 'dirty-taken-over'
   | 'no-agent'
   | 'provider-not-ready'
   | 'model-not-offered'
@@ -73,6 +74,23 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
     count: 3,
     launch: fresh,
   },
+  // What the agent left in another Task's step the owner took over (dogfood 5, D8).
+  'dirty-taken-over': {
+    kind: 'unavailable',
+    reason: 'dirty-baseline',
+    paths: ['src/auth/exchange.ts', 'src/auth/exchange.test.ts'],
+    count: 2,
+    leftBy: {
+      ended: 'taken-over',
+      subject: {
+        specId: 'sso',
+        taskId: 't-04',
+        title: 'Token exchange endpoint and session cookie',
+      },
+      sessionId: SESSION_ID,
+    },
+    launch: fresh,
+  },
   'no-agent': { kind: 'unavailable', reason: 'provider-not-chosen' },
   'provider-not-ready': {
     kind: 'unavailable',
@@ -93,12 +111,22 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
     reason: 'session-unavailable',
     launch: { ...fresh, session: { mode: 'reuse', sessionId: SESSION_ID } },
   },
-  // Another Task of this Specification has an agent working in the same worktree.
+  // Another Task of this Specification has an agent working in the same worktree: named by the
+  // Task it works on and its Session (whose title names the step), never by a Session id.
   'checkout-busy': {
     kind: 'unavailable',
     reason: 'checkout-busy',
     detail:
-      "The agent of Session s-91c2 is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.",
+      "The agent working on Token exchange endpoint and session cookie is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.",
+    holder: {
+      kind: 'agent-working',
+      subject: {
+        specId: 'sso',
+        taskId: 't-04',
+        title: 'Token exchange endpoint and session cookie',
+      },
+      sessionId: SESSION_ID,
+    },
     launch: fresh,
   },
   // Agents of three other Specifications work in their own worktrees: the project's limit.

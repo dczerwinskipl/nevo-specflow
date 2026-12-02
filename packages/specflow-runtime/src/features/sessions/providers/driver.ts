@@ -85,10 +85,14 @@ export const ProviderTimeouts = {
 } as const;
 export interface ProviderOperation {
   done: Promise<void>;
-  /** Positive liveness evidence from the process owner; required for a writable driver. */
+  /**
+   * Positive liveness evidence from the process owner; required for a writable driver.
+   * `host-stopped`: SpecFlow stopped the process itself (it refused the provider's output) and
+   * proved its tree ended; `result` is the interrupted outcome SpecFlow's own stop gives it.
+   */
   settlement?: Promise<{
     process: 'stopped' | 'unknown';
-    source: 'native-result' | 'not-started' | 'forced-stop' | 'unverified';
+    source: 'native-result' | 'not-started' | 'forced-stop' | 'host-stopped' | 'unverified';
     result?: Extract<DriverFact, { kind: 'outcome' }>;
   }>;
   /**

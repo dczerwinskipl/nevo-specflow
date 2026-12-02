@@ -180,11 +180,14 @@ binding are not exposed.
 Terminal facts are held until the process owner has stopped the tree; a protocol outcome with
 unverified settlement stays unknown. Abort with positive settlement becomes cancelled or
 interrupted. Cancellation attempts native interrupt first, with a bounded forced-stop fallback; a
-forced stop without a native result keeps the Engine claim unknown. A writer outcome is published
-only after Engine settles the receipt.
+forced stop without a native result keeps the Engine claim unknown. The one exception is SpecFlow's
+own stop of a process whose output it refused (below): once its tree is proven stopped it settles
+`interrupted` (`host-stopped`). A writer outcome is published only after Engine settles the
+receipt.
 
 Native `api_error` results (including HTTP 429) become safe structured failures; native error prose
-is excluded. Loss without an authoritative outcome stays unknown. Provider-supplied thinking text is
+is excluded. Loss without an authoritative outcome (Claude ended on its own, the connection
+failed, or a tree that cannot be proven stopped) stays unknown. Provider-supplied thinking text is
 reasoning content; numeric `system/thinking_tokens` frames, foreground `tool_progress` metadata
 (including the 30-second heartbeat whose parent is the open tool call itself) and
 `system/permission_denied` for an open tool call (its error tool result follows) and the
@@ -197,6 +200,10 @@ output SpecFlow does not know (kind)") and the Runtime logs the kind, never the 
 `command_lifecycle` is known and ignored silently. Frames SpecFlow acts on stay strict: a malformed
 init, tool call or result, permission request, user echo or result, invalid JSON, a broken stream,
 and background work (`system/task_started`, `task_progress`, `task_notification`) end the Turn.
+Such an end is SpecFlow's own stop: once the process tree is proven stopped the Turn settles
+`interrupted` with the refusal as its reason (settlement `host-stopped`), and an agent attempt's
+claim settles with it ([ADR 0027](../../architecture/decisions/0027-locks-released-only-on-positive-evidence.md):
+the stop is positive evidence). Only a tree that cannot be proven stopped keeps it unknown.
 
 ## Limits
 

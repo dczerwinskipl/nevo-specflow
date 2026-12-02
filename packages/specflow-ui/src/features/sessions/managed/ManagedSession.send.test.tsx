@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { NotificationProvider } from '../../../shared/notifications/notifications';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppShell, AppWorkspaceProvider } from '@nevo/ui';
@@ -56,11 +57,13 @@ function renderSession(
       <QueryClientProvider
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
-        <AppShell navigation={<div>Navigation</div>}>
-          <AppWorkspaceProvider>
-            <ManagedSession sessionId={fixtureSessionId} owner="owner-1" api={api} />
-          </AppWorkspaceProvider>
-        </AppShell>
+        <NotificationProvider>
+          <AppShell navigation={<div>Navigation</div>}>
+            <AppWorkspaceProvider>
+              <ManagedSession sessionId={fixtureSessionId} owner="owner-1" api={api} />
+            </AppWorkspaceProvider>
+          </AppShell>
+        </NotificationProvider>
       </QueryClientProvider>
     </LocalizationProvider>,
   );
@@ -483,6 +486,59 @@ describe("the Composer of an open agent attempt's Session", () => {
     expect(
       screen.getByText(/did not continue: Files changed since the agent stopped/),
     ).toBeTruthy();
+  });
+
+  it.each([
+    ['the agent is stopped and its provider cannot run a Turn', false, 'Continue'],
+    ['the outcome of its Turn is unknown', true, 'Send'],
+  ] as const)('takes no message while the Runtime refuses one (%s)', async (_, running, action) => {
+    const start = vi.fn<ManagedSessionsApi['start']>();
+    const served = attemptSession(running);
+    renderSession(
+      start,
+      {},
+      {
+        ...served,
+        session: {
+          ...served.session,
+          readiness: running ? 'requiresAttention' : 'authenticationRequired',
+          capabilities: { ...served.session.capabilities, start: false, message: false },
+        },
+        ...(served.activeTurn
+          ? { activeTurn: { ...served.activeTurn, state: 'unknown' as const } }
+          : {}),
+      },
+    );
+    await settle();
+
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    fireEvent.change(editor, { target: { value: 'Go on.' } });
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: action });
+    expect(button.disabled).toBe(true);
+    fireEvent.keyDown(editor, { key: 'Enter' });
+    await settle();
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('offers no message to the attempt of an archived Session', async () => {
+    const served = attemptSession(false);
+    renderSession(
+      vi.fn<ManagedSessionsApi['start']>(),
+      {},
+      {
+        ...served,
+        session: {
+          ...served.session,
+          archivedAt: '2026-10-25T11:00:00Z',
+          capabilities: { ...served.session.capabilities, start: false, message: false },
+        },
+      },
+    );
+    await settle();
+
+    expect(screen.queryByLabelText('Message')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
   });
 
   it('with the agent stopped, the same action continues the attempt', async () => {

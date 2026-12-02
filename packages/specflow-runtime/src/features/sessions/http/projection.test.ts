@@ -119,6 +119,19 @@ it('gates a message to the attempt by Manage, ExecuteWrite for a writable Sessio
   archived.snapshot.session.archivedAt = 'now';
   expect(archived.project().session.capabilities.message).toBe(false);
 });
+it('with no Turn running, admits a message (a Continue) only while the provider can run a Turn', () => {
+  const unauthenticated = fixture();
+  unauthenticated.provider.readiness = 'authenticationRequired';
+  expect(unauthenticated.project().session.capabilities.message).toBe(false);
+  const unavailable = fixture();
+  unavailable.provider.readiness = 'unavailable';
+  expect(unavailable.project().session.capabilities.message).toBe(false);
+  // The agent works: the message goes into its running Turn, whatever the catalogue says now.
+  const working = fixture();
+  working.provider.readiness = 'authenticationRequired';
+  working.snapshot.activeTurn = { turnId: 'turn', state: 'active', revision: 1, startedAt: 'now' };
+  expect(working.project().session.capabilities.message).toBe(true);
+});
 it('applies the same effective Start rule to streamed Turn projections', () => {
   const f = fixture();
   const event: SessionChange = {

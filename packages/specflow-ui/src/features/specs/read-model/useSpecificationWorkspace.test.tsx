@@ -5,7 +5,7 @@ import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { createWorkspaceIntegrationApi } from '../../../../test-support/specs/workspace/api';
-import { refreshFailedOf, STALE_AFTER_MS } from '../SpecificationSurface';
+import { refreshFailedOf, STALE_AFTER_MS } from './staleness';
 import type { SpecificationApi } from './api';
 import { invalidateSpecificationWorkspace } from './queries';
 import { useSpecificationWorkspace } from './useSpecificationWorkspace';

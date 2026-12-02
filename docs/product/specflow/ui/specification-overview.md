@@ -109,8 +109,15 @@ dashboard configuration). The Overview renders what the reads deliver.
   an agent that finishes or moves the step by itself, reach the list, the Task progress and Requires
   attention without a reload. These reads are quiet: only the owner's own Refresh shows
   "Refreshing…", and only reads that keep failing (two in a row) say "Showing previously loaded
-  data"; a failed Refresh says it at once. While the browser is offline these reads still run and
-  fail, so the page says the same thing then and reads again as soon as the connection is back. Then the quiet line "Continues by itself when
+  data"; a failed Refresh says it at once. The workspace read and the Now's workflow read keep
+  running while the browser is offline and fail as when the Runtime cannot be reached, so the page
+  says the same things then ("Showing previously loaded data", and the Now's "could not refresh
+  this step"), and both read again as soon as the connection is back. Only a first read waits for
+  the connection. This is a property of those two reads, not of this page: every screen that reads
+  the Specification's workspace (about 15 readers, among them the Specification pages, the Sessions
+  navigation and the navigation identity) or its workflow actions now sees a failed re-read offline
+  instead of a paused one, and shows whatever it shows when the Runtime is down. The workflow
+  history read keeps waiting for the connection. Then the quiet line "Continues by itself when
   every task is done or cancelled". The step progress, the Task progress and the Last hand-off's
   wording ([workflow execution](workflow-execution.md)) are shared with the
   [Specifications list](specs-overview.md), which shows them compact: a row says what this Now says,

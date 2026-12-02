@@ -1,5 +1,6 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { useAppServices } from '../../../app/useAppServices';
+import { liveReadNetwork } from '../../../shared/http/liveReads';
 
 /** The Specification's workflow action projection, under the Specification scope. */
 export const specificationActionsKey = (specId: string) =>
@@ -11,10 +12,14 @@ export const specificationActionsKey = (specId: string) =>
  */
 export function useSpecificationActions(specId: string, enabled = true) {
   const { taskAuthoringApi } = useAppServices();
+  const queryClient = useQueryClient();
+  const queryKey = specificationActionsKey(specId);
 
   return useQuery({
-    queryKey: specificationActionsKey(specId),
+    queryKey,
     queryFn: ({ signal }) => taskAuthoringApi.specificationActions(specId, signal),
     enabled,
+    // The Overview reads it again every 10 s: offline, its Now says the read failed.
+    ...liveReadNetwork(queryClient, queryKey),
   });
 }

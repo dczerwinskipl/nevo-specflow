@@ -5,6 +5,7 @@ import type { SpecFlowAppServices } from '../../../services';
 import { specsWorkspaceOperation, type SpecificationApi } from './api';
 import { specificationKeys } from './queries';
 import { asApiError } from '../../../api';
+import { liveReadNetwork } from '../../../shared/http/liveReads';
 import type { SpecificationWorkspaceData } from './model';
 import { mapWorkspaceResponse } from './mapWorkspaceResponse';
 
@@ -47,13 +48,7 @@ export function useSpecificationWorkspace(
         ),
       ),
     enabled: Boolean(specId),
-    // A first read waits for the connection ("Waiting for connection"). Once the Workspace is shown,
-    // its re-reads run even while the browser says it is offline, so they fail as they do when the
-    // Runtime cannot be reached and every reader says its data may be out of date (dogfood 5b N2);
-    // paused, they would raise nothing and the page would look current.
-    networkMode: queryClient.getQueryData(queryKey) === undefined ? 'online' : 'always',
-    // Read again as soon as the connection is back (`always` would turn this off).
-    refetchOnReconnect: true,
+    ...liveReadNetwork(queryClient, queryKey),
   });
 
   const failure = asApiError(query.error, { operation: specsWorkspaceOperation, method: 'GET' });

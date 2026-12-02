@@ -1,0 +1,49 @@
+version: 3
+specId: a057b992-104e-4dd8-acc7-b105ad7113a8
+taskId: e6-confirmation-tests
+run:
+  workflow:
+    id: task-standard
+    version: 1
+    revision: d8f1dfadc18806683432c558886ca6f99de4d5311e46419a35ce19334549ce20
+  position:
+    state: ready
+    step: review
+  attempts:
+    - step: implement
+      attempt: 1
+      sequence: 1
+      startedAt: 2026-12-02T14:13:20.461Z
+      actor:
+        class: agent
+        details:
+          archetype: implementer
+          provider: claude
+          providerTitle: Claude Code
+          model: sonnet
+          modelTitle: Sonnet 5.5
+          sessionId: 2f295683-0111-42a0-8e1c-8d3038219110
+      hostData:
+        kind: agent-attempt
+        attemptId: 630c9855-a9bc-4da7-af1a-f380c2dd0595
+        workspaceId: 13a66fb6-36e6-44f9-a7b3-e3bf040c0172
+        contextDigest: 43eac938731ca412f412686166db80f4dbd5d035ace4028a5805a17afe8c7dcc
+        launch:
+          session: fresh
+      endedAt: 2026-12-02T14:21:04.970Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: implementer
+          provider: claude
+          providerTitle: Claude Code
+          model: sonnet
+          modelTitle: Sonnet 5.5
+          sessionId: 2f295683-0111-42a0-8e1c-8d3038219110
+      requestDigest: adf5a3e0c4d5ff4c56456dfd00697dc816ee40327d9882aca2b032855e44b8d3
+      outcome:
+        kind: transition
+        transition: implemented
+        feedback: "Tests only, no E6 rule changed, no defect found. A5: claude/driver.test.ts 'A5: a managed Claude Turn runs from its brief, without native skills, MCP servers or setting sources'; codex/driver.test.ts 'A5: a managed Codex Turn ...'; managed-invocation.test.ts 'A5: refuses an attempt Turn without the invocation-bound tools instead of running it as a chat'; existing codex 'refuses an unavailable writer without substituting Plan'. A9: agent-attempt.test.ts 'A9: a returned Task implementation attempt 2 gets its Task context and the failed review feedback, and launches no Review'. A10: 'A10: drafts, dependencies and a document made in an attempt are visible at once' and 'A10: a Breakdown finish never touches a draft the owner created' (existing unit: tasks.test.ts 'keeps every manual draft when a breakdown drafts nothing'). A11: 'A11: a reviewer attempt keeps the reviewer archetype and profile in its context for every Turn, while the drafts it reviews are implementation Tasks'. Passing: engine agent-attempt.test.ts 31/31; new runtime tests pass; lint clean. On this Windows host 6 unrelated runtime tests fail (antigravity NTFS/MCP discovery, native-stop process tree); not touched by this Task, not confirmed on Linux."
+        artifacts: []
+  returns: []

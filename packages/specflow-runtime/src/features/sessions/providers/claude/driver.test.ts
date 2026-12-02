@@ -132,4 +132,16 @@ describe('Claude native launch contract', () => {
       expect(() => verifyClaudeInit({ ...frame, ...changed }, workspace)).toThrow();
     }
   });
+  it('A5: a managed Claude Turn runs from its brief, without native skills, MCP servers or setting sources', () => {
+    const args = claudeArguments(
+      { providerId: 'claude', mode: 'workspace-write', providerModeId: 'manual' },
+      { nativeSessionId: randomUUID(), resume: false },
+      { allow: ['Read(src/**)'] },
+    );
+
+    expect(args[args.indexOf('--setting-sources') + 1]).toBe('');
+    expect(args).toContain('--strict-mcp-config');
+    expect(args[args.indexOf('--mcp-config') + 1]).toBe('{"mcpServers":{}}');
+    expect(args).toContain('--disable-slash-commands');
+  });
 });

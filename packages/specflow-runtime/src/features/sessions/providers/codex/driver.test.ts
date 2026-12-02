@@ -211,3 +211,11 @@ it('keeps native execution restrictions and dotted Windows paths as literal argu
   expect(args).toContain('sandbox_workspace_write.network_access=false');
   expect(args).not.toContain('danger-full-access');
 });
+it('A5: a managed Codex Turn runs from its brief, without native skills or MCP servers', () => {
+  const args = codexArguments('/workspace', false, {
+    providerId: 'codex',
+    mode: 'workspace-write',
+  });
+  expect(args).toContain('mcp_servers={}');
+  expect(args).toContain('skills.bundled.enabled=false');
+});

@@ -17,6 +17,7 @@ import {
   startSpecification,
   work,
 } from '../operations/operations.test-support';
+import { inspectExecution } from '../operations/inspect';
 import { createTask, editTask } from '../operations/task-resource';
 import type { WorkflowDependencies } from '../operations/loaded-execution';
 import type { AgentActor } from '../state/model';
@@ -555,5 +556,148 @@ describe('Task drafts of an agent attempt (D11 point 7)', () => {
     await expect(
       createTask(workflow, { ...draft, actor: writer, agentAttempt: { attemptId: ATTEMPT_ID } }),
     ).rejects.toMatchObject({ code: 'WORKFLOW_EXECUTOR_NOT_ALLOWED' });
+  });
+});
+
+describe('E6 confirmation (A9, A10, A11)', () => {
+  const implementer: AgentActor = {
+    class: 'agent',
+    details: { archetype: 'implementer', provider: 'claude', sessionId: 'session-i' },
+  };
+
+  it('A9: a returned Task implementation attempt 2 gets its Task context and the failed review feedback, and launches no Review', async () => {
+    const { dependencies, workflow } = agentDependencies();
+    await specificationWithTasks(workflow);
+    const subject = task('api');
+    await work(workflow, subject);
+    await work(workflow, subject, { result: 'fail', feedback: 'Cover the empty list.' });
+
+    const started = await startAgentAttempt(
+      dependencies,
+      startInput({ subject, actor: implementer, expected: { step: 'implement' } }),
+    );
+
+    expect(started.context).toMatchObject({
+      step: { id: 'implement' },
+      attempt: 2,
+      handoff: {
+        kind: 'transition',
+        from: { step: 'review', attempt: 1 },
+        result: 'fail',
+        feedback: 'Cover the empty list.',
+      },
+    });
+    expect(started.context.agent.taskContext?.digest).toMatch(/^[0-9a-f]{64}$/u);
+
+    const proposed = await proposeAgentFinish(dependencies, {
+      turn: turnOf({ subject, actor: implementer, step: 'implement', attempt: 2 }),
+      input: {},
+    });
+
+    expect(proposed.proposal.transition).toBe('implemented');
+    // The proposal moves nothing: no Review attempt starts, the implementation attempt stays active.
+    expect(await positionOf(workflow, subject)).toMatchObject({
+      state: 'active',
+      step: 'implement',
+      attempt: 2,
+    });
+  });
+
+  it('A10: drafts, dependencies and a document made in an attempt are visible at once', async () => {
+    const { dependencies, workflow } = agentDependencies();
+    for (let index = 0; index < 3; index += 1) {
+      await work(workflow, specification);
+    }
+
+    const planner: AgentActor = {
+      class: 'agent',
+      details: { archetype: 'task-planner', provider: 'claude', sessionId: 'session-p' },
+    };
+    await startAgentAttempt(
+      dependencies,
+      startInput({ actor: planner, expected: { step: 'breakdown' } }),
+    );
+    const attempt = { attemptId: ATTEMPT_ID };
+    const base = { specId: SPEC, type: 'implementation', actor: planner, agentAttempt: attempt };
+    await createTask(workflow, { ...base, taskId: 'api', title: 'API' });
+    await createTask(workflow, {
+      ...base,
+      taskId: 'web',
+      title: 'Web',
+      dependsOn: ['api'],
+      document: '# Web\n\nThe web part.\n',
+    });
+
+    // Nothing was finished: the attempt is still active and the drafts are already there.
+    const inspection = await inspectExecution(workflow, SPEC);
+    expect(inspection.specification?.record.run?.position).toMatchObject({ state: 'active' });
+    const web = inspection.tasks.find((entry) => entry.record.taskId === 'web')?.record;
+    expect(inspection.tasks.map((entry) => entry.record.taskId).sort()).toEqual(['api', 'web']);
+    expect(web).toMatchObject({
+      status: 'draft',
+      dependsOn: ['api'],
+      origin: { kind: 'produced', step: 'breakdown', attempt: 1 },
+      documents: [{ id: 'task' }],
+    });
+  });
+
+  it('A10: a Breakdown finish never touches a draft the owner created', async () => {
+    const { workflow } = agentDependencies();
+    await runToBreakdown(workflow);
+    await createTask(workflow, {
+      specId: SPEC,
+      taskId: 'mine',
+      title: 'Mine',
+      type: 'implementation',
+      actor: owner,
+    });
+
+    await finishStep(workflow, {
+      subject: specification,
+      step: 'breakdown',
+      attempt: 1,
+      input: { tasks: TWO_TASKS },
+      actor: claude,
+    });
+    const afterTasks = await inspectExecution(workflow, SPEC);
+    const mine = afterTasks.tasks.find((entry) => entry.record.taskId === 'mine')?.record;
+
+    expect(afterTasks.tasks.map((entry) => entry.record.taskId).sort()).toEqual([
+      'api',
+      'mine',
+      'screen',
+    ]);
+    expect(mine).toMatchObject({ status: 'draft', origin: { kind: 'manual' } });
+  });
+
+  it('A11: a reviewer attempt keeps the reviewer archetype and profile in its context for every Turn, while the drafts it reviews are implementation Tasks', async () => {
+    const { dependencies, workflow } = agentDependencies();
+    await specificationWithDrafts(workflow);
+    const reviewer: AgentActor = {
+      class: 'agent',
+      details: { archetype: 'reviewer', provider: 'codex', sessionId: 'session-r' },
+    };
+
+    const started = await startAgentAttempt(
+      dependencies,
+      startInput({ actor: reviewer, archetype: 'feature', expected: { step: 'breakdown-review' } }),
+    );
+    const continued = await startAgentAttempt(
+      dependencies,
+      startInput({
+        actor: reviewer,
+        expected: { step: 'breakdown-review', attempt: 1 },
+        turn: { invocationId: INVOCATION_2, turnId: 'turn-2' },
+      }),
+    );
+
+    for (const context of [started.context, continued.context]) {
+      expect(context.step.id).toBe('breakdown-review');
+      expect(context.archetype).toMatchObject({ id: 'reviewer', profile: 'nevo-agents:reviewer' });
+    }
+
+    expect(
+      (await readAgentAttempt(dependencies, ATTEMPT_ID))?.turns.map((turn) => turn.invocationId),
+    ).toEqual([INVOCATION_1, INVOCATION_2]);
   });
 });

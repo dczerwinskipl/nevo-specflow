@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSpecFlowI18n } from '../../../../i18n';
+import type { ActivityEvent } from '../../read-model/model';
 import { formatActivityTime, presentActivityEvent } from './presentActivity';
 
 const now = Date.parse('2026-11-08T12:00:00.000Z');
@@ -104,7 +105,11 @@ describe('a refused first-step start in the Activity history', () => {
 
   it("says why the first step did not start in the UI's words when the refusal names an agent reason", () => {
     const pl = createSpecFlowI18n('pl');
-    const refused = (agentReason: string, description: string, agentCause?: string) =>
+    const refused = (
+      agentReason: NonNullable<ActivityEvent['agentReason']>,
+      description: string,
+      agentCause?: ActivityEvent['agentCause'],
+    ) =>
       presentActivityEvent(
         {
           id: 'first-step-not-started',

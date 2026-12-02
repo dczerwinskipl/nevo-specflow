@@ -114,6 +114,8 @@ function mayNeedOwner(spec: CurrentSpecRecord): boolean {
  * kill left one interrupted that read "agent working"), or some Task is in progress at a wait step.
  */
 function mayHaveAttempts(spec: CurrentSpecRecord): boolean {
+  // A row where only the Specification's own agent works now takes the full Tasks inspection too:
+  // the price of one shared rule, the Overview's items, for the row and the Overview.
   return (
     spec.workflow?.kind === 'step' &&
     (spec.workflow.attempt?.actor.class === 'agent' || (spec.workflow.tasks?.inProgress ?? 0) > 0)

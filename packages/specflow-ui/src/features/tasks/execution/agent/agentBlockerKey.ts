@@ -1,5 +1,4 @@
 import type { TFunction } from 'i18next';
-import { AGENT_UNAVAILABLE_REASONS } from '@nevo/specflow-contracts/workflow';
 import { NO_AGENT_REASONS, type UnavailableAgent } from './agentOption';
 
 /** The blocker an unavailable agent option is explained by (`workflowExecution.agent.blocker.*`). */
@@ -58,22 +57,13 @@ export function agentUnavailableWhy(option: UnavailableAgent, t: TFunction, step
 }
 
 /**
- * The unavailable agent an activity event names (its reason and cause), for {@link
- * agentUnavailableWhy}; `undefined` for a reason this client does not know.
+ * The unavailable agent an activity event names (its reason and cause, typed by the contract), for
+ * {@link agentUnavailableWhy}; `undefined` without a reason.
  */
 export function unavailableAgentOf(
-  reason: string | undefined,
-  cause: string | undefined,
+  reason: UnavailableAgent['reason'] | undefined,
+  cause: UnavailableAgent['cause'],
   detail: string,
 ): UnavailableAgent | undefined {
-  if (!reason || !(AGENT_UNAVAILABLE_REASONS as readonly string[]).includes(reason)) {
-    return undefined;
-  }
-
-  return {
-    kind: 'unavailable',
-    reason: reason as UnavailableAgent['reason'],
-    ...(cause ? { cause: cause as NonNullable<UnavailableAgent['cause']> } : {}),
-    detail,
-  };
+  return reason ? { kind: 'unavailable', reason, ...(cause ? { cause } : {}), detail } : undefined;
 }

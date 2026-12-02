@@ -3542,6 +3542,7 @@
         "broken": "Pliki zadania są niespójne: przywróć je z Gita.",
         "interrupted": "Agent zatrzymał się bez wyniku: kontynuuj go, przejmij pracę albo cofnij krok.",
         "outcomeUnknown": "SpecFlow nie wie, czy agent nadal pracuje: sprawdź wynik w zadaniu.",
+        "outcomeUnknownSpecification": "SpecFlow nie wie, czy agent nadal pracuje: sprawdź wynik w jego sesji.",
         "sessionInput": "{{session}} czeka na Twoją odpowiedź"
       }
     },

@@ -6,6 +6,10 @@ import type {
 } from '@nevo/specflow-contracts/specs/workspace';
 import type { DocumentContentState } from '@nevo/specflow-contracts/documents';
 import type { AgentStepOrigin } from '@nevo/specflow-contracts/sessions';
+import type {
+  AgentUnavailableCause,
+  AgentUnavailableReason,
+} from '@nevo/specflow-contracts/workflow';
 import { type TaskGroup } from '../../tasks/read-model';
 
 export {
@@ -157,8 +161,8 @@ export interface BaseActivityEvent {
   readonly title: string;
   readonly description: string;
   /** `first_step_not_started`: the agent option's reason and cause, when the refusal names one. */
-  readonly agentReason?: string;
-  readonly agentCause?: string;
+  readonly agentReason?: AgentUnavailableReason;
+  readonly agentCause?: AgentUnavailableCause;
 }
 
 export interface TaskActivityEvent extends BaseActivityEvent {

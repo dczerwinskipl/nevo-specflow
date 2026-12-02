@@ -32,8 +32,8 @@ export interface WorkspaceActivityInput {
     readonly detail: string;
     readonly at: string;
     /** The agent option's reason and cause, when the refusal names one. */
-    readonly agentReason?: string;
-    readonly agentCause?: string;
+    readonly agentReason?: WorkspaceActivityRecord['agentReason'];
+    readonly agentCause?: WorkspaceActivityRecord['agentCause'];
   };
 }
 

@@ -83,8 +83,8 @@ export const treeStaticItemClassName =
 /**
  * A tree row that links to a place (for example a heading in a document's contents): the same
  * compact row, indent and hit area as `treeItemClassName`, normal weight at every level. The current
- * place (`aria-current`, for example `location`) is a quiet tint with a 2 px accent bar at the inline
- * start, never the selected-item block of an explorer. No icons: the row is its text.
+ * place (`aria-current`, for example `location`) is a quiet whole-row tint, never the selected-item
+ * block of an explorer. No icons: the row is its text.
  */
 export const treeLinkItemClassName = [
   hitAreaBlockClassName,
@@ -92,8 +92,6 @@ export const treeLinkItemClassName = [
   'text-content-secondary',
   'hover:bg-surface-hover hover:text-content-primary',
   '[&[aria-current]:not([aria-current=false])]:bg-surface-hover [&[aria-current]:not([aria-current=false])]:text-content-primary',
-  "before:absolute before:inset-y-1 before:left-0 before:w-0.5 before:rounded-full before:bg-transparent before:content-['']",
-  '[&[aria-current]:not([aria-current=false])]:before:bg-content-link',
   fastColorTransitionClassName,
 ].join(' ');
 

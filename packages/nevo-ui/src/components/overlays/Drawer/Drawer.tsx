@@ -25,7 +25,7 @@ export const DrawerOverlay = forwardRef<
   return (
     <Dialog.Overlay
       ref={ref}
-      className={cn('drawer-overlay fixed inset-0 z-40 bg-overlay', className)}
+      className={cn('drawer-overlay material-scrim fixed inset-0 z-40 bg-overlay', className)}
       {...props}
       {...designLayerMetadata({ layer: 'overlay' })}
     />
@@ -39,7 +39,7 @@ type DrawerCloseActionProps =
 export type DrawerSide = 'left' | 'right' | 'top' | 'bottom';
 
 const drawerPanelBaseClassName =
-  'drawer-panel fixed z-50 flex flex-col bg-surface-raised text-content-primary shadow-2xl outline-none';
+  'drawer-panel material-inspector fixed z-50 flex flex-col text-content-primary outline-none';
 
 const drawerSideClassNames: Record<DrawerSide, string> = {
   right: 'inset-y-0 right-0 w-full border-l border-border-default sm:w-[28rem] md:w-[30rem]',

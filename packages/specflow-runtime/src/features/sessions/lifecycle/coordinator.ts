@@ -399,6 +399,22 @@ export function createSessionCoordinator(
     });
   }
 
+  /** {@link recover} of one Turn that just detached unknown in this Runtime; no proof keeps it unknown. */
+  async function settleDetached(sessionId: string, turnId: string) {
+    try {
+      const [candidate] = await call<EffectRecoveryCandidate[]>({
+        op: 'effect-candidates',
+        sessionId,
+        turnId,
+      });
+      if (candidate) {
+        await recover(candidate, 'runtime-recovery', candidate.invocationId);
+      }
+    } catch {
+      /* Missing proof remains unknown: Check outcome or startup recovery asks again. */
+    }
+  }
+
   return {
     store,
     telemetry,
@@ -883,6 +899,13 @@ export function createSessionCoordinator(
             turnHold?.end();
             if (active.get(admitted.turnId) === live) {
               active.delete(admitted.turnId);
+            }
+
+            // A write Turn left unknown is settled at once when the evidence Check outcome uses
+            // already proves it (ADR 0027), e.g. a claim admission that failed before any provider
+            // process existed; otherwise it stays unknown, as startup recovery would leave it.
+            if (writing && uncertain && !closed) {
+              await settleDetached(sessionId, admitted.turnId);
             }
           }
         })();

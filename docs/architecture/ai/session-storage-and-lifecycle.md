@@ -239,6 +239,10 @@ settled first through the claim lifecycle (a `native-result` receipt with proces
 `interrupted`), and the Turn becomes interrupted with `PROCESS_STOPPED`, with commentary saying its
 output after the last persisted fact is unavailable and the workspace needs review. The common case,
 a Runtime that crashed and took its provider with it, therefore needs no click: startup settles it.
+A write Turn that ends unknown while its Runtime keeps running is asked the same way as soon as its
+invocation detaches, so an outcome the evidence already proves (for example a claim admission that
+failed with an Engine error before any provider process existed: retired as not dispatched) needs no
+click or restart either. Without that proof the Turn stays unknown; nothing retries it on a timer.
 A live identity or an OS answer that cannot be established keeps the Turn unknown and the claim
 held; a PID now used by a process created at another time does not count as alive. A read-only
 Turn with a recorded identity settles the same way, without a claim.

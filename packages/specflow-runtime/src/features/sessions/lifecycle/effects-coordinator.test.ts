@@ -26,9 +26,14 @@ afterEach(async () => {
 });
 /**
  * `lostProcess`: the driver records this native process and dispatches, then loses the agent (as a
- * Runtime crash does), leaving the Turn and its claim unknown.
+ * Runtime crash does), leaving the Turn and its claim unknown. `failedAdmissions`: that many claim
+ * admissions fail as an Engine error that is no refusal (a busy control lock), with no claim.
  */
-async function fixture(failTerminal = false, lostProcess?: NativeProcessIdentity) {
+async function fixture(
+  failTerminal = false,
+  lostProcess?: NativeProcessIdentity,
+  failedAdmissions = 0,
+) {
   root = await mkdtemp(join(tmpdir(), 'managed-effects-'));
   let phase = 'admitted',
     receipt: TurnOutcome = 'completed',
@@ -37,6 +42,17 @@ async function fixture(failTerminal = false, lostProcess?: NativeProcessIdentity
   const result = { kind: 'outcome' as const, outcome: 'completed' as const };
   const effects: SessionEffects = {
     admit(identity) {
+      if (failedAdmissions > 0) {
+        failedAdmissions--;
+
+        return Promise.reject(
+          new SessionError(
+            'SESSION_RECOVERY_REQUIRED',
+            'Engine execution evidence could not be confirmed.',
+          ),
+        );
+      }
+
       owner = identity;
       phase = 'admitted';
 
@@ -66,12 +82,28 @@ async function fixture(failTerminal = false, lostProcess?: NativeProcessIdentity
         },
       });
     },
-    reconcile: (identity) =>
-      Promise.resolve(
+    reconcile(identity) {
+      // As the Engine does: a claim that was never admitted (or only admitted) and no native
+      // dispatch is admitted under the lock and retired as not dispatched.
+      if (!identity.nativeDispatched && (owner === undefined || phase === 'admitted')) {
+        owner = identity;
+        phase = 'not-dispatched';
+      }
+
+      if (phase === 'not-dispatched' && owner?.binding === identity.binding) {
+        return Promise.resolve(
+          identity.nativeDispatched
+            ? undefined
+            : { process: 'stopped', outcome: 'interrupted', source: 'not-dispatched' },
+        );
+      }
+
+      return Promise.resolve(
         phase === 'settled' && owner?.binding === identity.binding
           ? { process: 'stopped', outcome: receipt, source: 'native-result' }
           : undefined,
-      ),
+      );
+    },
     settleStopped(identity) {
       // The claim lifecycle: only an unsettled, dispatched claim of the same binding settles.
       if (owner?.binding !== identity.binding || !['dispatched', 'unknown'].includes(phase)) {
@@ -234,6 +266,26 @@ it.each(['same-binding', 'changed-account', 'changed-workspace'])(
   // exceed Vitest's five-second unit-test budget without a lifecycle failure.
   20000,
 );
+
+// Dogfood 5b N1: an Engine error at claim admission (three agents started at once) left the Turn
+// "outcome unknown" for three hours, though no provider process was ever started, until the owner
+// pressed Check outcome. The same positive evidence settles it as soon as the Turn detaches.
+it('settles a Turn whose claim admission failed as not started, without a click or a restart', async () => {
+  const f = await fixture(false, undefined, 1);
+  await runtime!.start('actor', f.sessionId, { requestId: randomUUID(), message: 'Write' });
+  await vi.waitFor(async () =>
+    expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn).toBeUndefined(),
+  );
+  const snapshot = await runtime!.snapshot(f.sessionId, 'actor');
+  expect(snapshot.entries.at(-1)).toMatchObject({ kind: 'outcome', text: { text: 'interrupted' } });
+  expect(
+    snapshot.entries.some(
+      (entry) => entry.kind === 'commentary' && entry.text.text.includes('never reached provider'),
+    ),
+  ).toBe(true);
+  expect(f.phase()).toBe('not-dispatched');
+  expect(f.start).not.toHaveBeenCalled();
+}, 20000);
 
 /** A real process standing in for the agent, with the identity a launch records for it. */
 async function agentProcess() {

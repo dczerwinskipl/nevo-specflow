@@ -106,12 +106,17 @@ describe('creating a document by its complete relative path', () => {
     const project = await writableProject();
     await writeFile(join(project.dir, 'parent.md'), 'existing');
     await mkdir(join(project.dir, 'folder.md'));
-    for (const path of ['parent.md/child/notes.md', 'folder.md']) {
+    // An unregistered empty physical directory is invisible in the logical tree; publication
+    // still refuses it as a foreign target, rather than replacing it with a file.
+    for (const [path, code] of [
+      ['parent.md/child/notes.md', 'DOCUMENT_PATH_CONFLICT'],
+      ['folder.md', 'DOCUMENT_REVISION_CONFLICT'],
+    ] as const) {
       expect(
         await failure(
           applyDocumentChange(project.engine, project.specId, randomUUID(), create(path), options),
         ),
-      ).toMatchObject({ code: 'DOCUMENT_PATH_CONFLICT' });
+      ).toMatchObject({ code });
     }
 
     expect(await checkoutClaimFree(project)).toBe(true);

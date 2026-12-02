@@ -266,7 +266,7 @@ distinct reasons of the ActionReason set.
 #### Instructions and actions
 
 - Optional `How to write a <type> document` disclosure contains type/template `instructions`, closed by default, never stored.
-- **Create:** send type, applicable archetype `templateId` and path. On success announce the document and open it in a new **edit** tab.
+- **Create:** send type, applicable archetype `templateId` and path. On success clear tree filters and expand the actual destination's ancestors, announce the document and open it in a new **edit** tab.
 
 #### Dialog layout and focus
 

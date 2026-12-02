@@ -296,6 +296,14 @@ export function DocumentsExplorer({
           error={error}
           resumable={resumable}
           operations={operations.actions}
+          onCreated={(createdPath) => {
+            setFilter(noTreeFilter);
+            setClosed((value) =>
+              value.filter(
+                (folder) => !createdPath.toLowerCase().startsWith(folder.toLowerCase() + '/'),
+              ),
+            );
+          }}
           onClose={() => {
             operations.actions.clearError();
             setTypeRequest(undefined);

@@ -249,7 +249,7 @@ describe('tasks and workflow against a real project', () => {
 
   // F05: the offline owner CLI (`local:<os-user>`) is a writer like any other while an agent Turn
   // holds the project; the refusal names the Session, and reads keep working.
-  it('refuses the local owner while an agent Turn holds the project, naming its Session', async () => {
+  it('refuses the local owner while an agent Turn holds the checkout, its Session in the details', async () => {
     const root = await project();
     const { specId } = json<{ specId: string }>(
       await cli(root, ['specs', 'create', '--archetype', 'minimal', '--title', 'Held', '--json']),
@@ -273,7 +273,7 @@ describe('tasks and workflow against a real project', () => {
     ]);
     expect(refused.exit).toBe(1);
     expect(refused.err.join('\n')).toContain(
-      `WORKFLOW_SPECIFICATION_BUSY: An agent Session Turn (Session ${intent.ownerId})`,
+      'WORKFLOW_SPECIFICATION_BUSY: An agent Session Turn holds the write claim of this checkout',
     );
     expect(json<{ error: unknown }>(refused).error).toMatchObject({
       code: 'WORKFLOW_SPECIFICATION_BUSY',

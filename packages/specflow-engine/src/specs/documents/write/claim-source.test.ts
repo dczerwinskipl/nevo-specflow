@@ -7,7 +7,7 @@ import { claimConflictOf } from './claim-source';
 const SESSION = '0c7bd804-18d3-41a1-9ae7-96425bce149e';
 
 const heldBy = (phase: 'admitted' | 'dispatched' | 'unknown') =>
-  new SharedResourceError('RESOURCE_CONFLICT', agentTurnClaimMessage(SESSION, phase), {
+  new SharedResourceError('RESOURCE_CONFLICT', agentTurnClaimMessage(phase), {
     kind: 'external',
     operationId: '7d1f0c64-4a39-4a8b-9a3b-2f9b8f0e7c11',
     ownerId: SESSION,
@@ -20,8 +20,9 @@ describe('the refusal of a write while an agent execution claim holds the checko
       const conflict = claimConflictOf(heldBy(phase));
       expect(conflict.cause).toBe('busy-agent-turn');
       expect(conflict.message).toContain(
-        `(Session ${SESSION}) holds the write claim of this checkout`,
+        'An agent Session Turn holds the write claim of this checkout',
       );
+      expect(conflict.message).not.toContain(SESSION);
       expect(conflict.message).toContain('Retry once the Turn has ended');
     }
   });
@@ -29,7 +30,8 @@ describe('the refusal of a write while an agent execution claim holds the checko
   it('says a Turn whose outcome is unknown has ended and its Session needs resolving', () => {
     const conflict = claimConflictOf(heldBy('unknown'));
     expect(conflict.cause).toBe('busy-agent-turn-unknown');
-    expect(conflict.message).toContain(`(Session ${SESSION}) ended without a verified outcome`);
+    expect(conflict.message).toContain('An agent Session Turn ended without a verified outcome');
+    expect(conflict.message).not.toContain(SESSION);
     expect(conflict.message).toContain('use Check outcome, or recover the Session');
     expect(conflict.message).not.toContain('Retry once the Turn has ended');
   });

@@ -81,18 +81,16 @@ const createClaims: ClaimSource<CreateJournal> = {
 
 /**
  * The refusal of a write while an agent Session Turn holds the write claim of the checkout the write
- * goes to (`checkout:`, see the workspace execution claims): it names the Session and what to do. A
+ * goes to (`checkout:`, see the workspace execution claims): what holds it and what to do. The
+ * Session is named only in the refusal's details (`ownerId`), never by its id in the words. A
  * running Turn (`admitted`, `dispatched`) refuses until it ends, its own Engine commands included. A
  * claim in `unknown` belongs to a Turn that has already ended without a verified outcome: waiting
  * does not release it, only resolving the Session does (Check outcome, or its recovery).
  */
-export function agentTurnClaimMessage(
-  sessionId: string,
-  phase: 'admitted' | 'dispatched' | 'unknown',
-): string {
+export function agentTurnClaimMessage(phase: 'admitted' | 'dispatched' | 'unknown'): string {
   if (phase === 'unknown') {
     return (
-      `An agent Session Turn (Session ${sessionId}) ended without a verified outcome, so its ` +
+      'An agent Session Turn ended without a verified outcome, so its ' +
       'write claim on this checkout is still held and no other Engine write to this checkout is ' +
       'admitted. Waiting does not release it: open the Session and use Check outcome, or recover ' +
       'the Session, then retry.'
@@ -100,7 +98,7 @@ export function agentTurnClaimMessage(
   }
 
   return (
-    `An agent Session Turn (Session ${sessionId}) holds the write claim of this checkout: no other ` +
+    'An agent Session Turn holds the write claim of this checkout: no other ' +
     'Engine write to this checkout is admitted until that Turn ends, including the Task and ' +
     'document commands run inside the Turn. Retry once the Turn has ended, or stop it.'
   );
@@ -205,11 +203,7 @@ export async function assertNoForeignExecutionClaim(
   const resources = typeof requested === 'function' ? await requested() : requested;
   const holder = foreignExecutionClaim(journals, self, resources);
   if (holder !== undefined) {
-    throw new SharedResourceError(
-      'RESOURCE_CONFLICT',
-      agentTurnClaimMessage(holder.ownerId, holder.phase),
-      holder,
-    );
+    throw new SharedResourceError('RESOURCE_CONFLICT', agentTurnClaimMessage(holder.phase), holder);
   }
 }
 

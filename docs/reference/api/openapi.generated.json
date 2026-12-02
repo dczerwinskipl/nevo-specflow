@@ -20187,6 +20187,68 @@
                         "workId": {
                           "$ref": "#/components/schemas/WorkId"
                         },
+                        "operation": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "read"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "edit"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "write"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "list"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "search"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "command"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "test"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "web"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "other"
+                              ]
+                            }
+                          ]
+                        },
+                        "subject": {
+                          "type": "string",
+                          "maxLength": 1024
+                        },
                         "label": {
                           "type": "string",
                           "maxLength": 1024

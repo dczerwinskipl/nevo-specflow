@@ -444,6 +444,16 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
                     ),
                   }
                 : {}),
+              // The Specification's own agent attempt: an interrupted one needs the owner too.
+              ...(agentExecution
+                ? {
+                    specificationAttempt: (specId: string) =>
+                      agentExecution.agentStepExecution.turnActivity({
+                        kind: 'specification',
+                        specId,
+                      }),
+                  }
+                : {}),
             },
           }),
       sessions: sessionReferences,

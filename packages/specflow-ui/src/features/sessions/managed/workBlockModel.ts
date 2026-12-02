@@ -1,4 +1,4 @@
-import type { SessionSnapshot, WorkDigest } from '@nevo/specflow-contracts/sessions';
+import type { SessionSnapshot, ToolOperation, WorkDigest } from '@nevo/specflow-contracts/sessions';
 
 type CurrentActivity = NonNullable<SessionSnapshot['currentActivity']>;
 type ActiveTurn = NonNullable<SessionSnapshot['activeTurn']>;
@@ -8,6 +8,10 @@ export interface LiveActivity {
   kind: CurrentActivity['kind'];
   /** Runtime's own label (a tool title for `tool`); absent when only the Turn state is known. */
   label?: string;
+  /** The running tool's classification (`tool` only): named in the UI's own words when known. */
+  operation?: ToolOperation;
+  /** What the running tool acts on (a path, a command's first line), after its operation. */
+  subject?: string;
 }
 
 /**
@@ -29,7 +33,12 @@ export function liveActivity(
   if (currentActivity?.turnId === activeTurn.turnId) {
     return currentActivity.kind === 'attention'
       ? undefined
-      : { kind: currentActivity.kind, label: currentActivity.label };
+      : {
+          kind: currentActivity.kind,
+          label: currentActivity.label,
+          ...(currentActivity.operation ? { operation: currentActivity.operation } : {}),
+          ...(currentActivity.subject ? { subject: currentActivity.subject } : {}),
+        };
   }
 
   switch (activeTurn.state) {

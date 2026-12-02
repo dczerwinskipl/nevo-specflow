@@ -111,8 +111,9 @@ no trailing arrow and no row actions menu.
   it, and its line says how many more items there are ("1 more item requires attention"). The
   items are the Overview's own: besides the workflow's, any associated Session that waits for input
   ("<session> waits for your input"; the row leads with it and never says "agent working since"
-  while the agent waits for you) and a Task's agent attempt that stopped without a result or whose
-  outcome is unknown. An attention signal that is not the workflow's (demo evidence only) keeps its passive icon
+  while the agent waits for you) and an agent attempt, of a Task or of the Specification's own
+  step, that stopped without a result or whose outcome is unknown (so a step an agent no longer
+  works on, for example after a hard kill, never reads "agent working since"). An attention signal that is not the workflow's (demo evidence only) keeps its passive icon
   (review: document inspection; blocked: warning; input, decision or unknown reason: conversation)
   with the step block as its one concurrent qualifier; without a workflow position a Session count
   ("1 session active") is that qualifier. Summary prose is never a link.

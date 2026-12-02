@@ -352,10 +352,10 @@ export const HoldOutcomeUnknownOnOtherSubject: Story = {
       within(alert).getByText('Nothing can be saved in this checkout right now.'),
     ).toBeVisible();
     await expect(
-      within(alert).getByRole('link', { name: 'Token exchange endpoint and session cookie' }),
+      within(alert).getByRole('link', { name: 'Rate-limit session refresh' }),
     ).toBeVisible();
     await expect(
-      within(alert).getByRole('link', { name: 'Implement token exchange' }),
+      within(alert).getByRole('link', { name: 'Implement session refresh limits' }),
     ).toBeVisible();
     await expect(actionsOf(now)).toEqual([]);
   },

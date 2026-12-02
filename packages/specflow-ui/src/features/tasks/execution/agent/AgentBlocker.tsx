@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
-import { Alert, Button } from '@nevo/ui';
+import { Alert, Button, Typography } from '@nevo/ui';
 import { useWorkspaces } from '../../../workspaces/read-model';
 import { CopyAction } from '../specification/CopyAction';
 import { NO_AGENT_REASONS, type UnavailableAgent } from './agentOption';
@@ -82,8 +82,11 @@ export function Paths({ option }: { readonly option: UnavailableAgent }) {
 
 /**
  * What blocks the start, as one attention Alert: what, why and what to do, with the action that
- * resolves it (Check again) inside the alert, never in the dialog footer. The Runtime's plain
- * `detail` (which provider is not ready and why, who holds the checkout, how many agents work) is shown as it is.
+ * resolves it (Check again) inside the alert, never in the dialog footer. A reason the UI has its
+ * own words for is said in them (the agent limit), never the Runtime's English `detail`; the
+ * Runtime's `detail` stays only where it says what the reason code alone cannot (which provider is
+ * not ready and why, who holds the checkout). A configuration key an admin needs is not part of the
+ * sentence: it is a secondary line under the hint.
  * `urgent` is a refusal of a start just sent (`role="alert"`); before that the explanation is a status.
  */
 export function AgentBlocker({
@@ -122,6 +125,8 @@ export function AgentBlocker({
       }
     | undefined;
   let hint: string | undefined;
+  // The project setting that governs the blocker, for whoever maintains the project.
+  let setting: string | undefined;
   if (option.reason === 'dirty-baseline' || option.reason === 'owner-work-uncommitted') {
     key = option.reason === 'dirty-baseline' ? 'dirty' : 'ownerWork';
     if (option.reason === 'dirty-baseline' && option.leftBy) {
@@ -164,7 +169,7 @@ export function AgentBlocker({
     }
   } else if (option.reason === 'agent-limit') {
     key = 'agentLimit';
-    detail = true;
+    setting = 'setting';
   } else if (option.reason === 'demo') {
     key = 'demo';
     needsCheck = false;
@@ -209,6 +214,14 @@ export function AgentBlocker({
             values,
           )}
         </p>
+        {setting ? (
+          <Typography as="p" variant="body-sm" className="text-content-secondary">
+            <Trans
+              i18nKey={`${base}.${setting}` as 'workflowExecution.agent.blocker.agentLimit.setting'}
+              components={{ code: <span className="font-mono [overflow-wrap:anywhere]" /> }}
+            />
+          </Typography>
+        ) : null}
         {needsCheck && onCheckAgain ? (
           <div className="flex flex-wrap gap-2 pt-1">
             <Button

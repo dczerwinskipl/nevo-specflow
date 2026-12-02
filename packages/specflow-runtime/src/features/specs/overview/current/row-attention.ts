@@ -29,10 +29,81 @@ export type OverviewAttemptAttentionSource = (
   specId: string,
 ) => Promise<readonly WorkspaceAttention[] | undefined>;
 
+/**
+ * Where the current Turn of the Specification's own open agent attempt is (agent step execution's
+ * reading, the one its Now uses); `undefined` when it knows none. `step` and `attempt` name the
+ * attempt it read.
+ */
+export interface SpecificationAttemptTurn {
+  readonly step: string;
+  readonly attempt: number;
+  readonly turn: 'working' | 'stopping' | 'unknown' | 'ended' | 'session-missing';
+  readonly applying?: boolean;
+}
+
+export type OverviewSpecificationAttemptSource = (
+  specId: string,
+) => Promise<SpecificationAttemptTurn | undefined>;
+
 /** What a list row adds to its workflow's attention, from the owners the Overview reads too. */
 export interface OverviewRowAttentionSources {
   readonly sessionInput?: OverviewSessionInputSource;
   readonly attemptAttention?: OverviewAttemptAttentionSource;
+  /** The Specification's own agent attempt (a step of the Specification, not of a Task). */
+  readonly specificationAttempt?: OverviewSpecificationAttemptSource;
+}
+
+/** The codes of an open agent attempt the owner has to decide on, as the Tasks' items use them. */
+const ATTEMPT_INTERRUPTED = 'attempt-interrupted';
+const ATTEMPT_OUTCOME_UNKNOWN = 'attempt-outcome-unknown';
+
+/**
+ * The Requires attention item of the Specification's own agent attempt, as a Task's attempt adds
+ * one (dogfood 5b: a Specification step's attempt that a hard kill interrupted read "agent working"
+ * on its list row): `attempt-interrupted` when its Turn ended without a result that moved the run
+ * (or it never got its Session), `attempt-outcome-unknown` when its process may still run, nothing
+ * while it works or is stopping. Only for the attempt the row names (an agent's, at its step).
+ * Pure.
+ */
+export function specificationAttemptItem(
+  spec: CurrentSpecRecord,
+  turn: SpecificationAttemptTurn | undefined,
+): WorkspaceAttention | undefined {
+  const workflow = spec.workflow;
+  if (
+    !turn ||
+    workflow?.kind !== 'step' ||
+    workflow.state !== 'active' ||
+    workflow.attempt?.actor.class !== 'agent' ||
+    workflow.attempt.number !== turn.attempt
+  ) {
+    return undefined;
+  }
+
+  const interrupted = (turn.turn === 'ended' && !turn.applying) || turn.turn === 'session-missing';
+  if (!interrupted && turn.turn !== 'unknown') {
+    return undefined;
+  }
+
+  return {
+    id: `specification-attention.${spec.id}.attempt`,
+    kind: 'specification',
+    title: spec.title,
+    targetId: spec.id,
+    priority: 'normal',
+    ...(interrupted
+      ? {
+          reason:
+            'The agent stopped without a result: continue it, take it over or return the step.',
+          code: ATTEMPT_INTERRUPTED,
+        }
+      : {
+          reason: 'SpecFlow cannot tell whether the agent is still working: check its outcome.',
+          code: ATTEMPT_OUTCOME_UNKNOWN,
+        }),
+    ...(workflow.step ? { stepTitle: workflow.step.title } : {}),
+    actor: 'owner',
+  };
 }
 
 /** Where a failed reading of one row is reported (the request's logger). */
@@ -67,8 +138,8 @@ export function permittedSessionInput(
 
 /**
  * A list row with the Overview's other Requires attention items added to its workflow's (dogfood
- * round 5, D9): the Sessions that wait for the owner's input and the Tasks' interrupted or unknown
- * agent attempts. The count is all of them; the first item is the one the Overview lists first (by
+ * round 5, D9): the Sessions that wait for the owner's input and the interrupted or unknown agent
+ * attempts (the Specification's own and its Tasks'). The count is all of them; the first item is the one the Overview lists first (by
  * priority, then in its order: a broken Task, a Session that waits for input, the workflow's items,
  * the attempts' items). A row whose workflow cannot be read stays as it is. Pure.
  */
@@ -106,6 +177,15 @@ export function withRowAttention(
 /** Whether a row can have attention beyond its workflow's: its workflow is read and not ended. */
 function mayNeedOwner(spec: CurrentSpecRecord): boolean {
   return spec.signals !== null && spec.workflow !== null && spec.workflow.kind !== 'ended';
+}
+
+/** Whether a row's own step has an agent attempt: the Specification's step an agent works on. */
+function hasAgentAttempt(spec: CurrentSpecRecord): boolean {
+  return (
+    spec.workflow?.kind === 'step' &&
+    spec.workflow.state === 'active' &&
+    spec.workflow.attempt?.actor.class === 'agent'
+  );
 }
 
 /** Whether a row's Tasks can have an open agent attempt: some Task is in progress at a wait step. */
@@ -148,8 +228,8 @@ export async function composeRowAttention(
     readonly log?: OverviewRowAttentionLog;
   },
 ): Promise<CurrentSpecRecord[]> {
-  const { sessionInput, attemptAttention } = sources;
-  if (!sessionInput && !attemptAttention) {
+  const { sessionInput, attemptAttention, specificationAttempt } = sources;
+  if (!sessionInput && !attemptAttention && !specificationAttempt) {
     return [...specs];
   }
 
@@ -175,16 +255,20 @@ export async function composeRowAttention(
       return spec;
     }
 
-    const [input, attempts] = await Promise.all([
+    const [input, attempts, own] = await Promise.all([
       sessionInput ? read(spec, 'waiting Sessions', () => sessionInput(spec.id)) : undefined,
       attemptAttention && mayHaveAttempts(spec)
         ? read(spec, 'agent attempts', () => attemptAttention(spec.id))
         : undefined,
+      specificationAttempt && hasAgentAttempt(spec)
+        ? read(spec, 'agent attempt', () => specificationAttempt(spec.id))
+        : undefined,
     ]);
+    const ownItem = specificationAttemptItem(spec, own);
 
     return withRowAttention(spec, {
       sessions: input ? permittedSessionInput(spec.id, input, context.authorization) : [],
-      attempts: attempts ?? [],
+      attempts: [...(ownItem ? [ownItem] : []), ...(attempts ?? [])],
     });
   });
 }

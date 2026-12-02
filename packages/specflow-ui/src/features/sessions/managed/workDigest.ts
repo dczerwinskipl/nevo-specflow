@@ -66,6 +66,16 @@ function kindList(counts: WorkDigest['opened'], t: TFunction) {
 function liveText(live: LiveActivity, t: TFunction): string {
   switch (live.kind) {
     case 'tool':
+      // The UI's own words for a known operation (as Work history names it); the provider's tool
+      // name only for an operation the UI has no words for.
+      if (live.operation && live.operation !== 'other') {
+        const verb = t(`managedSession.workSummary.live.operation.${live.operation}`);
+
+        return live.subject
+          ? t('managedSession.workSummary.live.toolOn', { verb, subject: live.subject })
+          : t('managedSession.workSummary.live.toolOngoing', { verb });
+      }
+
       return live.label
         ? t('managedSession.workSummary.live.tool', { label: live.label })
         : t('managedSession.workSummary.live.toolUnnamed');

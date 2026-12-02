@@ -923,6 +923,40 @@ describe('durable Session store', () => {
       }),
     ).rejects.toMatchObject({ code: 'INTERACTION_EXPIRED' });
   });
+  it('says what a running tool does, so a client names it in its own words', async () => {
+    const { sessionId } = await create();
+    const start = await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      input: { requestId: randomUUID(), message: 'Inspect' },
+    });
+    const facts: DriverFact[] = [
+      { kind: 'work-open', key: 'w', workKind: 'tool', title: 'Edit' },
+      {
+        kind: 'action-open',
+        key: 'a',
+        parentKey: 'w',
+        title: 'Edit',
+        operation: 'edit',
+        subject: 'docs/a.md',
+      },
+    ];
+    let driverSeq = 0;
+    for (const fact of facts) {
+      validateDriverFact(fact);
+      await store!.call({ op: 'fact', sessionId, ...start, driverSeq: ++driverSeq, fact });
+    }
+
+    const snapshot = await snap(sessionId);
+    expect(sessionValidators.snapshot(snapshot)).toBe(true);
+    expect(snapshot.currentActivity).toMatchObject({
+      kind: 'tool',
+      label: 'Edit',
+      operation: 'edit',
+      subject: 'docs/a.md',
+    });
+  });
   it('bounds activity labels for valid long and multi-byte Work titles', async () => {
     const { sessionId } = await create();
     const start = await store!.call<StartAdmission>({

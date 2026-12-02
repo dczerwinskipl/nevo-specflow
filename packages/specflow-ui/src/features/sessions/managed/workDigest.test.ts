@@ -76,4 +76,24 @@ describe('describeWorkBlock', () => {
     ).toBe('Bash: pnpm test');
     expect(describeWorkBlock(block({ live: { kind: 'reasoning' } }), pl).live).toBe('Myśli…');
   });
+
+  it('names a running tool of a known operation in the UI words, never the provider tool name', () => {
+    expect(
+      describeWorkBlock(block({ live: { kind: 'tool', label: 'Edit', operation: 'edit' } }), pl)
+        .live,
+    ).toBe('Edytuje plik…');
+    expect(
+      describeWorkBlock(
+        block({
+          live: { kind: 'tool', label: 'Bash', operation: 'command', subject: 'pnpm test' },
+        }),
+        en,
+      ).live,
+    ).toBe('Running a command · pnpm test');
+    // An operation the UI has no words for keeps the provider's own title.
+    expect(
+      describeWorkBlock(block({ live: { kind: 'tool', label: 'Skill', operation: 'other' } }), pl)
+        .live,
+    ).toBe('Skill');
+  });
 });

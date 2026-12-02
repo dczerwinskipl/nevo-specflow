@@ -2107,7 +2107,19 @@
       },
       "live": {
         "tool": "{{label}}",
+        "toolOngoing": "{{verb}}…",
+        "toolOn": "{{verb}} · {{subject}}",
         "toolUnnamed": "Wykonuje narzędzie…",
+        "operation": {
+          "read": "Czyta plik",
+          "edit": "Edytuje plik",
+          "write": "Zapisuje plik",
+          "list": "Listuje pliki",
+          "search": "Przeszukuje",
+          "command": "Uruchamia polecenie",
+          "test": "Uruchamia testy",
+          "web": "Pobiera z sieci"
+        },
         "reasoning": "Myśli…",
         "responding": "Pisze odpowiedź",
         "commentary": "Opisuje postęp…",
@@ -2669,7 +2681,8 @@
         "agentLimit": {
           "title": "Pracuje tylu agentów, ilu pozwala projekt",
           "body": "Teraz pracują agenci innych specyfikacji, tylu, ilu ten projekt uruchamia naraz. Każdy z nich to osobny proces dostawcy, więc projekt ogranicza, ile działa jednocześnie.",
-          "hint": "Poczekaj, aż któryś się zatrzyma, i sprawdź ponownie. Opiekun projektu może podnieść limit przez sessions.maxConcurrentAgents w .nevo/config.yaml."
+          "hint": "Poczekaj, aż któryś się zatrzyma, i sprawdź ponownie. Opiekun projektu może podnieść limit.",
+          "setting": "Ustawienie: <code>sessions.maxConcurrentAgents</code> w <code>.nevo/config.yaml</code>"
         },
         "demo": {
           "title": "W demo agenci nie działają",
@@ -2775,6 +2788,7 @@
       "postActionHeld": "Krok jest zakończony. {{edited}} zmieniono poza SpecFlow po zapisaniu przez SpecFlow, więc pliki tego zadania oraz zadań dodanych lub usuniętych od tego czasu pozostają niezatwierdzone; reszta stanu przepływu jest zatwierdzona. Zatwierdź te pliki w Git; w przeciwnym razie obejmie je Zamknięcie.",
       "alreadyFinished": "Ten krok został już zakończony. Poniżej widać, co można zrobić teraz.",
       "firstStepNotStarted": "Agent nie rozpoczął kroku {{step}} po utworzeniu specyfikacji.",
+      "firstStepNotStartedWhy": "{{why}}.",
       "firstStepNotStartedNext": "Nic nie zostało uruchomione. Użyj „Uruchom z agentem”, aby spróbować ponownie, albo rozpocznij krok samodzielnie.",
       "reevaluateWait": "Zakończ oczekiwanie",
       "retryWait": "Ponów zakończenie oczekiwania",

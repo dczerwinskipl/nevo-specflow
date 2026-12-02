@@ -1347,3 +1347,36 @@ it('says in Now why the agent Create asked for did not start, and that nothing s
     ),
   ).toBeTruthy();
 });
+
+it("says a refused first step's agent reason in its own words, not the Runtime's sentence", () => {
+  renderWith(
+    <WorkflowNow
+      subject={{ specId: SPEC }}
+      projection={{
+        ...specificationWorkflowProjection('waiting'),
+        firstStepNotStarted: {
+          status: 'not-started',
+          step: { id: 'requirements', title: 'Gather requirements' },
+          code: 'WORKFLOW_AGENT_UNAVAILABLE',
+          agent: {
+            kind: 'unavailable',
+            reason: 'agent-limit',
+            detail: '3 agents are already working (sessions.maxConcurrentAgents: 3).',
+          },
+          detail: '3 agents are already working (sessions.maxConcurrentAgents: 3).',
+          at: '2026-11-27T11:42:58.000Z',
+        },
+      }}
+      headingId="now"
+      links={{}}
+      artifactOptions={[]}
+    />,
+  );
+
+  expect(
+    screen.getByText(
+      /created\. As many agents as the project allows are working\. Nothing was started\./,
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByText(/maxConcurrentAgents/)).toBeNull();
+});

@@ -542,7 +542,7 @@ export function attemptWorkingSnapshot(queued = false): SessionSnapshot {
     ],
     {
       activeTurn: { turnId: firstTurn, state: 'active', revision: 1, startedAt: at(0) },
-      currentActivity: { kind: 'tool', turnId: firstTurn, label: 'Edit' },
+      currentActivity: { kind: 'tool', turnId: firstTurn, operation: 'edit', label: 'Edit' },
     },
   );
 

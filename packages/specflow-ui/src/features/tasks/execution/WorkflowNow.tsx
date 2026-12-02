@@ -604,6 +604,22 @@ export function WorkflowNow({
   // Create was asked to start the first step with an agent and the start was refused: said until
   // the run starts, with why; Run with agent (offered below) tries again.
   const refusedFirstStep = projection.firstStepNotStarted;
+  // Why, in the UI's own words when the refusal names an agent reason (the blocker's title, as
+  // Run with agent says it); the Runtime's sentence only for a refusal without one.
+  const refusedAgent =
+    refusedFirstStep?.agent?.kind === 'unavailable' ? refusedFirstStep.agent : undefined;
+  const refusedWhy =
+    refusedFirstStep && refusedAgent
+      ? t('workflowExecution.now.firstStepNotStartedWhy', {
+          why: t(
+            `workflowExecution.agent.blocker.${blockerKeyOf(refusedAgent)}.title` as 'workflowExecution.agent.blocker.dirty.title',
+            {
+              step: refusedFirstStep.step.title || refusedFirstStep.step.id,
+              role: t('workflowExecution.agent.roleFallback'),
+            },
+          ),
+        })
+      : refusedFirstStep?.detail;
   const note = (
     <>
       {refusedFirstStep ? (
@@ -611,7 +627,7 @@ export function WorkflowNow({
           {t('workflowExecution.now.firstStepNotStarted', {
             step: refusedFirstStep.step.title || refusedFirstStep.step.id,
           })}
-          {refusedFirstStep.detail ? ` ${refusedFirstStep.detail}` : null}{' '}
+          {refusedWhy ? ` ${refusedWhy}` : null}{' '}
           {t('workflowExecution.now.firstStepNotStartedNext')}
         </InlineNote>
       ) : null}

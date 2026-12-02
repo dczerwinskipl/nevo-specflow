@@ -856,7 +856,10 @@ function useAgentAttemptNowParts({
               : null}
             {links.attempt ? (
               <>
-                {' '}
+                {/* A separator, so the last kept file name and the link never read as one. */}
+                <span aria-hidden="true" className="text-content-muted">
+                  {' · '}
+                </span>
                 <TextAction onClick={links.attempt}>
                   {t('workflowExecution.agentAttempt.seeAttempt')}
                 </TextAction>

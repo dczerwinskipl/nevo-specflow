@@ -9,6 +9,15 @@ describe('liveActivity', () => {
       kind: 'tool',
       label: 'Read a.ts',
     });
+    expect(
+      liveActivity(activeTurn, {
+        kind: 'tool',
+        turnId: 't',
+        label: 'Edit',
+        operation: 'edit',
+        subject: 'a.ts',
+      }),
+    ).toEqual({ kind: 'tool', label: 'Edit', operation: 'edit', subject: 'a.ts' });
     expect(liveActivity(activeTurn, { kind: 'attention', turnId: 't', label: 'x' })).toBe(
       undefined,
     );

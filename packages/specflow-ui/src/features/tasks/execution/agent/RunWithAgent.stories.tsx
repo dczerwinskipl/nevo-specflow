@@ -64,7 +64,9 @@ export const NewSession: Story = {
     await expect(within(dialog).getByText('Run with agent: Implementation')).toBeVisible();
     // The Task by its title, never its key (dogfood 4b).
     await expect(
-      within(dialog).getByText(/this step of Return users to where they were on its own/),
+      within(dialog).getByText(
+        /this step of Token exchange endpoint and session cookie on its own/,
+      ),
     ).toBeVisible();
     await expect(within(dialog).queryByText(/this step of t-04/)).toBeNull();
     await expect(await within(dialog).findByRole('radio', { name: /Claude/ }, wait)).toBeChecked();
@@ -186,10 +188,10 @@ export const CheckoutBusy: Story = {
     await expect(within(dialog).getByText('Another agent works in this checkout')).toBeVisible();
     // Named by the Task it works on and its Session (the step), never by a Session id (D8).
     await expect(
-      within(dialog).getByRole('link', { name: 'Token exchange endpoint and session cookie' }),
+      within(dialog).getByRole('link', { name: 'Rate-limit session refresh' }),
     ).toBeVisible();
     await expect(
-      within(dialog).getByRole('link', { name: 'Implement token exchange' }),
+      within(dialog).getByRole('link', { name: 'Implement session refresh limits' }),
     ).toBeVisible();
     await expect(within(dialog).queryByText(/Session s-/)).toBeNull();
     await expectFooter(dialog, false);
@@ -205,7 +207,7 @@ export const DirtyTakenOver: Story = {
     await expect(within(dialog).getByText(/before you took its step over/)).toBeVisible();
     await expect(within(dialog).queryByText(/changed outside SpecFlow/)).toBeNull();
     await expect(
-      within(dialog).getByRole('link', { name: 'Token exchange endpoint and session cookie' }),
+      within(dialog).getByRole('link', { name: 'Rate-limit session refresh' }),
     ).toBeVisible();
     await expectFooter(dialog, false);
   },
@@ -219,7 +221,16 @@ export const AgentLimit: Story = {
     await expect(
       within(dialog).getByText('As many agents as the project allows are working'),
     ).toBeVisible();
-    await expect(within(dialog).getByText(/sessions\.maxConcurrentAgents: 3/)).toBeVisible();
+    // The reason in the UI's own words, never the Runtime's English sentence; the setting an
+    // admin needs is a secondary line, not part of the sentence.
+    await expect(within(dialog).getByText(/as many as this project runs at once/)).toBeVisible();
+    await expect(within(dialog).queryByText(/maxConcurrentAgents: 3/)).toBeNull();
+    await expect(
+      within(dialog).getByText('A project maintainer can raise the limit.', { exact: false }),
+    ).toBeVisible();
+    await expect(within(dialog).getByText(/^Setting:/)).toHaveTextContent(
+      'Setting: sessions.maxConcurrentAgents in .nevo/config.yaml',
+    );
     await expectFooter(dialog, false);
   },
 };

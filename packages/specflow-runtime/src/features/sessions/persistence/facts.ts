@@ -323,6 +323,20 @@ export function createProviderFacts({
         }
       }
 
+      // The running tool says what it does (its newest action), so a client names it in its own
+      // words; the label stays the provider's title.
+      const activity = s.snapshot.currentActivity;
+      if (activity?.workId === w.workId && activity.kind === 'tool') {
+        s.snapshot.currentActivity = {
+          turnId: activity.turnId,
+          workId: activity.workId,
+          kind: activity.kind,
+          operation: action.operation,
+          ...(action.subject ? { subject: action.subject } : {}),
+          label: activity.label,
+        };
+      }
+
       w.revision++;
       w.updatedAt = now();
       run('UPDATE work SET data=? WHERE id=?', JSON.stringify(w), w.workId);

@@ -2103,7 +2103,19 @@
       },
       "live": {
         "tool": "{{label}}",
+        "toolOngoing": "{{verb}}…",
+        "toolOn": "{{verb}} · {{subject}}",
         "toolUnnamed": "Running a tool…",
+        "operation": {
+          "read": "Reading a file",
+          "edit": "Editing a file",
+          "write": "Writing a file",
+          "list": "Listing files",
+          "search": "Searching",
+          "command": "Running a command",
+          "test": "Running tests",
+          "web": "Fetching from the web"
+        },
         "reasoning": "Thinking…",
         "responding": "Writing the answer",
         "commentary": "Describing progress…",
@@ -2669,7 +2681,8 @@
         "agentLimit": {
           "title": "As many agents as the project allows are working",
           "body": "Agents of other specifications are working right now, as many as this project runs at once. Each one runs its own provider process, so the project limits how many run together.",
-          "hint": "Wait until one of them stops, then check again. A maintainer can raise the limit with sessions.maxConcurrentAgents in .nevo/config.yaml."
+          "hint": "Wait until one of them stops, then check again. A project maintainer can raise the limit.",
+          "setting": "Setting: <code>sessions.maxConcurrentAgents</code> in <code>.nevo/config.yaml</code>"
         },
         "demo": {
           "title": "Agents do not run in the demo",
@@ -2775,6 +2788,7 @@
       "postActionHeld": "The step is finished. {{edited}} changed outside SpecFlow after SpecFlow wrote it, so the files of its Task, and of Tasks added or removed since, stay uncommitted; the rest of the workflow state is committed. Commit those files with Git; otherwise Close includes them.",
       "alreadyFinished": "This step was already finished. What you can do now is shown below.",
       "firstStepNotStarted": "The agent did not start {{step}} after the specification was created.",
+      "firstStepNotStartedWhy": "{{why}}.",
       "firstStepNotStartedNext": "Nothing was started. Run with agent to try again, or start the step yourself.",
       "reevaluateWait": "End wait",
       "retryWait": "Retry ending wait",

@@ -8,6 +8,14 @@ import type { AgentLaunch, AgentOption } from '@nevo/specflow-contracts/workflow
 export const SESSION_ID = 's-7f3a';
 export const SESSION_TITLE = 'Implement token exchange';
 
+/**
+ * Another Task of the same Specification, whose agent holds the checkout or left files behind: never
+ * the story Task itself, whose page the dialog opens over.
+ */
+export const HOLDER_SESSION_ID = 's-2c9e';
+export const HOLDER_SESSION_TITLE = 'Implement session refresh limits';
+export const HOLDER_TASK = { taskId: 't-07', title: 'Rate-limit session refresh' } as const;
+
 const fresh: AgentLaunch = {
   archetype: 'implementer',
   provider: 'claude',
@@ -82,12 +90,8 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
     count: 2,
     leftBy: {
       ended: 'taken-over',
-      subject: {
-        specId: 'sso',
-        taskId: 't-04',
-        title: 'Token exchange endpoint and session cookie',
-      },
-      sessionId: SESSION_ID,
+      subject: { specId: 'sso', ...HOLDER_TASK },
+      sessionId: HOLDER_SESSION_ID,
     },
     launch: fresh,
   },
@@ -117,15 +121,11 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
     kind: 'unavailable',
     reason: 'checkout-busy',
     detail:
-      "The agent working on Token exchange endpoint and session cookie is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.",
+      "The agent working on Rate-limit session refresh is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.",
     holder: {
       kind: 'agent-working',
-      subject: {
-        specId: 'sso',
-        taskId: 't-04',
-        title: 'Token exchange endpoint and session cookie',
-      },
-      sessionId: SESSION_ID,
+      subject: { specId: 'sso', ...HOLDER_TASK },
+      sessionId: HOLDER_SESSION_ID,
     },
     launch: fresh,
   },

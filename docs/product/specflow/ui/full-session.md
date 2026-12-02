@@ -118,7 +118,7 @@ streaming answer.
 ```text
 [kind] 5 commands · 1 read ›
        Failed: 1 test run                       (danger, own line)
-       ⟳ Running: Bash: pnpm test -- admission  (live line, active Turn only)
+       ⟳ Running a command · pnpm test -- admission  (live line, active Turn only)
 ```
 
 - **One light row** (owner, 2026-11-26: the Session is first a conversation). Every stage's tool
@@ -133,8 +133,9 @@ streaming answer.
   classifies tools from titles or output. A Turn whose entries carry no digest shows the honest
   count of loaded tool Work ("12 tool actions", "at least N…" while older history may continue it).
 - **Live line** (spinner) only while the Turn is the authoritative active Turn, from Runtime
-  `currentActivity` (a tool's own label, Thinking…, responding, Commentary, waiting, cancelling),
-  else from `activeTurn.state` when `currentActivity` is cleared between Work items. It is never
+  `currentActivity` (a running tool in the UI's own words by its `operation`, "Editing a file ·
+  docs/a.md", as Work history names it; the provider's tool title only for an operation the UI has
+  no words for; Thinking…, responding, Commentary, waiting, cancelling), else from `activeTurn.state` when `currentActivity` is cleared between Work items. It is never
   inferred from the last entry. `attention`/`waitingForUser` produce no live line (the pending
   interaction owns that), and `unknown` produces no live line and no spinner (the
   [unknown-outcome notice](#unknown-turn-outcome) owns it). While the block shows the live line, the

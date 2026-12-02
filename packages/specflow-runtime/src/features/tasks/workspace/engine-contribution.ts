@@ -8,6 +8,7 @@ import {
 import type { CurrentSpecWorkflow } from '@nevo/specflow-contracts/specs/overview';
 import type { TaskOverview } from '@nevo/specflow-contracts/tasks';
 import type {
+  ActiveWork,
   WorkspaceAttention,
   WorkspaceTaskGroup,
 } from '@nevo/specflow-contracts/specs/workspace';
@@ -30,6 +31,12 @@ import {
   type DashboardGrouping,
 } from '../presentation/default-grouping';
 import { overviewSummary } from '../presentation/group-tasks';
+import {
+  activeWorksOf,
+  openAgentAttemptsOf,
+  type AgentTurnActivity,
+  type AgentTurnActivitySource,
+} from './active-works';
 
 /** The shape of the Specification workspace `tasks` section (the Specs feature consumes it). */
 export type WorkspaceTasksSection =
@@ -44,6 +51,7 @@ export type WorkspaceTasksSection =
         readonly onHold: number;
         readonly attention: WorkspaceAttention[];
         readonly overview: TaskOverview;
+        readonly activeWorks: ActiveWork[];
       };
     }
   | {
@@ -119,12 +127,23 @@ export function workspaceAttentionOf(
 export function workspaceTasksOf(
   basis: Pick<InspectionBasis, 'reading' | 'catalogue'>,
   grouping: DashboardGrouping = DEFAULT_DASHBOARD_GROUPING,
+  turns: ReadonlyMap<string, AgentTurnActivity> = new Map(),
 ): WorkspaceTasksContribution {
   const board = taskBoardOf(basis, grouping);
   const titles = new Map(
     board.rows.flatMap((row) => (row.title !== undefined ? [[row.id, row.title] as const] : [])),
   );
+  // The active works and the items an interrupted attempt adds: the same reading as the attention.
+  const active = activeWorksOf({
+    attempts: openAgentAttemptsOf(basis),
+    attention: board.attention,
+    turns,
+  });
   const named = namedTaskIds(board.attention);
+  for (const item of active.attention) {
+    named.add(item.targetId!);
+  }
+
   const groups: WorkspaceTaskGroup[] = board.groups.map((group) => ({
     id: group.id,
     name: group.name,
@@ -151,8 +170,12 @@ export function workspaceTasksOf(
       data: {
         groups,
         ...board.progress,
-        attention: board.attention.map((item) => workspaceAttentionOf(item, titles)),
+        attention: [
+          ...board.attention.map((item) => workspaceAttentionOf(item, titles)),
+          ...active.attention,
+        ],
         overview: overviewOf(board, stuck),
+        activeWorks: active.works,
       },
     },
     preparationState: basis.reading.preparation,
@@ -177,6 +200,30 @@ function overviewOf(
   };
 }
 
+/**
+ * Where each active agent attempt's Turn is (agent step execution's reading, one per Task, read
+ * in parallel: up to the project's concurrent agents run at once). A Turn that cannot be read is
+ * left out, so its attempt reads as working rather than failing the section.
+ */
+async function turnsOf(
+  agentTurns: AgentTurnActivitySource,
+  specId: string,
+  basis: InspectionBasis,
+): Promise<ReadonlyMap<string, AgentTurnActivity>> {
+  const active = openAgentAttemptsOf(basis).filter((attempt) => attempt.position === 'active');
+  const read = await Promise.all(
+    active.map(async (attempt) => {
+      const turn = await agentTurns({ kind: 'task', specId, taskId: attempt.taskId }).catch(
+        () => undefined,
+      );
+
+      return turn ? [[attempt.taskId, turn] as const] : [];
+    }),
+  );
+
+  return new Map(read.flat());
+}
+
 const unavailable: WorkspaceTasksContribution = {
   section: { state: 'unavailable', reason: 'source_unavailable' },
 };
@@ -198,12 +245,20 @@ const recovery: WorkspaceTasksContribution = {
  */
 export function createEngineWorkspaceTasks(
   source: TaskEngine,
+  agentTurns?: AgentTurnActivitySource,
 ): (specId: string) => Promise<WorkspaceTasksContribution> {
   return async (specId) => {
     try {
       const basis = await inspectSpecification(source, specId, 'all');
+      if (!basis) {
+        return unavailable;
+      }
 
-      return basis ? workspaceTasksOf(basis) : unavailable;
+      return workspaceTasksOf(
+        basis,
+        DEFAULT_DASHBOARD_GROUPING,
+        agentTurns ? await turnsOf(agentTurns, specId, basis) : undefined,
+      );
     } catch (error) {
       if (error instanceof TaskSourceUnavailableError) {
         return error.retryable ? busy : error.recovery ? recovery : unavailable;

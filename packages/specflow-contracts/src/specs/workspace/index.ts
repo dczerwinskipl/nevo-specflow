@@ -186,6 +186,71 @@ const RepoSchema = Type.Object({
   uncommittedCount: Type.Optional(Type.Integer({ minimum: 0 })),
   attention: Type.Array(WorkspaceAttentionSchema),
 });
+/**
+ * Where an open agent attempt of a Task stands, as the Specification's Now lists it:
+ *
+ * - `working`: the agent's Turn runs (or its proposed result is being applied);
+ * - `waiting-for-owner`: its Session waits for the owner's answer (the Session's own Requires
+ *   attention item, `session-input`);
+ * - `awaiting-confirmation`: its result waits for the owner's Confirm or Reject (the Task's
+ *   `awaiting-confirmation` item);
+ * - `interrupted`: its Turn ended without a result that moved the run, or it never got its
+ *   Session; the owner decides (the Task's `attempt-interrupted` item);
+ * - `outcome-unknown`: SpecFlow cannot tell whether its process still runs (every project write
+ *   waits); the owner checks the outcome (the Task's `attempt-outcome-unknown` item);
+ * - `stopping`: the owner stopped it and its process has not ended yet.
+ */
+export const ACTIVE_WORK_STATES = [
+  'working',
+  'waiting-for-owner',
+  'awaiting-confirmation',
+  'interrupted',
+  'outcome-unknown',
+  'stopping',
+] as const;
+export type ActiveWorkState = (typeof ACTIVE_WORK_STATES)[number];
+export const ActiveWorkSchema = Type.Object(
+  {
+    taskId: TaskIdSchema,
+    taskTitle: Type.String(),
+    step: Type.Object(
+      { id: Type.String({ minLength: 1 }), title: Type.String() },
+      { additionalProperties: false },
+    ),
+    attempt: Type.Integer({ minimum: 1 }),
+    state: Type.Unsafe<ActiveWorkState>(
+      Type.Union(ACTIVE_WORK_STATES.map((state) => Type.Literal(state))),
+    ),
+    /**
+     * The owner has to act: `waiting-for-owner`, `awaiting-confirmation`, `interrupted` or
+     * `outcome-unknown`.
+     */
+    needsOwner: Type.Boolean(),
+    /**
+     * The agent as the attempt recorded it (the tool, the model and the effort it was started
+     * with), for the agent's display name.
+     */
+    actor: Type.Object(
+      {
+        provider: Type.String({ minLength: 1 }),
+        providerTitle: Type.Optional(Type.String()),
+        model: Type.Optional(Type.String()),
+        modelTitle: Type.Optional(Type.String()),
+        effort: Type.Optional(Type.String()),
+      },
+      { additionalProperties: false },
+    ),
+    /**
+     * When its state began: the current Turn's start (`working`, `stopping`, `waiting-for-owner`),
+     * the end of its Turn (`interrupted`; its start for `outcome-unknown`) or of its attempt (`awaiting-confirmation`).
+     */
+    activityAt: Type.String({ minLength: 1, maxLength: 40 }),
+    /** The attempt's Session; absent when it has none or the caller may not view it. */
+    sessionId: Type.Optional(SessionIdSchema),
+  },
+  { additionalProperties: false },
+);
+export type ActiveWork = Static<typeof ActiveWorkSchema>;
 const ChangesSchema = Type.Object({
   base: Type.Array(Type.String()),
   uncommitted: Type.Array(Type.String()),
@@ -204,6 +269,13 @@ const TaskCollectionSchema = Type.Object({
   attention: Type.Array(WorkspaceAttentionSchema),
   /** The Overview's compact summary of the groups and Now's explanation when stuck. */
   overview: TaskOverviewSchema,
+  /**
+   * The Tasks' open agent attempts and the agent results that wait for the owner, one per Task:
+   * those that need the owner first, then the most recent activity. Derived from the same reading
+   * as `attention` (and the Sessions' `session-input` items), so an entry that needs the owner
+   * always has its Requires attention item.
+   */
+  activeWorks: Type.Array(ActiveWorkSchema),
 });
 const DocumentCollectionSchema = Type.Object({
   items: Type.Array(WorkspaceDocumentSchema),

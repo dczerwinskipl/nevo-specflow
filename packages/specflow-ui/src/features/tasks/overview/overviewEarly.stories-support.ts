@@ -520,6 +520,7 @@ export async function earlyWorkspace(
       tasks: {
         state: 'available',
         data: {
+          activeWorks: [],
           groups:
             tasks.length > 0
               ? [

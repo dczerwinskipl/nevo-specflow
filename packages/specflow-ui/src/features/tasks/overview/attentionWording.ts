@@ -90,6 +90,12 @@ export function attentionReason(
         : undefined;
     case 'task-broken':
       return message('taskOverview.attention.reason.broken');
+    // The Runtime's item for an agent attempt that stopped without a result (on its Task).
+    case 'attempt-interrupted':
+      return message('taskOverview.attention.reason.interrupted');
+    // The agent's process may still run: the owner checks its outcome on the Task.
+    case 'attempt-outcome-unknown':
+      return message('taskOverview.attention.reason.outcomeUnknown');
     case 'wait-transition-missing':
       return message('workflowExecution.now.waitTransitionMissing');
     case 'wait-ready-to-settle':

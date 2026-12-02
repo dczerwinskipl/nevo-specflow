@@ -84,6 +84,22 @@ and contribute through narrow ports. Project mode never falls back to demo fixtu
   compact-group totals, and a `stuck` explanation of blocking Tasks only when appropriate.
   `preparationState` is `empty` without Tasks, `preparing` if any Task is draft, otherwise
   `prepared`; when the Tasks source cannot be read, it stays `empty`.
+- `activeWorks` lists the Tasks' open agent attempts and the agent results that wait for the
+  owner, one per Task, from the same Engine reading as the Tasks attention: an attempt whose result
+  waits is listed exactly when its Task has the `awaiting-confirmation` item; an active agent
+  attempt is `working`, `stopping`, `outcome-unknown` or `interrupted` by agent step
+  execution's reading of its current Turn (its journal, execution claim and Session; a proposed
+  result being applied is still working; a process SpecFlow cannot tell has ended is
+  `outcome-unknown`, never said to have stopped; ended without a result or never started is
+  interrupted), and each interrupted or unknown one adds its Task's `attempt-interrupted` or
+  `attempt-outcome-unknown` attention item unless the Engine already has an item on that Task. The workspace composition then makes a working attempt whose Session has the Sessions
+  section's `session-input` item `waiting-for-owner`, and orders them: `needsOwner` first, then
+  the most recent `activityAt`, then Task id. So an entry that needs the owner always has its
+  Requires attention item, and the reverse. Each entry carries the step id and title, the attempt,
+  the agent as the attempt recorded it (provider, model, their titles, the effort) and the
+  attempt's Session; a Session the caller may not view is not linked (and not said to wait). Turns
+  are read per Task, in parallel (checkout-scoped claims, up to the project's concurrent agents);
+  a person's attempt is not listed.
 - A busy lock or unreadable Task execution degrades only the Tasks section. Full Task reads,
   documents and revision/lease protocols live in their respective feature operations.
 

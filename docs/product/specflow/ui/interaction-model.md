@@ -418,8 +418,9 @@ and tooltip; a page toggle is never placed in the body. A toggle while on is acc
 background tint, blue icon and words), never only a brighter icon.
 
 **Colour semantics.** Blue (`content-link`, `action-primary`, the active step of the track) is
-actions and navigation only. Green (`status-success`) is success, and an agent's work running
-normally. Yellow (`status-attention`) is waiting or attention (Waiting for dependencies, an
+actions and navigation, and (`status-info`, with the in-progress spinner) work that is active: an
+agent working, as the Now's executor line and the Now title's spinner show it (since 1dc3e6332).
+Green (`status-success`) is success. Yellow (`status-attention`) is waiting or attention (Waiting for dependencies, an
 interrupted attempt). Red (`content-error`, `status-danger`) is an error (failed tool actions, an
 unknown outcome). Colour never stands alone: a word or an icon carries the meaning too.
 

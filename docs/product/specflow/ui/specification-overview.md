@@ -82,7 +82,25 @@ dashboard configuration). The Overview renders what the reads deliver.
   success), in progress (blue, info; the Runtime's In progress group), ready to start (the lighter
   neutral), waiting or blocked (the track), then cancelled and ended (muted); above 24 Tasks one
   continuous stacked bar of the same colours; one image named by its summary ("1 of 11 tasks done:
-  1 in progress, 2 ready to start, 7 waiting, 1 cancelled"). Then the quiet line "Continues by itself when
+  1 in progress, 2 ready to start, 7 waiting, 1 cancelled"). Directly under the Task progress, **Active in Tasks** (owner review 2026-11-30, section 3):
+  the label with its count and how many need the owner ("Active in Tasks 3 · 2 need you"), then one
+  row per Task with an open agent attempt or an agent result that waits for the owner, in the
+  Runtime's `activeWorks` order (those that need the owner first, then the most recent activity).
+  A row is the state mark, the Task title (at most two lines, the full title as tooltip) and
+  "step[ · attempt N] · state · time" with the state in its tone: working is the Now's spinner in
+  the active (info) tone, exactly as the Now's executor line ("Agent working · 6 min"); stopping
+  keeps the motion in the neutral tone; waiting for your answer (the Session mark), ready for your
+  confirmation (the review mark) and interrupted, needs your decision (the pause mark) are in the
+  attention tone, with "asked / finished / stopped … ago"; an unknown outcome (the agent's process may
+  still run) is the danger tone with the alert mark, worded as the Now's executor line ("The agent's
+  outcome is unknown · started … ago"), never "stopped". The agent ("Claude Code · Opus 5.5 ·
+  high", the shared formatter) is only in the row's accessible name. The whole row opens that
+  attempt's Session (the Task when there is none to open). Four rows, then "Show N more" (with
+  "(k need you)" when hidden rows need the owner) expands the list in place. It is absent when
+  nothing is active (an In progress Task with nothing happening is not listed), and outside a wait
+  step it follows the position's lines. What needs the owner is also in Requires attention, with its
+  action: this list is for getting there. While an agent works the Overview reads the whole workspace
+  again every 10 s (there is no Tasks-only read) and the list updates in place. Then the quiet line "Continues by itself when
   every task is done or cancelled". The step progress, the Task progress and the Last hand-off's
   wording ([workflow execution](workflow-execution.md)) are shared with the
   [Specifications list](specs-overview.md), which shows them compact: a row says what this Now says,

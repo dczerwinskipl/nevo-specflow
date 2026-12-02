@@ -2785,7 +2785,41 @@
       "dependenciesRemaining_few": "{{count}} dependencies remaining",
       "dependenciesRemaining_many": "{{count}} dependencies remaining",
       "dependenciesRemaining_other": "{{count}} dependencies remaining",
-      "viewDependencies": "View dependencies"
+      "viewDependencies": "View dependencies",
+      "activeWorks": {
+        "heading": "Active in Tasks",
+        "needYou_one": "{{count}} needs you",
+        "needYou_few": "{{count}} need you",
+        "needYou_many": "{{count}} need you",
+        "needYou_other": "{{count}} need you",
+        "showMore_one": "Show {{count}} more",
+        "showMore_few": "Show {{count}} more",
+        "showMore_many": "Show {{count}} more",
+        "showMore_other": "Show {{count}} more",
+        "hiddenNeedYou_one": "({{count}} needs you)",
+        "hiddenNeedYou_few": "({{count}} need you)",
+        "hiddenNeedYou_many": "({{count}} need you)",
+        "hiddenNeedYou_other": "({{count}} need you)",
+        "attempt": "{{step}} · attempt {{attempt}}",
+        "state": {
+          "working": "Agent working",
+          "waiting-for-owner": "Waiting for your answer",
+          "awaiting-confirmation": "Ready for your confirmation",
+          "interrupted": "Interrupted, needs your decision",
+          "stopping": "Stopping the agent",
+          "outcome-unknown": "The agent’s outcome is unknown"
+        },
+        "time": {
+          "working": "{{duration}}",
+          "waiting-for-owner": "asked {{ago}}",
+          "awaiting-confirmation": "finished {{ago}}",
+          "interrupted": "stopped {{ago}}",
+          "stopping": "{{duration}}",
+          "outcome-unknown": "started {{ago}}"
+        },
+        "rowAgent": ". {{agent}}. Open its session",
+        "rowAgentTask": ". {{agent}}. Open the task"
+      }
     },
     "blocker": {
       "dependencies_one": "Waiting for {{count}} dependency",
@@ -3452,7 +3486,9 @@
         "dependsOnBroken": "It depends on broken tasks: {{tasks}}. Restore their files from Git, or edit its dependencies.",
         "dependsOnEnded": "It depends on tasks that can no longer complete: {{tasks}}. Edit its dependencies or cancel it.",
         "escalated": "Escalated to the specification: {{tasks}}. Decide each task, or return the specification to an earlier step.",
-        "broken": "The files of the task are inconsistent: restore them from Git."
+        "broken": "The files of the task are inconsistent: restore them from Git.",
+        "interrupted": "The agent stopped without a result: continue it, take it over or return the step.",
+        "outcomeUnknown": "SpecFlow cannot tell whether the agent is still working: check its outcome on the task."
       }
     },
     "summary": {

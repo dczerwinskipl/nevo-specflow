@@ -2,11 +2,12 @@ import type { MouseEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, InlineNote, Link, Typography } from '@nevo/ui';
 import type { GateStatus } from '@nevo/specflow-contracts/workflow';
-import type { TaskOverview } from '@nevo/specflow-contracts/specs/workspace';
+import type { ActiveWork, TaskOverview } from '@nevo/specflow-contracts/specs/workspace';
 import type { TaskProgressData } from '../../../specs/read-model';
 import { terminalSummary } from '../../overview/progress';
 import { TaskProgress } from '../progress/TaskProgress';
 import { WorkflowNow } from '../WorkflowNow';
+import { NowActiveWorks } from './NowActiveWorks';
 import type { FeedbackRef } from '../feedback/feedbackRef';
 import { documentGateFix, stepPurpose } from '../presentation';
 import {
@@ -30,6 +31,7 @@ export function SpecificationNow({
   ready,
   inProgress,
   stuck,
+  activeWorks,
   fullTaskHref,
   onOpenTask,
   onOpenDocument,
@@ -49,6 +51,8 @@ export function SpecificationNow({
   readonly inProgress?: number | undefined;
   /** Why the wait cannot continue (the Runtime's `tasks-stuck` Tasks). */
   readonly stuck?: TaskOverview['stuck'];
+  /** The Tasks' open agent attempts and results waiting for the owner (the Runtime's order). */
+  readonly activeWorks?: readonly ActiveWork[] | undefined;
   readonly fullTaskHref: (taskId: string) => string;
   readonly onOpenTask: (taskId: string) => void;
   readonly onOpenDocument: (documentId: string) => void;
@@ -100,6 +104,16 @@ export function SpecificationNow({
       {task.title ?? task.taskId}
     </Link>
   );
+  // "Active in Tasks": directly under the Task progress at the wait step, else after the position.
+  const activeList =
+    activeWorks && activeWorks.length > 0 ? (
+      <NowActiveWorks
+        specId={workflow.specId}
+        works={activeWorks}
+        taskHref={fullTaskHref}
+        onOpenTask={onOpenTask}
+      />
+    ) : null;
   const waitingContent = (
     <>
       {progress && progress.total > 0 ? (
@@ -109,6 +123,7 @@ export function SpecificationNow({
           {...(inProgress ? { inProgress } : {})}
         />
       ) : null}
+      {activeList}
       {stuck && stuck.length > 0 ? (
         <InlineNote tone="attention" icon="circle-alert" data-now-stuck="">
           {t('taskOverview.stuck.before')}{' '}
@@ -186,6 +201,7 @@ export function SpecificationNow({
         specId: workflow.specId,
         ...(workflow.openNewTask ? { onNewTask: workflow.openNewTask } : {}),
         waitingContent,
+        ...(activeList ? { activeWorks: activeList } : {}),
         ...(abandonment
           ? {
               // One archive icon, on the title; the reason under it, said once.

@@ -1,5 +1,9 @@
 import type { IconGlyph } from '@nevo/ui';
-import type { TaskOverview, WorkspaceAttention } from '@nevo/specflow-contracts/specs/workspace';
+import type {
+  ActiveWork,
+  TaskOverview,
+  WorkspaceAttention,
+} from '@nevo/specflow-contracts/specs/workspace';
 import type { DocumentContentState } from '@nevo/specflow-contracts/documents';
 import type { AgentStepOrigin } from '@nevo/specflow-contracts/sessions';
 import { type TaskGroup } from '../../tasks/read-model';
@@ -243,5 +247,10 @@ export interface SpecificationWorkspaceData {
   readonly taskProgress?: TaskProgressData;
   /** The Runtime's Overview summary of the configured grouping, and Now's explanation when stuck. */
   readonly taskOverview?: TaskOverview;
+  /**
+   * The Tasks' open agent attempts and the results that wait for the owner, as the Runtime orders
+   * them (those that need the owner first); absent when the Tasks could not be read.
+   */
+  readonly activeWorks?: readonly ActiveWork[];
   readonly changes?: SpecificationChangesData;
 }

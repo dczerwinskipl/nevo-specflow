@@ -499,6 +499,7 @@ export async function controlCenterWorkspace(
       tasks: {
         state: 'available',
         data: {
+          activeWorks: [],
           groups: groups.map((group) => ({
             id: group.id,
             name: group.name,

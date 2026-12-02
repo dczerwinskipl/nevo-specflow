@@ -38,7 +38,7 @@ export function collectThemeTokens(css: string): Set<string> {
 const colorPrefixes =
   'text|bg|border|border-[xytrbl]|border-[se]|outline|ring|ring-offset|fill|stroke|divide|placeholder|decoration|caret|accent|from|via|to|shadow';
 const colorRoots =
-  'content|surface|status|action|border|focus|workspace|canvas|overlay|divider|progress|scrollbar|brand';
+  'content|surface|status|action|border|focus|workspace|canvas|overlay|divider|progress|scrollbar|brand|control-edge|material|navigation';
 const textRoots = 'body|title|label|section|code';
 const spacingPrefixes =
   'w|h|min-w|max-w|min-h|max-h|size|p|px|py|pt|pr|pb|pl|ps|pe|m|mx|my|mt|mr|mb|ml|ms|me|gap|gap-x|gap-y|inset|inset-x|inset-y|left|right|top|bottom|start|end|basis|translate-x|translate-y|space-x|space-y|scroll-m|scroll-p';
@@ -115,10 +115,7 @@ async function* sourceFiles(directory: string): AsyncGenerator<string> {
 
 export async function loadNevoThemeTokens(packageDirectory: string): Promise<Set<string>> {
   const tokens = new Set<string>();
-  for (const file of [
-    'src/design-system.css',
-    'src/design-system/brand-environment.generated.css',
-  ]) {
+  for (const file of ['src/design-system.css', 'src/design-system/tokens.generated.css']) {
     for (const token of collectThemeTokens(
       await readFile(resolve(packageDirectory, file), 'utf8'),
     )) {

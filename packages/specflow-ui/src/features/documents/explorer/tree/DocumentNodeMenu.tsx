@@ -128,9 +128,13 @@ export function DocumentNodeMenu({
     }
   }
 
-  const describedBy = reasons.length ? noteId : undefined;
   const typeLine = typeTitle ? t('documents.tree.typeOf', { type: typeTitle }) : undefined;
-  const note = describedBy && <MenuNote id={describedBy}>{reasons.slice(0, 2).join(' ')}</MenuNote>;
+  const describedBy = reasons.length ? noteId : undefined;
+  const note = describedBy && (
+    <MenuNote id={describedBy}>
+      {reasons.length > 0 && <p>{reasons.slice(0, 2).join(' ')}</p>}
+    </MenuNote>
+  );
   const trigger = (
     <IconButton
       className={treeRowActionClassName}

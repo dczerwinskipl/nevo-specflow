@@ -156,6 +156,9 @@ export interface BaseActivityEvent {
   readonly event?: 'specification_created' | 'session_started' | 'first_step_not_started';
   readonly title: string;
   readonly description: string;
+  /** `first_step_not_started`: the agent option's reason and cause, when the refusal names one. */
+  readonly agentReason?: string;
+  readonly agentCause?: string;
 }
 
 export interface TaskActivityEvent extends BaseActivityEvent {

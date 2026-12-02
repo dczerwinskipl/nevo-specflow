@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
 import { formatRelativeTime } from '../../../../shared/operations/panel/relativeTime';
 import type { ActivityEvent } from '../../read-model/model';
+import { agentUnavailableWhy, unavailableAgentOf } from '../../../tasks';
 
 const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/u;
 const DATE_TIME = /^\d{4}-\d{2}-\d{2}T/u;
@@ -49,13 +50,19 @@ export function presentActivityEvent(
   switch (event.event) {
     case 'specification_created':
       return { ...event, time, title: t('specification.activitySpecificationCreated') };
-    case 'first_step_not_started':
-      // The title carries the step, the description the Runtime's reason (shown as given).
+    case 'first_step_not_started': {
+      // The title carries the step; why in the UI's own words when the refusal names an agent
+      // reason (as Now says it), else the Runtime's reason as given.
+      const agent = unavailableAgentOf(event.agentReason, event.agentCause, event.description);
+
       return {
         ...event,
         time,
         title: t('specification.activityFirstStepNotStarted', { step: event.title }),
+        ...(agent ? { description: agentUnavailableWhy(agent, t, event.title) } : {}),
       };
+    }
+
     case 'session_started':
       return {
         ...event,

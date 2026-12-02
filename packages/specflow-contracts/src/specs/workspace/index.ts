@@ -178,6 +178,12 @@ const ActivitySchema = Type.Object({
   targetId: Type.Optional(IdSchema),
   /** Session provenance for generic events carrying Session data. */
   relatedSessionId: Type.Optional(SessionIdSchema),
+  /**
+   * `first_step_not_started` with an agent reason: the agent option's `reason` and `cause`, so a
+   * client says why in its own words (`description` is then the Runtime's English fallback).
+   */
+  agentReason: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+  agentCause: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
 });
 const RepoSchema = Type.Object({
   repositoryName: Type.Optional(Type.String()),

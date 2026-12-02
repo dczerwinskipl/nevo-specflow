@@ -320,7 +320,9 @@ export function createAgentStepEngine(dependencies: {
         detail: unknown
           ? `SpecFlow cannot tell whether ${agent} is still running; nothing can be saved in this checkout until that is known.`
           : `${agent.charAt(0).toUpperCase()}${agent.slice(1)} is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.`,
-        ...(holder ? { holder } : {}),
+        ...(holder
+          ? { holder }
+          : { ...(unknown ? { cause: 'attempt-outcome-unknown' as const } : {}) }),
       };
     },
     async runningAgents() {

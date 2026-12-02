@@ -101,4 +101,39 @@ describe('a refused first-step start in the Activity history', () => {
       time: '5 minutes ago',
     });
   });
+
+  it("says why the first step did not start in the UI's words when the refusal names an agent reason", () => {
+    const pl = createSpecFlowI18n('pl');
+    const refused = (agentReason: string, description: string, agentCause?: string) =>
+      presentActivityEvent(
+        {
+          id: 'first-step-not-started',
+          event: 'first_step_not_started',
+          kind: 'info',
+          time: '2026-11-08T11:55:00.000Z',
+          title: 'Zbieranie wymagań',
+          description,
+          agentReason,
+          ...(agentCause ? { agentCause } : {}),
+        },
+        pl.t,
+        now,
+        'pl',
+      ).description;
+
+    expect(
+      refused('agent-limit', '3 agents are already working (sessions.maxConcurrentAgents: 3).'),
+    ).toBe('Pracuje tylu agentów, ilu pozwala projekt');
+    expect(
+      refused(
+        'provider-not-ready',
+        'Managed agent Sessions are not enabled in this Runtime.',
+        'sessions-disabled',
+      ),
+    ).toBe('Agent nie jest gotowy');
+    // The provider's own check result is all there is to say: as given.
+    expect(refused('provider-not-ready', 'Claude Code is not signed in.')).toBe(
+      'Claude Code is not signed in.',
+    );
+  });
 });

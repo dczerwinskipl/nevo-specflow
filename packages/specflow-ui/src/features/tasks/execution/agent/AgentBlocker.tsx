@@ -4,6 +4,7 @@ import { Alert, Button, Typography } from '@nevo/ui';
 import { useWorkspaces } from '../../../workspaces/read-model';
 import { CopyAction } from '../specification/CopyAction';
 import { NO_AGENT_REASONS, type UnavailableAgent } from './agentOption';
+import { providerCheckResult } from './agentBlockerKey';
 import type { CheckoutHold } from '@nevo/specflow-contracts/workflow';
 import { AttemptSessionLine, SubjectLink } from './CheckoutHoldNote';
 
@@ -27,35 +28,6 @@ function CheckoutPath({ specId }: { readonly specId: string }) {
       <CopyAction text={workspace.path} label={t('workflowExecution.close.repository.copyPath')} />
     </div>
   );
-}
-
-/** The blocker an unavailable agent option is explained by (`workflowExecution.agent.blocker.*`). */
-export function blockerKeyOf(option: UnavailableAgent): string {
-  if (option.reason === 'dirty-baseline') {
-    return 'dirty';
-  }
-
-  if (option.reason === 'owner-work-uncommitted') {
-    return 'ownerWork';
-  }
-
-  if ((NO_AGENT_REASONS as readonly string[]).includes(option.reason)) {
-    return 'noAgent';
-  }
-
-  if (option.reason === 'provider-not-ready' && option.checking) {
-    return 'providerChecking';
-  }
-
-  const keys: Partial<Record<UnavailableAgent['reason'], string>> = {
-    'provider-not-ready': 'providerNotReady',
-    'session-unavailable': 'sessionUnavailable',
-    'checkout-busy': 'checkoutBusy',
-    'agent-limit': 'agentLimit',
-    demo: 'demo',
-  };
-
-  return keys[option.reason] ?? 'other';
 }
 
 export function Paths({ option }: { readonly option: UnavailableAgent }) {
@@ -83,10 +55,10 @@ export function Paths({ option }: { readonly option: UnavailableAgent }) {
 /**
  * What blocks the start, as one attention Alert: what, why and what to do, with the action that
  * resolves it (Check again) inside the alert, never in the dialog footer. A reason the UI has its
- * own words for is said in them (the agent limit), never the Runtime's English `detail`; the
- * Runtime's `detail` stays only where it says what the reason code alone cannot (which provider is
- * not ready and why, who holds the checkout). A configuration key an admin needs is not part of the
- * sentence: it is a secondary line under the hint.
+ * own words for is said in them (the agent limit, a `cause` the Runtime names), never the
+ * Runtime's English `detail`; only the provider's own check result is shown as it is (why it is
+ * not ready). A configuration key an admin needs is not part of the sentence: it is a secondary
+ * line under the hint.
  * `urgent` is a refusal of a start just sent (`role="alert"`); before that the explanation is a status.
  */
 export function AgentBlocker({
@@ -114,7 +86,10 @@ export function AgentBlocker({
   const unnamed = role === undefined;
   let key: string;
   let extra: ReactNode = null;
-  let detail = false;
+  // The provider's own check result, shown as it is; never the Runtime's own English sentence.
+  let detail: string | undefined;
+  // A body of the blocker's own for a fact the Runtime names (`cause`).
+  let body: string | undefined;
   let needsCheck = true;
   // The agent attempt the blocker is about, named by what it works on (a link) and its Session.
   let attempt:
@@ -152,12 +127,28 @@ export function AgentBlocker({
     key = 'providerChecking';
   } else if (option.reason === 'provider-not-ready') {
     key = 'providerNotReady';
-    detail = true;
+    detail = providerCheckResult(option);
+    body =
+      option.cause === 'sessions-disabled'
+        ? 'bodySessionsDisabled'
+        : option.cause === 'provider-not-enabled'
+          ? 'bodyNotEnabled'
+          : undefined;
+    if (option.cause === 'sessions-disabled') {
+      hint = 'hintSessionsDisabled';
+      setting = 'settingSessionsDisabled';
+    }
   } else if (option.reason === 'session-unavailable') {
     key = 'sessionUnavailable';
   } else if (option.reason === 'checkout-busy') {
     key = 'checkoutBusy';
-    detail = true;
+    if (option.cause === 'attempt-working') {
+      body = 'bodyOwnAttempt';
+    } else if (option.cause === 'attempt-outcome-unknown') {
+      body = 'bodyUnknown';
+      hint = 'hintUnknown';
+    }
+
     if (option.holder) {
       const unknown = option.holder.kind === 'agent-outcome-unknown';
       attempt = {
@@ -193,15 +184,16 @@ export function AgentBlocker({
               values={{ title: attempt.subject.title }}
               components={{ subject: <SubjectLink subject={attempt.subject} /> }}
             />
-          ) : detail && option.detail ? (
-            option.detail
-          ) : urgent && key === 'providerNotReady' ? (
+          ) : body ? (
+            t(`${base}.${body}` as 'workflowExecution.agent.blocker.dirty.body', values)
+          ) : urgent && key === 'providerNotReady' && !detail ? (
             t('workflowExecution.agent.blocker.providerNotReady.bodyRefused', values)
           ) : (
+            (detail ??
             t(
               `${base}.body${key === 'noAgent' && unnamed ? 'Unnamed' : ''}` as 'workflowExecution.agent.blocker.dirty.body',
               values,
-            )
+            ))
           )}
         </p>
         {extra}

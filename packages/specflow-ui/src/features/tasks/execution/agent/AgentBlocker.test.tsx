@@ -1,0 +1,90 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it } from 'vitest';
+import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
+import { AgentBlocker } from './AgentBlocker';
+import type { UnavailableAgent } from './agentOption';
+
+afterEach(cleanup);
+
+const RUNTIME_LIMIT =
+  '3 agents are already working in this project, as many as it allows at once (sessions.maxConcurrentAgents: 3).';
+
+function renderBlocker(option: UnavailableAgent, locale: 'en' | 'pl' = 'en') {
+  return render(
+    <LocalizationProvider instance={createSpecFlowI18n(locale)}>
+      <AgentBlocker
+        option={option}
+        step="Implementation"
+        role="Implementer agent"
+        checking={false}
+        onCheckAgain={() => undefined}
+      />
+    </LocalizationProvider>,
+  );
+}
+
+describe('AgentBlocker', () => {
+  it("says the agent limit in the catalogue's words, the setting on its own line", () => {
+    const { container } = renderBlocker({
+      kind: 'unavailable',
+      reason: 'agent-limit',
+      detail: RUNTIME_LIMIT,
+    });
+
+    expect(screen.getByText(/as many as this project runs at once/)).toBeTruthy();
+    expect(screen.getByText(/A project maintainer can raise the limit\.$/)).toBeTruthy();
+    // The setting is a secondary line, never part of the sentences.
+    const setting = screen.getByText(/^Setting:/);
+    expect(setting.textContent).toBe('Setting: sessions.maxConcurrentAgents in .nevo/config.yaml');
+    expect(container.textContent).not.toContain(RUNTIME_LIMIT);
+    expect(container.textContent?.match(/maxConcurrentAgents/g)).toHaveLength(1);
+  });
+
+  it('says it in Polish in a Polish UI', () => {
+    const { container } = renderBlocker(
+      { kind: 'unavailable', reason: 'agent-limit', detail: RUNTIME_LIMIT },
+      'pl',
+    );
+
+    expect(screen.getByText(/tylu, ilu ten projekt uruchamia naraz/)).toBeTruthy();
+    expect(screen.getByText(/^Ustawienie:/).textContent).toBe(
+      'Ustawienie: sessions.maxConcurrentAgents w .nevo/config.yaml',
+    );
+    expect(container.textContent).not.toContain('already working');
+  });
+
+  it("says a fact the Runtime names in the UI's words, a provider's own check result as given", () => {
+    renderBlocker(
+      {
+        kind: 'unavailable',
+        reason: 'provider-not-ready',
+        cause: 'sessions-disabled',
+        detail: 'Managed agent Sessions are not enabled in this Runtime.',
+      },
+      'pl',
+    );
+    expect(screen.getByText(/Sesje agentów są wyłączone/)).toBeTruthy();
+    expect(screen.queryByText(/not enabled in this Runtime/)).toBeNull();
+    cleanup();
+
+    renderBlocker(
+      {
+        kind: 'unavailable',
+        reason: 'checkout-busy',
+        cause: 'attempt-working',
+        detail: 'The agent is still working on this attempt.',
+      },
+      'pl',
+    );
+    expect(screen.getByText(/Agent nadal pracuje nad tą próbą/)).toBeTruthy();
+    cleanup();
+
+    renderBlocker({
+      kind: 'unavailable',
+      reason: 'provider-not-ready',
+      detail: 'Claude is not signed in on this machine.',
+    });
+    expect(screen.getByText('Claude is not signed in on this machine.')).toBeTruthy();
+  });
+});

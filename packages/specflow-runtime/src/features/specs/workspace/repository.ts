@@ -66,6 +66,9 @@ export interface WorkspaceActivityRecord {
   readonly targetId?: string;
   /** Mandatory when a generic event contains Session-owned information. */
   readonly relatedSessionId?: string;
+  /** `first_step_not_started`: the agent option's reason and cause, when the refusal names one. */
+  readonly agentReason?: string;
+  readonly agentCause?: string;
 }
 export interface WorkspaceReadModel {
   readonly revision: string;

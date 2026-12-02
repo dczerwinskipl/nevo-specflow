@@ -29,4 +29,5 @@ export {
 } from './execution/agent/AgentSession';
 export { AgentStartDialog } from './execution/agent/AgentStartDialog';
 export { AgentBlocker } from './execution/agent/AgentBlocker';
+export { agentUnavailableWhy, unavailableAgentOf } from './execution/agent/agentBlockerKey';
 export type { UnavailableAgent } from './execution/agent/agentOption';

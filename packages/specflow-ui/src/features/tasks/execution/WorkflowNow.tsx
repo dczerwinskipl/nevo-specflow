@@ -21,7 +21,7 @@ import { closableInFinishDialog } from './FinishTasksOpen';
 import type { GateAction } from './GateList';
 import { NowBlock } from './NowBlock';
 import { AgentStartDialog } from './agent/AgentStartDialog';
-import { blockerKeyOf } from './agent/AgentBlocker';
+import { agentUnavailableWhy, blockerKeyOf } from './agent/agentBlockerKey';
 import { useAgentAttemptNow } from './agent/AgentAttemptNow';
 import { CheckoutHoldNote } from './agent/CheckoutHoldNote';
 import { offersAgent } from './agent/agentOption';
@@ -605,21 +605,25 @@ export function WorkflowNow({
   // the run starts, with why; Run with agent (offered below) tries again.
   const refusedFirstStep = projection.firstStepNotStarted;
   // Why, in the UI's own words when the refusal names an agent reason (the blocker's title, as
-  // Run with agent says it); the Runtime's sentence only for a refusal without one.
+  // Run with agent says it, or the provider's own check result); the Runtime's sentence only for
+  // a refusal without one.
   const refusedAgent =
     refusedFirstStep?.agent?.kind === 'unavailable' ? refusedFirstStep.agent : undefined;
-  const refusedWhy =
+  const agentWhy =
     refusedFirstStep && refusedAgent
-      ? t('workflowExecution.now.firstStepNotStartedWhy', {
-          why: t(
-            `workflowExecution.agent.blocker.${blockerKeyOf(refusedAgent)}.title` as 'workflowExecution.agent.blocker.dirty.title',
-            {
-              step: refusedFirstStep.step.title || refusedFirstStep.step.id,
-              role: t('workflowExecution.agent.roleFallback'),
-            },
-          ),
-        })
-      : refusedFirstStep?.detail;
+      ? agentUnavailableWhy(
+          refusedAgent,
+          t,
+          refusedFirstStep.step.title || refusedFirstStep.step.id,
+        )
+      : undefined;
+  // A provider's own sentence ends itself; a blocker title becomes one.
+  const refusedWhy =
+    agentWhy === undefined
+      ? refusedFirstStep?.detail
+      : /[.!?]$/u.test(agentWhy)
+        ? agentWhy
+        : t('workflowExecution.now.firstStepNotStartedWhy', { why: agentWhy });
   const note = (
     <>
       {refusedFirstStep ? (

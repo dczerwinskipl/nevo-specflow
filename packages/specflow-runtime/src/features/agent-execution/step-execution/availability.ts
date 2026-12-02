@@ -23,12 +23,19 @@ export interface AgentRuntimeFacts {
     readonly ready: boolean;
     readonly detail?: string;
     readonly checking?: true;
+    /** The provider is not enabled in this Runtime (not a check result of the provider's own). */
+    readonly cause?: 'provider-not-enabled';
   };
   /**
    * Another agent holds the subject's checkout (its Turn is unsettled), with the agent attempt that
    * holds it when one does.
    */
-  readonly busy?: { readonly detail: string; readonly holder?: CheckoutHold };
+  readonly busy?: {
+    readonly detail: string;
+    readonly holder?: CheckoutHold;
+    /** SpecFlow cannot tell whether the holder (without a known subject) still runs. */
+    readonly cause?: 'attempt-outcome-unknown';
+  };
   /**
    * The project's limit of agents at once (`sessions.maxConcurrentAgents`) and how many work now in
    * other checkouts; reached when `running >= max`.
@@ -114,6 +121,7 @@ export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts
   if (!facts.sessions) {
     return unavailable('provider-not-ready', {
       detail: 'Managed agent Sessions are not enabled in this Runtime.',
+      cause: 'sessions-disabled',
     });
   }
 
@@ -121,6 +129,7 @@ export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts
     return unavailable('provider-not-ready', {
       detail: facts.provider.detail ?? `The provider ${option.launch.provider} is not ready.`,
       ...(facts.provider.checking ? { checking: true as const } : {}),
+      ...(facts.provider.cause ? { cause: facts.provider.cause } : {}),
     });
   }
 
@@ -128,6 +137,7 @@ export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts
     return unavailable('checkout-busy', {
       detail: facts.busy.detail,
       ...(facts.busy.holder ? { holder: facts.busy.holder } : {}),
+      ...(facts.busy.cause ? { cause: facts.busy.cause } : {}),
     });
   }
 

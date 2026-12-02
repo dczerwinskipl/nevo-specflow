@@ -2118,7 +2118,8 @@
           "search": "Przeszukuje",
           "command": "Uruchamia polecenie",
           "test": "Uruchamia testy",
-          "web": "Pobiera z sieci"
+          "web": "Pobiera z sieci",
+          "question": "Zadaje Ci pytanie"
         },
         "reasoning": "Myśli…",
         "responding": "Pisze odpowiedź",
@@ -2658,7 +2659,11 @@
           "title": "Agent nie jest gotowy",
           "body": "Agent wybrany przez przepływ nie może teraz wystartować.",
           "hint": "Napraw to i sprawdź ponownie.",
-          "bodyRefused": "SpecFlow nie uruchomił agenta: wybrany niżej agent lub model nie może teraz działać."
+          "bodyRefused": "SpecFlow nie uruchomił agenta: wybrany niżej agent lub model nie może teraz działać.",
+          "bodySessionsDisabled": "Sesje agentów są wyłączone w tym projekcie, więc żaden agent nie może wystartować.",
+          "hintSessionsDisabled": "Opiekun projektu może je włączyć i ponownie uruchomić Nevo SpecFlow; potem sprawdź ponownie.",
+          "settingSessionsDisabled": "Ustawienie: <code>sessions.enabled: true</code> w <code>.nevo/config.yaml</code>",
+          "bodyNotEnabled": "Agent wybrany przez przepływ nie jest włączony w tym Nevo SpecFlow."
         },
         "providerChecking": {
           "title": "SpecFlow jeszcze sprawdza agenta",
@@ -2676,7 +2681,9 @@
           "hint": "Poczekaj, aż się zatrzyma, i sprawdź ponownie.",
           "bodyHeld": "Agent pracujący nad <subject>{{title}}</subject> już pracuje w tym checkoucie, więc drugi nie może tu teraz wystartować. Agenci specyfikacji we własnych worktree nie blokują tego.",
           "bodyHeldUnknown": "SpecFlow nie wie, czy agent pracujący nad <subject>{{title}}</subject> nadal działa, więc dopóki to nie jest znane, nic nie może być zapisane w tym checkoucie.",
-          "hintUnknown": "Otwórz jego sesję i użyj tam „Sprawdź wynik”, potem sprawdź ponownie."
+          "hintUnknown": "Otwórz jego sesję i użyj tam „Sprawdź wynik”, potem sprawdź ponownie.",
+          "bodyOwnAttempt": "Agent nadal pracuje nad tą próbą, więc nie można jej jeszcze kontynuować.",
+          "bodyUnknown": "SpecFlow nie wie, czy agent nadal działa, więc dopóki to nie jest znane, nic nie może być zapisane w tym checkoucie."
         },
         "agentLimit": {
           "title": "Pracuje tylu agentów, ilu pozwala projekt",

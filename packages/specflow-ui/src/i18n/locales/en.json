@@ -2114,7 +2114,8 @@
           "search": "Searching",
           "command": "Running a command",
           "test": "Running tests",
-          "web": "Fetching from the web"
+          "web": "Fetching from the web",
+          "question": "Asking you a question"
         },
         "reasoning": "Thinking…",
         "responding": "Writing the answer",
@@ -2658,7 +2659,11 @@
           "title": "The agent is not ready",
           "body": "The agent the workflow chose cannot start now.",
           "hint": "Fix that, then check again.",
-          "bodyRefused": "SpecFlow did not start the agent: the agent or model chosen below cannot run now."
+          "bodyRefused": "SpecFlow did not start the agent: the agent or model chosen below cannot run now.",
+          "bodySessionsDisabled": "Agent sessions are turned off in this project, so no agent can start.",
+          "hintSessionsDisabled": "A project maintainer can turn them on and restart Nevo SpecFlow, then check again.",
+          "settingSessionsDisabled": "Setting: <code>sessions.enabled: true</code> in <code>.nevo/config.yaml</code>",
+          "bodyNotEnabled": "The agent the workflow chose is not turned on in this Nevo SpecFlow."
         },
         "providerChecking": {
           "title": "SpecFlow is still checking the agent",
@@ -2676,7 +2681,9 @@
           "hint": "Wait until it stops, then check again.",
           "bodyHeld": "The agent working on <subject>{{title}}</subject> is already working in this checkout, so a second one cannot start here now. Agents of specifications in their own worktrees do not block this one.",
           "bodyHeldUnknown": "SpecFlow cannot tell whether the agent working on <subject>{{title}}</subject> is still running, so nothing can be saved in this checkout until that is known.",
-          "hintUnknown": "Open its session and use Check outcome there, then check again."
+          "hintUnknown": "Open its session and use Check outcome there, then check again.",
+          "bodyOwnAttempt": "The agent is still working on this attempt, so it cannot be continued yet.",
+          "bodyUnknown": "SpecFlow cannot tell whether the agent is still running, so nothing can be saved in this checkout until that is known."
         },
         "agentLimit": {
           "title": "As many agents as the project allows are working",

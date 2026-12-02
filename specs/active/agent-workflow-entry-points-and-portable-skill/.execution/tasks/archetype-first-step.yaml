@@ -7,9 +7,8 @@ run:
     version: 1
     revision: d8f1dfadc18806683432c558886ca6f99de4d5311e46419a35ce19334549ce20
   position:
-    state: active
-    step: implement
-    attempt: 2
+    state: ready
+    step: review
   attempts:
     - step: implement
       attempt: 1
@@ -43,4 +42,16 @@ run:
         details:
           actorId: user:dominikczerwinski
           trust: authenticated
+      endedAt: 2026-12-02T08:28:02.986Z
+      finishedBy:
+        class: human
+        details:
+          actorId: user:dominikczerwinski
+          trust: authenticated
+      requestDigest: ca2cc2d4d3d220aba67f30ed8d4de53ba03dbdc5e45db64845ad460fa333233e
+      outcome:
+        kind: transition
+        transition: implemented
+        feedback: Owner took over after Stop and committed the agent work as is (841b85e); tests not re-run, Review should run them.
+        artifacts: []
   returns: []

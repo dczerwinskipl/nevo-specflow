@@ -360,6 +360,13 @@ RESULT                        Copy    the original output, verbatim, no gutter
   - A message to an attempt that ended meanwhile is refused (`agent-attempt-closed`), and so is one
     whose continuation the attempt refuses now (`agent-attempt-refused`); the alert says nothing was
     sent, and the draft is kept.
+  - While the agent's Turn outcome is unknown, nothing can be sent to the attempt (owner decision
+    2026-12-02, ADR 0026 D23): Send is off, the [unknown outcome alert](#unknown-turn-outcome) says
+    to check the outcome first, and the placeholder is the plain **Message Claude Code…**. The
+    Composer stays editable and keeps what is typed, through the state changing to unknown and back
+    and when the view opens again. A Send that reaches the Runtime after the Turn became unknown is
+    refused (`agent-outcome-unknown`): nothing was sent, the alert says to check the outcome first,
+    and the draft is kept.
   - Take over stays the explicit action on the Specification.
 - Model and effort are one picker; effort appears only when the provider allows the override. A
   provider without models or without the model override renders no picker.
@@ -546,8 +553,10 @@ While the active Turn's state is `unknown`, one attention alert above the Compos
 interaction) is the single owner of the fact. The Work block shows no live line, the header
 subtitle reads **Turn outcome unknown**, the Composer stays gated by `capabilities.start` (in an open
 agent attempt's Session by `capabilities.message`, which admits a message while the agent works but
-not while its outcome is unknown), Stop is not
-offered and Context does not repeat it. With Manage the alert offers **Check outcome** (reconcile);
+not while its outcome is unknown; the Runtime refuses one too), Stop is not
+offered and Context does not repeat it. The alert also says that nothing can be sent until the outcome
+is checked and that what is typed stays: the Composer remains editable and keeps its draft. With
+Manage the alert offers **Check outcome** (reconcile);
 without it, a line says who can check. Pending reads **Checking…**. "No evidence yet" keeps the alert
 with a status line; an unconfirmed check reuses the request id. When the stream moves the Turn out of
 `unknown` the alert unmounts, and a polite toast confirms only when this view's reconcile resolved

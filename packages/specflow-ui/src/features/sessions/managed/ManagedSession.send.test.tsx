@@ -11,6 +11,7 @@ import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { installWorkspaceWidth } from '../../../test-support/workspaceWidth.test-support';
 import type { ManagedSessionsApi } from './api';
 import { ManagedSession } from './ManagedSession';
+import { liveFixtureApi } from './managedSession.liveFeed.stories-support';
 import {
   fixtureApi,
   fixtureSessionId,
@@ -539,6 +540,66 @@ describe("the Composer of an open agent attempt's Session", () => {
     expect(screen.queryByLabelText('Message')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+  });
+
+  it('keeps the draft and blocks Send while the Turn outcome is unknown, across a re-render', async () => {
+    const start = vi
+      .fn<ManagedSessionsApi['start']>()
+      .mockResolvedValue({ turnId: 'turn-1', delivery: 'delivered' });
+    const working = withRuntimeTitles(attemptSession(true));
+    const live = liveFixtureApi(working);
+    renderSession(start, { ...live.api, start }, working);
+    await settle();
+    await act(() => live.watched());
+    const projection = (unknown: boolean) => ({
+      session: {
+        ...working.session,
+        capabilities: { ...working.session.capabilities, message: !unknown, cancel: !unknown },
+      },
+      activeTurn: {
+        ...working.activeTurn!,
+        state: unknown ? ('unknown' as const) : ('active' as const),
+      },
+      currentActivity: null,
+      interaction: null,
+    });
+    const send = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Send' });
+
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    fireEvent.change(editor, { target: { value: 'Half of an instruction' } });
+    await act(async () => {
+      live.pushChange({ kind: 'session', changes: { projection: projection(true) } });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    // Unknown: the owner keeps typing, Send stays off and the notice says to check first.
+    expect(screen.getByText(/Nothing can be sent until the outcome is checked/)).toBeTruthy();
+    expect(editor.disabled).toBe(false);
+    expect(editor.value).toBe('Half of an instruction');
+    fireEvent.change(editor, { target: { value: 'Half of an instruction, finished' } });
+    expect(send().disabled).toBe(true);
+    fireEvent.submit(editor.closest('form')!);
+    await settle();
+    expect(start).not.toHaveBeenCalled();
+
+    // Back to running: the same draft, and Send again.
+    await act(async () => {
+      live.pushChange({ kind: 'session', changes: { projection: projection(false) } });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.queryByText(/Nothing can be sent until the outcome is checked/)).toBeNull();
+    expect(editor.value).toBe('Half of an instruction, finished');
+    expect(send().disabled).toBe(false);
+
+    // A re-render (the view opened again) still holds the draft, and sends it.
+    cleanup();
+    renderSession(start, { ...liveFixtureApi(working).api, start }, working);
+    await settle();
+    const reopened = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    expect(reopened.value).toBe('Half of an instruction, finished');
+    fireEvent.click(send());
+    await settle();
+    expect(start.mock.calls[0]![1]).toMatchObject({ message: 'Half of an instruction, finished' });
   });
 
   it('with the agent stopped, the same action continues the attempt', async () => {

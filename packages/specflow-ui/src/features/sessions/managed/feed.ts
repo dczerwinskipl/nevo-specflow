@@ -546,7 +546,8 @@ export function createSessionFeed(
         next.sendFailure = released
           ? reason === 'mode-model-unsupported' ||
             reason === 'agent-attempt-closed' ||
-            reason === 'agent-attempt-refused'
+            reason === 'agent-attempt-refused' ||
+            reason === 'agent-outcome-unknown'
             ? reason
             : (code ?? 'refused')
           : 'unconfirmed';

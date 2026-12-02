@@ -33,7 +33,9 @@ export const StartTurnSchema = Type.Object(
     /**
      * The agent attempt the owner writes to (the Session's `agentAttempt.attemptId` when the
      * Composer was shown). A message to an attempt that ended meanwhile is refused (`TURN_CONFLICT`,
-     * reason `agent-attempt-closed`) and nothing is sent; it never becomes an ordinary Turn.
+     * reason `agent-attempt-closed`) and nothing is sent; it never becomes an ordinary Turn. While
+     * the attempt's Turn has an unknown outcome a message is refused too (`TURN_CONFLICT`, reason
+     * `agent-outcome-unknown`): nothing is recorded or queued; the owner checks the outcome first.
      */
     agentAttempt: Type.Optional(Type.Object({ attemptId: SessionUuidSchema }, closed)),
   },

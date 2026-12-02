@@ -1078,8 +1078,10 @@ function ManagedSessionConversation({
                               minRows={1}
                               // Says who reads it; `content-muted` (not the fainter DS placeholder
                               // tone) so it reads on the dark Composer surface.
+                              // Not "Add an instruction" while the outcome is unknown: nothing can be
+                              // sent to the agent then (the notice above says to check it first).
                               placeholder={t(
-                                agentWorking
+                                agentWorking && !unknownTurn
                                   ? 'managedSession.composerPlaceholderWorking'
                                   : 'managedSession.composerPlaceholder',
                                 {
@@ -1273,6 +1275,8 @@ const explainedSendFailures = [
   'mode-model-unsupported',
   'agent-attempt-closed',
   'agent-attempt-refused',
+  // The Turn's outcome turned unknown before the Send reached it: check the outcome first.
+  'agent-outcome-unknown',
 ] as const;
 
 /** The Session's title led by the Session icon; the subtitle (its state) lines up under the icon. */

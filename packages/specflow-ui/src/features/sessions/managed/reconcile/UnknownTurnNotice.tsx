@@ -7,7 +7,8 @@ import type { SessionFeed, ReconcileState } from '../feed';
  * The single owner of "the last Turn's outcome is unknown" (full-session.md "Unknown Turn
  * outcome"): shown above the Composer while the active Turn is `unknown`. With Manage it offers the
  * check; the Turn's new state arrives on the stream, and only a check that settled it here
- * (`reconciled`) is confirmed with a toast. Never combined with a resend.
+ * (`reconciled`) is confirmed with a toast. Never combined with a resend. It also says that nothing
+ * can be sent until the check: the Runtime refuses a message to a Turn of unknown outcome.
  */
 export function UnknownTurnNotice({
   feed,
@@ -59,6 +60,8 @@ export function UnknownTurnNotice({
       }
     >
       <p>{t('managedSession.reconcile.body')}</p>
+      {/* Sending waits for the check (ADR 0026 D23); the Composer keeps what is typed meanwhile. */}
+      <p className="mt-2">{t('managedSession.reconcile.sendBlocked')}</p>
       {canManage ? null : <p className="mt-2">{t('managedSession.reconcile.noManage')}</p>}
       {/* One persistent region per politeness; only the text inside changes. */}
       <div role="status">

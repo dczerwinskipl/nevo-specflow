@@ -549,7 +549,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         reason: 'checkout-busy',
         detail:
           state === 'unknown'
-            ? "SpecFlow cannot tell whether the agent's process is still running."
+            ? "SpecFlow cannot tell whether the agent's process is still running; check its outcome before continuing."
             : 'The agent is still working on this attempt.',
         launch,
       };
@@ -1050,7 +1050,9 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
    * (`continued`, the Continue-with-note path). `undefined`: the Session is not the one an open
    * attempt works in and the caller expected none, so the message is an ordinary Turn.
    * `expectedAttempt`: the attempt the owner wrote to; one that ended meanwhile refuses the message
-   * (`TURN_CONFLICT`, reason `agent-attempt-closed`) and nothing is sent.
+   * (`TURN_CONFLICT`, reason `agent-attempt-closed`) and nothing is sent. While the Turn's outcome is
+   * `unknown` the message is refused too (`TURN_CONFLICT`, reason `agent-outcome-unknown`), never
+   * recorded or queued: the owner checks the outcome first (ADR 0026 D23).
    */
   function ownerMessage(request: {
     readonly subject: WorkflowSubject;
@@ -1102,6 +1104,18 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         });
 
         return { delivery: 'continued', turnId: result.turnId };
+      }
+
+      if (!known && state === 'unknown') {
+        // Not a waiting Turn: SpecFlow cannot tell whether the agent still runs, so a message
+        // could neither be delivered nor safely queued (owner decision 2026-12-02). Refused before
+        // anything is recorded; the owner checks the outcome first and keeps the draft.
+        throw new SessionError(
+          'TURN_CONFLICT',
+          "SpecFlow cannot tell whether the agent's last Turn is still running. Check its outcome " +
+            'first, then send the message again; nothing was sent.',
+          { reason: 'agent-outcome-unknown' },
+        );
       }
 
       const current = active.journal.turns.at(-1)!;

@@ -116,9 +116,13 @@ export async function commandPathsInsideWorkspace(
       return false;
     }
 
-    // A folder reached through a link is the owner's call: its real path must be the one written.
+    // A folder reached through a link is the owner's call: its real path must be the one written,
+    // read from the worktree's real path. The worktree itself may be written in another form of the
+    // same folder (a Windows 8.3 short name such as `RUNNER~1`, a linked parent folder): that is
+    // the host's own worktree, not a link the command goes through.
     const real = await files.realpath(cwd).catch(() => undefined);
-    if (real === undefined || fold(flavour.resolve(real)) !== fold(cwd)) {
+    const written = flavour.join(realRoot, flavour.relative(root, cwd));
+    if (real === undefined || fold(flavour.resolve(real)) !== fold(written)) {
       return false;
     }
   }

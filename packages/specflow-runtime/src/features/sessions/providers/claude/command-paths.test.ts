@@ -132,6 +132,25 @@ describe('commandPathsInsideWorkspace', () => {
     );
   });
 
+  it('approves a cd into a worktree written in another form of its folder, never through a link inside it', async () => {
+    // A Windows 8.3 short name (`RUNNER~1` on CI runners) or a linked parent folder: the real path
+    // of the worktree differs from how the host names it.
+    // The first matching prefix wins: the link inside the worktree before the worktree's alias.
+    const aliased = files({
+      'C:\\Users\\RUNNER~1\\repo\\.nevo\\local\\scratch\\l': 'C:\\Users\\runneradmin\\repo\\x1',
+      'C:\\Users\\RUNNER~1': 'C:\\Users\\runneradmin',
+    });
+    const judge = (paths: Paths) =>
+      commandPathsInsideWorkspace(of(paths), 'C:\\Users\\RUNNER~1\\repo', 'win32', aliased);
+    expect(
+      await judge({ cd: 'C:/Users/RUNNER~1/repo', outputs: ['.nevo/local/scratch/out.json'] }),
+    ).toBe(true);
+    expect(await judge({ cd: 'C:/Users/RUNNER~1/repo/specs' })).toBe(true);
+    expect(await judge({ cd: 'C:/Users/RUNNER~1/repo/.nevo/local/scratch/l' })).toBe(false);
+    // The real form of a worktree the host names otherwise is not the worktree as written.
+    expect(await judge({ cd: 'C:/Users/runneradmin/repo' })).toBe(false);
+  });
+
   it('fails closed when the worktree itself cannot be resolved', async () => {
     expect(await posix({ cd: '/work/repo' }, files({}, ['/work']))).toBe(false);
   });

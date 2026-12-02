@@ -319,7 +319,7 @@ describe('the placement of every command', () => {
 
     expect(failure).toBeInstanceOf(ReportedFailure);
     expect(h.err.join('\n')).toContain(
-      'AGENT_SCOPE_REFUSED: "nevo-specflow docs check --write" is not available to an agent in this Turn, since it may change files; run "nevo-specflow docs check" without --write, which only checks.',
+      'AGENT_SCOPE_REFUSED: "nevo-specflow docs check --write" is not available to an agent in this Turn: only its read-only form runs here, "nevo-specflow docs check" without options.',
     );
     expect(h.engineCalls).toEqual([]);
     expect(h.sent).toEqual([]);
@@ -353,7 +353,10 @@ describe('the placement of every command', () => {
     const unlisted = command();
     unlisted.parse(['--json'], { from: 'user' });
     expect(() => guardAgentCommand(route, unlisted, output)).toThrow(ReportedFailure);
-    expect(err.join('\n')).toContain('"nevo-specflow docs check --json" is not available');
+    expect(err.join('\n')).toContain(
+      '"nevo-specflow docs check --json" is not available to an agent in this Turn: only its read-only form runs here',
+    );
+    expect(err.join('\n')).not.toContain('change files');
   });
 
   it('refuses tasks status, a write of the Task status', async () => {

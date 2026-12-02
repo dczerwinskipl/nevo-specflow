@@ -180,16 +180,20 @@ export function guardAgentCommand(
     return;
   }
 
-  if (READ_ONLY_FORMS.has(path)) {
+  const allowed = READ_ONLY_FORMS.get(path);
+  if (allowed) {
     const flags = given
-      .filter((option) => !READ_ONLY_FORMS.get(path)!.includes(option))
+      .filter((option) => !allowed.includes(option))
       .map((option) => `--${kebab(option)}`)
       .join(' ');
+    const form = allowed.length
+      ? `with at most ${allowed.map((option) => `--${kebab(option)}`).join(', ')}`
+      : 'without options';
     refuse(
       output,
       json,
       path,
-      `"nevo-specflow ${path} ${flags}" is not available to an agent in this Turn, since it may change files; run "nevo-specflow ${path}" without ${flags}, which only checks.`,
+      `"nevo-specflow ${path} ${flags}" is not available to an agent in this Turn: only its read-only form runs here, "nevo-specflow ${path}" ${form}.`,
     );
   }
 

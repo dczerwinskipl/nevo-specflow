@@ -110,6 +110,28 @@ describe('agent step execution routes', () => {
     await app.close();
   });
 
+  it('keeps `checking` of a provider still being checked in the serialized check (D6)', async () => {
+    const agent = {
+      kind: 'unavailable' as const,
+      reason: 'provider-not-ready' as const,
+      detail: 'SpecFlow is still checking the provider claude; the Runtime has just started.',
+      checking: true as const,
+      launch,
+    };
+    const app = appWith({
+      check: () => Promise.resolve({ position: { step: 'implement' }, agent }),
+    });
+
+    const response = await app.inject({
+      method: 'GET',
+      url: `/api/specs/${SPEC}/workflow/agent-execution/check`,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ position: { step: 'implement' }, agent });
+    await app.close();
+  });
+
   it("answers a Session refusal as the agent's provider not being ready", async () => {
     const app = appWith({
       startAgentStepExecution: () =>

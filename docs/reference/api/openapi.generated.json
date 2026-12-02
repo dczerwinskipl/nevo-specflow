@@ -16834,6 +16834,12 @@
                         "detail": {
                           "type": "string"
                         },
+                        "checking": {
+                          "type": "boolean",
+                          "enum": [
+                            true
+                          ]
+                        },
                         "paths": {
                           "type": "array",
                           "items": {

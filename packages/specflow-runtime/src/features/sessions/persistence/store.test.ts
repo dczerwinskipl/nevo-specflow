@@ -11,10 +11,14 @@ import type {
   HistoryPage,
   WorkPage,
   ActionPage,
+  ProviderDescriptor,
 } from '@nevo/specflow-contracts/sessions';
+import type { FastifyRequest } from 'fastify';
 import { openSessionStore, type SessionStore } from './store';
 import type { SnapshotSource, StartAdmission, DriverFact } from './protocol';
 import { validateDriverFact } from '../providers/facts';
+import { effective } from '../http/projection';
+import { claudeLoss } from '../providers/claude/operation';
 
 let store: SessionStore | undefined;
 let directory = '';
@@ -757,6 +761,93 @@ describe('durable Session store', () => {
     await emit({ kind: 'outcome', outcome: 'interrupted' });
     expect((await snap(sessionId)).activeTurn).toBeUndefined();
 
+    await expect(
+      store!.call({ op: 'undelivered-answers', sessionId, turnId: start.turnId }),
+    ).resolves.toEqual([
+      {
+        text: 'Which batches?',
+        options: [{ id: 'a', label: 'All' }],
+        answer: { optionIds: ['a'] },
+      },
+    ]);
+  });
+  it('after SpecFlow stopped the agent for a refused frame, Continue is offered and carries the answers', async () => {
+    const { sessionId } = await create();
+    const start = await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      input: { requestId: randomUUID(), message: 'Ask me' },
+    });
+    let driverSeq = 0;
+    const emit = (fact: DriverFact) =>
+      store!.call({ op: 'fact', sessionId, ...start, driverSeq: ++driverSeq, fact });
+    await emit({ kind: 'work-open', key: 'q', workKind: 'interaction', title: 'Question' });
+    await emit({
+      kind: 'interaction',
+      key: 'q',
+      interaction: {
+        kind: 'question',
+        prompt: 'Which batches?',
+        allowText: true,
+        maxSelections: 1,
+        options: [{ id: 'a', label: 'All' }],
+      },
+    });
+    await store!.call({
+      op: 'respond',
+      actor: 'user',
+      sessionId,
+      interactionId: (await snap(sessionId)).interaction!.interactionId,
+      input: { requestId: randomUUID(), kind: 'question', answer: { optionIds: ['a'] } },
+    });
+    // Claude's refusal as the Claude operation settles it once the process tree is proven
+    // stopped (D7): an error notice, then interrupted, not lost; the answer was never delivered.
+    const refused =
+      claudeLoss.rejected +
+      ' It answered a control request SpecFlow did not send or no longer waits for.';
+    await emit({
+      kind: 'text',
+      key: 'provider-error',
+      channel: 'commentary',
+      text: refused,
+      notice: 'error',
+    });
+    await emit({
+      kind: 'outcome',
+      outcome: 'interrupted',
+      error: { code: 'INTERRUPTED', message: refused },
+    });
+
+    // No Turn waits for Check outcome: the Session is ready and a message continues the attempt
+    // (D1's `capabilities.message`)...
+    const settled = await snap(sessionId);
+    expect(settled.activeTurn).toBeUndefined();
+    expect(settled.session.readiness).toBe('ready');
+    const provider = {
+      providerId: 'mock',
+      title: 'Mock',
+      readiness: 'ready',
+      models: [],
+      modes: ['read-only', 'workspace-write'],
+      capabilities: {
+        questions: true,
+        permissions: true,
+        cancel: true,
+        resume: true,
+        modelOverride: false,
+        effortOverride: false,
+      },
+    } satisfies ProviderDescriptor;
+    const request = {
+      authz: { resolveCapabilities: () => ({ view: true, manage: true, 'execute-write': true }) },
+    } as unknown as FastifyRequest;
+    const projected = effective(settled, request, () => provider, {
+      projectId: 'project',
+      sessionId,
+    });
+    expect(projected.session.capabilities.message).toBe(true);
+    // ...and that Continue carries the answer the agent never received (D3).
     await expect(
       store!.call({ op: 'undelivered-answers', sessionId, turnId: start.turnId }),
     ).resolves.toEqual([

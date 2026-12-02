@@ -1017,6 +1017,14 @@ describe("Claude's echo of SpecFlow's own control responses (--replay-user-messa
   // Claude 2.1.312 with `--replay-user-messages` writes every control_response it took for one of
   // its own requests back to its output once, as it was sent.
   const echoOf = (frame: Record<string, unknown>) => ({ ...frame });
+  const refused =
+    claudeLoss.rejected +
+    ' It answered a control request SpecFlow did not send or no longer waits for.';
+  const interruptedBy = (message: string) => ({
+    kind: 'outcome',
+    outcome: 'interrupted',
+    error: { code: 'INTERRUPTED', message },
+  });
   const answer = () => ({
     requestId: randomUUID(),
     kind: 'question' as const,
@@ -1076,12 +1084,10 @@ describe("Claude's echo of SpecFlow's own control responses (--replay-user-messa
     f.push(echoOf(response));
     await f.operation.done;
 
-    expect(f.facts.at(-1)).toEqual({
-      kind: 'lost',
-      message:
-        claudeLoss.rejected +
-        ' It answered a control request SpecFlow did not send or no longer waits for.',
-    });
+    // The first echo is taken; only the second is refused. SpecFlow's own stop of a process tree
+    // proven ended settles as interrupted (D7).
+    expect(f.rejected).toEqual([refused]);
+    expect(f.facts.at(-1)).toEqual(interruptedBy(refused));
   });
 
   it.each([
@@ -1098,11 +1104,7 @@ describe("Claude's echo of SpecFlow's own control responses (--replay-user-messa
     });
     await f.operation.done;
 
-    expect(f.facts.at(-1)).toEqual({
-      kind: 'lost',
-      message:
-        claudeLoss.rejected +
-        ' It answered a control request SpecFlow did not send or no longer waits for.',
-    });
+    expect(f.rejected).toEqual([refused]);
+    expect(f.facts.at(-1)).toEqual(interruptedBy(refused));
   });
 });

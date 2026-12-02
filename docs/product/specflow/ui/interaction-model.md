@@ -411,7 +411,7 @@ no section gets a card, background or border. Every section has its title and ic
 The uppercase `section-label` stays with navigation, menus and the Session's Context pane, where it
 labels groups of links, not page sections. A section without content says so in a quiet note
 (`EmptyState variant="inline"` without a description: `body-sm`, `content-muted`), never in
-primary text. In Tasks every group starts open except the compact ones (Done, Cancelled, Ended);
+primary text. In Tasks every group starts open except Done, on the Overview and the Tasks page;
 a group the user toggles stays so for the visit.
 
 **Specifications list rows.** The Specification's name (`title-sm`, `content-primary`) is the one

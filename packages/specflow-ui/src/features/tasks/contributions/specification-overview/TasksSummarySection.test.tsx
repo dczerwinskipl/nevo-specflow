@@ -10,6 +10,12 @@ import { specificationWorkflowProjection } from '../../execution/projections.sto
 import { emptyTasksLine, TasksSummarySection } from './TasksSummarySection';
 import { tasksPreviewFixtures } from './tasksPreview.stories-support';
 
+// An open compact group (Cancelled starts open) reads its rows with the Tasks page's list query;
+// here it stays loading, so the summary renders without the application's services.
+vi.mock('../../list/useTaskListState', () => ({
+  useTaskListState: () => ({ status: 'loading' }),
+}));
+
 afterEach(cleanup);
 
 async function renderSummary(overview?: TaskOverview) {
@@ -58,14 +64,16 @@ describe('Overview Tasks summary', () => {
     expect(
       [...container.querySelectorAll('[data-summary-more]')].map((link) => link.textContent),
     ).toEqual(['Show 2 more', 'Show 1 more', 'Show 3 more']);
-    // Done and Cancelled are collapsed groups (the banded header and its count), not links.
-    for (const name of ['Done', 'Cancelled']) {
-      expect(
-        screen
-          .getByRole('button', { name: `Expand ${name} section` })
-          .getAttribute('aria-expanded'),
-      ).toBe('false');
-    }
+    // Done and Cancelled are groups (the banded header and its count), not links; only Done starts
+    // collapsed (owner, 2026-12-02).
+    expect(
+      screen.getByRole('button', { name: 'Expand Done section' }).getAttribute('aria-expanded'),
+    ).toBe('false');
+    expect(
+      screen
+        .getByRole('button', { name: 'Collapse Cancelled section' })
+        .getAttribute('aria-expanded'),
+    ).toBe('true');
 
     expect(screen.queryByRole('link', { name: 'Done 10' })).toBeNull();
   });
@@ -84,7 +92,7 @@ describe('Overview Tasks summary', () => {
     expect(actions.openTasks).toHaveBeenNthCalledWith(2);
   });
 
-  it('renders the Runtime preview of a workspace read, compact groups collapsed', async () => {
+  it('renders the Runtime preview of a workspace read, only Done collapsed', async () => {
     const { container } = await renderSummary();
 
     // Needs approval, In progress, Cannot start, Waiting, On hold: one row each.
@@ -95,9 +103,9 @@ describe('Overview Tasks summary', () => {
     expect(screen.getByRole('heading', { name: 'Cancelled' })).not.toBeNull();
     expect(
       screen
-        .getByRole('button', { name: 'Expand Cancelled section' })
+        .getByRole('button', { name: 'Collapse Cancelled section' })
         .getAttribute('aria-expanded'),
-    ).toBe('false');
+    ).toBe('true');
   });
 
   it('keeps its place without Tasks', async () => {

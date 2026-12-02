@@ -124,10 +124,12 @@ describe('the default dashboard grouping', () => {
       done: ['done-1'],
       cancelled: ['gone-1'],
     });
+    // Only Done starts collapsed (owner, 2026-12-02).
     expect(list.groups.find((group) => group.id === 'cancelled')).toMatchObject({
       summary: 'compact',
-      collapsed: true,
+      collapsed: false,
     });
+    expect(list.groups.find((group) => group.id === 'done')).toMatchObject({ collapsed: true });
     const row = list.groups.flatMap((group) => group.tasks).find((task) => task.id === 't-07');
     expect(row).toMatchObject({
       status: { id: 'blocked', label: 'Cannot start', lifecycle: 'blocked' },

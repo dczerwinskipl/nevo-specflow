@@ -149,7 +149,7 @@ export const DEFAULT_DASHBOARD_GROUPING: DashboardGrouping = parseDashboardGroup
       id: 'cancelled',
       name: 'Cancelled',
       summary: 'compact',
-      collapsed: true,
+      collapsed: false,
       when: { preparation: ['cancelled'] },
     },
     {
@@ -157,7 +157,7 @@ export const DEFAULT_DASHBOARD_GROUPING: DashboardGrouping = parseDashboardGroup
       id: 'ended',
       name: 'Ended',
       summary: 'compact',
-      collapsed: true,
+      collapsed: false,
       when: { position: ['terminal'], outcome: ['abandoned'] },
     },
   ],

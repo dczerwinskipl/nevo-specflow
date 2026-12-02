@@ -32,9 +32,9 @@ import { unreadableCauseOfSection, unreadableCopy } from '../../../../shared/unr
 const groupChoiceKey = (specId: string, groupId: string) => `overview/${specId}/tasks/${groupId}`;
 
 /**
- * One group's open or collapsed state: the Runtime's presentation decides the default (a `row`
- * group starts open, a `compact` one, Done, starts collapsed); the user's toggle is remembered for
- * the visit (`useSupportSectionChoice`), so leaving the Overview and coming back keeps it.
+ * One group's open or collapsed state: every group starts open except Done; the user's toggle is
+ * remembered for the visit (`useSupportSectionChoice`), so leaving the Overview and coming back
+ * keeps it.
  */
 function GroupDisclosure({
   choiceKey,
@@ -272,7 +272,8 @@ export function TasksSummarySection({ data, actions }: SpecificationWorkSectionC
           <GroupDisclosure
             key={group.groupId}
             choiceKey={groupChoiceKey(data.id, group.groupId)}
-            defaultOpen={false}
+            // Only Done starts collapsed (owner, 2026-12-02); Cancelled and Ended start open.
+            defaultOpen={group.groupId !== 'done'}
           >
             {(expanded, setExpanded) => (
               <CollapsedTaskGroup

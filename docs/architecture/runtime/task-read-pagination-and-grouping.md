@@ -122,7 +122,7 @@ HTTP methods, parameters, response and errors are generated from TypeBox in
   and between steps), Ready to start (ready/not started/startable),
   Cannot start (blocked or broken), Waiting (solvable dependency/artifact),
   On hold, Done, Cancelled and Ended. Done/Cancelled/Ended are compact;
-  Done/Cancelled/Ended collapsed by default. Group predicates may eventually be
+  only Done collapsed by default. Group predicates may eventually be
   configured differently; current labels are not Engine invariants.
 - `progress.total` excludes cancelled or ended-without-completion Tasks,
   includes broken and on-hold. `completed`, `cancelled`, `ended` and

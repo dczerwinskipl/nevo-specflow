@@ -18074,6 +18074,10 @@
                             "minLength": 1,
                             "maxLength": 512
                           },
+                          "effort": {
+                            "type": "string",
+                            "maxLength": 64
+                          },
                           "providerModeTitle": {
                             "type": "string",
                             "minLength": 1,
@@ -19134,6 +19138,10 @@
                                   "label": {
                                     "type": "string",
                                     "maxLength": 512
+                                  },
+                                  "description": {
+                                    "type": "string",
+                                    "maxLength": 2048
                                   }
                                 },
                                 "additionalProperties": false
@@ -69186,6 +69194,11 @@
                                             "type": "string",
                                             "minLength": 1,
                                             "maxLength": 512
+                                          },
+                                          "effort": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 64
                                           },
                                           "providerModeTitle": {
                                             "type": "string",

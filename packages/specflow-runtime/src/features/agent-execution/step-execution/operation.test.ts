@@ -107,6 +107,10 @@ function fakes(
     running?: boolean;
     /** The provider's running Turns take no owner message. */
     noLiveInput?: boolean;
+    /** The answers the owner gave in a Turn that never reached its agent, by Turn id. */
+    undelivered?: Readonly<
+      Record<string, Awaited<ReturnType<AgentStepSessions['undeliveredAnswers']>>>
+    >;
   } = {},
 ) {
   const live = { running: options.running === true || options.waiting !== undefined };
@@ -373,6 +377,8 @@ function fakes(
     associateTasks: () => Promise.resolve(),
     hasSession: (sessionId) => Promise.resolve(created.has(sessionId)),
     hasTurn: (_sessionId, turnId) => Promise.resolve(turns.has(turnId)),
+    undeliveredAnswers: (_sessionId, turnId) =>
+      Promise.resolve(options.undelivered?.[turnId] ?? []),
     acceptsTurnInput: () => options.noLiveInput !== true,
     hasEntry: (_sessionId, entryId) => Promise.resolve(entries.has(entryId)),
     homeSpecOf: () => Promise.resolve(home.specId),
@@ -578,6 +584,51 @@ describe('agent step execution', () => {
       undefined,
       true,
     ]);
+  });
+
+  it('carries the answers the owner gave that never reached the agent, and only those, into a Continue', async () => {
+    const startId = '00000000-0000-4000-8000-0000000000b1';
+    const { execution, messages } = fakes({
+      undelivered: {
+        [derivedId(startId, 'turn')]: [
+          {
+            text: 'Where should the tooltip go?',
+            options: [
+              { id: '0', label: 'Info button on reason line' },
+              { id: '1', label: 'Native title' },
+            ],
+            answer: { optionIds: ['0'] },
+          },
+          {
+            header: 'Language',
+            text: 'Both languages?',
+            options: [{ id: '0', label: 'EN + PL' }],
+            answer: { optionIds: ['0'], text: 'and keep the wording plain' },
+          },
+        ],
+      },
+    });
+    await execution.startAgentStepExecution(request(startId));
+
+    await execution.startAgentStepExecution(
+      request('00000000-0000-4000-8000-0000000000b2', { attempt: 1 }),
+    );
+
+    expect(messages[0]).not.toContain('## Answers the owner gave');
+    expect(messages[1]).toContain('## Answers the owner gave before your Turn ended');
+    expect(messages[1]).toContain('Questions not listed here were not answered.');
+    expect(messages[1]).toContain(
+      'Question: Where should the tooltip go?\n<untrusted source="owner">\nInfo button on reason line\n</untrusted>',
+    );
+    expect(messages[1]).toContain(
+      'Question: Both languages?\n<untrusted source="owner">\nEN + PL, and keep the wording plain\n</untrusted>',
+    );
+
+    // The next Continue reads the Turn before it, which left no answers behind.
+    await execution.startAgentStepExecution(
+      request('00000000-0000-4000-8000-0000000000b3', { attempt: 1 }),
+    );
+    expect(messages[2]).not.toContain('## Answers the owner gave');
   });
 
   it("sends a Continue's note in the attempt's own Turn, records it on the Turn and marks it for the transcript", async () => {

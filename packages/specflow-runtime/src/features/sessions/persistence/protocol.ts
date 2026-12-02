@@ -158,6 +158,12 @@ export type StoreCommand =
   | { op: 'has-entry'; sessionId: string; entryId: string }
   /** `boolean`: the Session has this Turn (in any state). */
   | { op: 'has-turn'; sessionId: string; turnId: string }
+  /**
+   * The questions of the Turn the owner answered but whose answers never reached the agent (their
+   * Work did not complete: the Turn ended before the native batch was answered), in the order
+   * asked; `WorkSummary['question'][]`.
+   */
+  | { op: 'undelivered-answers'; sessionId: string; turnId: string }
   | {
       op: 'start';
       actor: string;

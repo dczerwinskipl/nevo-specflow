@@ -73,6 +73,9 @@ const tool = (turnId: string, title: string, digest: WorkDigest) =>
   entry(turnId, 'work-summary', title, { workId: ids(9600 + ordinal), digest });
 
 function snapshot(entries: ConversationEntry[], extra: Partial<SessionSnapshot> = {}) {
+  // As the Runtime projects them: Start waits for a running Turn, a message to the attempt does not.
+  const running = !!extra.activeTurn;
+
   return {
     session: {
       sessionId: fixtureSessionId,
@@ -85,8 +88,9 @@ function snapshot(entries: ConversationEntry[], extra: Partial<SessionSnapshot> 
       capabilities: {
         view: true,
         manage: true,
-        start: true,
-        cancel: true,
+        start: !running,
+        cancel: running,
+        message: true,
         questions: true,
         permissions: true,
       },
@@ -523,18 +527,24 @@ export const waitingHint = 'Also add a rollback test for the failed write.';
  */
 export function attemptWorkingSnapshot(queued = false): SessionSnapshot {
   ordinal = 0;
-  const served = snapshot([
-    ...opening(),
-    entry(firstTurn, 'commentary', "I'll write the migration and save it through the CLI."),
-    tool(firstTurn, 'Edit', { opened: { command: 1, read: 2, edit: 1 } }),
-    entry(firstTurn, 'request', midTurnHint, { id: ids(9902), delivery: 'delivered' }),
-    entry(
-      firstTurn,
-      'commentary',
-      'Understood: I will wrap the write and its ledger entry in one transaction.',
-    ),
-    tool(firstTurn, 'Edit', { opened: { command: 1, read: 2, edit: 2 } }),
-  ]);
+  const served = snapshot(
+    [
+      ...opening(),
+      entry(firstTurn, 'commentary', "I'll write the migration and save it through the CLI."),
+      tool(firstTurn, 'Edit', { opened: { command: 1, read: 2, edit: 1 } }),
+      entry(firstTurn, 'request', midTurnHint, { id: ids(9902), delivery: 'delivered' }),
+      entry(
+        firstTurn,
+        'commentary',
+        'Understood: I will wrap the write and its ledger entry in one transaction.',
+      ),
+      tool(firstTurn, 'Edit', { opened: { command: 1, read: 2, edit: 2 } }),
+    ],
+    {
+      activeTurn: { turnId: firstTurn, state: 'active', revision: 1, startedAt: at(0) },
+      currentActivity: { kind: 'tool', turnId: firstTurn, label: 'Edit' },
+    },
+  );
 
   return {
     ...served,
@@ -549,8 +559,6 @@ export function attemptWorkingSnapshot(queued = false): SessionSnapshot {
           : [],
       },
     },
-    activeTurn: { turnId: firstTurn, state: 'active', revision: 1, startedAt: at(0) },
-    currentActivity: { kind: 'tool', turnId: firstTurn, label: 'Edit' },
   };
 }
 

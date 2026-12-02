@@ -544,7 +544,9 @@ Limits unavailable with `NOT_AUTHORIZED` render no limits section at all.
 
 While the active Turn's state is `unknown`, one attention alert above the Composer (below a pending
 interaction) is the single owner of the fact. The Work block shows no live line, the header
-subtitle reads **Turn outcome unknown**, the Composer stays gated by `capabilities.start`, Stop is not
+subtitle reads **Turn outcome unknown**, the Composer stays gated by `capabilities.start` (in an open
+agent attempt's Session by `capabilities.message`, which admits a message while the agent works but
+not while its outcome is unknown), Stop is not
 offered and Context does not repeat it. With Manage the alert offers **Check outcome** (reconcile);
 without it, a line says who can check. Pending reads **Checking…**. "No evidence yet" keeps the alert
 with a status line; an unconfirmed check reuses the request id. When the stream moves the Turn out of

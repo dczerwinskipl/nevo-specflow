@@ -188,6 +188,13 @@ export const SessionInfoSchema = Type.Object(
         manage: Type.Boolean(),
         start: Type.Boolean(),
         cancel: Type.Boolean(),
+        /**
+         * The caller may write a message to the Session's open agent attempt
+         * (`agentAttempt.open`), whether or not its Turn runs: the attempt decides delivery
+         * (ADR 0026 D23). Unlike `start`, it does not wait for the running Turn; false while the
+         * Turn's outcome is unknown.
+         */
+        message: Type.Optional(Type.Boolean()),
         questions: Type.Boolean(),
         permissions: Type.Boolean(),
         executeWrite: Type.Optional(Type.Boolean()),

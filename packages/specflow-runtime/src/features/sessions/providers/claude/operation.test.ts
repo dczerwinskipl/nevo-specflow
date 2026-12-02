@@ -971,3 +971,97 @@ describe('owner messages written into a running Claude Turn', () => {
     expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
   });
 });
+
+describe("Claude's echo of SpecFlow's own control responses (--replay-user-messages)", () => {
+  // Claude 2.1.312 with `--replay-user-messages` writes every control_response it took for one of
+  // its own requests back to its output once, as it was sent.
+  const echoOf = (frame: Record<string, unknown>) => ({ ...frame });
+  const answer = () => ({
+    requestId: randomUUID(),
+    kind: 'question' as const,
+    answer: { optionIds: ['0'] },
+  });
+
+  it('takes the echo of the answer to a multi-question batch, and the Turn completes', async () => {
+    const f = fixture();
+    await f.ready();
+    const frame = f.question();
+    frame.request.input.questions.push({
+      question: 'Second',
+      options: [{ label: 'C' }],
+      multiSelect: false,
+    });
+    f.push(frame);
+    await vi.waitFor(() =>
+      expect(f.facts.filter((fact) => fact.kind === 'interaction')).toHaveLength(2),
+    );
+    await f.operation.respond('question:request_1:0', answer());
+    await f.operation.respond('question:request_1:1', answer());
+    const response = f.sent.find((sent) => sent.type === 'control_response')!;
+    f.push(echoOf(response));
+    f.result();
+    await f.operation.done;
+
+    expect(f.rejected).toEqual([]);
+    expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+  });
+
+  it("takes the echo of SpecFlow's own refusal of a tool", async () => {
+    const f = fixture();
+    await f.ready();
+    f.push({
+      type: 'control_request',
+      request_id: 'write',
+      request: { subtype: 'can_use_tool', tool_name: 'Write' },
+    });
+    await vi.waitFor(() =>
+      expect(f.sent.filter((sent) => sent.type === 'control_response')).toHaveLength(1),
+    );
+    f.push(echoOf(f.sent.find((sent) => sent.type === 'control_response')!));
+    f.result();
+    await f.operation.done;
+
+    expect(f.facts.at(-1)).toEqual({ kind: 'outcome', outcome: 'completed' });
+  });
+
+  it('refuses a second echo of the same answer', async () => {
+    const f = fixture();
+    await f.ready();
+    f.push(f.question());
+    await vi.waitFor(() => expect(f.facts.some((fact) => fact.kind === 'interaction')).toBe(true));
+    await f.operation.respond('question:request_1:0', answer());
+    const response = f.sent.find((sent) => sent.type === 'control_response')!;
+    f.push(echoOf(response));
+    f.push(echoOf(response));
+    await f.operation.done;
+
+    expect(f.facts.at(-1)).toEqual({
+      kind: 'lost',
+      message:
+        claudeLoss.rejected +
+        ' It answered a control request SpecFlow did not send or no longer waits for.',
+    });
+  });
+
+  it.each([
+    ['a request SpecFlow never answered', 'request_1'],
+    ['a request SpecFlow never saw', 'unknown'],
+  ])('still refuses a control response for %s', async (_, requestId) => {
+    const f = fixture();
+    await f.ready();
+    f.push(f.question());
+    await vi.waitFor(() => expect(f.facts.some((fact) => fact.kind === 'interaction')).toBe(true));
+    f.push({
+      type: 'control_response',
+      response: { subtype: 'success', request_id: requestId, response: { behavior: 'allow' } },
+    });
+    await f.operation.done;
+
+    expect(f.facts.at(-1)).toEqual({
+      kind: 'lost',
+      message:
+        claudeLoss.rejected +
+        ' It answered a control request SpecFlow did not send or no longer waits for.',
+    });
+  });
+});

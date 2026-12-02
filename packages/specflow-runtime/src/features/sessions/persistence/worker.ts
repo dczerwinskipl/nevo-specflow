@@ -819,6 +819,18 @@ export async function runSessionWorker(): Promise<void> {
       return !!get('SELECT id FROM turns WHERE id=? AND session=?', c.turnId, c.sessionId);
     }
 
+    if (c.op === 'undelivered-answers') {
+      // An answer is recorded on its question's Work when accepted; the Work completes only once
+      // the provider took it (`response-delivered`).
+      return all(
+        'SELECT data FROM work WHERE session=? AND turn=? ORDER BY ordinal',
+        c.sessionId,
+        c.turnId,
+      )
+        .map((row) => decode<WorkSummary>(row))
+        .flatMap((work) => (work.question && work.state !== 'completed' ? [work.question] : []));
+    }
+
     if (c.op === 'associate-tasks') {
       return transaction(() => {
         session(c.sessionId);

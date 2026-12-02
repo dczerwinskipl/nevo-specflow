@@ -27,7 +27,7 @@ import { defaultAgentAllowlist } from '@nevo/specflow-contracts/runtime';
 
 import { SessionError, type SessionCoordinator } from '../../sessions';
 import { AgentUnavailableError } from '../../workflow';
-import { untrusted } from '../brief/render';
+import { oneLine, untrusted } from '../brief/render';
 import {
   chosenLaunch,
   sessionWorkMode,
@@ -40,6 +40,7 @@ import {
   workModeFor,
   type RequestOrigin,
   type SessionInfo,
+  type WorkSummary,
 } from '@nevo/specflow-contracts/sessions';
 
 /** The Session operations agent step execution uses. */
@@ -55,6 +56,7 @@ export type AgentStepSessions = Pick<
   | 'associateTasks'
   | 'hasSession'
   | 'hasTurn'
+  | 'undeliveredAnswers'
   | 'acceptsTurnInput'
   | 'deliver'
   | 'turnEnded'
@@ -168,6 +170,15 @@ function continueRefusalOf(error: unknown): { reason: string; message: string } 
     reason: code,
     message: error instanceof Error ? error.message : 'The attempt cannot continue now.',
   };
+}
+
+/** The owner's answer to a question as the agent's own question tool states one: labels, text. */
+function answerText(question: NonNullable<WorkSummary['question']>): string {
+  const labels = question.answer.optionIds.map(
+    (id) => question.options?.find((option) => option.id === id)?.label ?? id,
+  );
+
+  return [...labels, ...(question.answer.text ? [question.answer.text] : [])].join(', ');
 }
 
 function invalid(message: string): never {
@@ -1245,6 +1256,11 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       readonly brief?: AgentBrief;
       /** The owner's pending messages the Turn's request carries, in the order sent. */
       readonly carried?: readonly { readonly messageId: string; readonly text: string }[];
+      /**
+       * A continuation: the attempt's Turn before this one, whose answers the owner gave but the
+       * agent never received (that Turn ended first) this Turn's request carries.
+       */
+      readonly previousTurnId?: string;
     },
   ): Promise<AgentStepExecutionResult> {
     const { subject } = request;
@@ -1283,8 +1299,26 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     if (!(await sessions.hasTurn(sessionId, turnId))) {
       const brief = bound.brief ?? (await engine.brief(subject, bound.attemptId, invocationId));
       const carried = bound.carried ?? [];
+      const answers = bound.previousTurnId
+        ? await sessions.undeliveredAnswers(sessionId, bound.previousTurnId)
+        : [];
       const message = [
         brief.text,
+        // Answers the owner gave that never reached the agent: it is not asked them again. Only
+        // what the owner answered; a question not listed stays unanswered.
+        ...(answers.length > 0
+          ? [
+              '',
+              '## Answers the owner gave before your Turn ended',
+              'Your Turn ended before these answers reached you. Questions not listed here were not answered.',
+              '',
+              ...answers.flatMap((question) => [
+                `Question: ${oneLine(question.text)}`,
+                untrusted('owner', answerText(question)),
+                '',
+              ]),
+            ]
+          : []),
         // The owner's messages the agent had not read yet, then the note sent with this request.
         ...(carried.length > 0
           ? [
@@ -1380,8 +1414,11 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           entry.deliveredAt === bound.boundAt,
       );
 
+      const previous = active.journal.turns[active.journal.turns.indexOf(bound) - 1];
+
       return dispatch(sessions, request, progress, {
         carried,
+        ...(continuing && previous ? { previousTurnId: previous.turnId } : {}),
         attemptId: active.attemptId,
         step: active.step,
         attempt: active.attempt,
@@ -1395,6 +1432,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     let launch: AgentLaunch;
     let actor: AgentActor;
     let carried: readonly { readonly messageId: string; readonly text: string }[] = [];
+    let previousTurnId: string | undefined;
     if (continuing) {
       if (active?.step !== expected.step || active.attempt !== expected.attempt) {
         throw new WorkflowError(
@@ -1414,6 +1452,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
       launch = option.launch;
       actor = active.journal.actor;
+      previousTurnId = active.journal.turns.at(-1)?.turnId;
       carried = pendingAgentOwnerMessages((await reconciled(subject, active)).journal);
       if (sessions && active.launch?.session === 'fresh') {
         // A fresh Session a failed create left missing is made now, before another Turn is bound.
@@ -1536,6 +1575,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       attemptId,
       brief,
       carried,
+      ...(previousTurnId !== undefined ? { previousTurnId } : {}),
       step: brief.step.id,
       attempt: brief.attempt,
       actor,

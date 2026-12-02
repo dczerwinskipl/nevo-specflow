@@ -1,0 +1,49 @@
+version: 3
+specId: b5ad984e-a072-4bed-a769-52cdc4ffc288
+taskId: reader-hybrid-empty-state
+run:
+  workflow:
+    id: task-ui
+    version: 1
+    revision: a0a0d6ac5d2707ca0bb78266bb27168ec1c32fa57cfebf0ba478a5c1f0a3a1b3
+  position:
+    state: ready
+    step: review
+  attempts:
+    - step: implement
+      attempt: 1
+      sequence: 1
+      startedAt: 2026-12-02T08:34:41.004Z
+      actor:
+        class: agent
+        details:
+          archetype: implementer-ui
+          provider: claude
+          providerTitle: Claude Code
+          model: sonnet
+          modelTitle: Sonnet 5.5
+          sessionId: 78f61a0c-f774-4248-8161-089cc4e64e0d
+      hostData:
+        kind: agent-attempt
+        attemptId: cafbd1bd-1318-4278-8404-e02f36abcbd7
+        workspaceId: 817c6bdf-c5a1-48bd-bb71-ee368a2c5a6f
+        contextDigest: 416bde615865ae3ba60a030229bcd5db5234f2f8d4daa81bc25b66fe4fe1b8fe
+        launch:
+          session: fresh
+      endedAt: 2026-12-02T08:36:28.943Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: implementer-ui
+          provider: claude
+          providerTitle: Claude Code
+          model: sonnet
+          modelTitle: Sonnet 5.5
+          sessionId: 78f61a0c-f774-4248-8161-089cc4e64e0d
+      requestDigest: 0144fec7f76de9a1a5d56162e714712917dac46f82bea60986714db6d9559475
+      outcome:
+        kind: transition
+        transition: implemented
+        feedback: "Added hybrid-empty tests and story assertions. NOT run: node_modules missing in the worktree, so lint/typecheck/test could not execute."
+        artifacts: []
+  returns: []

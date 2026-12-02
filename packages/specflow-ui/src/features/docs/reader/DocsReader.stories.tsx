@@ -885,13 +885,18 @@ export const SearchNoWordMatch: Story = {
     ),
 };
 
-/** Nothing matches: the empty state without an icon, and no checkbox. */
+/**
+ * Nothing matches: the empty state without an icon, and no checkbox. The fixture answers a query
+ * with no hits in hybrid mode (the answer the relevance floor gives nonsense), with no word-match
+ * line.
+ */
 export const SearchNoMatches: Story = {
   play: async ({ userEvent }) => {
     await searchFor(userEvent, 'zzzqqq', () =>
       expect(liveSearchStatus().textContent).toBe('No matching documents'),
     );
     await expect(screen().queryByRole('checkbox')).toBeNull();
+    await expect(screen().queryByText(/No word matches/)).toBeNull();
   },
 };
 
@@ -935,12 +940,17 @@ export const SearchFieldDocksWhileScrolled: Story = {
   },
 };
 
-/** Only proposals match: the checkbox stays on the status row, at its start. */
+/**
+ * Only proposals match (a hybrid answer with no results): the checkbox stays on the status row,
+ * at its start, and no word-match line shows.
+ */
 export const SearchOnlyProposals: Story = {
-  play: async ({ userEvent }) =>
-    searchFor(userEvent, 'workspace-aware reader', () =>
+  play: async ({ userEvent }) => {
+    await searchFor(userEvent, 'workspace-aware reader', () =>
       expect(screen().getByRole('checkbox', { name: /^Include proposals \(\d+\)$/ })).toBeTruthy(),
-    ),
+    );
+    await expect(screen().queryByText(/No word matches/)).toBeNull();
+  },
 };
 
 /**

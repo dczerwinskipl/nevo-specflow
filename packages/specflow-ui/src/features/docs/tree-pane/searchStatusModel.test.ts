@@ -118,6 +118,19 @@ describe('the lines and the announcement of a settled answer', () => {
     expect(answerAnnouncement(t, hybrid([]))).toBe('No matching documents');
   });
 
+  it('adds no line to a hybrid answer with no results, whether or not proposals were left out', () => {
+    const none = hybrid([]);
+    const onlyProposals: WorkspaceDocsSearch = { ...none, proposalsLeftOut: 3 };
+
+    for (const answer of [none, onlyProposals]) {
+      expect(noWordMatch(answer)).toBe(false);
+      expect(answerLines(t, answer)).toEqual([]);
+      expect(answerAnnouncement(t, answer)).toBe('No matching documents');
+    }
+    expect(none.proposalsLeftOut).toBe(0);
+    expect(onlyProposals.proposalsLeftOut).toBe(3);
+  });
+
   it('uses the Polish plural forms', async () => {
     await appI18n.changeLanguage('pl');
     try {

@@ -2314,8 +2314,10 @@
         "designing batch, handover, rebind or multi-instance behaviour for managed execution",
         "letting the owner choose or remember the agent of a workflow step"
       ],
-      "summary": "Open proposals for connecting managed Sessions to the workflow kernel: attempt association, readiness before dispatch, workflow finish from a Session, batch and handover, native resume after rebind (S07), multi-instance runs, and an owner-chosen agent per step. Session storage and dispatch claims are implemented.",
+      "summary": "Open proposals for connecting managed Sessions to the workflow kernel beyond agent step execution: unattended continuation, batch and handover, native resume after rebind (S07), multi-instance runs, and an owner-chosen agent per step. The attempt association, readiness before dispatch and the finish from a Session are implemented (ADR 0026).",
       "related": [
+        "adr.0026-agent-step-execution",
+        "architecture.runtime.agent-step-execution",
         "ideas.specflow-engine",
         "ideas.specflow-engine.execution-scopes",
         "ideas.specflow-engine.workspace-binding-lifecycle",

@@ -12,11 +12,13 @@ read_when:
   - designing batch, handover, rebind or multi-instance behaviour for managed execution
   - letting the owner choose or remember the agent of a workflow step
 summary: >
-  Open proposals for connecting managed Sessions to the workflow kernel: attempt association,
-  readiness before dispatch, workflow finish from a Session, batch and handover, native resume
-  after rebind (S07), multi-instance runs, and an owner-chosen agent per step. Session storage and
-  dispatch claims are implemented.
+  Open proposals for connecting managed Sessions to the workflow kernel beyond agent step execution:
+  unattended continuation, batch and handover, native resume after rebind (S07), multi-instance
+  runs, and an owner-chosen agent per step. The attempt association, readiness before dispatch and
+  the finish from a Session are implemented (ADR 0026).
 related:
+  - adr.0026-agent-step-execution
+  - architecture.runtime.agent-step-execution
   - ideas.specflow-engine
   - ideas.specflow-engine.execution-scopes
   - ideas.specflow-engine.workspace-binding-lifecycle
@@ -34,49 +36,32 @@ related:
 Runtime Sessions owns canonical Session/Turn/Work lifecycle, provider invocation, transport,
 interactions, streaming and cancellation
 ([Session/Turn/Work](../../architecture/ai/canonical-session-turn-work.md),
-[storage and lifecycle](../../architecture/ai/session-storage-and-lifecycle.md)). A Session has at
-most one home Specification and an append-only set of its Tasks (the association registry). Every
-native agent process is admitted through an Engine
-[workspace execution claim](../../architecture/runtime/workspace-execution-claims.md): the claim is
-published before the Turn is dispatched, marked dispatched before the driver runs, and settled only
-with a not-dispatched or native-result receipt. The Engine owns Specs, the workflow kernel and
-durable mutation recovery. Neither layer delegates its authority to the other.
+[storage and lifecycle](../../architecture/ai/session-storage-and-lifecycle.md)). Every native agent
+process is admitted through an Engine
+[workspace execution claim](../../architecture/runtime/workspace-execution-claims.md), scoped to the
+checkout it runs in ([ADR 0028](../../architecture/decisions/0028-agent-executions-scoped-to-their-checkout.md)).
 
-Not implemented: a Turn or Session bound to a workflow attempt, readiness checks before dispatch,
-a workflow finish from a Session, and the continuation orchestrator (plan 06 F01, F02).
+Agent step execution (PR #169, [ADR 0026](../../architecture/decisions/0026-agent-step-execution.md))
+implemented what this document used to propose for a single step: the attempt association (the agent
+actor with its `sessionId` on the attempt, the attempt binding and the Turn binding in its journal),
+readiness before dispatch (the Engine start, the ordinary start's rules plus an expected position,
+refuses before any provider process runs), the finish from a Session (a proposal through
+the Runtime broker, finalized with the claim settlement when the Turn ends), and a return that stops
+the Turn and refuses its late finish (plan 06 F13). The authoritative descriptions are
+[agent step execution](../../architecture/runtime/agent-step-execution.md) and
+[workflow agent attempts](../../architecture/workflow/workflow-agent-attempts.md).
 
-## Association with Specification, Task and attempt
+Still open, below: the unattended continuation orchestrator (plan 06 F01), the MCP completion
+transport (F02), batches and handover, native resume after a workspace rebind (S07), multi-instance
+runs and an owner-chosen agent per step.
 
-| Identity             | Owner            | Meaning                                                                                      |
-| -------------------- | ---------------- | -------------------------------------------------------------------------------------------- |
-| `sessionId`          | Runtime Sessions | Durable product conversation identity, independent of the native provider                    |
-| `turnId`             | Runtime Sessions | One requested logical invocation                                                             |
-| `invocationId`       | Runtime dispatch | One provider dispatch attempt; it is the claim's `operationId`                               |
-| `workflowAttemptRef` | Engine Workflow  | Optional `(specId[, taskId], step, attempt)`, never inferred from historical Session binding |
+## Continuation after a finish
 
-The Session-to-Specification/Task association is context, not current execution: the attempt's
-executor (`sessionId` on the attempt, see the kernel's "Executors") stays the only authority for
-which Session may resume or finish a step. One Turn may be ad-hoc with no attempt; one attempt may
-span several Turns. A Turn ending does not finish or advance the workflow.
-
-## Readiness before dispatch
-
-Before a Turn that works on a step is dispatched, Runtime asks the Engine to start (or resume) the
-step with the trusted executor, so a Task that is not ready, a mismatched attempt or another
-Session's attempt fails before any provider process runs. The workspace execution claim is then
-admitted as today. A crash between the step start and the claim leaves an active attempt without a
-process; the next start by the same Session resumes it.
-
-## Workflow finish from a Session
-
-- The agent signals completion through the product CLI or an MCP tool (plan 06 F02); executor
-  identity comes from the Runtime environment or Session binding, never from tool arguments.
-- `finishStep` is an explicit deterministic action, not a side effect of a terminal Turn or a
-  handover. A terminal Turn may leave the attempt active, ready to resume, or waiting for a human.
-- After the finish, the continuation decision may start the next step in the same or a new Session
-  (ADR 0019); the Runtime records a durable launch intent per `(subject, step, attempt+1)`.
-- A return by the owner ends the attempt as `returned`; Runtime must cancel a Session still working
-  on it and ignore its late finish (plan 06 F13).
+- After a finish, the continuation decision may start the next step in the same or a new Session
+  (ADR 0019); the Runtime would record a durable launch intent per `(subject, step, attempt+1)`.
+  Today the owner starts the next step (Run with agent); nothing starts it unattended.
+- The agent's completion signal also as a product MCP tool (plan 06 F02), with executor identity
+  from the Runtime binding, never from tool arguments.
 
 ## Batch and handover
 

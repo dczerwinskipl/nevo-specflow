@@ -57,4 +57,4 @@ These are fine for an admin who accepts the same risk as in Claude Code. They ar
 
 ## Status
 
-Not planned yet. For now the owner, as admin, runs Full access Auto for testing.
+Deferred: PR #169 shipped without it, and it is not planned yet. For now the owner, as admin, runs Full access Auto for testing.

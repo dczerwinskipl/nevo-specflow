@@ -81,8 +81,9 @@ Status of the follow-ups below: **done** F04 (commits, with the attempt commit o
 push stays out of scope), F05 (for agent execution claims), F13, F16, F17, F18, F20 (storage, context
 authoring and the agent's resolved context); **partly done** F02 (CLI and the agent actor from the
 Session binding through the broker; MCP open), F03 (`document` gates; `command` and `human` open),
-F06, F09 (manual commands and UI; the quick screen and "remember" are open); **deferred** F12;
-**open** F01, F07, F08, F11, F14, F15, F19.
+F06, F08 (claims per checkout; parallel Tasks of one Specification open), F09 (manual commands and
+UI; the quick screen and "remember" are open); **deferred** F12;
+**open** F01, F07, F11, F14, F15, F19.
 
 ## 3. Follow-ups
 
@@ -181,6 +182,11 @@ the check and the write. Writer admission closes it.
   working after an edit on the same machine.
 
 ### F08 — Parallel Tasks in separate worktrees
+
+**Partly done** (ADR 0028, PR #169): an agent execution claims its checkout, not the project, so
+agents of Specifications in different worktrees run at the same time (up to
+`sessions.maxConcurrentAgents`). The Tasks of one Specification still share its checkout and run one
+at a time; the rest of this item is open.
 
 - One Task per worktree. The per-Task files avoid merge conflicts.
 - Spec returns must reach other worktrees: blocks are written in the Specification's checkout, and Task
@@ -312,7 +318,7 @@ context authoring with process artifacts, and broken-Task isolation. The context
 
 Runtime orchestration (F01), the MCP completion transport (F02), `command` and `human` gates (F03),
 admission against writers outside the Engine (F05), acceptance after cancelled Tasks (F06),
-re-pinning (F07), parallel worktrees (F08), the quick start screen (F09), caching (F11), running
+re-pinning (F07), parallel Tasks of one Specification (F08), the quick start screen (F09), caching (F11), running
 selected Tasks (F12, deferred), status projection (F14), model availability (F15) and a bounded run
 history (F19). Typed inputs are the open idea
 [E5](../../reusable-workflow-manual-execution/typed-transition-inputs.md); agent delegation of single

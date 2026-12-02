@@ -243,7 +243,11 @@ A write Turn that ends unknown while its Runtime keeps running is asked the same
 invocation detaches, so an outcome the evidence already proves (for example a claim admission that
 failed with an Engine error before any provider process existed: retired as not dispatched) needs no
 click or restart either. Without that proof the Turn stays unknown; nothing retries it on a timer.
-A Runtime that is closing skips this check and leaves it to startup recovery. Why a Turn ended
+A Turn whose process SpecFlow stopped itself, because it refused the provider's output, is settled
+the same way once its process tree is proven ended (settlement `host-stopped`, outcome
+`interrupted`; [Claude provider](../../reference/providers/claude-provider.md)); a tree that cannot
+be proven stopped keeps it unknown. A Runtime that is closing skips this check and leaves it to
+startup recovery. Why a Turn ended
 unknown, and why a check at its end or at startup could not settle it, is logged as a warning
 with the underlying Engine error (the Runtime's log, on stderr at level `warn`).
 A live identity or an OS answer that cannot be established keeps the Turn unknown and the claim

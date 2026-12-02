@@ -151,10 +151,10 @@ function project(
     ...(execution?.firstAttention ? { attention: execution.firstAttention } : {}),
     // The row says it could not read the workflow, and why.
     ...(read?.kind === 'unreadable' ? { unreadable: { reason: read.reason } } : {}),
-    // A project-mode Session can be associated with a Specification (and its Tasks), but an
-    // association is not an execution: it says what the Session is about, not that it runs a step
-    // of this Specification, and it carries no attention. So neither list is derived from
-    // associations; the only signal is the workflow's own attention.
+    // The workflow's own attention. The list read adds the rest of the Overview's Requires
+    // attention (Sessions waiting for input, interrupted agent attempts; `row-attention.ts`).
+    // `currentExecutions` is never derived from Session associations: an association says what a
+    // Session is about, not that it runs a step of this Specification.
     signals: execution ? (attention ? [attention] : []) : null,
     currentExecutions: [],
   };

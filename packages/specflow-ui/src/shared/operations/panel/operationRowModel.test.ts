@@ -17,6 +17,31 @@ describe('presentOperation', () => {
     expect(tones).toEqual(['running', 'attention', 'danger', 'success']);
   });
 
+  it('says a Create whose agent never started did not start it, never just completed', () => {
+    const steps = [
+      { id: 'registering', status: 'done' as const },
+      { id: 'starting-agent', status: 'skipped' as const },
+    ];
+    const view = presentOperation(
+      operationItem({ status: 'completed', steps }),
+      stubCreateKind,
+      fixtureNow,
+    );
+    expect(view.tone).toBe('attention');
+    expect(view.status.key).toBe('operations.status.agentNotStarted');
+    expect(view.detail?.key).toBe('operations.row.agentNotStarted');
+    expect(view.action?.key).toBe('operations.row.checkResult');
+    // An agent that did start is a plain completion.
+    const started = steps.map((step) => ({ ...step, status: 'done' as const }));
+    expect(
+      presentOperation(
+        operationItem({ status: 'completed', steps: started }),
+        stubCreateKind,
+        fixtureNow,
+      ).status.key,
+    ).toBe('operations.status.completed');
+  });
+
   it('draws a status it does not know as an attention row with an unknown word', () => {
     const view = presentOperation(operationItem({ status: 'paused' }), stubCreateKind, fixtureNow);
     expect(view.tone).toBe('attention');

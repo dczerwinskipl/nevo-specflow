@@ -198,6 +198,8 @@ export type AgentOption =
       readonly reason: AgentUnavailableReason;
       /** Runtime reasons: what precisely blocks it (the provider's readiness, the holder). */
       readonly detail?: string;
+      /** `provider-not-ready`: the Runtime is still checking the provider (it passes by itself). */
+      readonly checking?: true;
       /** `dirty-baseline`, `baseline-changed`, `owner-work-uncommitted`: the first paths of `count`. */
       readonly paths?: readonly string[];
       readonly count?: number;

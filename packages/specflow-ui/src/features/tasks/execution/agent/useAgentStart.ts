@@ -9,6 +9,8 @@ import { invalidateAfterTaskChange } from '../../authoring/queries';
 import type { WorkflowSubjectRef } from '../api';
 import { workflowRefusalOf } from '../refusal';
 import { newId } from '../../../../shared/ids/newId';
+import { providerChecking } from './agentAttempt';
+import { POLL_MS } from './usePolling';
 
 /** What the owner chose for a fresh Session; a continued Session names nothing. */
 export type AgentChoice = Pick<AgentStepExecutionRequest, 'provider' | 'model' | 'effort'>;
@@ -56,6 +58,9 @@ export function useAgentStart(
     staleTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
+    // A provider the Runtime is still checking (it just started) passes by itself: read again.
+    refetchInterval: (query) => (providerChecking(query.state.data?.agent) ? POLL_MS : false),
+    refetchIntervalInBackground: false,
   });
 
   // A refusal was not applied, so the next request is a new one; a lost answer keeps the request.

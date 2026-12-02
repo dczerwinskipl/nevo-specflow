@@ -1,6 +1,5 @@
 import { useState, type MouseEvent, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useQueryClient } from '@tanstack/react-query';
 import { Link, useRouter } from '@tanstack/react-router';
 import { Icon, Typography, cn, type IconName, type StatusTone } from '@nevo/ui';
 import type { LucideIcon } from 'lucide-react';
@@ -9,15 +8,10 @@ import { DisclosureToggle } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
 import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
 import { formatRelativeTime, useNow } from '../../../../shared/operations/panel/relativeTime';
-import { invalidateSpecificationWorkspace } from '../../../specs/read-model';
 import { getTaskStatePresentation } from '../../read-model';
-import { usePolling } from '../agent/usePolling';
 
 /** Rows shown before "Show N more" (owner decision 2026-11-30). */
 export const ACTIVE_WORKS_VISIBLE = 4;
-
-/** How often the Overview reads the workspace again while an agent's work changes by itself. */
-export const ACTIVE_WORKS_REFRESH_MS = 10_000;
 
 /** The shipped in-progress mark (the Now title's spinner): the same icon, class and motion. */
 const inProgress = getTaskStatePresentation('in-progress');
@@ -71,26 +65,6 @@ const LOOK: Record<
   // As the Now's executor line says it: the danger tone, the outcome unknown, never "stopped".
   'outcome-unknown': { icon: 'circle-alert', tone: 'danger', iconClassName: toneText.danger },
 };
-
-/** The works whose state changes without the owner on this page: read again while any is listed. */
-function changesByItself(work: ActiveWork): boolean {
-  return (
-    work.state === 'working' || work.state === 'stopping' || work.state === 'waiting-for-owner'
-  );
-}
-
-/**
- * Keeps the Specification's workspace read fresh while an agent works in one of its Tasks: the list
- * (and the Task progress) update in place, without a loading state, as each read lands.
- */
-function useActiveWorksRefresh(specId: string, works: readonly ActiveWork[] | undefined) {
-  const queryClient = useQueryClient();
-  usePolling(
-    (works ?? []).some(changesByItself),
-    () => invalidateSpecificationWorkspace(queryClient, specId),
-    ACTIVE_WORKS_REFRESH_MS,
-  );
-}
 
 function useTimeText() {
   const { i18n } = useTranslation();
@@ -218,15 +192,14 @@ function ActiveWorkRow({
  * need the owner first, then the most recent activity). Each row is the Task, its step and the
  * state of the agent's work; the whole row opens the attempt's Session. Four rows, then "Show N
  * more" expands the list in place. Absent when nothing is active. What needs the owner is also in
- * Requires attention, with its action: this list is for getting there.
+ * Requires attention, with its action: this list is for getting there. The Overview keeps it
+ * current (`useSpecificationOverviewRefresh`), whoever changes an attempt and wherever.
  */
 export function NowActiveWorks({
-  specId,
   works,
   taskHref,
   onOpenTask,
 }: {
-  readonly specId: string;
   readonly works: readonly ActiveWork[];
   readonly taskHref: (taskId: string) => string;
   readonly onOpenTask: (taskId: string) => void;
@@ -234,8 +207,6 @@ export function NowActiveWorks({
   const { t } = useTranslation();
   const [expanded, setExpanded] = useState(false);
   const timeOf = useTimeText();
-  // While an agent works in a Task, the list (and the Task progress) update in place.
-  useActiveWorksRefresh(specId, works);
   if (works.length === 0) {
     return null;
   }

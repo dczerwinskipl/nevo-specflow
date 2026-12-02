@@ -20,6 +20,7 @@ import {
   createEngineSpecsOverviewRepository,
   type OverviewExecution,
 } from './overview/repository/engine-repository';
+import type { OverviewRowAttentionSources } from './overview/current/row-attention';
 import { specificationWorkspaceEndpoint } from './workspace/endpoint';
 import { createEngineWorkspaceRepository } from './workspace/engine-repository';
 import type {
@@ -37,6 +38,11 @@ export interface SpecsFeatureDependencies {
   readonly contributions?: WorkspaceContributions;
   /** The workflow owner's execution facts of each listed Specification (project mode Overview). */
   readonly overviewExecution?: OverviewExecution;
+  /**
+   * The rest of each Overview's Requires attention, for its list row (project mode): the Sessions
+   * that wait for the owner's input and the Tasks' interrupted agent attempts.
+   */
+  readonly overviewRowAttention?: OverviewRowAttentionSources;
   readonly sessions?: SessionReferenceOwner;
   /** The Runtime's project when there is no Engine to read it from (demo catalogue); see `specScope`. */
   readonly projectId?: ProjectIdSource;
@@ -154,6 +160,9 @@ export function createSpecsFeature(options: CreateSpecsFeatureOptions = {}): Run
         repository,
         currentSections: config.overview.current.sections,
         projectId,
+        ...(options.dependencies?.overviewRowAttention
+          ? { rowAttention: options.dependencies.overviewRowAttention }
+          : {}),
       });
       app.register(specificationWorkspaceEndpoint, {
         repository: workspaceRepository,

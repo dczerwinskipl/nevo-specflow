@@ -129,7 +129,7 @@ export const PinPreviewSchema = Type.Object({
  * `session-unavailable` (D10). The Runtime adds what it knows (explain before action):
  *
  * - `provider-not-ready`: managed Sessions are off, or the provider the launch names is not enabled
- *   or not ready (`detail` says which and why);
+ *   or not ready (`detail` says which and why; `checking` while the Runtime is still checking it);
  * - `dirty-baseline`: the checkout has changes SpecFlow cannot attribute (`paths`, `count`); an agent
  *   starts only from a committed checkout;
  * - `baseline-changed`: Continue only: files changed since the agent's last Turn ended (`paths`);
@@ -214,6 +214,12 @@ export const AgentOptionSchema = Type.Union([
     reason: literals(AGENT_UNAVAILABLE_REASONS),
     /** What precisely blocks it, in plain words (the provider's readiness, the holder). */
     detail: Type.Optional(Type.String()),
+    /**
+     * `provider-not-ready` only: the Runtime is still checking the provider (it has not finished
+     * its first check since the Runtime started). It passes by itself within seconds, with nothing
+     * to fix; a client reads the option again by itself instead of asking the owner to fix it.
+     */
+    checking: Type.Optional(Type.Literal(true)),
     /**
      * `dirty-baseline`, `baseline-changed`, `owner-work-uncommitted`: the paths (the first of
      * `count`), checkout-relative.

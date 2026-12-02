@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { POLL_MS } from './usePolling';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentOption, AgentStepExecutionCheck } from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowQueryClient } from '../../../../app/queryClient';
@@ -374,6 +375,46 @@ describe('Run with agent dialog', () => {
     fireEvent.click(within(dialog).getByRole('radio', { name: /Codex/ }));
     await waitFor(() => expect(within(dialog).queryByRole('alert')).toBeNull());
     expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('checks again by itself after a start refused while the provider was being checked', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const check = vi.fn(() => Promise.resolve(checkOf(agentOptions.fresh)));
+      renderNow(agentOptions.fresh, {
+        checkAgentExecution: check,
+        startAgentExecution: () =>
+          Promise.reject(
+            refusal('WORKFLOW_AGENT_UNAVAILABLE', {
+              details: {
+                agent: {
+                  kind: 'unavailable',
+                  reason: 'provider-not-ready',
+                  checking: true,
+                  launch: agentOptions.fresh.launch,
+                },
+              },
+            }),
+          ),
+      });
+
+      const dialog = await openDialog();
+      await within(dialog).findByRole('radio', { name: /Claude/ });
+      fireEvent.click(footerOf(dialog)[1]!);
+      const alert = await within(dialog).findByRole('alert');
+      expect(within(alert).getByText('SpecFlow is still checking the agent')).toBeTruthy();
+      const reads = check.mock.calls.length;
+
+      // The page keeps its word: it reads again, and the check now says the agent can start.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+      });
+      expect(check.mock.calls.length).toBeGreaterThan(reads);
+      await waitFor(() => expect(within(dialog).queryByRole('alert')).toBeNull());
+      expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('retries a lost answer with the same request, and resolves it before another choice', async () => {

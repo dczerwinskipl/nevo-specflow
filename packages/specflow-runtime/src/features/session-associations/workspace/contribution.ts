@@ -11,6 +11,7 @@ import {
   type SessionListRow,
   type SessionListScan,
   type SessionCoordinator,
+  type SessionScopeIdentity,
   type StoredListSummary,
   type SessionsRuntime,
 } from '../../sessions';
@@ -126,6 +127,75 @@ async function waitingSessions(
 
     return [{ row, ...(title ? { title } : {}) }];
   });
+}
+
+/** The Sessions of a Specification that wait for the owner's input, as Requires attention lists them. */
+export interface SpecificationSessionInput {
+  /** The `session-input` items, in index order (newest first), as the workspace section has them. */
+  readonly attention: ReturnType<typeof sessionAttentionOf>;
+  /** The store-derived identity of each Session they name (its scope decides who may see it). */
+  readonly identities: readonly SessionScopeIdentity[];
+}
+
+/**
+ * The Specifications list's reading of the Sessions that wait for the owner's input: the same scan
+ * and the same items as the workspace `sessions` section's `attention` (an agent attempt that asked
+ * a question is one), so a list row and its Overview's Requires attention agree. `undefined` when
+ * Sessions are off or the store cannot be read: the row then shows the workflow's facts alone.
+ */
+export function createSpecificationSessionInput(options: {
+  sessions: SessionsRuntime;
+  agentSteps?: {
+    readonly origins: (specId: string) => Promise<ReadonlyMap<string, AgentStepOrigin>>;
+    readonly title: (stored: string | undefined, origin: AgentStepOrigin) => string | undefined;
+  };
+}) {
+  return async (specId: string): Promise<SpecificationSessionInput | undefined> => {
+    const coordinator = options.sessions.coordinator;
+    if (!coordinator) {
+      return undefined;
+    }
+
+    let waiting: Awaited<ReturnType<typeof waitingSessions>>;
+    try {
+      // The scan first, with the stored titles: most Specifications have no Session waiting.
+      waiting = await waitingSessions(coordinator, specId, (_sessionId, stored) => stored);
+    } catch (error) {
+      if (!(error instanceof SessionError)) {
+        throw error;
+      }
+
+      return undefined;
+    }
+
+    // Only a waiting agent step Session needs its step and attempt for its title.
+    const agentSteps = options.agentSteps;
+    const origins: ReadonlyMap<string, AgentStepOrigin> =
+      waiting.length > 0 && agentSteps
+        ? await agentSteps.origins(specId).catch(() => new Map())
+        : new Map();
+    const titled = waiting.map(({ row, title: stored }) => {
+      const origin = origins.get(row.sessionId);
+      const title = origin && agentSteps ? agentSteps.title(stored, origin) : stored;
+
+      return { row, ...(title ? { title } : {}) };
+    });
+
+    return {
+      attention: sessionAttentionOf(
+        titled.map(({ row, title }) => ({
+          id: row.sessionId,
+          status: 'attention' as const,
+          ...(title ? { title } : {}),
+        })),
+      ),
+      identities: titled.map(({ row }) => ({
+        projectId: row.projectId,
+        sessionId: row.sessionId,
+        ...(row.specId !== undefined ? { specId: row.specId } : {}),
+      })),
+    };
+  };
 }
 
 /** Attention first, then active, then the most recently updated Session. */

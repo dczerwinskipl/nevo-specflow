@@ -27,6 +27,14 @@ describe('the agent option with the Runtime reasons', () => {
       { reason: 'provider-not-ready', detail: 'Not signed in.' },
     ],
     [
+      'a provider the Runtime is still checking',
+      {
+        sessions: true,
+        provider: { ready: false, checking: true, detail: 'SpecFlow is still checking it.' },
+      },
+      { reason: 'provider-not-ready', checking: true, detail: 'SpecFlow is still checking it.' },
+    ],
+    [
       'another agent in the checkout',
       { ...ready, busy: { detail: 'The agent of Session s is working.' } },
       { reason: 'checkout-busy', detail: 'The agent of Session s is working.' },

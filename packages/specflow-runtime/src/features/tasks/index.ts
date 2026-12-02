@@ -21,6 +21,7 @@ export {
 export type { TaskCommands } from './commands/task-commands';
 
 export {
+  createEngineAttemptAttention,
   createEngineOverviewExecution,
   createEngineWorkspaceTasks,
   type OverviewExecutionSource,

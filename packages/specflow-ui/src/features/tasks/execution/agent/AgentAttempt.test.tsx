@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -323,6 +324,52 @@ describe('an agent that stopped', () => {
     expect(screen.queryByText(/Refresh the page to see why/)).toBeNull();
   });
 
+  it('says a provider the Runtime is still checking passes by itself, and reads again on its own', () => {
+    const projection = providerChecking();
+    renderNow('stopped', {}, { projection });
+
+    const status = screen
+      .getByText('SpecFlow is still checking the agent')
+      .closest('[role="status"]');
+    expect(status?.textContent).toContain('Nothing needs fixing');
+    expect(screen.queryByText(/Fix that/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Continue' }).hasAttribute('disabled')).toBe(true);
+    // Dogfood round 5 D6: the page no longer waits for Check again.
+    expect(needsPolling(projection)).toBe(true);
+  });
+
+  it('reads again after a Continue refused while the provider was being checked, and lets it go', async () => {
+    const start = vi.fn(() =>
+      Promise.reject(
+        refusal('WORKFLOW_AGENT_UNAVAILABLE', {
+          details: {
+            agent: { kind: 'unavailable', reason: 'provider-not-ready', checking: true },
+          },
+        }),
+      ),
+    );
+    renderNow('stopped', { startAgentExecution: start });
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      fireEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Continue' }),
+      );
+      expect(await screen.findByText('SpecFlow is still checking the agent')).toBeTruthy();
+
+      // The next read carries the provider's readiness itself: the pinned refusal gives way.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+      });
+      await waitFor(() =>
+        expect(screen.queryByText('SpecFlow is still checking the agent')).toBeNull(),
+      );
+      expect(screen.getByRole('button', { name: 'Continue' }).hasAttribute('disabled')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('says the Session is gone when it is', () => {
     renderNow('session-gone');
 
@@ -588,6 +635,24 @@ describe('the commit of a finished attempt', () => {
   });
 });
 
+/** A stopped attempt whose Continue waits only for the Runtime's first check of its provider. */
+function providerChecking(checking = true): WorkflowActionProjection {
+  const base = agentAttemptProjection('stopped');
+
+  return {
+    ...base,
+    agentAttempt: {
+      ...base.agentAttempt!,
+      continue: {
+        kind: 'unavailable',
+        reason: 'provider-not-ready',
+        detail: 'SpecFlow is still checking the provider claude; the Runtime has just started.',
+        ...(checking ? { checking: true as const } : {}),
+      },
+    },
+  };
+}
+
 describe('polling the attempt', () => {
   it('turns on while the agent works, is stopping, may still run, a return waits or a proposal is applied', () => {
     for (const c of ['working', 'stopping', 'unknown', 'return-requested', 'return-stop-failed']) {
@@ -601,6 +666,8 @@ describe('polling the attempt', () => {
     }
 
     expect(needsPolling({})).toBe(false);
+    // A provider that is not ready for a reason of its own waits for the owner's fix.
+    expect(needsPolling(providerChecking(false))).toBe(false);
     // The commit of a result that waits for Confirm changes by itself until it settles.
     expect(needsPolling(confirmationWithCommit('pending'))).toBe(true);
     expect(needsPolling(confirmationWithCommit('failed'))).toBe(false);

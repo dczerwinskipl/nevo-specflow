@@ -111,6 +111,8 @@ function fakes(
     undelivered?: Readonly<
       Record<string, Awaited<ReturnType<AgentStepSessions['undeliveredAnswers']>>>
     >;
+    /** The Runtime has not finished its first check of the provider (it just started). */
+    providerUnchecked?: boolean;
   } = {},
 ) {
   const live = { running: options.running === true || options.waiting !== undefined };
@@ -286,39 +288,41 @@ function fakes(
     lastAttemptJournal: () => Promise.resolve(ended ?? attempt?.journal),
   };
   const sessions: AgentStepSessions = {
-    available: () => true,
+    available: () => options.providerUnchecked !== true,
     runsInvocation: (invocationId) => options.slots?.live.includes(invocationId) ?? true,
     provider: () =>
-      options.models || options.autoFor
-        ? ({
-            title: 'Controlled',
-            models: (options.models ?? []).map((modelId) => ({
-              modelId,
-              title: modelId,
-              efforts: ['low', 'high'],
-              ...(options.resolved?.[modelId]
-                ? { resolvedModelId: options.resolved[modelId] }
-                : {}),
-            })),
-            providerModes: [
-              {
-                modeId: 'acceptEdits',
-                title: 'Accept edits',
-                nativeMode: 'acceptEdits',
-                mode: 'workspace-write',
-                readiness: 'ready',
-              },
-              {
-                modeId: 'auto',
-                title: 'Auto',
-                nativeMode: 'auto',
-                mode: 'workspace-write',
-                readiness: 'ready',
-                modelIds: options.autoFor ?? [],
-              },
-            ],
-          } as never)
-        : undefined,
+      options.providerUnchecked
+        ? ({ providerId: 'claude', title: 'Claude Code', readiness: 'unknown' } as never)
+        : options.models || options.autoFor
+          ? ({
+              title: 'Controlled',
+              models: (options.models ?? []).map((modelId) => ({
+                modelId,
+                title: modelId,
+                efforts: ['low', 'high'],
+                ...(options.resolved?.[modelId]
+                  ? { resolvedModelId: options.resolved[modelId] }
+                  : {}),
+              })),
+              providerModes: [
+                {
+                  modeId: 'acceptEdits',
+                  title: 'Accept edits',
+                  nativeMode: 'acceptEdits',
+                  mode: 'workspace-write',
+                  readiness: 'ready',
+                },
+                {
+                  modeId: 'auto',
+                  title: 'Auto',
+                  nativeMode: 'auto',
+                  mode: 'workspace-write',
+                  readiness: 'ready',
+                  modelIds: options.autoFor ?? [],
+                },
+              ],
+            } as never)
+          : undefined,
     validate(selection) {
       calls.push(`session.validate ${selection.providerId} ${selection.modelId ?? ''}`);
 
@@ -820,6 +824,17 @@ describe('Hand to agent', () => {
       option: { reason: 'owner-work-uncommitted' },
     });
     expect(calls).not.toContain('engine.start hand-over');
+  });
+
+  it('says a provider the Runtime is still checking passes by itself, not as a fault', async () => {
+    const { execution } = fakes({ providerUnchecked: true });
+
+    expect((await execution.check(subject)).agent).toMatchObject({
+      kind: 'unavailable',
+      reason: 'provider-not-ready',
+      checking: true,
+      detail: expect.stringMatching(/still checking/) as string,
+    });
   });
 
   it('refuses a stale attempt', async () => {

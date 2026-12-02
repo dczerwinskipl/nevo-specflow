@@ -485,6 +485,7 @@
       "recoveryRequired": "Wymaga sprawdzenia",
       "failed": "Nie powiodło się",
       "completed": "Zakończono",
+      "agentNotStarted": "Agent nie wystartował",
       "queued": "W kolejce",
       "scheduled": "Zaplanowano",
       "unknown": "Nieznany stan"
@@ -499,10 +500,12 @@
       "gitUnsettled": "Zatrzymane w trakcie pracy Gita. Otwórz, aby zobaczyć polecenie odzyskania",
       "lockRecovery": "Blokada projektu wymaga odzyskania. Otwórz, aby zobaczyć polecenie",
       "createInterrupted": "Zatrzymane razem z Runtime. Nic nie zostało utworzone",
-      "resumeForbidden": "Nie wznowiono: nie możesz już tu tworzyć"
+      "resumeForbidden": "Nie wznowiono: nie możesz już tu tworzyć",
+      "agentNotStarted": "Specyfikacja została utworzona, ale jej agent nie wystartował. Otwórz, aby zobaczyć dlaczego"
     },
     "announce": {
       "completed": "{{name}}: zakończono",
+      "agentNotStarted": "{{name}}: utworzono, ale agent nie wystartował",
       "attention": "{{name}} wymaga sprawdzenia",
       "failed": "{{name}}: operacja nie powiodła się"
     }
@@ -2637,6 +2640,11 @@
           "hint": "Napraw to i sprawdź ponownie.",
           "bodyRefused": "SpecFlow nie uruchomił agenta: wybrany niżej agent lub model nie może teraz działać."
         },
+        "providerChecking": {
+          "title": "SpecFlow jeszcze sprawdza agenta",
+          "body": "SpecFlow właśnie wystartował i nie skończył jeszcze sprawdzać, czy agent wybrany przez przepływ może działać.",
+          "hint": "Nic nie trzeba naprawiać. To trwa kilka sekund, a ta strona sprawdzi ponownie sama."
+        },
         "sessionUnavailable": {
           "title": "Sesji do kontynuacji już nie ma",
           "body": "Ten krok kontynuuje sesję wcześniejszego kroku, a ta sesja już nie istnieje. SpecFlow nie zakłada nowej w jej miejsce, bo ten krok ma bazować na tym, co ta sesja wie.",
@@ -3499,7 +3507,8 @@
         "escalated": "Przekazane do specyfikacji: {{tasks}}. Zdecyduj o każdym zadaniu albo cofnij specyfikację do wcześniejszego kroku.",
         "broken": "Pliki zadania są niespójne: przywróć je z Gita.",
         "interrupted": "Agent zatrzymał się bez wyniku: kontynuuj go, przejmij pracę albo cofnij krok.",
-        "outcomeUnknown": "SpecFlow nie wie, czy agent nadal pracuje: sprawdź wynik w zadaniu."
+        "outcomeUnknown": "SpecFlow nie wie, czy agent nadal pracuje: sprawdź wynik w zadaniu.",
+        "sessionInput": "{{session}} czeka na Twoją odpowiedź"
       }
     },
     "summary": {

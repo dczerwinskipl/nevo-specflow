@@ -361,6 +361,15 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     }
 
     const described = sessions.provider(provider);
+    // Not checked yet (the Runtime checks every provider as it starts): it passes by itself, so it
+    // is not said as a fault the owner has to look for (dogfood round 5, D6).
+    if (described?.readiness === 'unknown' && described.reason === undefined) {
+      return {
+        ready: false,
+        checking: true,
+        detail: `SpecFlow is still checking the provider ${provider}; the Runtime has just started.`,
+      };
+    }
 
     return {
       ready: false,

@@ -485,6 +485,7 @@
       "recoveryRequired": "Needs a check",
       "failed": "Failed",
       "completed": "Completed",
+      "agentNotStarted": "Agent did not start",
       "queued": "Queued",
       "scheduled": "Scheduled",
       "unknown": "Status unknown"
@@ -499,10 +500,12 @@
       "gitUnsettled": "Stopped while Git was working. Open it for the recovery command",
       "lockRecovery": "The project lock needs a recovery. Open it for the command",
       "createInterrupted": "Stopped with the Runtime. Nothing was created",
-      "resumeForbidden": "Not continued: you may no longer create here"
+      "resumeForbidden": "Not continued: you may no longer create here",
+      "agentNotStarted": "The specification was created, but its agent did not start. Open it to see why"
     },
     "announce": {
       "completed": "{{name}} is done",
+      "agentNotStarted": "{{name}} was created, but its agent did not start",
       "attention": "{{name}} needs a check",
       "failed": "{{name}} failed"
     }
@@ -2637,6 +2640,11 @@
           "hint": "Fix that, then check again.",
           "bodyRefused": "SpecFlow did not start the agent: the agent or model chosen below cannot run now."
         },
+        "providerChecking": {
+          "title": "SpecFlow is still checking the agent",
+          "body": "SpecFlow has just started and has not finished checking that the agent the workflow chose can run.",
+          "hint": "Nothing needs fixing. It takes a few seconds, and this page checks again by itself."
+        },
         "sessionUnavailable": {
           "title": "The session to continue is gone",
           "body": "This step continues the session of an earlier step, and that session no longer exists. SpecFlow does not start a new one in its place, because this step is meant to build on what that session knows.",
@@ -3499,7 +3507,8 @@
         "escalated": "Escalated to the specification: {{tasks}}. Decide each task, or return the specification to an earlier step.",
         "broken": "The files of the task are inconsistent: restore them from Git.",
         "interrupted": "The agent stopped without a result: continue it, take it over or return the step.",
-        "outcomeUnknown": "SpecFlow cannot tell whether the agent is still working: check its outcome on the task."
+        "outcomeUnknown": "SpecFlow cannot tell whether the agent is still working: check its outcome on the task.",
+        "sessionInput": "{{session}} waits for your input"
       }
     },
     "summary": {

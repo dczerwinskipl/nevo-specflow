@@ -32,6 +32,8 @@ import {
 } from '../presentation/default-grouping';
 import { overviewSummary } from '../presentation/group-tasks';
 import {
+  ATTEMPT_INTERRUPTED,
+  ATTEMPT_OUTCOME_UNKNOWN,
   activeWorksOf,
   openAgentAttemptsOf,
   type AgentTurnActivity,
@@ -266,6 +268,29 @@ export function createEngineWorkspaceTasks(
 
       throw error;
     }
+  };
+}
+
+/**
+ * The Requires attention items the Tasks' open agent attempts add (`attempt-interrupted`,
+ * `attempt-outcome-unknown`), from the same reading as the workspace `tasks` section, for the
+ * Specifications list row (dogfood round 5, D9): an interrupted Task attempt needs the owner there
+ * as on the Overview. `undefined` when the Tasks cannot be read now.
+ */
+export function createEngineAttemptAttention(
+  source: TaskEngine,
+  agentTurns?: AgentTurnActivitySource,
+): (specId: string) => Promise<WorkspaceAttention[] | undefined> {
+  const tasks = createEngineWorkspaceTasks(source, agentTurns);
+
+  return async (specId) => {
+    const { section } = await tasks(specId);
+
+    return section.state === 'available'
+      ? section.data.attention.filter(
+          (item) => item.code === ATTEMPT_INTERRUPTED || item.code === ATTEMPT_OUTCOME_UNKNOWN,
+        )
+      : undefined;
   };
 }
 

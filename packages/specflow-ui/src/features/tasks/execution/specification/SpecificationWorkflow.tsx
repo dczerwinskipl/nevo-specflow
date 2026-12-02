@@ -13,6 +13,7 @@ import { AbandonSpecificationDialog } from './AbandonSpecificationDialog';
 import type { BlockerTask } from './BlockerGroups';
 import { CloseSpecificationDialog } from './CloseSpecificationDialog';
 import { TaskAttentionHost } from '../../overview/TaskAttentionHost';
+import { useSpecificationOverviewRefresh } from './useSpecificationOverviewRefresh';
 
 type ExitDialog = 'close' | 'abandon';
 type WorkflowDialog = ExitDialog | 'new-task';
@@ -73,6 +74,8 @@ function ProjectSpecificationWorkflow({
   const actions = useSpecificationActions(specId);
   const projection = actions.data;
   const workspace = useSpecificationWorkspace(specId).data;
+  // The Overview follows the Specification's agents and attempts without a reload.
+  useSpecificationOverviewRefresh(specId);
   const [dialog, setDialog] = useState<WorkflowDialog>();
   const all = (workspace?.taskGroups ?? []).flatMap((group) => group.tasks);
   const asBlocker = (task: (typeof all)[number]): BlockerTask => ({

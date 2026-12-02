@@ -203,6 +203,31 @@ describe('a Specifications list row and the Overview say the same', () => {
     });
     expect(configure.title).toBe('Choose a model for the reviewer.');
   });
+
+  it('names the Session that waits for the owner, in the reader’s language', () => {
+    const first = mapAttentionItem({
+      id: 'session-attention.s1',
+      kind: 'session',
+      title: 'Gather requirements · attempt 1',
+      reason: 'The session waits for your input.',
+      targetId: 's1',
+      priority: 'high',
+      code: 'session-input',
+      actor: 'owner',
+      action: 'answer-session',
+    });
+    const attention = { first, count: 1 };
+    // An agent at the step asked a question: never "agent working since" while it waits for you.
+    expect(situationOf(t, workflowFixtures.readyForNextStep, { locale, attention }).title).toBe(
+      'Gather requirements · attempt 1 waits for your input',
+    );
+    expect(
+      situationOf(createSpecFlowI18n('pl').t, workflowFixtures.readyForNextStep, {
+        locale: 'pl',
+        attention,
+      }).title,
+    ).toBe('Gather requirements · attempt 1 czeka na Twoją odpowiedź');
+  });
 });
 
 const resumeItem: AttentionItem = {

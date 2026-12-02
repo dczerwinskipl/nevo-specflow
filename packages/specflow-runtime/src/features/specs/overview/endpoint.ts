@@ -26,7 +26,7 @@ import type { SpecsOverviewRepository } from './repository/read-repository';
 import { SpecsReadError, type SpecsReadErrorCode } from '../read/error';
 import { getArchiveOverview } from './archive/get-overview';
 import { getCurrentOverview } from './current/get-overview';
-import type { OverviewSessionInputSource } from './current/session-input';
+import type { OverviewRowAttentionSources } from './current/row-attention';
 import { contractRef } from '../../../server/shared-contracts';
 
 export interface SpecsOverviewEndpointOptions {
@@ -34,8 +34,8 @@ export interface SpecsOverviewEndpointOptions {
   readonly currentSections: readonly CurrentSpecSectionId[];
   /** The Runtime's project; see `specScope`. */
   readonly projectId?: ProjectIdSource;
-  /** The Sessions that wait for the owner's input, per Specification (project mode). */
-  readonly sessionInput?: OverviewSessionInputSource;
+  /** The rest of each Overview's Requires attention, for the list rows (project mode). */
+  readonly rowAttention?: OverviewRowAttentionSources;
 }
 
 export const specsOverviewEndpoint: FastifyPluginCallback<SpecsOverviewEndpointOptions> = (
@@ -85,7 +85,8 @@ export const specsOverviewEndpoint: FastifyPluginCallback<SpecsOverviewEndpointO
               repository: options.repository,
               sections: options.currentSections,
               projectId: options.projectId?.(),
-              ...(options.sessionInput ? { sessionInput: options.sessionInput } : {}),
+              ...(options.rowAttention ? { rowAttention: options.rowAttention } : {}),
+              log: request.log,
             }));
       } catch (error) {
         const code = readErrorCode(error);

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { SessionsRuntime } from '../../sessions';
 import {
   createSpecificationSessionInput,
@@ -152,7 +152,11 @@ describe('workspace Session section policy', () => {
       coordinator: { store: { call }, provider: () => undefined },
     } as unknown as SessionsRuntime;
 
-    expect(await createSpecificationSessionInput({ sessions })('spec')).toEqual({
+    const origins = vi.fn(() =>
+      Promise.resolve(new Map([['asking', { step: 'gather', attempt: 1 } as never]])),
+    );
+    const agentSteps = { origins, title: () => 'Gather requirements · attempt 1' };
+    expect(await createSpecificationSessionInput({ sessions, agentSteps })('spec')).toEqual({
       attention: [
         expect.objectContaining({
           kind: 'session',
@@ -163,6 +167,13 @@ describe('workspace Session section policy', () => {
       ],
       identities: [{ projectId: 'project', sessionId: 'asking', specId: 'spec' }],
     });
+    expect(origins).toHaveBeenCalledTimes(1);
+    // Nothing waits: the step origins (a workflow read) are never read.
+    rows[0]!.readiness = 'ready';
+    expect(
+      (await createSpecificationSessionInput({ sessions, agentSteps })('spec'))?.attention,
+    ).toEqual([]);
+    expect(origins).toHaveBeenCalledTimes(1);
     // Sessions turned off: no reading, not an empty one.
     expect(
       await createSpecificationSessionInput({ sessions: {} as SessionsRuntime })('spec'),

@@ -156,32 +156,10 @@ export function createSpecificationSessionInput(options: {
       return undefined;
     }
 
+    let waiting: Awaited<ReturnType<typeof waitingSessions>>;
     try {
-      const origins: ReadonlyMap<string, AgentStepOrigin> = options.agentSteps
-        ? await options.agentSteps.origins(specId).catch(() => new Map())
-        : new Map();
-      const titleOf: SessionTitleOf = (sessionId, stored) => {
-        const origin = origins.get(sessionId);
-
-        return origin && options.agentSteps ? options.agentSteps.title(stored, origin) : stored;
-      };
-
-      const waiting = await waitingSessions(coordinator, specId, titleOf);
-
-      return {
-        attention: sessionAttentionOf(
-          waiting.map(({ row, title }) => ({
-            id: row.sessionId,
-            status: 'attention' as const,
-            ...(title ? { title } : {}),
-          })),
-        ),
-        identities: waiting.map(({ row }) => ({
-          projectId: row.projectId,
-          sessionId: row.sessionId,
-          ...(row.specId !== undefined ? { specId: row.specId } : {}),
-        })),
-      };
+      // The scan first, with the stored titles: most Specifications have no Session waiting.
+      waiting = await waitingSessions(coordinator, specId, (_sessionId, stored) => stored);
     } catch (error) {
       if (!(error instanceof SessionError)) {
         throw error;
@@ -189,6 +167,34 @@ export function createSpecificationSessionInput(options: {
 
       return undefined;
     }
+
+    // Only a waiting agent step Session needs its step and attempt for its title.
+    const agentSteps = options.agentSteps;
+    const origins: ReadonlyMap<string, AgentStepOrigin> =
+      waiting.length > 0 && agentSteps
+        ? await agentSteps.origins(specId).catch(() => new Map())
+        : new Map();
+    const titled = waiting.map(({ row, title: stored }) => {
+      const origin = origins.get(row.sessionId);
+      const title = origin && agentSteps ? agentSteps.title(stored, origin) : stored;
+
+      return { row, ...(title ? { title } : {}) };
+    });
+
+    return {
+      attention: sessionAttentionOf(
+        titled.map(({ row, title }) => ({
+          id: row.sessionId,
+          status: 'attention' as const,
+          ...(title ? { title } : {}),
+        })),
+      ),
+      identities: titled.map(({ row }) => ({
+        projectId: row.projectId,
+        sessionId: row.sessionId,
+        ...(row.specId !== undefined ? { specId: row.specId } : {}),
+      })),
+    };
   };
 }
 

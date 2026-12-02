@@ -96,6 +96,10 @@ export function attentionReason(
     // The agent's process may still run: the owner checks its outcome on the Task.
     case 'attempt-outcome-unknown':
       return message('taskOverview.attention.reason.outcomeUnknown');
+    // A Session that waits for the owner's input (an agent's question among them), named by its
+    // title: the Sessions owner's sentence is English and names nothing.
+    case 'session-input':
+      return message('taskOverview.attention.reason.sessionInput', { session: item.title });
     case 'wait-transition-missing':
       return message('workflowExecution.now.waitTransitionMissing');
     case 'wait-ready-to-settle':

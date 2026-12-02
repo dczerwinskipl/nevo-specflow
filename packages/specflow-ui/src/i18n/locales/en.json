@@ -3507,7 +3507,8 @@
         "escalated": "Escalated to the specification: {{tasks}}. Decide each task, or return the specification to an earlier step.",
         "broken": "The files of the task are inconsistent: restore them from Git.",
         "interrupted": "The agent stopped without a result: continue it, take it over or return the step.",
-        "outcomeUnknown": "SpecFlow cannot tell whether the agent is still working: check its outcome on the task."
+        "outcomeUnknown": "SpecFlow cannot tell whether the agent is still working: check its outcome on the task.",
+        "sessionInput": "{{session}} waits for your input"
       }
     },
     "summary": {

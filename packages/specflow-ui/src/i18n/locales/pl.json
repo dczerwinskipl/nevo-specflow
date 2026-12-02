@@ -3507,7 +3507,8 @@
         "escalated": "Przekazane do specyfikacji: {{tasks}}. Zdecyduj o każdym zadaniu albo cofnij specyfikację do wcześniejszego kroku.",
         "broken": "Pliki zadania są niespójne: przywróć je z Gita.",
         "interrupted": "Agent zatrzymał się bez wyniku: kontynuuj go, przejmij pracę albo cofnij krok.",
-        "outcomeUnknown": "SpecFlow nie wie, czy agent nadal pracuje: sprawdź wynik w zadaniu."
+        "outcomeUnknown": "SpecFlow nie wie, czy agent nadal pracuje: sprawdź wynik w zadaniu.",
+        "sessionInput": "{{session}} czeka na Twoją odpowiedź"
       }
     },
     "summary": {

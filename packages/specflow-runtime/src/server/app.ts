@@ -31,6 +31,7 @@ import {
   type SessionDriver,
 } from '../features/sessions';
 import {
+  createEngineAttemptAttention,
   createEngineOverviewExecution,
   createEngineTaskSources,
   createProjectTaskEngine,
@@ -425,14 +426,25 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       ...(taskEngine
         ? { overviewExecution: createEngineOverviewExecution(taskEngine, app.log) }
         : {}),
-      // A list row's Requires attention includes the Sessions that wait for the owner's input.
+      // A list row's Requires attention is its Overview's: the Sessions that wait for the owner's
+      // input and the Tasks' interrupted agent attempts too.
       ...(demo
         ? {}
         : {
-            overviewSessionInput: createSpecificationSessionInput({
-              sessions: sessionsFeature.runtime,
-              ...agentSteps,
-            }),
+            overviewRowAttention: {
+              sessionInput: createSpecificationSessionInput({
+                sessions: sessionsFeature.runtime,
+                ...agentSteps,
+              }),
+              ...(taskEngine
+                ? {
+                    attemptAttention: createEngineAttemptAttention(
+                      taskEngine,
+                      agentExecution?.agentStepExecution.turnActivity,
+                    ),
+                  }
+                : {}),
+            },
           }),
       sessions: sessionReferences,
       projectId,

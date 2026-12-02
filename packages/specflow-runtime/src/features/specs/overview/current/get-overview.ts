@@ -10,10 +10,10 @@ import type { CurrentSpecRecord } from '../repository/model';
 import { canViewSpec, filterAuthorizedSpecs } from '../filter-authorized-specs';
 import { classifyCurrentSpec } from './classify-spec';
 import {
-  permittedSessionInput,
-  withSessionInput,
-  type OverviewSessionInputSource,
-} from './session-input';
+  composeRowAttention,
+  type OverviewRowAttentionLog,
+  type OverviewRowAttentionSources,
+} from './row-attention';
 
 export interface GetCurrentOverviewDependencies {
   readonly authorization: RequestAuthorization;
@@ -21,10 +21,13 @@ export interface GetCurrentOverviewDependencies {
   readonly sections: readonly CurrentSpecSectionId[];
   readonly projectId?: string | undefined;
   /**
-   * The Sessions that wait for the owner's input, per Specification (project mode): part of what
-   * its Overview's Requires attention lists, so the row says the same.
+   * The rest of what a Specification's Overview lists under Requires attention (project mode): the
+   * Sessions that wait for the owner's input and the Tasks' interrupted agent attempts, so the row
+   * says the same.
    */
-  readonly sessionInput?: OverviewSessionInputSource;
+  readonly rowAttention?: OverviewRowAttentionSources;
+  /** Where a row's failed attention reading is reported. */
+  readonly log?: OverviewRowAttentionLog;
 }
 
 export async function getCurrentOverview(
@@ -38,25 +41,10 @@ export async function getCurrentOverview(
     dependencies.projectId,
     snapshot.items,
   );
-  const sessionInput = dependencies.sessionInput;
-  const composed = sessionInput
-    ? await Promise.all(
-        visible.map(async (spec) => {
-          if (spec.workflow === null) {
-            return spec;
-          }
-
-          const input = await sessionInput(spec.id);
-
-          return input
-            ? withSessionInput(
-                spec,
-                permittedSessionInput(spec.id, input, dependencies.authorization),
-              )
-            : spec;
-        }),
-      )
-    : visible;
+  const composed = await composeRowAttention(visible, dependencies.rowAttention ?? {}, {
+    authorization: dependencies.authorization,
+    ...(dependencies.log ? { log: dependencies.log } : {}),
+  });
   const candidates = composed.map(toOverviewItem);
   // Unknown sources must never disappear merely because a project configured its sections without
   // it.

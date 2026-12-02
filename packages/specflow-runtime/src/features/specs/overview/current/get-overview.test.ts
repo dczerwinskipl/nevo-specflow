@@ -114,18 +114,20 @@ describe('getCurrentOverview', () => {
         readArchive: () => Promise.resolve({ revision: 'r', items: [] }),
       },
       sections: ['requires-attention', 'in-progress', 'not-started', 'ended'],
-      sessionInput: (specId) =>
-        Promise.resolve(
-          specId === 'asking'
-            ? {
-                attention: [sessionItem, hidden],
-                identities: [
-                  { projectId: 'p', sessionId: 's1', specId: 'asking' },
-                  { projectId: 'p', sessionId: 's2', specId: 'asking' },
-                ],
-              }
-            : { attention: [], identities: [] },
-        ),
+      rowAttention: {
+        sessionInput: (specId) =>
+          Promise.resolve(
+            specId === 'asking'
+              ? {
+                  attention: [sessionItem, hidden],
+                  identities: [
+                    { projectId: 'p', sessionId: 's1', specId: 'asking' },
+                    { projectId: 'p', sessionId: 's2', specId: 'asking' },
+                  ],
+                }
+              : { attention: [], identities: [] },
+          ),
+      },
     });
 
     expect(overview.items[0]).toMatchObject({
@@ -137,6 +139,80 @@ describe('getCurrentOverview', () => {
       id: 'quiet',
       classification: { section: 'in-progress' },
     });
+    expect(Value.Check(CurrentSpecsOverviewSchema, overview)).toBe(true);
+  });
+
+  it('says an interrupted Task attempt as the Overview does, reads only rows that can have one, and isolates a failed row', async () => {
+    const waiting = (id: string, inProgress: number): CurrentSpecRecord =>
+      record({
+        id,
+        workflow: {
+          kind: 'step',
+          state: 'waiting',
+          step: { title: 'Tasks', position: 4, count: 7 },
+          tasks: { open: 3, total: 3, inProgress, readyToStart: 0 },
+        },
+      });
+    const interrupted = {
+      id: 'task-attention.T-1',
+      kind: 'task' as const,
+      title: 'Token endpoint',
+      targetId: 'T-1',
+      priority: 'normal' as const,
+      reason: 'The agent stopped without a result.',
+      code: 'attempt-interrupted',
+      stepTitle: 'Implement',
+      actor: 'owner' as const,
+    };
+    const attemptReads: string[] = [];
+    const sessionReads: string[] = [];
+    const errors: string[] = [];
+    const overview = await getCurrentOverview({
+      authorization: everyone,
+      repository: {
+        readCurrent: () =>
+          Promise.resolve({
+            revision: 'r',
+            items: [
+              waiting('stopped', 1),
+              waiting('idle', 0),
+              waiting('broken', 1),
+              record({ id: 'ended', workflow: { kind: 'ended', outcome: 'completed' } }),
+            ],
+          }),
+        readArchive: () => Promise.resolve({ revision: 'r', items: [] }),
+      },
+      sections: ['requires-attention', 'in-progress', 'not-started', 'ended'],
+      rowAttention: {
+        sessionInput: (specId) => {
+          sessionReads.push(specId);
+
+          return Promise.resolve({ attention: [], identities: [] });
+        },
+        attemptAttention: (specId) => {
+          attemptReads.push(specId);
+          if (specId === 'broken') {
+            return Promise.reject(new Error('unexpected'));
+          }
+
+          return Promise.resolve([interrupted]);
+        },
+      },
+      log: { error: (_details, message) => errors.push(message) },
+    });
+
+    expect(overview.items.find((item) => item.id === 'stopped')).toMatchObject({
+      classification: { section: 'requires-attention', count: 1 },
+      attention: { first: { code: 'attempt-interrupted', targetId: 'T-1' } },
+    });
+    // Only rows with a Task in progress are read for attempts; an ended row is not read at all.
+    expect(attemptReads.sort()).toEqual(['broken', 'stopped']);
+    expect(sessionReads).not.toContain('ended');
+    // One row's failure is logged and leaves that row with its workflow's facts.
+    expect(overview.items.find((item) => item.id === 'broken')).toMatchObject({
+      classification: { section: 'in-progress' },
+    });
+    expect(errors).toHaveLength(1);
     expect(Value.Check(CurrentSpecsOverviewSchema, overview)).toBe(true);
   });
 });

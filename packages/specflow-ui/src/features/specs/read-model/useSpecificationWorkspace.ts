@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useRouter } from '@tanstack/react-router';
 import type { SpecFlowAppServices } from '../../../services';
@@ -34,9 +34,11 @@ export function useSpecificationWorkspace(
   // Services are resolved lazily inside the query function, so observers that are disabled
   // (no matched Specification) or rendered outside a routed context never need them.
   const router = useRouter({ warn: false });
+  const queryClient = useQueryClient();
+  const queryKey = specificationKeys.detail(specId);
 
   const query = useQuery({
-    queryKey: specificationKeys.detail(specId),
+    queryKey,
     queryFn: async ({ signal }) =>
       mapWorkspaceResponse(
         await (api ?? requireServices(router).specificationApi).getSpecificationWorkspace(
@@ -45,6 +47,13 @@ export function useSpecificationWorkspace(
         ),
       ),
     enabled: Boolean(specId),
+    // A first read waits for the connection ("Waiting for connection"). Once the Workspace is shown,
+    // its re-reads run even while the browser says it is offline, so they fail as they do when the
+    // Runtime cannot be reached and every reader says its data may be out of date (dogfood 5b N2);
+    // paused, they would raise nothing and the page would look current.
+    networkMode: queryClient.getQueryData(queryKey) === undefined ? 'online' : 'always',
+    // Read again as soon as the connection is back (`always` would turn this off).
+    refetchOnReconnect: true,
   });
 
   const failure = asApiError(query.error, { operation: specsWorkspaceOperation, method: 'GET' });

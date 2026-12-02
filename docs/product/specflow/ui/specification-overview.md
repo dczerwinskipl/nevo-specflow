@@ -109,7 +109,8 @@ dashboard configuration). The Overview renders what the reads deliver.
   an agent that finishes or moves the step by itself, reach the list, the Task progress and Requires
   attention without a reload. These reads are quiet: only the owner's own Refresh shows
   "Refreshing…", and only reads that keep failing (two in a row) say "Showing previously loaded
-  data"; a failed Refresh says it at once. Then the quiet line "Continues by itself when
+  data"; a failed Refresh says it at once. While the browser is offline these reads still run and
+  fail, so the page says the same thing then and reads again as soon as the connection is back. Then the quiet line "Continues by itself when
   every task is done or cancelled". The step progress, the Task progress and the Last hand-off's
   wording ([workflow execution](workflow-execution.md)) are shared with the
   [Specifications list](specs-overview.md), which shows them compact: a row says what this Now says,

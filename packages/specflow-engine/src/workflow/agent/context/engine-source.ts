@@ -13,7 +13,7 @@ import { checkoutFilesOf } from '../../checkout-paths';
 import { AGENT_CONTEXT_DOCUMENTS_MAX, AGENT_CONTEXT_FOLDER_FILES_MAX } from '../../limits';
 import type { ContextDocument } from '../../operations/agent-step-context';
 import { engineNamespacesOf } from '../boundary/engine-facts';
-import { fileFact, isCheckoutRelative, isEngineStatePath } from './file-fact';
+import { checkoutSpelling, fileFact, isCheckoutRelative, isEngineStatePath } from './file-fact';
 import type { AgentContextSource } from './gather';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
 
@@ -147,6 +147,17 @@ export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSo
       ).find((candidate) => candidate.id === documentId);
 
       return document ? fileFact(workspaceRoot, document.path, budget) : undefined;
+    },
+    async singleFile(specId, path, budget) {
+      const { workspaceRoot } = await specificationFolder(specId);
+      const fact = await fileFact(workspaceRoot, path, budget);
+      if (!fact) {
+        return undefined;
+      }
+
+      const spelled = await checkoutSpelling(workspaceRoot, path);
+
+      return spelled === path ? fact : { ...fact, spelled };
     },
     async checkoutFile(specId, path, budget) {
       if (!isCheckoutRelative(path)) {

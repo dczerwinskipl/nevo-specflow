@@ -179,11 +179,17 @@ backslash, a `:` as in a former `nevo-agents:*` id, an empty, `.` or `..` segmen
 characters) as a definition problem at `/profile` that says what to write instead. Whether the file
 exists is a fact of the checkout the agent works in, which may be at another commit than the
 Project Home, so the Engine resolves it there at every agent start and every Continue, inside the
-start's checks and before anything is written, through the same checkout read as a Task context
-`path` reference: one regular file inside the checkout (a symbolic link, a folder, a missing file or
-a path that resolves outside it is not one), with its size and sha256 (`AgentStepContext.profile`).
-A profile that does not resolve refuses the start or the Continue (`WORKFLOW_NOT_CONFIGURED`, naming
-the archetype, the path and the fix), never silently. The brief renders it as a plain section in
+start's checks and before anything is written (for a new attempt before the owner's commit of the
+workflow state too): one regular file inside the checkout, read by its exact path and never as a
+folder or glob (a symbolic link, a folder, a missing file or a path that resolves outside it is not
+one), spelled in the letter case of the file on disk (a path a case-insensitive filesystem accepts
+would fail on Linux), with its size and sha256 (`AgentStepContext.profile`). A profile that does not
+resolve refuses the start or the Continue (`WORKFLOW_NOT_CONFIGURED`, naming the archetype, the path
+and the fix, first the usual cause: a Specification branch older than the Project Home's
+definitions, fixed by updating the branch), never silently. The explicit check before Run with agent
+and Continue (`agent-execution/check`, which reads the checkout) explains it first, as the agent
+option's `profile-missing` reason with the Engine's sentence (`agentProfileProblem`); Create with an
+agent says it after Create, as its first step's refusal. The brief renders it as a plain section in
 SpecFlow's own words, not a fence: "## Your role: <archetype title>", the file and its digest, to
 read before starting (unless that same version was read earlier in the conversation, so a new
 Session or another provider after a Continue reads it again) and to follow in the step for its
@@ -602,9 +608,12 @@ rules below and named the states.
   Continue or sent as a Continue's note, and so is an answer the owner gave to the agent's question
   that never reached it. Written into a running Turn it arrives as the owner's own message. Carried
   in a Turn's request, after the brief, it is never in an untrusted fence: the messages are one
-  section "Messages from the owner (instructions, in order)", each numbered and quoted in the order
-  sent with the note last, and undelivered answers are "Answers the owner gave before your Turn
-  ended", question and quoted answer. The origin and the order stay visible, and documents, tool
+  section "Messages from the owner (instructions, in order)", each numbered, labelled by how it
+  reached the agent (written while it could not read it, or sent with this request) and quoted, in
+  the order sent with the note last. Undelivered answers are "Answers the owner gave before your
+  Turn ended": the agent's own question ("Your question:") and the labels of the options the owner
+  chose among those the agent offered stay the agent's words; only what the owner typed is quoted as
+  an instruction. The origin and the order stay visible, and documents, tool
   output and every other text that is not the owner's stay fenced as data.
 - **Take over stays a separate, explicit action** (D19).
 

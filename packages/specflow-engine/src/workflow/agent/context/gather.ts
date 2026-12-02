@@ -49,6 +49,16 @@ export interface AgentContextSource {
     path: string,
     budget: HashBudget,
   ): Promise<ContextFileFact | undefined>;
+  /**
+   * One regular file of the checkout by its exact path, never a folder or a glob (the agent
+   * profile): absent when the path names no such file. `spelled` is the path as the checkout spells
+   * it when its letter case differs, which a case-insensitive filesystem would accept and Linux not.
+   */
+  singleFile(
+    specId: string,
+    path: string,
+    budget: HashBudget,
+  ): Promise<(ContextFileFact & { readonly spelled?: string }) | undefined>;
 }
 
 /** The agent profile a step's agent archetype names (`profile`, a repository-relative path). */
@@ -73,7 +83,7 @@ export async function gatherAgentContext(
   const [documents, catalogue, resolvedProfile] = await Promise.all([
     source.documents(subject),
     source.catalogue(subject.specId),
-    profile ? resolveProfile(source, subject.specId, profile) : undefined,
+    profile ? resolveAgentProfile(source, subject.specId, profile) : undefined,
   ]);
   const list = task ? (await effectiveContextOf(dependencies, task.specId, task)).entries : [];
   if (list.length > AGENT_CONTEXT_ENTRIES_MAX) {
@@ -99,22 +109,30 @@ export async function gatherAgentContext(
 
 /**
  * The agent profile as a file of the checkout: one regular file inside it (a symbolic link, a
- * folder, a missing file or a path that resolves outside the checkout is not one), with its digest.
- * Never silently left out: the agent would be told to follow instructions it cannot read.
+ * folder, a missing file or a path that resolves outside the checkout is not one), spelled with the
+ * letter case of the file, with its digest. Never silently left out: the agent would be told to
+ * follow instructions it cannot read. Read-only; refuses `WORKFLOW_NOT_CONFIGURED`.
  */
-async function resolveProfile(
+export async function resolveAgentProfile(
   source: AgentContextSource,
   specId: string,
   profile: ProfileReference,
 ): Promise<ContextProfile> {
-  const fact = await source.checkoutFile(specId, profile.path, {
+  const fact = await source.singleFile(specId, profile.path, {
     remaining: AGENT_CONTEXT_REFERENCE_BYTES_MAX,
   });
-  const fix = `Add the file to the repository, or correct or remove "profile" in the agent archetype definition "${profile.archetype}".`;
-  if (fact?.path !== profile.path || fact.files !== undefined) {
+  const where = `The agent profile of the archetype "${profile.archetype}", ${profile.path},`;
+  if (!fact) {
     throw new WorkflowError(
       'WORKFLOW_NOT_CONFIGURED',
-      `The agent profile of the archetype "${profile.archetype}", ${profile.path}, is not a file in the Specification's checkout (it is missing, a folder, a symbolic link or outside the repository), so the agent cannot read it. ${fix}`,
+      `${where} is not a file in the Specification's checkout (it is missing, a folder, a symbolic link or outside the repository), so the agent cannot read it. Often the Specification's branch is older than the Project Home's definitions: update the branch from the integration branch so it has the file. Otherwise add the file to the repository, or correct or remove "profile" in the agent archetype definition "${profile.archetype}".`,
+    );
+  }
+
+  if (fact.spelled !== undefined) {
+    throw new WorkflowError(
+      'WORKFLOW_NOT_CONFIGURED',
+      `${where} differs in letter case from the file in the checkout, ${fact.spelled}; it would not be found on a case-sensitive filesystem. Write "profile" in the agent archetype definition "${profile.archetype}" exactly as the file is named.`,
     );
   }
 
@@ -125,7 +143,12 @@ async function resolveProfile(
     );
   }
 
-  return { archetype: profile.archetype, path: fact.path, bytes: fact.bytes, sha256: fact.sha256 };
+  return {
+    archetype: profile.archetype,
+    path: profile.path,
+    bytes: fact.bytes,
+    sha256: fact.sha256,
+  };
 }
 
 async function resolveEntries(

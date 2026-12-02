@@ -10,11 +10,16 @@ import {
   loadTask,
   type WorkflowDependencies,
 } from '../../operations/loaded-execution';
-import type { AgentStepContext } from '../../operations/agent-step-context';
+import type { AgentStepContext, ContextProfile } from '../../operations/agent-step-context';
 import { compileStepContext, type StepContext } from '../../operations/step-context';
 import { forOneRead } from '../../operations/task-references';
 import type { WorkflowSubject } from '../../state/model';
-import { gatherAgentContext, type AgentContextSource, type ProfileReference } from './gather';
+import {
+  gatherAgentContext,
+  resolveAgentProfile,
+  type AgentContextSource,
+  type ProfileReference,
+} from './gather';
 
 /** The agent profile the work step's agent archetype names, if any. */
 export function profileOfStep(
@@ -25,6 +30,51 @@ export function profileOfStep(
   const profile = id !== undefined ? catalogue.archetype(id)?.profile : undefined;
 
   return id !== undefined && profile !== undefined ? { archetype: id, path: profile } : undefined;
+}
+
+/**
+ * The step's agent profile resolved in the Specification's checkout, without reading anything else
+ * of the agent context: what an agent start checks before the owner's commit. Read-only; refuses
+ * `WORKFLOW_NOT_CONFIGURED` when the profile does not resolve.
+ */
+export async function resolveStepProfile(
+  catalogue: ExecutionCatalogue,
+  source: AgentContextSource,
+  specId: string,
+  step: WorkStep,
+): Promise<ContextProfile | undefined> {
+  const profile = profileOfStep(catalogue, step);
+
+  return profile ? resolveAgentProfile(source, specId, profile) : undefined;
+}
+
+/**
+ * Why the agent profile of an agent archetype cannot be used in the Specification's checkout now,
+ * in plain words, or `undefined` when it can (or the archetype names none): the explain-before-action
+ * check of Run with agent and Continue. Read-only.
+ */
+export async function agentProfileProblem(
+  catalogue: ExecutionCatalogue,
+  source: AgentContextSource,
+  specId: string,
+  archetype: string,
+): Promise<string | undefined> {
+  const path = catalogue.archetype(archetype)?.profile;
+  if (path === undefined) {
+    return undefined;
+  }
+
+  try {
+    await resolveAgentProfile(source, specId, { archetype, path });
+
+    return undefined;
+  } catch (error) {
+    if (error instanceof WorkflowError && error.code === 'WORKFLOW_NOT_CONFIGURED') {
+      return error.message;
+    }
+
+    throw error;
+  }
 }
 
 /**

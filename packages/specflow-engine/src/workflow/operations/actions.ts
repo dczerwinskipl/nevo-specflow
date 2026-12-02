@@ -150,6 +150,7 @@ export const RUNTIME_AGENT_UNAVAILABLE_REASONS = [
   'owner-work-uncommitted',
   'checkout-busy',
   'agent-limit',
+  'profile-missing',
   'demo',
 ] as const;
 /**

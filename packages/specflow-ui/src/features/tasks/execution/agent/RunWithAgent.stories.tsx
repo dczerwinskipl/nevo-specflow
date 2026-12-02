@@ -224,6 +224,22 @@ export const AgentLimit: Story = {
   },
 };
 
+/** The archetype names an agent profile file the checkout does not have: the Engine says what to fix. */
+export const ProfileMissing: Story = {
+  args: { scenario: 'agent-profile-missing' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDialog(canvasElement);
+    await expect(
+      within(dialog).getByText('The agent cannot read its profile in this checkout'),
+    ).toBeVisible();
+    await expect(
+      within(dialog).getByText(/update the branch from the integration branch/),
+    ).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: 'Check again' })).toBeVisible();
+    await expectFooter(dialog, false);
+  },
+};
+
 /** The checkout changed after the check: the refused start shows the same blocker as an alert. */
 export const RefusedOnSubmit: Story = {
   args: { scenario: 'agent-refused' },

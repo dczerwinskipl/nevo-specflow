@@ -91,8 +91,9 @@ sequenceDiagram
    `expected.attempt` for Continue), the projection's agent option and the Runtime's reasons
    (`availability.ts`, in this order: the definitions' reason, `demo`, `provider-not-ready`,
    `checkout-busy` (another agent works in the subject's checkout), `agent-limit` (as many agents
-   as the project allows work elsewhere, `sessions.maxConcurrentAgents`), `dirty-baseline` or
-   `baseline-changed`). A refusal is
+   as the project allows work elsewhere, `sessions.maxConcurrentAgents`), and, from the checkout
+   read with the baseline, `profile-missing` (the archetype's agent profile is not a file the agent
+   can read there; `detail` is the Engine's sentence), `dirty-baseline` or `baseline-changed`). A refusal is
    `WORKFLOW_AGENT_UNAVAILABLE` with the option in `details.agent`, so the form can explain it; the
    dialog asks `GET .../agent-execution/check` when it opens. Before a Specification exists,
    Create with an agent asks `GET /api/agent-execution/check` (`admission`): the project's limit of

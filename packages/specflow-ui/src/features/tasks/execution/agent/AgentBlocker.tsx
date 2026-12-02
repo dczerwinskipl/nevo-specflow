@@ -52,6 +52,7 @@ export function blockerKeyOf(option: UnavailableAgent): string {
     'session-unavailable': 'sessionUnavailable',
     'checkout-busy': 'checkoutBusy',
     'agent-limit': 'agentLimit',
+    'profile-missing': 'profileMissing',
     demo: 'demo',
   };
 
@@ -164,6 +165,10 @@ export function AgentBlocker({
     }
   } else if (option.reason === 'agent-limit') {
     key = 'agentLimit';
+    detail = true;
+  } else if (option.reason === 'profile-missing') {
+    // The Engine's sentence names the archetype, the file and what to fix.
+    key = 'profileMissing';
     detail = true;
   } else if (option.reason === 'demo') {
     key = 'demo';

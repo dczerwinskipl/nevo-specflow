@@ -13,6 +13,7 @@ import {
 import type { ContextFileFact } from '../operations/agent-step-context';
 import type { AgentActor } from '../state/model';
 import { memoryAgentDependencies } from './memory.test-support';
+import { agentProfileProblem } from './context/read';
 import { readAgentTurnContext, startAgentAttempt, type StartAgentAttemptInput } from './start';
 
 const WORKSPACE = '1f0c6a52-6a43-4c55-9d3e-1b7a5d2f8c01';
@@ -51,11 +52,13 @@ function withProfile(catalogue: ExecutionCatalogue): ExecutionCatalogue {
   });
 }
 
+type SingleFile = ContextFileFact & { readonly spelled?: string };
+
 /** Agent dependencies whose checkout answers `files` for a path, and records what was asked. */
-function setup(files: Record<string, ContextFileFact | undefined>) {
+function setup(files: Record<string, SingleFile | undefined>) {
   const built = memoryAgentDependencies(withProfile(seeded), ATTEMPT_ID);
   const asked: string[] = [];
-  built.dependencies.context.checkoutFile = (_specId, path) => {
+  built.dependencies.context.singleFile = (_specId, path) => {
     asked.push(path);
 
     return Promise.resolve(files[path]);
@@ -105,14 +108,20 @@ describe('the agent profile of an agent attempt', () => {
     expect(asked.filter((path) => path === PROFILE).length).toBeGreaterThanOrEqual(3);
   });
 
-  it.each<[string, ContextFileFact | undefined]>([
-    ['missing', undefined],
-    ['a folder', { bytes: 10, files: 2, sha256: SHA }],
-    ['too large to hash', { path: PROFILE, bytes: 9 * 1024 * 1024 }],
+  it.each<[string, SingleFile | undefined, string]>([
+    ['missing (or a folder)', undefined, 'update the branch from the integration branch'],
+    [
+      'spelled in another letter case',
+      { path: PROFILE, bytes: 42, sha256: SHA, spelled: '.agents/skills/Spec-Writer/SKILL.md' },
+      'differs in letter case from the file in the checkout, .agents/skills/Spec-Writer/SKILL.md',
+    ],
+    ['too large to hash', { path: PROFILE, bytes: 9 * 1024 * 1024 }, 'Shorten it'],
   ])(
-    'refuses the start when the profile is %s, explaining what to fix, writing nothing',
-    async (_name, fact) => {
-      const { dependencies, workflow, journal } = setup({ [PROFILE]: fact });
+    'refuses the start when the profile is %s, before the owner commit, writing nothing',
+    async (_name, fact, fix) => {
+      const { dependencies, workflow, journal, state } = setup({ [PROFILE]: fact });
+      // The owner's workflow state waits for its commit: a refused start must not make it.
+      state.ownerWorkflowState = ['specs/active/feature/.execution/run.yaml'];
       const position = await positionOf(workflow, specification);
 
       const refusal = (await startAgentAttempt(dependencies, startInput()).then(
@@ -123,6 +132,8 @@ describe('the agent profile of an agent attempt', () => {
       expect(refusal).toMatchObject({ code: 'WORKFLOW_NOT_CONFIGURED' });
       expect(refusal.message).toContain(PROFILE);
       expect(refusal.message).toContain('"spec-writer"');
+      expect(refusal.message).toContain(fix);
+      expect(state.ownerChanges).toEqual([]);
       expect([...journal.journals.values()]).toEqual([]);
       expect(await positionOf(workflow, specification)).toEqual(position);
       expect((await workflow.store.read(SPEC)).specification?.value.run?.attempts ?? []).toEqual(
@@ -132,7 +143,7 @@ describe('the agent profile of an agent attempt', () => {
   );
 
   it('refuses a Continue once the profile is gone from the checkout', async () => {
-    const files: Record<string, ContextFileFact | undefined> = {
+    const files: Record<string, SingleFile | undefined> = {
       [PROFILE]: { path: PROFILE, bytes: 42, sha256: SHA },
     };
     const { dependencies } = setup(files);
@@ -149,7 +160,7 @@ describe('the agent profile of an agent attempt', () => {
       ),
     ).rejects.toMatchObject({
       code: 'WORKFLOW_NOT_CONFIGURED',
-      message: expect.stringContaining('Add the file to the repository') as unknown,
+      message: expect.stringContaining('add the file to the repository') as unknown,
     });
   });
 
@@ -158,5 +169,24 @@ describe('the agent profile of an agent attempt', () => {
     const started = await startAgentAttempt(built.dependencies, startInput());
 
     expect(started.context.agent.profile).toBeUndefined();
+  });
+});
+
+describe('agentProfileProblem, before the owner starts an agent', () => {
+  it('says why the profile cannot be used, and nothing when it can or the archetype names none', async () => {
+    const files: Record<string, SingleFile | undefined> = {};
+    const { dependencies } = setup(files);
+    const catalogue = withProfile(seeded);
+
+    expect(
+      await agentProfileProblem(catalogue, dependencies.context, SPEC, 'spec-writer'),
+    ).toContain(`The agent profile of the archetype "spec-writer", ${PROFILE}, is not a file`);
+    files[PROFILE] = { path: PROFILE, bytes: 42, sha256: SHA };
+    expect(
+      await agentProfileProblem(catalogue, dependencies.context, SPEC, 'spec-writer'),
+    ).toBeUndefined();
+    expect(
+      await agentProfileProblem(catalogue, dependencies.context, SPEC, 'implementer'),
+    ).toBeUndefined();
   });
 });

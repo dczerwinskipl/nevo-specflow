@@ -141,6 +141,8 @@ export const PinPreviewSchema = Type.Object({
  *   shares the checkout. Agents in other checkouts (a Specification's own worktree) do not block;
  * - `agent-limit`: as many agents as the project allows at once (`sessions.maxConcurrentAgents`)
  *   are working in other checkouts (`detail`); one can start when another stops;
+ * - `profile-missing`: the agent profile the launch's archetype names is not a file the agent can
+ *   read in the subject's checkout (`detail`: the Engine's sentence, with what to fix);
  * - `demo`: the demo Runtime runs no agent.
  *
  * And, from the Engine with Git on: `attempt-commit-pending` / `attempt-commit-failed`, an agent
@@ -159,6 +161,7 @@ export const AGENT_UNAVAILABLE_REASONS = [
   'owner-work-uncommitted',
   'checkout-busy',
   'agent-limit',
+  'profile-missing',
   'demo',
   'attempt-commit-pending',
   'attempt-commit-failed',

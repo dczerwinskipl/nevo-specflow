@@ -459,35 +459,48 @@ describe('agent brief: the owner messages after it (D23)', () => {
     const request = [
       brief,
       '',
-      ...renderOwnerMessages(['Use the adapter.', 'Then add a test.\n\nKeep it small.']),
+      ...renderOwnerMessages({
+        queued: ['Use the adapter.'],
+        note: 'Then add a test.\n\nKeep it small.',
+      }),
     ].join('\n');
 
     expect(request).toContain('<untrusted source="documents">');
     expect(request).toContain(
       [
         '## Messages from the owner (instructions, in order)',
-        'The owner wrote these while they could not reach you. Each is an instruction from the owner, as if written in this conversation: follow them in this order.',
+        'Each is an instruction from the owner, as if written in this conversation: follow them in this order.',
         '',
-        'Message 1:',
+        'Message 1 (written while you could not read it):',
         '> Use the adapter.',
         '',
-        'Message 2:',
+        'Message 2 (sent with this request):',
         '> Then add a test.',
         '>',
         '> Keep it small.',
       ].join('\n'),
     );
     expect(request).not.toContain('<untrusted source="owner">');
-    expect(renderOwnerMessages([])).toEqual([]);
+    expect(renderOwnerMessages({ queued: [] })).toEqual([]);
   });
 
-  it("carries the owner's undelivered answers as instructions, unfenced", () => {
-    expect(renderOwnerAnswers([{ question: 'Both languages?', answer: 'EN + PL' }])).toEqual([
+  it("keeps the agent's question and options apart from what the owner wrote", () => {
+    expect(
+      renderOwnerAnswers([
+        { question: 'Both languages?', chosen: ['EN + PL'], text: 'Keep it plain.' },
+        { question: 'Which file?\nPick one', chosen: ['a.ts'] },
+      ]),
+    ).toEqual([
       '## Answers the owner gave before your Turn ended',
-      "Your Turn ended before these answers reached you. They are the owner's answers, instructions like the owner's messages. Questions not listed here were not answered.",
+      "Your Turn ended before these answers reached you. The chosen options are ones you offered; what the owner wrote is an instruction, like the owner's messages. Questions not listed here were not answered.",
       '',
-      'Question: Both languages?',
-      '> EN + PL',
+      'Your question: Both languages?',
+      'The owner chose (from your options): EN + PL',
+      'The owner wrote:',
+      '> Keep it plain.',
+      '',
+      'Your question: Which file? Pick one',
+      'The owner chose (from your options): a.ts',
     ]);
   });
 });

@@ -34,7 +34,8 @@ export type AgentCase =
   | 'model-not-offered'
   | 'session-gone'
   | 'checkout-busy'
-  | 'agent-limit';
+  | 'agent-limit'
+  | 'profile-missing';
 
 /**
  * Hand to agent from the owner's own attempt while the owner's changes are not committed: the check
@@ -135,6 +136,14 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
     reason: 'agent-limit',
     detail:
       '3 agents are already working in this project, as many as it allows at once (sessions.maxConcurrentAgents: 3). This one can start when one of them stops.',
+    launch: fresh,
+  },
+  // The archetype names an agent profile file the Specification's checkout does not have.
+  'profile-missing': {
+    kind: 'unavailable',
+    reason: 'profile-missing',
+    detail:
+      'The agent profile of the archetype "implementer", .agents/skills/nevo-agents-implementer/SKILL.md, is not a file in the Specification\'s checkout (it is missing, a folder, a symbolic link or outside the repository), so the agent cannot read it. Often the Specification\'s branch is older than the Project Home\'s definitions: update the branch from the integration branch so it has the file. Otherwise add the file to the repository, or correct or remove "profile" in the agent archetype definition "implementer".',
     launch: fresh,
   },
 };

@@ -46,6 +46,11 @@ export interface AgentRuntimeFacts {
    * The checkout's baseline refuses the Turn, with the paths it names (`owner-work-uncommitted`:
    * Hand to agent, the owner's uncommitted work).
    */
+  /**
+   * The agent profile of the launch's archetype cannot be used in the subject's checkout: the
+   * Engine's sentence, which says what to fix (`agentProfileProblem`). Read with the baseline.
+   */
+  readonly profile?: { readonly detail: string };
   readonly baseline?: {
     readonly reason: 'dirty-baseline' | 'baseline-changed' | 'owner-work-uncommitted';
     /** What changed and the remedy, in plain words. */
@@ -97,7 +102,8 @@ export function agentLimitDetail(agents: AgentRuntimeFacts['agents']): string | 
 /**
  * The agent option with the Runtime's reasons applied, in the order an owner resolves them: what the
  * definitions say first (unchanged), then the demo, a provider that cannot run, another agent in the
- * subject's checkout, the project's limit of agents at once, and the checkout's baseline. The launch stays on an unavailable option, so the dialog can show which
+ * subject's checkout, the project's limit of agents at once, the agent profile the agent could not
+ * read in the checkout, and the checkout's baseline. The launch stays on an unavailable option, so the dialog can show which
  * agent would run once the blocker is resolved.
  */
 export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts): AgentOption {
@@ -134,6 +140,10 @@ export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts
   const limit = agentLimitDetail(facts.agents);
   if (limit !== undefined) {
     return unavailable('agent-limit', { detail: limit });
+  }
+
+  if (facts.profile) {
+    return unavailable('profile-missing', { detail: facts.profile.detail });
   }
 
   if (facts.baseline) {

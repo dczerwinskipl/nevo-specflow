@@ -21,7 +21,7 @@ import {
 } from '../state/model';
 import { assertNoAttemptCommitWait } from '../attempt-commit-admission';
 import { admitAgentTurn, assertOwnerStateCommitted } from './boundary';
-import { agentContextInSection, stepContextInSection } from './context/read';
+import { agentContextInSection, resolveStepProfile, stepContextInSection } from './context/read';
 import type { AgentAttemptDependencies } from './dependencies';
 import {
   AGENT_ATTEMPT_JOURNAL_VERSION,
@@ -210,7 +210,7 @@ async function startInOperation(
         runStart({
           // Hand to agent: the owner's own work in the step is refused here, before the owner's
           // commit (`WORKFLOW_OWNER_WORK_UNCOMMITTED`): nothing is committed for a refused hand.
-          admit: async () => {
+          admit: async (step) => {
             if (handOver) {
               await admitAgentTurn(dependencies, {
                 subject,
@@ -218,6 +218,14 @@ async function startInOperation(
                 expected: input.expected,
               });
             }
+
+            // A profile the agent could not read refuses here, before the owner's commit.
+            await resolveStepProfile(
+              workflow.catalogue,
+              dependencies.context,
+              subject.specId,
+              step,
+            );
 
             throw new StartChecked();
           },

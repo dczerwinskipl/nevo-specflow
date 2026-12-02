@@ -284,6 +284,8 @@ export function createManagedInvocation(options: {
         return;
       }
 
+      // A forced stop or an unverified ending leaves the outcome unknown. SpecFlow's own stop of a
+      // process whose output it refused (`host-stopped`) is positive evidence: interrupted.
       if (
         evidence?.process !== 'stopped' ||
         !evidence.result ||

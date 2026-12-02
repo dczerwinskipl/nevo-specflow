@@ -234,8 +234,8 @@ export type AgentOption = Static<typeof AgentOptionSchema>;
  * - `turn.state`: `working` (the agent runs), `stopping` (the owner stopped it; the step stays
  *   locked until its process is proven ended), `session-missing` (the attempt started but its fresh
  *   Session was never created: Continue creates it and starts the Turn, the "Retry start" action),
- *   `unknown` (its process may still run: every project
- *   write is blocked until that is known), `ended` (the Turn ended and its claim settled);
+ *   `unknown` (its process may still run: every write in
+ *   its checkout is blocked until that is known), `ended` (the Turn ended and its claim settled);
  * - `proposal`: the agent's finish proposal: `pending` (not finalized yet), `refused` (with the
  *   reasons it was refused when applied), `finalized`.
  */

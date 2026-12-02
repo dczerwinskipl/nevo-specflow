@@ -3219,7 +3219,7 @@
       "stoppingNote": "Poproszono agenta o zatrzymanie. Krok {{step}} pozostaje zablokowany, dopóki SpecFlow nie zobaczy, że proces agenta się zakończył; wtedy można kontynuować lub wrócić.",
       "unknown": {
         "title": "SpecFlow nie wie, czy agent nadal pracuje.",
-        "body": "Jego proces może nadal działać, więc dopóki to nie jest znane, nic w tym projekcie nie może być zapisane: kroki, dokumenty i zadania każdej specyfikacji czekają. „Sprawdź wynik” ponownie pyta komputer, na którym działa SpecFlow. Jeśli nadal nie da się tego ustalić, zakończ tam proces agenta i sprawdź jeszcze raz."
+        "body": "Jego proces może nadal działać, więc dopóki to nie jest znane, nic nie może być zapisane w checkoucie, w którym pracuje: kroki, dokumenty i zadania tej specyfikacji oraz innych specyfikacji w tym samym checkoucie czekają, podobnie jak zmiany definicji workflow projektu. Specyfikacje we własnych worktree działają dalej. „Sprawdź wynik” ponownie pyta komputer, na którym działa SpecFlow. Jeśli nadal nie da się tego ustalić, zakończ tam proces agenta i sprawdź jeszcze raz."
       },
       "missing": {
         "title": "Agent się nie uruchomił.",

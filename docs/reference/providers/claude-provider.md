@@ -197,6 +197,10 @@ output SpecFlow does not know (kind)") and the Runtime logs the kind, never the 
 `command_lifecycle` is known and ignored silently. Frames SpecFlow acts on stay strict: a malformed
 init, tool call or result, permission request, user echo or result, invalid JSON, a broken stream,
 and background work (`system/task_started`, `task_progress`, `task_notification`) end the Turn.
+Such an end is SpecFlow's own stop: once the process tree is proven stopped the Turn settles
+`interrupted` with the refusal as its reason (settlement `host-stopped`), and an agent attempt's
+claim settles with it ([ADR 0027](../../architecture/decisions/0027-locks-released-only-on-positive-evidence.md):
+the stop is positive evidence). Only a tree that cannot be proven stopped keeps it unknown.
 
 ## Limits
 

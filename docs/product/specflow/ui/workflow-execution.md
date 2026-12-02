@@ -543,22 +543,27 @@ run, a return waits or its result is being applied.
   stays as it is."
 - **Outcome unknown** (the agent's process may still run): "Attempt 2 · the agent's outcome is
   unknown · <Session>", a danger note (alert): SpecFlow cannot tell whether the agent is still
-  working; nothing can be saved anywhere in the project until that is known; **Check outcome**
-  (main) asks the machine running SpecFlow again; if it still cannot tell, end the agent's process
-  there, then check again. Distinct from Stopping: nobody asked it to stop, and it blocks the whole
-  project, not one step. The ⋯ menu is gone.
+  working; nothing can be saved in the checkout it works in until that is known (this
+  specification's steps, documents and tasks, those of other specifications in the same checkout,
+  and changes to the project's workflow definitions; specifications in their own worktrees go on);
+  **Check outcome** (main) asks the machine running SpecFlow again; if it still cannot tell, end the
+  agent's process there, then check again. Distinct from Stopping: nobody asked it to stop, and it
+  blocks its whole checkout, not one step. The ⋯ menu is gone. An agent SpecFlow stopped itself
+  (it refused the agent's output) is never shown here: its process is proven ended, so the attempt
+  is **Stopped without a result**, with the reason in its Session.
 
-### Other subjects while an agent holds the project
+### Other subjects while an agent holds the checkout
 
-Every other subject's Now block shows one note above its own content:
+Every other subject in the same checkout shows one note above its own content in its Now block:
 
-- **Outcome unknown**: an attention alert "Nothing can be saved in this project right now. SpecFlow
+- **Outcome unknown**: an attention alert "Nothing can be saved in this checkout right now. SpecFlow
   cannot tell whether an agent is still running. Check its outcome in <subject>. Session: <title>",
   the subject as a link to its page. The block offers none of its own actions.
 - **The agent works** (running normally): an info note, shown only where the block has an action
-  the hold would refuse ("An agent is working in this project. Until it stops, starting, finishing
-  or returning a step here is refused; this page updates by itself when it stops. It works on
-  <subject>. Session: <title>").
+  the hold would refuse ("Another agent is working in this checkout. Until it stops, starting,
+  finishing or returning a step here is refused; this page updates by itself when it stops. Agents
+  in other specifications' worktrees do not block this page. It works on <subject>. Session:
+  <title>").
 
 ### After the agent stops
 

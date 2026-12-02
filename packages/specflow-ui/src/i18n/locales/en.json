@@ -3219,7 +3219,7 @@
       "stoppingNote": "Asked the agent to stop. {{step}} stays locked until SpecFlow sees its process has ended; then you can continue or return.",
       "unknown": {
         "title": "SpecFlow cannot tell whether the agent is still working.",
-        "body": "Its process may still be running, so nothing can be saved anywhere in this project until that is known: steps, documents and tasks of every specification wait. Check outcome asks the machine running SpecFlow again. If it still cannot tell, end the agent’s process there, then check again."
+        "body": "Its process may still be running, so nothing can be saved in the checkout it works in until that is known: steps, documents and tasks of this specification, and of other specifications in the same checkout, wait, and so do changes to the project’s workflow definitions. Specifications in their own worktrees go on. Check outcome asks the machine running SpecFlow again. If it still cannot tell, end the agent’s process there, then check again."
       },
       "missing": {
         "title": "The agent did not start.",

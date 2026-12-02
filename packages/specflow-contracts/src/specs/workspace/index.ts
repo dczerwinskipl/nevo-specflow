@@ -194,9 +194,10 @@ const RepoSchema = Type.Object({
  *   attention item, `session-input`);
  * - `awaiting-confirmation`: its result waits for the owner's Confirm or Reject (the Task's
  *   `awaiting-confirmation` item);
- * - `interrupted`: its Turn ended without a result that moved the run, it never got its Session,
- *   or SpecFlow cannot tell whether it still runs; the owner decides (the Task's
- *   `attempt-interrupted` item);
+ * - `interrupted`: its Turn ended without a result that moved the run, or it never got its
+ *   Session; the owner decides (the Task's `attempt-interrupted` item);
+ * - `outcome-unknown`: SpecFlow cannot tell whether its process still runs (every project write
+ *   waits); the owner checks the outcome (the Task's `attempt-outcome-unknown` item);
  * - `stopping`: the owner stopped it and its process has not ended yet.
  */
 export const ACTIVE_WORK_STATES = [
@@ -204,6 +205,7 @@ export const ACTIVE_WORK_STATES = [
   'waiting-for-owner',
   'awaiting-confirmation',
   'interrupted',
+  'outcome-unknown',
   'stopping',
 ] as const;
 export type ActiveWorkState = (typeof ACTIVE_WORK_STATES)[number];
@@ -219,7 +221,10 @@ export const ActiveWorkSchema = Type.Object(
     state: Type.Unsafe<ActiveWorkState>(
       Type.Union(ACTIVE_WORK_STATES.map((state) => Type.Literal(state))),
     ),
-    /** The owner has to act: `waiting-for-owner`, `awaiting-confirmation` or `interrupted`. */
+    /**
+     * The owner has to act: `waiting-for-owner`, `awaiting-confirmation`, `interrupted` or
+     * `outcome-unknown`.
+     */
     needsOwner: Type.Boolean(),
     /**
      * The agent as the attempt recorded it (the tool, the model and the effort it was started
@@ -237,7 +242,7 @@ export const ActiveWorkSchema = Type.Object(
     ),
     /**
      * When its state began: the current Turn's start (`working`, `stopping`, `waiting-for-owner`),
-     * the end of its Turn (`interrupted`) or of its attempt (`awaiting-confirmation`).
+     * the end of its Turn (`interrupted`; its start for `outcome-unknown`) or of its attempt (`awaiting-confirmation`).
      */
     activityAt: Type.String({ minLength: 1, maxLength: 40 }),
     /** The attempt's Session; absent when it has none or the caller may not view it. */

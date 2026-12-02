@@ -47,6 +47,8 @@ export type AgentTurnActivitySource = (subject: {
 
 /** The attention code of a Task whose agent attempt is interrupted (the owner decides). */
 export const ATTEMPT_INTERRUPTED = 'attempt-interrupted';
+/** The attention code of a Task whose agent's process may still run (the owner checks its outcome). */
+export const ATTEMPT_OUTCOME_UNKNOWN = 'attempt-outcome-unknown';
 
 /**
  * The open agent attempts of the reading's Tasks (Task id order): a run active at a step an agent
@@ -107,9 +109,10 @@ export function openAgentAttemptsOf(
 /**
  * Where an active agent attempt stands, from its Turn: `working` while the Turn runs or its
  * proposed result is applied (and when the Runtime cannot read the Turn: nothing says it stopped),
- * `stopping` once the owner stopped it, else `interrupted`: the Turn ended without a result that
- * moved the run, it never got its Session, or SpecFlow cannot tell whether its process still runs
- * (the owner continues, takes over, returns or checks the outcome). With the time that state began.
+ * `stopping` once the owner stopped it, `outcome-unknown` when SpecFlow cannot tell whether its
+ * process still runs (the owner checks the outcome; it is never said to have stopped), else
+ * `interrupted`: the Turn ended without a result that moved the run, or it never got its Session
+ * (the owner continues, takes over or returns). With the time that state began.
  */
 function activeStateOf(
   attempt: OpenAgentAttempt,
@@ -130,23 +133,36 @@ function activeStateOf(
       return current.applying
         ? { state: 'working', at: current.endedAt ?? current.startedAt }
         : { state: 'interrupted', at: current.endedAt ?? current.startedAt };
+    // Its process may still run: never said to have stopped.
     case 'unknown':
+      return { state: 'outcome-unknown', at: current.startedAt };
     case 'session-missing':
       return { state: 'interrupted', at: current.startedAt };
   }
 }
 
-/** The Requires attention item of an interrupted attempt, on its Task. */
-function interruptedItem(attempt: OpenAgentAttempt): WorkspaceAttention {
+/** The Requires attention item of an interrupted attempt, or one whose outcome is unknown, on its Task. */
+function attemptItem(
+  attempt: OpenAgentAttempt,
+  state: 'interrupted' | 'outcome-unknown',
+): WorkspaceAttention {
   return {
     id: `task-attention.${attempt.taskId}`,
     kind: 'task',
     title: attempt.taskTitle,
     targetId: attempt.taskId,
     priority: 'normal',
-    reason:
-      'The agent stopped without a result: continue it, take it over or return the step on the Task.',
-    code: ATTEMPT_INTERRUPTED,
+    ...(state === 'interrupted'
+      ? {
+          reason:
+            'The agent stopped without a result: continue it, take it over or return the step on the Task.',
+          code: ATTEMPT_INTERRUPTED,
+        }
+      : {
+          reason:
+            'SpecFlow cannot tell whether the agent is still working: check its outcome on the Task.',
+          code: ATTEMPT_OUTCOME_UNKNOWN,
+        }),
     stepTitle: attempt.step.title,
     actor: 'owner',
   };
@@ -159,8 +175,9 @@ function interruptedItem(attempt: OpenAgentAttempt): WorkspaceAttention {
  *
  * - an attempt whose result waits for the owner is listed exactly when the attention projection has
  *   its Task's `awaiting-confirmation` item (the Engine lists none for a Task that is not open);
- * - an active attempt is `working`, `stopping` or `interrupted` ({@link activeStateOf}); each
- *   interrupted one adds its Task's `attempt-interrupted` item, unless the Engine has an item on
+ * - an active attempt is `working`, `stopping`, `outcome-unknown` or `interrupted`
+ *   ({@link activeStateOf}); each interrupted one adds its Task's `attempt-interrupted` item and
+ *   each unknown one its `attempt-outcome-unknown` item, unless the Engine has an item on
  *   that Task already (a hold): at most one item per Task, and the Task always has one.
  *
  * `waiting-for-owner` is the Sessions' fact, applied where the workspace composes both. Pure.
@@ -196,8 +213,8 @@ export function activeWorksOf(input: {
     } else {
       ({ state, at } = activeStateOf(attempt, input.turns.get(attempt.taskId)));
       // At most one item per Task: one the Engine already has (a hold) stands for it.
-      if (state === 'interrupted' && !named.has(attempt.taskId)) {
-        attention.push(interruptedItem(attempt));
+      if ((state === 'interrupted' || state === 'outcome-unknown') && !named.has(attempt.taskId)) {
+        attention.push(attemptItem(attempt, state));
       }
     }
 
@@ -207,7 +224,8 @@ export function activeWorksOf(input: {
       step: { ...attempt.step },
       attempt: attempt.attempt,
       state,
-      needsOwner: state === 'awaiting-confirmation' || state === 'interrupted',
+      needsOwner:
+        state === 'awaiting-confirmation' || state === 'interrupted' || state === 'outcome-unknown',
       actor: { ...attempt.actor },
       activityAt: at,
       ...(attempt.sessionId ? { sessionId: attempt.sessionId } : {}),

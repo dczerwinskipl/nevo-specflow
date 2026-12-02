@@ -91,14 +91,16 @@ dashboard configuration). The Overview renders what the reads deliver.
   the active (info) tone, exactly as the Now's executor line ("Agent working · 6 min"); stopping
   keeps the motion in the neutral tone; waiting for your answer (the Session mark), ready for your
   confirmation (the review mark) and interrupted, needs your decision (the pause mark) are in the
-  attention tone, with "asked / finished / stopped … ago". The agent ("Claude Code · Opus 5.5 ·
+  attention tone, with "asked / finished / stopped … ago"; an unknown outcome (the agent's process may
+  still run) is the danger tone with the alert mark, worded as the Now's executor line ("The agent's
+  outcome is unknown · started … ago"), never "stopped". The agent ("Claude Code · Opus 5.5 ·
   high", the shared formatter) is only in the row's accessible name. The whole row opens that
   attempt's Session (the Task when there is none to open). Four rows, then "Show N more" (with
   "(k need you)" when hidden rows need the owner) expands the list in place. It is absent when
   nothing is active (an In progress Task with nothing happening is not listed), and outside a wait
   step it follows the position's lines. What needs the owner is also in Requires attention, with its
-  action: this list is for getting there. While an agent works the Overview reads the workspace
-  again every 10 s and the list updates in place. Then the quiet line "Continues by itself when
+  action: this list is for getting there. While an agent works the Overview reads the whole workspace
+  again every 10 s (there is no Tasks-only read) and the list updates in place. Then the quiet line "Continues by itself when
   every task is done or cancelled". The step progress, the Task progress and the Last hand-off's
   wording ([workflow execution](workflow-execution.md)) are shared with the
   [Specifications list](specs-overview.md), which shows them compact: a row says what this Now says,

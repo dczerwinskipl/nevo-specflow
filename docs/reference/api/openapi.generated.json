@@ -68836,6 +68836,12 @@
                                               {
                                                 "type": "string",
                                                 "enum": [
+                                                  "outcome-unknown"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
                                                   "stopping"
                                                 ]
                                               }

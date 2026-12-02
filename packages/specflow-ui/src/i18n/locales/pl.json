@@ -2806,14 +2806,16 @@
           "waiting-for-owner": "Czeka na Twoją odpowiedź",
           "awaiting-confirmation": "Gotowe do Twojego potwierdzenia",
           "interrupted": "Przerwane, wymaga Twojej decyzji",
-          "stopping": "Zatrzymywanie agenta"
+          "stopping": "Zatrzymywanie agenta",
+          "outcome-unknown": "Wynik pracy agenta jest nieznany"
         },
         "time": {
           "working": "{{duration}}",
           "waiting-for-owner": "pytanie {{ago}}",
           "awaiting-confirmation": "zakończone {{ago}}",
           "interrupted": "zatrzymane {{ago}}",
-          "stopping": "{{duration}}"
+          "stopping": "{{duration}}",
+          "outcome-unknown": "rozpoczęte {{ago}}"
         },
         "rowAgent": ". {{agent}}. Otwórz jego sesję",
         "rowAgentTask": ". {{agent}}. Otwórz zadanie"
@@ -3485,7 +3487,8 @@
         "dependsOnEnded": "Zależy od zadań, których nie da się już ukończyć: {{tasks}}. Zmień zależności albo anuluj zadanie.",
         "escalated": "Przekazane do specyfikacji: {{tasks}}. Zdecyduj o każdym zadaniu albo cofnij specyfikację do wcześniejszego kroku.",
         "broken": "Pliki zadania są niespójne: przywróć je z Gita.",
-        "interrupted": "Agent zatrzymał się bez wyniku: kontynuuj go, przejmij pracę albo cofnij krok."
+        "interrupted": "Agent zatrzymał się bez wyniku: kontynuuj go, przejmij pracę albo cofnij krok.",
+        "outcomeUnknown": "SpecFlow nie wie, czy agent nadal pracuje: sprawdź wynik w zadaniu."
       }
     },
     "summary": {

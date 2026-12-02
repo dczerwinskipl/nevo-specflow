@@ -36,7 +36,8 @@ const toneText: Record<StatusTone, string> = {
  * spinner in its active (info) tone, exactly as `NowExecutor` shows a working agent; stopping keeps
  * the motion in the neutral tone the executor gives it; the three that need the owner are in the
  * attention tone with the product's own mark: the Session (it asks), the review (a result to
- * confirm), the pause (it stopped without a result).
+ * confirm), the pause (it stopped without a result); an unknown outcome is the danger tone with
+ * the alert mark, as the executor line shows it (its process may still run).
  */
 const LOOK: Record<
   ActiveWorkState,
@@ -67,6 +68,8 @@ const LOOK: Record<
     iconClassName: toneText.attention,
   },
   interrupted: { icon: 'circle-pause', tone: 'attention', iconClassName: toneText.attention },
+  // As the Now's executor line says it: the danger tone, the outcome unknown, never "stopped".
+  'outcome-unknown': { icon: 'circle-alert', tone: 'danger', iconClassName: toneText.danger },
 };
 
 /** The works whose state changes without the owner on this page: read again while any is listed. */

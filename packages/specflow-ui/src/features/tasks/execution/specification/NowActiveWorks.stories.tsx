@@ -44,7 +44,10 @@ const work = (
   attempt,
   state,
   needsOwner:
-    state === 'waiting-for-owner' || state === 'awaiting-confirmation' || state === 'interrupted',
+    state === 'waiting-for-owner' ||
+    state === 'awaiting-confirmation' ||
+    state === 'interrupted' ||
+    state === 'outcome-unknown',
   actor: {
     provider: 'claude',
     providerTitle: 'Claude Code',
@@ -65,6 +68,8 @@ const W = {
     work('T-04', 'Return users to where they were', 'Review', 'awaiting-confirmation', 18),
   audit: () => work('T-05', 'Audit log of sign-in events', 'Implement', 'interrupted', 52, 2),
   refresh: () => work('T-07', 'Rate-limit session refresh', 'Implement', 'working', 14),
+  unknown: () =>
+    work('T-06', 'Remember the last tenant per browser', 'Implement', 'outcome-unknown', 40),
   logout: () => work('T-08', 'Single logout across tabs', 'Design', 'stopping', 31),
   claims: () =>
     work('T-09', 'Map identity provider groups to project roles', 'Implement', 'working', 2),
@@ -101,7 +106,12 @@ const SCENARIOS = {
     completed: 3,
     total: 12,
   },
-  interrupted: { works: () => [W.audit(), W.token()], inProgress: 2, completed: 1, total: 7 },
+  interrupted: {
+    works: () => [W.audit(), W.unknown(), W.token()],
+    inProgress: 3,
+    completed: 1,
+    total: 7,
+  },
   long: {
     works: () => [
       work(
@@ -165,6 +175,14 @@ async function workspaceOf(scenario: Scenario): Promise<SpecificationWorkspaceRe
             action: 'confirm-result',
             secondaryAction: 'reject-result',
             reason: 'The agent’s result waits for your confirmation.',
+          },
+        ];
+      case 'outcome-unknown':
+        return [
+          {
+            ...common,
+            code: 'attempt-outcome-unknown',
+            reason: 'SpecFlow cannot tell whether the agent is still working.',
           },
         ];
       case 'interrupted':
@@ -293,7 +311,25 @@ const capture = (scenario: Scenario): Story => ({ tags: ['capture'], args: { sce
 /** Working, waiting for you and a result to confirm: the two that need you lead. */
 export const ThreeParallel = capture('parallel');
 export const OneWorking = capture('one');
-export const Interrupted = capture('interrupted');
+/**
+ * An interrupted attempt says when it stopped; one whose outcome is unknown is in the danger tone,
+ * as the Now's executor line says it, and never says it stopped (its process may still run).
+ */
+export const Interrupted: Story = {
+  tags: ['contract'],
+  args: { scenario: 'interrupted' },
+  play: async ({ canvasElement }) => {
+    const list = await activeList(canvasElement);
+    const unknown = list.querySelector<HTMLElement>('li[data-now-active-work="outcome-unknown"]')!;
+    await expect(unknown.querySelector('[data-now-active-work-state]')).toHaveClass(
+      'text-content-error',
+    );
+    await expect(within(unknown).getByText('The agent’s outcome is unknown')).toBeVisible();
+    await expect(unknown.textContent).not.toMatch(/stopped/);
+    const stopped = list.querySelector<HTMLElement>('li[data-now-active-work="interrupted"]')!;
+    await expect(stopped.textContent).toMatch(/stopped/);
+  },
+};
 export const LongNames = capture('long');
 /** Seven open attempts: four rows, then "Show 3 more". */
 export const Overflow = capture('overflow');

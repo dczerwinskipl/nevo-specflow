@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import type { InspectionBasis } from '../engine/projection';
 import {
   ATTEMPT_INTERRUPTED,
+  ATTEMPT_OUTCOME_UNKNOWN,
   activeWorksOf,
   openAgentAttemptsOf,
   type AgentTurnActivity,
@@ -102,7 +103,6 @@ describe('activeWorksOf', () => {
   it.each([
     ['ended', { turn: 'ended', endedAt: '2026-12-01T10:30:00.000Z' }, '2026-12-01T10:30:00.000Z'],
     ['session-missing', { turn: 'session-missing' }, '2026-12-01T10:05:00.000Z'],
-    ['unknown', { turn: 'unknown' }, '2026-12-01T10:05:00.000Z'],
   ] as const)(
     'reads a %s Turn as interrupted, with its Task’s Requires attention item',
     (_name, given, at) => {
@@ -126,6 +126,29 @@ describe('activeWorksOf', () => {
       expect(Value.Check(WorkspaceAttentionSchema, attention[0])).toBe(true);
     },
   );
+
+  it('reads a Turn whose process may still run as outcome unknown, never as stopped', () => {
+    const { works, attention } = activeWorksOf({
+      attempts: [attempt('a')],
+      attention: [],
+      turns: new Map([['a', turn({ turn: 'unknown' })]]),
+    });
+
+    expect(works[0]).toMatchObject({
+      state: 'outcome-unknown',
+      needsOwner: true,
+      activityAt: '2026-12-01T10:05:00.000Z',
+    });
+    expect(attention).toEqual([
+      expect.objectContaining({
+        id: 'task-attention.a',
+        targetId: 'a',
+        code: ATTEMPT_OUTCOME_UNKNOWN,
+      }),
+    ]);
+    expect(attention[0]?.reason).not.toMatch(/stopped/);
+    expect(Value.Check(WorkspaceAttentionSchema, attention[0])).toBe(true);
+  });
 
   it('adds no second item to a Task the Engine already names', () => {
     const held: AttentionItem = {

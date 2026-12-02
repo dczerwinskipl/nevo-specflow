@@ -87,11 +87,12 @@ and contribute through narrow ports. Project mode never falls back to demo fixtu
 - `activeWorks` lists the Tasks' open agent attempts and the agent results that wait for the
   owner, one per Task, from the same Engine reading as the Tasks attention: an attempt whose result
   waits is listed exactly when its Task has the `awaiting-confirmation` item; an active agent
-  attempt is `working`, `stopping` or `interrupted` by agent step execution's reading of its
-  current Turn (its journal, execution claim and Session; a proposed result being applied is still
-  working; ended without a result, never started or unknown is interrupted), and each interrupted
-  one adds its Task's `attempt-interrupted` attention item unless the Engine already has an item on
-  that Task. The workspace composition then makes a working attempt whose Session has the Sessions
+  attempt is `working`, `stopping`, `outcome-unknown` or `interrupted` by agent step
+  execution's reading of its current Turn (its journal, execution claim and Session; a proposed
+  result being applied is still working; a process SpecFlow cannot tell has ended is
+  `outcome-unknown`, never said to have stopped; ended without a result or never started is
+  interrupted), and each interrupted or unknown one adds its Task's `attempt-interrupted` or
+  `attempt-outcome-unknown` attention item unless the Engine already has an item on that Task. The workspace composition then makes a working attempt whose Session has the Sessions
   section's `session-input` item `waiting-for-owner`, and orders them: `needsOwner` first, then
   the most recent `activityAt`, then Task id. So an entry that needs the owner always has its
   Requires attention item, and the reverse. Each entry carries the step id and title, the attempt,

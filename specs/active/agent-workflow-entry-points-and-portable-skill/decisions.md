@@ -148,3 +148,6 @@ Planning notes: it also depends on `close-skill-wrappers-group` (four dependenci
 Verification: **replaces** "none (no method step)" with: no selectable archetype has
 `firstStep.agent` (no method step, S7), and a mix (With an agent lists only the agent-first
 archetypes). This matches ux.md's acceptance line.
+
+
+Owner note (dogfood 5, 2 Dec): archetype-first-step taken over by the owner after the agent stop. (decisions.md)

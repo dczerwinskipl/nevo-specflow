@@ -9,12 +9,7 @@ import {
   typeChoices,
 } from '../../../catalogue/documentTypePolicy';
 import { DocumentTypeChooser, DocumentTypeGuidance, noTypeValue } from './DocumentTypeChooser';
-import {
-  entryNameError,
-  finalEntryName,
-  joinDocumentPath,
-  pathCollides,
-} from '../../tree/documentTreePolicy';
+import { joinDocumentPath, pathCollides } from '../../tree/documentTreePolicy';
 import type { NewDocumentInput, TypeOperationOutcome } from '../../useDocumentOperations';
 import {
   CatalogueStatus,
@@ -23,10 +18,11 @@ import {
   choiceOf,
   type CommonProps,
 } from './TypeDialogFrame';
+import { finalDocumentPath, newDocumentPathError } from './newDocumentPath';
 
 /**
- * New document: the type (grouped chooser with "use when"), a pre-filled editable file name and the
- * type's instructions behind a disclosure. A failure keeps the dialog, the type and the name.
+ * New document: the type, an editable path relative to the specification and writing guidance.
+ * A failure keeps the dialog, the type and the full path.
  */
 export function NewDocumentDialog({
   request,
@@ -51,12 +47,11 @@ export function NewDocumentDialog({
   const type = picked ?? initialTypeChoice(choices, request.type) ?? noTypeValue;
   const choice = type === noTypeValue ? undefined : choiceOf(all, type);
   // Changing the type replaces the name only while the user has not edited it.
-  const name = typedName ?? defaultFileName(choice);
-  const finalName = finalEntryName(name, 'document');
-  const path = joinDocumentPath(request.folder, finalName);
+  const name = typedName ?? joinDocumentPath(request.folder, defaultFileName(choice));
+  const path = finalDocumentPath(name);
   const files = [...tree.documents, ...tree.dangling].map((document) => document.path);
   const nameError =
-    entryNameError(name, 'document', tree.capabilities.formats) ??
+    newDocumentPathError(name, tree.capabilities.formats) ??
     (name.trim() === ''
       ? submitted
         ? { key: 'documents.newDocument.nameRequired' as const }
@@ -94,11 +89,9 @@ export function NewDocumentDialog({
       busy={busy}
       unknown={unknown}
       title={t('documents.newDocument.title')}
-      description={
-        request.folder
-          ? t('documents.newDocument.inFolder', { folder: request.folder })
-          : t('documents.newDocument.inRoot', { specification: specificationTitle })
-      }
+      description={t('documents.newDocument.inSpecification', {
+        specification: specificationTitle,
+      })}
       submitLabel={t('documents.newDocument.create')}
       onSubmit={() => void submit()}
       onClose={onClose}
@@ -115,7 +108,7 @@ export function NewDocumentDialog({
             allowNone
           />
           <Field invalid={Boolean(nameError)}>
-            <Field.Label>{t('documents.newDocument.fileName')}</Field.Label>
+            <Field.Label>{t('documents.newDocument.path')}</Field.Label>
             <TextInput
               ref={nameRef}
               value={name}
@@ -132,7 +125,7 @@ export function NewDocumentDialog({
             {nameError ? (
               <Field.Error>{text(nameError)}</Field.Error>
             ) : (
-              <Field.Description>{t('documents.newDocument.fileNameHelp')}</Field.Description>
+              <Field.Description>{t('documents.newDocument.pathHelp')}</Field.Description>
             )}
           </Field>
           <DocumentTypeGuidance choice={choice} />

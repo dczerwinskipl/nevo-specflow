@@ -252,15 +252,16 @@ distinct reasons of the ActionReason set.
 
 **New document** opens from header/folder menu or Expected documents **Add**.
 
-- **Dialog:** title `New document`; context `In <folder>` or `In the main folder of <specification>`.
+- **Dialog:** title `New document`; context identifies the specification, independently of the editable destination.
 - **Types:** radio list with type title/`useWhen`. Group archetype templates under `Suggested by <archetype title>`, remaining types under `Other types`, then **No type** for an unclassified empty file. Never offer `overview`.
 - **Counts:** show unmet `Expected · <count> of <min>`; otherwise `<n> in this specification` only when nonzero.
 - **Default:** Add's type, otherwise first suggested type not yet used, otherwise first suggested type.
 
-#### New document name
+#### New document path
 
-- Prefill from template `filename`, type `defaultFilename` or `<type id>.md`. Allow editing; append `.md` when no extension. Accept only `capabilities.formats` (`md`, `txt`) and reject collisions/invalid names.
-- Changing type updates the suggested filename only before the user edits it. Explain that type controls classification, not the chosen filename.
+- One **Path** field contains the complete path relative to the specification document root. Prefill from template `filename`, type `defaultFilename` or `<type id>.md`, prefixed by the selected folder (`Test/note.md`, `research/api/note.md`), or just the filename at the root. The user can edit or remove that prefix; never prepend the selected folder again on submission.
+- Append `.md` to the final segment when no extension is given, including beneath folders containing dots. Accept only `capabilities.formats` (`md`, `txt`). Validate each segment against portable naming rules and the complete path against depth/length, reserved paths and case-insensitive file/folder collisions. The Runtime authoritatively checks containment and symlinks.
+- Changing type updates the suggested filename, retaining the selected folder, only before the user edits the path. Explain that type controls classification. Missing ancestors are created in the same journaled operation as the document; an I/O failure retains a recoverable operation and its claim, including when only some parent directories were created. Resume retries that same operation rather than starting another folder operation.
 
 #### Instructions and actions
 
@@ -275,12 +276,12 @@ Use one dialog at every width, with scrollable body and fixed header/footer. Cre
 
 **Remove registration** confirms removal of the dangling entry without deleting a file; close its missing tab.
 
-**Refusals:** keep dialog, selected type and filename; show an attention Alert above the footer and reenable the action. Existing error-specific behavior:
+**Refusals:** keep dialog, selected type and full path; show an attention Alert above the footer and reenable the action. Existing error-specific behavior:
 
 | Error                                                                       | Extra                                                 |
 | --------------------------------------------------------------------------- | ----------------------------------------------------- |
-| `DOCUMENT_PATH_CONFLICT`                                                    | focus returns to File name                            |
-| `DOCUMENT_PATH_INVALID`                                                     | focus returns to File name                            |
+| `DOCUMENT_PATH_CONFLICT`                                                    | focus returns to Path                                 |
+| `DOCUMENT_PATH_INVALID`                                                     | focus returns to Path                                 |
 | `DOCUMENT_ALREADY_CLASSIFIED`                                               | the tree is refetched; the row already shows its type |
 | `DOCUMENT_REVISION_CONFLICT`                                                | the tree is refetched                                 |
 | `DOCUMENT_OPERATION_CONFLICT`                                               | -                                                     |

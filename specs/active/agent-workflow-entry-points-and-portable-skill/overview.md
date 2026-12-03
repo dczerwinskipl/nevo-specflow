@@ -80,6 +80,6 @@ request.
 A1 to A11 in behaviour.md, plus the UX acceptance in ux.md and the verification list in backend.md.
 A5, A9 and A10 confirm delivered E6 behaviour with tests. The rest is new work.
 
-Readiness: ready for breakdown. The owner decided every open contract (D5 to D10). The solution design
+Readiness: ready for breakdown. Every open contract (D5 to D10) has a decision proposed by a dogfood tester, not yet accepted by the owner. The solution design
 (architecture.md, S1 to S9) settles where the skill source sits (S1), how the Engine commits the
 wrappers (S3, S4), and how a Turn carries `brief` (a `brief` conversation entry, S5 and S6).

@@ -2,11 +2,13 @@
 
 ## Context
 
-The owner took D1 to D4 on 2026-11-25 in Gather requirements, and D5 to D7 the same day in Write the
-Specification, when PR #189's Idea "Agent workflow entry points and portable SpecFlow skill" became
-this Specification. E6 (ADR 0026) had already delivered managed single-step agent execution. D8 was
-taken in Design the solution, and D9 and D10 in Review the breakdown. That step's design decisions (S1 to S9, with their alternatives) are in
-architecture.md, and the owner chose to leave internal design choices to it.
+D1 to D4 (2026-11-25, Gather requirements) and D5 to D7 (the same day, Write the Specification)
+were proposed by a dogfood tester, not yet accepted by the owner, when PR #189's Idea "Agent
+workflow entry points and portable SpecFlow skill" became this Specification. E6 (ADR 0026) had
+already delivered managed single-step agent execution. D8 was taken in Design the solution, and D9
+and D10 in Review the breakdown. That step's design decisions (S1 to S9, with their alternatives) are
+in architecture.md. Leaving internal design choices to it was proposed by a dogfood tester, not yet
+accepted by the owner.
 
 ## Options
 
@@ -83,8 +85,8 @@ architecture.md, and the owner chose to leave internal design choices to it.
 
 ## Task text changes (D9, D10)
 
-The breakdown review (attempt 1) asked for changes to four Tasks. The owner decided them as D9 and
-D10 (decisions.md). A Task's `task.md` cannot be changed in a Specification step, so the changes are
+The breakdown review (attempt 1) asked for changes to four Tasks. A dogfood tester proposed them as
+D9 and D10 (decisions.md); they are not yet accepted by the owner. A Task's `task.md` cannot be changed in a Specification step, so the changes are
 recorded here, in decisions.md. **They are part of each named Task's scope and verification, and they take
 precedence over its `task.md` where the two differ.** The fifth change, the Skill wrappers group in
 the UI, is Task `close-skill-wrappers-group`.
@@ -148,6 +150,3 @@ Planning notes: it also depends on `close-skill-wrappers-group` (four dependenci
 Verification: **replaces** "none (no method step)" with: no selectable archetype has
 `firstStep.agent` (no method step, S7), and a mix (With an agent lists only the agent-first
 archetypes). This matches ux.md's acceptance line.
-
-
-Owner note (dogfood 5, 2 Dec): archetype-first-step taken over by the owner after the agent stop. (decisions.md)

@@ -38,9 +38,6 @@ E6 was delivered.
 
 ## Observation from this Specification
 
-In attempt 1 of Gather requirements, the owner pressed **Start workflow** expecting the agent to
-gather the requirements, and got an owner attempt. The owner files this Now-block wording as a
-separate UI bug (decisions.md, D1).
-
-
-Owner note (dogfood 5, 2 Dec): archetype-first-step taken over by the owner after the agent stop. (research.md)
+In attempt 1 of Gather requirements, a dogfood tester pressed **Start workflow** expecting the agent
+to gather the requirements, and got an owner attempt. Filing this Now-block wording as a separate UI
+bug (decisions.md, D1) was proposed by a dogfood tester, not yet accepted by the owner.

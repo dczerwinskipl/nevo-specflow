@@ -40,7 +40,3 @@ documents:
   - id: architecture
     path: architecture.md
     type: architecture
-  - id: user-story
-    path: owner-notes.md
-    type: user-story
-    baselineRevision: 924a2ffb2a379bffdcb9a591cb17a60407e926a84f083095b51453429b7d3f4f

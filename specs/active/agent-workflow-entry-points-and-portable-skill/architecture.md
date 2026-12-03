@@ -1,9 +1,10 @@
 # Solution design
 
 How the contracts C1 to C6 (backend.md) are built, reconciled with the architecture documents and
-the code on this branch (2026-11-25). Each decision S1 to S9 lists the options weighed. The owner
-took S1, S3, S5 and S7 in Design the solution; the rest are design choices recorded here, as the owner
-asked.
+the code on this branch (2026-11-25). Each decision S1 to S9 lists the options weighed. S1, S3, S5
+and S7 were proposed in Design the solution by a dogfood tester, not yet accepted by the owner. The
+rest are design choices recorded here; leaving them to the design was also proposed by a dogfood
+tester, not yet accepted by the owner.
 
 ## Reconciliation findings
 
@@ -30,7 +31,7 @@ asked.
 
 ## Decisions
 
-**S1. Skill source: a data file in the CLI package (owner).** The source is
+**S1. Skill source: a data file in the CLI package (proposed by a dogfood tester; not yet accepted by the owner).** The source is
 `packages/specflow/skill/nevo-specflow.md`, at the package root as the Engine's `definitions/` is.
 `packaging/bundle.ts` copies it to `dist/skill/` beside `bin.js`, and a missing file fails the bundle.
 `src/skill/source.ts` finds it next to the module with fixed layouts (`.` for the bundle, `../..` for
@@ -48,7 +49,7 @@ separately so that they can diverge later.
 Alternative: the Engine renders them. It would have to know CLI text and the CLI version, which
 ADR 0012's dependency direction does not support.
 
-**S3. The Engine installs and commits the files (owner).** The Engine exports
+**S3. The Engine installs and commits the files (proposed by a dogfood tester; not yet accepted by the owner).** The Engine exports
 `installProjectFiles(engine, { purpose: 'skill', files })`. Each file is `{ path, bytes, expected }`,
 where `expected` is `{ absent: true }` or `{ sha256 }` as the CLI saw it when it classified the file.
 In this order, it:
@@ -87,7 +88,7 @@ in one commit, with the new kind `project-init`. Its ledger record keeps each gr
 Alternatives: two commits (this contradicts C3), or labelling the shared commit `definitions-install`
 (it would misstate what it holds).
 
-**S5. The ad-hoc brief is a new conversation entry (owner).** `ConversationEntrySchema.kind` gains
+**S5. The ad-hoc brief is a new conversation entry (proposed by a dogfood tester; not yet accepted by the owner).** `ConversationEntrySchema.kind` gains
 `'brief'`. Its `text` is an ordinary `TextPreview`, so the 16 KiB brief is paged through the existing
 content reads. The store keeps entries as JSON (`entries.data`), so no store version is needed.
 `TurnSummary` does not change. The stored Turn (`StoredTurn`) gains `brief?: { sha256, entryId }`
@@ -116,7 +117,7 @@ Alternative: render at admission, stored with the `request` entry. That would ne
 agent-execution port at admission, before the claim, and would store a brief that was perhaps never
 sent.
 
-**S7. The first step is per archetype, on the archetype catalogue (owner).** `ArchetypeInfoSchema`
+**S7. The first step is per archetype, on the archetype catalogue (proposed by a dogfood tester; not yet accepted by the owner).** `ArchetypeInfoSchema`
 gains `firstStep?: { id, title, agent: boolean }`. `toArchetypeCatalogue` fills it from the
 archetype's execution binding: the workflow's first step, with `agent` true when the step is a work
 step whose executors include `agent`. It is absent without a valid binding. `revision` stays the

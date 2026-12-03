@@ -3,7 +3,8 @@
 // writes refused while it waits. Close, Abandon and the manual commit while it waits are in
 // `agent-attempt-close-boundaries.git.test.ts`. Each case runs on a checkout of its own, a copy of
 // one initialised template (`../support/agent-attempt-project.ts`), with its commit policy set
-// explicitly; each runs a real attempt on a Specification of its own.
+// explicitly; each runs a real attempt on a Specification of its own. An owner's commit takes only its
+// own operations' paths (#259): another Task's uncommitted record is never swept into it.
 import { randomUUID } from 'node:crypto';
 import { readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -16,14 +17,19 @@ import {
   createTask,
   finishStep,
   inspectActions,
+  openAgentAttempts,
   openWorkflow,
+  readCheckoutGitState,
   rejectAgentResult,
   retryAgentAttemptCommit,
   returnDuringAgentAttempt,
+  returnToStep,
   startAgentAttempt,
+  startTaskExecution,
   takeOverAgentAttempt,
 } from '../../src/testing';
 import { commitExecutionState } from '../../src/specs/documents/execution-state-commit';
+import type { SpecFlowEngine } from '../../src/application';
 import { readLedgerRecord } from '../../src/specs/durable';
 import { ledgerAuthorsOf } from '../../src/specs/durable/ledger/model';
 import {
@@ -162,7 +168,7 @@ it('refuses Confirm until the attempt commit ran; then one attempt commit holds 
   expect(dirty()).toEqual([]);
 }, 600_000);
 
-it('commits the execution state an attempt left without its own commit (taken over) with the owner’s next commit', async () => {
+it('commits the execution state an attempt left without its own commit (taken over) with the owner’s next commit of the same subject, and nothing else', async () => {
   await autoCommitDocuments(false);
   const spec = await newSpecification('Taken over');
   const head = git(root, 'rev-parse', 'HEAD');
@@ -200,11 +206,86 @@ it('commits the execution state an attempt left without its own commit (taken ov
       commit: expect.objectContaining({ sha: expect.any(String) as string }) as object,
     },
   ]);
+  // The finish's own operation reaches the run record: its earlier history (the take-over, the
+  // agent's start) travels with it; the agent's document, another operation's, does not.
+  const [finishCommit] = finished.postActions!;
+  const sha = finishCommit?.status === 'completed' ? finishCommit.commit?.sha : undefined;
+  expect(filesOf(sha!)).toEqual([`${spec.directory}/.execution/specification.yaml`]);
   await ownerStep(spec);
   expect(attemptCommits(attempt.attemptId)).toEqual([]);
   expect(commitsSince(head)).toHaveLength(2);
   // Only the agent's document stays for the owner to commit (documents are committed by hand).
   expect(dirty()).toEqual([overview]);
+}, 600_000);
+
+it('commits only Task A’s paths at its Return while Task B’s taken-over record stays uncommitted and listed (#259)', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Scoped return');
+  for (let step = 0; step < 3; step += 1) {
+    await ownerStep(spec);
+  }
+
+  await ownerStep(spec, {
+    tasks: [
+      { id: 'a', title: 'A', type: 'implementation' },
+      { id: 'b', title: 'B', type: 'implementation' },
+    ],
+  });
+  await ownerStep(spec, { result: 'pass', feedback: 'Ready.' });
+  expect(dirty()).toEqual([]);
+  const taskA = { kind: 'task', specId: spec.specId, taskId: 'a' } as const;
+  const taskB = { kind: 'task', specId: spec.specId, taskId: 'b' } as const;
+  const recordOf = (taskId: string) => `${spec.directory}/.execution/tasks/${taskId}.yaml`;
+
+  // Task B: an agent's Turn ends without a result and the owner takes it over (no commit, by design).
+  const attempt = await agentAttempt(spec, {
+    subject: taskB,
+    step: 'implement',
+    archetype: 'implementer',
+    propose: false,
+    work: () => Promise.resolve(),
+  });
+  expect(await attempt.finalize(attempt.agent)).toEqual({ kind: 'turn-ended' });
+  await takeOverAgentAttempt(attempt.agent, {
+    subject: taskB,
+    step: 'implement',
+    attempt: 1,
+    actor: owner,
+  });
+  expect(dirty()).toEqual([recordOf('b')]);
+
+  // Task A: the owner implements it, then returns it to implementation.
+  const workflow = await openWorkflow(engine);
+  await startTaskExecution(workflow, { specId: spec.specId, taskId: 'a', actor: owner });
+  const implemented = await finishStep(workflow, {
+    subject: taskA,
+    step: 'implement',
+    attempt: 1,
+    input: {},
+    actor: owner,
+  });
+  expect(implemented.postActions).toMatchObject([
+    { action: 'commit-execution-state', status: 'completed' },
+  ]);
+  const head = git(root, 'rev-parse', 'HEAD');
+  const returned = await returnToStep(workflow, {
+    subject: taskA,
+    step: 'implement',
+    feedback: 'Again.',
+    actor: owner,
+  });
+  expect(returned.postActions).toMatchObject([
+    { action: 'commit-execution-state', status: 'completed', commit: { paths: [recordOf('a')] } },
+  ]);
+  const [returnCommit, ...others] = commitsSince(head);
+  expect(others).toEqual([]);
+  expect(filesOf(returnCommit!)).toEqual([recordOf('a')]);
+  expect(subjectOf(returnCommit!)).toContain('return to step implement');
+
+  // B's record stays uncommitted, listed in the Git state for the owner to commit.
+  expect(dirty()).toEqual([recordOf('b')]);
+  const state = await readCheckoutGitState(engine, await openAgentAttempts(engine), spec.specId);
+  expect(state.git === 'on' ? state.files.map((file) => file.path) : []).toEqual([recordOf('b')]);
 }, 600_000);
 
 it('never judges a proposal again once its judgement is recorded: a later edit is not the agent’s', async () => {
@@ -733,8 +814,29 @@ it('never commits an edit made after a crash at the step publication as the agen
     .filter((entry) => ledgerAuthorsOf(entry).executions.length > 0)
     .map((entry) => entry.path);
   expect(agents.some((path) => path.startsWith(`${spec.directory}/.execution/`))).toBe(true);
-  const outcome = await commitExecutionState(engine, spec.specId, { phrase: 'add a Task' });
-  expect(outcome).toEqual({ kind: 'nothing-to-commit' });
+  // Even seeded with every operation of its ledger: the agent's entries stay held for its commit.
+  const outcome = await commitExecutionState(engine, spec.specId, {
+    phrase: 'add a Task',
+    operationIds: await everyOperationOf(engine, engine.workspace.workspaceId, spec.specId),
+  });
+  expect(outcome).toMatchObject({ kind: 'nothing-to-commit' });
   expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
   expect(dirty()).toEqual(expect.arrayContaining(agents));
 }, 600_000);
+
+/**
+ * Every operation the Specification's ledger record in `workspaceId` names: the widest seed an
+ * owner's commit of the workflow state can be given (#259 scopes it to its own operations).
+ */
+async function everyOperationOf(
+  engine: SpecFlowEngine,
+  workspaceId: string,
+  specId: string,
+): Promise<string[]> {
+  const record = await readLedgerRecord(engine.context, workspaceId, {
+    kind: 'specification',
+    id: specId,
+  });
+
+  return [...new Set((record?.entries ?? []).flatMap((entry) => entry.operationIds))];
+}

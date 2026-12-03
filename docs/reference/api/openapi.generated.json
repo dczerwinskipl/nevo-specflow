@@ -4730,6 +4730,12 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "owner-state-uncommitted"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "checkout-busy"
                                     ]
                                   },
@@ -5413,6 +5419,12 @@
                                     "type": "string",
                                     "enum": [
                                       "owner-work-uncommitted"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "owner-state-uncommitted"
                                     ]
                                   },
                                   {
@@ -7911,6 +7923,12 @@
                                   {
                                     "type": "string",
                                     "enum": [
+                                      "owner-state-uncommitted"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
                                       "checkout-busy"
                                     ]
                                   },
@@ -9418,6 +9436,12 @@
                                 "type": "string",
                                 "enum": [
                                   "owner-work-uncommitted"
+                                ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "owner-state-uncommitted"
                                 ]
                               },
                               {
@@ -13145,6 +13169,12 @@
                           {
                             "type": "string",
                             "enum": [
+                              "owner-state-uncommitted"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
                               "checkout-busy"
                             ]
                           },
@@ -14033,6 +14063,12 @@
                           {
                             "type": "string",
                             "enum": [
+                              "owner-state-uncommitted"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
                               "checkout-busy"
                             ]
                           },
@@ -14529,6 +14565,12 @@
               {
                 "type": "string",
                 "enum": [
+                  "WORKFLOW_OWNER_STATE_UNCOMMITTED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "WORKFLOW_AGENT_UNAVAILABLE"
                 ]
               },
@@ -14792,6 +14834,12 @@
                 "type": "string",
                 "enum": [
                   "WORKFLOW_OWNER_WORK_UNCOMMITTED"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "WORKFLOW_OWNER_STATE_UNCOMMITTED"
                 ]
               },
               {
@@ -15505,6 +15553,12 @@
                             "type": "string",
                             "enum": [
                               "owner-work-uncommitted"
+                            ]
+                          },
+                          {
+                            "type": "string",
+                            "enum": [
+                              "owner-state-uncommitted"
                             ]
                           },
                           {
@@ -17077,6 +17131,12 @@
                               "type": "string",
                               "enum": [
                                 "owner-work-uncommitted"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "owner-state-uncommitted"
                               ]
                             },
                             {
@@ -29993,6 +30053,12 @@
                                         {
                                           "type": "string",
                                           "enum": [
+                                            "owner-state-uncommitted"
+                                          ]
+                                        },
+                                        {
+                                          "type": "string",
+                                          "enum": [
                                             "checkout-busy"
                                           ]
                                         },
@@ -31941,6 +32007,12 @@
                                               "type": "string",
                                               "enum": [
                                                 "owner-work-uncommitted"
+                                              ]
+                                            },
+                                            {
+                                              "type": "string",
+                                              "enum": [
+                                                "owner-state-uncommitted"
                                               ]
                                             },
                                             {
@@ -52982,6 +53054,12 @@
                                 {
                                   "type": "string",
                                   "enum": [
+                                    "owner-state-uncommitted"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
                                     "checkout-busy"
                                   ]
                                 },
@@ -54017,6 +54095,12 @@
                                     "items": {
                                       "type": "string"
                                     }
+                                  },
+                                  "shared": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
                                   }
                                 }
                               }
@@ -54108,6 +54192,12 @@
                                     }
                                   },
                                   "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "shared": {
                                     "type": "array",
                                     "items": {
                                       "type": "string"
@@ -55239,6 +55329,12 @@
                                     "items": {
                                       "type": "string"
                                     }
+                                  },
+                                  "shared": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
                                   }
                                 }
                               }
@@ -55330,6 +55426,12 @@
                                     }
                                   },
                                   "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "shared": {
                                     "type": "array",
                                     "items": {
                                       "type": "string"
@@ -56116,6 +56218,12 @@
                                     "items": {
                                       "type": "string"
                                     }
+                                  },
+                                  "shared": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
                                   }
                                 }
                               }
@@ -56207,6 +56315,12 @@
                                     }
                                   },
                                   "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "shared": {
                                     "type": "array",
                                     "items": {
                                       "type": "string"
@@ -57436,6 +57550,12 @@
                                     "items": {
                                       "type": "string"
                                     }
+                                  },
+                                  "shared": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
                                   }
                                 }
                               }
@@ -57527,6 +57647,12 @@
                                     }
                                   },
                                   "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "shared": {
                                     "type": "array",
                                     "items": {
                                       "type": "string"
@@ -58455,6 +58581,12 @@
                                         "items": {
                                           "type": "string"
                                         }
+                                      },
+                                      "shared": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
                                       }
                                     }
                                   }
@@ -58546,6 +58678,12 @@
                                         }
                                       },
                                       "paths": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "shared": {
                                         "type": "array",
                                         "items": {
                                           "type": "string"
@@ -60524,6 +60662,12 @@
                                 {
                                   "type": "string",
                                   "enum": [
+                                    "owner-state-uncommitted"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
                                     "checkout-busy"
                                   ]
                                 },
@@ -61535,6 +61679,12 @@
                                     "items": {
                                       "type": "string"
                                     }
+                                  },
+                                  "shared": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
                                   }
                                 }
                               }
@@ -61626,6 +61776,12 @@
                                     }
                                   },
                                   "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "shared": {
                                     "type": "array",
                                     "items": {
                                       "type": "string"
@@ -62749,6 +62905,12 @@
                                     "items": {
                                       "type": "string"
                                     }
+                                  },
+                                  "shared": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
                                   }
                                 }
                               }
@@ -62840,6 +63002,12 @@
                                     }
                                   },
                                   "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "shared": {
                                     "type": "array",
                                     "items": {
                                       "type": "string"
@@ -63618,6 +63786,12 @@
                                     "items": {
                                       "type": "string"
                                     }
+                                  },
+                                  "shared": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
                                   }
                                 }
                               }
@@ -63709,6 +63883,12 @@
                                     }
                                   },
                                   "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "shared": {
                                     "type": "array",
                                     "items": {
                                       "type": "string"
@@ -64930,6 +65110,12 @@
                                     "items": {
                                       "type": "string"
                                     }
+                                  },
+                                  "shared": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
                                   }
                                 }
                               }
@@ -65021,6 +65207,12 @@
                                     }
                                   },
                                   "paths": {
+                                    "type": "array",
+                                    "items": {
+                                      "type": "string"
+                                    }
+                                  },
+                                  "shared": {
                                     "type": "array",
                                     "items": {
                                       "type": "string"
@@ -66134,6 +66326,12 @@
                                         "items": {
                                           "type": "string"
                                         }
+                                      },
+                                      "shared": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
                                       }
                                     }
                                   }
@@ -66225,6 +66423,12 @@
                                         }
                                       },
                                       "paths": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string"
+                                        }
+                                      },
+                                      "shared": {
                                         "type": "array",
                                         "items": {
                                           "type": "string"
@@ -71966,6 +72170,12 @@
                                                 "type": "string",
                                                 "enum": [
                                                   "owner-work-uncommitted"
+                                                ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "owner-state-uncommitted"
                                                 ]
                                               },
                                               {

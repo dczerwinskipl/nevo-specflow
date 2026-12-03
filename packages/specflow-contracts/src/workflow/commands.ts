@@ -246,6 +246,12 @@ const PostActionName = Type.Union([
   Type.Literal('attempt-commit'),
 ]);
 
+const HeldPathsSchema = Type.Object({
+  edited: Type.Array(Type.String()),
+  paths: Type.Array(Type.String()),
+  shared: Type.Optional(Type.Array(Type.String())),
+});
+
 export const PostActionResultSchema = Type.Union([
   Type.Object({
     action: PostActionName,
@@ -254,13 +260,19 @@ export const PostActionResultSchema = Type.Union([
       Type.Object({ sha: Type.Optional(Type.String()), paths: Type.Array(Type.String()) }),
     ),
     /**
-     * Execution state left uncommitted because someone edited it since the Engine wrote it: `edited`
-     * are those paths, `paths` everything that travels with them (an operation is never split).
+     * Execution state left uncommitted: because someone edited it since the Engine wrote it
+     * (`edited`), or a shared file (`tasks/index.yaml`, `.execution/specification.yaml`) the
+     * operation wrote that also holds another uncommitted operation's change (`shared`, the owner
+     * commits it from Repository); `paths` everything held, with what travels with them (an
+     * operation is never split).
      */
-    held: Type.Optional(
-      Type.Object({ edited: Type.Array(Type.String()), paths: Type.Array(Type.String()) }),
-    ),
+    held: Type.Optional(HeldPathsSchema),
   }),
+  /**
+   * `reason`: `git-disabled`, `auto-commit-on`, `nothing-to-commit`, or `no-operation` (the change
+   * names no operation to commit, a replayed finish: nothing was committed now, and files it left
+   * uncommitted are the owner's to commit from Repository).
+   */
   Type.Object({ action: PostActionName, status: Type.Literal('skipped'), reason: Type.String() }),
   Type.Object({
     action: PostActionName,
@@ -270,11 +282,10 @@ export const PostActionResultSchema = Type.Union([
     /**
      * `commit-execution-state`: the workflow state it left uncommitted (`WORKFLOW_ATTEMPT_COMMIT_REQUIRED`:
      * tied to an agent attempt whose commit waits; `WORKFLOW_STATE_CORRUPT`: an agent attempt's
-     * record cannot be read), with the hand-edited ones in `edited`.
+     * record cannot be read), with the hand-edited ones in `edited` and the held shared files in
+     * `shared`.
      */
-    held: Type.Optional(
-      Type.Object({ edited: Type.Array(Type.String()), paths: Type.Array(Type.String()) }),
-    ),
+    held: Type.Optional(HeldPathsSchema),
   }),
 ]);
 export type PostActionResult = Static<typeof PostActionResultSchema>;
@@ -492,6 +503,12 @@ export const WORKFLOW_ERROR_CODES = [
    * would take them as its own. `details.attribution` names them: commit or undo them first.
    */
   'WORKFLOW_OWNER_WORK_UNCOMMITTED',
+  /**
+   * A new agent attempt: SpecFlow's workflow state of the Specification holds uncommitted changes
+   * the start does not commit (it commits only the owner's own workflow state of the subject);
+   * `details.attribution` names them: commit them from Repository first.
+   */
+  'WORKFLOW_OWNER_STATE_UNCOMMITTED',
   /**
    * Agent step execution cannot start or continue now; `details.agent` is the unavailable agent option with its
    * reason (the projection's `agent`, or `agentAttempt.continue`), so the form can explain it.

@@ -1,9 +1,9 @@
-// Integration (real project, real Git, auto-commit off): the "Next" commit of the workflow state once
-// Tasks exist and one Task document was edited directly (as an agent writes `task.md`). B4: that
-// edit refused every later finish commit with MANUAL_COMMIT_CONFLICT.
+// Integration (real project, real Git, auto-commit off): the "Next" commit of the workflow state takes
+// only its own operation's paths (#259): a Task index that also carries another operation's
+// uncommitted registration is held back, with the Tasks the finish drafted, so HEAD stays
+// consistent. (The B4 hold of a hand-edited path is the same hold, unit-tested with the plan.)
 import { randomUUID } from 'node:crypto';
-import { appendFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { rm } from 'node:fs/promises';
 
 import { afterEach, expect, it } from 'vitest';
 
@@ -11,12 +11,12 @@ import {
   bootstrapProjectHome,
   createSpecificationForTesting,
   createTask,
-  editTask,
   finishStep,
   installProjectDefinitions,
   openWorkflow,
   startSpecificationExecution,
 } from '../src/testing';
+import { manualCommit } from '../src/specs/documents/manual-commit';
 import { parseTaskIndex, parseTaskManifest } from '../src/tasks/resource/codec';
 import { validateTaskResources } from '../src/tasks/resource/validate';
 import { commitStaged, createGitTestProject, git } from './support/git-project';
@@ -61,7 +61,7 @@ function issuesAtHead(root: string, directory: string) {
   return { index, issues: validateTaskResources({ index, manifests, folders, runs }) };
 }
 
-it('holds the hand-edited Task and every Task the held index would register, and keeps HEAD consistent', async () => {
+it('holds back an index that carries another uncommitted Task registration, with the Tasks the finish drafted, and keeps HEAD consistent', async () => {
   const root = await createGitTestProject(
     'specflow-finish-commit-',
     'runtime: {}\ngit:\n  enabled: true\n',
@@ -77,6 +77,7 @@ it('holds the hand-edited Task and every Task the held index would register, and
     target: { kind: 'existing', workspaceId: engine.workspace.workspaceId },
   });
   const directory = 'specs/active/' + spec.slug;
+  const subject = { kind: 'specification', specId: spec.specId } as const;
   const dirty = () =>
     // Modified, deleted and untracked files (`status --porcelain` would lose a leading space to trim).
     [
@@ -88,96 +89,73 @@ it('holds the hand-edited Task and every Task the held index would register, and
     ]
       .filter(Boolean)
       .sort();
-  const create = async (taskId: string) =>
-    createTask(await openWorkflow(engine), {
-      specId: spec.specId,
-      taskId,
-      title: 'Task ' + taskId,
-      type: 'implementation',
-      actor: owner,
-    });
-
-  // A Task HEAD already registers.
-  const base = await create('base');
   git(root, 'add', '--', directory);
-  commitStaged(root, 'commit authored specification and its first Task');
-
-  const started = await startSpecificationExecution(await openWorkflow(engine), {
-    specId: spec.specId,
-    archetype: 'feature',
-    actor: owner,
-  });
-  if (started.kind === 'terminal') {
-    throw new Error('The Specification run did not start.');
-  }
-
-  await create('docs');
-  // The body of one Task is written directly, not through the Engine; another Task comes after it,
-  // and the registered Task is edited.
-  const edited = `${directory}/tasks/docs/task.md`;
-  await appendFile(join(root, edited), '\nWritten by the agent.\n');
-  await create('api');
-  await editTask(await openWorkflow(engine), {
-    specId: spec.specId,
-    taskId: 'base',
-    expectedRevision: base.revision,
-    title: 'Task base, edited',
-    actor: owner,
-  });
-
-  const finish = async (step: string, attempt: number) =>
-    finishStep(await openWorkflow(engine), {
-      subject: { kind: 'specification', specId: spec.specId },
-      step,
-      attempt,
-      input: {},
+  commitStaged(root, 'commit authored specification');
+  const step = async (input: Parameters<typeof finishStep>[1]['input'] = {}) => {
+    const started = await startSpecificationExecution(await openWorkflow(engine), {
+      specId: spec.specId,
+      archetype: 'feature',
       actor: owner,
     });
-  const first = await finish(started.context.step.id, started.context.attempt);
-  const [post] = first.postActions ?? [];
-  // The finish is recorded and reported; its commit is reported on its own: not a conflict.
-  expect(first.transition).toBeDefined();
-  expect(post).toMatchObject({ action: 'commit-execution-state', status: 'completed' });
-  if (post?.status !== 'completed') {
-    throw new Error('The commit of the workflow state did not complete.');
+    if (started.kind === 'terminal') {
+      throw new Error('Nothing to start.');
+    }
+
+    return finishStep(await openWorkflow(engine), {
+      subject,
+      step: started.context.step.id,
+      attempt: started.context.attempt,
+      input,
+      actor: owner,
+    });
+  };
+
+  for (let count = 0; count < 3; count += 1) {
+    await step();
   }
 
-  // The edited Task is held with the index that would register it; while the index waits, the new
-  // Task waits too (HEAD would have its folder without an index entry). The edit of the Task HEAD
-  // registers is committed.
-  const index = `${directory}/tasks/index.yaml`;
-  expect(post.held).toEqual({
-    edited: [edited],
-    paths: [
-      edited,
-      `${directory}/tasks/docs/task.yaml`,
-      `${directory}/tasks/api/task.md`,
-      `${directory}/tasks/api/task.yaml`,
-      index,
-    ].sort(),
-  });
-  expect(post.commit?.paths).toContain(`${directory}/tasks/base/task.yaml`);
-  // Exactly what the commit left out stays uncommitted: no path is both committed and held.
-  expect(dirty()).toEqual([...post.held!.paths].sort());
-  expect(issuesAtHead(root, directory)).toEqual({ index: ['base'], issues: [] });
-
-  // A person commits the edited Task with Git: the next finish commits the rest, the index and the
-  // new Task included, and holds nothing.
-  git(root, 'add', '--', `${directory}/tasks/docs`);
-  commitStaged(root, 'write the docs task');
-  const next = await startSpecificationExecution(await openWorkflow(engine), {
+  expect(dirty()).toEqual([]);
+  // Another operation registers a Task and leaves it uncommitted (auto-commit is off).
+  await createTask(await openWorkflow(engine), {
     specId: spec.specId,
-    archetype: 'feature',
+    taskId: 'manual',
+    title: 'Manual',
+    type: 'implementation',
     actor: owner,
   });
-  if (next.kind === 'terminal') {
-    throw new Error('The next step did not start.');
+  const manual = dirty();
+
+  // The breakdown drafts two Tasks: its commit takes its own run, never the foreign registration.
+  const breakdown = await step({
+    tasks: [
+      { id: 'api', title: 'API', type: 'implementation' },
+      { id: 'screen', title: 'Screen', type: 'ui-implementation', dependsOn: ['api'] },
+    ],
+  });
+  const [post] = breakdown.postActions ?? [];
+  expect(post).toMatchObject({ action: 'commit-execution-state', status: 'completed' });
+  if (post?.status !== 'completed' || !post.held) {
+    throw new Error('The commit of the workflow state held nothing.');
   }
 
-  const second = await finish(next.context.step.id, next.context.attempt);
-  const [again] = second.postActions ?? [];
-  expect(again).toMatchObject({ action: 'commit-execution-state', status: 'completed' });
-  expect(again?.status === 'completed' ? again.held : 'failed').toBeUndefined();
+  const index = `${directory}/tasks/index.yaml`;
+  expect(post.held.shared).toEqual([index]);
+  expect(post.held.edited).toEqual([]);
+  expect(post.held.paths).toContain(index);
+  expect(post.held.paths.some((path) => path.startsWith(`${directory}/tasks/api/`))).toBe(true);
+  expect(post.commit?.paths).toContain(`${directory}/.execution/specification.yaml`);
+  expect(post.commit?.paths.some((path) => path.startsWith(`${directory}/tasks/`))).toBe(false);
+  // Exactly what the commit left out stays uncommitted: its held paths and the other operation's.
+  expect(dirty()).toEqual([...new Set([...post.held.paths, ...manual])].sort());
+  expect(issuesAtHead(root, directory)).toEqual({ index: [], issues: [] });
+
+  // The owner commits the Specification's uncommitted files together: HEAD registers every Task.
+  await manualCommit(engine, {
+    operationId: randomUUID(),
+    scope: 'specification',
+    specId: spec.specId,
+  });
   expect(dirty()).toEqual([]);
-  expect(issuesAtHead(root, directory)).toEqual({ index: ['base', 'docs', 'api'], issues: [] });
+  expect(issuesAtHead(root, directory).issues).toEqual([]);
+  expect(issuesAtHead(root, directory).index.sort()).toEqual(['api', 'manual', 'screen']);
 }, 600_000);

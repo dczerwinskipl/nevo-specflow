@@ -59,6 +59,7 @@ export {
   closureOf,
   editedSince,
   type Closure,
+  type ClosureEntry,
   revisionOfScope,
   scopeEntriesOf,
   type DeclaredCommitPath,

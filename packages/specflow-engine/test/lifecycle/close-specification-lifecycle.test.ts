@@ -141,7 +141,8 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
       blockers: [{ kind: 'draft-tasks', subjectIds: ['docs'] }],
     });
 
-    // "Next": the finish of a step commits the Specification's execution state (its post action).
+    // "Next": the finish of a step commits its own workflow state (its post action), never the
+    // Task another operation created (#259): that stays for the owner, or the Close, to commit.
     const started = await startSpecificationExecution(await openWorkflow(engine), {
       specId: spec.specId,
       archetype: 'feature',
@@ -170,7 +171,14 @@ describe('E2.T15 Specification Close (real Git filesystem)', () => {
     expect(git(root, 'log', '-1', '--format=%b')).toContain(
       `Step ${started.context.step.id}, attempt ${started.context.attempt}.`,
     );
-    expect(dirty()).toEqual([]);
+    expect(
+      git(root, 'show', '--name-only', '--format=', 'HEAD').split('\n').filter(Boolean),
+    ).toEqual([`${directory}/.execution/specification.yaml`]);
+    expect(dirty()).toEqual([
+      `${directory}/tasks/docs/task.md`,
+      `${directory}/tasks/docs/task.yaml`,
+      `${directory}/tasks/index.yaml`,
+    ]);
 
     const abandoned = await abandonSpecification(await openWorkflow(engine), {
       specId: spec.specId,

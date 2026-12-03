@@ -69,9 +69,9 @@ const HUMAN = ['-c', 'user.name=Human', '-c', 'user.email=human@example.invalid'
 async function refusal(promise: Promise<unknown>) {
   const error = await failure(promise);
   expect(error).toBeInstanceOf(DocumentError);
-  const { code, details } = error as DocumentError;
+  const { code, details, message } = error as DocumentError;
 
-  return { code, details };
+  return { code, details, message };
 }
 
 describe('a manual commit with auto-commit off', () => {
@@ -286,6 +286,11 @@ describe('the subset of a manual commit', () => {
 
     expect(refused.code).toBe('MANUAL_COMMIT_SUBSET_INVALID');
     expect(refused.details).toEqual({ cause: 'closure-unprovable', paths: [specPath(2)] });
+    // The cause and the remedy, for this scope.
+    expect(refused.message).toContain('kept only the last 50 changes of ' + specPath(2));
+    expect(refused.message).toContain(
+      "Commit all of the Specification's uncommitted files together",
+    );
     expect(headCount(project)).toBe(before);
 
     const all = await commitUncommitted(project, { paths: [specPath(1), specPath(2)] });

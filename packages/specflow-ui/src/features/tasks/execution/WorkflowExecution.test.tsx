@@ -617,6 +617,70 @@ describe('manual workflow execution', () => {
     expect(screen.queryByText(held)).toBeNull();
   });
 
+  it.each([
+    [
+      'a held shared file',
+      {
+        action: 'commit-execution-state' as const,
+        status: 'completed' as const,
+        commit: { paths: ['specs/active/s/.execution/tasks/a.yaml'] },
+        held: {
+          edited: [],
+          paths: ['specs/active/s/tasks/index.yaml'],
+          shared: ['specs/active/s/tasks/index.yaml'],
+        },
+      },
+      'The step is finished. The shared workflow files specs/active/s/tasks/index.yaml also hold ' +
+        'another workflow change that is not committed yet, so they stay uncommitted, together ' +
+        'with any task this step adds or removes. Commit them from Repository (Repository → Commit).',
+    ],
+    [
+      'a commit not made for a replayed finish',
+      {
+        action: 'commit-execution-state' as const,
+        status: 'skipped' as const,
+        reason: 'no-operation',
+      },
+      'The step is finished, but SpecFlow made no commit for it now: the step had already been ' +
+        'finished, and SpecFlow no longer knows which files that change saved. If its files are ' +
+        'still uncommitted, commit them from Repository (Repository → Commit).',
+    ],
+  ])(
+    'says the finish succeeded but its commit left files to commit from Repository: %s',
+    async (_case, postAction, note) => {
+      let finished = false;
+      const finish = vi.fn(() => {
+        finished = true;
+
+        return Promise.resolve({
+          subject: { kind: 'task' as const, specId: SPEC, taskId: TASK },
+          transition: 'approved',
+          position: { state: 'ready' as const, step: 'review' },
+          continuation: { kind: 'none' as const, reason: 'on-hold' as const },
+          createdTasks: [],
+          postActions: [postAction],
+        });
+      });
+      // The finished attempt has no Finish any more: the commit's own result is shown beside it.
+      renderWith(<TaskNowHarness />, {
+        execution: fakeExecutionApi({ finish }),
+        taskActions: () =>
+          Promise.resolve(
+            finished
+              ? { ...taskWorkflowProjection('review'), actions: {} }
+              : taskWorkflowProjection('review'),
+          ),
+      });
+      fireEvent.click(await screen.findByRole('button', { name: 'Finish step' }));
+      fireEvent.click(screen.getByRole('radio', { name: /^Approved/ }));
+      fireEvent.click(finishButton());
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+      expect(await screen.findByText(note)).toBeTruthy();
+      expect(screen.queryByText(/changed outside SpecFlow/)).toBeNull();
+    },
+  );
+
   it('keeps the drafts a producing step made earlier unless the owner unticks them', async () => {
     const finish = vi.fn(() => never());
     const producing = producingProjection();

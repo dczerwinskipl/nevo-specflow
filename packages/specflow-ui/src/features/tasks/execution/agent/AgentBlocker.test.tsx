@@ -133,6 +133,25 @@ describe('AgentBlocker', () => {
     ).not.toContain('Repository');
   });
 
+  it('says which other workflow changes to commit from Repository before an agent starts', () => {
+    const run = 'specs/active/s/.execution/tasks/b.yaml';
+    renderBlocker({
+      kind: 'unavailable',
+      reason: 'owner-state-uncommitted',
+      paths: [run],
+      count: 1,
+    });
+
+    expect(screen.getByText('Commit the other workflow changes first')).toBeTruthy();
+    expect(screen.getByText(run)).toBeTruthy();
+    expect(
+      screen.getByText(
+        'Commit these files from Repository (Repository → Commit), then check again.',
+      ),
+    ).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
+  });
+
   it("shows the Engine's sentence about a missing agent profile, with Check again", () => {
     const sentence =
       'The implementer archetype names the agent profile .nevo/agents/implementer.md, which is not in this checkout. Commit it, then check again.';

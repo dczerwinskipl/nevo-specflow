@@ -139,11 +139,14 @@ Specification's document queue drains first.
 - It runs also for a result that then waits for the owner's confirmation; the owner's later Confirm
   is committed by `commit-execution-state`. A Take over commits nothing. Push stays out of scope
   (ADR 0018).
-- The owner's `commit-execution-state` leaves out only what an attempt commit still takes: the
-  entries of the Turns of an attempt in progress, or of a finished one whose attempt commit is
-  pending or failed (`executions` of the attempt holds of the Specification's own checkout, see
-  below). The execution state of an attempt that ended
-  without its own commit (taken over, returned) has no other commit: the owner's next one takes it.
+- The owner's `commit-execution-state` takes only what its own operations wrote, closed under shared
+  operation ids (#259, [document commit policy](../runtime/document-commit-policy.md#task-and-auto-commit-policy)),
+  and leaves out what an attempt commit still takes: the entries of the Turns of an attempt in
+  progress, or of a finished one whose attempt commit is pending or failed (`executions` of the
+  attempt holds of the Specification's own checkout, see below). The execution state of an attempt
+  that ended without its own commit (taken over, returned) goes with the owner's next commit of the
+  same subject whose operations reach it (the same run record); anything else of it stays for the
+  owner to commit from Repository.
   It is never `completed` while it left an owner change uncommitted because of agent work: an
   owner's change tied to waiting agent work (closed under operations, or inside the same entry)
   fails `WORKFLOW_ATTEMPT_COMMIT_REQUIRED`, and agent-written execution state while the attempt
@@ -201,14 +204,19 @@ step's agent option is unavailable with that reason (`detail`: the code), the Ta
 task are `attempt-commit`.
 
 **Owner commits around an attempt.** Reject and a Return that applies now commit the owner's
-change at once (`afterOwnerChange`, the ordinary `commit-execution-state`, results in
-`postActions`). A new agent attempt runs the same commit first, once the start's own checks passed
-in a section that writes nothing, so it starts where SpecFlow's own
-workflow state of the Specification is committed (an owner's Task edit, start or deferred return
-included), and is refused `WORKFLOW_DIRTY_BASELINE`, naming the files, if any of that state is
-still uncommitted and dirty (`ownerWorkflowState`: held by a hand edit, or a failed commit). A Take
-over commits nothing: the owner's attempt it starts is committed by its finish, and no agent can
-start meanwhile. So no agent entry ever shares a ledger entry with another author through SpecFlow's
+change at once (`afterOwnerChange`, the ordinary `commit-execution-state` seeded by the change's own
+operation ids, results in `postActions`). A new agent attempt (Run with agent, Hand to agent) starts
+where SpecFlow's own workflow state of the Specification is committed, without a sweep (#259, option
+B): once the start's own checks passed in a section that writes nothing, it commits only the owner's
+own workflow state of the subject (`ownerStartCommit`: the owner's operations on the subject's run
+record, with what travels with them; never another subject's records, an agent's entries or the
+owner's drafts another operation wrote). Any other uncommitted workflow state
+(`ownerWorkflowState`: another Task's take-over or edit, a held or failed commit) refuses the start
+`WORKFLOW_OWNER_STATE_UNCOMMITTED`, naming the files: before action in the start form (Runtime
+reason `owner-state-uncommitted`, "commit them from Repository"), in the start's probe before
+anything is committed, and again after the start's commit for what that commit held. A Take over
+commits nothing: the owner's attempt it starts is committed by its finish, and no agent can start
+meanwhile. So no agent entry ever shares a ledger entry with another author through SpecFlow's
 actions.
 
 ### Owner confirmation
@@ -276,7 +284,9 @@ handOver: true }` (Runtime: `POST .../workflow/agent-execution`; `GET .../agent-
   project hold, the provider's validation) plus `admitAgentTurn`'s owner-work check, run in the
   start's probe before the owner's commit: every dirty path but the owner's workflow state
   (`ownerWorkflowState`) refuses `WORKFLOW_OWNER_WORK_UNCOMMITTED` (attribution paths; Runtime
-  reason `owner-work-uncommitted`), so a refused hand commits and writes nothing. The new attempt's
+  reason `owner-work-uncommitted`), and the owner's workflow state the hand does not commit refuses
+  `WORKFLOW_OWNER_STATE_UNCOMMITTED` (reason `owner-state-uncommitted`), so a refused hand commits and
+  writes nothing. The new attempt's
   position carries `handedOverFrom`; its history detail `handedOverFrom` and its first event
   `handed-over` instead of `started`. The CLI has no command: an agent attempt needs the Runtime's
   Sessions.

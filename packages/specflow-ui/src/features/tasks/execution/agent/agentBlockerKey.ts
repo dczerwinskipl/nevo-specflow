@@ -11,6 +11,10 @@ export function blockerKeyOf(option: UnavailableAgent): string {
     return 'ownerWork';
   }
 
+  if (option.reason === 'owner-state-uncommitted') {
+    return 'ownerState';
+  }
+
   if ((NO_AGENT_REASONS as readonly string[]).includes(option.reason)) {
     return 'noAgent';
   }

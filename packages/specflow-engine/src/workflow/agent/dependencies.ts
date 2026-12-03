@@ -17,6 +17,7 @@ import { listUncleanPaths } from '../../specs/lifecycle/preflight';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import { engineExecutionStore, openWorkflow, type OpenWorkflowOptions } from '../composition';
 import type { WorkflowDependencies } from '../operations/loaded-execution';
+import type { WorkflowSubject } from '../state/model';
 import type { WorkflowStore } from '../state/store';
 import { executionClaimAdmission, type WorkflowWriteAdmission } from '../write-admission';
 import type { AttributionFacts } from './boundary/attribution';
@@ -27,6 +28,7 @@ import { engineAttributionFacts } from './boundary/engine-facts';
 import { readAttemptCommitHolds } from './finalize/attempt-commit/holds';
 import { attemptCommitRunner } from './finalize/attempt-commit/run';
 import { ownerStatePaths } from './boundary/owner-state';
+import { startCommitPathsOf } from '../../specs/documents/execution-state-commit-plan';
 import { resolveSpecification, resolveSpecificationForRead } from '../../specs/discovery';
 import { containerDirectory } from '../../specs/documents/changes/plan/container';
 import { findManualCommitJournal } from '../../specs/manual-commit';
@@ -75,6 +77,16 @@ export interface AgentAttemptDependencies {
    * committed (lock-free).
    */
   ownerWorkflowState(workspaceId: string, specId: string): Promise<readonly string[]>;
+  /**
+   * What a new agent attempt's start commits of the owner's workflow state before it runs (#259,
+   * Run with agent and Hand to agent): the owner's operations on the subject's run record
+   * (`operationIds`) and, as far as the ledger tells, the paths that commit takes (`paths`,
+   * `startCommitPathsOf`), checkout-relative. Lock-free, Git-free.
+   */
+  ownerStartCommit(
+    workspaceId: string,
+    subject: WorkflowSubject,
+  ): Promise<{ readonly operationIds: readonly string[]; readonly paths: readonly string[] }>;
   /**
    * Where the owner's commit `operationId` (a manual commit, ADR 0029) stands: `completed` with its
    * sha, `failed`, else still under way; `undefined` when it never reserved. What an owner's commit
@@ -221,6 +233,24 @@ export async function openAgentAttempts(
         containerDirectory(found.specification.slug, { kind: 'specification' }),
         executionsOf(await readAttemptCommitHolds(engine, workspaceId)),
       );
+    },
+    async ownerStartCommit(workspaceId, subject) {
+      const found = await resolveSpecification(engine, subject.specId);
+      if (found.status !== 'available' || found.workspaceId !== workspaceId) {
+        return { operationIds: [], paths: [] };
+      }
+
+      const record = await readLedgerRecord(engine.context, workspaceId, {
+        kind: 'specification',
+        id: subject.specId,
+      });
+
+      return startCommitPathsOf({
+        entries: record?.entries ?? [],
+        directory: containerDirectory(found.specification.slug, { kind: 'specification' }),
+        pending: executionsOf(await readAttemptCommitHolds(engine, workspaceId)),
+        subject: subject.kind === 'task' ? { taskId: subject.taskId } : {},
+      });
     },
     finalize: {
       store: (owned) => engineExecutionStore(engine, owned),

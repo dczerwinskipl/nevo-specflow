@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineNote, Typography } from '@nevo/ui';
 import { writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
@@ -47,6 +47,11 @@ interface FinishCommitNote {
   readonly subjectKey: string;
   readonly failed: readonly FailedPostAction[];
   readonly held: readonly HeldPostAction[];
+  /**
+   * The commit was not made (`skipped` `no-operation`): a replayed finish names no change to
+   * commit, so its files, if any are still uncommitted, are the owner's to commit from Repository.
+   */
+  readonly notCommitted: boolean;
 }
 
 const subjectKeyOf = (subject: WorkflowSubjectRef): string =>
@@ -282,6 +287,12 @@ export function WorkflowNow({
             held: postActions.filter(
               (action): action is HeldPostAction =>
                 action.status === 'completed' && action.held !== undefined,
+            ),
+            notCommitted: postActions.some(
+              (action) =>
+                action.action === 'commit-execution-state' &&
+                action.status === 'skipped' &&
+                action.reason === 'no-operation',
             ),
           });
         },
@@ -669,10 +680,28 @@ export function WorkflowNow({
         </InlineNote>
       ))}
       {shownCommitNote?.held.map((action) => (
-        <InlineNote key={action.action} tone="attention">
-          {t('workflowExecution.now.postActionHeld', { edited: action.held.edited.join(', ') })}
-        </InlineNote>
+        <Fragment key={action.action}>
+          {action.held.edited.length > 0 ? (
+            <InlineNote tone="attention">
+              {t('workflowExecution.now.postActionHeld', {
+                edited: action.held.edited.join(', '),
+              })}
+            </InlineNote>
+          ) : null}
+          {action.held.shared && action.held.shared.length > 0 ? (
+            <InlineNote tone="attention">
+              {t('workflowExecution.now.postActionHeldShared', {
+                paths: action.held.shared.join(', '),
+              })}
+            </InlineNote>
+          ) : null}
+        </Fragment>
       ))}
+      {shownCommitNote?.notCommitted ? (
+        <InlineNote tone="attention" role="status">
+          {t('workflowExecution.now.postActionNoOperation')}
+        </InlineNote>
+      ) : null}
       {dialog !== 'start' && commands.start.isError ? (
         <WorkflowRefusalAlert error={commands.start.error} />
       ) : null}

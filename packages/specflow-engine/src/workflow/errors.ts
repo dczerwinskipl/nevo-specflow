@@ -85,6 +85,12 @@ export const WORKFLOW_ERROR_CODES = [
    * owner commits or undoes them first.
    */
   'WORKFLOW_OWNER_WORK_UNCOMMITTED',
+  /**
+   * A new agent attempt: SpecFlow's workflow state of the Specification holds uncommitted changes
+   * the start does not commit (it commits only the owner's own workflow state of the subject, #259),
+   * thrown as `AttributionRefusalError` naming them. The owner commits them from Repository first.
+   */
+  'WORKFLOW_OWNER_STATE_UNCOMMITTED',
 ] as const;
 export type WorkflowErrorCode = (typeof WORKFLOW_ERROR_CODES)[number];
 

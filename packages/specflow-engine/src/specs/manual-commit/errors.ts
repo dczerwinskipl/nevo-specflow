@@ -7,6 +7,7 @@ import type {
 import { GitCapabilityError } from '../../git/errors';
 import { DocumentError } from '../document-rules/errors';
 import { LEDGER_MAX_OPERATION_IDS } from '../durable/ledger/model';
+import type { ManualCommitScope } from './model';
 
 /** What can refuse or fail a manual commit, as data. The map below turns each into a contract code. */
 export const MANUAL_COMMIT_CAUSES = [
@@ -122,19 +123,31 @@ export function manualCommitError(
   );
 }
 
+/** How a refusal names the uncommitted files of a scope and the way to commit all of them together. */
+const WHOLE_SCOPE: Record<ManualCommitScope, string> = {
+  specification:
+    "all of the Specification's uncommitted files together (Repository → Commit → Select all, or `nevo-specflow commit --spec <slug>`)",
+  definitions:
+    'all of the uncommitted definition files together (`nevo-specflow commit --scope definitions`)',
+  all: 'all uncommitted files of the definitions and the Specification together (`nevo-specflow commit --scope all --spec <slug>`)',
+};
+
 /**
  * The refusal of a commit whose closure cannot be proven (`closureOf` `unprovable`): `truncated` are
- * the entries that forgot their oldest operations. Only every uncommitted file of the scope together
- * (or a commit with Git) is safe then.
+ * the entries that forgot their oldest operations. Only every uncommitted file of the `scope`
+ * together (or a commit with Git) is safe then, and the message says so for that scope.
  */
-export function closureUnprovableError(truncated: readonly string[]): DocumentError {
+export function closureUnprovableError(
+  truncated: readonly string[],
+  scope: ManualCommitScope,
+): DocumentError {
   const named =
     truncated.slice(0, 5).join(', ') +
     (truncated.length > 5 ? ` and ${String(truncated.length - 5)} more` : '');
 
   return manualCommitError(
     'subset-invalid',
-    `SpecFlow kept only the last ${String(LEDGER_MAX_OPERATION_IDS)} changes of ${named}, so it cannot tell which files the earlier ones were saved with. Nothing was committed. Commit all of the Specification's uncommitted files together (Repository → Commit → Select all, or \`nevo-specflow commit\`), or commit with Git.`,
+    `SpecFlow kept only the last ${String(LEDGER_MAX_OPERATION_IDS)} changes of ${named}, so it cannot tell which files the earlier ones were saved with. Nothing was committed. Commit ${WHOLE_SCOPE[scope]}, or commit with Git.`,
     { cause: 'closure-unprovable', paths: truncated },
   );
 }

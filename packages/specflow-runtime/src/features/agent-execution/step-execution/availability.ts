@@ -51,7 +51,8 @@ export interface AgentRuntimeFacts {
   };
   /**
    * The checkout's baseline refuses the Turn, with the paths it names (`owner-work-uncommitted`:
-   * Hand to agent, the owner's uncommitted work).
+   * Hand to agent, the owner's uncommitted work; `owner-state-uncommitted`: a new attempt, workflow
+   * state the start does not commit).
    */
   /**
    * The agent profile of the launch's archetype cannot be used in the subject's checkout: the
@@ -59,7 +60,8 @@ export interface AgentRuntimeFacts {
    */
   readonly profile?: { readonly detail: string };
   readonly baseline?: {
-    readonly reason: 'dirty-baseline' | 'baseline-changed' | 'owner-work-uncommitted';
+    readonly reason:
+      'dirty-baseline' | 'baseline-changed' | 'owner-work-uncommitted' | 'owner-state-uncommitted';
     /** What changed and the remedy, in plain words. */
     readonly detail?: string;
     readonly paths: readonly string[];

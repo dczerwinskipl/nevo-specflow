@@ -243,9 +243,13 @@ it('refuses worktree Close, Abandon and the owner’s commit of the agent’s st
   // The owner's commit of the execution state, from the Engine opened on the primary checkout, asks
   // the holds of the Specification's own checkout: it takes none of the agent's entries.
   expect(engine.workspace.workspaceId).not.toBe(created.workspaceId);
-  expect(await commitExecutionState(engine, spec.specId, { phrase: 'finish' })).toEqual({
-    kind: 'nothing-to-commit',
-  });
+  // Even seeded with every operation of its ledger: the agent's entries stay held for its commit.
+  expect(
+    await commitExecutionState(engine, spec.specId, {
+      phrase: 'finish',
+      operationIds: await everyOperationOf(engine, created.workspaceId, spec.specId),
+    }),
+  ).toMatchObject({ kind: 'nothing-to-commit' });
   // No checkout removed, no branch closed or merged, the agent's files as it left them.
   expect(await state()).toEqual(before);
 
@@ -396,9 +400,16 @@ async function lastStepWaitsForAttemptCommit(
     await expect(previewPublicCloseOperation(other, { kind, ...close })).rejects.toMatchObject(
       refusal,
     );
-    expect(await commitExecutionState(other, spec.specId, { phrase: 'finish' })).toEqual({
-      kind: 'nothing-to-commit',
-    });
+    expect(
+      await commitExecutionState(other, spec.specId, {
+        phrase: 'finish',
+        operationIds: await everyOperationOf(
+          other,
+          workspaceId ?? engine.workspace.workspaceId,
+          spec.specId,
+        ),
+      }),
+    ).toMatchObject({ kind: 'nothing-to-commit' });
   }
 
   // Nothing reserved, archived, committed, integrated or removed: the state stays the attempt's.
@@ -466,3 +477,20 @@ it('refuses worktree Close of a Specification whose last step an agent finished 
   await lastStepWaitsForAttemptCommit('pending', 'worktree');
   await lastStepWaitsForAttemptCommit('failed', 'worktree');
 }, 600_000);
+
+/**
+ * Every operation the Specification's ledger record in `workspaceId` names: the widest seed an
+ * owner's commit of the workflow state can be given (#259 scopes it to its own operations).
+ */
+async function everyOperationOf(
+  engine: SpecFlowEngine,
+  workspaceId: string,
+  specId: string,
+): Promise<string[]> {
+  const record = await readLedgerRecord(engine.context, workspaceId, {
+    kind: 'specification',
+    id: specId,
+  });
+
+  return [...new Set((record?.entries ?? []).flatMap((entry) => entry.operationIds))];
+}

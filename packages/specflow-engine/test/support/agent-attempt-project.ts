@@ -33,6 +33,7 @@ import {
   type FinalizeBoundary,
   type FinishStepInput,
   type SpecFlowEngine,
+  type WorkflowSubject,
   type WorkspaceExecutionIntent,
 } from '../../src/testing';
 import { readLedgerRecord } from '../../src/specs/durable';
@@ -140,6 +141,8 @@ export interface AgentTurnOptions {
   readonly attempt?: number;
   /** The checkout the Turn runs in (the Engine's own by default). */
   readonly workspaceId?: string;
+  /** The subject the attempt works on (the Specification run by default), e.g. one of its Tasks. */
+  readonly subject?: WorkflowSubject;
 }
 
 /** One agent attempt of one Turn on the Specification's ready step, up to its finalize. */
@@ -151,8 +154,9 @@ export async function agentAttempt(spec: Spec, options: AgentTurnOptions) {
   };
   const invocationId = randomUUID();
   const workspaceId = options.workspaceId ?? engine.workspace.workspaceId;
+  const subject = options.subject ?? spec.subject;
   const { binding } = await startAgentAttempt(agent, {
-    subject: spec.subject,
+    subject,
     archetype: spec.archetype,
     actor,
     expected: { step: options.step },
@@ -175,7 +179,7 @@ export async function agentAttempt(spec: Spec, options: AgentTurnOptions) {
         attemptId: binding.attemptId,
         invocationId,
         actor,
-        subject: spec.subject,
+        subject,
         step: options.step,
         attempt: options.attempt ?? 1,
       },

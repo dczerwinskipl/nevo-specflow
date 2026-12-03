@@ -129,8 +129,11 @@ function assertBindingInput(input: StartAgentAttemptInput): void {
  * written, and so does a checkout whose baseline the Engine cannot attribute (`admitAgentTurn`:
  * `WORKFLOW_DIRTY_BASELINE` for a new attempt, `WORKFLOW_BASELINE_CHANGED` for Continue). A new
  * attempt is refused `WORKFLOW_ATTEMPT_COMMIT_REQUIRED` while an attempt of the Specification waits
- * for its commit; once the start's own checks passed (with nothing written) it commits the owner's
- * uncommitted workflow state of the Specification (`afterOwnerChange`); what that commit left (held, failed) refuses `WORKFLOW_DIRTY_BASELINE`. In one `serialize` section the ordinary start records the attempt with its binding
+ * for its commit; once the start's own checks passed (with nothing written, the baseline included:
+ * the owner's workflow state the start does not commit refuses `WORKFLOW_OWNER_STATE_UNCOMMITTED`) it
+ * commits the owner's own workflow state of the subject (`afterOwnerChange` with the owner's
+ * operations on the subject's run record, `ownerStartCommit`; #259); what that commit left (held,
+ * failed) refuses `WORKFLOW_OWNER_STATE_UNCOMMITTED`. In one `serialize` section the ordinary start records the attempt with its binding
  * (`AgentAttemptBinding`, committed with the run), then the attempt's local journal records the
  * Turn's binding. A crash between the two leaves an active attempt with no process and no Turn; the
  * same Session continues it, which records the journal then.
@@ -139,7 +142,7 @@ function assertBindingInput(input: StartAgentAttemptInput): void {
  * attempt `step#attempt`: the core's take-over ends it `taken-over` and activates the agent's attempt
  * in one change. Before the owner's commit, anything uncommitted besides the owner's workflow state
  * refuses `WORKFLOW_OWNER_WORK_UNCOMMITTED` (the agent's attempt would take the owner's work as its
- * own), so a refused hand writes and commits nothing.
+ * own), and so does a start, a refused hand writes and commits nothing.
  *
  * Every write is refused while an agent execution claim is unsettled, the previous Turn's included,
  * so a Turn is bound only once the one before it settled.
@@ -199,25 +202,26 @@ async function startInOperation(
 
   if (fresh) {
     // A new attempt starts from a checkout where SpecFlow's workflow state of the Specification is
-    // committed (D15): never while another attempt's commit waits (the store refuses it too), and
-    // the owner's uncommitted changes (a Task edited, a step started or returned) are committed by
-    // the owner's commit first, so the agent's start and work never write into them. That commit is
-    // made only for a start that would be admitted: the start's own checks (expected position,
-    // actor, Task readiness, context, entry gates) run first, in their section, with nothing written.
+    // committed (D15): never while another attempt's commit waits (the store refuses it too). The
+    // owner's own workflow state of the subject is committed by the owner's commit first, so the
+    // agent's start and work never write into it; any other uncommitted workflow state refuses the
+    // start (the owner commits it from Repository). That commit is made only for a start that would
+    // be admitted: the start's own checks (expected position, actor, Task readiness, context, entry
+    // gates, the baseline) run first, in their section, with nothing written.
     await assertNoAttemptCommitWait(dependencies.workflow.holds, subject.specId);
     await workflow
       .serialize(() =>
         runStart({
-          // Hand to agent: the owner's own work in the step is refused here, before the owner's
-          // commit (`WORKFLOW_OWNER_WORK_UNCOMMITTED`): nothing is committed for a refused hand.
+          // The baseline is judged here, before the owner's commit, so nothing is committed for a
+          // refused start: Hand to agent refuses the owner's own work in the step
+          // (`WORKFLOW_OWNER_WORK_UNCOMMITTED`), every new attempt the owner's workflow state its
+          // commit does not take (`WORKFLOW_OWNER_STATE_UNCOMMITTED`).
           admit: async (step) => {
-            if (handOver) {
-              await admitAgentTurn(dependencies, {
-                subject,
-                workspaceId: input.workspaceId,
-                expected: input.expected,
-              });
-            }
+            await admitAgentTurn(dependencies, {
+              subject,
+              workspaceId: input.workspaceId,
+              expected: input.expected,
+            });
 
             // A profile the agent could not read refuses here, before the owner's commit.
             await resolveStepProfile(
@@ -236,10 +240,14 @@ async function startInOperation(
           throw error;
         }
       });
+    // The start commits only the owner's own workflow state of the subject (its operations on the
+    // subject's run record, with what travels with them; #259): never another subject's, never an
+    // agent's, never the owner's drafts another operation wrote. What else is uncommitted refused
+    // the start above.
+    const own = await dependencies.ownerStartCommit(input.workspaceId, subject);
     await dependencies.workflow.postActions?.afterOwnerChange?.({
       subject,
-      // It applied no change of its own; what this commit takes is decided separately (#259).
-      operationIds: [],
+      operationIds: own.operationIds,
       phrase: handOver
         ? `save the workflow state before ${input.expected.step}${ofSubject(subject)} is handed to an agent`
         : `save the workflow state before an agent runs ${input.expected.step}${ofSubject(subject)}`,

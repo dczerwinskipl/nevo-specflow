@@ -3,7 +3,8 @@
 // SpecFlow's saves and outside files, a failed attempt's work (a partial commit keeps Confirm
 // waiting, the rest releases it), an open and a taken-over attempt's work, and the refusals (split
 // group, stale state, a save still waiting in the queue whatever the file's kind). Each case runs on
-// a copy of one template (`../support/agent-attempt-project.ts`).
+// a copy of one template (`../support/agent-attempt-project.ts`). An entry that forgot older operations
+// keeps the state readable and makes every saved file one group (#259).
 import { randomUUID } from 'node:crypto';
 import { symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -21,7 +22,7 @@ import {
   takeOverAgentAttempt,
   type CheckoutGitState,
 } from '../../src/testing';
-import { readLedgerRecord } from '../../src/specs/durable';
+import { readLedgerRecord, withLedgerLock, writeLedgerRecord } from '../../src/specs/durable';
 import { ManualCommitInterrupted } from '../../src/specs/manual-commit';
 import {
   recordOwnerCommitIntent,
@@ -203,6 +204,51 @@ it('refuses a split group, a stale state and a save still waiting in the queue; 
   }
 
   expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+}, 600_000);
+
+it('reads the Git state and commits every saved file together once an entry forgot older operations (#259)', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Forgotten operations');
+  await applyDocumentChange(engine, spec.specId, randomUUID(), {
+    action: 'create',
+    documents: [{ path: 'notes.md', content: 'Notes.\n' }],
+    folders: [],
+  });
+  await ownerSave(spec, 'overview.md', '# Saved in SpecFlow\n');
+  const notes = `${spec.directory}/notes.md`;
+  const overview = `${spec.directory}/overview.md`;
+  // The overview forgot its oldest operations (more than the ledger keeps per path).
+  const owner = { kind: 'specification', id: spec.specId } as const;
+  await withLedgerLock(engine.context, async () => {
+    const record = await readLedgerRecord(engine.context, engine.workspace.workspaceId, owner);
+    await writeLedgerRecord(engine.context, {
+      ...record!,
+      entries: record!.entries.map((entry) =>
+        entry.path === overview ? { ...entry, operationCount: 60 } : entry,
+      ),
+    });
+  });
+  const head = git(root, 'rev-parse', 'HEAD');
+
+  // The Git state stays readable: every saved file is one group, committed only together.
+  const state = await stateOf(spec);
+  const groups = new Set(
+    state.files.filter((file) => file.kind === 'saved').map((file) => file.group),
+  );
+  expect(kinds(state)).toMatchObject({ [notes]: 'saved', [overview]: 'saved' });
+  expect([...groups]).toHaveLength(1);
+  expect([...groups][0]).toBeDefined();
+  await expect(commit(spec, [notes], state)).rejects.toMatchObject({
+    code: 'MANUAL_COMMIT_SUBSET_INVALID',
+    message: expect.stringContaining('Repository → Commit → Select all') as string,
+    details: { cause: 'closure-unprovable', paths: [overview] },
+  });
+  expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+
+  // The owner's deliberate commit of all of them goes, every other safeguard intact.
+  await commit(spec, [notes, overview], state);
+  expect(filesOf('HEAD')).toEqual([notes, overview].sort());
+  expect(dirty()).toEqual([]);
 }, 600_000);
 
 it('commits an open attempt’s settled work, and refuses an attempt file whose save still waits in the queue', async () => {

@@ -100,9 +100,9 @@ documents ([documents layer](../runtime/document-commit-policy.md#commits-of-wor
   cut (a form that fits is chosen whole, see
   [commits of workflow state](../runtime/document-commit-policy.md#commits-of-workflow-state)).
 - **Auto-commit off.** The paths go to the uncommitted-changes ledger.
-  - Finishing a step ("Next") runs the post action `commit-execution-state` (`operations/post-actions.ts`): a manual commit of the Specification's ledger entries below `.execution/` and `tasks/` (closed under shared operation ids) with the subject `spec(workflow): finish "<step title>"[ of task <id>] in <slug>`, reported in `FinishStepResult.postActions`, apart from the finish.
+  - Finishing a step ("Next") runs the post action `commit-execution-state` (`operations/post-actions.ts`): a manual commit of only the ledger entries the finish's own store operations wrote (`StepFinishedEvent.operationIds`, closed under shared operation ids over the Specification's entries, documents included; #259) with the subject `spec(workflow): finish "<step title>"[ of task <id>] in <slug>`, reported in `FinishStepResult.postActions`, apart from the finish. Another subject's records and other operations' changes stay uncommitted for the owner to commit from Repository; the shared Task index and Specification run record go only without another uncommitted operation's change (else `held.shared`).
   - Execution state edited since the Engine wrote it is held out of that commit with its operations, never refusing it (`held`, see [commits of workflow state](../runtime/document-commit-policy.md#commits-of-workflow-state)).
-  - A failed post action does not fail the finish; a repeated finish runs it again.
+  - A failed post action does not fail the finish. A repeated finish commits again only what its first publication left pending (`recovered`); a finish whose change was published before names no operation and commits nothing (`skipped`, `no-operation`): its files, if still uncommitted, are the owner's to commit from Repository.
 - **Agent attempts.** A finalized agent attempt runs the post action `attempt-commit` instead of
   `commit-execution-state`, whatever `git.commits.auto.documents` says
   ([attempt commit](workflow-agent-attempts.md#attempt-commit)).

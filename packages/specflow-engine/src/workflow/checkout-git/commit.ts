@@ -229,7 +229,7 @@ function planOf(
       wanted.filter((path) => facts.ledger.has(path)),
     );
     if (!closure.ok) {
-      throw closureUnprovableError(closure.truncated);
+      throw closureUnprovableError(closure.truncated, 'specification');
     }
 
     throw manualCommitError(

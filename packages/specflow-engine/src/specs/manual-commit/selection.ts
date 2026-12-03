@@ -66,7 +66,7 @@ export function revisionOfScope(
  * truncated entry then splits nothing and is judged by its known ids like any other.
  */
 export function closureOf(
-  entries: readonly ScopeEntry[],
+  entries: readonly ClosureEntry[],
   seed: Iterable<string>,
   unlinked: ReadonlySet<string> = new Set(),
   authorsJudged = false,
@@ -104,6 +104,9 @@ export function closureOf(
 
   return { ok: true, paths: [...selected].sort() };
 }
+
+/** What {@link closureOf} reads of an entry (a {@link ScopeEntry}, or a ledger entry itself). */
+export type ClosureEntry = Pick<ScopeEntry, 'path' | 'operationIds' | 'operationCount'>;
 
 /**
  * What {@link closureOf} proves: the paths that travel with the seed, or `unprovable` when an entry

@@ -9,6 +9,21 @@
 /** The run records, next to the Specification (the leading dot keeps it out of the document tree). */
 export const EXECUTION_DIRECTORY = '.execution';
 
+/** The Specification run record in {@link EXECUTION_DIRECTORY}. */
+export const EXECUTION_SPECIFICATION_FILE = 'specification.yaml';
+/** The folder of the Task run records (`<taskId>.yaml`) in {@link EXECUTION_DIRECTORY}. */
+export const EXECUTION_RUNS_DIRECTORY = 'tasks';
+
+/**
+ * The run record of a workflow subject, relative to the Specification directory: the Specification
+ * run (`.execution/specification.yaml`) or a Task run (`.execution/tasks/<taskId>.yaml`).
+ */
+export function runRecordPath(subject: { readonly taskId?: string | undefined }): string {
+  return subject.taskId === undefined
+    ? `${EXECUTION_DIRECTORY}/${EXECUTION_SPECIFICATION_FILE}`
+    : `${EXECUTION_DIRECTORY}/${EXECUTION_RUNS_DIRECTORY}/${subject.taskId}.yaml`;
+}
+
 /** The top-level folders of the execution state below the Specification directory. */
 export const EXECUTION_STATE_FOLDERS: readonly string[] = [EXECUTION_DIRECTORY, 'tasks'];
 

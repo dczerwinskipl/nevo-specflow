@@ -102,8 +102,17 @@ export function AgentBlocker({
   let hint: string | undefined;
   // The project setting that governs the blocker, for whoever maintains the project.
   let setting: string | undefined;
-  if (option.reason === 'dirty-baseline' || option.reason === 'owner-work-uncommitted') {
-    key = option.reason === 'dirty-baseline' ? 'dirty' : 'ownerWork';
+  if (
+    option.reason === 'dirty-baseline' ||
+    option.reason === 'owner-work-uncommitted' ||
+    option.reason === 'owner-state-uncommitted'
+  ) {
+    key =
+      option.reason === 'dirty-baseline'
+        ? 'dirty'
+        : option.reason === 'owner-work-uncommitted'
+          ? 'ownerWork'
+          : 'ownerState';
     if (option.reason === 'dirty-baseline' && option.leftBy) {
       // The files are what a stopped or taken-over agent attempt left, not changes from outside.
       attempt = {

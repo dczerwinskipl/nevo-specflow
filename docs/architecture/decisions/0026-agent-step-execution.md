@@ -331,9 +331,15 @@ owner's `commit-execution-state` holds the agents' entries (`WORKFLOW_STATE_CORR
 record is repaired.
 
 **Every owner change is the owner's commit.** Reject and a Return that applies now run
-`commit-execution-state` like Confirm; a new agent attempt first commits the owner's uncommitted
-workflow state of the Specification the same way, and is refused `WORKFLOW_DIRTY_BASELINE`, naming
-the files, if any of it stays uncommitted (held by a hand edit, or a failed commit). The owner's
+`commit-execution-state` like Confirm, seeded by the change's own operation ids, so it takes only
+what those operations wrote (closed under shared operation ids) and never another subject's records
+(**owner decision #259**). A new agent attempt (Run with agent, Hand to agent) sweeps nothing: it first
+commits only the owner's own workflow state of the subject (the owner's operations on the subject's
+run record, with what travels with them) the same way, and any other uncommitted workflow state is
+explained before action in the start form and refused `WORKFLOW_OWNER_STATE_UNCOMMITTED`, naming the
+files, before anything is committed (and again after the start's commit for what that commit held:
+a hand edit, a shared file with another operation's change, a failed commit); the owner commits it
+from Repository. The clean-baseline and attribution rules are unchanged. The owner's
 `commit-execution-state` is never `completed` while it left an owner change uncommitted because of
 agent work: `failed` `WORKFLOW_ATTEMPT_COMMIT_REQUIRED` (tied to a waiting attempt) or
 `WORKFLOW_STATE_CORRUPT` (an attempt journal cannot be read, so the authors cannot be told), with

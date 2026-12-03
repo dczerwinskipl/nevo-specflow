@@ -207,7 +207,7 @@ export async function admitManualCommit(
     request.authorsJudged === true,
   );
   if (!check.ok && check.kind === 'closure-unprovable') {
-    throw closureUnprovableError(check.paths);
+    throw closureUnprovableError(check.paths, target.scope);
   }
 
   if (!check.ok) {

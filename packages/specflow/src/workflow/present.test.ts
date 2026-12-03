@@ -14,6 +14,7 @@ import {
   exitLines,
   finishLines,
   positionLine,
+  postActionLines,
   rejectLines,
   startLines,
 } from './present';
@@ -275,6 +276,25 @@ describe('finishLines', () => {
       'Workflow state left uncommitted (2 files), edited outside the Engine since it wrote them: ' +
         'tasks/a/task.md. Commit them with Git; Close takes them otherwise.',
     );
+  });
+
+  it('shows a held shared file and a commit not made for a replayed finish', () => {
+    expect(
+      postActionLines([
+        {
+          action: 'commit-execution-state',
+          status: 'completed',
+          held: { edited: [], paths: ['tasks/index.yaml'], shared: ['tasks/index.yaml'] },
+        },
+        { action: 'commit-execution-state', status: 'skipped', reason: 'no-operation' },
+      ]),
+    ).toEqual([
+      'Kept uncommitted: tasks/index.yaml also holds another uncommitted workflow change. Commit ' +
+        'it from Repository (or `nevo-specflow commit`).',
+      'No commit made now: the step was already finished, and SpecFlow no longer knows which ' +
+        'files that change saved. If they are still uncommitted, commit them from Repository ' +
+        '(or `nevo-specflow commit`).',
+    ]);
   });
 });
 

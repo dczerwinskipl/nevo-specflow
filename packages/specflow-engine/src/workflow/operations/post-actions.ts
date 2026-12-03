@@ -61,6 +61,14 @@ export interface StepFinishedEvent {
  */
 export type PostActionName = 'commit-execution-state' | 'attempt-commit';
 
+/** What a commit post action left uncommitted (`PostActionResult` `held`). */
+export interface HeldPostActionPaths {
+  readonly edited: readonly string[];
+  readonly paths: readonly string[];
+  /** Shared files held because they also hold another uncommitted operation's change. */
+  readonly shared?: readonly string[];
+}
+
 export type PostActionResult =
   | {
       readonly action: PostActionName;
@@ -68,15 +76,19 @@ export type PostActionResult =
       /** The commit the action made; absent when there was nothing to commit. */
       readonly commit?: { readonly sha?: string; readonly paths: readonly string[] };
       /**
-       * What it left uncommitted because someone edited it since the Engine wrote it (`edited`), with
-       * everything that travels with it (`paths`); absent when nothing was held.
+       * What it left uncommitted (`paths`): because someone edited it since the Engine wrote it
+       * (`edited`), or a shared file that also holds another uncommitted operation's change
+       * (`shared`), with everything that travels with them; absent when nothing was held.
        */
-      readonly held?: { readonly edited: readonly string[]; readonly paths: readonly string[] };
+      readonly held?: HeldPostActionPaths;
     }
   | {
       readonly action: PostActionName;
       readonly status: 'skipped';
-      /** Why the action does not apply (`git-disabled`, `auto-commit-on`, `nothing-to-commit`). */
+      /**
+       * Why the action does not apply (`git-disabled`, `auto-commit-on`, `nothing-to-commit`;
+       * `no-operation`: the change names no operation to commit, a replayed finish).
+       */
       readonly reason: string;
     }
   | {
@@ -88,7 +100,7 @@ export type PostActionResult =
        * `commit-execution-state`: what it left uncommitted (`paths`, with the hand-edited ones in
        * `edited`) and why it failed (`code`); absent when it committed nothing because of an error.
        */
-      readonly held?: { readonly edited: readonly string[]; readonly paths: readonly string[] };
+      readonly held?: HeldPostActionPaths;
     };
 
 /** A host without post actions (tests, tools). */

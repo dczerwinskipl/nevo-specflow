@@ -408,11 +408,31 @@ export function postActionLines(postActions: readonly PostActionResult[]): strin
           ];
     }
 
-    if (post.status === 'completed' && post.held) {
+    if (post.status === 'skipped' && post.reason === 'no-operation') {
       return [
-        `Workflow state left uncommitted (${post.held.paths.length} files), edited outside the ` +
-          `Engine since it wrote them: ${post.held.edited.join(', ')}. Commit them with Git; ` +
-          'Close takes them otherwise.',
+        'No commit made now: the step was already finished, and SpecFlow no longer knows which ' +
+          'files that change saved. If they are still uncommitted, commit them from Repository ' +
+          '(or `nevo-specflow commit`).',
+      ];
+    }
+
+    if (post.status === 'completed' && post.held) {
+      const shared = post.held.shared ?? [];
+
+      return [
+        ...(post.held.edited.length > 0
+          ? [
+              `Workflow state left uncommitted (${post.held.paths.length} files), edited outside the ` +
+                `Engine since it wrote them: ${post.held.edited.join(', ')}. Commit them with Git; ` +
+                'Close takes them otherwise.',
+            ]
+          : []),
+        ...(shared.length > 0
+          ? [
+              `Kept uncommitted: ${shared.join(', ')} also holds another uncommitted workflow ` +
+                'change. Commit it from Repository (or `nevo-specflow commit`).',
+            ]
+          : []),
       ];
     }
 

@@ -42,9 +42,11 @@ export interface AgentTurnAdmissionInput {
  * none of whose Turns settled yet, the checkout must be clean but for the Engine's own uncommitted
  * writes (`WORKFLOW_DIRTY_BASELINE`); for Continue, nothing outside them may have changed since the
  * dirty set recorded when the previous Turn settled (`WORKFLOW_BASELINE_CHANGED`; no record while Git
- * is on refuses). For Hand to agent, nothing may be dirty but the owner's workflow state the hand
- * commits (`WORKFLOW_OWNER_WORK_UNCOMMITTED`, `assertNoOwnerWork`), then the clean baseline as for a
- * new attempt. With Git off nothing is checked. A position that is not the active attempt is left
+ * is on refuses). For Hand to agent, nothing may be dirty but the owner's workflow state
+ * (`WORKFLOW_OWNER_WORK_UNCOMMITTED`, `assertNoOwnerWork`), then the clean baseline as for a new
+ * attempt. A new attempt (a start or a hand) then refuses the owner's workflow state its start does
+ * not commit (`WORKFLOW_OWNER_STATE_UNCOMMITTED`, `assertOwnerStateCommittable`), so the start form
+ * explains it before action. With Git off nothing is checked. A position that is not the active attempt is left
  * to the start, which refuses it.
  *
  * Read-only and lock-free: `startAgentAttempt` runs it inside its section before anything is
@@ -54,7 +56,7 @@ export interface AgentTurnAdmissionInput {
 export async function admitAgentTurn(
   dependencies: Pick<
     AgentAttemptDependencies,
-    'boundary' | 'journal' | 'workflow' | 'ownerWorkflowState'
+    'boundary' | 'journal' | 'workflow' | 'ownerWorkflowState' | 'ownerStartCommit'
   >,
   input: AgentTurnAdmissionInput,
 ): Promise<AttributionFacts | undefined> {
@@ -72,6 +74,14 @@ export async function admitAgentTurn(
 
   if (input.expected.attempt === undefined || input.expected.handOver === true) {
     assertCleanBaseline(facts);
+    const ownerState = await dependencies.ownerWorkflowState(
+      input.workspaceId,
+      input.subject.specId,
+    );
+    if (ownerState.length > 0) {
+      const start = await dependencies.ownerStartCommit(input.workspaceId, input.subject);
+      assertOwnerStateCommittable(facts, ownerState, start.paths);
+    }
 
     return facts;
   }
@@ -114,11 +124,30 @@ export async function admitAgentTurn(
 }
 
 /**
+ * Before the start's commit: the owner's workflow state (`pending`) the start's own commit does not
+ * take (`committed`: the owner's operations on the subject's run record and what travels with them,
+ * `ownerStartCommit`) refuses the new attempt, as {@link assertOwnerStateCommitted} would after the
+ * commit, so the start form explains it before action and nothing is committed for a refused start.
+ */
+export function assertOwnerStateCommittable(
+  facts: AttributionFacts,
+  pending: readonly string[],
+  committed: readonly string[],
+): void {
+  const taken = new Set(committed);
+  assertOwnerStateCommitted(
+    facts,
+    pending.filter((path) => !taken.has(path)),
+  );
+}
+
+/**
  * A new agent attempt starts from a checkout where SpecFlow's own workflow state of the
- * Specification is committed (D15): the start commits the owner's uncommitted execution state first
- * (`afterOwnerChange`); what is still uncommitted and dirty then (`pending`: an owner's change the
- * owner's commit held or failed to commit) would be written into by the agent's start and finish,
- * and its attempt commit would refuse it as mixed. Refused `WORKFLOW_DIRTY_BASELINE`, naming it.
+ * Specification is committed (D15): the start commits the owner's own workflow state of the subject
+ * first (`afterOwnerChange`, #259); what is still uncommitted and dirty then (`pending`: another
+ * operation's change, or one the owner's commit held or failed to commit) would be written into by
+ * the agent's start and finish, and its attempt commit would refuse it as mixed. Refused
+ * `WORKFLOW_OWNER_STATE_UNCOMMITTED`, naming it.
  */
 export function assertOwnerStateCommitted(
   facts: AttributionFacts | undefined,

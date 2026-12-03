@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
 import { sha256Hex } from '../../hash';
-import { EXECUTION_DIRECTORY } from '../../specs/execution-paths';
+import {
+  EXECUTION_DIRECTORY,
+  EXECUTION_RUNS_DIRECTORY,
+  EXECUTION_SPECIFICATION_FILE,
+} from '../../specs/execution-paths';
 import { foldPathKey } from '../../specs/document-rules/document-paths';
 import { TEXT_CONTENT_MAX_BYTES } from '../../specs/documents/limits';
 import { isValidSpecificationId } from '../../specs/model';
@@ -123,12 +127,12 @@ import {
  */
 
 export { EXECUTION_DIRECTORY };
-const SPECIFICATION_FILE = 'specification.yaml';
+const SPECIFICATION_FILE = EXECUTION_SPECIFICATION_FILE;
 /** The commit subject of a change a crash left pending, which the next change finishes publishing. */
 const INTERRUPTED_CHANGE_SUMMARY = 'finish an interrupted workflow change';
 /** The commit subject of a change that names none. */
 const DEFAULT_CHANGE_SUMMARY = 'update the workflow state';
-const RUNS_DIRECTORY = 'tasks';
+const RUNS_DIRECTORY = EXECUTION_RUNS_DIRECTORY;
 const RUN_FILE_SUFFIX = '.yaml';
 
 export interface FilesystemWorkflowStoreOptions {

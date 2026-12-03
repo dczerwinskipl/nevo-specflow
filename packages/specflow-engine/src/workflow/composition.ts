@@ -382,7 +382,9 @@ const listed = (paths: readonly string[]): string =>
  * work: an owner's change tied to an attempt whose commit waits is `failed`
  * `WORKFLOW_ATTEMPT_COMMIT_REQUIRED`, execution state no journal can attribute `failed`
  * `WORKFLOW_STATE_CORRUPT`, both with the paths held. Only paths a person edited by hand are held
- * on a `completed` result (they stay theirs to commit).
+ * on a `completed` result (they stay theirs to commit), and shared files that also hold another
+ * uncommitted operation's change (`held.shared`, the owner's to commit from Repository). A change
+ * that names no operation commits nothing: `skipped` `no-operation`.
  */
 async function commitOwnerState(
   engine: SpecFlowEngine,
@@ -394,7 +396,15 @@ async function commitOwnerState(
     const outcome = await commitExecutionState(engine, specId, change);
     const held =
       'held' in outcome && outcome.held
-        ? { held: { edited: outcome.held.edited, paths: outcome.held.paths } }
+        ? {
+            held: {
+              edited: outcome.held.edited,
+              paths: outcome.held.paths,
+              ...(outcome.held.shared && outcome.held.shared.length > 0
+                ? { shared: outcome.held.shared }
+                : {}),
+            },
+          }
         : {};
     if ('held' in outcome && outcome.held?.unattributable) {
       return [
@@ -436,6 +446,10 @@ async function commitOwnerState(
         ];
       case 'nothing-to-commit':
         return [{ action, status: 'completed', ...held }];
+      case 'no-operation':
+        // A replayed finish whose change was published before: no operation to commit, so nothing
+        // is (the files it left, if any, are the owner's to commit from Repository).
+        return [{ action, status: 'skipped', reason: 'no-operation' }];
       case 'not-applicable':
         return [{ action, status: 'skipped', reason: outcome.reason }];
     }

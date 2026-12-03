@@ -2646,8 +2646,8 @@
         },
         "ownerWork": {
           "title": "Najpierw zacommituj lub cofnij swoje zmiany",
-          "body": "Te pliki mają niezacommitowane zmiany. Gdyby agent przejął teraz krok, jego próba uznałaby je za własną pracę i zacommitowała jako pracę agenta. Stan przepływu tego kroku SpecFlow commituje sam przy przekazaniu kroku, więc tych plików tu nie ma, choć Repozytorium liczy je jako niezacommitowane.",
-          "hint": "Zacommituj swoją pracę albo cofnij to, czego nie potrzebujesz, i sprawdź ponownie. Agent prowadzi wtedy krok dalej od tego, co zacommitowałeś."
+          "body": "Te pliki mają niezacommitowane zmiany. Gdyby agent przejął teraz krok, jego próba uznałaby je za własną pracę i zacommitowała jako pracę agenta.",
+          "hint": "Zacommituj swoją pracę albo cofnij to, czego nie potrzebujesz, i sprawdź ponownie. Agent prowadzi wtedy krok dalej od tego, co zacommitowałeś. Repozytorium może liczyć więcej plików: pliki przepływu tego kroku SpecFlow commituje sam przy przekazaniu kroku."
         },
         "noAgent": {
           "title": "Nie wybrano agenta dla kroku {{step}}",
@@ -3339,6 +3339,7 @@
         "staysFiles_many": "Praca agenta zostaje: {{count}} plików",
         "staysFiles_other": "Praca agenta zostaje: {{count}} pliku",
         "staysBody": "Nic nie jest cofane. Te pliki zostają tak, jak zostawił je agent, niezatwierdzone, dopóki ich nie zatwierdzisz; zakończenie kroku ich nie zatwierdza, a Zamknięcie wymienia je, dopóki nie zostaną zatwierdzone.",
+        "staysBodyUnlisted": "Nic nie jest cofane. Pliki agenta zostają tak, jak je zostawił, niezatwierdzone, dopóki ich nie zatwierdzisz; zakończenie kroku ich nie zatwierdza, a Zamknięcie wymienia je, dopóki nie zostaną zatwierdzone.",
         "noFiles": "Agent nie zostawił niezatwierdzonych plików.",
         "session": "Sesja <session/> zostaje otwarta do czytania; nie pracuje już nad tym krokiem.",
         "sessionGone": "Sesja <session/> już nie istnieje, więc nie ma czego czytać."

@@ -108,7 +108,7 @@ export const stoppedAttemptGit: CheckoutGitApi = {
           step: 'implement',
           attempt: 2,
           taskId: TASK,
-          state: 'ended',
+          state: 'open',
           paths,
         },
       ],

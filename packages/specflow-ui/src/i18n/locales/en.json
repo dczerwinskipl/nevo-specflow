@@ -2646,8 +2646,8 @@
         },
         "ownerWork": {
           "title": "Commit or undo your changes first",
-          "body": "These files have changes that are not committed. If the agent took the step over now, its attempt would count them as its own work and commit them as the agent’s. SpecFlow commits the step’s own workflow state itself when it hands the step over, so those files are not listed here, even though Repository counts them as uncommitted.",
-          "hint": "Commit your work, or undo what you do not need, then check again. The agent then goes on from what you committed."
+          "body": "These files have changes that are not committed. If the agent took the step over now, its attempt would count them as its own work and commit them as the agent’s.",
+          "hint": "Commit your work, or undo what you do not need, then check again. The agent then goes on from what you committed. Repository may count more files: SpecFlow commits the step’s own workflow files itself when it hands the step over."
         },
         "noAgent": {
           "title": "No agent is chosen for {{step}}",
@@ -3339,6 +3339,7 @@
         "staysFiles_many": "The agent’s work stays: {{count}} files",
         "staysFiles_other": "The agent’s work stays: {{count}} files",
         "staysBody": "Nothing is undone. These files stay as the agent left them, uncommitted until you commit them; finishing the step does not commit them, and Close lists them until they are committed.",
+        "staysBodyUnlisted": "Nothing is undone. The agent’s files stay as it left them, uncommitted until you commit them; finishing the step does not commit them, and Close lists them until they are committed.",
         "noFiles": "The agent left no uncommitted files.",
         "session": "The session <session/> stays open to read; it no longer works on this step.",
         "sessionGone": "The session <session/> no longer exists, so there is nothing to read."

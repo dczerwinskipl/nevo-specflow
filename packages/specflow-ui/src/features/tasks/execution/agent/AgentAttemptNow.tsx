@@ -118,21 +118,24 @@ export interface AgentNow {
 /**
  * The take-over dialog with the title of the agent's Session and the agent's uncommitted work as
  * the checkout's Git state names it now (the attempt's `paths`, the same files the Repository block
- * counts as the agent's work). None while that state is not known, or was read before the agent's
- * last Turn ended (it cannot name the attempt's work yet); opening the dialog reads it again.
+ * counts as the agent's work). Opening the dialog reads that state again; until a read made since
+ * it opened answers (browser clock only), the dialog names no files.
  */
 function TakeOverDialogFor({
   specId,
   attemptId,
-  endedAt,
+  openedAt,
   sessionId,
   gone,
   ...dialog
-}: Omit<React.ComponentProps<typeof TakeOverDialog>, 'session' | 'sessionGone' | 'paths'> & {
+}: Omit<
+  React.ComponentProps<typeof TakeOverDialog>,
+  'session' | 'sessionGone' | 'paths' | 'open'
+> & {
   readonly specId: string;
   readonly attemptId: string;
-  /** When the agent's last Turn ended. */
-  readonly endedAt: string | undefined;
+  /** When the owner opened the dialog (`Date.now()`); `undefined` while it is closed. */
+  readonly openedAt: number | undefined;
   readonly sessionId: string;
   readonly gone: boolean;
 }) {
@@ -140,15 +143,14 @@ function TakeOverDialogFor({
   const { specificationApi } = useAppServices();
   const workspace = useSpecificationWorkspace(specId, specificationApi).data;
   const git = useCheckoutGitState(specId);
-  const { open } = dialog;
+  const open = openedAt !== undefined;
   const { refetch } = git;
   useEffect(() => {
     if (open) {
       void refetch();
     }
   }, [open, refetch]);
-  const current =
-    git.state !== undefined && (endedAt === undefined || git.dataUpdatedAt >= Date.parse(endedAt));
+  const current = git.state !== undefined && open && git.dataUpdatedAt >= openedAt;
   const paths = current
     ? (git.state?.attempts.find((entry) => entry.attemptId === attemptId)?.paths ?? [])
     : undefined;
@@ -159,6 +161,7 @@ function TakeOverDialogFor({
   return (
     <TakeOverDialog
       {...dialog}
+      open={open}
       paths={paths}
       sessionGone={gone}
       session={
@@ -385,7 +388,9 @@ function useAgentAttemptNowParts({
   const [rejecting, setRejecting] = useState(false);
   /** The feedback a Reject starts with (the owner messages the agent never got), if any. */
   const [rejectFeedback, setRejectFeedback] = useState<string | undefined>();
-  const [takingOver, setTakingOver] = useState(false);
+  /** When the owner opened the take-over dialog; `undefined` while it is closed. */
+  const [takeOverOpenedAt, setTakeOverOpenedAt] = useState<number | undefined>();
+  const setTakingOver = (open: boolean) => setTakeOverOpenedAt(open ? Date.now() : undefined);
   const [continuingWithNote, setContinuingWithNote] = useState(false);
   const when = (at: string, timeOnlyToday = false) =>
     formatWhen(t, at, i18n.language, { timeOnlyToday });
@@ -975,10 +980,9 @@ function useAgentAttemptNowParts({
               <TakeOverDialogFor
                 specId={subject.specId}
                 attemptId={view.attemptId}
-                endedAt={view.turn.endedAt}
                 sessionId={view.sessionId}
                 gone={ownRefusal(view.continue) === 'session-gone'}
-                open={takingOver}
+                openedAt={takeOverOpenedAt}
                 onOpenChange={setTakingOver}
                 stepTitle={stepTitle}
                 nextAttempt={attempt + 1}

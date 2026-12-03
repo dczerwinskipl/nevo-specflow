@@ -30,7 +30,7 @@ import type { AgentAttemptDependencies } from '../agent/dependencies';
 import { readAttemptCommitHolds } from '../agent/finalize/attempt-commit/holds';
 import type { AgentAttemptJournal } from '../agent/journal/model';
 import { agentAttemptBindingOf } from '../state/model';
-import { attemptWorkPaths } from './attempt-work';
+import { attemptWorkPaths, attemptWorkState } from './attempt-work';
 
 /**
  * What one uncommitted file of the checkout is (ADR 0029):
@@ -40,8 +40,8 @@ import { attemptWorkPaths } from './attempt-work';
  * - `outside`: it changed outside SpecFlow (an edit on disk, a tool, a terminal); Run with agent
  *   and Close wait for it;
  * - `attempt`: it is the work of a finished agent attempt whose own commit failed or has not run,
- *   of an attempt the owner took over, or of an agent attempt whose last Turn ended and that has no
- *   outcome yet (`attemptId`). SpecFlow's own records (the manifest, the execution state, the Task
+ *   of an attempt the owner took over, or of an open agent attempt (no outcome yet) one of whose
+ *   Turns settled (`attemptId`). SpecFlow's own records (the manifest, the execution state, the Task
  *   files) are never an attempt's work: they keep their kind (`attemptWorkPaths`).
  */
 export type CheckoutFileKind = 'saved' | 'outside' | 'attempt';
@@ -67,17 +67,18 @@ export interface CheckoutFile {
   readonly locked?: 'other-owner' | 'oversize' | 'folder' | 'symlink' | 'attempt-commit-pending';
 }
 
-/** A finished, taken-over or ended agent attempt with uncommitted work in the checkout. */
+/** A finished, taken-over or open agent attempt with uncommitted work in the checkout. */
 export interface CheckoutAttempt {
   readonly attemptId: string;
   readonly step: string;
   readonly attempt: number;
   readonly taskId?: string;
   /**
-   * `commit-failed` and `commit-pending` hold Confirm and Reject; `taken-over` and `ended` (its last
-   * Turn ended, no outcome yet: stopped, or its result waits) hold nothing.
+   * `commit-failed` and `commit-pending` hold Confirm and Reject; `taken-over` and `open` (no
+   * outcome yet, one of its Turns settled: stopped, its result waits, or its last Turn never
+   * started) hold nothing.
    */
-  readonly state: 'commit-failed' | 'commit-pending' | 'taken-over' | 'ended';
+  readonly state: 'commit-failed' | 'commit-pending' | 'taken-over' | 'open';
   /** Its uncommitted files (checkout-relative, sorted). */
   readonly paths: readonly string[];
 }
@@ -159,8 +160,8 @@ function groupsOf(entries: readonly ScopeEntry[]): Map<string, string> {
 
 /**
  * The agent attempts of the Specification and its Tasks whose work may be uncommitted, with their
- * journals: the taken-over ones, and the open ones whose last Turn ended (`ended`); with the Task
- * manifests their work is judged against.
+ * journals (`attemptWorkState`): the taken-over ones and the open ones one of whose Turns settled;
+ * with the Task manifests their work is judged against.
  */
 async function agentAttemptsWithWork(
   dependencies: Pick<AgentAttemptDependencies, 'workflow' | 'journal'>,
@@ -174,25 +175,22 @@ async function agentAttemptsWithWork(
   const found: {
     journal: AgentAttemptJournal;
     taskId?: string;
-    state: 'taken-over' | 'ended';
+    state: 'taken-over' | 'open';
   }[] = [];
   for (const { run, taskId } of runs as { run: (typeof runs)[number]['run']; taskId?: string }[]) {
     for (const record of run.attempts) {
       const binding = agentAttemptBindingOf(record);
-      const takenOver = record.outcome?.kind === 'taken-over';
-      if (binding === undefined || (!takenOver && record.outcome !== undefined)) {
+      if (
+        binding === undefined ||
+        (record.outcome !== undefined && record.outcome.kind !== 'taken-over')
+      ) {
         continue;
       }
 
       const journal = await dependencies.journal.read(binding.attemptId);
-      if (journal === undefined) {
-        continue;
-      }
-
-      if (takenOver) {
-        found.push({ journal, ...(taskId !== undefined ? { taskId } : {}), state: 'taken-over' });
-      } else if (journal.turns.at(-1)?.finalizedAt !== undefined) {
-        found.push({ journal, ...(taskId !== undefined ? { taskId } : {}), state: 'ended' });
+      const state = journal ? attemptWorkState(record.outcome, journal) : undefined;
+      if (journal !== undefined && state !== undefined) {
+        found.push({ journal, ...(taskId !== undefined ? { taskId } : {}), state });
       }
     }
   }
@@ -257,7 +255,7 @@ export async function readCheckoutGitFacts(
     documents: found.specification.documents.map((entry) => `${directory}/${entry.path}`),
   };
 
-  // Whose attempt work a path is: a held attempt's first, then a taken-over or ended attempt's.
+  // Whose attempt work a path is: a held attempt's first, then a taken-over or open attempt's.
   const attemptOf = new Map<string, string>();
   const attempts: CheckoutAttempt[] = [];
   for (const hold of holds) {

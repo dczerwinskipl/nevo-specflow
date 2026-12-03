@@ -39,6 +39,9 @@ function renderBlock(git: CheckoutGitState) {
   );
 }
 
+/** The line that says whose the files are, as read. */
+const kinds = () => document.querySelector('[data-repository-kinds]')?.textContent;
+
 describe('RepositoryBlock', () => {
   it('says whose the uncommitted files are, only the kinds there are', async () => {
     renderBlock(
@@ -50,7 +53,7 @@ describe('RepositoryBlock', () => {
     );
 
     expect(await screen.findByText('3 uncommitted files')).toBeTruthy();
-    expect(screen.getByText('2 by the agent · 1 saved by SpecFlow')).toBeTruthy();
+    expect(kinds()).toBe('2 by the agent · 1 saved by SpecFlow');
   });
 
   it("names SpecFlow's own save after a take-over, so one file is not the agent's", async () => {
@@ -61,6 +64,6 @@ describe('RepositoryBlock', () => {
     );
 
     expect(await screen.findByText('1 uncommitted file')).toBeTruthy();
-    expect(screen.getByText('1 saved by SpecFlow')).toBeTruthy();
+    expect(kinds()).toBe('1 saved by SpecFlow');
   });
 });

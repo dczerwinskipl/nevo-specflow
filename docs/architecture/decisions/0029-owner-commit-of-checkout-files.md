@@ -52,14 +52,14 @@ CLI's `nevo-specflow commit`) is unchanged.
    - `saved`: the file holds the post-image of SpecFlow's latest uncommitted write;
    - `outside`: anything else dirty;
    - `attempt`: a path a waiting attempt commit (pending or failed) holds, or the uncommitted work
-     of a taken-over attempt or of an **ended** one (an agent attempt with no outcome yet whose last
-     Turn ended: stopped, or its result waits). An attempt's uncommitted work has one definition,
-     the one every view shows (`attemptWorkPaths`, amended for issue #253): what its Turns wrote
-     (its ledger entries by author, alone or mixed), the dirty set recorded when its last Turn ended
-     and the paths its proposal declared, as far as they are dirty now, never SpecFlow's own records
+     of a taken-over attempt or of an **open** one (an agent attempt with no outcome yet one of
+     whose Turns settled: stopped, its result waits, or a later Turn never started). An attempt's
+     uncommitted work has one definition, the one every view shows (`attemptWorkPaths`, amended for
+     issue #253): what its Turns wrote (its ledger entries by author, alone or mixed), the dirty set
+     recorded when a Turn last settled and the paths its proposal declared, as far as they are dirty now, never SpecFlow's own records
      (the manifest, `.execution/**`, `tasks/**` that is not a registered document; the rule an
      attempt's changes are grouped by). A record keeps its own kind (`saved` or `outside`). A held
-     attempt's paths come first; an ended or taken-over attempt holds nothing.
+     attempt's paths come first; an open or taken-over attempt holds nothing.
      `waits` derives what is blocked from the kinds, by the shipped rules: Run with agent waits for a
      file that is not `saved` or for a waiting attempt commit (SpecFlow's own saves never hold it),
      Close for any file, Confirm and Reject for a waiting attempt commit. Files that share an
@@ -101,8 +101,8 @@ CLI's `nevo-specflow commit`) is unchanged.
 - The ledger commit stays the CLI's and the API's way to commit SpecFlow's saves by scope; the
   owner's commit is the UI's way to commit anything uncommitted in a Specification's checkout.
 - Discarding an agent's work is not part of this decision (a follow-up with its own safety rules).
-- A taken-over or ended attempt holds nothing, so its history gains no commit line; its files are
-  grouped under it in the Git state only. An ended attempt's files are `attempt`, not `saved`, so an
+- A taken-over or open attempt holds nothing, so its history gains no commit line; its files are
+  grouped under it in the Git state only. An open attempt's files are `attempt`, not `saved`, so an
   owner's commit takes such a file as a declared path even while its save still waits in the queue
   (the `saved` queue refusal applies to `saved` files only), as it already did for a taken-over
   attempt.

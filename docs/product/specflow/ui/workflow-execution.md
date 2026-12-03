@@ -715,9 +715,10 @@ history, and Back returns to the history. It is not a route.
   them; finishing the step does not commit them, and Close lists them until they are committed
   ("The agent left no uncommitted files." when there are none). The list is the attempt's work as
   the checkout's Git state names it now (ADR 0029), the files the Repository block counts as "by the
-  agent", never SpecFlow's own records. While that state is not read yet, could not be read, was
-  read before the agent's Turn ended, or Git is off, the dialog names no files and does not say
-  there are none. The Session stays open to read but no longer works on the step (or, when it is gone, "no
+  agent", never SpecFlow's own records. Opening the dialog reads that state again; until a read
+  made since it opened answers (or when it cannot be read, or Git is off) the dialog names no files,
+  does not say there are none, and says "The agent's files stay as it left them…" instead of
+  "These files…". The Session stays open to read but no longer works on the step (or, when it is gone, "no
   longer exists").
 - Then Now is a person's attempt: "Attempt 3 · in progress since <time> · started by you · taken
   over from the agent", with Finish step.
@@ -745,10 +746,9 @@ history, and Back returns to the history. It is not a route.
   workflow state (the owner's work in the step, a document not committed yet). The agent's attempt
   would count them as its own work, so they are named before anything is sent (five paths, then "and
   N more", the checkout's folder with **Copy path**), "Commit your work, or undo what you do not
-  need, then check again. The agent then goes on from what you committed.", and the primary is
-  disabled. The body says that SpecFlow commits the step's own workflow state itself when it hands
-  the step over, so those files are not listed, even though Repository counts them (its count can
-  be higher).
+  need, then check again. The agent then goes on from what you committed. Repository may count
+  more files: SpecFlow commits the step's own workflow files itself when it hands the step over.",
+  and the primary is disabled.
 - After the hand, Now is the agent's attempt as for Run with agent. The Task history shows the
   owner's attempt with the line "Handed to the agent"; the agent's attempt lists "Handed to the
   agent" as its first event instead of "Started".

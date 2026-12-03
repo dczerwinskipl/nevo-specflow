@@ -776,7 +776,7 @@ function gitState(paths: readonly string[]): CheckoutGitState {
               attemptId: ATTEMPT_ID,
               step: 'implement',
               attempt: 2,
-              state: 'ended',
+              state: 'open',
               paths: [...paths],
             },
           ]
@@ -801,7 +801,9 @@ describe('taking over an agent that stopped', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Take over' }));
     const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/finishing the step does not commit them/)).toBeTruthy();
+    // The body names no list it does not show.
+    expect(within(dialog).getByText(/The agent’s files stay as it left them/)).toBeTruthy();
+    expect(within(dialog).queryByText(/These files stay/)).toBeNull();
     expect(within(dialog).queryByText('src/auth/refresh.ts')).toBeNull();
     expect(within(dialog).queryByText('The agent left no uncommitted files.')).toBeNull();
   });

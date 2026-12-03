@@ -125,9 +125,12 @@ describe('AgentBlocker', () => {
     expect(screen.getByText('src/app.ts')).toBeTruthy();
     expect(
       screen.getByText(
-        /SpecFlow commits the step’s own workflow state itself when it hands the step over, so those files are not listed here/,
+        /Repository may count more files: SpecFlow commits the step’s own workflow files itself when it hands the step over\.$/,
       ),
     ).toBeTruthy();
+    expect(
+      screen.getByText(/^These files have changes that are not committed\./).textContent,
+    ).not.toContain('Repository');
   });
 
   it("shows the Engine's sentence about a missing agent profile, with Check again", () => {

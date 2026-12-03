@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { LedgerEntry } from '../../specs/durable/ledger/model';
 import type { TaskManifest } from '../../tasks/resource/model';
 import type { AgentAttemptJournal } from '../agent/journal/model';
-import { attemptWorkPaths } from './attempt-work';
+import { attemptWorkPaths, attemptWorkState } from './attempt-work';
 
 const SPEC = 'specs/active/sso';
 const TURN = 'turn-1';
@@ -99,5 +99,28 @@ describe('attemptWorkPaths', () => {
     });
 
     expect(paths).toEqual([`${SPEC}/tasks/login/task.md`]);
+  });
+});
+
+describe('attemptWorkState', () => {
+  const turns = (...finalized: readonly boolean[]) =>
+    finalized.map((done, index) => ({
+      invocationId: `turn-${String(index + 1)}`,
+      ...(done ? { finalizedAt: '2026-12-03T10:00:00.000Z' } : {}),
+    })) as unknown as AgentAttemptJournal['turns'];
+
+  it('lists an open attempt once one of its Turns settled, its last one never started too', () => {
+    expect(attemptWorkState(undefined, { turns: turns(true) })).toBe('open');
+    // Turn 1 ended, the owner pressed Continue, Turn 2 was bound but never admitted.
+    expect(attemptWorkState(undefined, { turns: turns(true, false) })).toBe('open');
+    expect(attemptWorkState({ kind: 'taken-over' }, { turns: turns(true, false) })).toBe(
+      'taken-over',
+    );
+  });
+
+  it('lists no attempt before a Turn settled, nor one that ended otherwise', () => {
+    expect(attemptWorkState(undefined, { turns: turns(false) })).toBeUndefined();
+    expect(attemptWorkState({ kind: 'finished' }, { turns: turns(true) })).toBeUndefined();
+    expect(attemptWorkState({ kind: 'abandoned' }, { turns: turns(true) })).toBeUndefined();
   });
 });

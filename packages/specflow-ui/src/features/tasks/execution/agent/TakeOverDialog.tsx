@@ -83,7 +83,9 @@ export function TakeOverDialog({
                     : t('workflowExecution.agentAttempt.takeOverDialog.stays')}
                 </Typography>
                 <Typography as="p" variant="body-sm" className="text-content-secondary">
-                  {t('workflowExecution.agentAttempt.takeOverDialog.staysBody')}
+                  {paths === undefined
+                    ? t('workflowExecution.agentAttempt.takeOverDialog.staysBodyUnlisted')
+                    : t('workflowExecution.agentAttempt.takeOverDialog.staysBody')}
                 </Typography>
               </div>
               {shown.length > 0 ? (

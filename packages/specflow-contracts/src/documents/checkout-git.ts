@@ -11,8 +11,8 @@ export const CHECKOUT_FILES_MAX = 1000;
  * What an uncommitted file is (ADR 0029): `saved` SpecFlow saved it and it holds what SpecFlow wrote
  * (Run with agent does not wait for it, Close does); `outside` it changed outside SpecFlow (Run with
  * agent and Close wait); `attempt` an agent attempt's work whose commit failed or has not run, the
- * work of an attempt the owner took over, or of an agent attempt whose last Turn ended and that has
- * no outcome yet. SpecFlow's own records (the manifest, the execution state, the Task files) are
+ * work of an attempt the owner took over, or of an open agent attempt (no outcome yet) one of whose
+ * Turns settled. SpecFlow's own records (the manifest, the execution state, the Task files) are
  * never an attempt's work: they are `saved` or `outside`.
  */
 export const CHECKOUT_FILE_KINDS = ['saved', 'outside', 'attempt'] as const;
@@ -51,10 +51,10 @@ export const CheckoutAttemptSchema = Type.Object(
     attempt: Type.Integer({ minimum: 1 }),
     taskId: Type.Optional(Type.String({ minLength: 1 })),
     /**
-     * `commit-failed` and `commit-pending` hold Confirm and Reject; `taken-over` and `ended` (its
-     * last Turn ended, no outcome yet) hold nothing.
+     * `commit-failed` and `commit-pending` hold Confirm and Reject; `taken-over` and `open` (no
+     * outcome yet, one of its Turns settled) hold nothing.
      */
-    state: closedUnion(['commit-failed', 'commit-pending', 'taken-over', 'ended'] as const),
+    state: closedUnion(['commit-failed', 'commit-pending', 'taken-over', 'open'] as const),
     /** Its uncommitted work now (checkout-relative, sorted): what every view lists as the agent's. */
     paths: Type.Array(Type.String({ minLength: 1 }), { maxItems: CHECKOUT_FILES_MAX }),
   },

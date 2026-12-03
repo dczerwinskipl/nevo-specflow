@@ -17,6 +17,7 @@ import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices } from '../../../services';
 import type { DocumentApi } from '../../documents/api';
+import type { CheckoutGitApi } from '../../git/read-model';
 import { SPEC } from '../execution/projections.stories-support';
 import { authoringApi, taskDocumentApi } from '../pages/ProjectTaskAuthoring.stories-support';
 import {
@@ -44,6 +45,8 @@ export interface ControlCenterSource {
   readonly documents?: DocumentApi;
   /** The document type catalogue (type titles and icons of the rows). */
   readonly catalogue?: ArchetypeCatalogue;
+  /** The checkout's Git (the Repository block); absent: Git is off. */
+  readonly git?: CheckoutGitApi;
 }
 
 const never = () => new Promise<never>(() => undefined);
@@ -97,6 +100,7 @@ function services(source: ControlCenterSource) {
       close: never,
     },
     documentApi: source.documents ?? taskDocumentApi,
+    ...(source.git ? { checkoutGitApi: source.git } : {}),
     ...(source.catalogue
       ? {
           projectDocumentsApi: {

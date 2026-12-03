@@ -23,7 +23,12 @@ import {
   type WorkflowActor,
   type WorkflowSubject,
 } from '../state/model';
-import { ownOperationIds, type ExecutionChange, type ExecutionSnapshot } from '../state/store';
+import {
+  ownOperationIds,
+  recoveredOperationIds,
+  type ExecutionChange,
+  type ExecutionSnapshot,
+} from '../state/store';
 import { assertAgentAuthority, assertSameSession, finishDigest } from './actors';
 import {
   advance,
@@ -156,20 +161,32 @@ function recordFinish(
     );
     // A replay publishes an empty change: the read showed the finish through a pending journal when
     // its publication crashed, and the empty change publishes that journal, so the files are complete.
-    // That journal is the finish's own change, so a replay names the id it recovered.
+    // A replay names the id it recovered only when that journal provably was this finish's own change
+    // (its summary names this finish); a finish published before, or another operation's pending
+    // change, names none (#259: nothing is committed in its name).
     const applied = await dependencies.store.apply(
       request.subject.specId,
       plan.kind === 'replayed' ? {} : plan.change,
     );
     const operationIds =
       plan.kind === 'replayed'
-        ? applied.recovered === undefined
-          ? []
-          : [applied.recovered]
+        ? recoveredOperationIds(applied, finishSummaries(request))
         : ownOperationIds(applied);
 
     return { result: plan.result, stepTitle: plan.stepTitle, operationIds };
   });
+}
+
+/** The summary of a finish held for the owner's confirmation. */
+const heldFinishSummary = (summary: string): string => `${summary}, for the owner's confirmation`;
+
+/** The summaries a finish's change is recorded with: the finish, and the finish held for the owner. */
+function finishSummaries(
+  request: Pick<FinishStepInput, 'subject' | 'step' | 'attempt'>,
+): [string, string] {
+  const summary = `finish step ${request.step}${ofSubject(request.subject)} (attempt ${request.attempt})`;
+
+  return [summary, heldFinishSummary(summary)];
 }
 
 /**
@@ -305,7 +322,7 @@ export async function planFinish(
     taskDecisions,
     ...(request.input.feedback !== undefined ? { feedback: request.input.feedback } : {}),
   });
-  const summary = `finish step ${request.step}${ofSubject(subject)} (attempt ${request.attempt})`;
+  const [summary] = finishSummaries(request);
   if (forOwner) {
     return planHeldFinish(dependencies, snapshot, request, {
       loaded,
@@ -390,7 +407,7 @@ function planHeldFinish(
 
   return {
     kind: 'planned',
-    change: { ...context.set.change(), summary: `${held.summary}, for the owner's confirmation` },
+    change: { ...context.set.change(), summary: heldFinishSummary(held.summary) },
     transition: outcome.transition,
     result: {
       subject,

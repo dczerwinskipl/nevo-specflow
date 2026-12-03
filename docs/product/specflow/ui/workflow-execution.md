@@ -161,9 +161,10 @@ opened by the header's history toggle.
   workflow changes. When that commit left something behind, the Now block says so beside the finished
   step, until the next attempt is active, keeping "the step is finished" apart from "the commit was
   not made": a file edited outside SpecFlow ("… stay uncommitted …. Commit those files in
-  Repository → Commit; otherwise Close includes them."), a shared workflow file that also holds
-  another change not committed yet ("The shared workflow files (<paths>) also hold another workflow
-  change that is not committed yet, so they stay uncommitted, and so do the files of any Task this
+  Repository → Commit; otherwise Close includes them."), a shared workflow file that holds a
+  change whose other files are not committed yet (another task's, or this step's own Tasks waiting
+  with it) ("The shared workflow files (<paths>) hold a change whose other files are not committed
+  yet, so they stay uncommitted, and so do the files of any Task this
   step adds or removes. Commit them in Repository → Commit."), a finish that was already recorded,
   so no commit was made now ("SpecFlow made no commit now, because this finish was already recorded
   earlier. If its files are still uncommitted, commit them in Repository → Commit."), and a commit

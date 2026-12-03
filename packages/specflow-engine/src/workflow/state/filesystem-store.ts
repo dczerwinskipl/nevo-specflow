@@ -532,7 +532,12 @@ function createStore(
     const { folders, texts } = current;
     await removeStaleStageFiles(folders, change);
     const recovered = current.journal
-      ? { recovered: await publishCommitted(specId, folders, current.journal) }
+      ? {
+          recovered: await publishCommitted(specId, folders, current.journal),
+          ...(current.journal.commit !== undefined
+            ? { recoveredSummary: current.journal.commit.summary }
+            : {}),
+        }
       : {};
 
     // After the pending journal is published, a target's file holds its current state; texts that

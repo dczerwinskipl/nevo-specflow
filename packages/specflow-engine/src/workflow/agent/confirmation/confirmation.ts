@@ -18,7 +18,12 @@ import {
   type OwnerActor,
   type WorkflowSubject,
 } from '../../state/model';
-import { ownOperationIds, type ExecutionChange, type ExecutionSnapshot } from '../../state/store';
+import {
+  ownOperationIds,
+  recoveredOperationIds,
+  type ExecutionChange,
+  type ExecutionSnapshot,
+} from '../../state/store';
 import type { AgentAttemptDependencies } from '../dependencies';
 import { runAgentPostActions } from '../finalize/post-actions';
 import { isAttemptJournalSettled, type AgentAttemptJournal } from '../journal/model';
@@ -215,6 +220,18 @@ interface DecisionPlan<TResult> {
  * The section shared by Confirm and Reject: repair, plan, publish (an ordinary owner write through
  * the workflow store, never attributed to the agent's Turns), record.
  */
+/**
+ * The summaries of the owner's decision on an attempt's result: its Confirm and its Reject (an
+ * attempt's result is decided once).
+ */
+function decisionSummaries(
+  input: Pick<AgentResultDecisionInput, 'subject' | 'step' | 'attempt'>,
+): [string, string] {
+  const of = `the result of step ${input.step}${ofSubject(input.subject)} (attempt ${input.attempt})`;
+
+  return [`confirm ${of}`, `reject ${of}`];
+}
+
 async function decideInSection<TResult>(
   dependencies: AgentAttemptDependencies,
   input: AgentResultDecisionInput,
@@ -244,10 +261,12 @@ async function decideInSection<TResult>(
     }
 
     // A replay writes nothing: its decision's change is the one the journal recorded, else (its
-    // publication crashed before the journal recorded it) the pending change the replay published.
+    // publication crashed before the journal recorded it) the pending change the replay published,
+    // only when that change provably was this decision's (its summary names it); another
+    // operation's pending change names nothing (#259).
     const replayed =
       journal.confirmation?.operationIds ??
-      (applied.recovered === undefined ? [] : [applied.recovered]);
+      recoveredOperationIds(applied, decisionSummaries(input));
 
     return {
       result: planned.result,
@@ -401,7 +420,7 @@ async function planConfirm(
   return {
     change: {
       ...context.set.change(),
-      summary: `confirm the result of step ${input.step}${ofSubject(subject)} (attempt ${input.attempt})`,
+      summary: decisionSummaries(input)[0],
     },
     result: {
       subject,
@@ -491,7 +510,7 @@ async function planReject(
       ? {}
       : {
           ...context.set.change(),
-          summary: `reject the result of step ${input.step}${ofSubject(subject)} (attempt ${input.attempt})`,
+          summary: decisionSummaries(input)[1],
         },
     result: {
       result: {

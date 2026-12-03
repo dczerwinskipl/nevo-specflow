@@ -1,6 +1,6 @@
 // Integration (real project, real Git, auto-commit off): the "Next" commit of the workflow state takes
 // only its own operation's paths (#259): a Task index that also carries another operation's
-// uncommitted registration is held back, with the Tasks the finish drafted, so HEAD stays
+// uncommitted registration is held back, with the Tasks the finish drafted and its run record, so HEAD stays
 // consistent. (The B4 hold of a hand-edited path is the same hold, unit-tested with the plan.)
 import { randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
@@ -125,7 +125,10 @@ it('holds back an index that carries another uncommitted Task registration, with
   });
   const manual = dirty();
 
-  // The breakdown drafts two Tasks: its commit takes its own run, never the foreign registration.
+  // The breakdown drafts two Tasks. The index also holds the foreign registration, so it waits, the
+  // drafted Tasks wait with it, and so does the run record (it holds the same operation): nothing is
+  // committed rather than a run past the breakdown without its Tasks, or the foreign Task.
+  const head = git(root, 'rev-parse', 'HEAD');
   const breakdown = await step({
     tasks: [
       { id: 'api', title: 'API', type: 'implementation' },
@@ -139,12 +142,13 @@ it('holds back an index that carries another uncommitted Task registration, with
   }
 
   const index = `${directory}/tasks/index.yaml`;
-  expect(post.held.shared).toEqual([index]);
+  const run = `${directory}/.execution/specification.yaml`;
+  expect(post.held.shared).toEqual([run, index].sort());
   expect(post.held.edited).toEqual([]);
-  expect(post.held.paths).toContain(index);
+  expect(post.held.paths).toEqual(expect.arrayContaining([index, run]));
   expect(post.held.paths.some((path) => path.startsWith(`${directory}/tasks/api/`))).toBe(true);
-  expect(post.commit?.paths).toContain(`${directory}/.execution/specification.yaml`);
-  expect(post.commit?.paths.some((path) => path.startsWith(`${directory}/tasks/`))).toBe(false);
+  expect(post.commit).toBeUndefined();
+  expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
   // Exactly what the commit left out stays uncommitted: its held paths and the other operation's.
   expect(dirty()).toEqual([...new Set([...post.held.paths, ...manual])].sort());
   expect(issuesAtHead(root, directory)).toEqual({ index: [], issues: [] });

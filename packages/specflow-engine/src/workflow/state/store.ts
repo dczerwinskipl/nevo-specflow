@@ -111,6 +111,28 @@ export interface AppliedExecutionChange {
   readonly operationId?: string;
   /** The id of a pending change (a publication a crash interrupted) published before it. */
   readonly recovered?: string;
+  /**
+   * The summary that pending change was recorded with (`ExecutionChange.summary`); absent when its
+   * journal named none. Whose change it was is known only by it (`recoveredOperationIds`).
+   */
+  readonly recoveredSummary?: string;
+}
+
+/**
+ * The recovered change's id when it provably was the caller's own (a replay whose first publication
+ * crashed): its summary is one of `summaries`, which name the operation's subject, step and attempt,
+ * and an attempt is finished or decided once. Any other pending change (another operation's, or one
+ * whose journal named no summary) is not the caller's: no id, so nothing is committed in its name.
+ */
+export function recoveredOperationIds(
+  applied: AppliedExecutionChange,
+  summaries: readonly string[],
+): string[] {
+  return applied.recovered !== undefined &&
+    applied.recoveredSummary !== undefined &&
+    summaries.includes(applied.recoveredSummary)
+    ? [applied.recovered]
+    : [];
 }
 
 /**

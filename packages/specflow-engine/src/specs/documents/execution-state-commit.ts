@@ -188,7 +188,6 @@ export async function commitExecutionState(
     planned.held,
     {
       ledger,
-      operations: new Set(change.operationIds),
       entries,
       closure,
       index,

@@ -48,8 +48,8 @@ export interface StepFinishedEvent {
   readonly replayed: boolean;
   /**
    * The commit operation ids of the finish's store change: its own, or for a replayed finish the
-   * pending change its empty change published (`recovered`, a crashed first publication); empty
-   * when there is none.
+   * pending change its empty change published (`recovered`, a crashed first publication) when its
+   * summary proves it was this finish's (`recoveredOperationIds`); empty otherwise.
    */
   readonly operationIds: readonly string[];
 }

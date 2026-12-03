@@ -602,8 +602,11 @@ describe('filesystem workflow store: a change interrupted around its commit reco
       expect(await exists(journalPath())).toBe(true);
 
       // The next change finishes it: recorded under the same id, with the content it replaced, and
-      // names that id as the one it recovered (it wrote nothing of its own).
-      expect(await plain.apply(SPEC, {})).toEqual({ recovered: [...recorded.keys()][0] });
+      // names that id and its summary as the one it recovered (it wrote nothing of its own).
+      expect(await plain.apply(SPEC, {})).toEqual({
+        recovered: [...recorded.keys()][0],
+        recoveredSummary: 'finish step requirements (attempt 1)',
+      });
       expect(await exists(journalPath())).toBe(false);
       expect([...recorded.values()]).toEqual([
         {

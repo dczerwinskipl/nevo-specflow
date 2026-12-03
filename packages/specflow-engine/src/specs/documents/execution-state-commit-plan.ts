@@ -85,16 +85,17 @@ export function planOwnerCommit(input: OwnerCommitPlanInput): OwnerCommitPlan {
 
 /**
  * The shared files of `committing` that must stay uncommitted: one that forgot older operation ids
- * (what they wrote is unknown), or one that holds a change of another uncommitted operation (not one
- * of `own`, the commit's own operations) that also wrote a path this commit does not take (another
- * Task's registration, another subject's run). An operation that wrote only shared files, or whose
- * other paths are committed already (no longer in the ledger), holds nothing back. Sorted.
+ * (what they wrote is unknown), or one that holds a change of an operation that also wrote a path
+ * this commit does not take: another Task's registration, another subject's run, or this commit's
+ * own operation whose other paths are held (its created Tasks waiting with a held index, an edited
+ * file), so a shared file never shows a change HEAD lacks the rest of. An operation that wrote only
+ * shared files, or whose other paths are committed already (no longer in the ledger), holds nothing
+ * back. Sorted.
  */
 export function foreignSharedOf(
   entries: readonly LedgerEntry[],
   shared: ReadonlySet<string>,
   committing: ReadonlySet<string>,
-  own: ReadonlySet<string>,
 ): string[] {
   const pathsOf = new Map<string, string[]>();
   for (const entry of entries) {
@@ -112,8 +113,8 @@ export function foreignSharedOf(
     .filter(
       (entry) =>
         entry.operationCount > entry.operationIds.length ||
-        entry.operationIds.some(
-          (id) => !own.has(id) && (pathsOf.get(id) ?? []).some((path) => !committing.has(path)),
+        entry.operationIds.some((id) =>
+          (pathsOf.get(id) ?? []).some((path) => !committing.has(path)),
         ),
     )
     .map((entry) => entry.path)
@@ -143,8 +144,8 @@ export function startOperationsOf(
 
 /**
  * What the start's own commit takes, as far as the ledger tells (no working tree, no Git):
- * {@link planOwnerCommit} of {@link startOperationsOf}, without what an attempt's work holds and the
- * shared files that hold another operation's change. It takes nothing (no `operationIds` either) when
+ * {@link planOwnerCommit} of {@link startOperationsOf}, without what an attempt's work holds. It
+ * takes nothing (no `operationIds` either) when a shared file of it would be held, when
  * that would reach another Task's records or documents (an operation is never split, so the
  * start cannot take its own without them), when closure cannot be proven, or when agents' entries
  * cannot be attributed: the owner commits those from Repository. The start's commit itself also
@@ -185,12 +186,14 @@ export function startCommitPathsOf(
     agents.length > 0 ? closedOver(input.entries, agents, plan.shared) : [],
   );
   const kept = plan.closure.filter((path) => !travelling.has(path));
-  const foreign = new Set(
-    foreignSharedOf(input.entries, plan.shared, new Set(kept), new Set(operationIds)),
-  );
-  const paths = kept.filter((path) => !foreign.has(path));
+  // A held shared file would hold back what its operations wrote too (the index the Tasks it
+  // registers, the run record its operation's other files): the start then takes nothing rather than
+  // a part that leaves HEAD inconsistent.
+  if (foreignSharedOf(input.entries, plan.shared, new Set(kept)).length > 0 || kept.length === 0) {
+    return none;
+  }
 
-  return paths.length === 0 ? none : { operationIds, paths };
+  return { operationIds, paths: kept };
 }
 
 /** `plan()`, or `undefined` when it refuses `closure-unprovable` (any other error is thrown). */
@@ -231,8 +234,9 @@ export interface HeldExecutionState {
   readonly unattributable?: true;
   /**
    * The shared files (`tasks/index.yaml`, `.execution/specification.yaml`) of `paths` this commit's
-   * operations wrote, held because they also hold another uncommitted operation's change (another
-   * Task's registration, another subject's run) or forgot older operations: they stay uncommitted
+   * operations wrote, held because they also hold a change whose other files this commit does not
+   * take (another Task's registration, another subject's run, or this commit's own held files) or
+   * forgot older operations: they stay uncommitted
    * for the owner to commit from Repository.
    */
   readonly shared?: readonly string[];
@@ -288,8 +292,6 @@ function taskOf(directory: string, path: string): string | undefined {
 
 export interface IndexScope {
   readonly ledger: readonly LedgerEntry[];
-  /** The commit's own operations (`foreignSharedOf` `own`). */
-  readonly operations: ReadonlySet<string>;
   readonly entries: readonly ClosureEntry[];
   readonly closure: readonly string[];
   readonly index: string;
@@ -299,9 +301,10 @@ export interface IndexScope {
 
 /**
  * `held`, widened by the shared files (`unlinked`, {@link sharedStateFiles}) the commit would take
- * although they hold another uncommitted operation's change ({@link foreignSharedOf}: `shared`), and
- * by what the Task index's HEAD consistency needs ({@link withIndex}), until neither adds a path
- * (a held Task can make a shared file foreign, a held index holds the Tasks it registers).
+ * although they hold a change whose other files it does not take ({@link foreignSharedOf}:
+ * `shared`), and by what the Task index's HEAD consistency needs ({@link withIndex}), until neither
+ * adds a path (a held Task, the commit's own included, makes a shared file that holds its operation
+ * foreign; a held index holds the Tasks it registers).
  * `undefined` when nothing is held.
  */
 export async function withShared(
@@ -312,7 +315,7 @@ export async function withShared(
   let held = initial;
   for (;;) {
     const kept = new Set(scope.closure.filter((path) => !(held?.paths.includes(path) ?? false)));
-    const foreign = foreignSharedOf(scope.ledger, scope.unlinked, kept, scope.operations);
+    const foreign = foreignSharedOf(scope.ledger, scope.unlinked, kept);
     const widened: HeldExecutionState | undefined =
       foreign.length === 0
         ? held

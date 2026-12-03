@@ -226,9 +226,12 @@ published change is ONE document operation of action `workflow` (contract
   - **Shared files.** The Task index (`tasks/index.yaml`) and the Specification run record
     (`.execution/specification.yaml`) join no operations: every Task create, edit and removal and every
     run rewrites them, so they would tie all subjects into one. One goes only when an operation of the
-    commit wrote it and it holds no change of another uncommitted operation that writes a path this
-    commit does not take (nor forgot older operations); otherwise it is held (`held.shared`, "kept
-    uncommitted because it also holds another uncommitted change; commit it from Repository").
+    commit wrote it and it holds no change of an uncommitted operation (another one, or the commit's
+    own) that writes a path this commit does not take (nor forgot older operations); otherwise it is
+    held (`held.shared`, "kept uncommitted because it holds a change whose other files are not
+    committed yet; commit it from Repository"). So a finish whose drafted Tasks wait with a held index,
+    or whose edited file is held, keeps its run record back too: HEAD never shows the run past a step
+    without that step's files.
   - **Edited paths.** A path edited since the Engine wrote it (an agent writing `tasks/<id>/task.md`
     directly) would refuse the manual commit. So before the commit the post action prunes the ledger
     once (an edit already committed with Git is no edit), then leaves out the edited paths with every

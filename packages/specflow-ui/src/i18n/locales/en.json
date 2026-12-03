@@ -2806,7 +2806,7 @@
       "postActionFailed": "The step is finished. Its workflow state was not committed ({{code}}): it stays uncommitted. Commit it in Repository → Commit; otherwise Close includes it.",
       "postActionAttemptCommit": "The change is saved, but its commit waits for the agent’s work in this specification to be committed first. Retry that commit; the next commit then takes this change too.",
       "postActionHeld": "The step is finished. {{edited}} changed outside SpecFlow after SpecFlow wrote it, so the files of its Task, and of Tasks added or removed since, stay uncommitted; the rest of the workflow state is committed. Commit those files in Repository → Commit; otherwise Close includes them.",
-      "postActionHeldShared": "The step is finished. The shared workflow files ({{paths}}) also hold another workflow change that is not committed yet, so they stay uncommitted, and so do the files of any Task this step adds or removes. Commit them in Repository → Commit.",
+      "postActionHeldShared": "The step is finished. The shared workflow files ({{paths}}) hold a change whose other files are not committed yet, so they stay uncommitted, and so do the files of any Task this step adds or removes. Commit them in Repository → Commit.",
       "postActionNoOperation": "The step is finished. SpecFlow made no commit now, because this finish was already recorded earlier. If its files are still uncommitted, commit them in Repository → Commit.",
       "alreadyFinished": "This step was already finished. What you can do now is shown below.",
       "firstStepNotStarted": "The agent did not start {{step}} after the specification was created.",

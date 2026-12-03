@@ -309,6 +309,47 @@ describe('a repeated finish (F16)', () => {
     expect(dependencies.store.applied).toHaveLength(applied);
   });
 
+  /**
+   * Memory dependencies whose repeated finish's empty change publishes a pending journal recorded
+   * with `recoveredSummary` (a crashed publication).
+   */
+  function withPendingJournal(recoveredSummary: string, events: StepFinishedEvent[]) {
+    const memory = memoryDependencies(catalogue);
+
+    return {
+      ...memory,
+      store: {
+        ...memory.store,
+        apply: async (specId: string, change: ExecutionChange) => {
+          const own = await memory.store.apply(specId, change);
+
+          return Object.keys(change).length === 0
+            ? { recovered: 'recovered-id', recoveredSummary }
+            : own;
+        },
+      },
+      postActions: {
+        afterStepFinished: (event: StepFinishedEvent) => {
+          events.push(event);
+
+          return Promise.resolve([]);
+        },
+      },
+    };
+  }
+
+  it('never names another operation’s pending change at a repeated finish published before', async () => {
+    const events: StepFinishedEvent[] = [];
+    // The pending journal is a Task's status change that crashed mid-publication, not this finish.
+    const dependencies = withPendingJournal('set task b on-hold', events);
+    await startSpecification(dependencies);
+    await finishRequirements(dependencies, 'Agreed.');
+
+    await finishRequirements(dependencies, 'Agreed.');
+
+    expect(events.at(-1)).toMatchObject({ replayed: true, operationIds: [] });
+  });
+
   it('runs the post actions after the change is published, again for a repeated finish', async () => {
     const events: StepFinishedEvent[] = [];
     const result: PostActionResult = { action: 'commit-execution-state', status: 'completed' };
@@ -318,10 +359,17 @@ describe('a repeated finish (F16)', () => {
       ...memory,
       store: {
         ...memory.store,
-        // The repeated finish's empty change publishes a pending journal (a crashed publication).
+        // The repeated finish's empty change publishes a pending journal (a crashed publication of
+        // this finish: its summary names it).
         apply: async (specId: string, change: ExecutionChange) => {
           const own = await memory.store.apply(specId, change);
-          const answer = Object.keys(change).length === 0 ? { recovered: 'recovered-id' } : own;
+          const answer =
+            Object.keys(change).length === 0
+              ? {
+                  recovered: 'recovered-id',
+                  recoveredSummary: 'finish step requirements (attempt 1)',
+                }
+              : own;
           applied.push(answer);
 
           return answer;

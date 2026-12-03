@@ -37,13 +37,17 @@ const plan = (entries: LedgerEntry[], operationIds: string[], pending = new Set<
   planOwnerCommit({ entries, directory: DIR, operationIds, pending });
 
 /** What the commit takes: the plan's closure without what `withShared` holds (no Task moved). */
-async function committed(entries: LedgerEntry[], operationIds: string[], moved: string[] = []) {
+async function committed(
+  entries: LedgerEntry[],
+  operationIds: string[],
+  moved: string[] = [],
+  initial?: HeldExecutionState,
+) {
   const { closure, shared } = plan(entries, operationIds);
   const held = await withShared(
-    undefined,
+    initial,
     {
       ledger: entries,
-      operations: new Set(operationIds),
       entries,
       closure,
       index: INDEX,
@@ -136,10 +140,23 @@ describe('the shared files', () => {
 
     const { paths, held } = await committed(entries, ['create-a'], ['a', 'b']);
 
-    // The run record holds only this commit's own operation: it goes (shared files join none).
-    expect(paths).toEqual([SPEC_RUN]);
-    expect(held).toMatchObject({ shared: [INDEX] });
-    expect(held?.paths).toEqual([INDEX, manifestOf('a'), runOf('a')].sort());
+    // The run record holds this commit's own operation, whose Task waits with the index: it waits
+    // too, so HEAD never shows the run past a step whose Tasks it lacks. Nothing is committed.
+    expect(paths).toEqual([]);
+    expect(held).toMatchObject({ shared: [SPEC_RUN, INDEX].sort() });
+    expect(held?.paths).toEqual([INDEX, SPEC_RUN, manifestOf('a'), runOf('a')].sort());
+  });
+
+  it('hold the run record when an edited file of the commit’s own operation is held', async () => {
+    const entries = [entry(SPEC_RUN, ['finish']), entry(DOCUMENT, ['finish'])];
+
+    const { paths, held } = await committed(entries, ['finish'], [], {
+      edited: [DOCUMENT],
+      paths: [DOCUMENT],
+    });
+
+    expect(paths).toEqual([]);
+    expect(held).toMatchObject({ edited: [DOCUMENT], paths: [DOCUMENT, SPEC_RUN].sort() });
   });
 
   it('hold the index but commit an edit of a Task HEAD already registers', async () => {
@@ -180,9 +197,9 @@ describe('the shared files', () => {
       entry(runOf('a'), ['finish-a']),
     ];
 
-    expect(
-      foreignSharedOf(entries, new Set([SPEC_RUN]), new Set([SPEC_RUN, runOf('a')]), new Set()),
-    ).toEqual([SPEC_RUN]);
+    expect(foreignSharedOf(entries, new Set([SPEC_RUN]), new Set([SPEC_RUN, runOf('a')]))).toEqual([
+      SPEC_RUN,
+    ]);
   });
 });
 

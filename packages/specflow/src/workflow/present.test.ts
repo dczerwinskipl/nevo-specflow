@@ -289,10 +289,10 @@ describe('finishLines', () => {
         { action: 'commit-execution-state', status: 'skipped', reason: 'no-operation' },
       ]),
     ).toEqual([
-      'Kept uncommitted: tasks/index.yaml also holds another uncommitted workflow change. Commit ' +
-        'it from Repository (or `nevo-specflow commit`).',
-      'No commit made now: the step was already finished, and SpecFlow no longer knows which ' +
-        'files that change saved. If they are still uncommitted, commit them from Repository ' +
+      'Kept uncommitted: tasks/index.yaml holds a change whose other files are not committed ' +
+        'yet. Commit it from Repository (or `nevo-specflow commit`).',
+      'No commit made now: this change was already recorded earlier, and SpecFlow no longer ' +
+        'knows which files it saved. If they are still uncommitted, commit them from Repository ' +
         '(or `nevo-specflow commit`).',
     ]);
   });

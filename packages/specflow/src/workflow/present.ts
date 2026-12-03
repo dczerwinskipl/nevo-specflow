@@ -410,8 +410,8 @@ export function postActionLines(postActions: readonly PostActionResult[]): strin
 
     if (post.status === 'skipped' && post.reason === 'no-operation') {
       return [
-        'No commit made now: the step was already finished, and SpecFlow no longer knows which ' +
-          'files that change saved. If they are still uncommitted, commit them from Repository ' +
+        'No commit made now: this change was already recorded earlier, and SpecFlow no longer ' +
+          'knows which files it saved. If they are still uncommitted, commit them from Repository ' +
           '(or `nevo-specflow commit`).',
       ];
     }
@@ -429,8 +429,8 @@ export function postActionLines(postActions: readonly PostActionResult[]): strin
           : []),
         ...(shared.length > 0
           ? [
-              `Kept uncommitted: ${shared.join(', ')} also holds another uncommitted workflow ` +
-                'change. Commit it from Repository (or `nevo-specflow commit`).',
+              `Kept uncommitted: ${shared.join(', ')} holds a change whose other files are not ` +
+                'committed yet. Commit it from Repository (or `nevo-specflow commit`).',
             ]
           : []),
       ];

@@ -271,6 +271,45 @@
     .state-line button {
       font-size: 13px;
     }
+    .state-picker {
+      position: relative;
+    }
+    .state-menu {
+      position: absolute;
+      z-index: 3;
+      top: calc(100% + 6px);
+      left: 0;
+      width: 256px;
+      max-width: calc(100vw - 80px);
+      padding: 6px;
+      background: var(--raised);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: 0 8px 24px #0005;
+    }
+    .state-menu .context {
+      font-size: 12px;
+      padding: 8px;
+      margin: 0;
+    }
+    .state-menu button {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      width: 100%;
+      min-height: 44px;
+      text-align: left;
+      padding: 8px;
+    }
+    .state-menu .check {
+      width: 14px;
+      flex-shrink: 0;
+    }
+    .state-menu small {
+      display: block;
+      color: var(--secondary);
+      font-size: 12px;
+    }
     .note {
       font-size: 13px;
       color: var(--secondary);
@@ -558,8 +597,38 @@
               <div class="facts">
                 <span>Typ: Zachowanie</span>
                 <div class="state-line">
-                  <span>Stan autora: <span class="state-title" id="state"></span></span
-                  ><button class="secondary" id="change">Zmień</button>
+                  <span>Stan autora:</span>
+                  <div class="state-picker">
+                    <button
+                      class="secondary"
+                      id="change"
+                      aria-haspopup="menu"
+                      aria-expanded="false"
+                      aria-controls="stateMenu"
+                    >
+                      <span id="state"></span> <span aria-hidden="true">⌄</span>
+                    </button>
+                    <div
+                      class="state-menu"
+                      id="stateMenu"
+                      role="menu"
+                      aria-label="Stan autora zapisanej treści"
+                      hidden
+                    >
+                      <p class="context">Dotyczy zapisanej treści.</p>
+                      <p class="context" id="menuDirty" hidden>
+                        Masz niezapisane zmiany. Twoje zmiany pozostaną w edytorze.
+                      </p>
+                      <button role="menuitemradio" aria-checked="false" data-state="Draft">
+                        <span class="check" aria-hidden="true"></span
+                        ><span>Draft<small>W opracowaniu</small></span>
+                      </button>
+                      <button role="menuitemradio" aria-checked="false" data-state="Ready">
+                        <span class="check" aria-hidden="true"></span
+                        ><span>Ready<small>Autor uznaje treść za gotową</small></span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
                 <div id="initial" hidden>
                   <span>Treść początkowa</span><br />Ten dokument nadal zawiera treść początkową.
@@ -633,6 +702,9 @@ Do dopracowania: wygasły odnośnik.</textarea>
       const defaultPreview = $('preview').innerHTML;
       const icon =
         '<svg viewBox="0 0 18 20" fill="none" stroke="currentColor" aria-hidden="true"><path d="M4 2h7l4 4v12H4z M11 2v5h4"/></svg>';
+      // Proposed document-with-pencil variant, within the same glyph slot; not an edit action.
+      const draftIcon =
+        '<svg viewBox="0 0 18 20" fill="none" stroke="currentColor" aria-hidden="true"><path d="M8 18H3V2h8l4 4v3 M11 2v5h4 M9 15l5-5 2 2-5 5-3 1z M13 11l2 2"/></svg>';
       function render() {
         docs[1].state = state;
         docs[1].baseline = scenario === 'baseline';
@@ -644,32 +716,27 @@ Do dopracowania: wygasły odnośnik.</textarea>
           row.innerHTML =
             '<button class="open" title="' +
             d.name +
+            (d.state === 'Draft' ? ' · Draft — w opracowaniu' : '') +
             '" aria-label="Otwórz ' +
             d.name +
+            (d.state === 'Draft' ? ', Draft — w opracowaniu' : '') +
             '"><span class="glyph">' +
-            icon +
+            (d.state === 'Draft' ? draftIcon : icon) +
             (d.baseline ? '<i class="dot"></i>' : '') +
             '</span><span class="name">' +
             d.name +
             '</span></button>' +
-            (d.state
-              ? '<button class="status ' +
-                (i === 1 && scenario === 'baseline' ? 'warning' : '') +
-                '" aria-label="Stan dokumentu ' +
+            (i === 1 && scenario === 'baseline'
+              ? '<button class="status warning" aria-label="Blokuje krok: ' +
                 d.name +
-                ': ' +
-                d.state +
-                '">' +
-                (i === 1 && scenario === 'baseline' ? '⚠ ' : '') +
-                d.state +
-                (i === 1 && scenario === 'unknown' ? ' ?' : '') +
-                '</button>'
+                '">⚠</button>'
               : '') +
             '<button class="more" aria-label="Pokaż ścieżkę ' +
             d.name +
             '">⋯</button>';
           row.querySelector('.open').onclick = () => openDoc(i);
-          if (d.state) row.querySelector('.status').onclick = (e) => inspect(i, e.currentTarget);
+          if (row.querySelector('.status'))
+            row.querySelector('.status').onclick = (e) => inspect(i, e.currentTarget);
           row.querySelector('.more').onclick = (e) =>
             show(
               'Ścieżka pliku',
@@ -685,12 +752,22 @@ Do dopracowania: wygasły odnośnik.</textarea>
           (scenario === 'unknown' && selected === 1 ? ' (ostatnio potwierdzony)' : '');
         $('change').hidden = !docs[selected].state;
         $('change').disabled = locked;
+        $('change').setAttribute(
+          'aria-label',
+          'Stan autora: ' + (docs[selected].state || 'Poza zakresem'),
+        );
+        $('menuDirty').hidden = !dirty;
+        document.querySelectorAll('[data-state]').forEach((button) => {
+          const checked = button.dataset.state === docs[selected].state;
+          button.setAttribute('aria-checked', String(checked));
+          button.querySelector('.check').textContent = checked ? '✓' : '';
+        });
         $('initial').hidden = !docs[selected].baseline;
         $('workflow').hidden = !(scenario === 'baseline' && selected === 1);
         $('dirty').hidden = !dirty;
         $('save').hidden = !dirty;
         $('edit').hidden = locked || !docs[selected].state || scenario === 'format';
-        $('state').parentElement.parentElement.hidden = !docs[selected].state;
+        $('change').closest('.state-line').hidden = !docs[selected].state;
         $('preview').innerHTML =
           scenario === 'format'
             ? `<h1>Konfiguracja odzyskiwania dostępu</h1><pre class="path">{
@@ -708,6 +785,7 @@ Do dopracowania: wygasły odnośnik.</textarea>
             : 'Tylko do odczytu: Specification jest zarchiwizowana. Stan autora pozostaje widoczny.';
       }
       function openDoc(i) {
+        closeStateMenu(false);
         selected = i;
         editing = false;
         dirty = i === 1 && scenario === 'readyDirty';
@@ -717,6 +795,7 @@ Do dopracowania: wygasły odnośnik.</textarea>
         $('tabname').focus();
       }
       function show(title, body, trigger) {
+        closeStateMenu(false);
         lastTrigger = trigger;
         $('dialogTitle').textContent = title;
         $('dialogBody').innerHTML = body;
@@ -747,32 +826,66 @@ Do dopracowania: wygasły odnośnik.</textarea>
           trigger,
         );
       }
-      $('change').onclick = (e) => {
-        show(
-          'Zmień stan autora',
-          '<p class="path">' +
-            docs[selected].name +
-            '</p><p>Dotyczy zapisanej treści. Ready nie oznacza review i nie zmienia wymagań workflow.</p>' +
-            (dirty
-              ? '<p class="warning">Masz niezapisane zmiany. Dotyczy zapisanej treści. Twoje zmiany pozostaną w edytorze.</p>'
-              : '') +
-            '<div class="choices"><button class="secondary" data-state="Draft">Draft — w opracowaniu</button><button class="secondary" data-state="Ready">Ready — autor uznaje treść za gotową</button></div><p class="support">Późniejsze zmiany treści zachowują wybrany stan.</p>',
-          e.currentTarget,
-        );
-        document.querySelectorAll('[data-state]').forEach((button) => {
-          button.disabled = button.dataset.state === docs[selected].state;
-          button.onclick = () => {
-            docs[selected].state = button.dataset.state;
-            if (selected === 1) state = button.dataset.state;
-            close();
-            render();
+      function closeStateMenu(restoreFocus = true) {
+        const wasOpen = !$('stateMenu').hidden;
+        $('stateMenu').hidden = true;
+        $('change').setAttribute('aria-expanded', 'false');
+        if (wasOpen && restoreFocus) $('change').focus();
+      }
+      function openStateMenu() {
+        if (locked) return;
+        $('stateMenu').hidden = false;
+        $('change').setAttribute('aria-expanded', 'true');
+        (
+          $('stateMenu').querySelector('[aria-checked="true"]') ||
+          $('stateMenu').querySelector('[data-state]')
+        ).focus();
+      }
+      $('change').onclick = () => {
+        if ($('stateMenu').hidden) openStateMenu();
+        else closeStateMenu();
+      };
+      $('change').onkeydown = (e) => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          openStateMenu();
+        }
+      };
+      document.querySelectorAll('[data-state]').forEach((button) => {
+        button.onclick = () => {
+          if (locked) return;
+          const changed = docs[selected].state !== button.dataset.state;
+          docs[selected].state = button.dataset.state;
+          if (selected === 1) state = button.dataset.state;
+          closeStateMenu();
+          render();
+          if (changed)
             $('announce').textContent =
               'Stan autora: ' +
               docs[selected].state +
               '. Treść dokumentu nie została zapisana ani zmieniona.';
-          };
-        });
+        };
+      });
+      $('stateMenu').onkeydown = (e) => {
+        const options = [...$('stateMenu').querySelectorAll('[data-state]')];
+        const index = options.indexOf(document.activeElement);
+        if (['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(e.key)) {
+          e.preventDefault();
+          options[
+            e.key === 'Home'
+              ? 0
+              : e.key === 'End'
+                ? options.length - 1
+                : (index + (e.key === 'ArrowDown' ? 1 : -1) + options.length) % options.length
+          ].focus();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          closeStateMenu();
+        } else if (e.key === 'Tab') closeStateMenu(false);
       };
+      document.addEventListener('pointerdown', (e) => {
+        if (!e.target.closest('.state-picker')) closeStateMenu(false);
+      });
       function close() {
         $('dialog').close();
         lastTrigger?.focus();
@@ -813,6 +926,7 @@ Do dopracowania: wygasły odnośnik.</textarea>
           e.currentTarget,
         );
       $('scenario').onchange = () => {
+        closeStateMenu(false);
         scenario = $('scenario').value;
         state =
           scenario === 'legacy'

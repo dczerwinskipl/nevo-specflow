@@ -23,9 +23,9 @@ related:
 # Explicit document authoring state
 
 Design-only proposal for [#232](https://github.com/dczerwinskipl/nevo-specflow/issues/232).
-The five owner decisions below are accepted. The complete composition, defaults and
-migration proposal still require owner approval before production implementation.
-An independent Narrow/Wide mock review is recorded below; it does not certify real components
+The owner decisions below are accepted, including defaults and the revised interaction direction.
+The discreet Draft glyph proposed below still needs visual acceptance. No implementation is authorized.
+A historical independent Narrow/Wide mock review is recorded below; it does not certify the revised mock, real components
 or the future backend. This draft does not change current product or
 architecture contracts, deliver the backend capability, or close #232.
 
@@ -51,6 +51,14 @@ this proposal needs an accepted extension, not a UI-only state cache.
 5. **Allow an explicit change while the editor has unsaved changes**, applying it to the
    saved version. Say **„Dotyczy zapisanej treści”** before the action. Never save
    automatically, discard the editor draft or silently mark that draft as saved.
+6. **New in-scope documents start Draft; existing documents have no inferred declaration.**
+   This includes newly imported/registered text. Existing absent metadata reads as
+   **Nie określono** in document details; reads do not migrate or infer readiness.
+7. **Filename first in the tree.** No permanent textual state column. Propose a discreet
+   Draft cue only; do not repeat Ready or Nie określono on every file. Full state remains
+   available in opened-document details.
+8. **Change state directly through a small existing dropdown.** No separate Zmień button
+   or choice dialog. The selection applies to saved content, preserving the rules above.
 
 Ready is a sticky document declaration, not a certificate permanently tied to an
 unchanging content hash. A coherent saved version is needed when declaring it; later
@@ -59,13 +67,13 @@ semantics, authorization and conflict handling as the human UI.
 
 ## User task and first scan
 
-Entry: Documents tree → identify a file and its declared authoring state → open the file
+Entry: Documents tree → identify a file, with a discreet cue when Draft → open the file
 → inspect saved content and any separate workflow requirement → explicitly declare or
 retract readiness → receive confirmed feedback → continue editing or leave.
 
 Tree hierarchy remains owned by [Documents tree](../../../product/specflow/ui/documents-tree.md).
 This addition answers **“Is this still in progress, or has its author declared it ready?”**
-beside file identity. It does not outrank a missing file, an actual workflow blocker or a
+in document details. It does not outrank a missing file, an actual workflow blocker or a
 read-only reason. States never reorder files or introduce a second row line.
 
 For the opened document the first questions are: **Which document am I reading? What
@@ -73,11 +81,11 @@ has its author declared? Can I change that declaration, and which content does i
 to?** The existing filename/tab and content heading remain identity anchors. A compact
 **Stan autora: Draft / Ready / Nie określono** line belongs beside the existing type and
 initial-content lead because it explains this particular document, including on touch
-when its tree is not visible. The small secondary **Zmień** control belongs on that line;
+when its tree is not visible. The current value itself is the compact dropdown trigger;
 Save keeps its existing primary header position when dirty. No new status card, dashboard,
 header action cluster, tree mutation shortcut or global navigation is proposed.
 
-## Proposed state vocabulary and defaults — owner approval pending
+## State vocabulary and defaults — accepted by owner
 
 | State         | Meaning and presentation                                                                                                |
 | ------------- | ----------------------------------------------------------------------------------------------------------------------- |
@@ -85,7 +93,7 @@ header action cluster, tree mutation shortcut or global navigation is proposed.
 | Ready         | Its author explicitly considers saved content ready. Neutral text; no review/approval badge or automatic success claim. |
 | Nie określono | No saved declaration is known for this existing document. This is a read fallback, not a third author-selectable state. |
 
-**Recommendation:** newly created, imported or newly registered in-scope text starts
+**Accepted:** newly created, imported or newly registered in-scope text starts
 Draft. Existing records without a declaration remain **Nie określono** until an actor
 explicitly selects Draft or Ready. Do not infer either from contentState, age, filename,
 Git history, external frontmatter, workflow state or the fact that the file exists.
@@ -93,35 +101,33 @@ This recommendation avoids falsely attributing a declaration to the original aut
 bulk migration and retrospective readiness are out of scope. An unreadable state source
 is **unavailable**, not this honest legacy-absence fallback.
 
-## Proposed interaction and composition — owner approval pending
+## Revised interaction and composition
 
-**Tree.** Preserve type/format glyph and the existing neutral baseline dot. Propose a
-short, neutral trailing authoring label; full **Nie określono** remains readable while
-the filename truncates. One state inspection entry groups the distinct facts under
-their names: authoring declaration, initial content if present, and workflow relation.
-An actual blocker keeps its warning icon and attention tone; the authoring text itself
-does not acquire warning/success meaning. No additional content-state glyph is invented.
-The file ellipsis remains for file operations. Tree inspection offers explanation only;
-the actual change is in the opened document where saved-content context is available.
-The full filename/path remains selectable through the existing explicit path route.
+**Tree — glyph proposal awaiting visual acceptance.** Use a neutral document-with-pencil
+glyph for Draft in the existing file-icon slot; retain type/format through the existing
+type presentation and full file details. This is a state variant of that document glyph,
+not an extra trailing control or a new column. Ready and absent declarations use the
+ordinary type/format glyph: an unmarked file does not imply Ready. Preserve the existing
+baseline dot as a distinct overlay; a Draft file may also have initial content.
+No warning colour, success colour, opacity reduction or extra row line is introduced.
+The proposed pencil is not an edit action: clicking the row still opens the document.
+Its accessible row description includes “Draft — w opracowaniu”; hover title can repeat
+that fact but is not the only way to discover it on touch. Opening the document exposes
+the full state. Existing baseline/workflow inspection and actual warning controls retain
+their meanings and attention tone. The ellipsis remains for file operations.
 
-This permanent short textual authoring label is a **proposed product-owned extension**
-to the existing adaptive state composition, which currently reduces workflow controls to
-a glyph below a 28rem row container. A learned new Draft/Ready glyph would hide the new
-distinction; two separate trailing state controls would consume the filename budget.
-Retain one inspection control and one file menu. Accepting this extension and its narrow
-file-name budget is part of the pending composition approval; do not silently change the
-shared default or the Overview/Task rows. The mock makes this proposal visible.
+**Opened document — accepted interaction direction.** Beside **Stan autora**, the current
+value and a chevron open a small dropdown. Compose existing Menu, MenuTrigger,
+MenuContent, MenuRadioGroup and MenuRadioItem (with existing Button/Typography and
+MenuNote for saved-content context), as in existing preference menus; no new DS primitive.
+Offer **Draft — w opracowaniu** and **Ready — autor uznaje treść za gotową**, with the
+current choice checked. Nie określono is displayed when absent, not a selectable reset.
+Choosing a different item explicitly submits that target state and closes the dropdown.
+Selecting the current value is a no-op; Escape/outside dismissal changes nothing and
+returns focus through the existing menu primitive. No second confirmation or dialog.
 
-**Opened document.** Zmień opens a bounded state-choice dialog naming the full file,
-current state and saved-content scope. It offers **Draft — w opracowaniu** and
-**Ready — autor uznaje treść za gotową**; current value is identified and cannot issue
-a redundant change. Choosing explicitly submits that target state. Closing/Escape
-cancels without mutation and returns focus to Zmień. Recommend no extra confirmation:
-this is an explicit, reversible declaration rather than an irreversible action.
-
-When dirty, retain the draft and visible dirty marker throughout the interaction. The
-choice dialog says: **„Masz niezapisane zmiany. Dotyczy zapisanej treści. Twoje zmiany
+The menu states **„Dotyczy zapisanej treści”** before either option. When dirty, retain
+the draft and visible dirty marker; the menu adds **„Masz niezapisane zmiany. Twoje zmiany
 pozostaną w edytorze.”** The content header still offers Save independently. After
 success: **„Stan autora: Ready.”** or **„Stan autora: Draft.”** in a polite live region;
 do not announce “Saved” for a metadata-only change. The tree and opened document show
@@ -144,7 +150,7 @@ workflow section requirements keep their owners and wording.
 | Content or metadata conflict        | Nothing is silently overwritten. Preserve draft, refresh current state/saved-content facts and explain the change; the actor inspects and explicitly chooses again. Do not automatically replay the original intention against a different version.                                                                 |
 | Unknown mutation outcome            | “Nie wiadomo, czy stan autora został zmieniony”; identify last confirmed value. Offer Check state/reconcile the same operation before another declaration. A fresh read alone is insufficient to start a competing mutation while that operation can still finish.                                                  |
 | Read-only Specification             | Authoring state remains visible; action unavailable with a readable reason. Archive, branch/policy or active-attempt restrictions are authoritative capabilities, not locally inferred permissions.                                                                                                                 |
-| Read-only text format               | JSON/YAML and other registered text without an editor may still expose Zmień when metadata capability allows; no invented Edit/Save action.                                                                                                                                                                         |
+| Read-only text format               | JSON/YAML and other registered text without an editor may still expose the state dropdown when metadata capability allows; no invented Edit/Save action.                                                                                                                                                            |
 | Missing file / no longer registered | Existing missing/unclassified UI remains and no new declaration is available. A missing file does not erase previously stored metadata; its file problem has priority over the authoring cue. Removing the registration removes that entry's metadata. Preserve any editor draft using its existing recovery rules. |
 
 Technical work must support coherent current reads, explicit target mutations, truthful
@@ -170,12 +176,13 @@ Keep the existing shell's split threshold at 840px and maximum tree width 360px.
 (mock at 1280px) shows tree and document; Compact keeps the 1/3 tree. Narrow (390px)
 stacks tree → document; the document header Back returns to Documents with tabs/draft
 preserved and no adjacent Close. Long names truncate on the row, not inside the full-path
-disclosure; long dialog text wraps. Ultra-wide does not expand the tree or state budget.
+disclosure; long dropdown descriptions wrap within the available surface width. Ultra-wide does not expand the tree or state budget.
 
 Reuse existing tree keyboard navigation and independent sibling controls, never nested
-buttons. State inspection and Zmień work by keyboard and touch without hover. Enter/Space
-activate controls; Escape closes disclosure/dialog; modal focus is trapped and returns
-to its trigger. Controls keep DS compact visual geometry and existing 44px coarse-pointer
+buttons. State inspection and the dropdown work by keyboard and touch without hover. Enter/Space
+open the menu, arrows navigate choices and Escape dismisses it without mutation, returning
+focus to its trigger. Existing disclosure dialogs retain their modal focus handling.
+Controls keep DS compact visual geometry and existing 44px coarse-pointer
 hit areas; do not increase row height just to make room for this addition. Current state
 and refusal reasons must remain readable even when a mutation is unavailable. Use text
 in addition to any semantic icon/colour. Do not move focus into a refusal or auto-open
@@ -183,18 +190,18 @@ state inspection on external changes; announce important changes without stealin
 
 ## Component ownership and mock boundary
 
-| Region                                    | Existing owner and proposed use                                                                                                                |
-| ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Split/stack, Back, filename/tabs, Save    | Existing AppWorkspace/ItemTabs and Documents composition unchanged.                                                                            |
-| Tree row, glyph, baseline dot, file menu  | Existing shared document-tree composition; no new DS primitive.                                                                                |
-| Authoring summary + combined state detail | Product-owned extension to shared document-state policy/TreeStateControl; pending textual-label decision above. No second parallel classifier. |
-| Opened state line                         | Product-owned lead composition using Typography and secondary Button.                                                                          |
-| Choice and recovery                       | Existing Dialog, Button, InlineNote/Alert and live-region conventions; product owns semantics/copy/capabilities.                               |
+| Region                                   | Existing owner and proposed use                                                                                  |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| Split/stack, Back, filename/tabs, Save   | Existing AppWorkspace/ItemTabs and Documents composition unchanged.                                              |
+| Tree row, glyph, baseline dot, file menu | Existing shared document-tree composition; no new DS primitive.                                                  |
+| Draft glyph + existing state details     | Product-owned extension of document-state presentation; no new trailing state control or parallel classifier.    |
+| Opened state line and choice             | Existing Typography, Button, Menu/MenuRadioGroup/MenuRadioItem and MenuNote; product owns declaration semantics. |
+| Recovery                                 | Existing InlineNote/Alert and live-region conventions; product owns capabilities and saved-content copy.         |
 
 Inspected source: TreeRows, TreeStateControl, DocumentTreeLevel, useDocumentStateRow,
 DocumentEditor, DocumentPane, DocumentNodeMenu, DS Button/Badge and generated dark tokens.
 The [HTML mock](mock.html) is standalone **synthetic design evidence**, not a component
-implementation or backend proof. Native dialog/buttons and simplified shell/typography
+implementation or backend proof. Native buttons, a simplified radio menu, inspection dialogs and shell/typography
 approximate the owners above; it does not use or redefine production DS components.
 No production model, API, store, persistence, route, workflow or Overview was changed.
 Real DS Storybook and composed-application review remain prerequisites during implementation.
@@ -214,29 +221,31 @@ concurrent declaration; external content changes preserving Ready; reload from a
 state; extreme filename with selectable full path; keyboard and touch reachability.
 
 Mock self-review evidence and limitations are recorded in [review-evidence.json](review-evidence.json).
-On 2026-12-03 a second agent first inspected the Wide document, Narrow tree and dirty-state choice
+The earlier independent review applies only to the superseded text-label/dialog version:
+on 2026-12-03 a second agent first inspected the Wide document, Narrow tree and dirty-state choice
 screens before reading this contract, then independently exercised the mock at 1280 and 390px.
 Saved-only declaration preserved the unsaved buffer; Save preserved Ready and did not promote Draft;
 Escape returned focus; a text preview allowed metadata changes; baseline/workflow cues coexisted;
 there was no page overflow or JavaScript error. No blocker was found for these proposed interactions.
 This verifies the synthetic design only, not production components, persistence or concurrency.
-**Full owner approval remains pending.** Accepted core decisions are not blanket approval of the
-composition/defaults below.
+That result is not carried forward as approval of the revised glyph/dropdown mock.
+**Remaining visual decision:** accept or adjust the discreet document-with-pencil Draft glyph.
+Defaults, absence handling, filename priority, full details and dropdown direction are decided.
+The revised mock still needs its own independent review before any claim of a passing UX gate.
 
 Direct review images: [Wide document](wide-1280-draft.png), [Narrow tree](narrow-390-tree.png),
 [Narrow document](narrow-390-draft.png), [saved-only choice with an unsaved draft](narrow-390-ready-dirty-choice.png).
 
 ## Dependencies and handoff
 
-- **Decided:** five owner decisions above; preserve them through later technical preparation.
-- **Open:** approve defaults/legacy fallback, permanent textual tree summary and choice placement.
-  Independent Narrow/Wide mock review is complete; product owner approval remains outstanding.
+- **Decided:** all eight owner decisions above; preserve them through later technical preparation.
+- **Open:** visual acceptance of the Draft glyph; independent review of the revised mock.
 - **Technical unblock:** accepted persistence/API capability with authorization, coherent reads,
   conflict and unknown-outcome behavior; architecture/Docs capability owner resolves it.
 - **Integration:** use the merged #169 baseline (`00100e030`), including its document-state
   presentation and active-attempt read-only policy. The technical proposal records the inspected
   registry/attempt-commit boundary. No Overview or workflow implementation is changed here.
-- **Continue now:** review this design and prepare the separate persistence proposal. Production
+- **Continue now:** design revision only; the owner explicitly withholds implementation of #232. Production
   implementation waits for owner-approved design, independent responsive UX review and exact
   authoritative technical contracts. Task execution, Sessions, Overview, #254 and postponed #250
   remain outside this proposal; unrelated #238/#240 delivery remains independent.

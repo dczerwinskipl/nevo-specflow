@@ -57,8 +57,9 @@ schema/reference change, not to this proposal's illustrative terminology.
   provider data, Project Home preferences or a filename convention.
 - Missing metadata has the honest projection **Not specified**. Do not infer a value from the
   file's bytes or fill missing fields during a read.
-- The suggested defaults for newly created/registered/imported documents are recorded as
-  **proposals awaiting product review** in the UX document; they are not migration rules in force.
+- Owner-approved defaults: newly created/registered/imported in-scope text starts Draft;
+  existing absent declarations remain absent. Reads do not backfill metadata. These are
+  design decisions, not implemented migration rules.
 - A successful explicit transition rotates the generation identity. An identical operation replay
   returns its recorded outcome. Re-selecting the current value can be a no-op, without an extra Git
   commit; it still respects request identity and current preconditions.
@@ -140,8 +141,9 @@ Publish through the normal journal, claim and commit/ledger policy:
 This is one cohesive feature extending an existing owner, not a separate metadata service or a
 new approval subsystem. The following still separate a reviewed design from executable tasks:
 
-1. Owner review of proposed UX/defaults and narrow/wide mock. Five core product decisions have
-   already been accepted in the conversation; this does not approve every new proposal here.
+1. Owner visual acceptance of the revised Draft glyph and review of the revised narrow/wide
+   mock. Defaults, absent legacy declarations, filename priority, full state in details and
+   direct dropdown selection are accepted; the owner has not authorized implementation.
 2. Approval and promotion of the bounded registry exception, exact schema/read/mutation contract,
    metadata revision semantics and version compatibility. Engine + shared contracts own this work.
 3. Use the merged [#169](https://github.com/dczerwinskipl/nevo-specflow/pull/169) contract,

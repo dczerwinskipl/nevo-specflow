@@ -1,38 +1,15 @@
 {
-  "scope": "Synthetic standalone mock self-review only; no backend, persistence or component/independent review proof",
-  "viewports": [
-    {
-      "width": 1280,
-      "height": 900
-    },
-    {
-      "width": 390,
-      "height": 844,
-      "touch": true
-    }
-  ],
+  "revision": "2026-12-03 owner feedback: Draft-only glyph and direct dropdown",
+  "scope": "Revised synthetic mock author self-review only; no production implementation, persistence or independent first-read proof",
+  "viewports": [320, 390, 1280],
   "passed": [
-    "Wide no page overflow",
-    "Escape restores choice-trigger focus",
-    "Save leaves Ready unchanged",
-    "Declaring Ready retains unsaved editor text",
-    "Saving Draft does not declare Ready",
-    "Narrow tree no overflow",
-    "Touch action exposes saved-content scope",
-    "legacy no page overflow",
-    "readonly no page overflow",
-    "format no page overflow",
-    "Preview-only text permits authoring action",
-    "unknown no page overflow",
-    "Unknown outcome blocks competing declaration",
-    "conflict no page overflow",
-    "refusal no page overflow",
-    "Narrow dirty header reserves promoted slot for Save",
-    "Preview-only text shows synthetic JSON instead of Markdown"
+    "320px: Draft-only glyph, direct dropdown, saved-content context, Escape focus, dirty buffer preserved, Save preserves Draft, legacy absence, readonly/refusal/unknown lock, JSON metadata choice, scenario overflow checks",
+    "390px: Draft-only glyph, direct dropdown, saved-content context, Escape focus, dirty buffer preserved, Save preserves Draft, legacy absence, readonly/refusal/unknown lock, JSON metadata choice, scenario overflow checks",
+    "1280px: Draft-only glyph, direct dropdown, saved-content context, Escape focus, dirty buffer preserved, Save preserves Draft, legacy absence, readonly/refusal/unknown lock, JSON metadata choice, scenario overflow checks"
   ],
   "pageErrors": [],
-  "ownerApproval": "pending",
-  "independentFirstRead": {
+  "ownerApproval": "Defaults/absence, filename priority, details and dropdown direction accepted; proposed Draft glyph awaiting visual acceptance; implementation withheld",
+  "historicalIndependentFirstRead": {
     "date": "2026-12-03",
     "reviewer": "Second agent, independent of the mock author",
     "result": "No blocker in the reviewed synthetic interactions; full owner approval still pending",
@@ -49,24 +26,14 @@
       "Text preview permits metadata changes without Edit/Save",
       "Ready coexists with baseline and workflow requirements",
       "No page overflow or JavaScript errors"
-    ]
+    ],
+    "appliesTo": "Superseded permanent-text-label and choice-dialog mock only; does not approve the revised design"
   },
   "limitations": [
-    "Native controls approximate DS; real DS Storybook not started.",
+    "Native/simplified controls approximate existing DS Menu radio items; not production components.",
     "No network or real concurrency; recovery simulates a settled operation.",
     "Pending metadata request/loading not simulated.",
     "External edits and reload persistence require real authoritative backend verification.",
-    "320px/Compact/200% zoom are implementation verification prerequisites."
-  ],
-  "renderedInspection": [
-    "wide-1280-draft.png",
-    "wide-1280-ready-dirty-choice.png",
-    "narrow-390-tree.png",
-    "narrow-390-ready-dirty-choice.png",
-    "narrow-390-ready-baseline-workflow.png",
-    "narrow-390-unknown.png",
-    "narrow-390-conflict.png",
-    "narrow-390-state-disclosure.png",
-    "narrow-390-format.png"
+    "Revised mock independent first-read and real component/Compact/200% verification not performed."
   ]
 }

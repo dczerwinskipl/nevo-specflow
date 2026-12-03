@@ -35,6 +35,8 @@ Verification is Linux-first: on a Windows or macOS host run only unit tests and 
 
 Do not infer repository-specific rules when no matching documentation exists. Prefer the authoritative document over duplicated guidance in prompts or generated skills.
 
+For UI implementation or visual review involving materials, overlays, drawers, or appearance tokens, read `design-system.implementation.theming` before proposing or making changes. Preserve the approved appearance unless the owner explicitly approves a visual change; do not treat intentional Glass translucency as a defect.
+
 When the user requests an end-to-end screen design or delivery process, select `nevo-agents:screen-coordinator` for the coordinating invocation. The coordinator owns scope and handoffs; specialist profiles retain their own responsibilities. The profile does not itself provide agent spawning or automatic session switching.
 
 ## Working in a new Specification worktree

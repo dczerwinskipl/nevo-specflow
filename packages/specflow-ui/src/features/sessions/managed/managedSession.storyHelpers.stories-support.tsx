@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { waitFor } from 'storybook/test';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppShell, AppWorkspaceProvider } from '@nevo/ui';
+import type { AppLocale } from '../../../i18n/i18n';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { NotificationProvider } from '../../../shared/notifications/notifications';
 
@@ -17,13 +18,20 @@ import { NotificationProvider } from '../../../shared/notifications/notification
 export const NARROW_VIEWPORT = { viewport: { value: 'mobile1', isRotated: false } };
 export const WIDE_VIEWPORT = { viewport: { value: 'desktop1440', isRotated: false } };
 
-export function Environment({ children }: { children: React.ReactNode }) {
+export function Environment({
+  children,
+  locale = 'pl',
+}: {
+  children: React.ReactNode;
+  /** The README captures render in English; the contract stories assert Polish copy. */
+  locale?: AppLocale;
+}) {
   const [query] = useState(
     () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
   );
 
   return (
-    <StoryLocalization locale="pl">
+    <StoryLocalization locale={locale}>
       <QueryClientProvider client={query}>
         <NotificationProvider>
           <div className="h-dvh">

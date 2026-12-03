@@ -260,12 +260,19 @@
       color: var(--secondary);
       display: grid;
       gap: 8px;
-      margin-bottom: 24px;
+      margin-bottom: 8px;
+    }
+    .metadata-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 4px 16px;
     }
     .state-line {
       display: flex;
       align-items: center;
-      gap: 12px;
+      gap: 8px;
       flex-wrap: wrap;
     }
     .state-line button {
@@ -278,8 +285,8 @@
       position: absolute;
       z-index: 3;
       top: calc(100% + 6px);
-      left: 0;
-      width: 256px;
+      right: 0;
+      width: 208px;
       max-width: calc(100vw - 80px);
       padding: 6px;
       background: var(--raised);
@@ -313,7 +320,7 @@
     .note {
       font-size: 13px;
       color: var(--secondary);
-      margin-bottom: 20px;
+      margin-bottom: 8px;
     }
     .alert {
       border-left: 3px solid var(--attention);
@@ -595,38 +602,36 @@
             <div class="reading">
               <div id="alert"></div>
               <div class="facts">
-                <span>Typ: Zachowanie</span>
-                <div class="state-line">
-                  <span>Stan autora:</span>
-                  <div class="state-picker">
-                    <button
-                      class="secondary"
-                      id="change"
-                      aria-haspopup="menu"
-                      aria-expanded="false"
-                      aria-controls="stateMenu"
-                    >
-                      <span id="state"></span> <span aria-hidden="true">⌄</span>
-                    </button>
-                    <div
-                      class="state-menu"
-                      id="stateMenu"
-                      role="menu"
-                      aria-label="Stan autora zapisanej treści"
-                      hidden
-                    >
-                      <p class="context">Dotyczy zapisanej treści.</p>
-                      <p class="context" id="menuDirty" hidden>
-                        Masz niezapisane zmiany. Twoje zmiany pozostaną w edytorze.
-                      </p>
-                      <button role="menuitemradio" aria-checked="false" data-state="Draft">
-                        <span class="check" aria-hidden="true"></span
-                        ><span>Draft<small>W opracowaniu</small></span>
+                <div class="metadata-row">
+                  <span>Typ: Zachowanie</span>
+                  <div class="state-line">
+                    <span>Stan autora:</span>
+                    <div class="state-picker">
+                      <button
+                        class="secondary"
+                        id="change"
+                        aria-haspopup="menu"
+                        aria-expanded="false"
+                        aria-controls="stateMenu"
+                        title="Stan autora zapisanej treści"
+                      >
+                        <span id="state"></span> <span aria-hidden="true">⌄</span>
                       </button>
-                      <button role="menuitemradio" aria-checked="false" data-state="Ready">
-                        <span class="check" aria-hidden="true"></span
-                        ><span>Ready<small>Autor uznaje treść za gotową</small></span>
-                      </button>
+                      <div
+                        class="state-menu"
+                        id="stateMenu"
+                        role="menu"
+                        aria-label="Stan autora zapisanej treści"
+                        hidden
+                      >
+                        <p class="context">Dotyczy zapisanej treści.</p>
+                        <button role="menuitemradio" aria-checked="false" data-state="Draft">
+                          <span class="check" aria-hidden="true"></span><span>Draft</span>
+                        </button>
+                        <button role="menuitemradio" aria-checked="false" data-state="Ready">
+                          <span class="check" aria-hidden="true"></span><span>Ready</span>
+                        </button>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -642,8 +647,14 @@
                   widoczny.
                 </div>
               </div>
-              <div id="dirty" class="note" hidden>
-                Niezapisane zmiany. Stan autora dotyczy zapisanej treści.
+              <div
+                id="dirty"
+                class="note"
+                title="Niezapisane zmiany pozostaną w edytorze. Stan autora dotyczy zapisanej treści."
+                aria-description="Niezapisane zmiany pozostaną w edytorze. Stan autora dotyczy zapisanej treści."
+                hidden
+              >
+                Niezapisane zmiany
               </div>
               <div id="announce" role="status" aria-live="polite"></div>
               <div id="preview">
@@ -720,7 +731,11 @@ Do dopracowania: wygasły odnośnik.</textarea>
             '" aria-label="Otwórz ' +
             d.name +
             (d.state === 'Draft' ? ', Draft — w opracowaniu' : '') +
-            '"><span class="glyph">' +
+            '"><span class="glyph" ' +
+            (d.state === 'Draft'
+              ? 'role="img" aria-label="Draft — deklaracja autora: w opracowaniu" title="Draft — deklaracja autora: w opracowaniu"'
+              : 'aria-hidden="true"') +
+            '>' +
             (d.state === 'Draft' ? draftIcon : icon) +
             (d.baseline ? '<i class="dot"></i>' : '') +
             '</span><span class="name">' +
@@ -756,7 +771,6 @@ Do dopracowania: wygasły odnośnik.</textarea>
           'aria-label',
           'Stan autora: ' + (docs[selected].state || 'Poza zakresem'),
         );
-        $('menuDirty').hidden = !dirty;
         document.querySelectorAll('[data-state]').forEach((button) => {
           const checked = button.dataset.state === docs[selected].state;
           button.setAttribute('aria-checked', String(checked));
@@ -908,6 +922,7 @@ Do dopracowania: wygasły odnośnik.</textarea>
       };
       $('editor').oninput = () => {
         dirty = true;
+        $('announce').textContent = '';
         render();
       };
       $('search').oninput = render;

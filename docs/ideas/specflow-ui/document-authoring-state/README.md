@@ -24,7 +24,8 @@ related:
 
 Design-only proposal for [#232](https://github.com/dczerwinskipl/nevo-specflow/issues/232).
 The owner decisions below are accepted, including defaults and the revised interaction direction.
-The discreet Draft glyph proposed below still needs visual acceptance. No implementation is authorized.
+The owner accepted the Draft glyph direction subject to the semantic/accessibility conditions below.
+This revision makes the requested compact metadata refinement. No implementation is authorized.
 A historical independent Narrow/Wide mock review is recorded below; it does not certify the revised mock, real components
 or the future backend. This draft does not change current product or
 architecture contracts, deliver the backend capability, or close #232.
@@ -59,6 +60,10 @@ this proposal needs an accepted extension, not a UI-only state cache.
    available in opened-document details.
 8. **Change state directly through a small existing dropdown.** No separate Zmień button
    or choice dialog. The selection applies to saved content, preserving the rules above.
+9. **Draft glyph conditions:** a tooltip and accessible name identify the author's
+   declaration, not editing or unsaved content. Do not reuse the document-with-pencil
+   glyph for unsaved changes. Ordinary and Draft glyphs share size, contrast and position,
+   without extra colour or badges. Omitting a Ready cue in the tree is deliberate.
 
 Ready is a sticky document declaration, not a certificate permanently tied to an
 unchanging content hash. A coherent saved version is needed when declaring it; later
@@ -84,6 +89,10 @@ initial-content lead because it explains this particular document, including on 
 when its tree is not visible. The current value itself is the compact dropdown trigger;
 Save keeps its existing primary header position when dirty. No new status card, dashboard,
 header action cluster, tree mutation shortcut or global navigation is proposed.
+Type and authoring state form one compact metadata row, wrapping only when its available
+width requires it. Conditional **Niezapisane zmiany** sits directly below that row;
+it uses text, not the Draft pencil. Do not reserve a blank status block or show this
+message when clean.
 
 ## State vocabulary and defaults — accepted by owner
 
@@ -103,7 +112,7 @@ is **unavailable**, not this honest legacy-absence fallback.
 
 ## Revised interaction and composition
 
-**Tree — glyph proposal awaiting visual acceptance.** Use a neutral document-with-pencil
+**Tree — accepted direction with explicit conditions.** Use a neutral document-with-pencil
 glyph for Draft in the existing file-icon slot; retain type/format through the existing
 type presentation and full file details. This is a state variant of that document glyph,
 not an extra trailing control or a new column. Ready and absent declarations use the
@@ -111,8 +120,12 @@ ordinary type/format glyph: an unmarked file does not imply Ready. Preserve the 
 baseline dot as a distinct overlay; a Draft file may also have initial content.
 No warning colour, success colour, opacity reduction or extra row line is introduced.
 The proposed pencil is not an edit action: clicking the row still opens the document.
-Its accessible row description includes “Draft — w opracowaniu”; hover title can repeat
-that fact but is not the only way to discover it on touch. Opening the document exposes
+The icon tooltip and accessible name say **“Draft — deklaracja autora: w opracowaniu”**;
+the row's accessible name also includes Draft. Use the existing Tooltip primitive for
+hover/focus in production (native title approximates it in this mock), not a new icon action.
+The glyphs share the same dimensions, stroke, neutral contrast and icon-slot alignment.
+The pencil must not indicate active editing or unsaved changes elsewhere in this feature.
+The tooltip is not the only way to discover the state on touch. Opening the document exposes
 the full state. Existing baseline/workflow inspection and actual warning controls retain
 their meanings and attention tone. The ellipsis remains for file operations.
 
@@ -120,18 +133,22 @@ their meanings and attention tone. The ellipsis remains for file operations.
 value and a chevron open a small dropdown. Compose existing Menu, MenuTrigger,
 MenuContent, MenuRadioGroup and MenuRadioItem (with existing Button/Typography and
 MenuNote for saved-content context), as in existing preference menus; no new DS primitive.
-Offer **Draft — w opracowaniu** and **Ready — autor uznaje treść za gotową**, with the
+Offer two short options, **Draft** and **Ready**, with the
 current choice checked. Nie określono is displayed when absent, not a selectable reset.
 Choosing a different item explicitly submits that target state and closes the dropdown.
 Selecting the current value is a no-op; Escape/outside dismissal changes nothing and
 returns focus through the existing menu primitive. No second confirmation or dialog.
 
-The menu states **„Dotyczy zapisanej treści”** before either option. When dirty, retain
-the draft and visible dirty marker; the menu adds **„Masz niezapisane zmiany. Twoje zmiany
-pozostaną w edytorze.”** The content header still offers Save independently. After
+The compact menu states **„Dotyczy zapisanej treści”** once before its two options;
+do not repeat descriptions or a second dirty warning in the selector. When dirty, retain
+the draft and the conditional **„Niezapisane zmiany”** line in document details. Its
+accessible description explains that changes remain in the editor and declaration applies
+to saved content. The content header still offers Save independently. After
 success: **„Stan autora: Ready.”** or **„Stan autora: Draft.”** in a polite live region;
 do not announce “Saved” for a metadata-only change. The tree and opened document show
-the same confirmed declaration. An unrelated later Save says Saved and preserves it.
+the same confirmed declaration. **Saving changed content while Ready keeps Ready.** Save
+does not declare readiness, demote Ready or clear an existing declaration. The actor must
+explicitly select Draft to retract Ready. An unrelated later Save says Saved and preserves it.
 
 No authoring-state filter, bulk action, history view, author/time badge, automatic agent
 completion policy or reminder is proposed in this first delivery. Existing path, type
@@ -229,8 +246,9 @@ Escape returned focus; a text preview allowed metadata changes; baseline/workflo
 there was no page overflow or JavaScript error. No blocker was found for these proposed interactions.
 This verifies the synthetic design only, not production components, persistence or concurrency.
 That result is not carried forward as approval of the revised glyph/dropdown mock.
-**Remaining visual decision:** accept or adjust the discreet document-with-pencil Draft glyph.
-Defaults, absence handling, filename priority, full details and dropdown direction are decided.
+The owner accepted the direction with the icon conditions and compact metadata refinements
+recorded above. Defaults, absence handling, filename priority, full details and dropdown
+direction are decided. This is a bounded refinement, not a request for another large iteration.
 The revised mock still needs its own independent review before any claim of a passing UX gate.
 
 Direct review images: [Wide document](wide-1280-draft.png), [Narrow tree](narrow-390-tree.png),
@@ -238,8 +256,9 @@ Direct review images: [Wide document](wide-1280-draft.png), [Narrow tree](narrow
 
 ## Dependencies and handoff
 
-- **Decided:** all eight owner decisions above; preserve them through later technical preparation.
-- **Open:** visual acceptance of the Draft glyph; independent review of the revised mock.
+- **Decided:** all nine owner decisions above; preserve them through later technical preparation.
+- **Review limitation:** independent review of the refined mock has not been performed;
+  do not claim a new passing independent UX gate.
 - **Technical unblock:** accepted persistence/API capability with authorization, coherent reads,
   conflict and unknown-outcome behavior; architecture/Docs capability owner resolves it.
 - **Integration:** use the merged #169 baseline (`00100e030`), including its document-state

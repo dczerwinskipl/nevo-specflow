@@ -1,5 +1,14 @@
-import { useCallback, useLayoutEffect, useState, type CSSProperties, type Ref } from 'react';
+import {
+  useCallback,
+  useContext,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type Ref,
+} from 'react';
 import { DEFAULT_THEME, themeNames, type ThemeName } from '../../../design-system/themes';
+import { PortalOpenState } from './portalOpenState';
 
 /** Brand inputs and derived roles may also be overridden inline by a consumer. */
 export const portalBrandInputs: readonly `--${string}`[] = [
@@ -80,10 +89,31 @@ function sameScope(previous: PortalScopeSnapshot | null, next: PortalScopeSnapsh
  * has no layout or accessibility footprint and also captures raw DOM theme scopes. Observe only
  * while the surface exists; layout synchronization supplies the scope before its first paint.
  */
-export function usePortalScope<T extends HTMLElement>(forwardedRef?: Ref<T>) {
+export function usePortalScope<T extends HTMLElement>(
+  forwardedRef?: Ref<T>,
+  options: { open?: boolean; forceMount?: boolean } = {},
+) {
+  const root = useContext(PortalOpenState);
+  const active = options.forceMount ? true : (options.open ?? root?.open ?? true);
+  const register = root?.register;
   const [source, setSource] = useState<HTMLTemplateElement | null>(null);
+  const sourceRef = useRef<HTMLTemplateElement | null>(null);
   const [surface, setSurface] = useState<T | null>(null);
   const [snapshot, setSnapshot] = useState<PortalScopeSnapshot | null>(null);
+  const [prepared, setPrepared] = useState(false);
+  const sourceNode = useCallback((node: HTMLTemplateElement | null) => {
+    sourceRef.current = node;
+    setSource(node);
+  }, []);
+  const prepare = useCallback(() => {
+    const origin = sourceRef.current?.parentElement;
+    if (origin) {
+      const next = readPortalScope(origin);
+      setSnapshot((previous) => (sameScope(previous, next) ? previous : next));
+      setPrepared(true);
+    }
+  }, []);
+  useLayoutEffect(() => register?.(prepare), [register, prepare]);
 
   const ref = useCallback(
     (node: T | null) => {
@@ -102,6 +132,16 @@ export function usePortalScope<T extends HTMLElement>(forwardedRef?: Ref<T>) {
     },
     [forwardedRef],
   );
+
+  // Resolve the source before mounting any panel. Reading it after mount can start a control's
+  // colour transition from the page brand even when the update itself happens before paint.
+  useLayoutEffect(() => {
+    if (active) {
+      prepare();
+    } else if (!active) {
+      setPrepared(false);
+    }
+  }, [source, active, prepare]);
 
   useLayoutEffect(() => {
     const origin = source?.parentElement;
@@ -127,7 +167,8 @@ export function usePortalScope<T extends HTMLElement>(forwardedRef?: Ref<T>) {
   }, [source, surface]);
 
   return {
-    source: <template ref={setSource} data-nevo-portal-source="" style={{ display: 'none' }} />,
+    ready: !active || surface !== null || prepared,
+    source: <template ref={sourceNode} data-nevo-portal-source="" style={{ display: 'none' }} />,
     ref,
     attributes: {
       'data-nevo-theme': snapshot?.theme,

@@ -11,6 +11,7 @@ import { cn } from '../../../lib';
 import { Icon, type IconGlyph } from '../../foundations/Icon';
 import { Typography } from '../../foundations/Typography';
 import { usePortalScope } from '../../foundations/Environment/usePortalScope';
+import { withPortalOpenState } from '../../foundations/Environment/portalOpenState';
 import { menuItemDefaults, menuItemVariants } from './Menu';
 
 /**
@@ -19,7 +20,7 @@ import { menuItemDefaults, menuItemVariants } from './Menu';
  * Looks exactly like `Menu`. Pass `disabled` to `ContextMenuTrigger` to keep the browser's own
  * context menu (for example with a mouse, where the same actions are offered on hover).
  */
-export const ContextMenu = RadixContextMenu.Root;
+export const ContextMenu = withPortalOpenState(RadixContextMenu.Root);
 export const ContextMenuTrigger = RadixContextMenu.Trigger;
 
 export type ContextMenuContentProps = ComponentPropsWithoutRef<typeof RadixContextMenu.Content> & {
@@ -34,30 +35,32 @@ export const ContextMenuContent = forwardRef<
   ref,
 ) {
   const capture = useDesignMetadata('Menu');
-  const scope = usePortalScope(ref);
+  const scope = usePortalScope(ref, { forceMount: props.forceMount });
 
   return (
     <>
       {scope.source}
-      <RadixContextMenu.Portal container={container}>
-        <RadixContextMenu.Content
-          {...scope.attributes}
-          ref={scope.ref}
-          className={cn(
-            'menu-content',
-            floatingContentClassName,
-            // Same caps as `MenuContent`, on the context menu's own available-space variables.
-            'w-56 [&]:min-w-0 max-w-[var(--radix-context-menu-content-available-width)] max-h-[var(--radix-context-menu-content-available-height)] overflow-y-auto',
-            className,
-          )}
-          collisionPadding={collisionPadding}
-          style={{ ...scope.style, ...style }}
-          {...props}
-          {...capture}
-        >
-          <div {...designSlot('Menu', 'items')}>{children}</div>
-        </RadixContextMenu.Content>
-      </RadixContextMenu.Portal>
+      {scope.ready && (
+        <RadixContextMenu.Portal container={container}>
+          <RadixContextMenu.Content
+            {...scope.attributes}
+            ref={scope.ref}
+            className={cn(
+              'menu-content',
+              floatingContentClassName,
+              // Same caps as `MenuContent`, on the context menu's own available-space variables.
+              'w-56 [&]:min-w-0 max-w-[var(--radix-context-menu-content-available-width)] max-h-[var(--radix-context-menu-content-available-height)] overflow-y-auto',
+              className,
+            )}
+            collisionPadding={collisionPadding}
+            style={{ ...scope.style, ...style }}
+            {...props}
+            {...capture}
+          >
+            <div {...designSlot('Menu', 'items')}>{children}</div>
+          </RadixContextMenu.Content>
+        </RadixContextMenu.Portal>
+      )}
     </>
   );
 });

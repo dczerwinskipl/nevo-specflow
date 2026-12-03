@@ -70,6 +70,7 @@ export type PortalScenario =
   | 'raw-live'
   | 'live'
   | 'nested'
+  | 'nested-combobox'
   | 'overflow'
   | 'caller'
   | 'default-open'
@@ -94,6 +95,7 @@ function PortalExample({
   const [open, setOpen] = useState(scenario === 'default-open');
   const legacyTrigger = useRef<HTMLButtonElement>(null);
   const firstFrame = useRef(0);
+  const [openChanges, setOpenChanges] = useState<boolean[]>([]);
   const firstPaintRef = useCallback((node: HTMLDivElement | null) => {
     cancelAnimationFrame(firstFrame.current);
     if (node) {
@@ -124,6 +126,12 @@ function PortalExample({
             <Button>Nested action</Button>
           </PopoverContent>
         </Popover>
+      )}
+      {scenario === 'nested-combobox' && (
+        <Combobox aria-label="Nested scoped combobox">
+          <ComboboxItem value="one">Nested first option</ComboboxItem>
+          <ComboboxItem value="two">Nested second option</ComboboxItem>
+        </Combobox>
       )}
     </div>
   );
@@ -189,7 +197,19 @@ function PortalExample({
       );
     case 'dialog':
       return (
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog
+          {...(scenario === 'default-open' ? { defaultOpen: true } : { open })}
+          onOpenChange={(next) => {
+            setOpen(next);
+            setOpenChanges((changes) => [...changes, next]);
+          }}
+        >
+          {scenario === 'default-open' && (
+            <>
+              <output data-testid="open-changes">{JSON.stringify(openChanges)}</output>
+              <Button onClick={toggle}>Switch closed source environment</Button>
+            </>
+          )}
           <DialogTrigger asChild>{trigger}</DialogTrigger>
           <DialogContent
             ref={scenario === 'default-open' ? firstPaintRef : undefined}

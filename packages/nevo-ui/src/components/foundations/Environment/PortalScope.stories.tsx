@@ -12,6 +12,7 @@ const meta = {
   component: PortalScopeFixture,
   args: { family: 'menu', scenario: 'basic' },
   parameters: { layout: 'padded' },
+  tags: ['contract'],
   argTypes: {
     family: { control: 'select', options: portalFamilies },
   },
@@ -191,6 +192,43 @@ export const ProgrammaticDefaultOpen: Story = {
         'default-open action fill',
       ),
     );
+    equal(
+      context.canvas.getByTestId('open-changes').textContent,
+      '[]',
+      'defaultOpen does not emit a change',
+    );
+    equal(
+      document.activeElement,
+      body().getByTestId('scoped-action'),
+      'Initial focus reaches the action',
+    );
+    await close('dialog', context);
+    equal(
+      context.canvas.getByTestId('open-changes').textContent,
+      '[false]',
+      'Closing emits one change',
+    );
+    await context.userEvent.click(
+      context.canvas.getByRole('button', { name: 'Switch closed source environment' }),
+    );
+    const reopened = await open('dialog', context);
+    await waitFor(() => {
+      equal(
+        reopened.dataset.firstPaintTheme,
+        'dark',
+        'Reopening resolves a changed source before first paint',
+      );
+      equal(
+        reopened.dataset.firstPaintFill,
+        getComputedStyle(context.canvas.getByTestId('reference-action')).backgroundColor,
+        'Reopening has the updated brand on its first frame',
+      );
+    });
+    equal(
+      context.canvas.getByTestId('open-changes').textContent,
+      '[false,true]',
+      'Reopening emits one change',
+    );
     await close('dialog', context);
   },
 };
@@ -288,6 +326,36 @@ export const TransformedClippingHost: Story = {
         'Focus returns to the trigger',
       ),
     );
+  },
+};
+
+export const ComboboxInsideDialog: Story = {
+  args: { family: 'dialog', scenario: 'nested-combobox' },
+  tags: ['contract'],
+  play: async (context) => {
+    const outer = await open('dialog', context);
+    const input = body().getByRole('combobox', { name: 'Nested scoped combobox' });
+    await context.userEvent.click(input);
+    await matchesScope(await surface('combobox'), context.canvas.getByTestId('scope-reference'));
+    await context.userEvent.click(body().getByRole('option', { name: 'Nested second option' }));
+    await waitFor(() =>
+      equal(
+        (input as HTMLInputElement).value,
+        'Nested second option',
+        'A modal does not block the Combobox option',
+      ),
+    );
+    equal(
+      outer.getAttribute('data-state'),
+      'open',
+      'Selection does not close the enclosing Dialog',
+    );
+    await context.userEvent.click(input);
+    await body().findByRole('listbox');
+    await context.userEvent.keyboard('{Escape}');
+    await waitFor(() => equal(body().queryByRole('listbox'), null, 'Escape closes the list first'));
+    equal(outer.getAttribute('data-state'), 'open', 'Escape belongs to the inner overlay');
+    await close('dialog', context);
   },
 };
 

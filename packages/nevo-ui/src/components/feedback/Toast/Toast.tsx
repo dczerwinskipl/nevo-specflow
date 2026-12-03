@@ -1,5 +1,5 @@
 import * as ToastPrimitive from '@radix-ui/react-toast';
-import { forwardRef, type ComponentPropsWithoutRef, type ComponentRef } from 'react';
+import { forwardRef, useState, type ComponentPropsWithoutRef, type ComponentRef } from 'react';
 import { cn } from '../../../lib';
 import { designSlot, useDesignMetadata } from '@nevo/figma-capture/metadata';
 import { IconButton } from '../../actions/IconButton';
@@ -27,22 +27,34 @@ export const Toast = forwardRef<
   ComponentPropsWithoutRef<typeof ToastPrimitive.Root>
 >(function Toast({ className, style, ...props }, ref) {
   const capture = useDesignMetadata('Toast');
-  const scope = usePortalScope(ref);
+  const [uncontrolledOpen, setUncontrolledOpen] = useState(props.defaultOpen ?? true);
+  const open = props.open ?? uncontrolledOpen;
+  const scope = usePortalScope(ref, { open, forceMount: props.forceMount });
 
   return (
     <>
       {scope.source}
-      <ToastPrimitive.Root
-        {...scope.attributes}
-        ref={scope.ref}
-        className={cn(
-          'material-frosted relative flex flex-col gap-1 rounded-composite border border-border-default p-4 pr-12 text-content-primary',
-          className,
-        )}
-        style={{ ...scope.style, ...style }}
-        {...props}
-        {...capture}
-      />
+      {scope.ready && (
+        <ToastPrimitive.Root
+          {...scope.attributes}
+          ref={scope.ref}
+          className={cn(
+            'material-frosted relative flex flex-col gap-1 rounded-composite border border-border-default p-4 pr-12 text-content-primary',
+            className,
+          )}
+          style={{ ...scope.style, ...style }}
+          {...props}
+          open={open}
+          onOpenChange={(next) => {
+            if (props.open === undefined) {
+              setUncontrolledOpen(next);
+            }
+
+            props.onOpenChange?.(next);
+          }}
+          {...capture}
+        />
+      )}
     </>
   );
 });

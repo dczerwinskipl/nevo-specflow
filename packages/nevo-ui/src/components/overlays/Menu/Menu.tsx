@@ -24,8 +24,9 @@ import {
 import { Icon, type IconGlyph } from '../../foundations/Icon';
 import { Typography } from '../../foundations/Typography';
 import { usePortalScope } from '../../foundations/Environment/usePortalScope';
+import { withPortalOpenState } from '../../foundations/Environment/portalOpenState';
 
-export const Menu = DropdownMenu.Root;
+export const Menu = withPortalOpenState(DropdownMenu.Root);
 export const MenuTrigger = DropdownMenu.Trigger;
 export const MenuGroup = DropdownMenu.Group;
 
@@ -74,39 +75,41 @@ export const MenuContent = forwardRef<ComponentRef<typeof DropdownMenu.Content>,
     ref,
   ) {
     const capture = useDesignMetadata('Menu');
-    const scope = usePortalScope(ref);
+    const scope = usePortalScope(ref, { forceMount: props.forceMount });
 
     return (
       <>
         {scope.source}
-        <DropdownMenu.Portal container={container}>
-          <DropdownMenu.Content
-            {...scope.attributes}
-            ref={scope.ref}
-            align={align}
-            className={cn(
-              'menu-content',
-              floatingContentClassName,
-              // Height counterpart to the existing `available-width` cap just below: without it, a
-              // menu taller than the collision-detected space Radix leaves it (e.g. a popover with
-              // several labeled sections and per-item descriptions open near the bottom of a short
-              // mobile viewport) silently clips past the viewport edge instead of scrolling its own
-              // content — `floatingContentClassName`'s own `overflow-hidden` (from
-              // `floatingSurfaceClassName`) was built for corner-radius clipping, not meant to hide
-              // overflowing content (a long section at 390px wide was clipped). `overflow-y-auto` scrolls the menu's own content inside its fixed
-              // rounded/bordered surface instead.
-              'w-56 [&]:min-w-0 max-w-[var(--radix-dropdown-menu-content-available-width)] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto',
-              className,
-            )}
-            collisionPadding={collisionPadding}
-            sideOffset={sideOffset}
-            style={{ ...scope.style, ...style }}
-            {...props}
-            {...capture}
-          >
-            <div {...designSlot('Menu', 'items')}>{children}</div>
-          </DropdownMenu.Content>
-        </DropdownMenu.Portal>
+        {scope.ready && (
+          <DropdownMenu.Portal container={container}>
+            <DropdownMenu.Content
+              {...scope.attributes}
+              ref={scope.ref}
+              align={align}
+              className={cn(
+                'menu-content',
+                floatingContentClassName,
+                // Height counterpart to the existing `available-width` cap just below: without it, a
+                // menu taller than the collision-detected space Radix leaves it (e.g. a popover with
+                // several labeled sections and per-item descriptions open near the bottom of a short
+                // mobile viewport) silently clips past the viewport edge instead of scrolling its own
+                // content — `floatingContentClassName`'s own `overflow-hidden` (from
+                // `floatingSurfaceClassName`) was built for corner-radius clipping, not meant to hide
+                // overflowing content (a long section at 390px wide was clipped). `overflow-y-auto` scrolls the menu's own content inside its fixed
+                // rounded/bordered surface instead.
+                'w-56 [&]:min-w-0 max-w-[var(--radix-dropdown-menu-content-available-width)] max-h-[var(--radix-dropdown-menu-content-available-height)] overflow-y-auto',
+                className,
+              )}
+              collisionPadding={collisionPadding}
+              sideOffset={sideOffset}
+              style={{ ...scope.style, ...style }}
+              {...props}
+              {...capture}
+            >
+              <div {...designSlot('Menu', 'items')}>{children}</div>
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        )}
       </>
     );
   },

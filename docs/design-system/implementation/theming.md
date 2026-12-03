@@ -166,7 +166,11 @@ portal stays under `<body>` or the caller's explicit `container`; its positionin
 and scroll-lock owners do not change.
 
 The shared environment hook places an inert, non-rendering `template` at the content's source and
-synchronizes the existing panel before its first paint. While the panel is mounted it observes only
+resolves its snapshot before the opening primitive mounts the panel, including `defaultOpen`.
+Radix roots prepare registered sources in a layout phase before opening; React Aria and Toast
+surfaces likewise wait for their snapshot. This avoids starting descendant colour transitions from
+the page brand. Controlled state, change callbacks, focus, exit presence and portal hosts remain
+owned by their existing primitives. While the panel is mounted the hook observes only
 its source ancestors' theme, brand, style and class attributes, then disconnects on unmount. Nested
 overlays inherit the environment of their declaring surface. No application-wide DOM observation or
 polling is needed.

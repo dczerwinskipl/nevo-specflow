@@ -1,5 +1,11 @@
-import type { ReactNode } from 'react';
-import { Dialog, Modal, ModalOverlay, Popover } from 'react-aria-components';
+import { useContext, type ReactNode } from 'react';
+import {
+  Dialog,
+  Modal,
+  ModalOverlay,
+  Popover,
+  OverlayTriggerStateContext,
+} from 'react-aria-components';
 import { floatingSurfaceClassName } from '../../../../design-system/floatingRecipes';
 import { cn } from '../../../../lib';
 import { usePortalScope } from '../../../foundations/Environment/usePortalScope';
@@ -18,12 +24,18 @@ export function AdaptivePickerSurface({
   className,
   presentation,
 }: AdaptivePickerSurfaceProps) {
-  const scope = usePortalScope<HTMLElement>();
+  const state = useContext(OverlayTriggerStateContext);
+  const scope = usePortalScope<HTMLElement>(undefined, { open: state?.isOpen });
+  const opening = {
+    isOpen: state ? state.isOpen && scope.ready : undefined,
+    onOpenChange: (next: boolean) => state?.setOpen(next),
+  };
   if (presentation === 'mobile') {
     return (
       <>
         {scope.source}
         <ModalOverlay
+          {...opening}
           {...scope.attributes}
           ref={scope.ref}
           style={scope.style}
@@ -51,6 +63,7 @@ export function AdaptivePickerSurface({
     <>
       {scope.source}
       <Popover
+        {...opening}
         {...scope.attributes}
         ref={scope.ref}
         style={scope.style}

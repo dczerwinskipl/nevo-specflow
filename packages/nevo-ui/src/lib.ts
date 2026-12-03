@@ -1,6 +1,20 @@
 import { clsx, type ClassValue } from 'clsx';
 import { extendTailwindMerge, validators } from 'tailwind-merge';
+import { appearances } from './design-system/appearances';
 import { typographyVariantNames } from './design-system/resources';
+
+const backgroundImagePrefix = '--background-image-';
+const backgroundImages = [
+  ...new Set(
+    Object.values(appearances).flatMap(({ themes, shared }) =>
+      [shared, ...Object.values(themes)].flatMap((tokens) =>
+        Object.keys(tokens)
+          .filter((name) => name.startsWith(backgroundImagePrefix))
+          .map((name) => name.slice(backgroundImagePrefix.length)),
+      ),
+    ),
+  ),
+];
 
 const mergeClasses = extendTailwindMerge({
   extend: {
@@ -11,6 +25,8 @@ const mergeClasses = extendTailwindMerge({
       radius: [validators.isAnyNonArbitrary],
       spacing: [validators.isAnyNonArbitrary],
     },
+    // A named image and a background colour are independent, even though both use `bg-*`.
+    classGroups: { 'bg-image': [{ bg: backgroundImages }] },
   },
 });
 

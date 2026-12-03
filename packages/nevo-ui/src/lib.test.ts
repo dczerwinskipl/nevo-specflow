@@ -23,6 +23,26 @@ describe('cn', () => {
         'border-border-strong bg-surface-control shadow-(--shadow-raised)',
       ),
     ).toBe('border border-border-strong bg-surface-control shadow-(--shadow-raised)');
+    expect(cn('ring-2 ring-focus-ring', 'ring-4 ring-status-attention')).toBe(
+      'ring-4 ring-status-attention',
+    );
+  });
+
+  it('keeps named background images independent from the surface colour', () => {
+    expect(cn('bg-canvas', 'bg-app-base')).toBe('bg-canvas bg-app-base');
+    expect(cn('bg-workspace-material', 'bg-workspace')).toBe('bg-workspace-material bg-workspace');
+    const css = readFileSync(
+      new URL('./design-system/tokens.generated.css', import.meta.url),
+      'utf8',
+    );
+    const images = new Set(
+      [...css.matchAll(/--background-image-([a-z0-9-]+)\s*:/g)].map((match) => match[1]),
+    );
+    for (const name of images) {
+      expect(cn(`bg-${name}`, 'bg-canvas')).toBe(`bg-${name} bg-canvas`);
+      expect(cn('bg-canvas', `bg-${name}`)).toBe(`bg-canvas bg-${name}`);
+      expect(cn(`bg-${name}`, 'bg-none')).toBe('bg-none');
+    }
   });
 
   it('preserves different responsive, interaction and arbitrary-selector states', () => {

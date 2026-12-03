@@ -1,4 +1,4 @@
-import { useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { parseDate } from '@internationalized/date';
 import { Button as AriaButton, Heading as AriaHeading } from 'react-aria-components';
@@ -67,6 +67,7 @@ export type PortalFamily = (typeof portalFamilies)[number];
 export type PortalScenario =
   | 'basic'
   | 'raw-theme'
+  | 'raw-live'
   | 'live'
   | 'nested'
   | 'overflow'
@@ -92,12 +93,24 @@ function PortalExample({
 }) {
   const [open, setOpen] = useState(scenario === 'default-open');
   const legacyTrigger = useRef<HTMLButtonElement>(null);
+  const firstFrame = useRef(0);
+  const firstPaintRef = useCallback((node: HTMLDivElement | null) => {
+    cancelAnimationFrame(firstFrame.current);
+    if (node) {
+      firstFrame.current = requestAnimationFrame(() => {
+        node.dataset.firstPaintTheme = node.getAttribute('data-nevo-theme') ?? 'missing';
+        node.dataset.firstPaintFill = getComputedStyle(
+          node.querySelector('[data-testid="scoped-action"]')!,
+        ).backgroundColor;
+      });
+    }
+  }, []);
   const panel = { 'data-testid': 'scoped-panel' };
   const trigger = <Button>Open scoped overlay</Button>;
   const body = (
     <div className="grid gap-3">
       <Button data-testid="scoped-action">Scoped action</Button>
-      {scenario === 'live' && (
+      {(scenario === 'live' || scenario === 'raw-live') && (
         <Button variant="secondary" onClick={toggle}>
           Switch source environment
         </Button>
@@ -179,6 +192,7 @@ function PortalExample({
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger asChild>{trigger}</DialogTrigger>
           <DialogContent
+            ref={scenario === 'default-open' ? firstPaintRef : undefined}
             {...target}
             {...panel}
             {...(scenario === 'caller'
@@ -275,7 +289,7 @@ export function PortalScopeFixture({
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
   const theme = changed ? 'dark' : 'light';
   const brand = changed ? '#7c3aed' : '#1687ff';
-  const rawTheme = scenario === 'raw-theme';
+  const rawTheme = scenario === 'raw-theme' || scenario === 'raw-live';
   const clipped = scenario === 'overflow';
   const style = {
     '--color-action-primary': changed ? '#5b21b6' : 'color-mix(in oklab, #1687ff, black 24%)',

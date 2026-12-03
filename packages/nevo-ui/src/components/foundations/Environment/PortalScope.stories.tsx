@@ -171,6 +171,18 @@ export const ProgrammaticDefaultOpen: Story = {
   tags: ['contract'],
   play: async (context) => {
     const panel = await surface('dialog');
+    await waitFor(() => {
+      equal(
+        panel.dataset.firstPaintTheme,
+        'light',
+        'The first rendered frame already has the source theme',
+      );
+      equal(
+        panel.dataset.firstPaintFill,
+        getComputedStyle(context.canvas.getByTestId('reference-action')).backgroundColor,
+        'The first rendered frame already has the source brand',
+      );
+    });
     await matchesScope(panel, context.canvas.getByTestId('scope-reference'));
     await waitFor(() =>
       equal(
@@ -204,6 +216,11 @@ export const LiveEnvironmentChanges: Story = {
     );
     await close('dialog', context);
   },
+};
+
+export const LiveRawDomScope: Story = {
+  ...LiveEnvironmentChanges,
+  args: { family: 'dialog', scenario: 'raw-live' },
 };
 
 export const CallerThemeAndFillWin: Story = {

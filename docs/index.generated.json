@@ -2595,6 +2595,40 @@
       ]
     },
     {
+      "id": "ideas.specflow-ui.document-authoring-state-persistence",
+      "type": "architecture",
+      "title": "Document authoring state — persistence and mutation proposal",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/document-authoring-state/persistence.md",
+      "read_when": [
+        "planning the backend contract for document Draft and Ready in issue 232",
+        "distinguishing authoring metadata from content revisions and workflow approval"
+      ],
+      "summary": "Proposal for Engine-owned per-document authoring metadata, independent metadata concurrency and reuse of the document journal. No schema or production code is implemented.",
+      "related": [
+        "ideas.specflow-ui.document-authoring-state",
+        "architecture.runtime.document-manifest-and-registry",
+        "architecture.runtime.document-operation-transport",
+        "architecture.runtime.document-write-and-commit-queue",
+        "architecture.runtime.specification-documents",
+        "reference.api.specification-documents"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "server",
+        "cli",
+        "ui"
+      ],
+      "tags": [
+        "documents",
+        "authoring",
+        "readiness",
+        "concurrency",
+        "proposals"
+      ]
+    },
+    {
       "id": "product.specflow.ui.authentication-recovery",
       "type": "architecture",
       "title": "SpecFlow UI authentication recovery",
@@ -5623,6 +5657,37 @@
         "refresh",
         "invalidation",
         "performance"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.document-authoring-state",
+      "type": "product",
+      "title": "Explicit document authoring state — UX proposal (#232)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/document-authoring-state/README.md",
+      "read_when": [
+        "preparing explicit authoring state for Specification documents",
+        "reviewing Draft and Ready semantics before implementing issue 232"
+      ],
+      "summary": "Proposed advisory authoring state, owner decisions, tree and opened-document UX, recovery, responsive mock and remaining approval gates for issue 232.",
+      "related": [
+        "product.specflow.ui.documents-tree",
+        "product.specflow.ui.documents-editor-mode",
+        "product.specflow.ui.document-editor-client-behavior",
+        "design-system.principles.information-hierarchy",
+        "design-system.implementation.react.component-tree-and-scrolling"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "authoring",
+        "ready",
+        "draft",
+        "documents",
+        "ux"
       ]
     },
     {

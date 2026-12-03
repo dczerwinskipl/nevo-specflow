@@ -87,6 +87,7 @@ still open:
 - [Session association UX decision record](session-association-ux/README.md) (rationale and open
   follow-ups; a proposal)
 - [Storybook rework — open follow-ups](storybook-rework.md)
+- [Document authoring state — Draft/Ready proposal](document-authoring-state/README.md)
 - [Data loading, refresh, batching, and eventing](data-loading-refresh-and-eventing.md)
 - [Screen specifications index](screens/README.md)
 - [Large UI component specifications](components/README.md)

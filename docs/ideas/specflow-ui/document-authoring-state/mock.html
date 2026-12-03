@@ -1,0 +1,872 @@
+<!doctype html>
+<html lang="pl">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>#232 — syntetyczny projekt stanu autora</title>
+  <style>
+    /* Design evidence only. Values copied from Nevo dark tokens; native controls approximate DS. */
+    :root {
+      color-scheme: dark;
+      --canvas: #151618;
+      --surface: #202124;
+      --raised: #292b2e;
+      --text: #f0f0f2;
+      --secondary: #b3b5bb;
+      --muted: #a0a3ab;
+      --line: rgba(255, 255, 255, 0.07);
+      --selected: rgba(255, 255, 255, 0.075);
+      --primary: #2b6bff;
+      --attention: #e0b775;
+      --focus: #9abfff;
+      font:
+        14px/1.5 system-ui,
+        sans-serif;
+      background: var(--canvas);
+      color: var(--text);
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+    }
+    button,
+    input,
+    select {
+      font: inherit;
+    }
+    button {
+      color: inherit;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: 6px;
+      cursor: pointer;
+      padding: 7px 12px;
+      min-height: 36px;
+    }
+    button:hover {
+      background: var(--selected);
+    }
+    button:focus-visible,
+    input:focus-visible,
+    select:focus-visible {
+      outline: 2px solid var(--focus);
+      outline-offset: 2px;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    .secondary {
+      background: rgba(255, 255, 255, 0.055);
+      border-color: var(--line);
+    }
+    .primary {
+      background: var(--primary) !important;
+      color: white;
+    }
+    p {
+      margin: 0 0 12px;
+    }
+    h1 {
+      font-size: 24px;
+      line-height: 1.3;
+      margin: 20px 0 16px;
+    }
+    h2 {
+      font-size: 18px;
+      line-height: 1.4;
+      margin: 28px 0 12px;
+    }
+    .muted {
+      color: var(--muted);
+    }
+    .support {
+      color: var(--secondary);
+    }
+    .tools {
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px 16px;
+      border-bottom: 1px solid var(--line);
+      font-size: 13px;
+    }
+    .tools label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .tools select {
+      min-height: 36px;
+      max-width: 250px;
+      background: var(--surface);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+    }
+    .shell {
+      height: calc(100dvh - 60px);
+      min-height: 600px;
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      gap: 16px;
+      padding: 16px;
+    }
+    .nav {
+      padding: 12px 8px;
+    }
+    .nav strong {
+      font-size: 15px;
+    }
+    .nav p {
+      margin: 24px 12px 8px;
+    }
+    .nav button {
+      display: block;
+      width: 100%;
+      text-align: left;
+    }
+    .nav .selected {
+      background: var(--selected);
+    }
+    .workspace {
+      display: grid;
+      grid-template-columns: minmax(260px, 25%) minmax(0, 1fr);
+      background: #1c1d20;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+      min-width: 0;
+    }
+    .tree {
+      border-right: 1px solid var(--line);
+      min-width: 0;
+    }
+    .head {
+      min-height: 52px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 4px 12px;
+      gap: 8px;
+      border-bottom: 1px solid var(--line);
+      font-weight: 500;
+    }
+    .head .filename {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .head .buttons {
+      display: flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+    .search {
+      margin: 12px;
+      display: flex;
+      gap: 8px;
+    }
+    .search input {
+      width: 100%;
+      min-width: 0;
+      background: rgba(0, 0, 0, 0.14);
+      color: inherit;
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      padding: 8px;
+    }
+    .rows {
+      padding: 0 6px;
+    }
+    .row {
+      height: 40px;
+      display: flex;
+      align-items: center;
+      gap: 0;
+      min-width: 0;
+      border-radius: 6px;
+    }
+    .row.active {
+      background: var(--selected);
+    }
+    .open {
+      display: flex;
+      align-items: center;
+      text-align: left;
+      gap: 8px;
+      min-width: 0;
+      flex: 1;
+      padding: 6px;
+    }
+    .name {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .glyph {
+      position: relative;
+      flex-shrink: 0;
+      width: 18px;
+      height: 20px;
+    }
+    .glyph svg {
+      width: 18px;
+      height: 20px;
+    }
+    .dot {
+      position: absolute;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--muted);
+      right: 0;
+      bottom: 2px;
+      box-shadow: 0 0 0 2px #1c1d20;
+    }
+    .status {
+      font-size: 12px;
+      white-space: nowrap;
+      padding: 6px;
+      color: var(--secondary);
+    }
+    .warning {
+      color: var(--attention);
+    }
+    .more {
+      padding: 4px;
+      width: 28px;
+      flex-shrink: 0;
+    }
+    .doc {
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+    }
+    .article {
+      overflow: auto;
+      flex: 1;
+      padding: 24px 32px;
+    }
+    .reading {
+      max-width: 760px;
+      margin: auto;
+    }
+    .facts {
+      font-size: 13px;
+      color: var(--secondary);
+      display: grid;
+      gap: 8px;
+      margin-bottom: 24px;
+    }
+    .state-line {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .state-line button {
+      font-size: 13px;
+    }
+    .note {
+      font-size: 13px;
+      color: var(--secondary);
+      margin-bottom: 20px;
+    }
+    .alert {
+      border-left: 3px solid var(--attention);
+      padding: 12px 16px;
+      background: rgba(224, 183, 117, 0.05);
+      margin: 0 0 20px;
+      font-size: 13px;
+    }
+    .alert button {
+      margin-top: 8px;
+    }
+    .state-title {
+      color: var(--text);
+    }
+    .back,
+    .tree-open {
+      display: none;
+    }
+    .editor {
+      width: 100%;
+      min-height: 240px;
+      background: transparent;
+      color: inherit;
+      border: 0;
+      border-left: 28px solid rgba(255, 255, 255, 0.035);
+      padding: 12px;
+      font:
+        14px/1.7 ui-monospace,
+        monospace;
+      resize: vertical;
+    }
+    .dirty {
+      font-size: 13px;
+      color: var(--secondary);
+      padding-top: 8px;
+    }
+    .path {
+      overflow-wrap: anywhere;
+      user-select: text;
+      font-size: 13px;
+      color: var(--secondary);
+    }
+    dialog {
+      width: min(440px, calc(100vw - 32px));
+      padding: 24px;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      background: var(--raised);
+      color: var(--text);
+      box-shadow: 0 12px 30px -15px #0008;
+    }
+    dialog::backdrop {
+      background: rgba(0, 0, 0, 0.45);
+    }
+    dialog h2 {
+      margin: 0 0 12px;
+    }
+    dialog .choices {
+      display: grid;
+      gap: 8px;
+      margin: 20px 0;
+    }
+    dialog .choices button {
+      text-align: left;
+    }
+    dialog .close {
+      float: right;
+    }
+    dialog p {
+      font-size: 14px;
+    }
+    #announce {
+      font-size: 13px;
+      color: var(--secondary);
+      min-height: 20px;
+    }
+    button[hidden],
+    [hidden] {
+      display: none !important;
+    }
+    @media (max-width: 1079px) {
+      .shell {
+        grid-template-columns: 160px 1fr;
+        padding: 12px;
+        gap: 12px;
+      }
+      .workspace {
+        grid-template-columns: minmax(240px, 33.333%) minmax(0, 1fr);
+      }
+      .article {
+        padding: 24px;
+      }
+    }
+    @media (max-width: 839px) {
+      .shell {
+        display: block;
+        padding: 0;
+        min-height: 640px;
+      }
+      .nav {
+        display: none;
+      }
+      .workspace {
+        height: 100%;
+        display: block;
+        border: 0;
+        border-radius: 0;
+      }
+      .tree {
+        height: 100%;
+        border: 0;
+      }
+      .doc {
+        height: 100%;
+        display: none;
+      }
+      .workspace.opened .tree {
+        display: none;
+      }
+      .workspace.opened .doc {
+        display: flex;
+      }
+      .article {
+        padding: 20px;
+      }
+      .back {
+        display: inline-flex;
+        font-size: 22px;
+        padding: 0;
+        min-width: 44px;
+        min-height: 44px;
+        align-items: center;
+        justify-content: center;
+      }
+      .head {
+        padding: 4px 8px;
+        min-height: 56px;
+      }
+      .head .filename {
+        flex: 1;
+      }
+      .tree-open {
+        display: inline-flex;
+      }
+      .status {
+        min-height: 44px;
+      }
+      .row {
+        height: 44px;
+      }
+      .open {
+        min-height: 44px;
+      }
+      .more {
+        width: 30px;
+        min-height: 44px;
+      }
+      .tools {
+        gap: 8px;
+        padding: 8px 12px;
+      }
+      .tools label {
+        width: 100%;
+        justify-content: space-between;
+      }
+      .tools select {
+        max-width: 65%;
+      }
+      .shell {
+        height: calc(100dvh - 106px);
+      }
+      h1 {
+        font-size: 22px;
+      }
+      .search button {
+        min-width: 44px;
+      }
+      .state-line button {
+        min-height: 44px;
+      }
+    }
+    /* Compact visual rows; coarse-pointer block hit areas follow the established DS policy. */
+    .row {
+      height: 32px;
+    }
+    .row button {
+      min-height: 32px;
+      padding-top: 3px;
+      padding-bottom: 3px;
+      position: relative;
+    }
+    .row button::after {
+      content: '';
+      position: absolute;
+      inset: 0;
+    }
+    .more {
+      width: 28px;
+    }
+    .status {
+      max-width: 130px;
+    }
+    dialog .close {
+      min-width: 44px;
+      min-height: 44px;
+    }
+    dialog .choices button {
+      min-height: 44px;
+    }
+    @media (pointer: coarse) {
+      .row button::after {
+        inset: -6px 0;
+      }
+      .row button {
+        min-height: 32px;
+      }
+      .row {
+        height: 32px;
+      }
+    }
+    @media (max-width: 839px) {
+      #save:not([hidden]) ~ #edit {
+        display: none;
+      }
+    }
+  </style>
+  <body>
+    <div class="tools">
+      <span>Projekt #232 · dane syntetyczne · bez zapisu na serwerze</span
+      ><label
+        >Scenariusz
+        <select id="scenario">
+          <option value="draft">Draft · treść zmieniona</option>
+          <option value="readyDirty">Ready · niezapisane zmiany</option>
+          <option value="baseline">Ready · treść początkowa + wymóg</option>
+          <option value="legacy">Stan nieokreślony</option>
+          <option value="format">Tekst JSON · tylko podgląd</option>
+          <option value="readonly">Tylko do odczytu</option>
+          <option value="unknown">Wynik zmiany nieznany</option>
+          <option value="conflict">Równoczesna zmiana stanu</option>
+          <option value="refusal">Brak uprawnienia do zmiany</option>
+        </select></label
+      >
+    </div>
+    <div class="shell">
+      <nav class="nav" aria-label="Kontekst makiety">
+        <strong>Nevo SpecFlow</strong>
+        <p class="muted">FEATURE-42</p>
+        <button class="selected">Dokumenty</button>
+      </nav>
+      <main class="workspace" id="workspace">
+        <section class="tree" aria-label="Dokumenty Specification">
+          <div class="head">
+            <span>Dokumenty</span><span class="muted" aria-hidden="true">⋯</span>
+          </div>
+          <div class="search">
+            <input aria-label="Szukaj plików" placeholder="Szukaj plików" id="search" /><button
+              class="secondary"
+              id="filters"
+              aria-label="Informacja o filtrach"
+            >
+              ☰
+            </button>
+          </div>
+          <div class="rows" id="rows"></div>
+          <p class="note" id="empty" hidden>Brak pasujących plików.</p>
+        </section>
+        <section class="doc" aria-label="Otwarty dokument">
+          <header class="head">
+            <button class="back" id="back" aria-label="Wróć do: Dokumenty">‹</button
+            ><span class="filename" id="tabname"></span>
+            <div class="buttons">
+              <button id="save" class="primary" hidden>Zapisz</button
+              ><button id="edit" class="secondary" aria-label="Edytuj dokument">✎</button
+              ><button class="secondary" id="fileInfo" aria-label="Informacje o pliku">⋯</button>
+            </div>
+          </header>
+          <div class="article">
+            <div class="reading">
+              <div id="alert"></div>
+              <div class="facts">
+                <span>Typ: Zachowanie</span>
+                <div class="state-line">
+                  <span>Stan autora: <span class="state-title" id="state"></span></span
+                  ><button class="secondary" id="change">Zmień</button>
+                </div>
+                <div id="initial" hidden>
+                  <span>Treść początkowa</span><br />Ten dokument nadal zawiera treść początkową.
+                  Nie blokuje to postępu workflow.
+                </div>
+                <div id="workflow" class="warning" hidden>
+                  Wymagany do ukończenia: Projektowanie. Brakuje sekcji „Kryteria akceptacji”.
+                </div>
+                <div id="readOnly" hidden>
+                  Tylko do odczytu: Specification jest zarchiwizowana. Stan autora pozostaje
+                  widoczny.
+                </div>
+              </div>
+              <div id="dirty" class="note" hidden>
+                Niezapisane zmiany. Stan autora dotyczy zapisanej treści.
+              </div>
+              <div id="announce" role="status" aria-live="polite"></div>
+              <div id="preview">
+                <h1 id="title">Zachowanie odzyskiwania dostępu</h1>
+                <p>
+                  Użytkownik może odzyskać dostęp, korzystając z adresu e-mail powiązanego z kontem.
+                </p>
+                <h2>Oczekiwane zachowanie</h2>
+                <p>
+                  Po wysłaniu formularza widzi potwierdzenie i może wrócić do logowania. Wiadomość
+                  nie ujawnia, czy konto istnieje.
+                </p>
+                <h2>Pozostałe decyzje</h2>
+                <p>Do dopracowania: obsługa wygasłego odnośnika i ponowne wysłanie wiadomości.</p>
+              </div>
+              <textarea class="editor" aria-label="Treść dokumentu" id="editor" hidden>
+# Zachowanie odzyskiwania dostępu
+
+## Oczekiwane zachowanie
+Użytkownik może odzyskać dostęp przez e-mail.
+
+## Pozostałe decyzje
+Do dopracowania: wygasły odnośnik.</textarea>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <dialog id="dialog" aria-labelledby="dialogTitle">
+      <button class="close" id="close" aria-label="Zamknij szczegóły">×</button>
+      <h2 id="dialogTitle"></h2>
+      <div id="dialogBody"></div>
+    </dialog>
+    <script>
+      // Mock-local interaction only: no API, persistence, production models or inferred readiness.
+      const $ = (id) => document.getElementById(id);
+      let state = 'Draft',
+        dirty = false,
+        editing = false,
+        selected = 1,
+        locked = false,
+        scenario = 'draft',
+        lastTrigger;
+      const docs = [
+        { name: 'overview.md', state: 'Ready', baseline: false },
+        {
+          name: 'odzyskiwanie-dostepu-i-obsluga-wygaslego-odnosnika.md',
+          state: 'Draft',
+          baseline: false,
+        },
+        { name: 'decyzje.md', state: 'Nie określono', baseline: false },
+        { name: 'architektura.md', state: 'Draft', baseline: true },
+        { name: 'diagram.png', state: null, baseline: false },
+        { name: 'notatka-bez-typu.txt', state: null, baseline: false },
+      ];
+      const defaultPreview = $('preview').innerHTML;
+      const icon =
+        '<svg viewBox="0 0 18 20" fill="none" stroke="currentColor" aria-hidden="true"><path d="M4 2h7l4 4v12H4z M11 2v5h4"/></svg>';
+      function render() {
+        docs[1].state = state;
+        docs[1].baseline = scenario === 'baseline';
+        $('rows').innerHTML = '';
+        docs.forEach((d, i) => {
+          if (!d.name.includes($('search').value.toLowerCase())) return;
+          const row = document.createElement('div');
+          row.className = 'row' + (i === selected ? ' active' : '');
+          row.innerHTML =
+            '<button class="open" title="' +
+            d.name +
+            '" aria-label="Otwórz ' +
+            d.name +
+            '"><span class="glyph">' +
+            icon +
+            (d.baseline ? '<i class="dot"></i>' : '') +
+            '</span><span class="name">' +
+            d.name +
+            '</span></button>' +
+            (d.state
+              ? '<button class="status ' +
+                (i === 1 && scenario === 'baseline' ? 'warning' : '') +
+                '" aria-label="Stan dokumentu ' +
+                d.name +
+                ': ' +
+                d.state +
+                '">' +
+                (i === 1 && scenario === 'baseline' ? '⚠ ' : '') +
+                d.state +
+                (i === 1 && scenario === 'unknown' ? ' ?' : '') +
+                '</button>'
+              : '') +
+            '<button class="more" aria-label="Pokaż ścieżkę ' +
+            d.name +
+            '">⋯</button>';
+          row.querySelector('.open').onclick = () => openDoc(i);
+          if (d.state) row.querySelector('.status').onclick = (e) => inspect(i, e.currentTarget);
+          row.querySelector('.more').onclick = (e) =>
+            show(
+              'Ścieżka pliku',
+              '<p class="path">' + d.name + '</p><p>Makieta nie wykonuje operacji na plikach.</p>',
+              e.currentTarget,
+            );
+          $('rows').append(row);
+        });
+        $('empty').hidden = $('rows').children.length > 0;
+        $('tabname').textContent = docs[selected].name + ' (1)';
+        $('state').textContent =
+          (docs[selected].state || 'Poza zakresem') +
+          (scenario === 'unknown' && selected === 1 ? ' (ostatnio potwierdzony)' : '');
+        $('change').hidden = !docs[selected].state;
+        $('change').disabled = locked;
+        $('initial').hidden = !docs[selected].baseline;
+        $('workflow').hidden = !(scenario === 'baseline' && selected === 1);
+        $('dirty').hidden = !dirty;
+        $('save').hidden = !dirty;
+        $('edit').hidden = locked || !docs[selected].state || scenario === 'format';
+        $('state').parentElement.parentElement.hidden = !docs[selected].state;
+        $('preview').innerHTML =
+          scenario === 'format'
+            ? `<h1>Konfiguracja odzyskiwania dostępu</h1><pre class="path">{
+  &quot;resetLinkMinutes&quot;: 30,
+  &quot;retryEnabled&quot;: true
+}</pre>`
+            : defaultPreview;
+        $('preview').hidden = editing;
+        $('editor').hidden = !editing;
+        $('editor').readOnly = locked;
+        $('readOnly').hidden = !['readonly', 'format'].includes(scenario);
+        $('readOnly').textContent =
+          scenario === 'format'
+            ? 'Treść JSON jest dostępna tylko w podglądzie. Możesz zmienić stan autora zapisanej treści.'
+            : 'Tylko do odczytu: Specification jest zarchiwizowana. Stan autora pozostaje widoczny.';
+      }
+      function openDoc(i) {
+        selected = i;
+        editing = false;
+        dirty = i === 1 && scenario === 'readyDirty';
+        $('workspace').classList.add('opened');
+        render();
+        $('tabname').tabIndex = -1;
+        $('tabname').focus();
+      }
+      function show(title, body, trigger) {
+        lastTrigger = trigger;
+        $('dialogTitle').textContent = title;
+        $('dialogBody').innerHTML = body;
+        $('dialog').showModal();
+      }
+      function inspect(i, trigger) {
+        const d = docs[i];
+        show(
+          'Stan dokumentu',
+          '<p class="path">' +
+            d.name +
+            '</p><p>Stan autora: <strong>' +
+            d.state +
+            '</strong></p><p>' +
+            (d.state === 'Ready'
+              ? 'Autor jawnie oznaczył zapisaną treść jako gotową. To nie jest wynik review.'
+              : d.state === 'Draft'
+                ? 'Autor pozostawia dokument w opracowaniu.'
+                : 'Brak zapisanej deklaracji autora. Gotowość nie jest znana.') +
+            '</p>' +
+            (d.baseline
+              ? '<p>Treść początkowa. To porównanie treści, niezależne od stanu autora.</p>'
+              : '') +
+            (i === 1 && scenario === 'baseline'
+              ? '<p class="warning">Wymagany do ukończenia: Projektowanie. Brakuje sekcji „Kryteria akceptacji”. Ready nie spełnia tego wymagania.</p>'
+              : '') +
+            '<p class="support">Stan zmienisz po otwarciu dokumentu, przy linii „Stan autora”.</p>',
+          trigger,
+        );
+      }
+      $('change').onclick = (e) => {
+        show(
+          'Zmień stan autora',
+          '<p class="path">' +
+            docs[selected].name +
+            '</p><p>Dotyczy zapisanej treści. Ready nie oznacza review i nie zmienia wymagań workflow.</p>' +
+            (dirty
+              ? '<p class="warning">Masz niezapisane zmiany. Dotyczy zapisanej treści. Twoje zmiany pozostaną w edytorze.</p>'
+              : '') +
+            '<div class="choices"><button class="secondary" data-state="Draft">Draft — w opracowaniu</button><button class="secondary" data-state="Ready">Ready — autor uznaje treść za gotową</button></div><p class="support">Późniejsze zmiany treści zachowują wybrany stan.</p>',
+          e.currentTarget,
+        );
+        document.querySelectorAll('[data-state]').forEach((button) => {
+          button.disabled = button.dataset.state === docs[selected].state;
+          button.onclick = () => {
+            docs[selected].state = button.dataset.state;
+            if (selected === 1) state = button.dataset.state;
+            close();
+            render();
+            $('announce').textContent =
+              'Stan autora: ' +
+              docs[selected].state +
+              '. Treść dokumentu nie została zapisana ani zmieniona.';
+          };
+        });
+      };
+      function close() {
+        $('dialog').close();
+        lastTrigger?.focus();
+      }
+      $('close').onclick = close;
+      $('dialog').addEventListener('cancel', () => setTimeout(() => lastTrigger?.focus(), 0));
+      $('back').onclick = () => {
+        $('workspace').classList.remove('opened');
+        $('rows').querySelector('.open')?.focus();
+      };
+      $('save').onclick = () => {
+        dirty = false;
+        render();
+        $('announce').textContent = 'Zapisano treść. Stan autora: ' + docs[selected].state + '.';
+      };
+      $('edit').onclick = () => {
+        editing = !editing;
+        render();
+        if (editing) $('editor').focus();
+      };
+      $('editor').oninput = () => {
+        dirty = true;
+        render();
+      };
+      $('search').oninput = render;
+      $('fileInfo').onclick = (e) =>
+        show(
+          'Plik',
+          '<p class="path">' +
+            docs[selected].name +
+            '</p><p>Stan autora jest niezależny od operacji na pliku i od Git. Ta makieta nie pokazuje statusu commitów.</p>',
+          e.currentTarget,
+        );
+      $('filters').onclick = (e) =>
+        show(
+          'Filtry',
+          '<p>Istniejące filtrowanie po ścieżce, typie i treści początkowej pozostaje bez zmian. Nowy filtr stanu autora jest poza zakresem projektu.</p>',
+          e.currentTarget,
+        );
+      $('scenario').onchange = () => {
+        scenario = $('scenario').value;
+        state =
+          scenario === 'legacy'
+            ? 'Nie określono'
+            : ['readyDirty', 'baseline', 'readonly', 'unknown'].includes(scenario)
+              ? 'Ready'
+              : 'Draft';
+        dirty = scenario === 'readyDirty';
+        editing = dirty;
+        locked = ['readonly', 'unknown', 'refusal'].includes(scenario);
+        docs[1].name =
+          scenario === 'format'
+            ? 'konfiguracja.json'
+            : 'odzyskiwanie-dostepu-i-obsluga-wygaslego-odnosnika.md';
+        selected = 1;
+        $('announce').textContent = '';
+        $('alert').innerHTML = '';
+        if (['unknown', 'conflict', 'refusal'].includes(scenario)) {
+          $('alert').innerHTML =
+            '<div class="alert" role="alert"><strong>' +
+            {
+              unknown: 'Nie wiadomo, czy stan autora został zmieniony',
+              conflict: 'Stan autora zmienił się w innym miejscu',
+              refusal: 'Nie zmieniono stanu autora: brak uprawnienia',
+            }[scenario] +
+            '</strong><p>' +
+            {
+              unknown:
+                'Ostatnio potwierdzony: Ready. Sprawdź wynik przed kolejną zmianą. Treść pozostaje bez zmian.',
+              conflict:
+                'Aktualny stan: Draft. Niczego nie nadpisano. Sprawdź stan i wybierz ponownie.',
+              refusal:
+                'Odczyt pozostaje dostępny. Odśwież uprawnienia; treść i dotychczasowy stan zachowano.',
+            }[scenario] +
+            '</p><button class="secondary" id="recover">' +
+            (scenario === 'refusal' ? 'Odśwież uprawnienia' : 'Sprawdź stan') +
+            '</button></div>';
+          $('recover').onclick = () => {
+            locked = false;
+            $('alert').innerHTML = '';
+            render();
+            $('announce').textContent = 'Odczytano aktualny stan autora: ' + state + '.';
+            $('change').focus();
+          };
+        }
+        render();
+      };
+      document.addEventListener('keydown', (e) => {
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+          e.preventDefault();
+          if (dirty) $('save').click();
+        }
+      });
+      render();
+    </script>
+  </body>
+</html>

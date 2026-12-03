@@ -47,9 +47,9 @@ describe('CommitResultNote', () => {
 
     expect(
       screen.getByText(
-        `The run is back at the earlier step. Its workflow files also hold earlier changes that ` +
-          `cannot be separated from it (${DOCUMENT}), so SpecFlow committed none of them. Commit ` +
-          'them together in Repository → Commit.',
+        `The run is back at the earlier step. The workflow files of this change also hold earlier ` +
+          `changes that cannot be separated from it, so SpecFlow made no commit (files: ` +
+          `${DOCUMENT}). Commit them together in Repository → Commit.`,
       ),
     ).toBeTruthy();
   });
@@ -90,7 +90,7 @@ describe('CommitResultNote', () => {
     renderNote(result);
     expect(
       screen.getByText(
-        /^The result is rejected\. The shared workflow files \(x\/tasks\/index\.yaml\)/,
+        /^The result is rejected\. The shared workflow files stay uncommitted .*\(x\/tasks\/index\.yaml\)/,
       ),
     ).toBeTruthy();
     cleanup();
@@ -106,7 +106,7 @@ describe('CommitResultNote', () => {
     });
     expect(
       screen.getByText(
-        'The commit was tried again. No commit was made: there was nothing left to commit.',
+        'The commit was tried again. Nothing was left to commit, so no new commit was made.',
       ),
     ).toBeTruthy();
     cleanup();

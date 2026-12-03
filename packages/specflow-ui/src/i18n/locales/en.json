@@ -2806,10 +2806,10 @@
       "postActionFailed": "{{done}} Its workflow state was not committed ({{code}}): it stays uncommitted. Commit it in Repository → Commit; otherwise Close includes it.",
       "postActionAttemptCommit": "The change is saved, but its commit waits for the agent’s work in this specification to be committed first. Retry that commit; the next commit then takes this change too.",
       "postActionHeld": "{{done}} {{edited}} changed outside SpecFlow after SpecFlow wrote it, so the files of its Task, and of Tasks added or removed since, stay uncommitted; the rest of the workflow state is committed. Commit those files in Repository → Commit; otherwise Close includes them.",
-      "postActionHeldShared": "{{done}} The shared workflow files ({{paths}}) hold changes that are not this change’s own, or whose other files are not committed yet, so they stay uncommitted, and so do the files of any Task this change adds or removes. Commit them in Repository → Commit.",
+      "postActionHeldShared": "{{done}} The shared workflow files stay uncommitted because they also hold other uncommitted workflow changes, and so do the files of any Task this change adds or removes ({{paths}}). Commit them in Repository → Commit.",
       "postActionNoOperation": "{{done}} SpecFlow made no commit now, because this change was already recorded earlier. If its files are still uncommitted, commit them in Repository → Commit.",
-      "postActionInseparable": "{{done}} Its workflow files also hold earlier changes that cannot be separated from it ({{paths}}), so SpecFlow committed none of them. Commit them together in Repository → Commit.",
-      "postActionNothingCommitted": "{{done}} No commit was made: there was nothing left to commit.",
+      "postActionInseparable": "{{done}} The workflow files of this change also hold earlier changes that cannot be separated from it, so SpecFlow made no commit (files: {{paths}}). Commit them together in Repository → Commit.",
+      "postActionNothingCommitted": "{{done}} Nothing was left to commit, so no new commit was made.",
       "postActionDone": {
         "finish": "The step is finished.",
         "return": "The run is back at the earlier step.",

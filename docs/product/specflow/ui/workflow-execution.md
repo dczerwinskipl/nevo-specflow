@@ -163,14 +163,15 @@ opened by the header's history toggle.
   next attempt is active), keeping the change ("The step is finished.", "The run is back at the
   earlier step.", "The result is confirmed.", "The result is rejected.", "The commit was tried
   again.") apart from its commit: a file edited outside SpecFlow ("… stay uncommitted …. Commit those
-  files in Repository → Commit; otherwise Close includes them."), shared workflow files that hold
-  changes that are not this change's own or whose other files stay uncommitted ("The shared workflow
-  files (<paths>) hold changes …. Commit them in Repository → Commit."), earlier changes that cannot
-  be separated from it ("Its workflow files also hold earlier changes that cannot be separated from
-  it (<paths>), so SpecFlow committed none of them. Commit them together in Repository → Commit."),
-  a change already recorded earlier, so no commit was made now ("SpecFlow made no commit now, because
-  this change was already recorded earlier. …"), a Retry commit with nothing left to commit ("No
-  commit was made: there was nothing left to commit."), and a commit that failed ("Its workflow state
+  files in Repository → Commit; otherwise Close includes them."), shared workflow files that also
+  hold other uncommitted workflow changes ("The shared workflow files stay uncommitted because they
+  also hold other uncommitted workflow changes, … (<paths>). Commit them in Repository → Commit."),
+  earlier changes that cannot be separated from it ("The workflow files of this change also hold
+  earlier changes that cannot be separated from it, so SpecFlow made no commit (files: <paths>).
+  Commit them together in Repository → Commit."), a change already recorded earlier, so no commit was
+  made now ("SpecFlow made no commit now, because this change was already recorded earlier. …"), a
+  Retry commit with nothing left to commit ("Nothing was left to commit, so no new commit was
+  made."), and a commit that failed ("Its workflow state
   was not committed (<code>): it stays uncommitted. Commit it in Repository → Commit …"). A commit
   that took everything says nothing more.
 - **Exit gates.** The selected result lists the gates it needs (met ones as satisfied checks, unmet

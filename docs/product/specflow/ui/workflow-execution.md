@@ -133,8 +133,10 @@ In reading order:
    PR 169: one kind of information has one place of detailed presentation, with any number of
    direct entry points). A hand-off the next attempt must act on (a `fail` result such as a review
    that requested changes, or a return) is marked in the attention tone (its status mark and
-   `data-handoff-tone="blocking"`), with the same one View feedback. The Now of a terminal run
-   shows no hand-off.
+   `data-handoff-tone="blocking"`), with the same one View feedback. One rule decides that tone
+   wherever a result appears (the Specification's and the Task's Now, the history and the
+   Feedback view): the definition's `fail` result, never the result's label. The Now of a terminal
+   run shows no hand-off.
 7. **The main action**, with at most one button-styled secondary, for the Specification and the Task
    alike (one rule, `nowActionPlan`). Finish step is the main action while some result can be taken.
    When every result waits for an unmet gate whose document exists, opening it is the main action
@@ -792,7 +794,7 @@ history, and Back returns to the history. It is not a route.
   attempt is marked "Result rejected" (circle-alert, attention). Each agent entry is
   marked by how the attempt ended, with the marks of the Now block's Last hand-off: completed
   (circle-check, success; the line names the result, "Breakdown approved", or "Completed"),
-  waiting for your confirmation (clock, info), changes requested, result rejected and a commit that
+  waiting for your confirmation (clock, info), changes requested (a `fail` result), result rejected and a commit that
   failed ("Finished, but not committed") (circle-alert, attention), running (spinner), taken over
   or returned (undo, neutral), abandoned (close, neutral). Then the step as its title, the outcome
   line and the lines above. Three levels: the entry by default; the rows open to the files and

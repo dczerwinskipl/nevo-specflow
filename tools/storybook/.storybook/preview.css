@@ -5,43 +5,64 @@
 @source '../../../packages/specflow-ui/src';
 @source '../../../examples';
 
-/* Temporary ambient experiment. Only Storybook's dark preview is affected; the current mode
-   and the light theme keep the production scene. Materials, brand and components are unchanged. */
+/* Storybook-only scene experiment. One ambient image, a tinted workspace over it.
+   The current mode and light theme are unchanged. Keep existing overlay materials and the rim.
+   No backdrop-filter on the workspace host: it would create a containing block for fixed
+   descendants and a backdrop root. The scene itself has deliberately soft forms. */
+html[data-nevo-theme='dark'][data-nevo-ambient] {
+  --color-workspace-material: rgba(25, 26, 29, 0.55);
+  --background-image-workspace: none;
+}
+
 html[data-nevo-theme='dark'][data-nevo-ambient='deep-graphite'] {
-  --color-canvas: #101113;
-  --color-workspace-material: #17181b;
+  --color-canvas: #0c0d0f;
   --background-image-app-base: radial-gradient(
-    ellipse 75% 65% at 0% 10%,
-    rgba(110, 117, 129, 0.075),
-    transparent 78%
-  );
-  --background-image-workspace: radial-gradient(
-    ellipse 65% 45% at 0% 0%,
-    rgba(120, 128, 141, 0.025),
-    transparent 80%
+    ellipse 90% 85% at 90% 105%,
+    rgba(113, 117, 124, 0.08),
+    transparent 74%
   );
 }
 
-html[data-nevo-theme='dark'][data-nevo-ambient='steel-ambient'] {
-  --color-canvas: #101216;
-  --color-workspace-material: #17191e;
+/* Broad charcoal relief, with a quiet curved edge instead of a bright corner glow. */
+html[data-nevo-theme='dark'][data-nevo-ambient='carbon-relief'] {
+  --color-canvas: #0b0c0e;
   --background-image-app-base:
-    radial-gradient(ellipse 75% 85% at -12% 65%, rgba(58, 84, 125, 0.22), transparent 80%),
-    radial-gradient(ellipse 90% 60% at 95% 0%, rgba(60, 83, 106, 0.08), transparent 85%);
-  --background-image-workspace:
-    radial-gradient(ellipse 70% 80% at -8% 70%, rgba(60, 87, 124, 0.09), transparent 80%),
-    radial-gradient(ellipse 80% 60% at 100% 0%, rgba(64, 86, 108, 0.04), transparent 80%);
+    radial-gradient(
+      ellipse 105% 145% at 106% -50%,
+      #17191c 0%,
+      #17191c 48%,
+      #202226 51%,
+      #101113 57%,
+      transparent 72%
+    ),
+    radial-gradient(ellipse 75% 65% at 6% 110%, #1c1e22 0%, transparent 76%);
 }
 
-html[data-nevo-theme='dark'][data-nevo-ambient='abstract-fold'] {
-  --color-canvas: #101115;
-  --color-workspace-material: #17191d;
+/* Soft sculptural folds: dark neutral tones, no coloured aurora or white bloom. */
+html[data-nevo-theme='dark'][data-nevo-ambient='satin-fold'] {
+  --color-canvas: #0b0c0e;
   --background-image-app-base:
-    radial-gradient(ellipse 85% 50% at -30% 35%, rgba(67, 93, 134, 0.22), transparent 78%),
-    linear-gradient(132deg, transparent 12%, rgba(90, 104, 126, 0.07) 39%, transparent 64%),
-    radial-gradient(ellipse 80% 55% at 95% 100%, rgba(39, 67, 79, 0.13), transparent 80%);
-  --background-image-workspace:
-    radial-gradient(ellipse 85% 45% at -25% 35%, rgba(65, 87, 122, 0.1), transparent 78%),
-    linear-gradient(132deg, transparent 15%, rgba(82, 98, 120, 0.045) 40%, transparent 65%),
-    radial-gradient(ellipse 75% 50% at 95% 100%, rgba(45, 70, 81, 0.075), transparent 80%);
+    radial-gradient(ellipse 125% 84% at -16% 107%, #222327 0%, #17181b 50%, transparent 69%),
+    radial-gradient(ellipse 90% 110% at 117% 20%, #212327 0%, #141518 49%, transparent 74%),
+    linear-gradient(148deg, #0d0e10 15%, #16171a 54%, #0d0e10 85%);
+}
+
+/* Independent workspace density for A/B review with the same scene. */
+html[data-nevo-theme='dark'][data-nevo-ambient][data-nevo-workspace='clear'] {
+  --color-workspace-material: rgba(25, 26, 29, 0.3);
+}
+
+html[data-nevo-theme='dark'][data-nevo-ambient][data-nevo-workspace='dense'] {
+  --color-workspace-material: rgba(25, 26, 29, 0.75);
+}
+
+html[data-nevo-theme='dark'][data-nevo-ambient][data-nevo-workspace='solid'] {
+  --color-workspace-material: #191a1d;
+}
+
+/* The underlying scene is visible only when reduced transparency is not requested. */
+@media (prefers-reduced-transparency: reduce) {
+  html[data-nevo-theme='dark'][data-nevo-ambient][data-nevo-workspace] {
+    --color-workspace-material: #191a1d;
+  }
 }

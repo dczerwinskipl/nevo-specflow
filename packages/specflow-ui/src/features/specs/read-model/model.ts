@@ -255,8 +255,9 @@ export interface SpecificationWorkspaceData {
   /** The Runtime's Overview summary of the configured grouping, and Now's explanation when stuck. */
   readonly taskOverview?: TaskOverview;
   /**
-   * The Tasks' open agent attempts and the results that wait for the owner, as the Runtime orders
-   * them (those that need the owner first); absent when the Tasks could not be read.
+   * The Tasks' open attempts (an agent's or a person's) and the results that wait for the owner,
+   * as the Runtime orders them (those that need the owner first); absent when the Tasks could not
+   * be read.
    */
   readonly activeWorks?: readonly ActiveWork[];
   readonly changes?: SpecificationChangesData;

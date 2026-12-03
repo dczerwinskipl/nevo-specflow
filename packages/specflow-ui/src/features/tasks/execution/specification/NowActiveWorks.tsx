@@ -9,6 +9,8 @@ import { productIcons } from '../../../../shared/product-icons';
 import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
 import { formatRelativeTime, useNow } from '../../../../shared/operations/panel/relativeTime';
 import { getTaskStatePresentation } from '../../read-model';
+import { personLabel } from '../presentation';
+import { useViewer } from '../useViewer';
 
 /** Rows shown before "Show N more" (owner decision 2026-11-30). */
 export const ACTIVE_WORKS_VISIBLE = 4;
@@ -31,7 +33,9 @@ const toneText: Record<StatusTone, string> = {
  * the motion in the neutral tone the executor gives it; the three that need the owner are in the
  * attention tone with the product's own mark: the Session (it asks), the review (a result to
  * confirm), the pause (it stopped without a result); an unknown outcome is the danger tone with
- * the alert mark, as the executor line shows it (its process may still run).
+ * the alert mark, as the executor line shows it (its process may still run). A person working on
+ * it themself is active work too (the info tone), with the person mark and no motion: no agent
+ * runs, and nothing waits for the owner.
  */
 const LOOK: Record<
   ActiveWorkState,
@@ -64,6 +68,7 @@ const LOOK: Record<
   interrupted: { icon: 'circle-pause', tone: 'attention', iconClassName: toneText.attention },
   // As the Now's executor line says it: the danger tone, the outcome unknown, never "stopped".
   'outcome-unknown': { icon: 'circle-alert', tone: 'danger', iconClassName: toneText.danger },
+  'owner-working': { icon: productIcons.ownerWorking, tone: 'info', iconClassName: toneText.info },
 };
 
 function useTimeText() {
@@ -106,6 +111,7 @@ function ActiveWorkRow({
 }) {
   const { t } = useTranslation();
   const router = useRouter({ warn: false });
+  const viewer = useViewer();
   const look = LOOK[work.state];
   const step =
     work.attempt > 1
@@ -114,16 +120,25 @@ function ActiveWorkRow({
           attempt: work.attempt,
         })
       : work.step.title;
-  const state = t(`workflowExecution.now.activeWorks.state.${work.state}`);
+  // A person working on it is "you" for the viewer, else named as the Task's Now names them.
+  const person = 'actorId' in work.actor ? personLabel(t, work.actor.actorId, viewer) : undefined;
+  const state =
+    person === undefined || person === t('workflowExecution.actor.you')
+      ? t(`workflowExecution.now.activeWorks.state.${work.state}`)
+      : t('workflowExecution.now.activeWorks.personWorking', { actor: person });
   const time = t(`workflowExecution.now.activeWorks.time.${work.state}`, timeOf(work));
   // The agent as every screen names it ("Claude Code · Opus 5.5 · high"): only in the row's
-  // accessible name, after the visible text (so the name starts with what is seen).
-  const agent = t(
-    work.sessionId
-      ? 'workflowExecution.now.activeWorks.rowAgent'
-      : 'workflowExecution.now.activeWorks.rowAgentTask',
-    { agent: agentDisplayName(work.actor) },
-  );
+  // accessible name, after the visible text (so the name starts with what is seen). A person's
+  // attempt has no agent and no Session: its row opens the Task.
+  const agent =
+    'actorId' in work.actor
+      ? t('workflowExecution.now.activeWorks.rowTask')
+      : t(
+          work.sessionId
+            ? 'workflowExecution.now.activeWorks.rowAgent'
+            : 'workflowExecution.now.activeWorks.rowAgentTask',
+          { agent: agentDisplayName(work.actor) },
+        );
   const className =
     'group -mx-2 flex min-w-0 items-start gap-3 rounded-md px-2 py-1.5 hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus-ring';
   const content: ReactNode = (
@@ -188,9 +203,10 @@ function ActiveWorkRow({
 
 /**
  * "Active in Tasks" in the Specification's Now (owner review 2026-11-30, section 3): the Tasks'
- * open agent attempts and the results that wait for the owner, in the Runtime's order (those that
- * need the owner first, then the most recent activity). Each row is the Task, its step and the
- * state of the agent's work; the whole row opens the attempt's Session. Four rows, then "Show N
+ * open attempts, an agent's or a person's own, and the results that wait for the owner, in the
+ * Runtime's order (those that need the owner first, then the most recent activity). Each row is the
+ * Task, its step and the state of its work; the whole row opens the attempt's Session (the Task
+ * when there is none, as for a person's own attempt). Four rows, then "Show N
  * more" expands the list in place. Absent when nothing is active. What needs the owner is also in
  * Requires attention, with its action: this list is for getting there. The Overview keeps it
  * current (`useSpecificationOverviewRefresh`), whoever changes an attempt and wherever.

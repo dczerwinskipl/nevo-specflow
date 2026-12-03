@@ -34,6 +34,7 @@ import {
   Telescope,
   UserCheck,
   UserPen,
+  UserRound,
   UserX,
   Workflow,
   Wrench,
@@ -117,6 +118,8 @@ export const productIcons = {
   ownerConfirmed: UserCheck,
   /** The owner rejected an agent's result ("Rejected by you"). */
   ownerRejected: UserX,
+  /** A person works on an attempt themself ("You're working on it"). */
+  ownerWorking: UserRound,
 } as const satisfies Record<string, LucideIcon | ProductItemIcons>;
 
 /**

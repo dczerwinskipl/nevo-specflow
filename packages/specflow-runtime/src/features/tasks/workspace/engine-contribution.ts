@@ -36,6 +36,7 @@ import {
   ATTEMPT_OUTCOME_UNKNOWN,
   activeWorksOf,
   openAgentAttemptsOf,
+  openOwnerAttemptsOf,
   openSpecificationAttemptOf,
   specificationAttemptAttentionOf,
   type AgentTurnActivity,
@@ -139,9 +140,11 @@ export function workspaceTasksOf(
   const titles = new Map(
     board.rows.flatMap((row) => (row.title !== undefined ? [[row.id, row.title] as const] : [])),
   );
-  // The active works and the items an interrupted attempt adds: the same reading as the attention.
+  // The active works (an agent's or a person's) and the items an interrupted attempt adds: the same
+  // reading as the attention.
   const active = activeWorksOf({
     attempts: openAgentAttemptsOf(basis),
+    ownerAttempts: openOwnerAttemptsOf(basis),
     attention: board.attention,
     turns,
   });

@@ -70900,6 +70900,12 @@
                                                 "enum": [
                                                   "stopping"
                                                 ]
+                                              },
+                                              {
+                                                "type": "string",
+                                                "enum": [
+                                                  "owner-working"
+                                                ]
                                               }
                                             ]
                                           },
@@ -70907,29 +70913,46 @@
                                             "type": "boolean"
                                           },
                                           "actor": {
-                                            "type": "object",
-                                            "required": [
-                                              "provider"
-                                            ],
-                                            "properties": {
-                                              "provider": {
-                                                "type": "string",
-                                                "minLength": 1
+                                            "anyOf": [
+                                              {
+                                                "type": "object",
+                                                "required": [
+                                                  "provider"
+                                                ],
+                                                "properties": {
+                                                  "provider": {
+                                                    "type": "string",
+                                                    "minLength": 1
+                                                  },
+                                                  "providerTitle": {
+                                                    "type": "string"
+                                                  },
+                                                  "model": {
+                                                    "type": "string"
+                                                  },
+                                                  "modelTitle": {
+                                                    "type": "string"
+                                                  },
+                                                  "effort": {
+                                                    "type": "string"
+                                                  }
+                                                },
+                                                "additionalProperties": false
                                               },
-                                              "providerTitle": {
-                                                "type": "string"
-                                              },
-                                              "model": {
-                                                "type": "string"
-                                              },
-                                              "modelTitle": {
-                                                "type": "string"
-                                              },
-                                              "effort": {
-                                                "type": "string"
+                                              {
+                                                "type": "object",
+                                                "required": [
+                                                  "actorId"
+                                                ],
+                                                "properties": {
+                                                  "actorId": {
+                                                    "type": "string",
+                                                    "minLength": 1
+                                                  }
+                                                },
+                                                "additionalProperties": false
                                               }
-                                            },
-                                            "additionalProperties": false
+                                            ]
                                           },
                                           "activityAt": {
                                             "type": "string",

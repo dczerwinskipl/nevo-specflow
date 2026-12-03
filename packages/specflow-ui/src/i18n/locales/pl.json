@@ -2866,18 +2866,22 @@
           "awaiting-confirmation": "Gotowe do Twojego potwierdzenia",
           "interrupted": "Przerwane, wymaga Twojej decyzji",
           "stopping": "Zatrzymywanie agenta",
-          "outcome-unknown": "Wynik pracy agenta jest nieznany"
+          "outcome-unknown": "Wynik pracy agenta jest nieznany",
+          "owner-working": "Pracujesz nad tym"
         },
+        "personWorking": "{{actor}} pracuje nad tym",
         "time": {
           "working": "{{duration}}",
           "waiting-for-owner": "pytanie {{ago}}",
           "awaiting-confirmation": "zakończone {{ago}}",
           "interrupted": "zatrzymane {{ago}}",
           "stopping": "{{duration}}",
-          "outcome-unknown": "rozpoczęte {{ago}}"
+          "outcome-unknown": "rozpoczęte {{ago}}",
+          "owner-working": "rozpoczęte {{ago}}"
         },
         "rowAgent": ". {{agent}}. Otwórz jego sesję",
-        "rowAgentTask": ". {{agent}}. Otwórz zadanie"
+        "rowAgentTask": ". {{agent}}. Otwórz zadanie",
+        "rowTask": ". Otwórz zadanie"
       }
     },
     "blocker": {

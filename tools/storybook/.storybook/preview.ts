@@ -6,7 +6,15 @@ import './preview.css';
 const STORY_THEME_STORAGE_KEY = 'nevo-storybook.theme';
 
 // Experimental Storybook-only scene overrides. Production tokens remain untouched.
-function AmbientPreview({ ambient, children }: { ambient: string; children: ReactNode }) {
+function AmbientPreview({
+  ambient,
+  workspace,
+  children,
+}: {
+  ambient: string;
+  workspace: string;
+  children: ReactNode;
+}) {
   useLayoutEffect(() => {
     const root = document.documentElement;
     if (ambient !== 'current') {
@@ -15,10 +23,13 @@ function AmbientPreview({ ambient, children }: { ambient: string; children: Reac
       delete root.dataset.nevoAmbient;
     }
 
+    root.dataset.nevoWorkspace = workspace;
+
     return () => {
       delete root.dataset.nevoAmbient;
+      delete root.dataset.nevoWorkspace;
     };
-  }, [ambient]);
+  }, [ambient, workspace]);
 
   return children;
 }
@@ -56,14 +67,27 @@ const preview: Preview = {
         items: [
           { value: 'current', title: 'Current' },
           { value: 'deep-graphite', title: 'Deep graphite' },
-          { value: 'steel-ambient', title: 'Steel ambient' },
-          { value: 'abstract-fold', title: 'Abstract fold' },
+          { value: 'carbon-relief', title: 'Carbon relief' },
+          { value: 'satin-fold', title: 'Satin fold' },
+        ],
+        dynamicTitle: true,
+      },
+    },
+    workspace: {
+      description: 'Experimental workspace tint (with non-current dark ambient)',
+      toolbar: {
+        title: 'Workspace',
+        items: [
+          { value: 'balanced', title: 'Balanced · 55%' },
+          { value: 'clear', title: 'Clear · 30%' },
+          { value: 'dense', title: 'Dense · 75%' },
+          { value: 'solid', title: 'Solid · 100%' },
         ],
         dynamicTitle: true,
       },
     },
   },
-  initialGlobals: { theme: 'dark', ambient: 'current' },
+  initialGlobals: { theme: 'dark', ambient: 'current', workspace: 'balanced' },
   decorators: [
     (Story, { globals }) => {
       const theme: ThemeName = globals.theme === 'light' ? 'light' : 'dark';
@@ -81,6 +105,7 @@ const preview: Preview = {
         defaultPreference: theme,
         children: createElement(AmbientPreview, {
           ambient: String(globals.ambient ?? 'current'),
+          workspace: String(globals.workspace ?? 'balanced'),
           children: createElement(Story),
         }),
       });

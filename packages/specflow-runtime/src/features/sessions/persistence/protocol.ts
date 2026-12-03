@@ -145,6 +145,8 @@ export type StoreCommand =
       association?: AssociationWrite;
       /** In-process only (agent step execution): the id the trusted host chose for the Session. */
       sessionId?: string;
+      /** In-process only (demo seed, D12): the ISO time the Worker clock reads for this command. */
+      at?: string;
     }
   /** `boolean`: a Session with this id exists (archived included). */
   | { op: 'has-session'; sessionId: string }
@@ -167,6 +169,8 @@ export type StoreCommand =
       ids?: { turnId: string; invocationId: string };
       /** In-process only (agent step execution): the Turn's `request` entry is SpecFlow's brief. */
       origin?: RequestOrigin;
+      /** In-process only (demo seed, D12): the ISO time the Worker clock reads for this command. */
+      at?: string;
     }
   | { op: 'dispatch-intent'; sessionId: string; turnId: string; invocationId: string }
   /** The invocation's native-stop evidence, recorded once, before the dispatch barrier. */
@@ -201,6 +205,8 @@ export type StoreCommand =
       invocationId: string;
       driverSeq: number;
       fact: DriverFact;
+      /** In-process only (demo seed, D12): the ISO time the Worker clock reads for this command. */
+      at?: string;
     }
   | { op: 'cancel'; actor: string; sessionId: string; turnId: string; requestId: string }
   | {

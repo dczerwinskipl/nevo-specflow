@@ -44,8 +44,10 @@ const TELEMETRY_PUBLICATION_RETRY_MS = 1000;
 export async function runSessionWorker(): Promise<void> {
   const options = workerData as {
     kind: string;
-    directory: string;
+    storage: 'directory' | 'memory';
+    directory?: string;
     projectId: string;
+    inertProviders?: readonly string[];
     runtimeId: string;
     pid: number;
   };
@@ -54,11 +56,18 @@ export async function runSessionWorker(): Promise<void> {
   }
 
   const port = parentPort;
-  await mkdir(options.directory, { recursive: true });
-  const db = new DatabaseSync(join(options.directory, 'sessions.sqlite'));
-  db.exec(
-    'PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;',
-  );
+  let db: DatabaseSync;
+  if (options.storage === 'memory') {
+    db = new DatabaseSync(':memory:');
+    db.exec('PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON;');
+  } else {
+    await mkdir(options.directory!, { recursive: true });
+    db = new DatabaseSync(join(options.directory!, 'sessions.sqlite'));
+    db.exec(
+      'PRAGMA busy_timeout=5000; PRAGMA foreign_keys=ON; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;',
+    );
+  }
+  const inert = new Set(options.inertProviders ?? []);
   let readRows = 0,
     contentBytes = 0;
   function account(rows: Row[]) {
@@ -93,7 +102,17 @@ export async function runSessionWorker(): Promise<void> {
   let epoch = 0;
   const committedChanges = new Set<string>();
   const transactionChanges = new Set<string>();
-  const now = () => new Date().toISOString();
+  // The seed's time (D12) is data on the command: while it runs, the clock reads it.
+  let clockAt: string | undefined;
+  const now = () => clockAt ?? new Date().toISOString();
+  function at<T>(time: string | undefined, fn: () => T): T {
+    clockAt = time;
+    try {
+      return fn();
+    } finally {
+      clockAt = undefined;
+    }
+  }
   function transaction<T>(fn: () => T, acquiring = false): T {
     transactionChanges.clear();
     db.exec('BEGIN IMMEDIATE');
@@ -524,6 +543,11 @@ export async function runSessionWorker(): Promise<void> {
     for (const row of all("SELECT session,data FROM turns WHERE state!='terminal'")) {
       const t = decode<StoredTurn>(row),
         s = session(String(row.session));
+      // A driver that never runs Turns leaves its stored active Turn as stored.
+      if (inert.has(s.snapshot.session.providerId)) {
+        continue;
+      }
+
       const context = get(
         'SELECT dispatched,confirmed FROM provider_contexts WHERE session=?',
         String(row.session),
@@ -813,270 +837,277 @@ export async function runSessionWorker(): Promise<void> {
     }
 
     if (c.op === 'create') {
-      return transaction(() => {
-        // One project-scoped key for both create routes, fingerprinted over input and association.
-        const fingerprint = createFingerprint(c.input, c.association);
-        const cached = request(
-          c.actor,
-          'create',
-          options.projectId,
-          c.input.requestId,
-          fingerprint,
-        );
-        if (cached) {
-          return cached;
-        }
+      return transaction(() =>
+        at(c.at, () => {
+          // One project-scoped key for both create routes, fingerprinted over input and association.
+          const fingerprint = createFingerprint(c.input, c.association);
+          const cached = request(
+            c.actor,
+            'create',
+            options.projectId,
+            c.input.requestId,
+            fingerprint,
+          );
+          if (cached) {
+            return cached;
+          }
 
-        if (c.sessionId !== undefined && !UUID_PATTERN.test(c.sessionId)) {
-          fail('SESSION_INPUT_INVALID', 'A preassigned Session id must be a UUID.');
-        }
+          if (c.sessionId !== undefined && !UUID_PATTERN.test(c.sessionId)) {
+            fail('SESSION_INPUT_INVALID', 'A preassigned Session id must be a UUID.');
+          }
 
-        // The trusted host's chosen id names one Session: created once, whoever repeats the create.
-        if (c.sessionId !== undefined && get('SELECT id FROM sessions WHERE id=?', c.sessionId)) {
-          return { sessionId: c.sessionId };
-        }
+          // The trusted host's chosen id names one Session: created once, whoever repeats the create.
+          if (c.sessionId !== undefined && get('SELECT id FROM sessions WHERE id=?', c.sessionId)) {
+            return { sessionId: c.sessionId };
+          }
 
-        const id = c.sessionId ?? randomUUID(),
-          date = now();
-        const createdSeq =
-          Number(get('SELECT value FROM meta WHERE key=?', CREATED_SEQ_KEY)?.value ?? 0) + 1;
-        run('INSERT OR REPLACE INTO meta VALUES(?,?)', CREATED_SEQ_KEY, String(createdSeq));
-        const s: StoredSession = {
-          ordinal: 0,
-          snapshot: {
-            revision: 0,
-            eventSeq: 0,
-            entries: [],
-            history: { hasOlder: false },
-            session: {
-              sessionId: id,
-              projectId: options.projectId,
-              providerId: c.input.providerId,
-              mode: c.input.mode,
-              ...(c.input.providerModeId ? { providerModeId: c.input.providerModeId } : {}),
-              ...(c.input.modelId ? { modelId: c.input.modelId } : {}),
-              ...(c.input.effort ? { effort: c.input.effort } : {}),
-              ...(c.input.title ? { title: c.input.title } : {}),
-              readiness: 'ready',
-              capabilities: {
-                view: true,
-                manage: true,
-                start: true,
-                cancel: false,
-                questions: true,
-                permissions: true,
+          const id = c.sessionId ?? randomUUID(),
+            date = now();
+          const createdSeq =
+            Number(get('SELECT value FROM meta WHERE key=?', CREATED_SEQ_KEY)?.value ?? 0) + 1;
+          run('INSERT OR REPLACE INTO meta VALUES(?,?)', CREATED_SEQ_KEY, String(createdSeq));
+          const s: StoredSession = {
+            ordinal: 0,
+            snapshot: {
+              revision: 0,
+              eventSeq: 0,
+              entries: [],
+              history: { hasOlder: false },
+              session: {
+                sessionId: id,
+                projectId: options.projectId,
+                providerId: c.input.providerId,
+                mode: c.input.mode,
+                ...(c.input.providerModeId ? { providerModeId: c.input.providerModeId } : {}),
+                ...(c.input.modelId ? { modelId: c.input.modelId } : {}),
+                ...(c.input.effort ? { effort: c.input.effort } : {}),
+                ...(c.input.title ? { title: c.input.title } : {}),
+                readiness: 'ready',
+                capabilities: {
+                  view: true,
+                  manage: true,
+                  start: true,
+                  cancel: false,
+                  questions: true,
+                  permissions: true,
+                },
+                createdAt: date,
+                updatedAt: date,
               },
-              createdAt: date,
-              updatedAt: date,
             },
-          },
-        };
-        run(
-          'INSERT INTO sessions(id,project,seq,ordinal,data,native,created_seq,archived_at,readiness,updated_at) VALUES(?,?,?,?,?,NULL,?,NULL,?,?)',
-          id,
-          options.projectId,
-          0,
-          0,
-          JSON.stringify(s),
-          createdSeq,
-          s.snapshot.session.readiness,
-          date,
-        );
-        if (c.association) {
-          associations.write(id, createdSeq, c.actor, c.association, Date.now());
-        }
+          };
+          run(
+            'INSERT INTO sessions(id,project,seq,ordinal,data,native,created_seq,archived_at,readiness,updated_at) VALUES(?,?,?,?,?,NULL,?,NULL,?,?)',
+            id,
+            options.projectId,
+            0,
+            0,
+            JSON.stringify(s),
+            createdSeq,
+            s.snapshot.session.readiness,
+            date,
+          );
+          if (c.association) {
+            associations.write(id, createdSeq, c.actor, c.association, Date.now());
+          }
 
-        telemetry.create(s);
-        const result = { sessionId: id };
-        remember(c.actor, 'create', options.projectId, c.input.requestId, fingerprint, result);
+          telemetry.create(s);
+          const result = { sessionId: id };
+          remember(c.actor, 'create', options.projectId, c.input.requestId, fingerprint, result);
 
-        return result;
-      });
+          return result;
+        }),
+      );
     }
 
     if (c.op === 'start') {
-      return transaction(() => {
-        const cached = request(c.actor, 'start', c.sessionId, c.input.requestId, c.input) as
-          { turnId: string } | undefined;
-        if (cached) {
-          return { ...cached, fresh: false };
-        }
-
-        const s = session(c.sessionId),
-          active = get("SELECT id FROM turns WHERE session=? AND state!='terminal'", c.sessionId);
-        management.assertWritable(s);
-        if (active) {
-          throw new StoreFault('TURN_CONFLICT', 'Session already has a nonterminal Turn.', {
-            turnId: String(active.id),
-          });
-        }
-
-        const writing = (c.input.mode ?? s.snapshot.session.mode) === 'workspace-write';
-        if (
-          writing &&
-          (!c.nativeWorkspace ||
-            !c.nativeWorkspaceIdentity ||
-            !c.effectBinding ||
-            !/^[0-9a-f]{64}$/.test(c.effectBinding))
-        ) {
-          fail(
-            'SESSION_INPUT_INVALID',
-            'Writable execution requires a verified workspace and effect binding.',
-          );
-        }
-
-        if (!writing && c.effectBinding) {
-          fail('SESSION_INPUT_INVALID', 'Read-only execution cannot carry a write claim binding.');
-        }
-
-        if (
-          c.ids !== undefined &&
-          (!UUID_PATTERN.test(c.ids.turnId) ||
-            !UUID_PATTERN.test(c.ids.invocationId) ||
-            get('SELECT id FROM turns WHERE id=?', c.ids.turnId))
-        ) {
-          fail('SESSION_INPUT_INVALID', 'Preassigned Turn ids must be new UUIDs.');
-        }
-
-        const tid = c.ids?.turnId ?? randomUUID(),
-          invocationId = c.ids?.invocationId ?? randomUUID(),
-          date = now();
-        let providerContext:
-          { nativeSessionId: string; resume: boolean; scope: string } | undefined;
-        if (c.nativeWorkspace !== undefined) {
-          if (
-            !isAbsolute(c.nativeWorkspace) ||
-            c.nativeWorkspace.includes('\0') ||
-            Buffer.byteLength(c.nativeWorkspace) > 8192 ||
-            !c.nativeScope ||
-            Buffer.byteLength(c.nativeScope) > 256
-          ) {
-            fail('SESSION_INPUT_INVALID', 'A verified native workspace is required.');
+      return transaction(() =>
+        at(c.at, () => {
+          const cached = request(c.actor, 'start', c.sessionId, c.input.requestId, c.input) as
+            { turnId: string } | undefined;
+          if (cached) {
+            return { ...cached, fresh: false };
           }
 
-          const previous = get('SELECT * FROM provider_contexts WHERE session=?', c.sessionId);
-          if (
-            c.nativeWorkspaceIdentity !== undefined &&
-            !/^[0-9a-f]{64}$/.test(c.nativeWorkspaceIdentity)
-          ) {
-            fail('SESSION_INPUT_INVALID', 'Workspace incarnation identity is invalid.');
+          const s = session(c.sessionId),
+            active = get("SELECT id FROM turns WHERE session=? AND state!='terminal'", c.sessionId);
+          management.assertWritable(s);
+          if (active) {
+            throw new StoreFault('TURN_CONFLICT', 'Session already has a nonterminal Turn.', {
+              turnId: String(active.id),
+            });
           }
 
+          const writing = (c.input.mode ?? s.snapshot.session.mode) === 'workspace-write';
           if (
-            (previous || s.nativeWorkspaceIdentity) &&
-            s.nativeWorkspaceIdentity !== c.nativeWorkspaceIdentity
+            writing &&
+            (!c.nativeWorkspace ||
+              !c.nativeWorkspaceIdentity ||
+              !c.effectBinding ||
+              !/^[0-9a-f]{64}$/.test(c.effectBinding))
           ) {
             fail(
-              'SESSION_RECOVERY_REQUIRED',
-              'Native workspace incarnation binding is missing or changed.',
+              'SESSION_INPUT_INVALID',
+              'Writable execution requires a verified workspace and effect binding.',
             );
           }
 
-          if (!previous && get('SELECT native FROM sessions WHERE id=?', c.sessionId)?.native) {
+          if (!writing && c.effectBinding) {
             fail(
-              'SESSION_RECOVERY_REQUIRED',
-              'Confirmed native context evidence is missing; replacement is forbidden.',
+              'SESSION_INPUT_INVALID',
+              'Read-only execution cannot carry a write claim binding.',
             );
           }
 
-          if (c.nativeWorkspaceIdentity) {
-            s.nativeWorkspaceIdentity = c.nativeWorkspaceIdentity;
+          if (
+            c.ids !== undefined &&
+            (!UUID_PATTERN.test(c.ids.turnId) ||
+              !UUID_PATTERN.test(c.ids.invocationId) ||
+              get('SELECT id FROM turns WHERE id=?', c.ids.turnId))
+          ) {
+            fail('SESSION_INPUT_INVALID', 'Preassigned Turn ids must be new UUIDs.');
           }
 
-          if (previous && previous.workspace !== c.nativeWorkspace) {
-            fail('SESSION_RECOVERY_REQUIRED', 'Native context belongs to another workspace.');
-          }
-
-          if (previous && previous.scope !== c.nativeScope) {
-            fail(
-              'SESSION_RECOVERY_REQUIRED',
-              'Native context belongs to another provider account.',
-            );
-          }
-
-          // A dispatch Claude never confirmed (it stopped before naming its context) belongs to a
-          // Turn that has settled: no nonterminal Turn is left (checked above), so no process of it
-          // runs on. Nothing of that native context was confirmed, so there is nothing to resume:
-          // the next Turn starts a new native context under a new reservation (the old one may
-          // exist natively and is never reused). A dispatch still unsettled stays TURN_CONFLICT.
-          const reservation = previous?.confirmed ? String(previous.native) : randomUUID();
-          let nativeSessionId = reservation;
-          if (previous?.confirmed) {
-            const correlated = get('SELECT native FROM sessions WHERE id=?', c.sessionId)?.native;
-            const prefix = s.snapshot.session.providerId + '\u0000';
-            if (typeof correlated !== 'string' || !correlated.startsWith(prefix)) {
-              fail('SESSION_RECOVERY_REQUIRED', 'Confirmed provider context is unavailable.');
+          const tid = c.ids?.turnId ?? randomUUID(),
+            invocationId = c.ids?.invocationId ?? randomUUID(),
+            date = now();
+          let providerContext:
+            { nativeSessionId: string; resume: boolean; scope: string } | undefined;
+          if (c.nativeWorkspace !== undefined) {
+            if (
+              !isAbsolute(c.nativeWorkspace) ||
+              c.nativeWorkspace.includes('\0') ||
+              Buffer.byteLength(c.nativeWorkspace) > 8192 ||
+              !c.nativeScope ||
+              Buffer.byteLength(c.nativeScope) > 256
+            ) {
+              fail('SESSION_INPUT_INVALID', 'A verified native workspace is required.');
             }
 
-            nativeSessionId = correlated.slice(prefix.length);
+            const previous = get('SELECT * FROM provider_contexts WHERE session=?', c.sessionId);
+            if (
+              c.nativeWorkspaceIdentity !== undefined &&
+              !/^[0-9a-f]{64}$/.test(c.nativeWorkspaceIdentity)
+            ) {
+              fail('SESSION_INPUT_INVALID', 'Workspace incarnation identity is invalid.');
+            }
+
+            if (
+              (previous || s.nativeWorkspaceIdentity) &&
+              s.nativeWorkspaceIdentity !== c.nativeWorkspaceIdentity
+            ) {
+              fail(
+                'SESSION_RECOVERY_REQUIRED',
+                'Native workspace incarnation binding is missing or changed.',
+              );
+            }
+
+            if (!previous && get('SELECT native FROM sessions WHERE id=?', c.sessionId)?.native) {
+              fail(
+                'SESSION_RECOVERY_REQUIRED',
+                'Confirmed native context evidence is missing; replacement is forbidden.',
+              );
+            }
+
+            if (c.nativeWorkspaceIdentity) {
+              s.nativeWorkspaceIdentity = c.nativeWorkspaceIdentity;
+            }
+
+            if (previous && previous.workspace !== c.nativeWorkspace) {
+              fail('SESSION_RECOVERY_REQUIRED', 'Native context belongs to another workspace.');
+            }
+
+            if (previous && previous.scope !== c.nativeScope) {
+              fail(
+                'SESSION_RECOVERY_REQUIRED',
+                'Native context belongs to another provider account.',
+              );
+            }
+
+            // A dispatch Claude never confirmed (it stopped before naming its context) belongs to a
+            // Turn that has settled: no nonterminal Turn is left (checked above), so no process of it
+            // runs on. Nothing of that native context was confirmed, so there is nothing to resume:
+            // the next Turn starts a new native context under a new reservation (the old one may
+            // exist natively and is never reused). A dispatch still unsettled stays TURN_CONFLICT.
+            const reservation = previous?.confirmed ? String(previous.native) : randomUUID();
+            let nativeSessionId = reservation;
+            if (previous?.confirmed) {
+              const correlated = get('SELECT native FROM sessions WHERE id=?', c.sessionId)?.native;
+              const prefix = s.snapshot.session.providerId + '\u0000';
+              if (typeof correlated !== 'string' || !correlated.startsWith(prefix)) {
+                fail('SESSION_RECOVERY_REQUIRED', 'Confirmed provider context is unavailable.');
+              }
+
+              nativeSessionId = correlated.slice(prefix.length);
+            }
+
+            providerContext = {
+              nativeSessionId,
+              resume: !!previous?.confirmed,
+              scope: c.nativeScope,
+            };
+            run(
+              'INSERT OR REPLACE INTO provider_contexts VALUES(?,?,?,?,?,?)',
+              c.sessionId,
+              reservation,
+              c.nativeWorkspace,
+              previous?.confirmed ? 1 : 0,
+              0,
+              c.nativeScope,
+            );
           }
 
-          providerContext = {
-            nativeSessionId,
-            resume: !!previous?.confirmed,
-            scope: c.nativeScope,
+          const t: StoredTurn = {
+            ...(c.nativeContextMode ? { nativeContextMode: c.nativeContextMode } : {}),
+            invocationId,
+            ...(c.effectBinding ? { effectBinding: c.effectBinding } : {}),
+            cancelRequested: false,
+            work: emptyWorkAggregate(),
+            summary: {
+              turnId: tid,
+              mode: c.input.mode ?? s.snapshot.session.mode,
+              ...((c.input.providerModeId ?? s.snapshot.session.providerModeId)
+                ? {
+                    providerModeId: c.input.providerModeId ?? s.snapshot.session.providerModeId,
+                  }
+                : {}),
+              revision: 1,
+              state: 'active',
+              createdAt: date,
+              updatedAt: date,
+              userMessage: preview(body(c.sessionId, c.input.message)),
+            },
           };
-          run(
-            'INSERT OR REPLACE INTO provider_contexts VALUES(?,?,?,?,?,?)',
-            c.sessionId,
-            reservation,
-            c.nativeWorkspace,
-            previous?.confirmed ? 1 : 0,
-            0,
-            c.nativeScope,
+          run('INSERT INTO turns VALUES(?,?,?,?)', tid, c.sessionId, 'active', JSON.stringify(t));
+          telemetry.start(s, t);
+          refreshAttention(s, t);
+          entry(
+            s,
+            tid,
+            'request',
+            t.summary.userMessage,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            undefined,
+            c.origin,
           );
-        }
-
-        const t: StoredTurn = {
-          ...(c.nativeContextMode ? { nativeContextMode: c.nativeContextMode } : {}),
-          invocationId,
-          ...(c.effectBinding ? { effectBinding: c.effectBinding } : {}),
-          cancelRequested: false,
-          work: emptyWorkAggregate(),
-          summary: {
+          emit(s, 'turn', { turn: t.summary, projection: projection(s) });
+          const result = {
             turnId: tid,
-            mode: c.input.mode ?? s.snapshot.session.mode,
-            ...((c.input.providerModeId ?? s.snapshot.session.providerModeId)
-              ? {
-                  providerModeId: c.input.providerModeId ?? s.snapshot.session.providerModeId,
-                }
-              : {}),
-            revision: 1,
-            state: 'active',
-            createdAt: date,
-            updatedAt: date,
-            userMessage: preview(body(c.sessionId, c.input.message)),
-          },
-        };
-        run('INSERT INTO turns VALUES(?,?,?,?)', tid, c.sessionId, 'active', JSON.stringify(t));
-        telemetry.start(s, t);
-        refreshAttention(s, t);
-        entry(
-          s,
-          tid,
-          'request',
-          t.summary.userMessage,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          undefined,
-          c.origin,
-        );
-        emit(s, 'turn', { turn: t.summary, projection: projection(s) });
-        const result = {
-          turnId: tid,
-          invocationId,
-          ...(providerContext ? { providerContext } : {}),
-        };
-        remember(c.actor, 'start', c.sessionId, c.input.requestId, c.input, result);
+            invocationId,
+            ...(providerContext ? { providerContext } : {}),
+          };
+          remember(c.actor, 'start', c.sessionId, c.input.requestId, c.input, result);
 
-        return { ...result, fresh: true };
-      });
+          return { ...result, fresh: true };
+        }),
+      );
     }
 
     if (c.op === 'fact') {
-      return transaction(() => applyFact(c));
+      return transaction(() => at(c.at, () => applyFact(c)));
     }
 
     if (c.op === 'dispatch-intent') {

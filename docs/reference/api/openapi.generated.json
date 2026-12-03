@@ -16574,6 +16574,12 @@
                                 "enum": [
                                   "NOT_ENABLED_ON_WORKSTATION"
                                 ]
+                              },
+                              {
+                                "type": "string",
+                                "enum": [
+                                  "PROVIDER_EXECUTION_DISABLED"
+                                ]
                               }
                             ]
                           },

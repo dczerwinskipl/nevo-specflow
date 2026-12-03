@@ -339,7 +339,7 @@ describe('manual workflow execution', () => {
         {
           step: 'review',
           attempt: 1,
-          result: 'changes-requested',
+          result: 'fail',
           feedback: 'Keep the return URL.',
         },
       ),
@@ -635,7 +635,7 @@ describe('manual workflow execution', () => {
         {
           step: 'review',
           attempt: 1,
-          result: 'approved',
+          result: 'pass',
           tasks: [{ id: 't-09', title: 'Sign-out', type: 'ui', dependsOn: ['t-08'] }],
         },
       ),

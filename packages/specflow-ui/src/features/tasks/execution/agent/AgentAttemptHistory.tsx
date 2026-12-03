@@ -6,6 +6,7 @@ import {
   formatRange,
   formatWhen,
   humanizeId,
+  isFailResult,
   personLabel,
   transitionLabel,
   type Viewer,
@@ -209,10 +210,9 @@ export function attemptOutcome(
         ...(outcome.result !== undefined ? { result: outcome.result } : {}),
       })
     : t('workflowExecution.attemptHistory.outcome.completed');
-  // A review that requested changes is what the next attempt acts on, as in the Last hand-off.
-  const blocking = outcome?.result === 'fail';
 
-  return blocking
+  // A review that requested changes is what the next attempt acts on, as in the Last hand-off.
+  return isFailResult(outcome?.result)
     ? { label, icon: 'circle-alert', tone: 'attention', toned: true }
     : { label, icon: 'circle-check', tone: 'success', toned: true };
 }

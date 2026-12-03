@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Timeline, Typography, type IconName, type TimelineTone } from '@nevo/ui';
-import { actorLabel, humanizeId, transitionLabel } from '../presentation';
+import { actorLabel, humanizeId, isFailResult, transitionLabel } from '../presentation';
 import { useViewer } from '../useViewer';
 import {
   AgentAttemptHistory,
@@ -69,7 +69,7 @@ export function plainOutcome(
         ...(outcome.result !== undefined ? { result: outcome.result } : {}),
       });
 
-      return outcome.result === 'fail'
+      return isFailResult(outcome.result)
         ? { label, icon: 'circle-alert', tone: 'attention', toned: true }
         : { label, icon: 'circle-check', tone: 'success', toned: true };
     }

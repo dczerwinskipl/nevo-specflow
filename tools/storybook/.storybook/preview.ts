@@ -1,9 +1,27 @@
 import type { Preview } from '@storybook/react-vite';
 import { ThemeProvider, type ThemeName } from '@nevo/ui';
-import { createElement } from 'react';
+import { createElement, useLayoutEffect, type ReactNode } from 'react';
 import './preview.css';
 
 const STORY_THEME_STORAGE_KEY = 'nevo-storybook.theme';
+
+// Experimental Storybook-only scene overrides. Production tokens remain untouched.
+function AmbientPreview({ ambient, children }: { ambient: string; children: ReactNode }) {
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    if (ambient !== 'current') {
+      root.dataset.nevoAmbient = ambient;
+    } else {
+      delete root.dataset.nevoAmbient;
+    }
+
+    return () => {
+      delete root.dataset.nevoAmbient;
+    };
+  }, [ambient]);
+
+  return children;
+}
 
 // Inter is shipped by the design system with font-display: swap, so the first paint may use the
 // fallback face. Stories that measure geometry, and Chromatic snapshots, must start from the real
@@ -31,8 +49,21 @@ const preview: Preview = {
         dynamicTitle: true,
       },
     },
+    ambient: {
+      description: 'Experimental background (dark theme only)',
+      toolbar: {
+        title: 'Ambient',
+        items: [
+          { value: 'current', title: 'Current' },
+          { value: 'deep-graphite', title: 'Deep graphite' },
+          { value: 'steel-ambient', title: 'Steel ambient' },
+          { value: 'abstract-fold', title: 'Abstract fold' },
+        ],
+        dynamicTitle: true,
+      },
+    },
   },
-  initialGlobals: { theme: 'dark' },
+  initialGlobals: { theme: 'dark', ambient: 'current' },
   decorators: [
     (Story, { globals }) => {
       const theme: ThemeName = globals.theme === 'light' ? 'light' : 'dark';
@@ -48,7 +79,10 @@ const preview: Preview = {
         key: theme,
         storageKey: STORY_THEME_STORAGE_KEY,
         defaultPreference: theme,
-        children: createElement(Story),
+        children: createElement(AmbientPreview, {
+          ambient: String(globals.ambient ?? 'current'),
+          children: createElement(Story),
+        }),
       });
     },
   ],

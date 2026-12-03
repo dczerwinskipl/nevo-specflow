@@ -125,7 +125,7 @@ export async function resolveAgentProfile(
   if (!fact) {
     throw new WorkflowError(
       'WORKFLOW_NOT_CONFIGURED',
-      `${where} is not a file in the Specification's checkout (it is missing, a folder, a symbolic link or outside the repository), so the agent cannot read it. Often the Specification's branch is older than the Project Home's definitions: update the branch from the integration branch so it has the file. Otherwise add the file to the repository, or correct or remove "profile" in the agent archetype definition "${profile.archetype}".`,
+      `${where} is not a file in the Specification's checkout (it is missing, a folder, a symbolic link or outside the repository), so the agent cannot read it. The Specification's branch may be older than the project's definitions. Bring the file into the branch with Git (for example by merging the integration branch), add it if no branch has it yet, or correct or remove "profile" in the agent archetype definition "${profile.archetype}".`,
     );
   }
 

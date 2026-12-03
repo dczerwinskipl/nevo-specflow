@@ -758,8 +758,9 @@ history, and Back returns to the history. It is not a route.
   the **registered documents** of the Specification and its Tasks, the **Tasks** it produced (by
   title), **other files**, and SpecFlow's own records (the manifest, `.execution/**`,
   `tasks/index.yaml`, each Task's `task.yaml`). A Task's documents and content are the agent's
-  work, the new Tasks' of a planning attempt too; in the changed files those of a Task it produced
-  are not repeated (its title in the Tasks row stands for them). The counts of its commit follow the
+  work, the new Tasks' of a planning attempt too: they are listed among the changed files, beside
+  the Tasks row (the Tasks it created and the files it changed are two separate facts; both rows
+  stay collapsed by default). The counts of its commit follow the
   same groups, so "3 documents" is three registered documents, never execution state.
 - The history shows what an attempt achieved, not every event the Engine recorded: the ordinary
   lifecycle (started, working, stopped, finished, committed) stays in the attempt's data for

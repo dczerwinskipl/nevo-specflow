@@ -19,7 +19,7 @@ describe("the icons of an attempt's changes", () => {
 });
 
 describe('the changes of a planning attempt that created Tasks', () => {
-  it('names each new Task once, by title, never its documents among the changed files', () => {
+  it('lists the new Tasks by title and their files among the changed files', () => {
     const dir = 'specs/active/sso';
     render(
       createElement(
@@ -38,11 +38,12 @@ describe('the changes of a planning attempt that created Tasks', () => {
       ),
     );
 
-    expect(screen.getByText('2 changed files')).toBeTruthy();
-    fireEvent.click(screen.getByText('2 changed files'));
+    expect(screen.getByText('4 changed files')).toBeTruthy();
+    fireEvent.click(screen.getByText('4 changed files'));
     expect(screen.getByText('overview.md')).toBeTruthy();
-    expect(screen.queryByText('task.md')).toBeNull();
-    expect(screen.queryByText('sketch.txt')).toBeNull();
+    expect(screen.getByText('task.md')).toBeTruthy();
+    expect(screen.getByText('sketch.txt')).toBeTruthy();
+    expect(screen.queryByText('task.yaml')).toBeNull();
     expect(screen.getByText('1 task')).toBeTruthy();
   });
 });

@@ -464,10 +464,20 @@ export const Specs: Story = {
 // Compare identical routed product fixtures, not a mock of the shell. Only these two stories
 // multiply the ambient modes; the rest of the catalog retains its existing snapshot policy.
 const ambientModes = (viewport: { width: number; height: number }) => ({
-  'ambient-current': { theme: 'dark', ambient: 'current', viewport },
-  'ambient-deep-graphite': { theme: 'dark', ambient: 'deep-graphite', viewport },
-  'ambient-steel': { theme: 'dark', ambient: 'steel-ambient', viewport },
-  'ambient-abstract-fold': { theme: 'dark', ambient: 'abstract-fold', viewport },
+  'ambient-current': { theme: 'dark', ambient: 'current', workspace: 'balanced', viewport },
+  'ambient-deep-graphite': {
+    theme: 'dark',
+    ambient: 'deep-graphite',
+    workspace: 'balanced',
+    viewport,
+  },
+  'ambient-carbon-relief': {
+    theme: 'dark',
+    ambient: 'carbon-relief',
+    workspace: 'balanced',
+    viewport,
+  },
+  'ambient-satin-fold': { theme: 'dark', ambient: 'satin-fold', workspace: 'balanced', viewport },
 });
 
 export const AmbientOverview: Story = {
@@ -477,7 +487,21 @@ export const AmbientOverview: Story = {
     chromatic: {
       disableSnapshot: false,
       cropToViewport: true,
-      modes: ambientModes({ width: 1440, height: 900 }),
+      modes: {
+        ...ambientModes({ width: 1440, height: 900 }),
+        'carbon-clear': {
+          theme: 'dark',
+          ambient: 'carbon-relief',
+          workspace: 'clear',
+          viewport: { width: 1440, height: 900 },
+        },
+        'carbon-dense': {
+          theme: 'dark',
+          ambient: 'carbon-relief',
+          workspace: 'dense',
+          viewport: { width: 1440, height: 900 },
+        },
+      },
     },
   },
   play: async ({ canvas }) => {
@@ -485,6 +509,18 @@ export const AmbientOverview: Story = {
       name: 'Deterministic admission and execution boundaries',
       level: 1,
     });
+  },
+};
+
+export const AmbientMobileOverview: Story = {
+  ...AmbientOverview,
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  parameters: {
+    chromatic: {
+      disableSnapshot: false,
+      cropToViewport: true,
+      modes: ambientModes({ width: 390, height: 844 }),
+    },
   },
 };
 

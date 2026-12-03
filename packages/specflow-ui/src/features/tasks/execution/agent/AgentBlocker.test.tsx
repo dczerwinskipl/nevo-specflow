@@ -145,9 +145,7 @@ describe('AgentBlocker', () => {
     expect(screen.getByText('Commit the other workflow changes first')).toBeTruthy();
     expect(screen.getByText(run)).toBeTruthy();
     expect(
-      screen.getByText(
-        'Commit these files from Repository (Repository → Commit), then check again.',
-      ),
+      screen.getByText('Commit these files in Repository → Commit, then check again.'),
     ).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Check again' })).toBeTruthy();
   });

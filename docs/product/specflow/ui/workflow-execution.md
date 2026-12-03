@@ -160,13 +160,15 @@ opened by the header's history toggle.
 - **What the finish committed.** With automatic commits off, the finish commits only its own
   workflow changes. When that commit left something behind, the Now block says so beside the finished
   step, until the next attempt is active, keeping "the step is finished" apart from "the commit was
-  not made": a file edited outside SpecFlow ("… stay uncommitted …; commit those files with Git"),
-  a shared workflow file that also holds another change not committed yet ("The shared workflow files
-  <paths> also hold another workflow change that is not committed yet, so they stay uncommitted,
-  together with any task this step adds or removes. Commit them from Repository (Repository →
-  Commit)."), a step that was already finished, so no commit was made now ("… If its files are still
-  uncommitted, commit them from Repository (Repository → Commit)."), and a commit that failed ("Its
-  workflow state was not committed (<code>): it stays uncommitted. Commit it from Repository …").
+  not made": a file edited outside SpecFlow ("… stay uncommitted …. Commit those files in
+  Repository → Commit; otherwise Close includes them."), a shared workflow file that also holds
+  another change not committed yet ("The shared workflow files (<paths>) also hold another workflow
+  change that is not committed yet, so they stay uncommitted, and so do the files of any Task this
+  step adds or removes. Commit them in Repository → Commit."), a finish that was already recorded,
+  so no commit was made now ("SpecFlow made no commit now, because this finish was already recorded
+  earlier. If its files are still uncommitted, commit them in Repository → Commit."), and a commit
+  that failed ("Its workflow state was not committed (<code>): it stays uncommitted. Commit it in
+  Repository → Commit …").
 - **Exit gates.** The selected result lists the gates it needs (met ones as satisfied checks, unmet
   ones with what is missing, in the attention tone, and an action such as opening or creating the
   document): here the gate refuses the action the person is about to take. While one is unmet Finish
@@ -498,8 +500,8 @@ started.") with **Check again** inside the alert. Then, in order:
      files of the specification hold changes that are not committed yet and are not this step's own
      (another task's take-over or edit, a change a commit held back). Before an agent starts, SpecFlow
      commits only the workflow state of this step, and the agent must not start on top of other
-     uncommitted changes. The paths as above, then "Commit these files from Repository (Repository →
-     Commit), then check again." Hand to agent shows the same blocker.
+     uncommitted changes. The paths as above, then "Commit these files in Repository → Commit, then
+     check again." Hand to agent shows the same blocker.
    - **No agent is chosen for <step>**: which agent role does the step and that the project names
      no agent and model for it yet; the fix is the project's agent settings (there is no link). The
      Session section then shows "Agent and model not chosen", never a preselected picker.

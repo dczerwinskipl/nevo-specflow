@@ -609,7 +609,7 @@ describe('manual workflow execution', () => {
       'The step is finished. specs/active/s/tasks/a/task.md changed outside SpecFlow after ' +
       'SpecFlow wrote it, so the files of its Task, and of Tasks added or removed since, stay ' +
       'uncommitted; the rest of the workflow state ' +
-      'is committed. Commit those files with Git; otherwise Close includes them.';
+      'is committed. Commit those files in Repository → Commit; otherwise Close includes them.';
     expect(screen.getByText(held)).toBeTruthy();
 
     // The next attempt is active: the earlier commit's note does not carry over into it.
@@ -630,9 +630,9 @@ describe('manual workflow execution', () => {
           shared: ['specs/active/s/tasks/index.yaml'],
         },
       },
-      'The step is finished. The shared workflow files specs/active/s/tasks/index.yaml also hold ' +
-        'another workflow change that is not committed yet, so they stay uncommitted, together ' +
-        'with any task this step adds or removes. Commit them from Repository (Repository → Commit).',
+      'The step is finished. The shared workflow files (specs/active/s/tasks/index.yaml) also ' +
+        'hold another workflow change that is not committed yet, so they stay uncommitted, and so ' +
+        'do the files of any Task this step adds or removes. Commit them in Repository → Commit.',
     ],
     [
       'a commit not made for a replayed finish',
@@ -641,9 +641,8 @@ describe('manual workflow execution', () => {
         status: 'skipped' as const,
         reason: 'no-operation',
       },
-      'The step is finished, but SpecFlow made no commit for it now: the step had already been ' +
-        'finished, and SpecFlow no longer knows which files that change saved. If its files are ' +
-        'still uncommitted, commit them from Repository (Repository → Commit).',
+      'The step is finished. SpecFlow made no commit now, because this finish was already ' +
+        'recorded earlier. If its files are still uncommitted, commit them in Repository → Commit.',
     ],
   ])(
     'says the finish succeeded but its commit left files to commit from Repository: %s',

@@ -22,7 +22,8 @@ export type ActionVariant = keyof typeof actionVariantClasses;
  * Expands the interactive hit area of a visually smaller control to `--target-size`
  * (24px on every pointer, 44px on coarse pointers) with a pseudo-element owned by the control.
  * Layout and visual size are untouched; clicks on the pseudo-element hit the control itself.
- * Applying it makes the element `relative`; do not combine it with another positioning utility.
+ * It defaults to `relative`; a later `absolute`/`fixed` utility passed through `cn` replaces that
+ * position while keeping the owned pseudo-element hit area.
  */
 export const hitAreaClassName =
   "relative after:absolute after:left-1/2 after:top-1/2 after:size-[max(100%,var(--target-size))] after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']";

@@ -181,6 +181,12 @@ export const PositionedCloseActions: Story = {
     );
     await verifyClose(dialogClose);
     await userEvent.click(dialogClose);
+    await waitFor(() =>
+      assert(
+        getComputedStyle(document.body).pointerEvents !== 'none',
+        'Dialog dismissal releases the pointer lock.',
+      ),
+    );
     await userEvent.click(canvas.getByRole('button', { name: 'Open drawer' }));
     const drawerClose = within(await body.findByRole('dialog', { name: 'Drawer' })).getByRole(
       'button',
@@ -188,6 +194,12 @@ export const PositionedCloseActions: Story = {
     );
     await verifyClose(drawerClose);
     await userEvent.click(drawerClose);
+    await waitFor(() =>
+      assert(
+        getComputedStyle(document.body).pointerEvents !== 'none',
+        'Drawer dismissal releases the pointer lock.',
+      ),
+    );
     const toastClose = await body.findByRole('button', { name: 'Dismiss notification' });
     await verifyClose(toastClose);
     await userEvent.click(toastClose);

@@ -66,3 +66,19 @@ html[data-nevo-theme='dark'][data-nevo-ambient][data-nevo-workspace='solid'] {
     --color-workspace-material: #191a1d;
   }
 }
+
+/* External SVG stress scene: actual graphic geometry rather than another ambient gradient.
+   Topography by Steve Schoger / Hero Patterns, CC BY 4.0 (see SVG attribution).
+   Keep it deliberately visible for A/B review, not as an approved production wallpaper. */
+html[data-nevo-theme='dark'][data-nevo-ambient='svg-topography'] {
+  --color-canvas: #0b0c0e;
+  --background-image-app-base:
+    linear-gradient(rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.18)),
+    url('./ambient-topography.svg');
+}
+
+html[data-nevo-theme='dark'][data-nevo-ambient='svg-topography'] .bg-app-base {
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}

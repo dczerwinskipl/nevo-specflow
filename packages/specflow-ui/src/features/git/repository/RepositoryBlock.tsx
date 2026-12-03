@@ -35,6 +35,27 @@ export function blockerLine(t: TFunction, state: On): string | undefined {
   return state.waits.close ? t('git.repository.waitsClose') : undefined;
 }
 
+/**
+ * Whose the uncommitted files are, by kind, only the kinds there are: the agent's work (the same
+ * files the take-over dialog names), SpecFlow's own saves, changes outside SpecFlow.
+ */
+export function kindsLine(t: TFunction, state: On): string {
+  const count = (kind: On['files'][number]['kind']) =>
+    state.files.filter((file) => file.kind === kind).length;
+
+  return (
+    [
+      ['attempt', 'git.repository.byAgent'],
+      ['saved', 'git.repository.bySpecFlow'],
+      ['outside', 'git.repository.outside'],
+    ] as const
+  )
+    .map(([kind, key]) => [key, count(kind)] as const)
+    .filter(([, n]) => n > 0)
+    .map(([key, n]) => t(key, { count: n }))
+    .join(' · ');
+}
+
 /** A label and its value (Branch, Base): the value right after its label's column, never far away. */
 function Fact({ label, value }: { readonly label: string; readonly value: string }) {
   return (
@@ -48,9 +69,9 @@ function Fact({ label, value }: { readonly label: string; readonly value: string
 /**
  * The Repository block of the Overview and the Task page (ADR 0029, owner review 2026-11-30): a
  * compact summary of the Specification's checkout, whatever the number of files. It informs; the
- * Commit panel acts. Status, Branch and Base; when files are uncommitted their count, one line of
- * what is blocked (only when something is) and Commit; the pull request when one is known. Nothing
- * when Git is off or the Runtime has no checkout.
+ * Commit panel acts. Status, Branch and Base; when files are uncommitted their count, whose they
+ * are by kind (`kindsLine`), one line of what is blocked (only when something is) and Commit; the
+ * pull request when one is known. Nothing when Git is off or the Runtime has no checkout.
  */
 export function RepositoryBlock({
   specId,
@@ -104,6 +125,16 @@ export function RepositoryBlock({
                 <Typography as="p" variant="body-sm" className="font-medium text-content-primary">
                   {t('git.repository.uncommitted', { count })}
                 </Typography>
+                {count > 0 ? (
+                  <Typography
+                    as="p"
+                    variant="body-sm"
+                    className="text-content-secondary"
+                    data-repository-kinds=""
+                  >
+                    {kindsLine(t, state)}
+                  </Typography>
+                ) : null}
                 {state.incomplete || blocker ? (
                   // The standard warning, only while an action is really blocked.
                   <InlineNote tone="attention" data-repository-blocker="">

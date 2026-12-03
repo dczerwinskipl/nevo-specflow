@@ -1,7 +1,7 @@
 // Integration (real project, real Git): the owner's Git state of a Specification checkout and the
 // owner's commit of chosen files (ADR 0029): each kind of file, the waits they imply, a commit of
 // SpecFlow's saves and outside files, a failed attempt's work (a partial commit keeps Confirm
-// waiting, the rest releases it), a taken-over attempt's work, and the refusals (split group, stale
+// waiting, the rest releases it), an ended and a taken-over attempt's work, and the refusals (split group, stale
 // state, a busy queue). Each case runs on a copy of one template (`../support/agent-attempt-project.ts`).
 import { randomUUID } from 'node:crypto';
 import { symlink, writeFile } from 'node:fs/promises';
@@ -291,6 +291,12 @@ it('commits a taken-over attempt’s work, grouped under that attempt', async ()
     work: (owned) => saveDocument(spec, 'overview', overview, '# Started by the agent\n', owned),
   });
   expect(await attempt.finalize(attempt.agent)).toEqual({ kind: 'turn-ended' });
+  // Its last Turn ended with no result: its work is already the attempt's, holding nothing.
+  const ended = await stateOf(spec);
+  expect(ended.attempts).toEqual([
+    expect.objectContaining({ attemptId: attempt.attemptId, state: 'ended', paths: [overview] }),
+  ]);
+  expect(ended.waits.confirm).toBe(false);
   await takeOverAgentAttempt(attempt.agent, {
     subject: spec.subject,
     step: 'requirements',
@@ -300,12 +306,22 @@ it('commits a taken-over attempt’s work, grouped under that attempt', async ()
 
   const state = await stateOf(spec);
   expect(state.attempts).toEqual([
-    expect.objectContaining({ attemptId: attempt.attemptId, state: 'taken-over' }),
+    expect.objectContaining({
+      attemptId: attempt.attemptId,
+      state: 'taken-over',
+      paths: [overview],
+    }),
   ]);
   expect(state.files.find((file) => file.path === overview)).toMatchObject({
     kind: 'attempt',
     attemptId: attempt.attemptId,
   });
+  // SpecFlow's own records (the execution state the take-over wrote) are never the agent's work.
+  expect(
+    state.files.filter(
+      (file) => file.path.startsWith(`${spec.directory}/.execution/`) && file.kind === 'attempt',
+    ),
+  ).toEqual([]);
   // A taken-over attempt holds nothing. Its file holds what SpecFlow saved for the agent, so the
   // clean-baseline admission of Run with agent accepts it: only Close waits.
   expect(state.waits).toEqual({ runWithAgent: false, close: true, confirm: false });

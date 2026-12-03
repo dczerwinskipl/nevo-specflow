@@ -23,8 +23,12 @@ export interface TakeOverDialogProps {
   readonly stepTitle: string;
   /** The number of the attempt the owner's own starts as. */
   readonly nextAttempt: number;
-  /** The files the agent left uncommitted: they stay. */
-  readonly paths: readonly string[];
+  /**
+   * The files the agent left uncommitted, as the checkout's Git state names the attempt's work
+   * (they stay); `undefined` while it is not known (not read yet, unreadable, or Git off): then the
+   * dialog names no files and does not claim there are none.
+   */
+  readonly paths: readonly string[] | undefined;
   /** The agent's Session, as a link (struck through when it no longer exists). */
   readonly session: ReactElement;
   readonly sessionGone: boolean;
@@ -50,8 +54,8 @@ export function TakeOverDialog({
   onConfirm,
 }: TakeOverDialogProps) {
   const { t } = useTranslation();
-  const shown = paths.slice(0, PATHS_SHOWN);
-  const more = paths.length - shown.length;
+  const shown = (paths ?? []).slice(0, PATHS_SHOWN);
+  const more = (paths?.length ?? 0) - shown.length;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -72,7 +76,11 @@ export function TakeOverDialog({
             <section className="grid min-w-0 gap-2">
               <div className="grid gap-0.5">
                 <Typography as="h3" variant="label-sm">
-                  {t('workflowExecution.agentAttempt.takeOverDialog.stays')}
+                  {paths !== undefined && paths.length > 0
+                    ? t('workflowExecution.agentAttempt.takeOverDialog.staysFiles', {
+                        count: paths.length,
+                      })
+                    : t('workflowExecution.agentAttempt.takeOverDialog.stays')}
                 </Typography>
                 <Typography as="p" variant="body-sm" className="text-content-secondary">
                   {t('workflowExecution.agentAttempt.takeOverDialog.staysBody')}
@@ -91,11 +99,11 @@ export function TakeOverDialog({
                     </li>
                   ) : null}
                 </ul>
-              ) : (
+              ) : paths !== undefined ? (
                 <Typography as="p" variant="body-sm" className="text-content-secondary">
                   {t('workflowExecution.agentAttempt.takeOverDialog.noFiles')}
                 </Typography>
-              )}
+              ) : null}
             </section>
             <Typography as="p" variant="body-sm" className="text-content-secondary [&_a]:underline">
               <Trans

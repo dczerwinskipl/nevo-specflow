@@ -294,7 +294,11 @@ Runtime stops), and its documents, Sessions and history are the demo data
 - **Documents** and **Sessions** come from the Engine's document registry and the Session
   association registry, independently of Tasks.
 - **Repository** reads the checkout's Git state (`GET /api/specs/:specId/git`); the Repository and
-  Changes pages are not implemented in project mode and are hidden.
+  Changes pages are not implemented in project mode and are hidden. Under "N uncommitted files" one
+  quieter line says whose they are, only the kinds there are: "15 by the agent · 2 saved by
+  SpecFlow · 3 changed outside SpecFlow" (ADR 0029 kinds `attempt`, `saved`, `outside`). The agent's
+  files are the ones the take-over dialog lists; "1 uncommitted file · 1 saved by SpecFlow" after a
+  take-over is SpecFlow's own record, not the agent's work.
 
 ## One or two columns
 

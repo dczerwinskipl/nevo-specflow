@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { WorkflowExecutionFixture } from '../ProjectWorkflowExecution.stories-support';
+import { stoppedAttemptGit } from './agentAttempt.stories-support';
 import { settleViewport } from '../../../../test-support/viewportSettle.stories-support';
 
 /*
@@ -159,16 +160,22 @@ export const ReturnStopFailed: Story = {
   },
 };
 
-/** Take over: the dialog says the agent's files stay uncommitted and lists them. */
+/**
+ * Take over: the dialog says the agent's files stay uncommitted and lists them as the checkout's
+ * Git state names the attempt's work, with their count (the Repository block counts the same).
+ */
 export const TakeOver: Story = {
-  args: { scenario: 'attempt-stopped' },
+  args: { scenario: 'attempt-stopped', git: stoppedAttemptGit },
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await userEvent.click(await within(now).findByRole('button', { name: 'Take over' }, wait));
     const dialog = await within(document.body).findByRole('dialog', {}, wait);
     await expect(within(dialog).getByText('Take over Implementation')).toBeVisible();
-    await expect(within(dialog).getByText('The agent’s work stays')).toBeVisible();
+    await expect(
+      await within(dialog).findByText('The agent’s work stays: 5 files', {}, wait),
+    ).toBeVisible();
     await expect(within(dialog).getByText('src/auth/refresh.ts')).toBeVisible();
+    await expect(dialog).not.toHaveTextContent('.execution/');
     const footer = within(dialog).getByRole('button', { name: 'Cancel' }).parentElement!;
     await expect(
       within(footer)

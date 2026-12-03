@@ -2,14 +2,14 @@ import type { AttemptRecord } from '@nevo/workflow';
 
 import { runReadRequest } from '../../../project/request-verification-memo';
 import type { LedgerEntry } from '../../../specs/durable/ledger/model';
-import { TASKS_FOLDER, type TaskManifest } from '../../../tasks/resource/model';
-import { EXECUTION_DIRECTORY } from '../../../specs/execution-paths';
+import type { TaskManifest } from '../../../tasks/resource/model';
 import { agentAttemptBindingOf, type WorkflowActor, type WorkflowSubject } from '../../state/model';
 import {
   attemptInvocations,
   selectAttemptLedgerEntries,
 } from '../finalize/attempt-commit/selection';
 import type { AgentAttemptChanges, AgentAttemptWork } from '../../operations/actions';
+import { isSpecFlowRecord, registeredDocumentsOf } from './records';
 import { loadSubject, type WorkflowDependencies } from '../../operations/loaded-execution';
 import {
   isAttemptResolved,
@@ -467,13 +467,11 @@ function workOf(
   };
 }
 
-/** The Specification manifest's file name in its folder. */
-const MANIFEST_FILE = 'specification.yaml';
-
 /**
  * What an attempt changed, each path in one group (`AgentAttemptChanges`): a registered document
  * of the Specification (or of the Task the attempt works on), SpecFlow's own records below the
- * Specification's folder (`.execution/**`, `tasks/**`, the manifest), else another file. Pure.
+ * Specification's folder (`isSpecFlowRecord`: `.execution/**`, `tasks/**`, the manifest), else
+ * another file. Pure.
  */
 export function attemptChangesOf(input: {
   readonly specification: AttemptSpecification;
@@ -486,17 +484,7 @@ export function attemptChangesOf(input: {
   readonly truncated?: boolean;
 }): AgentAttemptChanges {
   const { directory } = input.specification;
-  const subject = input.subject;
-  const task =
-    subject.kind === 'task'
-      ? input.manifests.find((manifest) => manifest.id === subject.taskId)
-      : undefined;
-  const registered = new Set([
-    ...input.specification.documents,
-    ...(task
-      ? task.documents.map((entry) => `${directory}/${TASKS_FOLDER}/${task.id}/${entry.path}`)
-      : []),
-  ]);
+  const registered = registeredDocumentsOf(input.specification, input.subject, input.manifests);
   const documents: string[] = [];
   const files: string[] = [];
   const state: string[] = [];
@@ -506,15 +494,7 @@ export function attemptChangesOf(input: {
       continue;
     }
 
-    const relative = path.startsWith(directory + '/')
-      ? path.slice(directory.length + 1)
-      : undefined;
-    const own =
-      relative !== undefined &&
-      (relative === MANIFEST_FILE ||
-        relative.startsWith(EXECUTION_DIRECTORY + '/') ||
-        relative.startsWith(TASKS_FOLDER + '/'));
-    (own ? state : files).push(path);
+    (isSpecFlowRecord(path, directory, registered) ? state : files).push(path);
   }
 
   return {

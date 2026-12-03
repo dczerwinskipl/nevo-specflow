@@ -52,6 +52,10 @@ export const Uncommitted: Story = {
   play: async ({ canvasElement }) => {
     const block = await repository(canvasElement);
     await expect(await within(block).findByText('7 uncommitted files', {}, wait)).toBeVisible();
+    // Whose they are, one muted line: only the kinds there are.
+    await expect(
+      within(block).getByText('4 saved by SpecFlow · 3 changed outside SpecFlow'),
+    ).toBeVisible();
     await expect(
       within(block).getByText('Commit required to run with an agent and to close'),
     ).toBeVisible();
@@ -80,6 +84,7 @@ export const SavedInSpecFlowOnly: Story = {
   play: async ({ canvasElement }) => {
     const block = await repository(canvasElement);
     await expect(await within(block).findByText('4 uncommitted files', {}, wait)).toBeVisible();
+    await expect(within(block).getByText('4 saved by SpecFlow')).toBeVisible();
     await expect(within(block).getByText('Commit required to close')).toBeVisible();
   },
 };
@@ -101,6 +106,10 @@ export const TaskPage: Story = {
   play: async ({ canvasElement }) => {
     const block = await repository(canvasElement);
     await expect(await within(block).findByText('3 uncommitted files', {}, wait)).toBeVisible();
+    // The agent's work counts the files its attempt names (the take-over dialog lists the same).
+    await expect(
+      within(block).getByText('2 by the agent · 1 changed outside SpecFlow'),
+    ).toBeVisible();
   },
 };
 

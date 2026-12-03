@@ -28,11 +28,9 @@ import { specificationWaitOf } from '../attempt-commit-admission';
 import { engineAttributionFacts } from '../agent/boundary/engine-facts';
 import type { AgentAttemptDependencies } from '../agent/dependencies';
 import { readAttemptCommitHolds } from '../agent/finalize/attempt-commit/holds';
-import {
-  attemptInvocations,
-  selectAttemptLedgerEntries,
-} from '../agent/finalize/attempt-commit/selection';
+import type { AgentAttemptJournal } from '../agent/journal/model';
 import { agentAttemptBindingOf } from '../state/model';
+import { attemptWorkPaths } from './attempt-work';
 
 /**
  * What one uncommitted file of the checkout is (ADR 0029):
@@ -42,7 +40,9 @@ import { agentAttemptBindingOf } from '../state/model';
  * - `outside`: it changed outside SpecFlow (an edit on disk, a tool, a terminal); Run with agent
  *   and Close wait for it;
  * - `attempt`: it is the work of a finished agent attempt whose own commit failed or has not run,
- *   or of an attempt the owner took over (`attemptId`).
+ *   of an attempt the owner took over, or of an agent attempt whose last Turn ended and that has no
+ *   outcome yet (`attemptId`). SpecFlow's own records (the manifest, the execution state, the Task
+ *   files) are never an attempt's work: they keep their kind (`attemptWorkPaths`).
  */
 export type CheckoutFileKind = 'saved' | 'outside' | 'attempt';
 
@@ -67,14 +67,17 @@ export interface CheckoutFile {
   readonly locked?: 'other-owner' | 'oversize' | 'folder' | 'symlink' | 'attempt-commit-pending';
 }
 
-/** A finished or taken-over agent attempt with uncommitted work in the checkout. */
+/** A finished, taken-over or ended agent attempt with uncommitted work in the checkout. */
 export interface CheckoutAttempt {
   readonly attemptId: string;
   readonly step: string;
   readonly attempt: number;
   readonly taskId?: string;
-  /** `commit-failed` and `commit-pending` hold Confirm and Reject; `taken-over` holds nothing. */
-  readonly state: 'commit-failed' | 'commit-pending' | 'taken-over';
+  /**
+   * `commit-failed` and `commit-pending` hold Confirm and Reject; `taken-over` and `ended` (its last
+   * Turn ended, no outcome yet: stopped, or its result waits) hold nothing.
+   */
+  readonly state: 'commit-failed' | 'commit-pending' | 'taken-over' | 'ended';
   /** Its uncommitted files (checkout-relative, sorted). */
   readonly paths: readonly string[];
 }
@@ -154,8 +157,12 @@ function groupsOf(entries: readonly ScopeEntry[]): Map<string, string> {
   return groups;
 }
 
-/** The taken-over agent attempts of the Specification and its Tasks, with their journals. */
-async function takenOverAttempts(
+/**
+ * The agent attempts of the Specification and its Tasks whose work may be uncommitted, with their
+ * journals: the taken-over ones, and the open ones whose last Turn ended (`ended`); with the Task
+ * manifests their work is judged against.
+ */
+async function agentAttemptsWithWork(
   dependencies: Pick<AgentAttemptDependencies, 'workflow' | 'journal'>,
   specId: string,
 ) {
@@ -164,22 +171,33 @@ async function takenOverAttempts(
     ...(snapshot.specification ? [{ run: snapshot.specification.value.run }] : []),
     ...snapshot.runs.map((entry) => ({ run: entry.value.run, taskId: entry.value.taskId })),
   ];
-  const found = [];
+  const found: {
+    journal: AgentAttemptJournal;
+    taskId?: string;
+    state: 'taken-over' | 'ended';
+  }[] = [];
   for (const { run, taskId } of runs as { run: (typeof runs)[number]['run']; taskId?: string }[]) {
     for (const record of run.attempts) {
       const binding = agentAttemptBindingOf(record);
-      if (binding === undefined || record.outcome?.kind !== 'taken-over') {
+      const takenOver = record.outcome?.kind === 'taken-over';
+      if (binding === undefined || (!takenOver && record.outcome !== undefined)) {
         continue;
       }
 
       const journal = await dependencies.journal.read(binding.attemptId);
-      if (journal !== undefined) {
-        found.push({ journal, taskId });
+      if (journal === undefined) {
+        continue;
+      }
+
+      if (takenOver) {
+        found.push({ journal, ...(taskId !== undefined ? { taskId } : {}), state: 'taken-over' });
+      } else if (journal.turns.at(-1)?.finalizedAt !== undefined) {
+        found.push({ journal, ...(taskId !== undefined ? { taskId } : {}), state: 'ended' });
       }
     }
   }
 
-  return found;
+  return { found, manifests: snapshot.manifests.map((entry) => entry.value) };
 }
 
 /**
@@ -207,12 +225,12 @@ export async function readCheckoutGitFacts(
   }
 
   const { workspaceId, workspaceRoot } = found;
-  const [facts, holdsRead, listing, branch, takenOver] = await Promise.all([
+  const [facts, holdsRead, listing, branch, withWork] = await Promise.all([
     engineAttributionFacts(engine, workspaceId),
     readAttemptCommitHolds(engine, workspaceId),
     listLedgerRecords(engine.context, { workspaceId }),
     openVersionControl(engine).commits.currentBranch(workspaceRoot),
-    takenOverAttempts(dependencies, specId),
+    agentAttemptsWithWork(dependencies, specId),
   ]);
   const records: readonly LedgerRecord[] = listing.records;
   const mine = records.filter(
@@ -232,7 +250,14 @@ export async function readCheckoutGitFacts(
   const dirtyFacts = facts?.paths ?? [];
   const dirty = new Map(dirtyFacts.map((fact) => [fact.path, fact]));
 
-  // Whose attempt work a path is: a held attempt's first, then a taken-over attempt's.
+  const manifest = found.specification.relativeManifestPath;
+  const directory = manifest.slice(0, manifest.lastIndexOf('/'));
+  const specification = {
+    directory,
+    documents: found.specification.documents.map((entry) => `${directory}/${entry.path}`),
+  };
+
+  // Whose attempt work a path is: a held attempt's first, then a taken-over or ended attempt's.
   const attemptOf = new Map<string, string>();
   const attempts: CheckoutAttempt[] = [];
   for (const hold of holds) {
@@ -248,16 +273,19 @@ export async function readCheckoutGitFacts(
     });
   }
 
-  for (const { journal, taskId } of takenOver) {
-    const invocations = attemptInvocations(journal);
-    const written = selectAttemptLedgerEntries(
-      mine.flatMap((record) => record.entries),
-      invocations,
-    );
-    const changed = (journal.dirtySet?.paths ?? []).map((entry) => entry.path);
-    const paths = [...new Set([...written.paths, ...written.mixed, ...changed])]
-      .filter((path) => dirty.has(path) && !attemptOf.has(path))
-      .sort();
+  const ledgerEntries = mine.flatMap((record) => record.entries);
+  for (const { journal, taskId, state } of withWork.found) {
+    if (attempts.some((entry) => entry.attemptId === journal.operationId)) {
+      continue;
+    }
+
+    const paths = attemptWorkPaths({
+      journal,
+      ledger: ledgerEntries,
+      dirty,
+      specification,
+      manifests: withWork.manifests,
+    }).filter((path) => !attemptOf.has(path));
     if (paths.length === 0) {
       continue;
     }
@@ -268,7 +296,7 @@ export async function readCheckoutGitFacts(
       step: journal.step,
       attempt: journal.attempt,
       ...(taskId !== undefined ? { taskId } : {}),
-      state: 'taken-over',
+      state,
       paths,
     });
   }
@@ -312,7 +340,6 @@ export async function readCheckoutGitFacts(
     };
   });
   const incomplete = facts === undefined || facts.incomplete || !holdsRead.readable;
-  const manifest = found.specification.relativeManifestPath;
   const siblings = await siblingSpecificationDirectories(
     workspaceRoot,
     workspaceId,
@@ -324,7 +351,7 @@ export async function readCheckoutGitFacts(
     holds: holdsRead,
     specId,
     check: {
-      specificationDirectory: manifest.slice(0, manifest.lastIndexOf('/')),
+      specificationDirectory: specification.directory,
       acceptExecutionState: true,
       siblingDirectories: siblings.map((sibling) => sibling.directory),
       ...(holdsRead.readable ? { holds: holdsRead } : {}),

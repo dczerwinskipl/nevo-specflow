@@ -51,8 +51,15 @@ CLI's `nevo-specflow commit`) is unchanged.
    file with its status letter and kind, from the existing facts only (no second status reader):
    - `saved`: the file holds the post-image of SpecFlow's latest uncommitted write;
    - `outside`: anything else dirty;
-   - `attempt`: a path a waiting attempt commit (pending or failed) holds, or a path a taken-over
-     attempt wrote (its ledger entries by author, its last dirty set) that is still dirty.
+   - `attempt`: a path a waiting attempt commit (pending or failed) holds, or the uncommitted work
+     of a taken-over attempt or of an **ended** one (an agent attempt with no outcome yet whose last
+     Turn ended: stopped, or its result waits). An attempt's uncommitted work has one definition,
+     the one every view shows (`attemptWorkPaths`, amended for issue #253): what its Turns wrote
+     (its ledger entries by author, alone or mixed), the dirty set recorded when its last Turn ended
+     and the paths its proposal declared, as far as they are dirty now, never SpecFlow's own records
+     (the manifest, `.execution/**`, `tasks/**` that is not a registered document; the rule an
+     attempt's changes are grouped by). A record keeps its own kind (`saved` or `outside`). A held
+     attempt's paths come first; an ended or taken-over attempt holds nothing.
      `waits` derives what is blocked from the kinds, by the shipped rules: Run with agent waits for a
      file that is not `saved` or for a waiting attempt commit (SpecFlow's own saves never hold it),
      Close for any file, Confirm and Reject for a waiting attempt commit. Files that share an
@@ -84,12 +91,18 @@ CLI's `nevo-specflow commit`) is unchanged.
    request when known. Commit opens an overlay side panel from the right (full screen below a wide
    screen) with the shared document tree, Select all with "N of M", Find files, the message and
    Commit N files. Finish warns, never refuses, when a chosen artifact is uncommitted, with
-   "Commit first". The take-over dialog never lists SpecFlow's own records as the agent's work.
+   "Commit first". Under the count, one line says whose the files are, only the kinds there are
+   ("15 by the agent · 2 saved by SpecFlow"). The take-over dialog lists the attempt's work from this
+   Git state (the same files the block counts as the agent's), never from the attempt's own record,
+   so it never lists SpecFlow's own records as the agent's work.
 
 ## Consequences
 
 - The ledger commit stays the CLI's and the API's way to commit SpecFlow's saves by scope; the
   owner's commit is the UI's way to commit anything uncommitted in a Specification's checkout.
 - Discarding an agent's work is not part of this decision (a follow-up with its own safety rules).
-- A taken-over attempt holds nothing, so its history gains no commit line; its files are grouped
-  under it in the Git state only.
+- A taken-over or ended attempt holds nothing, so its history gains no commit line; its files are
+  grouped under it in the Git state only. An ended attempt's files are `attempt`, not `saved`, so an
+  owner's commit takes such a file as a declared path even while its save still waits in the queue
+  (the `saved` queue refusal applies to `saved` files only), as it already did for a taken-over
+  attempt.

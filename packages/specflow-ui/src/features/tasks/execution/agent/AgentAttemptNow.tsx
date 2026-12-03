@@ -1,12 +1,12 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from '@tanstack/react-router';
 import { Trans, useTranslation } from 'react-i18next';
 import { CircleStop } from 'lucide-react';
 import { Button, InlineNote, Typography, type StatusTone } from '@nevo/ui';
 import type { AgentAttemptView, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
-import { agentWorkPaths } from './takeOverPaths';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
+import { useCheckoutGitState } from '../../../git/read-model';
 import type { WorkflowSubjectRef } from '../api';
 import { actorLabel, agentOfActor, formatWhen, humanizeId, transitionLabel } from '../presentation';
 import { useAgentTitles } from './modelTitles';
@@ -115,20 +115,43 @@ export interface AgentNow {
   readonly activity?: 'agent-working' | 'agent-stopping';
 }
 
-/** The take-over dialog with the title of the agent's Session. */
+/**
+ * The take-over dialog with the title of the agent's Session and the agent's uncommitted work as
+ * the checkout's Git state names it now (the attempt's `paths`, the same files the Repository block
+ * counts as the agent's work). None while that state is not known, or was read before the agent's
+ * last Turn ended (it cannot name the attempt's work yet); opening the dialog reads it again.
+ */
 function TakeOverDialogFor({
   specId,
+  attemptId,
+  endedAt,
   sessionId,
   gone,
   ...dialog
-}: Omit<React.ComponentProps<typeof TakeOverDialog>, 'session' | 'sessionGone'> & {
+}: Omit<React.ComponentProps<typeof TakeOverDialog>, 'session' | 'sessionGone' | 'paths'> & {
   readonly specId: string;
+  readonly attemptId: string;
+  /** When the agent's last Turn ended. */
+  readonly endedAt: string | undefined;
   readonly sessionId: string;
   readonly gone: boolean;
 }) {
   const { t } = useTranslation();
   const { specificationApi } = useAppServices();
   const workspace = useSpecificationWorkspace(specId, specificationApi).data;
+  const git = useCheckoutGitState(specId);
+  const { open } = dialog;
+  const { refetch } = git;
+  useEffect(() => {
+    if (open) {
+      void refetch();
+    }
+  }, [open, refetch]);
+  const current =
+    git.state !== undefined && (endedAt === undefined || git.dataUpdatedAt >= Date.parse(endedAt));
+  const paths = current
+    ? (git.state?.attempts.find((entry) => entry.attemptId === attemptId)?.paths ?? [])
+    : undefined;
   const sessionTitle =
     workspace?.sessions.find((session) => session.id === sessionId)?.title ??
     t('workflowExecution.agentAttempt.sessionFallback');
@@ -136,6 +159,7 @@ function TakeOverDialogFor({
   return (
     <TakeOverDialog
       {...dialog}
+      paths={paths}
       sessionGone={gone}
       session={
         gone ? (
@@ -868,7 +892,6 @@ function useAgentAttemptNowParts({
           </Typography>
         ) : null;
       const canTakeOver = view.takeOver.kind === 'available';
-      const takeOverPaths = agentWorkPaths(work, filePaths);
 
       return {
         executor: line(
@@ -951,13 +974,14 @@ function useAgentAttemptNowParts({
             {canTakeOver ? (
               <TakeOverDialogFor
                 specId={subject.specId}
+                attemptId={view.attemptId}
+                endedAt={view.turn.endedAt}
                 sessionId={view.sessionId}
                 gone={ownRefusal(view.continue) === 'session-gone'}
                 open={takingOver}
                 onOpenChange={setTakingOver}
                 stepTitle={stepTitle}
                 nextAttempt={attempt + 1}
-                paths={takeOverPaths}
                 pending={commands.takeOver.isPending}
                 error={commands.takeOver.error}
                 onConfirm={() =>

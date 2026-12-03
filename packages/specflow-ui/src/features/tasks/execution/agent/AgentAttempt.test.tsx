@@ -18,6 +18,7 @@ import { TestServicesRouterContext } from '../../../../../test-support/app/TestS
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
 import { fakeTaskAuthoringApi } from '../../authoring/authoring.test-support';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
 import type { WorkflowExecutionApi } from '../api';
 import { SPEC, TASK, taskWorkflowProjection } from '../projections.stories-support';
 import { refusal } from '../ProjectWorkflowExecution.stories-support';
@@ -49,11 +50,21 @@ function renderNow(
     readonly projection?: WorkflowActionProjection;
     /** The Specification's own Now (the same component, the Specification's data). */
     readonly specification?: boolean;
+    /** The checkout's Git state (`GET /api/specs/:specId/git`); unanswered when absent. */
+    readonly git?: CheckoutGitState;
   } = {},
 ) {
   stubLayoutApis();
   const defaults = createSpecFlowAppServices();
   const services = createSpecFlowAppServices({
+    ...(options.git
+      ? {
+          checkoutGitApi: {
+            state: vi.fn(() => Promise.resolve(options.git!)),
+            commit: vi.fn(never),
+          },
+        }
+      : {}),
     taskAuthoringApi: fakeTaskAuthoringApi(),
     managedSessionsApi: {
       ...defaults.managedSessionsApi,
@@ -739,6 +750,41 @@ describe('the Specification and the Task Now say an agent works the same way', (
   });
 });
 
+/** The checkout's Git state with the stopped attempt's work `paths` (and SpecFlow's own save). */
+function gitState(paths: readonly string[]): CheckoutGitState {
+  const record = 'specs/active/single-sign-on/.execution/tasks/t-04.yaml';
+
+  return {
+    git: 'on',
+    branch: 'feature/sso',
+    revision: 'r1',
+    files: [
+      ...paths.map((path) => ({
+        path,
+        status: 'M' as const,
+        kind: 'attempt' as const,
+        attemptId: ATTEMPT_ID,
+      })),
+      { path: record, status: 'M', kind: 'saved' },
+    ],
+    incomplete: false,
+    // The Engine names an attempt only while some of its work is uncommitted.
+    attempts:
+      paths.length > 0
+        ? [
+            {
+              attemptId: ATTEMPT_ID,
+              step: 'implement',
+              attempt: 2,
+              state: 'ended',
+              paths: [...paths],
+            },
+          ]
+        : [],
+    waits: { runWithAgent: true, close: true, confirm: false },
+  };
+}
+
 describe('taking over an agent that stopped', () => {
   it('shows what the agent kept, and Continue with Take over beside it', () => {
     const { container } = renderNow('stopped');
@@ -750,6 +796,26 @@ describe('taking over an agent that stopped', () => {
     expect(actions(container)).toEqual(['Continue', 'Take over']);
   });
 
+  it('names no files and does not claim there are none while the checkout is not read', async () => {
+    renderNow('stopped');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Take over' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/finishing the step does not commit them/)).toBeTruthy();
+    expect(within(dialog).queryByText('src/auth/refresh.ts')).toBeNull();
+    expect(within(dialog).queryByText('The agent left no uncommitted files.')).toBeNull();
+  });
+
+  it('says the agent left no files when the checkout names none of its work', async () => {
+    renderNow('stopped', {}, { git: gitState([]) });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Take over' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('The agent left no uncommitted files.')).toBeTruthy();
+    // The projection's files recorded when the Turn ended are not the list.
+    expect(within(dialog).queryByText('src/auth/refresh.ts')).toBeNull();
+  });
+
   it('is not offered while the agent works or its outcome is unknown', () => {
     const { container } = renderNow('unknown');
 
@@ -758,14 +824,22 @@ describe('taking over an agent that stopped', () => {
 
   it('says the agent’s files stay uncommitted, then takes over the attempt it was shown', async () => {
     const takeOver = vi.fn(never);
-    renderNow('stopped', { takeOverAgentExecution: takeOver });
+    // The checkout's Git state names the attempt's work now: one of the files the agent changed
+    // was committed since its Turn ended, so the list and its count follow the checkout.
+    renderNow(
+      'stopped',
+      { takeOverAgentExecution: takeOver },
+      { git: gitState(['src/auth/refresh.ts', 'src/auth/state.ts']) },
+    );
 
     fireEvent.click(screen.getByRole('button', { name: 'Take over' }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Take over Implementation')).toBeTruthy();
     expect(within(dialog).getByText(/your own attempt 3 starts/)).toBeTruthy();
     expect(within(dialog).getByText(/finishing the step does not commit them/)).toBeTruthy();
-    expect(within(dialog).getByText('src/auth/refresh.ts')).toBeTruthy();
+    expect(await within(dialog).findByText('src/auth/refresh.ts')).toBeTruthy();
+    expect(within(dialog).getByText('The agent’s work stays: 2 files')).toBeTruthy();
+    expect(within(dialog).queryByText('src/auth/refresh.test.ts')).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Take over' }));
 
     await waitFor(() =>

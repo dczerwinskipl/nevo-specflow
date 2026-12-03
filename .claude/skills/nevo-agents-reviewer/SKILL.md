@@ -33,7 +33,7 @@ over the ordinary contract-first approach; do not claim a blind review if the
 design rationale was already disclosed. Follow the UX review instructions
 for the result and its blocking implications.
 
-Prioritize correctness, violated invariants, missing edge cases, recovery behavior, security boundaries, and tests that would fail for the defect being discussed. Distinguish blocking findings from optional improvements. Do not rewrite implementation merely to match personal style.
+Prioritize correctness, violated invariants, missing edge cases, recovery behavior, security boundaries, and tests that would fail for the defect being discussed. Run or check the verification as `.nevo/agent-instructions.md` says in "Working in a new Specification worktree" (real-Git test files on the committed attempt with `tools/dev/linux-test.sh`, or stated as left to CI), and report every check with its command as passed, failed, not run, or deliberately left to CI: never count "not run" or "left to CI" as passed. Distinguish blocking findings from optional improvements. Do not rewrite implementation merely to match personal style.
 
 When reviewing work produced by another agent, do not assume its summary is correct; inspect the relevant diff, code, tests, and authoritative documentation yourself. For a complexity finding, identify its concrete impact on correctness, consistency, clarity, or maintainability and name a viable simpler alternative. Distinguish required fixes from optional cleanup. File count, personal style preferences, and hypothetical reuse alone are not blocking defects when repository conventions are met.
 
@@ -95,7 +95,14 @@ Prefer tests that prove the changed policy or behavior at the narrowest stable b
 
 Follow the ownership-based placement rules in `engineering.shared.testing`: focused module/component tests and stories stay beside their owner; package-level `test/` is for genuine cross-boundary verification. Do not infer placement from neighboring legacy files when they conflict with the current documentation.
 
-Run slow integration tests on Linux. Real-Git tests (Engine, Runtime HTTP, CLI and any test that spawns many Git processes or creates many repositories) take minutes per file on Windows and seconds on Linux, and running many of them at once can exhaust the machine. When the host is Windows (or otherwise slow) and Docker is available, run them with `tools/dev/linux-test.sh` (see `engineering.repository.local-setup`, section "Running slow tests on Linux"): it clones the committed branch inside a Node container and runs the command there. Commit before running, because only committed changes are tested. Use the host for fast unit tests and the targeted test you are iterating on; use Linux for real-Git files, the full package suites and the final verification. A failure that appears only on the host (for example a symlink privilege error) is an environment limit: confirm it on Linux before changing code or tests.
+Verification is Linux-first. Spawning Git (and other) processes on Windows and macOS is very slow: a real-Git test file (Engine, Runtime HTTP, CLI, or any test that spawns many Git processes or creates many repositories) takes seconds on Linux and tens of minutes on Windows, and running several at once can exhaust the machine. On a Windows or macOS host:
+
+- On the host, run only fast unit tests and the single new or changed test case you are iterating on (`vitest run <file> -t "<name>"`), plus typecheck and lint.
+- Never run whole real-Git files, whole package suites, repeated or shuffled runs, or "the full file to be sure" on the host. Run them on Linux with `tools/dev/linux-test.sh` when Docker is available (see `engineering.repository.local-setup`, section "Running slow tests on Linux"); it clones the committed branch into a Node container, so commit first. Without Docker, leave them to CI and say so in the report.
+- Windows and macOS coverage comes from the CI shards. Re-run on the host only the tests that failed there, by name, to reproduce and fix them.
+- A failure that appears only on the host (for example a symlink privilege error or a short/long path name) is an environment limit until it is confirmed on Linux or in CI; do not change code or tests for it first.
+
+Report which tests ran where (host, Linux container, or left to CI). A reviewer applies the same rule to its own probes.
 
 ## UX review
 

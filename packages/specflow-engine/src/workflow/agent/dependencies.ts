@@ -27,11 +27,13 @@ import { engineAttributionFacts } from './boundary/engine-facts';
 import { readAttemptCommitHolds } from './finalize/attempt-commit/holds';
 import { attemptCommitRunner } from './finalize/attempt-commit/run';
 import { ownerStatePaths } from './boundary/owner-state';
-import { resolveSpecification } from '../../specs/discovery';
+import { resolveSpecification, resolveSpecificationForRead } from '../../specs/discovery';
 import { containerDirectory } from '../../specs/documents/changes/plan/container';
+import { findManualCommitJournal } from '../../specs/manual-commit';
 import type { AgentPostActionRunner, FinalizeBoundary } from './finalize/ports';
 import { openDocumentWritesOf } from './finalize/open-writes';
 import { filesystemAgentAttemptJournal, type AgentAttemptJournalStore } from './journal/store';
+import type { AttemptSpecification } from './history/attempt';
 
 /** What the agent attempt operations need besides the workflow operations themselves. */
 export interface AgentAttemptDependencies {
@@ -62,11 +64,29 @@ export interface AgentAttemptDependencies {
    */
   ledger(workspaceId: string, specId: string): Promise<readonly LedgerEntry[]>;
   /**
+   * The Specification's folder in a checkout and its registered documents, checkout-relative:
+   * what an attempt's work groups its paths by (`AgentAttemptChanges`); `undefined` when the
+   * Specification is not available in that checkout (lock-free, Git-free).
+   */
+  specification(workspaceId: string, specId: string): Promise<AttemptSpecification | undefined>;
+  /**
    * The Specification's uncommitted execution state that is the owner's to commit
    * (`boundary/owner-state.ts`), checkout-relative: a new agent attempt starts only once it is
    * committed (lock-free).
    */
   ownerWorkflowState(workspaceId: string, specId: string): Promise<readonly string[]>;
+  /**
+   * Where the owner's commit `operationId` (a manual commit, ADR 0029) stands: `completed` with its
+   * sha, `failed`, else still under way; `undefined` when it never reserved. What an owner's commit
+   * recorded on a failed attempt resolves to after a crash. Absent: such records wait.
+   */
+  ownerCommitOutcome?(operationId: string): Promise<OwnerCommitOutcome | undefined>;
+}
+
+/** Where an owner's commit stands (its manual commit journal). */
+export interface OwnerCommitOutcome {
+  readonly stage: 'completed' | 'failed' | 'under-way';
+  readonly sha?: string;
 }
 
 /** The facts the attribution boundary judges, read from the attempt's checkout. */
@@ -158,6 +178,32 @@ export async function openAgentAttempts(
       });
 
       return record?.entries ?? [];
+    },
+    async specification(workspaceId, specId) {
+      const found = await resolveSpecificationForRead(engine, specId);
+      if (found.status !== 'available' || found.workspaceId !== workspaceId) {
+        return undefined;
+      }
+
+      const manifest = found.specification.relativeManifestPath;
+      const directory = manifest.slice(0, manifest.lastIndexOf('/'));
+
+      return {
+        directory,
+        documents: found.specification.documents.map((entry) => `${directory}/${entry.path}`),
+      };
+    },
+    async ownerCommitOutcome(operationId) {
+      const journal = await findManualCommitJournal(engine.context, operationId);
+      if (journal === undefined) {
+        return undefined;
+      }
+
+      return journal.stage === 'completed'
+        ? { stage: 'completed', ...(journal.sha !== undefined ? { sha: journal.sha } : {}) }
+        : journal.stage === 'failed'
+          ? { stage: 'failed' }
+          : { stage: 'under-way' };
     },
     async ownerWorkflowState(workspaceId, specId) {
       const found = await resolveSpecification(engine, specId);

@@ -16,6 +16,7 @@ summary: >
   Confirm or Reject. Access to owner routes is the configured authentication mode only; the
   protocol is cooperative, not containment.
 related:
+  - adr.0028-agent-executions-scoped-to-their-checkout
   - architecture.runtime.agent-step-execution
   - architecture.workflow.workflow-kernel
   - architecture.runtime.workspace-execution-claims
@@ -26,6 +27,7 @@ related:
   - adr.0024-tasks-are-resources
   - reference.api.specification-workflow
   - reference.cli.specflow-specification-commands
+  - product.specflow.specification-creation
 ---
 
 # 0026 — Agent step execution
@@ -33,8 +35,13 @@ related:
 ## Status
 
 Current. Owner decisions D11 to D20 of PR #169 (2026-11-16), the orchestrator decisions and plan
-amendments of 2026-11-20, and the owner decisions of 2026-11-21 (no device pairing, naming, commit at
-finish). Builds on [ADR 0023](0023-neutral-workflow-coordinator-and-manual-execution.md) (executors
+amendments of 2026-11-20, the owner decisions of 2026-11-21 (no device pairing, naming, commit at
+finish), the owner decision of 2026-11-26 (the provider's work mode decides shell commands,
+D20) and the owner decision of 2026-11-27 (the owner talks to an open attempt from its Session,
+D23, superseding the rule of this PR that refused an owner message during an open attempt), and the
+owner decisions of 2026-12-02 (the agent profile as a mandatory reference and the layers of what an
+agent works with, D13; one meaning for owner messages, D23).
+Builds on [ADR 0023](0023-neutral-workflow-coordinator-and-manual-execution.md) (executors
 and actors), [ADR 0024](0024-tasks-are-resources.md) (Tasks as resources) and
 [ADR 0018](0018-engine-commit-policy-and-manual-commit.md) (commit policy, ledger, manual commit),
 which it extends with the attempt commit and ledger authors. The proposal that led here is
@@ -149,9 +156,67 @@ The Engine extends the step context with the subject's registered documents, the
 the agent may register and, for a Task, the resolved context as references with sha256 digests in
 declared order (only `instructions` inline), bounded by budgets; the digest of the resolved context
 is recorded on the attempt. The Runtime renders the brief from that data, wraps every value from
-files, definitions or people in labelled untrusted fences, and generates the operations section
+files, definitions or people in labelled untrusted fences (except the agent profile and the owner's
+own messages, below and D23), and generates the operations section
 and exact CLI forms from the same command table the CLI routing reads, filtered by the Turn's scope.
 `nevo-specflow workflow context` prints the same data.
+
+The brief points to the repository's own rules for agents (dogfood 4b): the Claude provider runs
+with no setting sources, so it reads no `CLAUDE.md`, and Claude Code does not read `AGENTS.md`. A
+Repository instructions section names the file the project sets in `sessions.agentInstructions` (a
+repository-relative path), else tells the agent to read `AGENTS.md` at the repository root when
+there is one. Its rules also say that everything that changes in the worktree during the attempt is
+the attempt's work: the agent never reverts or sets aside its own changes (`git checkout`,
+`git restore`, `git reset`, `git stash`, `git clean`) and compares with an earlier state without
+touching the worktree (`git diff`, `git show`) or in a copy under the scratch folder.
+
+**The agent profile is a mandatory reference** (owner decision 2026-12-02). An agent archetype's
+`profile` is the path of the profile's instructions file from the repository root (for example
+`.agents/skills/nevo-agents-reviewer/SKILL.md`), not an id: no registry or resolver of profile ids
+exists, and a path is what the agent reads, so an id would only add a mapping to maintain. The
+loader refuses a profile that cannot name one file of the repository (absolute, a drive letter, a
+backslash, a `:` as in a former `nevo-agents:*` id, an empty, `.` or `..` segment, glob
+characters) as a definition problem at `/profile` that says what to write instead. Whether the file
+exists is a fact of the checkout the agent works in, which may be at another commit than the
+Project Home, so the Engine resolves it there at every agent start and every Continue, inside the
+start's checks and before anything is written (for a new attempt before the owner's commit of the
+workflow state too): one regular file inside the checkout, read by its exact path and never as a
+folder or glob (a symbolic link, a folder, a missing file or a path that resolves outside it is not
+one), spelled in the letter case of the file on disk (a path a case-insensitive filesystem accepts
+would fail on Linux), with its size and sha256 (`AgentStepContext.profile`). A profile that does not
+resolve refuses the start or the Continue (`WORKFLOW_NOT_CONFIGURED`, naming the archetype, the path
+and the fix, first the usual cause: a Specification branch older than the Project Home's
+definitions, fixed by updating the branch), never silently. The explicit check before Run with agent
+and Continue (`agent-execution/check`, which reads the checkout) explains it first, as the agent
+option's `profile-missing` reason with the Engine's sentence (`agentProfileProblem`); Create with an
+agent says it after Create, as its first step's refusal. The brief renders it as a plain section in
+SpecFlow's own words, not a fence: "## Your role: <archetype title>", the file and its digest, to
+read before starting (unless that same version was read earlier in the conversation, so a new
+Session or another provider after a Continue reads it again) and to follow in the step for its
+duties, working rules and definition of done; it never overrides SpecFlow's rules, the Turn's
+permissions or its safety limits. The content is never inlined. A profile cannot change the
+provider launch: the isolation flags (no setting sources, no slash commands, no Skill tool) stay,
+and native skill loading is out of scope. The shipped default archetypes name no profile (a
+`nevo-agents:*` id named files only this repository has) and carry their role as inline
+`instructions`, so they work in any project; this repository's own definitions point to its
+generated profile files.
+
+**Layers of what an agent works with** (owner decision 2026-12-02):
+
+- the SpecFlow brief carries the execution context and the workflow rules (this ADR);
+- the step instructions say what to do in the step;
+- the agent profile says how the role works (its duties, working rules and definition of done);
+- the repository instructions (`sessions.agentInstructions`, else `AGENTS.md`) say how to work with
+  this project: setup, build, test and lint;
+- skills (later, not part of this decision) carry extra knowledge.
+
+The brief also says, in no technology of its own, that the agent works in a checkout created from
+Git that may not have the project environment prepared (dependencies, generated or build output)
+and should prepare it as the repository instructions say before running checks (#254).
+
+Inside a Turn the CLI runs `docs check` in its read-only form (#254): any option that may write
+(`--write` regenerates the index, or an option added later and not listed as read-only) refuses it
+(`READ_ONLY_FORMS` in the CLI routing).
 
 The brief lists the bound step's results exactly (each `--result` value with its label, target and
 whether feedback is required; a single-exit step finishes without `--result`), and a finish with
@@ -162,6 +227,19 @@ is refused `DOCUMENT_PATH_INVALID`, since it would nest the Specification inside
 request entry in the Session carries `origin: specflow-step-brief` (subject, step, attempt and the
 handoff as data), so a client shows it as SpecFlow's brief rather than a person's message; the agent
 receives the same text.
+
+The brief gives the agent what it otherwise searches the repository for (dogfood rounds 2 and 3:
+16–50 approved commands per Specification were `--help` calls and greps of the CLI source for an
+argument format). Under each command it lists the meaning of every option the form names, taken from
+`AGENT_COMMAND_USAGE`, which is generated from the real `nevo-specflow` program (a Vitest file
+snapshot in the CLI package fails while the generated file is stale); the forms themselves come from
+the command table and a CLI test checks they use only the program's options and arguments. It also
+lists the task types of a step that produces Tasks, the Specification's Tasks (id, type, title,
+status, dependencies; at most 40, then a count and `tasks list`), the documentation commands
+(`docs search` in natural language, `docs find`, `docs get`) and which tools run without the owner:
+Read/Grep/Glob and Write/Edit inside the worktree, and product CLI command lists as D20 approves them;
+any other shell command is decided by the Session's work mode (in Auto it may run without asking, in
+other modes it may wait for the owner).
 
 ### D14 and B3 — Attribution at the boundary
 
@@ -296,11 +374,14 @@ projection and the check report the option `available` with an empty `launch.mod
 `modelRequired: true`, never the unknown id, and a start without the owner's choice from the
 provider's list is refused. A fresh Session runs in the provider's `auto` work mode when the provider
 lists it ready and authorized for the model (`providerModes[].modelIds`), otherwise in
-`acceptEdits`; the option names it (`workMode`), for information only: the start request has no
-mode field. Its title is the step and attempt it was made for ("Break the solution down · attempt 2",
+`acceptEdits`; a continued Session keeps its own mode. The option names it (`workMode`, the
+catalogue's title), for information only: the start request has no mode field. Its title is the step and attempt it was made for ("Break the solution down · attempt 2",
 with the Task title for a Task subject). A Session created before it was titled so (titled "Agent
 step execution", or untitled) is named so at read time in the Specification Overview, from the
-committed attempt records that name its Session; nothing is migrated.
+committed attempt records that name its Session; nothing is migrated. Every Session read (the list,
+the single Session, its live projection and the Overview's Sessions) carries the same facts as
+`agentStep` (`stepId`, `stepTitle`, `attempt`, `taskId`, `taskTitle`) for a caller who may view
+the Specification, so a client words the Session's lines without parsing its title.
 
 ### D19 — Stop, Return, Take over
 
@@ -352,10 +433,241 @@ auto-approved. A Turn without this trust information approves nothing automatica
 recorded in the Turn once per reason. The re-check narrows, but cannot close, the window between
 the decision and the shell running the file; the trust model below applies.
 
-Nevo's allowlist decision is separate from the provider's work mode. Claude's `auto` (or any other
-native mode) never approves a Bash command: the launch settings ask for every Bash call
-(`permissions.ask: [Bash]`, no `Bash(...)` rule is ever forwarded as a native allow rule), so every
-call reaches the host, where only the allowlist and the verified product CLI identity approve it.
+What counts as an allowlisted command (dogfood round 3, 2026-11-25: 0 of 234 prompts matched the
+old "one bare call, no shell character" rule, because agents chain calls and quote feedback). The
+command is parsed the way the shell splits it (`judgeAgentCliCommand` over `parseAgentShellCommand`,
+a strict parser for a small subset of the shell language), never matched as text, and fails closed:
+
+- every simple command is a bare `nevo-specflow` whose command path is allowlisted, joined by `&&`,
+  `;`, `|` or new lines (a pipe only into another allowlisted call), and the list may start with
+  one `cd <absolute folder>`: no option word (`cd -P`, `-L`, `-e`, `-@`, `--` go to `$HOME`) and no
+  relative folder (it follows `CDPATH` and the shell's current folder). An absolute folder is the
+  one form `CDPATH` never applies to and that does not depend on the current folder, so it is the
+  rule, rather than unsetting `CDPATH` in an environment the agent's shell could change;
+- words are literal: plain, single- or double-quoted, escaped; no `$`, variable, command
+  substitution, backtick, glob, brace or tilde expansion (an unquoted `~` anywhere, since bash
+  expands it after `=` and `:` too), comment, subshell, group, `||`, background `&` or environment
+  assignment; no option that retargets the CLI (`--project-root`, `--worktree`, `--workspace-id`,
+  `--to-root`);
+- redirections are files, `/dev/null`, a descriptor duplicate (`2>&1`) or a here-document with a
+  quoted delimiter (its body is literal stdin); here-strings, process substitution, `<>`, `>|`,
+  `&>` and `<<-` are refused; a control character or anything the parser cannot read is refused;
+- paths, judged by the host as written and as canonical real paths (links and junctions resolved;
+  a Git Bash drive path `/c/x` is read as `C:\x`): the `cd` folder lies inside the worktree;
+  output redirections go only into the scratch folder `.nevo/local/scratch/` (never `.git`, its
+  hooks or other `.nevo` files); input redirections and the value of every `--…-file` option
+  (`--content-file`, `--tasks-file`, `--task-decisions-file`, `--context-file`) lie inside the
+  worktree. A relative path is judged only from the leading absolute `cd`: Claude's shell may keep
+  an earlier `cd`, so without one the host does not know the current folder and refuses it. No path
+  word may contain a `..` segment (the kernel follows a link before it applies `..`, so a lexical
+  normalisation would judge another folder), the `cd` folder's real path must be the folder as
+  written (a folder reached through a link is the owner's call), and a scratch output may not name
+  a Windows device (`NUL`, `CON`, `COM1`, …) or an alternate data stream (`a:b`).
+
+The CLI itself does not confine `--…-file` reads in an agent Turn: it has no trusted notion of the
+Turn's checkout (the Turn's environment names the broker, not the worktree), and a command the owner
+approves may legitimately read elsewhere; the host-side rule above keeps auto-approval inside the
+worktree.
+
+The command's trust stays bound to the product CLI identity above. The brief (D13) states the rule
+and tells the agent to read and write files with its file tools, which do not prompt.
+
+**The provider's work mode decides shell commands** (owner decision 2026-11-26, superseding the
+earlier rule of this ADR that Claude's `auto` mode never approves a Bash command and that every Bash
+call reaches the host). A Session or attempt Turn runs in the provider's native mode with the
+provider's own permission logic, as in Claude Code: SpecFlow adds no Bash rule (no `ask`, no native
+`Bash(...)` allow), so in `auto` Claude's classifier allows ordinary commands itself, `manual` and
+`acceptEdits` allow Claude's read-only commands and ask about the rest (`acceptEdits` also accepts
+edits), `dontAsk` refuses what would ask, and `plan` has no shell. Only what the provider itself
+asks about reaches the host; there the allowlist above approves product CLI command lists (with the
+verified CLI identity), and anything else goes to the owner. SpecFlow builds no classifier of its
+own. Dogfood round 3 (2026-11-25) had 234 owner approvals, all Bash, in Turns that ran in `auto`:
+the launch settings carried `permissions.ask: [Bash]`, which outranks Claude's auto mode. With
+Claude 2.1.312 and SpecFlow's launch arguments, a scripted `auto` Turn of twelve typical commands
+(`cat`, `grep -rn`, `sed -n`, `git status`/`log`/`diff`, `ls && wc`, `nevo-specflow` lists, a
+here-document into the scratch folder, `rm -rf` outside the worktree, `curl`) asked the host twelve
+times with that rule and never without it; the classifier ran (`permission_check_status`) and
+allowed every one, including the two outside the worktree. In `acceptEdits` the same Turn asked
+four times and in `manual` five (the product CLI calls, `rm`, `curl`, and in `manual` the
+here-document).
+
+**What Auto delegates to Claude.** In `auto`, every shell command Claude's classifier allows runs
+without SpecFlow seeing it first, with the owner's account permissions, as in Claude Code. That
+includes commands outside the worktree (measured: `rm -rf` of a folder outside it, `curl`) and
+product CLI calls SpecFlow would not approve: the CLI recognises an agent Turn only from its
+environment (`NEVO_AGENT_BROKER`, `NEVO_AGENT_CAPABILITY`), so a command that drops those variables
+(`env -u NEVO_AGENT_CAPABILITY nevo-specflow …`) or retargets the CLI (`--project-root …`) runs as
+the owner's local CLI, without the broker's scope check. Auto therefore does not keep a Turn inside
+its scope; the classifier's judgement is what the owner chose with the mode. (Mitigation is an open
+owner question.)
+
+**What SpecFlow still guarantees, in every mode:** a product CLI write that carries the Turn's
+capability goes through the broker and its server-side scope (D11); a shell command that reaches
+the host (Claude asked) is approved automatically only by the allowlist above, inside the worktree
+and with the verified CLI identity, else by the owner; Claude's `--restricted` keeps its file tools
+inside the working directories; setting sources stay off, so no owner or project permission is
+merged; the attribution checks (D14) judge what changed in the checkout at finish. Every tool call
+appears in the Turn's Work history, and a call the owner answered carries its permission entry.
+Which calls Claude's mode decided, and which the allowlist approved, is **not recorded per call**:
+the allowlist note is a separate commentary item without the tool call's id, so no client may
+present it as the decision of a particular row.
+
+### D23 — The owner talks to an open attempt from its Session (owner decision 2026-11-27)
+
+**Supersedes** the rule of this PR that refused an owner message in the Session of an open agent
+attempt (`TURN_CONFLICT`, reason `agent-attempt-open`, the Session's `ownerMessageHold`) and pointed
+the owner to Continue with a note or Take over. The owner talks to the agent the way Claude Code
+works: at any time, in the Session, and the message is part of the **same attempt**, with its scope,
+permissions, journal and baseline. Owner review 2026-11-30 accepted the Stop, restart and attempt-end
+rules below and named the states.
+
+- **Prevented at the boundary.** Start a Turn (`POST /api/sessions/:id/turns`) in the Session an
+  open attempt works in never starts a separate chat Turn (that Turn had a narrower scope, could not
+  finish the step and broke Continue's baseline): the Runtime routes the message to the attempt. It
+  fails closed: an attempt works only in a Session of its own Specification (the Turn is refused
+  `WORKFLOW_STATE_CORRUPT` otherwise), and a message for an attempt, or in a Session an attempt
+  worked in, that this Runtime cannot route (no home Specification, agent execution off) is refused
+  (`TURN_CONFLICT`, `agent-attempt-closed`), never turned into an ordinary Turn. A message carries the
+  attempt the owner wrote to (`StartTurn.agentAttempt`, from `SessionInfo.agentAttempt` while
+  `open`); if that attempt ended meanwhile it is refused the same way and nothing is sent. A message
+  that names another agent, model, effort or work mode is refused (`SESSION_INPUT_INVALID`). After
+  the attempt ended, the Session takes ordinary Turns again (D11b).
+- **States: Queued, Delivered, Not delivered** (owner, 2026-11-30), never read or unread: nothing
+  proves the model acted on a message. **Delivered** is the moment the provider took the message into
+  the agent's conversation: for a running Claude Turn, when Claude echoes it with the uuid SpecFlow
+  gave it (`isReplay`, `--replay-user-messages`); for a Continue, when the Turn whose request carries
+  it is bound. **Queued**: recorded, not delivered yet. **Not delivered**: the attempt ended first.
+- **Recorded first.** Every owner message is recorded on the attempt's journal before it reaches
+  the agent (`ownerMessages`: `queued`, `sent` to a running Turn, `delivered`), idempotent by a
+  message id derived from the request id. The journal write is a local annotation under the
+  workflow's `serialize` section: no claim admission, nothing the attempt commits. At most 40
+  messages per attempt, each at most `AGENT_OWNER_NOTE_MAX_LENGTH` characters.
+- **Agent working (its Turn runs): delivered mid-Turn.** The message is written into the running
+  Turn (`ProviderOperation.input`, drivers with `supportsTurnInput`). Claude's stream-json input
+  takes user messages during a Turn (measured with Claude 2.1.312 and SpecFlow's argv: a message
+  written while a Bash call ran was taken after its result and changed the same Turn's answer; one
+  `result`). A message Claude takes only after a result runs on in the same process as one more
+  result of the same Turn (measured: a second `system/init` and `result`); the driver ends the Turn
+  only once every message it wrote was echoed. A repeated echo of the same uuid is the same delivery.
+- **Delivery is provable from the store.** The echo becomes the owner's `request` entry in the
+  Session's conversation whose id is the message id (`delivery: delivered`), committed **before** the
+  journal records `delivered`. Whenever a Turn ended with a message still `sent`, the Runtime
+  reconciles it against that entry (the Composer's read, any message, every Continue): one the
+  conversation recorded is `delivered`, so a restart between the two records never sends it again.
+  **Remaining window, at least once:** if the Runtime stops after Claude took a message but before
+  the echo's entry was committed (Claude echoes it at once; the window is the store write), the
+  message counts as not delivered and the next Continue carries it again. Reading Claude's own
+  session transcript would close it; that is not done.
+- **Turn ending, or no live input: queued.** A message the running Turn no longer takes (it is
+  ending), or a provider without live input, stays `queued`. Once that Turn ended in this process
+  (not by Stop or Return), the attempt continues with the queued messages (a Continue whose request
+  id derives from the first message, so it starts once). If that continuation is refused (a changed
+  baseline, a busy project, an execution limit), the refusal is recorded on the journal
+  (`continueRefusal`, cleared when a Turn is bound) and the Composer says it beside the queued
+  messages with what to do; they wait for the owner's Continue.
+- **Outcome unknown: no message** (owner decision 2026-12-02). While the attempt's Turn is
+  `unknown` (its Session's Turn, or its execution claim, cannot tell whether the agent still runs),
+  it is not a waiting state: a message could neither be written into a Turn that may have ended nor
+  queued behind one that may never end. The Runtime refuses it before anything is recorded
+  (`TURN_CONFLICT`, reason `agent-outcome-unknown`): nothing is recorded, queued or continued, and
+  there is no queue for this state. Continue is refused the same way (the agent option
+  `checkout-busy`, its detail saying to check the outcome first). The owner checks the outcome
+  (reconcile, `Check outcome`) and then sends; the Session's `capabilities.message` is false
+  meanwhile, and the Composer keeps what the owner types. By state: **running**, a message is
+  delivered or queued as above; **unknown**, sending is refused; **interrupted with the process
+  stopped**, the message is Continue's note; **completed**, the message starts a new Turn of the
+  attempt's continuation (below). A message queued while the Turn ran, before it became unknown,
+  stays queued: it is listed among the attempt's messages, never continues by itself while the
+  outcome is unknown (a Turn that becomes unknown is stopped, so the automatic continuation does not
+  run), and the owner's next explicit Continue (or message) after the check carries it. **Known
+  window:** the in-memory per-Session lock does not cover the Turn's own running → unknown
+  transition (`managed-invocation.ts`), so a Send racing it can still end as one such queued
+  message. The refusal applies the same when only the execution claim is unknown and the Session's
+  Turn is not: the Session then shows no unknown-outcome alert and offers Send, the Runtime refuses
+  it, and the refusal points to **Check outcome** in the specification's Now, where that claim is
+  checked.
+- **Agent stopped or waiting (no Turn runs): the continuation.** The message is Continue's note,
+  through the Continue-with-note path with the same request, journal and baseline rules; the
+  explicit Continue in Now is unchanged. A Continue the attempt refuses refuses the message
+  (`TURN_CONFLICT`, reason `agent-attempt-refused`, the workflow's sentence as its message). **Every
+  Continue carries the queued messages** (and sent ones the ended Turn did not deliver) in the order
+  sent, after the brief, each recorded as the owner's own delivered entry, and the Engine records
+  them `delivered` in the same journal write as the Turn's binding.
+- **Stop, restart and attempt end** (accepted by the owner, 2026-11-30). A Stop or a Runtime restart
+  never continues by itself: queued messages stay queued and the next Continue (explicit or a new
+  message) carries them. The end of the attempt (finished, returned, taken over) ends delivery: its
+  queued messages are **Not delivered**, shown so in the Session (`agentAttempt.open: false`) and the
+  history. A result that waits for the owner's Confirm (D17) lists them (`notDelivered` on the
+  `awaiting-confirmation` position) and offers to send them back with Reject: they become the
+  feedback the step's next attempt starts with.
+- **History.** Each owner message is an `owner-message` event of the attempt (`note`; `delivery`
+  `queued` or `not-delivered` while not delivered); the Activity history lists it with the Continue
+  notes.
+- **One meaning, however it arrives** (owner decision 2026-12-02, M1). An owner message is an
+  instruction from the owner whether it is written into a running Turn, queued, carried into a
+  Continue or sent as a Continue's note, and so is an answer the owner gave to the agent's question
+  that never reached it. Written into a running Turn it arrives as the owner's own message. Carried
+  in a Turn's request, after the brief, it is never in an untrusted fence: the messages are one
+  section "Messages from the owner (instructions, in order)", each numbered, labelled by how it
+  reached the agent (written while it could not read it, or sent with this request) and quoted, in
+  the order sent with the note last. Undelivered answers are "Answers the owner gave before your
+  Turn ended": the agent's own question ("Your question:") and the labels of the options the owner
+  chose among those the agent offered stay the agent's words; only what the owner typed is quoted as
+  an instruction. The origin and the order stay visible, and documents, tool
+  output and every other text that is not the owner's stay fenced as data.
+- **Take over stays a separate, explicit action** (D19).
+
+### D22 — Create can start the first step with an agent (supersedes dogfood D5)
+
+Create with an agent (owner, 2026-11-26) is one request, not two UI calls. `POST /api/specs` may
+carry `firstStep: { run: 'agent', provider, model?, effort? }`: "then run the first step with this
+agent". The Runtime, not the open page, owns the start, so leaving the page is safe. This replaces
+dogfood decision D5 ("the UI chains Create and Run with agent"), under which only the open Create
+page could make the second call.
+
+- **Admission, before anything is written.** The caller also needs project-wide `spec.manage` (the
+  Specification has no id yet), and the archetype's first workflow step (its workflow's entry
+  step, `ArchetypeInfo.firstStep`) must be one an agent may do; otherwise 403, or 400
+  `CREATE_OPERATION_INVALID`. A retry of the operation must carry the same intent, or none when the
+  first request had none (409 `CREATE_CONFLICT`).
+- **The intent is stored with who asked.** The Runtime writes it under
+  `<stateRoot>/runtime/create-first-step/<operationId>.json` (never committed) before the Engine
+  Create begins: the agent choice, the step, and the principal the start runs as. The settled
+  result is recorded in the same record, so the inspection and the operations list show it after a
+  restart.
+- **The start.** After the Create completes, the Runtime calls agent step execution for the new
+  Specification as the stored principal, with `expected.step` the first step and a request id
+  derived from the operation id, so a replay or a resumed start never starts a second attempt. One
+  start per operation runs at a time in a process.
+- **Restart.** A Runtime startup step (once the server listens, in the background) starts every
+  intent whose Create completed while no start was made, and drops intents whose Create never
+  reserved anything. An unfinished Create's intent waits for that Create's own retry, which settles
+  it on completion.
+  The resumed start runs as the stored principal without checking again that it may still manage
+  the project: the asker was admitted when the intent was stored, and access is the configured
+  authentication mode (see below), so a revoked grant does not stop a start already asked for.
+- **Final only for a real answer.** A start made, or a refusal that is about the agent, the step or
+  the checkout, is recorded as the result. A failure that may pass (the Session store unavailable,
+  an unexpected error, the Runtime shutting down) is retried in the process a few times and then
+  left pending, so the startup step makes it after the next start.
+- **Judged against what the providers say (dogfood 4b, B1).** A start, the resumed one included, is
+  made only once the agents' providers answered their first readiness check (`FirstStepStarter.ready`:
+  the Session coordinator's first catalogue read), and the startup step runs only after the server
+  listens. Before that the provider's readiness is `unknown` and the start was refused
+  `provider-not-ready` and recorded as final: a restart during the agent start after Create left a
+  Specification whose agent never started although the agent was available. A
+  `provider-not-ready` refusal is still retried in the process (the same bounded retries); only one
+  that outlasts them is recorded. The intent of a Create that was
+  definitely refused is dropped with it; pending intents of Creates that never completed are pruned
+  after 30 days.
+- **Result.** The operation reports `in-progress` until the start is settled; the completed result
+  carries `firstStep`: `started` (Session and attempt) or `not-started` (the refusal code, always
+  `detail`, the reason in words, the time `at` and, when the refusal is about the agent or the
+  checkout, its agent option). A refused start never undoes the Create: the Specification exists
+  and Run with agent, a new request, is the way on. The refusal is also said where the owner looks
+  later: the Specification's actions projection carries it as `firstStepNotStarted` while the run
+  has not started (Now says the agent did not start, why, and that nothing was started), and the
+  Activity history has a `first_step_not_started` event.
 
 ### Access is the configured authentication mode (D21 superseded)
 
@@ -372,6 +684,18 @@ workspace, the context digest and the launch. The Turn bindings, the proposal an
 last dirty set, the return request, the take-over, the confirmation state and the post actions are a
 local journal under `<stateRoot>/engine/operations/agent-attempt/`, never committed, so a refused
 proposal is never part of the Specification's history.
+
+**Unknown provider output (owner, 2026-12-01).** A frame type or `system` subtype the Claude adapter
+does not know never ends a Turn: it is ignored before anything reads it (no correlation, no
+deduplication, no effect), the Turn says once per kind that it was ignored (a `warning` notice in
+the conversation, naming only the kind) and the Runtime logs a warning with the kind, never the
+content. This holds at any point of the Turn, before `system/init` too. Claude adds frames over
+time (2.1.312 began sending `command_lifecycle` before `system/init`, which ended every Turn), and a
+new frame must never break every run. Strictness stays where SpecFlow acts: initialization, tool
+calls and results, permission requests and questions, the user echo and the result are validated as
+before and a malformed one ends the Turn; invalid JSON or a broken stream still ends it; background
+work (`system/task_started` and its progress) is known and refused. `command_lifecycle` is listed as
+known and harmless, so it is ignored without a warning.
 
 ## Trust model and its limits
 
@@ -394,8 +718,16 @@ This is a cooperative protocol, not containment.
 - An agent can run a step end to end: write documents, Task drafts and code, and propose its result;
   the owner sees one committed attempt or an unresolved attempt with everything it produced.
 - At most one agent execution runs per project (the claim stays project-wide); parallel Task
-  worktrees need containment first (plan 06, F08).
-- An agent never approves: approvals wait for Confirm.
+  worktrees need containment first (plan 06, F08). Superseded by
+  [ADR 0028](0028-agent-executions-scoped-to-their-checkout.md): the claim is the checkout's, so
+  agents of Specifications in different worktrees run concurrently.
+- An agent's writes through the broker never approve: approvals wait for the owner's Confirm. This
+  is not a guarantee in Auto: a command Claude's classifier allows can drop the Turn's variables or
+  retarget the CLI and run as the owner's local CLI, outside the broker's scope (D20). The claim
+  still refuses such writes to the agent's own Specification while its Turn runs, but since
+  [ADR 0028](0028-agent-executions-scoped-to-their-checkout.md) not to a Specification in another
+  checkout. Mitigation is an open owner question, proposed in
+  [agent access policy](../../ideas/specflow-runtime/agent-access-policy.md).
 - With Git off, no attribution check runs and nothing is committed.
 - The broker, the capability registry and the finalize are new crash boundaries, each covered by
   replay from durable state (see [agent step execution](../runtime/agent-step-execution.md)).
@@ -419,3 +751,9 @@ This is a cooperative protocol, not containment.
   branch `draft/device-pairing`.
 - **Committing the agent's work at Confirm** instead of at finish: a Reject would leave agent work
   uncommitted.
+- **Refusing owner messages during an open attempt** (this PR's earlier rule, superseded by D23):
+  the owner could not give the agent a hint while it worked; an owner Turn in the Session had run
+  outside the attempt, which is what the rule had prevented, and D23 prevents it by routing the
+  message to the attempt instead.
+- **Stopping and restarting the agent to deliver a mid-Turn message**: Claude takes the message
+  natively; a restart would lose the Turn's progress.

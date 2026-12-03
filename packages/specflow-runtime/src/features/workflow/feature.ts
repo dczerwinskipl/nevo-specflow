@@ -1,3 +1,4 @@
+import type { FirstStepNotStarted } from '@nevo/specflow-contracts/workflow';
 import type {
   ActionProjection,
   OwnerReturnResult,
@@ -33,6 +34,11 @@ export interface WorkflowFeatureDependencies {
     projection: ActionProjection,
   ) => Promise<ActionProjection>;
   /**
+   * The refused agent start of the first step Create was asked to run (the Specifications feature
+   * keeps it): added to a Specification's projection while its run has not started.
+   */
+  readonly firstStepNotStarted?: (specId: string) => Promise<FirstStepNotStarted | undefined>;
+  /**
    * The owner's Return when an agent attempt may be active (D19): recorded on the attempt and its
    * Turn stopped while it may still run, applied now otherwise. Absent: the Engine's return.
    */
@@ -58,12 +64,30 @@ export function createWorkflowFeature(
           ? createEngineWorkflowPort(dependencies.openWorkflow, dependencies.openAgentAttempts)
           : undefined);
       const availability = dependencies.agentAvailability;
+      const notStarted = dependencies.firstStepNotStarted;
       const agentReturn = dependencies.agentReturn;
+      const decorated = async (subject: WorkflowSubject, projection: ActionProjection) => {
+        const available = availability ? await availability(subject, projection) : projection;
+        if (!notStarted || subject.kind !== 'specification') {
+          return available;
+        }
+
+        // Said only before the run started: once a step started, Now shows that instead.
+        const refused =
+          available.position.kind === 'not-started'
+            ? await notStarted(subject.specId).catch(() => undefined)
+            : undefined;
+        const withRefusal: ActionProjection & { firstStepNotStarted?: FirstStepNotStarted } =
+          refused ? { ...available, firstStepNotStarted: refused } : available;
+
+        return withRefusal;
+      };
+
       const port: WorkflowPort | undefined = base
         ? {
             ...base,
-            ...(availability
-              ? { actions: async (subject) => availability(subject, await base.actions(subject)) }
+            ...(availability || notStarted
+              ? { actions: async (subject) => decorated(subject, await base.actions(subject)) }
               : {}),
             ...(agentReturn ? { return: agentReturn } : {}),
           }

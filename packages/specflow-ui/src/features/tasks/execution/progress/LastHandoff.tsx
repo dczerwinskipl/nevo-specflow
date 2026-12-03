@@ -1,17 +1,12 @@
-import { useState } from 'react';
-import { useTranslation } from 'react-i18next';
-import { Icon, InformationList, InlineNote, Typography, cn, type IconName } from '@nevo/ui';
+import { Icon, InformationList, Typography, type IconName } from '@nevo/ui';
 import { OperationalRow } from '../../../../shared/operational-list';
-import { InlineAction } from '../InlineAction';
-
-/** Feedback longer than this (or of more than one paragraph) opens with its first paragraph. */
-const FEEDBACK_SUMMARY_CHARS = 320;
+import { productIcons } from '../../../../shared/product-icons';
+import { FeedbackLink } from '../feedback/FeedbackParts';
 
 /**
- * How the hand-off reads: `done` (the step finished as expected: its feedback waits behind "Show
- * feedback"), `blocking` (a review requested changes, a return, an agent's error: the feedback is
- * open and in the attention tone) or `waiting` (the agent's result waits for the owner: open, in
- * the info tone).
+ * How the hand-off reads: `done` (the step finished as expected), `blocking` (a review requested
+ * changes, a return, an agent's error: what the next attempt must act on, in the attention tone) or
+ * `waiting` (the agent's result waits for the owner, in the info tone).
  */
 export type HandoffTone = 'done' | 'blocking' | 'waiting';
 
@@ -21,65 +16,35 @@ const ICONS: Record<HandoffTone, { readonly name: IconName; readonly className: 
   waiting: { name: 'clock', className: 'text-status-info' },
 };
 
-/** Feedback: its first paragraph, the rest behind "Show the full feedback". */
-function Feedback({ feedback }: { readonly feedback: string }) {
-  const { t } = useTranslation();
-  const [open, setOpen] = useState(false);
-  const text = feedback.trim();
-  const first = text.split(/\n\s*\n/)[0] ?? text;
-  const summary =
-    first.length > FEEDBACK_SUMMARY_CHARS
-      ? `${first.slice(0, FEEDBACK_SUMMARY_CHARS).trimEnd()}…`
-      : first;
-  const long = summary !== text;
-
-  return (
-    <div className="grid justify-items-start gap-1" data-now-feedback="">
-      <span className="whitespace-pre-line text-content-primary [overflow-wrap:anywhere]">
-        {open || !long ? text : summary}
-      </span>
-      {long ? (
-        <InlineAction onClick={() => setOpen((value) => !value)} aria-expanded={open}>
-          {open ? t('workflowExecution.now.feedbackLess') : t('workflowExecution.now.feedbackAll')}
-        </InlineAction>
-      ) : null}
-    </div>
-  );
-}
-
 /**
  * The last hand-off of a workflow (or the agent's result waiting for the owner): its outcome as the
- * row's title, who handed it over and when, what was committed, then its feedback. The row opens
- * the details (the work history) when `onOpenDetails` is given. A finished step's feedback is
- * collapsed; feedback the next attempt or the owner must act on is open and emphasised. Shared by
- * the Specification's and a Task's Now and the Specifications list.
+ * row's title, then one line each for the step, who handed it over and when, what was committed
+ * ("[commit] Work committed · 3ca401a") and "View feedback ›", which opens the shared Feedback view
+ * (workflow-execution.md, "Feedback"). Feedback is never previewed here: one place presents it. The
+ * row itself opens nothing (one chevron per block: View feedback's; the history is the header's
+ * action). Shared by the Specification's and a Task's Now.
  */
 export function LastHandoff({
   heading,
   outcome,
-  meta,
+  lines = [],
   commit,
-  feedback,
   tone,
-  onOpenDetails,
+  onOpenFeedback,
 }: {
   /** The block's label: "Last hand-off", "The agent's result". */
   readonly heading: string;
   /** What the hand-off decided: "Breakdown approved", "Changes requested", "Returned to this step". */
   readonly outcome: string;
-  /** Who handed it over and when: "Claude · Opus 5.5 · Today, 1:12 AM". */
-  readonly meta?: string;
-  /** What was committed: "4 documents committed · 05f9d80". */
+  /** The step, who handed it over and when, one line each: ["Review the breakdown", "Claude Code · Opus 5.5", "Nov 25, 5:09 PM"]. */
+  readonly lines?: readonly string[];
+  /** What was committed: "Work committed · 3ca401a". */
   readonly commit?: string;
-  readonly feedback?: string;
   readonly tone: HandoffTone;
-  readonly onOpenDetails?: () => void;
+  /** Opens the hand-off's feedback in the Feedback view; absent: the hand-off left none. */
+  readonly onOpenFeedback?: (() => void) | undefined;
 }) {
-  const { t } = useTranslation();
-  const [showFeedback, setShowFeedback] = useState(false);
   const icon = ICONS[tone];
-  const text = feedback?.trim() ?? '';
-  const openFeedback = tone !== 'done';
 
   return (
     <section
@@ -99,46 +64,34 @@ export function LastHandoff({
           leading={
             <Icon name={icon.name} size="sm" aria-hidden="true" className={icon.className} />
           }
-          {...(meta ? { supporting: meta } : {})}
-          {...(onOpenDetails
+          {...(lines.length > 0
             ? {
-                onPrimaryClick: onOpenDetails,
-                primaryAriaLabel: t('workflowExecution.now.handoffDetails', { outcome }),
-                trailing: <Icon name="chevron-right" size="sm" className="text-content-muted" />,
+                supporting: (
+                  <span className="grid text-content-muted" data-now-handoff-lines="">
+                    {lines.map((line, index) => (
+                      <span key={index}>{line}</span>
+                    ))}
+                  </span>
+                ),
               }
-            : { interactive: false })}
+            : {})}
+          interactive={false}
         />
       </InformationList>
       {commit ? (
         <Typography
           as="p"
           variant="body-sm"
-          className="text-content-secondary [overflow-wrap:anywhere]"
+          className="flex min-w-0 items-start gap-2 text-content-secondary"
           data-now-handoff-commit=""
         >
-          {commit}
+          <span className="flex h-[1lh] shrink-0 items-center">
+            <Icon name={productIcons.commit} size="sm" aria-hidden="true" />
+          </span>
+          <span className="min-w-0 [overflow-wrap:anywhere]">{commit}</span>
         </Typography>
       ) : null}
-      {text === '' ? null : openFeedback ? (
-        <InlineNote
-          tone={tone === 'blocking' ? 'attention' : 'info'}
-          icon={tone === 'blocking' ? 'circle-alert' : 'chat'}
-        >
-          <Feedback feedback={text} />
-        </InlineNote>
-      ) : (
-        <div className={cn('grid justify-items-start gap-1 text-body-sm')}>
-          <InlineAction
-            onClick={() => setShowFeedback((value) => !value)}
-            aria-expanded={showFeedback}
-          >
-            {showFeedback
-              ? t('workflowExecution.now.feedbackHide')
-              : t('workflowExecution.now.feedbackShow')}
-          </InlineAction>
-          {showFeedback ? <Feedback feedback={text} /> : null}
-        </div>
-      )}
+      {onOpenFeedback ? <FeedbackLink onOpen={onOpenFeedback} /> : null}
     </section>
   );
 }

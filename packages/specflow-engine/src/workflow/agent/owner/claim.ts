@@ -19,16 +19,18 @@ export const isUnsettled = (phase: TurnClaimPhase): boolean =>
   phase !== undefined && phase !== 'settled';
 
 /**
- * The admission of an owner's journal write while the attempt's own Turn may hold the project (A2):
- * refused while any other writer claim holds it, admitted under the attempt's own unsettled claim.
+ * The admission of an owner's journal write while the attempt's own Turn may hold the Specification's
+ * checkout (A2): refused while any other writer claim holds it, admitted under the attempt's own
+ * unsettled claim.
  * The step state is never written under it; only the finalize section applies what is recorded.
  */
 export async function admitUnderOwnTurn(
   dependencies: Pick<AgentAttemptDependencies, 'admission'>,
+  specId: string,
   invocationId: string,
 ): Promise<void> {
   try {
-    await dependencies.admission(undefined).admitWrite();
+    await dependencies.admission(undefined).admitWrite({ specId });
   } catch (error) {
     if (!(error instanceof SpecificationBusyError) || error.claim?.operationId !== invocationId) {
       throw error;

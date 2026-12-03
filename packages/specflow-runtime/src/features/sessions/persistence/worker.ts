@@ -35,6 +35,7 @@ import { createSessionTelemetry } from './telemetry';
 import { createSessionManagement } from './session-management';
 import { createFingerprint, createSessionAssociations } from './associations';
 import { createSessionCatalogue } from './catalogue';
+import { answeredQuestion } from './answered-question';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -250,12 +251,21 @@ export async function runSessionWorker(): Promise<void> {
     error?: ConversationEntry['error'],
     notice?: ConversationEntry['notice'],
     origin?: ConversationEntry['origin'],
+    /** An owner message to an open agent attempt: its entry is the message's id. */
+    delivered?: { readonly messageId: string },
   ): ConversationEntry {
+    if (delivered && get('SELECT id FROM entries WHERE id=?', delivered.messageId)) {
+      // Recorded already (a provider that echoes a message twice): kept once, where it was first.
+      return decode<ConversationEntry>(
+        get('SELECT data FROM entries WHERE id=?', delivered.messageId),
+      );
+    }
+
     const old = existing
       ? decode<ConversationEntry>(get('SELECT data FROM entries WHERE id=?', existing))
       : undefined;
     const item: ConversationEntry = {
-      id: old?.id ?? randomUUID(),
+      id: old?.id ?? delivered?.messageId ?? randomUUID(),
       ordinal: old?.ordinal ?? ++s.ordinal,
       revision: (old?.revision ?? 0) + 1,
       turnId: tid,
@@ -267,6 +277,7 @@ export async function runSessionWorker(): Promise<void> {
       ...(error ? { error } : {}),
       ...(notice ? { notice } : {}),
       ...((origin ?? old?.origin) ? { origin: origin ?? old!.origin! } : {}),
+      ...(delivered ? { delivery: 'delivered' as const } : {}),
     };
     run(
       'INSERT OR REPLACE INTO entries VALUES(?,?,?,?,?)',
@@ -824,8 +835,24 @@ export async function runSessionWorker(): Promise<void> {
       return !!get('SELECT id FROM sessions WHERE id=?', c.sessionId);
     }
 
+    if (c.op === 'has-entry') {
+      return !!get('SELECT id FROM entries WHERE id=? AND session=?', c.entryId, c.sessionId);
+    }
+
     if (c.op === 'has-turn') {
       return !!get('SELECT id FROM turns WHERE id=? AND session=?', c.turnId, c.sessionId);
+    }
+
+    if (c.op === 'undelivered-answers') {
+      // An answer is recorded on its question's Work when accepted; the Work completes only once
+      // the provider took it (`response-delivered`).
+      return all(
+        'SELECT data FROM work WHERE session=? AND turn=? ORDER BY ordinal',
+        c.sessionId,
+        c.turnId,
+      )
+        .map((row) => decode<WorkSummary>(row))
+        .flatMap((work) => (work.question && work.state !== 'completed' ? [work.question] : []));
     }
 
     if (c.op === 'associate-tasks') {
@@ -1093,6 +1120,22 @@ export async function runSessionWorker(): Promise<void> {
             undefined,
             c.origin,
           );
+          for (const message of c.ownerMessages ?? []) {
+            entry(
+              s,
+              tid,
+              'request',
+              preview(body(c.sessionId, message.text)),
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              undefined,
+              { messageId: message.messageId },
+            );
+          }
+
           emit(s, 'turn', { turn: t.summary, projection: projection(s) });
           const result = {
             turnId: tid,
@@ -1255,6 +1298,8 @@ export async function runSessionWorker(): Promise<void> {
         w.state = 'waiting';
         if (c.input.kind === 'permission') {
           w.decision = c.input.decision === 'allow' ? 'allowed' : 'denied';
+        } else if (i.kind === 'question') {
+          w.question = answeredQuestion(i, c.input.answer);
         }
 
         w.revision++;

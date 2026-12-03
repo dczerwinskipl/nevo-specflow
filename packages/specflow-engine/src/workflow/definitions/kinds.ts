@@ -1,5 +1,6 @@
 import {
   AgentArchetypeDefinitionFileSchema,
+  agentProfilePathProblem,
   checkAgentPermissionRule,
   TaskTypeDefinitionFileSchema,
   WorkflowDefinitionFileSchema,
@@ -265,6 +266,18 @@ export const agentArchetypeKind = defineDefinitionKind<
   }),
   check: (archetype) => {
     const issues: DefinitionIssue[] = [];
+    // A profile that cannot name a file of the repository is refused, never ignored: the agent
+    // would be told to follow instructions it cannot read.
+    const profileProblem =
+      archetype.profile !== undefined ? agentProfilePathProblem(archetype.profile) : undefined;
+    if (profileProblem !== undefined) {
+      issues.push({
+        code: 'schema-invalid',
+        location: '/profile',
+        message: `The profile "${archetype.profile!}" cannot be used: ${profileProblem}. Set it to the path of the profile's instructions file from the repository root (for example .agents/skills/reviewer/SKILL.md), or remove it.`,
+      });
+    }
+
     const seen = new Set<string>();
     archetype.providers.forEach((entry, index) => {
       if (seen.has(entry.provider)) {

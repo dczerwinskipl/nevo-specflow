@@ -1,10 +1,11 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { useRouter } from '@tanstack/react-router';
 import type { SpecFlowAppServices } from '../../../services';
 import { specsWorkspaceOperation, type SpecificationApi } from './api';
 import { specificationKeys } from './queries';
 import { asApiError } from '../../../api';
+import { liveReadNetwork } from '../../../shared/http/liveReads';
 import type { SpecificationWorkspaceData } from './model';
 import { mapWorkspaceResponse } from './mapWorkspaceResponse';
 
@@ -19,9 +20,12 @@ export interface UseSpecificationWorkspaceResult {
   readonly error: unknown;
   readonly errorStatus: number | undefined;
   readonly isDomainNotFound: boolean;
-  /** The Runtime has no source for this read at all (permanent; retrying cannot help). */
-  readonly isNotInRuntime: boolean;
-  readonly refetch: () => Promise<unknown>;
+  /** When the last successful read landed (0 before one). */
+  readonly dataUpdatedAt: number;
+  /** When the last failed read settled (0 before one). */
+  readonly errorUpdatedAt: number;
+  /** Reads again; resolves with whether that read failed. */
+  readonly refetch: () => Promise<{ readonly isError: boolean }>;
 }
 
 export function useSpecificationWorkspace(
@@ -31,9 +35,11 @@ export function useSpecificationWorkspace(
   // Services are resolved lazily inside the query function, so observers that are disabled
   // (no matched Specification) or rendered outside a routed context never need them.
   const router = useRouter({ warn: false });
+  const queryClient = useQueryClient();
+  const queryKey = specificationKeys.detail(specId);
 
   const query = useQuery({
-    queryKey: specificationKeys.detail(specId),
+    queryKey,
     queryFn: async ({ signal }) =>
       mapWorkspaceResponse(
         await (api ?? requireServices(router).specificationApi).getSpecificationWorkspace(
@@ -42,12 +48,12 @@ export function useSpecificationWorkspace(
         ),
       ),
     enabled: Boolean(specId),
+    ...liveReadNetwork(queryClient, queryKey),
   });
 
   const failure = asApiError(query.error, { operation: specsWorkspaceOperation, method: 'GET' });
   const isDomainNotFound = failure?.status === 404 && failure.code === 'specification_not_found';
   const errorStatus = failure?.status;
-  const isNotInRuntime = failure?.reason === 'not-in-runtime';
 
   return {
     data: query.data,
@@ -60,7 +66,8 @@ export function useSpecificationWorkspace(
     error: query.error,
     errorStatus,
     isDomainNotFound,
-    isNotInRuntime,
+    dataUpdatedAt: query.dataUpdatedAt,
+    errorUpdatedAt: query.errorUpdatedAt,
     refetch: query.refetch,
   };
 }

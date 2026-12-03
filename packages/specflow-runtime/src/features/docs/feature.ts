@@ -99,6 +99,9 @@ export function createDocsFeature(options: CreateDocsFeatureOptions): DocsFeatur
               // Read at seed time: registration does not touch the Engine.
               projectHome: () => engine.context.project.homeRoot,
               trustedEmbeddings,
+              ...(options.configuration?.reranking === undefined
+                ? {}
+                : { trustedReranking: options.configuration.reranking }),
               env,
               log: app.log,
               // One background index job at a time in the whole Runtime (E8).

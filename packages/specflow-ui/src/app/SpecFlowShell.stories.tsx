@@ -565,8 +565,13 @@ export const AuthenticatedAccount: Story = {
       throw new Error('Authenticated account menu should expose sign out.');
     }
 
-    if (accountMenu.querySelectorAll('[role="menuitemradio"]').length !== 2) {
-      throw new Error('Account menu should expose both language choices as radio items.');
+    const radioGroups = [...accountMenu.querySelectorAll('[role="group"]')].map(
+      (group) => group.querySelectorAll('[role="menuitemradio"]').length,
+    );
+    if (radioGroups.join() !== '2,3') {
+      throw new Error(
+        'Account menu should expose the language choices, then Light, Dark and System, as radio items.',
+      );
     }
 
     await userEvent.keyboard('{Escape}');
@@ -758,8 +763,10 @@ export const NavigationLongTaskBreadcrumb: Story = {
     await settleViewport(900, 900);
     await canvas.findByRole('heading', { name: longTaskTitle, level: 1 });
     const location = await canvas.findByRole('navigation', { name: 'Application location' });
-    if (location.querySelector('[aria-current="page"]')?.textContent !== longTaskTitle) {
-      throw new Error('The current breadcrumb must expose the full Task title.');
+    // The trail names a Task page by its type, never its long key or its title (the body's h1
+    // carries the title once: interaction-model.md "Page identity").
+    if (location.querySelector('[aria-current="page"]')?.textContent !== 'Task') {
+      throw new Error('The current breadcrumb must name the page as a Task.');
     }
 
     const back = Array.from(location.querySelectorAll('a')).find(

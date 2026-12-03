@@ -15,7 +15,7 @@ import {
 } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { focusInitial } from '../focusInitial';
-import { InlineAction } from '../InlineAction';
+import { TextAction } from '../../../../shared/actions';
 import type { NowLinks } from '../StartBlockerLines';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 
@@ -23,6 +23,42 @@ type Confirmation = Extract<
   WorkflowActionProjection['position'],
   { kind: 'awaiting-confirmation' }
 >;
+
+/**
+ * The owner's messages the agent never got before it finished (D23), before the owner decides, with
+ * the way to give them to the step's next attempt: Reject with them as its feedback.
+ */
+export function NotDeliveredMessages({
+  messages,
+  onSendBack,
+}: {
+  readonly messages: readonly string[];
+  readonly onSendBack?: () => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <InlineNote tone="attention" data-now-not-delivered="">
+      <span className="grid gap-1">
+        <span>{t('workflowExecution.confirmation.notDelivered', { count: messages.length })}</span>
+        <ul className="grid gap-1">
+          {messages.map((message, index) => (
+            <li key={index} className="line-clamp-3 whitespace-pre-wrap [overflow-wrap:anywhere]">
+              {message}
+            </li>
+          ))}
+        </ul>
+        {onSendBack ? (
+          <span>
+            <TextAction onClick={onSendBack}>
+              {t('workflowExecution.confirmation.sendBack')}
+            </TextAction>
+          </span>
+        ) : null}
+      </span>
+    </InlineNote>
+  );
+}
 
 /** What Confirm applies, in the owner's words: the drafts it approves and where the run goes. */
 export function ConfirmApplies({
@@ -63,9 +99,9 @@ export function ConfirmApplies({
       {links.tasks && (drafts.length > 0 || decisions.length > 0) ? (
         <>
           {' '}
-          <InlineAction className="ml-1" onClick={links.tasks}>
+          <TextAction className="ml-1" onClick={links.tasks}>
             {t('workflowExecution.now.seeTasks')}
-          </InlineAction>
+          </TextAction>
         </>
       ) : null}
     </InlineNote>
@@ -82,6 +118,8 @@ export interface RejectResultDialogProps {
   readonly pending: boolean;
   readonly error: unknown;
   readonly onSubmit: (feedback: string) => void;
+  /** The feedback the field starts with (the owner's messages the agent never got). */
+  readonly initialFeedback?: string;
 }
 
 /**
@@ -109,10 +147,11 @@ function RejectForm({
   pending,
   error,
   onSubmit,
+  initialFeedback,
 }: RejectResultDialogProps) {
   const { t } = useTranslation();
   const formId = useId();
-  const [feedback, setFeedback] = useState('');
+  const [feedback, setFeedback] = useState(initialFeedback ?? '');
   const blocked = feedback.trim() === '';
 
   const submit = (event: FormEvent) => {

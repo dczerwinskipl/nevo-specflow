@@ -2,10 +2,16 @@ import {
   AttributionRefusalError,
   activeAgentAttempt,
   admitAgentTurn,
+  agentAttemptBindingOf,
   agentAttemptScope,
+  holdsCheckout,
   inspectActionsForRead,
+  agentProfileProblem,
   inspectWorkspaceExecution,
   listUnsettledWorkspaceExecutions,
+  markAgentOwnerMessage,
+  recordAgentContinueRefusal,
+  recordAgentOwnerMessage,
   readAgentAttemptWork,
   readAgentTurnContext,
   readExecutionSnapshotForRead,
@@ -19,8 +25,10 @@ import {
   type AgentAttemptDependencies,
   type AgentAttemptJournal,
   type AgentAttemptWork,
+  type RecordAgentOwnerMessageResult,
   type OwnerReturnResult,
-  type ProjectHold,
+  type CheckoutHold,
+  type AgentWorkLeftBy,
   type ReturnToStepInput,
   type TakeOverAgentAttemptInput,
   type TakeOverAgentAttemptResult,
@@ -32,7 +40,8 @@ import {
 } from '@nevo/specflow-engine';
 
 import { renderAgentBrief } from '../brief/render';
-import { projectHoldOf } from './project-hold';
+import { checkoutHoldOf } from './checkout-hold';
+import { workLeftBy } from './left-by';
 import type { AgentRuntimeFacts } from './availability';
 
 /** The agent attempt the subject's active step is in, as the Engine recorded it. */
@@ -57,16 +66,27 @@ export interface AgentStepEngine {
   claimPhase(
     invocationId: string,
   ): Promise<'admitted' | 'dispatched' | 'unknown' | 'settled' | undefined>;
-  /** An unsettled writer claim of the project, worded for the owner. */
-  busyWriter(): Promise<AgentRuntimeFacts['busy']>;
+  /** An unsettled agent claim of the checkout `workspaceId`, worded for the owner. */
+  busyWriter(workspaceId: string): Promise<AgentRuntimeFacts['busy']>;
   /**
-   * The agent holding the project now: the unsettled execution claim of an agent attempt's Turn
-   * (`unknown` first), with what it works on. Git-free: the claims and the attempt's journal.
+   * The invocations of the agents that take a slot of the project's limit now (claims `admitted`
+   * or `dispatched`, a crashed one awaiting recovery included).
    */
-  projectHold(): Promise<ProjectHold | undefined>;
+  runningAgents(): Promise<readonly string[]>;
+  /**
+   * The agent holding the checkout `workspaceId` now: the unsettled execution claim of an agent
+   * attempt's Turn there (`unknown` first), with what it works on. Git-free: the claims and the
+   * attempt's journal.
+   */
+  checkoutHold(workspaceId: string): Promise<CheckoutHold | undefined>;
   workspaceIdOf(specId: string): Promise<string | undefined>;
   /** The permission rules the archetype lists for a provider (D20); absent when it lists none. */
   archetypeAllowlist(archetype: string, provider: string): Promise<readonly string[] | undefined>;
+  /**
+   * Why the agent profile of `archetype` cannot be used in the Specification's checkout, in the
+   * Engine's words, or `undefined` when it can or the archetype names none. Read-only.
+   */
+  profileProblem(specId: string, archetype: string): Promise<string | undefined>;
   /** The baseline refusal of a Turn at `expected` (reads Git). */
   baseline(
     subject: WorkflowSubject,
@@ -86,9 +106,39 @@ export interface AgentStepEngine {
       readonly invocationId: string;
       readonly turnId: string;
       readonly requestDigest: string;
+      readonly ownerNote?: string;
+      /** The pending owner messages the Turn's request carries, by id (recorded read in it). */
+      readonly ownerMessages?: readonly string[];
     };
     readonly launch?: { readonly session: 'fresh' | 'reuse'; readonly effort?: string };
   }): Promise<{ readonly attemptId: string; readonly brief: AgentBrief }>;
+  /**
+   * Records an owner message to the open attempt before it reaches the agent: `sent` to the running
+   * Turn `live`, else `queued` (`recordAgentOwnerMessage`); refused once the attempt ended.
+   */
+  recordOwnerMessage(input: {
+    readonly subject: WorkflowSubject;
+    readonly attemptId: string;
+    readonly messageId: string;
+    readonly text: string;
+    readonly live?: { readonly invocationId: string };
+  }): Promise<RecordAgentOwnerMessageResult>;
+  /** The provider delivered a `sent` message (`delivered`), or its Turn did not take it (`queued`). */
+  markOwnerMessage(input: {
+    readonly attemptId: string;
+    readonly messageId: string;
+    readonly state: 'delivered' | 'queued';
+  }): Promise<void>;
+  /** Why the attempt did not continue by itself with its queued messages. */
+  recordContinueRefusal(input: {
+    readonly attemptId: string;
+    readonly reason: string;
+    readonly message: string;
+  }): Promise<void>;
+  /** An attempt's journal, ended or not (`undefined`: none). */
+  journalOf(attemptId: string): Promise<AgentAttemptJournal | undefined>;
+  /** The journal of the subject's last attempt, when an agent worked on it. */
+  lastAttemptJournal(subject: WorkflowSubject): Promise<AgentAttemptJournal | undefined>;
   /** What the attempt left so far (Git-free: its journal, the ledger and the Task manifests). */
   work(subject: WorkflowSubject, active: ActiveAgentAttempt): Promise<AgentAttemptWork>;
   /** The owner's Return (D19, A2): applied now, or recorded on the agent attempt. */
@@ -110,6 +160,10 @@ export interface AgentBrief {
   readonly task?: { readonly id: string; readonly title: string };
   /** What the previous step handed over (the brief shows it as text too). */
   readonly handoff?: StepContext['handoff'];
+  /** The hand-off's step title and transition label, from the pinned definition. */
+  readonly handoffNames?: StepContext['handoffNames'];
+  /** The agent archetype the step runs with, by its id and title. */
+  readonly archetype?: { readonly id: string; readonly title: string };
   readonly text: string;
 }
 
@@ -122,11 +176,17 @@ const BASELINE_REASONS: Partial<
   WORKFLOW_OWNER_WORK_UNCOMMITTED: 'owner-work-uncommitted',
 };
 
+/** Runs `work` as one workflow operation of `attempts` (one Git proof of the Project Home). */
+const inOperation = <T>(attempts: AgentAttemptDependencies, work: () => Promise<T>): Promise<T> =>
+  (attempts.workflow.operation ?? ((run: () => Promise<T>) => run()))(work);
+
 /** The production port over an opened Engine. */
 export function createAgentStepEngine(dependencies: {
   readonly engine: SpecFlowEngine;
   readonly openWorkflow: () => Promise<WorkflowDependencies>;
   readonly openAttempts: () => Promise<AgentAttemptDependencies>;
+  /** The repository's instructions for agents the project names (the brief points to them). */
+  readonly agentInstructions?: string;
 }): AgentStepEngine {
   const { engine } = dependencies;
 
@@ -164,8 +224,77 @@ export function createAgentStepEngine(dependencies: {
       attempt: context.attempt,
       ...(context.task ? { task: { id: context.task.id, title: context.task.title } } : {}),
       ...(context.handoff ? { handoff: context.handoff } : {}),
-      text: renderAgentBrief({ context, scope }),
+      ...(context.handoffNames ? { handoffNames: context.handoffNames } : {}),
+      ...(context.archetype
+        ? { archetype: { id: context.archetype.id, title: context.archetype.title } }
+        : {}),
+      text: renderAgentBrief({
+        context,
+        scope,
+        ...(dependencies.agentInstructions !== undefined
+          ? { repositoryInstructions: dependencies.agentInstructions }
+          : {}),
+      }),
     };
+  }
+
+  /** Every unsettled execution claim of the project (a page holds more than any limit allows). */
+  async function unsettled() {
+    const page = await listUnsettledWorkspaceExecutions(engine, { limit: 100 });
+
+    return page.items.filter((record) => record.phase !== 'settled');
+  }
+
+  /** The agent attempt holding a checkout, from that checkout's unsettled claims. */
+  async function holdOf(
+    claims: Awaited<ReturnType<typeof unsettled>>,
+  ): Promise<CheckoutHold | undefined> {
+    if (!claims.some((record) => record.intent.attempt)) {
+      return undefined;
+    }
+
+    const attempts = await dependencies.openAttempts();
+
+    return checkoutHoldOf(claims, {
+      journal: (attemptId) => attempts.journal.read(attemptId),
+      title: (subject) => titleOf(attempts, subject),
+    });
+  }
+
+  /**
+   * The ended agent attempt of the Specification whose work the dirty paths are (the last agent
+   * attempt of each of its subjects), when its journal says so and the files still hold the bytes it
+   * left (the checkout's status is read again for their hashes).
+   */
+  async function leftByOf(
+    specId: string,
+    workspaceId: string,
+    dirty: { readonly paths: readonly string[]; readonly count: number },
+  ): Promise<AgentWorkLeftBy | undefined> {
+    const attempts = await dependencies.openAttempts();
+    const current = await attempts.boundary.facts(workspaceId);
+    if (!current || current.incomplete) {
+      return undefined;
+    }
+
+    const snapshot = await readExecutionSnapshotForRead(attempts.workflow, specId);
+    const runs = [
+      snapshot.specification?.value.run,
+      ...snapshot.runs.map((entry) => entry.value.run),
+    ];
+    const candidates = runs.flatMap((run) => {
+      const binding = [...(run?.attempts ?? [])]
+        .reverse()
+        .map((record) => agentAttemptBindingOf(record))
+        .find((found) => found !== undefined);
+
+      return binding ? [binding.attemptId] : [];
+    });
+
+    return workLeftBy(dirty, current.paths, workspaceId, candidates, {
+      journal: (attemptId) => attempts.journal.read(attemptId),
+      title: (subject) => titleOf(attempts, subject),
+    });
   }
 
   return {
@@ -180,32 +309,40 @@ export function createAgentStepEngine(dependencies: {
     },
     claimPhase: async (invocationId) =>
       (await inspectWorkspaceExecution(engine, invocationId))?.phase,
-    async busyWriter() {
-      const page = await listUnsettledWorkspaceExecutions(engine, { limit: 20 });
-      const held = page.items.find((record) => record.phase !== 'settled');
+    async busyWriter(workspaceId) {
+      const claims = (await unsettled()).filter((record) => holdsCheckout(record, workspaceId));
+      const held = claims[0];
       if (!held) {
         return undefined;
       }
 
+      // Named by what its agent works on (the attempt's subject; its Session names the step), never
+      // by a bare Session id.
+      const holder = await holdOf(claims);
+      const unknown = holder ? holder.kind === 'agent-outcome-unknown' : held.phase === 'unknown';
+      const agent = holder ? `the agent working on ${holder.subject.title}` : 'an agent';
+
       return {
-        detail:
-          held.phase === 'unknown'
-            ? `SpecFlow cannot tell whether the agent of Session ${held.intent.ownerId} is still running; nothing can be saved in this project until that is known.`
-            : `The agent of Session ${held.intent.ownerId} is working in this project; wait until it stops.`,
+        detail: unknown
+          ? `SpecFlow cannot tell whether ${agent} is still running; nothing can be saved in this checkout until that is known.`
+          : `${agent.charAt(0).toUpperCase()}${agent.slice(1)} is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.`,
+        ...(holder
+          ? { holder }
+          : { ...(unknown ? { cause: 'holder-outcome-unknown' as const } : {}) }),
       };
     },
-    async projectHold() {
-      const page = await listUnsettledWorkspaceExecutions(engine, { limit: 20 });
-      if (!page.items.some((record) => record.phase !== 'settled' && record.intent.attempt)) {
-        return undefined;
-      }
-
+    async runningAgents() {
+      return (await unsettled())
+        .filter((record) => record.phase === 'admitted' || record.phase === 'dispatched')
+        .map((record) => record.intent.operationId);
+    },
+    async checkoutHold(workspaceId) {
+      return holdOf((await unsettled()).filter((record) => holdsCheckout(record, workspaceId)));
+    },
+    async profileProblem(specId, archetype) {
       const attempts = await dependencies.openAttempts();
 
-      return projectHoldOf(page.items, {
-        journal: (attemptId) => attempts.journal.read(attemptId),
-        title: (subject) => titleOf(attempts, subject),
-      });
+      return agentProfileProblem(attempts.workflow.catalogue, attempts.context, specId, archetype);
     },
     async archetypeAllowlist(archetype, provider) {
       return (await dependencies.openWorkflow()).catalogue
@@ -226,10 +363,20 @@ export function createAgentStepEngine(dependencies: {
         const reason =
           error instanceof AttributionRefusalError ? BASELINE_REASONS[error.code] : undefined;
         if (error instanceof AttributionRefusalError && reason !== undefined) {
+          const dirty = { paths: error.attribution.paths, count: error.attribution.count };
+          // The work an ended agent attempt left, when its journal says so (not "changed outside").
+          const leftBy =
+            reason === 'dirty-baseline'
+              ? await leftByOf(subject.specId, workspaceId, dirty)
+              : undefined;
+
           return {
             reason,
-            paths: [...error.attribution.paths],
-            count: error.attribution.count,
+            // The Engine's sentence: which files and what to do about them.
+            detail: error.message,
+            paths: [...dirty.paths],
+            count: dirty.count,
+            ...(leftBy ? { leftBy } : {}),
           };
         }
 
@@ -239,15 +386,20 @@ export function createAgentStepEngine(dependencies: {
     async start(input) {
       const workflow = await dependencies.openWorkflow();
       const attempts = await dependencies.openAttempts();
-      const started = await startAgentAttempt(attempts, {
-        ...input,
-        ...(input.subject.kind === 'specification'
-          ? { archetype: await workflow.references.archetype(input.subject.specId) }
-          : {}),
-      });
-      const { attemptId } = started.binding;
 
-      return { attemptId, brief: await rendered(attempts, attemptId, started.context) };
+      // The archetype lookup, the start and the brief's scope read are one workflow operation: the
+      // Project Home is proved with Git once for all of them, not once per Specification lookup.
+      return inOperation(attempts, async () => {
+        const started = await startAgentAttempt(attempts, {
+          ...input,
+          ...(input.subject.kind === 'specification'
+            ? { archetype: await workflow.references.archetype(input.subject.specId) }
+            : {}),
+        });
+        const { attemptId } = started.binding;
+
+        return { attemptId, brief: await rendered(attempts, attemptId, started.context) };
+      });
     },
     async work(_subject, active) {
       const attempts = await dependencies.openAttempts();
@@ -255,12 +407,37 @@ export function createAgentStepEngine(dependencies: {
       return readAgentAttemptWork(attempts.workflow, attempts, active.journal);
     },
     returnStep: async (input) => returnDuringAgentAttempt(await dependencies.openAttempts(), input),
+    recordOwnerMessage: async (input) =>
+      recordAgentOwnerMessage(await dependencies.openAttempts(), input),
+    async markOwnerMessage(input) {
+      await markAgentOwnerMessage(await dependencies.openAttempts(), input);
+    },
+    recordContinueRefusal: async (input) =>
+      recordAgentContinueRefusal(await dependencies.openAttempts(), input),
+    journalOf: async (attemptId) => (await dependencies.openAttempts()).journal.read(attemptId),
+    async lastAttemptJournal(subject) {
+      const attempts = await dependencies.openAttempts();
+      const snapshot = await readExecutionSnapshotForRead(attempts.workflow, subject.specId);
+      const run =
+        subject.kind === 'task'
+          ? snapshot.runs.find((entry) => entry.value.taskId === subject.taskId)?.value.run
+          : snapshot.specification?.value.run;
+      const record = run?.attempts.at(-1);
+      const binding = record ? agentAttemptBindingOf(record) : undefined;
+
+      return binding ? attempts.journal.read(binding.attemptId) : undefined;
+    },
     takeOver: async (input) => takeOverAgentAttempt(await dependencies.openAttempts(), input),
     async brief(subject, attemptId, invocationId) {
       const attempts = await dependencies.openAttempts();
-      const context = await readAgentTurnContext(attempts, { subject, attemptId, invocationId });
 
-      return rendered(attempts, attemptId, context);
+      return inOperation(attempts, async () =>
+        rendered(
+          attempts,
+          attemptId,
+          await readAgentTurnContext(attempts, { subject, attemptId, invocationId }),
+        ),
+      );
     },
   };
 }

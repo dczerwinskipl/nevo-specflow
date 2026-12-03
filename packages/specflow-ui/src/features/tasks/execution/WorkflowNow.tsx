@@ -1,6 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Bot } from 'lucide-react';
 import { Button, InlineNote, Typography } from '@nevo/ui';
 import { writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
 import { subscribeTaskAttention } from '../overview/attentionRequests';
@@ -22,9 +21,9 @@ import { closableInFinishDialog } from './FinishTasksOpen';
 import type { GateAction } from './GateList';
 import { NowBlock } from './NowBlock';
 import { AgentStartDialog } from './agent/AgentStartDialog';
-import { blockerKeyOf } from './agent/AgentBlocker';
+import { agentUnavailableWhy, blockerKeyOf } from './agent/agentBlockerKey';
 import { useAgentAttemptNow } from './agent/AgentAttemptNow';
-import { ProjectHoldNote } from './agent/ProjectHoldNote';
+import { CheckoutHoldNote } from './agent/CheckoutHoldNote';
 import { offersAgent } from './agent/agentOption';
 import { ReturnStepDialog } from './ReturnStepDialog';
 import { StartTaskDialog, type PinPreview } from './StartTaskDialog';
@@ -33,6 +32,9 @@ import { nowActionPlan, personLabel } from './presentation';
 import { useWorkflowCommands } from './useWorkflowCommands';
 import { useViewer } from './useViewer';
 import { WorkflowRefusalAlert } from './WorkflowRefusalAlert';
+import { productIcons } from '../../../shared/product-icons';
+import { CommitPanel } from '../../git';
+import { uncommittedArtifacts, useCheckoutGitState } from '../../git/read-model';
 
 type PostAction = NonNullable<FinishWorkflowResult['postActions']>[number];
 type FailedPostAction = Extract<PostAction, { status: 'failed' }>;
@@ -86,6 +88,8 @@ export interface WorkflowNowProps {
     /** Opens New task; offered beside Finish step at a step that produces Tasks. */
     readonly onNewTask?: () => void;
     readonly waitingContent?: ReactNode;
+    /** The Tasks' active works, when the Now is not at its wait step (there they follow the progress). */
+    readonly activeWorks?: ReactNode;
     readonly titleNote?: ReactNode;
   };
 }
@@ -140,6 +144,9 @@ export function WorkflowNow({
   const finish = actions.finish;
   const attemptKey = finish ? attemptKeyOf(finish) : '';
   const [dialog, setDialog] = useState<'start' | 'finish' | 'return' | 'agent' | 'hand'>();
+  // Finish's "Commit first": the Commit panel over the page; the Finish draft stays as it was.
+  const [committing, setCommitting] = useState(false);
+  const git = useCheckoutGitState(subject.specId);
   // The attempt the Finish dialog was opened for. When the projection moves on (the finish was
   // recorded although its answer was lost, or someone else finished it), the dialog closes and
   // never offers a retry for an attempt nobody worked on.
@@ -390,7 +397,7 @@ export function WorkflowNow({
     <Button
       key="hand-to-agent"
       variant="secondary"
-      leadingIcon={Bot}
+      leadingIcon={productIcons.agent}
       onClick={() => setDialog('hand')}
       disabled={busy}
     >
@@ -425,7 +432,7 @@ export function WorkflowNow({
           <Button
             key="run-with-agent"
             variant="secondary"
-            leadingIcon={Bot}
+            leadingIcon={productIcons.agent}
             onClick={() => setDialog('agent')}
             disabled={busy}
           >
@@ -558,9 +565,9 @@ export function WorkflowNow({
 
   // Another subject's agent holds the project: while its outcome is unknown nothing here can be
   // saved, so no action is offered and the note says where to check it.
-  const projectHold = projection.projectHold;
+  const checkoutHold = projection.checkoutHold;
   const workflowActions =
-    projectHold?.kind === 'agent-outcome-unknown' ? undefined : offeredActions;
+    checkoutHold?.kind === 'agent-outcome-unknown' ? undefined : offeredActions;
   // Who acts on the step now and what the owner is expected to do, in one sentence. An agent's
   // attempt says it in its own note.
   const personActor =
@@ -594,16 +601,48 @@ export function WorkflowNow({
           ),
         })
       : undefined;
+  // Create was asked to start the first step with an agent and the start was refused: said until
+  // the run starts, with why; Run with agent (offered below) tries again.
+  const refusedFirstStep = projection.firstStepNotStarted;
+  // Why, in the UI's own words when the refusal names an agent reason (the blocker's title, as
+  // Run with agent says it, or the provider's own check result); the Runtime's sentence only for
+  // a refusal without one.
+  const refusedAgent =
+    refusedFirstStep?.agent?.kind === 'unavailable' ? refusedFirstStep.agent : undefined;
+  const agentWhy =
+    refusedFirstStep && refusedAgent
+      ? agentUnavailableWhy(
+          refusedAgent,
+          t,
+          refusedFirstStep.step.title || refusedFirstStep.step.id,
+        )
+      : undefined;
+  // A provider's own sentence ends itself; a blocker title becomes one.
+  const refusedWhy =
+    agentWhy === undefined
+      ? refusedFirstStep?.detail
+      : /[.!?]$/u.test(agentWhy)
+        ? agentWhy
+        : t('workflowExecution.now.firstStepNotStartedWhy', { why: agentWhy });
   const note = (
     <>
+      {refusedFirstStep ? (
+        <InlineNote tone="attention" data-now-first-step-not-started="">
+          {t('workflowExecution.now.firstStepNotStarted', {
+            step: refusedFirstStep.step.title || refusedFirstStep.step.id,
+          })}
+          {refusedWhy ? ` ${refusedWhy}` : null}{' '}
+          {t('workflowExecution.now.firstStepNotStartedNext')}
+        </InlineNote>
+      ) : null}
       {whoActs ? (
         <Typography as="p" variant="body-sm" className="text-content-secondary" data-now-who="">
           {whoActs}
           {handBlocked ? ` ${handBlocked}` : null}
         </Typography>
       ) : null}
-      {projectHold ? (
-        <ProjectHoldNote hold={projectHold} hasAction={offeredActions !== undefined} />
+      {checkoutHold ? (
+        <CheckoutHoldNote hold={checkoutHold} hasAction={offeredActions !== undefined} />
       ) : null}
       {agentNow?.note}
       {attemptedWait && commands.reevaluateWait.isError ? (
@@ -644,6 +683,7 @@ export function WorkflowNow({
     <>
       <NowBlock
         projection={projection}
+        specId={subject.specId}
         headingId={headingId}
         status={status}
         links={links}
@@ -676,7 +716,8 @@ export function WorkflowNow({
         // The agent's attempt names its own state; a stop that waits for proof locks the menu.
         menu={agentNow?.keepsMenu === false ? undefined : menu}
         summary={summary}
-        {...(agentNow?.positionLine ? { positionLine: agentNow.positionLine } : {})}
+        {...(agentNow?.executor ? { executor: agentNow.executor } : {})}
+        {...(agentNow?.activity ? { activity: agentNow.activity } : {})}
         // The last hand-off is always said (its feedback collapsed unless it must be acted on); an
         // agent's attempt that names its own state leaves it out.
         showHandoff={agentNow?.showHandoff !== false}
@@ -685,6 +726,7 @@ export function WorkflowNow({
         {...(specification
           ? {
               waitingContent: specification.waitingContent,
+              activeWorks: specification.activeWorks,
               titleNote: specification.titleNote,
             }
           : {})}
@@ -760,8 +802,24 @@ export function WorkflowNow({
           pending={commands.finish.isPending}
           error={commands.finish.error}
           onSubmit={submitFinish}
+          uncommitted={uncommittedArtifacts(git.state, draft.artifacts)}
+          onCommitFirst={() => {
+            setDialog(undefined);
+            setCommitting(true);
+          }}
         />
       ) : null}
+      <CommitPanel
+        specId={subject.specId}
+        open={committing}
+        onOpenChange={setCommitting}
+        defaultMessage={(count) =>
+          t('git.commit.defaultMessage', {
+            title: [step?.title, subject.specId].find(Boolean),
+            count,
+          })
+        }
+      />
       {actions.return ? (
         <ReturnStepDialog
           open={dialog === 'return'}

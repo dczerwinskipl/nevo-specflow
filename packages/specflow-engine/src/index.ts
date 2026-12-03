@@ -8,6 +8,7 @@ export {
   WorkspaceExecutionError,
   inspectWorkspaceExecution,
   listUnsettledWorkspaceExecutions,
+  holdsCheckout,
 } from './execution';
 export type {
   WorkspaceExecutionIntent,
@@ -49,7 +50,20 @@ export {
   type WorkspaceUnavailableReason,
 } from './specs/workspaces/inspection';
 
-export { ProjectControlLockError, type ProjectControlLockErrorCode } from './project/control-lock';
+export {
+  CONTROL_LOCK_RECOVERY_COMMAND,
+  ProjectControlLockError,
+  releaseAbandonedProjectControlLock,
+  type AbandonedLockRelease,
+  type ProjectControlLockErrorCode,
+} from './project/control-lock';
+export {
+  isExecutorIdentity,
+  ownExecutorIdentity,
+  proveExecutorState,
+  setProcessStartTimeSource,
+  type ExecutorIdentity,
+} from './project/process/executor-identity';
 
 export { readRegistrySnapshot, type SpecFlowEngine } from './application';
 export { openSpecFlowEngine } from './engine';
@@ -180,6 +194,13 @@ export {
   type ManualCommitScope,
 } from './specs/manual-commit';
 export type { ControlLockTakeoverResult } from './project/control-lock-takeover';
+/** Windows-safe state-file primitives, for host-owned state records next to the Engine's. */
+export {
+  readFileWindowsSafe,
+  renameWindowsSafe,
+  type RenameOperations,
+  type TransientRetryOptions,
+} from './project/fs';
 export { toArchetypeCatalogue } from './specs/archetypes';
 export {
   DefinitionInstallError,

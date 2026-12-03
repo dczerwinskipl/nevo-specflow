@@ -2,11 +2,13 @@ import type { MouseEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, InlineNote, Link, Typography } from '@nevo/ui';
 import type { GateStatus } from '@nevo/specflow-contracts/workflow';
-import type { TaskOverview } from '@nevo/specflow-contracts/specs/workspace';
+import type { ActiveWork, TaskOverview } from '@nevo/specflow-contracts/specs/workspace';
 import type { TaskProgressData } from '../../../specs/read-model';
 import { terminalSummary } from '../../overview/progress';
 import { TaskProgress } from '../progress/TaskProgress';
 import { WorkflowNow } from '../WorkflowNow';
+import { NowActiveWorks } from './NowActiveWorks';
+import type { FeedbackRef } from '../feedback/feedbackRef';
 import { documentGateFix, stepPurpose } from '../presentation';
 import {
   SPECIFICATION_NOW_HEADING,
@@ -27,11 +29,14 @@ export function SpecificationNow({
   fallback,
   progress,
   ready,
+  inProgress,
   stuck,
+  activeWorks,
   fullTaskHref,
   onOpenTask,
   onOpenDocument,
   onOpenHistory,
+  onOpenFeedback,
   documentName,
 }: {
   /** The Specification's documents, offered as finish artifacts. */
@@ -42,12 +47,18 @@ export function SpecificationNow({
   readonly progress?: TaskProgressData;
   /** The Tasks that can start now (the Runtime's "Ready to start" group count), when known. */
   readonly ready?: number;
+  /** Tasks being worked on (the Runtime's "In progress" group), when known. */
+  readonly inProgress?: number | undefined;
   /** Why the wait cannot continue (the Runtime's `tasks-stuck` Tasks). */
   readonly stuck?: TaskOverview['stuck'];
+  /** The Tasks' open agent attempts and results waiting for the owner (the Runtime's order). */
+  readonly activeWorks?: readonly ActiveWork[] | undefined;
   readonly fullTaskHref: (taskId: string) => string;
   readonly onOpenTask: (taskId: string) => void;
   readonly onOpenDocument: (documentId: string) => void;
   readonly onOpenHistory: () => void;
+  /** Opens the Activity history at an attempt, its feedback open. */
+  readonly onOpenFeedback: (ref: FeedbackRef) => void;
 }) {
   const { t } = useTranslation();
   const workflow = useSpecificationWorkflow();
@@ -93,11 +104,21 @@ export function SpecificationNow({
       {task.title ?? task.taskId}
     </Link>
   );
+  // "Active in Tasks": directly under the Task progress at the wait step, else after the position.
+  const activeList =
+    activeWorks && activeWorks.length > 0 ? (
+      <NowActiveWorks works={activeWorks} taskHref={fullTaskHref} onOpenTask={onOpenTask} />
+    ) : null;
   const waitingContent = (
     <>
       {progress && progress.total > 0 ? (
-        <TaskProgress progress={progress} {...(ready ? { ready } : {})} />
+        <TaskProgress
+          progress={progress}
+          {...(ready ? { ready } : {})}
+          {...(inProgress ? { inProgress } : {})}
+        />
       ) : null}
+      {activeList}
       {stuck && stuck.length > 0 ? (
         <InlineNote tone="attention" icon="circle-alert" data-now-stuck="">
           {t('taskOverview.stuck.before')}{' '}
@@ -121,7 +142,8 @@ export function SpecificationNow({
       {terminalText}
     </Typography>
   ) : purpose ? (
-    <Typography as="p" variant="body-md" className="text-content-primary" data-now-purpose="">
+    // The step's purpose is progress commentary (interaction-model.md "Visual conventions").
+    <Typography as="p" variant="body-md" className="text-content-secondary" data-now-purpose="">
       {purpose}
     </Typography>
   ) : undefined;
@@ -143,7 +165,11 @@ export function SpecificationNow({
       subject={{ specId: workflow.specId }}
       projection={projection}
       headingId={SPECIFICATION_NOW_HEADING}
-      links={{ tasks: () => workflow.openTasks(), attempt: onOpenHistory }}
+      links={{
+        tasks: () => workflow.openTasks(),
+        attempt: onOpenHistory,
+        feedback: onOpenFeedback,
+      }}
       primaryAction={
         terminal && projection.specification?.exit ? (
           projection.specification.exit.close.kind === 'unavailable' ? (
@@ -170,6 +196,7 @@ export function SpecificationNow({
         specId: workflow.specId,
         ...(workflow.openNewTask ? { onNewTask: workflow.openNewTask } : {}),
         waitingContent,
+        ...(activeList ? { activeWorks: activeList } : {}),
         ...(abandonment
           ? {
               // One archive icon, on the title; the reason under it, said once.

@@ -1,14 +1,18 @@
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import { resolve } from 'node:path';
 import type { Invocation } from '../driver';
-import { object, ClaudeProtocolError } from './protocol';
+import { object, ClaudeProtocolError, shown } from './protocol';
 import { partitionAgentPermissionRules } from '@nevo/specflow-contracts/documents';
 import { claudeMode, toolsForClaudeMode, type ClaudeMode } from './modes';
 
 /**
  * The `--settings` of a Turn. Setting sources are off (`--setting-sources ''`), so no owner or
- * project permission is ever merged. Bash always asks: `ask` outranks `allow`, and an allowlisted
- * product CLI command is approved by the host instead (see `createClaudeOperation`). Only the scoped
+ * project permission is ever merged. SpecFlow adds no Bash rule of its own: the native permission
+ * mode decides each Bash call as it does in Claude Code (`auto`: its classifier; `manual` and
+ * `acceptEdits`: its read-only check, else a prompt; `dontAsk`: refused; `plan`: no Bash tool),
+ * and only what Claude itself would ask reaches the host. No `Bash(...)` rule is ever forwarded as a
+ * native `allow` (Claude matches it as a prefix); an allowlisted product CLI command that Claude
+ * asks about is approved by the host instead (see `createClaudeOperation`). Only the scoped
  * read-tool rules of an agent step execution Turn become native `allow` rules.
  */
 export function claudeSettings(permissions?: { readonly allow: readonly string[] }): string {
@@ -18,7 +22,7 @@ export function claudeSettings(permissions?: { readonly allow: readonly string[]
 
   return JSON.stringify({
     disableAllHooks: true,
-    permissions: { ...(allow.length > 0 ? { allow } : {}), ask: ['Bash'] },
+    ...(allow.length > 0 ? { permissions: { allow } } : {}),
     env: { CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR: '1' },
   });
 }
@@ -54,6 +58,9 @@ export function claudeArguments(
     '',
     '--settings',
     claudeSettings(permissions),
+    // Each message Claude takes from its input comes back once, with its uuid and `isReplay`: the
+    // point an owner message written into a running Turn was read.
+    '--replay-user-messages',
     '--disable-slash-commands',
     '--no-chrome',
     ...(context ? [context.resume ? '--resume' : '--session-id', context.nativeSessionId] : []),
@@ -103,7 +110,19 @@ export function claudeModels(
       throw new ClaudeProtocolError();
     }
 
-    return { modelId: model.value, title: model.displayName, efforts: efforts as string[] };
+    const resolved =
+      typeof model.resolvedModel === 'string' &&
+      model.resolvedModel !== model.value &&
+      /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,255}$/.test(model.resolvedModel)
+        ? model.resolvedModel
+        : undefined;
+
+    return {
+      modelId: model.value,
+      title: model.displayName,
+      efforts: efforts as string[],
+      ...(resolved ? { resolvedModelId: resolved } : {}),
+    };
   });
   if (new Set(models.map((model) => model.modelId)).size !== models.length) {
     throw new ClaudeProtocolError();
@@ -118,16 +137,13 @@ export function claudeModels(
  */
 export class ClaudeRestrictionError extends ClaudeProtocolError {
   constructor(reason: string) {
-    super();
+    super(reason);
     this.name = 'ClaudeRestrictionError';
     this.message = reason;
   }
 }
 
 const builtinPlugins = ['cc-plugin-agents-md', 'cc-plugin-telemetry', 'cc-plugin-plugin-authoring'];
-/** Native values in a reason are short identifiers only, never free native prose. */
-const shown = (value: unknown) =>
-  typeof value === 'string' && /^[A-Za-z0-9_.:@/-]{1,64}$/.test(value) ? value : 'an unknown value';
 
 /**
  * Claude reports the permission mode it applies in `system/status`, also before `system/init`. It

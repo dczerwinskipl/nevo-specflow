@@ -83,6 +83,7 @@ export const typographyVariantNames = [
   'body-sm',
   'label-md',
   'label-sm',
+  'section-title',
   'section-label',
   'code-md',
 ] as const;

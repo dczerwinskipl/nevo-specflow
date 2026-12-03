@@ -1,8 +1,10 @@
+import { AGENT_GIT_ENVIRONMENT } from './agent-git-environment';
 import type { DriverFact } from '../persistence/protocol';
 import type { Invocation, SessionDriver, ProviderOperation, EmitFact } from '../providers/driver';
 import { validateDriverFact } from '../providers/facts';
 import { SessionError } from '../errors';
 import { planPermissionAllowlist } from './permission-allowlist';
+import { failureDetails, type SessionLog } from './log';
 import type { SessionEffects, SessionEffectClaim } from './effects';
 import {
   redactFact,
@@ -30,6 +32,8 @@ export function createManagedInvocation(options: {
   signal: AbortSignal;
   stop(): void;
   persist: EmitFact;
+  /** Where a failure that ends the Turn without a known outcome is reported. */
+  log?: SessionLog;
   finalize(
     result: Outcome,
     source: 'native-result' | 'not-dispatched',
@@ -37,6 +41,8 @@ export function createManagedInvocation(options: {
   ): Promise<void>;
 }): ProviderOperation & { emit: EmitFact } {
   let native: ProviderOperation | undefined;
+  /** The provider operation once started; `undefined` when the invocation ended without one. */
+  const started = Promise.withResolvers<ProviderOperation | undefined>();
   let claim: SessionEffectClaim | undefined;
   let driverInvoked = false;
   let observed: Outcome | undefined;
@@ -84,7 +90,21 @@ export function createManagedInvocation(options: {
   let dispatchAttempted = false,
     dispatched = false;
 
-  async function unknown(message: string) {
+  const identity = () => ({
+    sessionId: options.invocation.sessionId,
+    turnId: options.invocation.turnId,
+    invocationId: options.invocation.invocationId,
+  });
+  async function unknown(message: string, error?: unknown) {
+    options.log?.warn(
+      {
+        ...(error !== undefined ? failureDetails(error) : {}),
+        ...identity(),
+        driverInvoked,
+        dispatchAttempted,
+      },
+      'An agent Turn ended with an unknown outcome: ' + message,
+    );
     await revoke();
     options.stop();
     // An admitted claim keeps its not-dispatched proof for recovery; only a possibly dispatched
@@ -218,9 +238,12 @@ export function createManagedInvocation(options: {
           ...options.invocation,
           ...(allowlist.permissions ? { permissions: allowlist.permissions } : {}),
           ...evidenceFirst,
-          ...(grant
-            ? { runtimeEnvironment: { values: grant.environment, secrets: grant.secrets } }
-            : {}),
+          // Every write Turn: its agent's Git runs no automatic housekeeping in the shared
+          // repository; an attempt's Turn also gets its broker endpoint and capability.
+          runtimeEnvironment: {
+            values: { ...AGENT_GIT_ENVIRONMENT, ...grant?.environment },
+            secrets: grant?.secrets ?? [],
+          },
           executionContext: {
             ...context,
             workspaceIdentity: context.workspaceIdentity,
@@ -235,6 +258,7 @@ export function createManagedInvocation(options: {
         emit,
         options.signal,
       );
+      started.resolve(native);
       // A rejected canonical write need not destroy the process owner's independent
       // proof. Wait for its final disposition, never relaunch the native operation.
       let outputUncertain = false;
@@ -277,6 +301,8 @@ export function createManagedInvocation(options: {
         return;
       }
 
+      // A forced stop or an unverified ending leaves the outcome unknown. SpecFlow's own stop of a
+      // process whose output it refused (`host-stopped`) is positive evidence: interrupted.
       if (
         evidence?.process !== 'stopped' ||
         !evidence.result ||
@@ -315,7 +341,12 @@ export function createManagedInvocation(options: {
           {
             kind: 'outcome',
             outcome: 'failed',
-            error: { code: 'TURN_CONFLICT', message: error.message },
+            // The project's limit of agents at once keeps its reason, so a client words it.
+            error: {
+              code: 'TURN_CONFLICT',
+              message: error.message,
+              ...(error.details?.reason ? { reason: error.details.reason } : {}),
+            },
           },
           'not-dispatched',
         );
@@ -350,13 +381,18 @@ export function createManagedInvocation(options: {
           await options.finalize(result, 'not-dispatched');
 
           return;
-        } catch {
+        } catch (settlement) {
           /* Preserve ambiguous publication; recovery reads the same claim. */
+          options.log?.warn(
+            { ...failureDetails(settlement), ...identity() },
+            'An agent Turn that never started could not be settled.',
+          );
         }
       }
 
-      await unknown('Agent lifecycle or Engine settlement could not be persisted.');
+      await unknown('Agent lifecycle or Engine settlement could not be persisted.', error);
     } finally {
+      started.resolve(undefined);
       await revoke();
     }
   })();
@@ -364,6 +400,18 @@ export function createManagedInvocation(options: {
   return {
     done,
     emit,
+    async input(message) {
+      // Not started yet (its claim is being admitted): the message waits for the provider process,
+      // which writes it right after the Turn's own request.
+      const operation = native ?? (await started.promise);
+      if (!operation?.input) {
+        throw new SessionError('TURN_CONFLICT', 'The Turn takes no more messages.', {
+          reason: 'turn-input-closed',
+        });
+      }
+
+      return operation.input(message);
+    },
     respond(key, response) {
       if (!native) {
         throw new SessionError('INTERACTION_EXPIRED', 'Agent operation has not started.');

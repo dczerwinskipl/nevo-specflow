@@ -31,8 +31,8 @@ export interface CorpusInstanceOptions {
   readonly root: string;
   readonly corpus: DocsCorpus;
   /**
-   * The checkout's `docs` settings with the Runtime's trusted `ai.embeddings` (C10): a checkout's
-   * own embedding settings never reach an instance.
+   * The checkout's `docs` settings with Runtime-owned `ai.embeddings` and optional `ai.reranking`
+   * (C10): a checkout's own model endpoints and credentials never reach an instance.
    */
   readonly configuration: DocsConfiguration;
   /** Environment the embedding API key variable is read from. */

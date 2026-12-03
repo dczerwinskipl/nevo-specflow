@@ -98,6 +98,12 @@ describe('message catalogues', () => {
       'workflowExecution.exit.groupCount',
       // "{{content}} · {{relation}}": the document state label template (A6).
       'documents.state.withContent',
+      // "{{action}} · {{task}}": a list row's attention action on a Task.
+      'specifications.summary.attentionOnTask',
+      // "{{question}} → {{answer}}": a question and its answer in the work inspector.
+      'managedSession.workInspector.question.answer',
+      // "{{verb}} · {{subject}}": a running tool's live line, its operation then what it acts on.
+      'managedSession.workSummary.live.toolOn',
     ]);
     const identical = plKeys.filter(
       (key) =>

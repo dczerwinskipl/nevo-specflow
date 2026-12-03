@@ -177,9 +177,12 @@ export function Pagination(props: PaginationProps) {
                   variant="secondary"
                   aria-current={selected ? 'page' : undefined}
                   aria-label={labels.page(item + 1)}
+                  // `cn` does not merge Tailwind classes: the selected border is an `aria-current`
+                  // variant so it comes after the variant's `border-control-edge` in the CSS.
                   className={cn(
                     'min-w-control-height-compact px-2',
-                    selected && 'border-border-strong bg-surface-selected text-content-primary',
+                    selected &&
+                      'bg-surface-selected text-content-primary aria-[current=page]:border-border-strong',
                   )}
                   onClick={() => props.onPageChange(item)}
                 >

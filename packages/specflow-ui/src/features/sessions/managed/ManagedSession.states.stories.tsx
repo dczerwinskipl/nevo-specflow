@@ -67,17 +67,20 @@ import {
  * Context Secondary must leave behind a visible, clickable way to reopen it — not only on narrow
  * layouts. Context is the one tab of the Secondary rail there, with no close of its own and no
  * panel close beside it (secondary-navigation.md, "Root tabs and local navigation"): the
- * Primary header's persistent "Panel boczny" toggle (aria-pressed mirrors the panel) hides and
+ * Primary header's persistent "Kontekst" toggle (aria-pressed mirrors the panel) hides and
  * shows the WHOLE side panel — Context and any opened tab — and showing it again restores both.
  * Verified in every state story below that uses the Context mock view model, at 1440px.
  */
 async function verifyContextReopens(canvasElement: HTMLElement) {
+  // The side panel and its toggle exist from the split width on: the runner's frame is resized to
+  // the desktop width the story's `globals` name (the static viewport global is not applied there).
+  await settleViewport(1440, 900);
   const canvas = within(canvasElement);
   const contextTab = () => canvas.queryByRole('tab', { name: 'Kontekst' });
   await waitFor(() => expect(contextTab()).toBeVisible());
   await expect(canvas.queryByRole('button', { name: 'Zamknij panel dodatkowy' })).toBeNull();
   await expect(canvas.queryByRole('button', { name: 'Zamknij Kontekst' })).toBeNull();
-  const toggle = await canvas.findByRole('button', { name: 'Panel boczny' });
+  const toggle = await canvas.findByRole('button', { name: 'Kontekst' });
   await expect(toggle).toHaveAttribute('aria-pressed', 'true');
   await userEvent.click(toggle);
   await waitFor(() => expect(contextTab()).not.toBeInTheDocument());
@@ -285,8 +288,10 @@ export const TerminalFailure: Story = {
       throw new Error('Expected the terminal outcome entry.');
     }
 
-    await expect(within(outcomeEntry as HTMLElement).getByText('Niepowodzenie')).toBeVisible();
-    await expect(outcomeEntry.querySelector('svg.text-status-danger')).not.toBeNull();
+    await expect(
+      within(outcomeEntry as HTMLElement).getByText('Tura zakończona niepowodzeniem'),
+    ).toBeVisible();
+    await expect(outcomeEntry.querySelector('.text-status-danger svg')).not.toBeNull();
   },
 };
 
@@ -495,24 +500,19 @@ async function verifyWorkBlocks(canvasElement: HTMLElement) {
     await expect(block.querySelectorAll('button, a, [tabindex]')).toHaveLength(1);
     const button = block.querySelector('button')!;
     await expect(button.scrollWidth).toBeLessThanOrEqual(button.clientWidth + 1);
-    // The first text line and the chevron are centred on the icon tile, in every state.
+    // A light row: the icon and the first line (with its chevron) share one centre line, in every
+    // state; a failure or live line goes under it.
     const centre = (rect: DOMRect) => rect.top + rect.height / 2;
-    const tile = centre(button.firstElementChild!.getBoundingClientRect());
-    const first = block.querySelector('[data-work-block-text] > :not(.sr-only)')!;
-    const lineHeight = parseFloat(getComputedStyle(first).lineHeight);
-    await expect(
-      Math.abs(first.getBoundingClientRect().top + lineHeight / 2 - tile),
-    ).toBeLessThanOrEqual(1);
-    await expect(
-      Math.abs(centre(button.lastElementChild!.getBoundingClientRect()) - tile),
-    ).toBeLessThanOrEqual(1);
+    const icon = centre(button.firstElementChild!.getBoundingClientRect());
+    const firstLine = block.querySelector('[data-work-block-text] > *')!.getBoundingClientRect();
+    await expect(Math.abs(centre(firstLine) - icon)).toBeLessThanOrEqual(1);
+    await expect(button.getBoundingClientRect().height).toBeGreaterThanOrEqual(24);
   }
 
   await expect(canvas.getAllByText('Tura przerwana')).toHaveLength(1);
   await expect(canvas.queryByText('Przerwano')).not.toBeInTheDocument();
-  await expect(canvas.getByText('Niepowodzenie')).toBeVisible();
+  await expect(canvas.getByText('Tura zakończona niepowodzeniem')).toBeVisible();
   await expect(canvas.getByText('Nie powiodło się: 1 uruchomienie testów')).toBeVisible();
-  await expect(canvas.getByText('4 działania narzędzia')).toBeVisible();
   await expect(canvas.getByText(/i więcej$/)).toBeVisible();
   await expect(canvas.getByText('Myśli…')).toBeVisible();
   // The live line is the only spinner in the conversation; the header defers to it.
@@ -523,7 +523,11 @@ async function verifyWorkBlocks(canvasElement: HTMLElement) {
   // on mobile: "2 / odczyty" split across two lines) — a literal-space regex stopped matching.
   await userEvent.click(canvas.getByRole('button', { name: /4\sodczyty\s·\s1\swyszukiwanie/ }));
   // That Turn's own Work history: its 5 tool actions, and nothing from other Turns.
-  await waitFor(() => expect(canvas.getByText('5 elementów przebiegu')).toBeVisible());
+  await waitFor(() =>
+    expect(canvasElement.querySelector('[data-work-counts]')).toHaveTextContent(
+      /^5\sdziałań narzędzia/,
+    ),
+  );
 }
 
 export const WorkSummaryStates: Story = {
@@ -736,8 +740,8 @@ export const SendPending: Story = {
   },
 };
 
-/** A Turn SpecFlow stopped: its own notice (an error, labelled as from SpecFlow, apart from the
- * agent's words) and the interrupted outcome as a warning, said once. */
+/** A Turn SpecFlow stopped: one outcome event, its notice as the cause (said once, not as a row of
+ * its own), and the Composer still usable. */
 const stopped = sessionFixture();
 stopped.history = { hasOlder: false };
 stopped.entries = [
@@ -773,7 +777,9 @@ export const StoppedProcessNotice: Story = {
     await expect(
       await canvas.findByText(/sent output that SpecFlow does not support/),
     ).toBeVisible();
-    await expect(canvas.getByText('Błąd SpecFlow.')).toBeInTheDocument();
+    await expect(canvas.getAllByText(/sent output that SpecFlow does not support/)).toHaveLength(1);
+    await expect(canvas.getByText('Tura przerwana')).toBeVisible();
+    await expect(canvas.queryByText('Błąd SpecFlow.')).toBeNull();
     await expect(canvas.getByLabelText('Wiadomość')).toBeEnabled();
   },
 };

@@ -41,7 +41,7 @@ export function outlineTree(headings: readonly OutlineHeading[]): OutlineNode[] 
 /**
  * The headings as a compact tree of links, one renderer for the column beside the text and for
  * the sheet, in the file tree's family (`treeLinkItemClassName`): one row height, one indent step
- * per real level, normal weight, and the current section a quiet tint with an accent bar. The
+ * per real level, normal weight, and the current section a quiet whole-row tint. The
  * column keeps one truncated line (full title in the tooltip); the sheet wraps to two lines. Touch
  * keeps a 44 px hit area without taller rows.
  */

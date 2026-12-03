@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { fileFact, isCheckoutRelative, isEngineStatePath } from './file-fact';
+import { checkoutSpelling, fileFact, isCheckoutRelative, isEngineStatePath } from './file-fact';
 
 let base: string | undefined;
 afterEach(async () => {
@@ -24,6 +24,18 @@ async function tryLink(target: string, path: string, type: 'file' | 'dir'): Prom
     return false;
   }
 }
+
+describe('checkoutSpelling', () => {
+  it('spells a path as the checkout names it, so a letter-case difference shows', async () => {
+    base = await mkdtemp(join(tmpdir(), 'agent-context-'));
+    await mkdir(join(base, 'Profiles'), { recursive: true });
+    await writeFile(join(base, 'Profiles', 'Planner.md'), '# Planner');
+
+    expect(await checkoutSpelling(base, 'Profiles/Planner.md')).toBe('Profiles/Planner.md');
+    expect(await checkoutSpelling(base, 'profiles/planner.md')).toBe('Profiles/Planner.md');
+    expect(await checkoutSpelling(base, 'Profiles/missing.md')).toBe('Profiles/missing.md');
+  });
+});
 
 describe('fileFact', () => {
   it('pins a regular file by size and digest and refuses paths that leave the checkout', async () => {

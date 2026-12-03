@@ -268,7 +268,14 @@ export const AgentArchetypeDefinitionFileSchema = Type.Object(
     id: catalogueId(),
     title: title(),
     description: shortText(),
-    /** The agent profile whose instructions the agent works with (for example `nevo-agents:reviewer`). */
+    /**
+     * The agent profile: how the role works (its duties, working rules and definition of done), as
+     * the path of an instructions file from the root of the repository the agent works in (for
+     * example `.agents/skills/reviewer/SKILL.md`). The brief tells the agent to read and follow it
+     * before starting; it never widens permissions or overrides SpecFlow's rules. The path is
+     * checked when the definition loads ({@link agentProfilePathProblem}); the file is resolved in
+     * the attempt's checkout at every start and Continue, and a missing one refuses the Turn.
+     */
     profile: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
     instructions: Type.Optional(instructionsText()),
     /**
@@ -284,6 +291,37 @@ export const AgentArchetypeDefinitionFileSchema = Type.Object(
   { additionalProperties: false },
 );
 export type AgentArchetypeDefinitionFile = Static<typeof AgentArchetypeDefinitionFileSchema>;
+
+/**
+ * Why an agent archetype's `profile` cannot name a file of the repository, or `undefined` when it
+ * can: it must be a relative path with `/` separators from the repository root, without a drive
+ * letter, a backslash, a `:`, an empty, `.` or `..` segment, or glob characters, so it never leaves the
+ * repository and always names one file. Whether the file exists is a fact of the checkout the agent
+ * works in, checked when the agent starts.
+ */
+export function agentProfilePathProblem(path: string): string | undefined {
+  if (path.startsWith('/') || /^[A-Za-z]:/u.test(path)) {
+    return 'it is an absolute path; give the path from the repository root instead';
+  }
+
+  if (path.includes('\\')) {
+    return 'it uses a backslash; separate folders with "/"';
+  }
+
+  if (path.split('/').some((segment) => segment === '' || segment === '.' || segment === '..')) {
+    return 'it has an empty, "." or ".." segment; give a plain path inside the repository';
+  }
+
+  if (path.includes(':')) {
+    return 'it has a ":", as a profile id would; a profile is the path of its instructions file';
+  }
+
+  if (/[*?[\]{}]/u.test(path)) {
+    return 'it has glob characters; name exactly one file';
+  }
+
+  return undefined;
+}
 
 export const TaskTypeDefinitionFileSchema = Type.Object(
   {

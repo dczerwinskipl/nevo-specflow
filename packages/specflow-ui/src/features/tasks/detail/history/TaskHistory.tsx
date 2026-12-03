@@ -19,6 +19,8 @@ import {
   handedToAgent,
 } from '../../execution/agent/AgentAttemptHistory';
 import { useWorkflowHistory } from '../../execution/agent/useWorkflowHistory';
+import { FeedbackLink } from '../../execution/feedback/FeedbackParts';
+import type { FeedbackRef } from '../../execution/feedback/feedbackRef';
 
 export function TaskHistory({
   specId,
@@ -26,6 +28,7 @@ export function TaskHistory({
   snapshot,
   onOpenResource,
   onOpenDocument,
+  onOpenFeedback,
 }: {
   readonly specId: string;
   readonly taskId: string;
@@ -33,6 +36,8 @@ export function TaskHistory({
   readonly onOpenResource?: (params: TaskHistoryResourceParams) => void;
   /** Opens a document an agent attempt wrote, by its checkout-relative path; false: not a Task document. */
   readonly onOpenDocument?: (path: string) => boolean;
+  /** Opens an entry's feedback in the shared Feedback view (View feedback). */
+  readonly onOpenFeedback?: ((ref: FeedbackRef) => void) | undefined;
 }) {
   const { t, i18n } = useTranslation();
   const viewer = useViewer();
@@ -153,21 +158,16 @@ export function TaskHistory({
                       <span className="text-status-info">{t('taskDetails.historyInProgress')}</span>
                     )}
                   </Typography>
-                  {entry.feedback ? (
-                    <Typography as="p" variant="body-sm" className="whitespace-pre-line">
-                      {entry.feedback}
-                    </Typography>
-                  ) : null}
                   {agentItem ? (
-                    <AgentAttemptHistory
-                      item={agentItem}
-                      items={workflow.data?.items ?? []}
-                      subject={{ specId, taskId }}
-                      {...(onOpenDocument ? { openDocument: onOpenDocument } : {})}
-                    />
-                  ) : null}
-                  {agentItem ? (
-                    <AgentAttemptMeta item={agentItem} specId={specId} />
+                    <>
+                      <AgentAttemptMeta item={agentItem} />
+                      <AgentAttemptHistory
+                        item={agentItem}
+                        items={workflow.data?.items ?? []}
+                        subject={{ specId, taskId }}
+                        {...(onOpenDocument ? { openDocument: onOpenDocument } : {})}
+                      />
+                    </>
                   ) : (
                     <Typography as="p" variant="body-sm" className="text-content-muted">
                       {[
@@ -181,6 +181,14 @@ export function TaskHistory({
                         .join(' · ')}
                     </Typography>
                   )}
+                  {entry.feedback?.trim() && onOpenFeedback ? (
+                    <FeedbackLink
+                      onOpen={() => {
+                        rememberScroll();
+                        onOpenFeedback({ step: entry.step.id, attempt: entry.key.attempt });
+                      }}
+                    />
+                  ) : null}
                   <Button
                     variant="ghost"
                     size="sm"

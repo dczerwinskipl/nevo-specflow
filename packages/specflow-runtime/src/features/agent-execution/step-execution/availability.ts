@@ -1,5 +1,10 @@
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
-import type { AgentLaunch, AgentOption } from '@nevo/specflow-engine';
+import type {
+  AgentLaunch,
+  AgentOption,
+  AgentWorkLeftBy,
+  CheckoutHold,
+} from '@nevo/specflow-engine';
 
 /**
  * What the Runtime knows about starting an agent now, beyond the definitions (explain before
@@ -10,18 +15,57 @@ export interface AgentRuntimeFacts {
   readonly demo?: boolean;
   /** Managed Sessions with write support are enabled in this Runtime. */
   readonly sessions: boolean;
-  /** The readiness of the launch's provider; absent when the option has no launch. */
-  readonly provider?: { readonly ready: boolean; readonly detail?: string };
-  /** Another writer holds the project (an unsettled agent Turn, a Create or Close). */
-  readonly busy?: { readonly detail: string };
+  /**
+   * The readiness of the launch's provider; absent when the option has no launch. `checking`: not
+   * ready only because the Runtime has not finished checking it yet (it just started).
+   */
+  readonly provider?: {
+    readonly ready: boolean;
+    readonly detail?: string;
+    readonly checking?: true;
+    /** The provider is not enabled in this Runtime (not a check result of the provider's own). */
+    readonly cause?: 'provider-not-enabled';
+  };
+  /**
+   * Another agent holds the subject's checkout (its Turn is unsettled), with the agent attempt that
+   * holds it when one does.
+   */
+  readonly busy?: {
+    readonly detail: string;
+    readonly holder?: CheckoutHold;
+    /** SpecFlow cannot tell whether the holder (without a known subject) still runs. */
+    readonly cause?: 'holder-outcome-unknown';
+  };
+  /**
+   * The project's limit of agents at once (`sessions.maxConcurrentAgents`) and how many work now in
+   * other checkouts; reached when `running >= max`.
+   */
+  readonly agents?: {
+    readonly running: number;
+    readonly max: number;
+    /**
+     * How many of `running` are claims this Runtime does not run (a crash left them `admitted` or
+     * `dispatched`): they keep their slot until their Session is recovered.
+     */
+    readonly awaitingRecovery?: number;
+  };
   /**
    * The checkout's baseline refuses the Turn, with the paths it names (`owner-work-uncommitted`:
    * Hand to agent, the owner's uncommitted work).
    */
+  /**
+   * The agent profile of the launch's archetype cannot be used in the subject's checkout: the
+   * Engine's sentence, which says what to fix (`agentProfileProblem`). Read with the baseline.
+   */
+  readonly profile?: { readonly detail: string };
   readonly baseline?: {
     readonly reason: 'dirty-baseline' | 'baseline-changed' | 'owner-work-uncommitted';
+    /** What changed and the remedy, in plain words. */
+    readonly detail?: string;
     readonly paths: readonly string[];
     readonly count: number;
+    /** `dirty-baseline`: the ended agent attempt these paths are the work of, when it is known. */
+    readonly leftBy?: AgentWorkLeftBy;
   };
 }
 
@@ -34,9 +78,39 @@ const launchOf = (option: AgentOption): Pick<Unavailable, 'launch' | 'independen
     : {};
 
 /**
+ * Why no agent can start in this project now, in plain words, when the project's limit of agents at
+ * once is reached (`running >= max`); `undefined` otherwise. One judgement for every start: Run with
+ * agent and Continue (through {@link withRuntimeReasons}) and Create with an agent, before anything
+ * exists.
+ */
+export function agentLimitDetail(agents: AgentRuntimeFacts['agents']): string | undefined {
+  if (!agents || agents.running < agents.max) {
+    return undefined;
+  }
+
+  const { running, max, awaitingRecovery = 0 } = agents;
+  const held =
+    awaitingRecovery === 0
+      ? ''
+      : awaitingRecovery === 1
+        ? ' One of them is an attempt awaiting recovery after a crash: it keeps its slot until ' +
+          'its Session is recovered (open it and use Check outcome).'
+        : ` ${String(awaitingRecovery)} of them are attempts awaiting recovery after a crash: ` +
+          'they keep their slots until their Sessions are recovered (open each and use Check ' +
+          'outcome).';
+
+  return (
+    `${String(running)} agents are already working in this project, as many as it allows at ` +
+    `once (sessions.maxConcurrentAgents: ${String(max)}). This one can start when one of them ` +
+    `stops.${held}`
+  );
+}
+
+/**
  * The agent option with the Runtime's reasons applied, in the order an owner resolves them: what the
- * definitions say first (unchanged), then the demo, a provider that cannot run, another writer, and
- * the checkout's baseline. The launch stays on an unavailable option, so the dialog can show which
+ * definitions say first (unchanged), then the demo, a provider that cannot run, another agent in the
+ * subject's checkout, the project's limit of agents at once, the agent profile the agent could not
+ * read in the checkout, and the checkout's baseline. The launch stays on an unavailable option, so the dialog can show which
  * agent would run once the blocker is resolved.
  */
 export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts): AgentOption {
@@ -53,23 +127,41 @@ export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts
   if (!facts.sessions) {
     return unavailable('provider-not-ready', {
       detail: 'Managed agent Sessions are not enabled in this Runtime.',
+      cause: 'sessions-disabled',
     });
   }
 
   if (facts.provider && !facts.provider.ready) {
     return unavailable('provider-not-ready', {
       detail: facts.provider.detail ?? `The provider ${option.launch.provider} is not ready.`,
+      ...(facts.provider.checking ? { checking: true as const } : {}),
+      ...(facts.provider.cause ? { cause: facts.provider.cause } : {}),
     });
   }
 
   if (facts.busy) {
-    return unavailable('project-busy', { detail: facts.busy.detail });
+    return unavailable('checkout-busy', {
+      detail: facts.busy.detail,
+      ...(facts.busy.holder ? { holder: facts.busy.holder } : {}),
+      ...(facts.busy.cause ? { cause: facts.busy.cause } : {}),
+    });
+  }
+
+  const limit = agentLimitDetail(facts.agents);
+  if (limit !== undefined) {
+    return unavailable('agent-limit', { detail: limit });
+  }
+
+  if (facts.profile) {
+    return unavailable('profile-missing', { detail: facts.profile.detail });
   }
 
   if (facts.baseline) {
     return unavailable(facts.baseline.reason, {
+      ...(facts.baseline.detail ? { detail: facts.baseline.detail } : {}),
       paths: facts.baseline.paths,
       count: facts.baseline.count,
+      ...(facts.baseline.leftBy ? { leftBy: facts.baseline.leftBy } : {}),
     });
   }
 
@@ -77,55 +169,63 @@ export function withRuntimeReasons(option: AgentOption, facts: AgentRuntimeFacts
 }
 
 /**
- * A fresh launch whose configured model the provider does not offer has no model assigned: the
- * owner picks one of the provider's own models (`modelRequired`). The unknown id is never passed on.
- * `offered`: the provider's model ids; absent or empty when it has not listed them yet (not judged).
+ * A fresh launch's configured model as the provider offers it: by its id, or else by the entry that
+ * runs it (an alias, `resolvedModelId`; not the provider's `default`, which may change), whose id
+ * the launch then carries, its effort kept while that entry offers it. A model the provider does
+ * not offer at all is no model: the owner picks one of the provider's own (`modelRequired`) and the
+ * unknown id is never passed on. `offered`: the provider's models; absent or empty when it has not
+ * listed them yet (not judged).
  */
 export function withOfferedModel(
   option: Available,
-  offered: readonly string[] | undefined,
+  offered:
+    | readonly Pick<
+        ProviderDescriptor['models'][number],
+        'modelId' | 'efforts' | 'resolvedModelId'
+      >[]
+    | undefined,
 ): Available {
+  const configured = option.launch.model;
   if (
     option.launch.session.mode !== 'fresh' ||
-    !option.launch.model ||
+    !configured ||
     !offered?.length ||
-    offered.includes(option.launch.model)
+    offered.some((model) => model.modelId === configured)
   ) {
     return option;
   }
 
-  const { effort: _effort, ...launch } = option.launch;
-
-  return { ...option, launch: { ...launch, model: '' }, modelRequired: true };
-}
-
-/** The work modes an agent's fresh Session prefers, in order: no prompt per edit when possible. */
-const PREFERRED_WORK_MODES = ['auto', 'acceptEdits'] as const;
-
-/**
- * The provider mode a fresh agent Session runs `model` in: `auto` when the provider lists it as
- * ready, authorized and running this model, else `acceptEdits` when listed; `undefined` when the
- * provider names neither (its own default applies).
- */
-export function workModeFor(
-  provider: Pick<ProviderDescriptor, 'providerModes'> | undefined,
-  model: string,
-): { readonly providerModeId: string; readonly title: string } | undefined {
-  for (const id of PREFERRED_WORK_MODES) {
-    const mode = provider?.providerModes?.find(
-      (candidate) =>
-        candidate.modeId === id &&
-        candidate.mode === 'workspace-write' &&
-        candidate.readiness === 'ready' &&
-        candidate.authorized !== false &&
-        (candidate.modelIds === undefined || candidate.modelIds.includes(model)),
-    );
-    if (mode) {
-      return { providerModeId: mode.modeId, title: mode.title };
-    }
+  const { effort, ...launch } = option.launch;
+  const alias = offered.find(
+    (model) => model.modelId !== 'default' && model.resolvedModelId === configured,
+  );
+  if (alias) {
+    return {
+      ...option,
+      launch: {
+        ...launch,
+        model: alias.modelId,
+        ...(effort !== undefined && alias.efforts.includes(effort) ? { effort } : {}),
+      },
+    };
   }
 
-  return undefined;
+  // The configured effort stays as the suggestion for the model the owner picks.
+  return { ...option, launch: { ...option.launch, model: '' }, modelRequired: true };
+}
+
+/**
+ * The provider mode a continued Session runs in: its own `providerModeId` under the catalogue's
+ * title, so Run with agent and Continue name it as the Session does; `undefined` when the Session has
+ * none or the catalogue no longer lists it (its id is never shown as a title).
+ */
+export function sessionWorkMode(
+  provider: Pick<ProviderDescriptor, 'providerModes'> | undefined,
+  providerModeId: string | undefined,
+): { readonly providerModeId: string; readonly title: string } | undefined {
+  const mode = provider?.providerModes?.find((candidate) => candidate.modeId === providerModeId);
+
+  return mode ? { providerModeId: mode.modeId, title: mode.title } : undefined;
 }
 
 /** The provider, model and effort a start uses: the owner's choice only for a fresh Session (D18). */

@@ -98,7 +98,7 @@ currently verified login is protected.
 | `acceptEdits` | `acceptEdits` | `workspace-write` | Read, Glob, Grep, AskUserQuestion, Edit, Write, Bash |
 | `auto`        | `auto`        | `workspace-write` | as above                                             |
 | `manual`      | `default`     | `workspace-write` | as above                                             |
-| `dontAsk`     | `dontAsk`     | `workspace-write` | as above (Bash is refused rather than asked)         |
+| `dontAsk`     | `dontAsk`     | `workspace-write` | as above (what would ask is refused)                 |
 | `plan`        | `plan`        | `read-only`       | Read, Glob, Grep, AskUserQuestion                    |
 
 `acceptEdits` is the default writable mode when managed execution is available: a writable Turn
@@ -110,8 +110,21 @@ host-side approval of allowlisted product CLI calls is judged on that PATH. That
 closed (ADR 0026, D20): it is bound to the identity of the file a bare `nevo-specflow` resolves to
 at Turn start (canonical real path, size, modification time, sha256), re-verified at each decision,
 and withheld when the executable is missing, unreadable or inside the workspace, or when trust
-information is missing. Claude's `auto` mode never approves a Bash call itself: Bash always asks the
-host, which alone applies the allowlist. A Bash command above
+information is missing. **The native mode decides each Bash call** (ADR 0026 D20, owner decision
+2026-11-26, superseding "Bash always asks"): SpecFlow adds no Bash rule, so `auto` runs Claude's
+classifier (it reports a slow check as `system/permission_check_status`), `manual` and `acceptEdits`
+run Claude's read-only commands and ask about the rest, and only what Claude itself asks reaches
+the host. Measured with 2.1.312 and these arguments, twelve typical commands asked 0 times in
+`auto`, 4 in `acceptEdits`, 5 in `manual` (12 in `auto` with the former `ask: [Bash]`). Of
+those requests the host approves a command made only of allowlisted
+`nevo-specflow` calls (joined by `&&`, `;`, `|` or new lines, optionally after `cd <absolute folder
+in the worktree>`, literal quoted words, output redirections only into `.nevo/local/scratch/` or
+`/dev/null`, `--…-file` values and input files inside the worktree, relative paths only after that
+absolute `cd`, quoted here-documents); the command is parsed, not pattern-matched, and anything outside that subset goes to
+the owner (ADR 0026, D20). Edit and Write inside the worktree never reach the host in `acceptEdits`
+or `auto`: Claude's own check allows them (dogfood rounds 2 and 3: 0 of 472 owner prompts were file
+edits); Claude refuses file tools outside the worktree itself. SpecFlow installs no permission
+hook (`disableAllHooks: true`). A Bash command above
 7000 bytes is denied with its size, the limit and `--content-file` as the remedy. Each mode is probed and can be unavailable
 independently. When native initialization reports `supportsAutoMode` (Claude 2.1.312 and later),
 `auto` offers only the models it marks; Claude would run any other model in `default`, so such a
@@ -126,8 +139,9 @@ model's list is rejected before dispatch.
 
 - Safe/restricted mode, the selected permission mode, the explicit tool inventory above, strict
   empty MCP, no setting sources, disabled hooks and slash commands, permission prompts over stdio.
-- Fixed settings: `permissions.ask: [Bash]` (every Bash call requires a host request in
-  `acceptEdits`, `auto` and `manual`) and `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1`.
+- Fixed settings: no Bash rule of SpecFlow's own (the native mode decides; no `Bash(...)` rule is
+  ever forwarded, as allow or ask), only an attempt Turn's scoped read-tool `allow` rules, and
+  `CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR=1`.
 - User frames are `client_composed: true`, suppressing path-mention and slash-command
   interpretation.
 - Native `system/init` must report the expected version, cwd, mode, tool inventory and no MCP.
@@ -166,15 +180,30 @@ binding are not exposed.
 Terminal facts are held until the process owner has stopped the tree; a protocol outcome with
 unverified settlement stays unknown. Abort with positive settlement becomes cancelled or
 interrupted. Cancellation attempts native interrupt first, with a bounded forced-stop fallback; a
-forced stop without a native result keeps the Engine claim unknown. A writer outcome is published
-only after Engine settles the receipt.
+forced stop without a native result keeps the Engine claim unknown. The one exception is SpecFlow's
+own stop of a process whose output it refused (below): once its tree is proven stopped it settles
+`interrupted` (`host-stopped`). A writer outcome is published only after Engine settles the
+receipt.
 
 Native `api_error` results (including HTTP 429) become safe structured failures; native error prose
-is excluded. Loss without an authoritative outcome stays unknown. Provider-supplied thinking text is
+is excluded. Loss without an authoritative outcome (Claude ended on its own, the connection
+failed, or a tree that cannot be proven stopped) stays unknown. Provider-supplied thinking text is
 reasoning content; numeric `system/thinking_tokens` frames, foreground `tool_progress` metadata
 (including the 30-second heartbeat whose parent is the open tool call itself) and
 `system/permission_denied` for an open tool call (its error tool result follows) and the
 `system/post_turn_summary` Claude sends before its result (2.1.312) are validated and ignored, and final native usage remains authoritative.
+
+A frame type or `system` subtype the adapter does not know is ignored, never interpreted, at any
+point of the Turn (before `system/init` too): the Turn shows one warning per kind ("Claude sent
+output SpecFlow does not know (kind)") and the Runtime logs the kind, never the content
+([ADR 0026](../../architecture/decisions/0026-agent-step-execution.md#trust-model-and-its-limits)).
+`command_lifecycle` is known and ignored silently. Frames SpecFlow acts on stay strict: a malformed
+init, tool call or result, permission request, user echo or result, invalid JSON, a broken stream,
+and background work (`system/task_started`, `task_progress`, `task_notification`) end the Turn.
+Such an end is SpecFlow's own stop: once the process tree is proven stopped the Turn settles
+`interrupted` with the refusal as its reason (settlement `host-stopped`), and an agent attempt's
+claim settles with it ([ADR 0027](../../architecture/decisions/0027-locks-released-only-on-positive-evidence.md):
+the stop is positive evidence). Only a tree that cannot be proven stopped keeps it unknown.
 
 ## Limits
 

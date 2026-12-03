@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { NotificationProvider } from '../../../shared/notifications/notifications';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AppShell, AppWorkspaceProvider } from '@nevo/ui';
@@ -10,6 +11,7 @@ import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { installWorkspaceWidth } from '../../../test-support/workspaceWidth.test-support';
 import type { ManagedSessionsApi } from './api';
 import { ManagedSession } from './ManagedSession';
+import { liveFixtureApi } from './managedSession.liveFeed.stories-support';
 import {
   fixtureApi,
   fixtureSessionId,
@@ -56,11 +58,13 @@ function renderSession(
       <QueryClientProvider
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
-        <AppShell navigation={<div>Navigation</div>}>
-          <AppWorkspaceProvider>
-            <ManagedSession sessionId={fixtureSessionId} owner="owner-1" api={api} />
-          </AppWorkspaceProvider>
-        </AppShell>
+        <NotificationProvider>
+          <AppShell navigation={<div>Navigation</div>}>
+            <AppWorkspaceProvider>
+              <ManagedSession sessionId={fixtureSessionId} owner="owner-1" api={api} />
+            </AppWorkspaceProvider>
+          </AppShell>
+        </NotificationProvider>
       </QueryClientProvider>
     </LocalizationProvider>,
   );
@@ -306,7 +310,7 @@ describe('the Composer Send', () => {
 });
 
 describe('the conversation', () => {
-  it('shows a SpecFlow notice apart from the agent words, and an interrupted Turn as a warning', async () => {
+  it('says an interrupted Turn once, with the SpecFlow notice that caused it, apart from the agent words', async () => {
     const served = sessionFixture();
     const turnId = served.entries[0]!.turnId;
     renderSession(
@@ -351,16 +355,336 @@ describe('the conversation', () => {
     );
     await settle();
 
-    const notice = document.querySelector('[data-entry-id="notice"]')!;
-    expect(notice.textContent).toContain('SpecFlow error.');
-    expect(notice.textContent).toContain('SpecFlow: SpecFlow stopped the Claude process.');
-    expect(notice.querySelector('svg')).toBeTruthy();
+    // The error notice is the cause of the interruption: said once, in the Turn's outcome event,
+    // never as a row of its own.
+    expect(document.querySelector('[data-entry-id="notice"]')).toBeNull();
     const commentary = document.querySelector('[data-entry-id="agent-commentary"]')!;
     expect(commentary.textContent).not.toContain('SpecFlow');
     const outcome = document.querySelector('[data-entry-id="outcome"]')!;
-    // A warning note with its icon, not the neutral bullet.
+    expect(outcome.getAttribute('data-turn-outcome')).toBe('interrupted');
     expect(outcome.querySelector('svg')).toBeTruthy();
-    expect(outcome.querySelector('[aria-label="Interrupted"]')).toBeNull();
-    expect(outcome.textContent).toContain('Interrupted');
+    expect(outcome.textContent).toContain('Turn interrupted');
+    expect(outcome.textContent).toContain('SpecFlow stopped the Claude process.');
+    expect(document.body.textContent?.match(/SpecFlow stopped the Claude process/g)).toHaveLength(
+      1,
+    );
+  });
+});
+
+/** The Runtime's definite refusal of a message to an agent attempt, with its reason. */
+const attemptRefusal = (reason: string) =>
+  new ApiError({
+    kind: 'conflict',
+    operation: 'sessions.start',
+    outcome: 'not-applied',
+    retryable: false,
+    status: 409,
+    code: 'TURN_CONFLICT',
+    cause: new HttpClientError('409', {
+      kind: 'http',
+      status: 409,
+      data: { code: 'TURN_CONFLICT', details: { reason } },
+    }),
+  });
+
+describe("the Composer of an open agent attempt's Session", () => {
+  const ATTEMPT = '00000000-0000-4000-8000-0000000000a1';
+  const M1 = '00000000-0000-4000-8000-0000000000f1';
+  type Attempt = NonNullable<SessionSnapshot['session']['agentAttempt']>;
+  /** The Session an agent attempt works in (`open`) or last worked in; `working`: its Turn runs. */
+  function attemptSession(working: boolean, attempt: Partial<Attempt> = {}): SessionSnapshot {
+    const served = sessionFixture();
+
+    return {
+      ...served,
+      session: {
+        ...served.session,
+        // As the Runtime projects them: Start waits for the running Turn, a message does not.
+        capabilities: {
+          ...served.session.capabilities,
+          start: !working,
+          cancel: working,
+          message: true,
+        },
+        agentAttempt: { attemptId: ATTEMPT, open: true, input: 'live', messages: [], ...attempt },
+      },
+      ...(working
+        ? {
+            activeTurn: {
+              turnId: served.entries[0]!.turnId,
+              state: 'active' as const,
+              revision: 1,
+              startedAt: '2026-10-25T10:00:00Z',
+            },
+          }
+        : {}),
+    };
+  }
+
+  const queued = (text: string) => ({ messageId: M1, text, sentAt: 't', state: 'queued' as const });
+
+  it('while the agent works, takes an instruction for the same attempt, then shows it Queued', async () => {
+    let sent = false;
+    const start = vi.fn<ManagedSessionsApi['start']>(() => {
+      sent = true;
+
+      return Promise.resolve({ turnId: 'turn-1', delivery: 'delivered' });
+    });
+    const text = 'Be careful: the write must be transactional.';
+    const snapshot = vi.fn<ManagedSessionsApi['snapshot']>(() =>
+      Promise.resolve(
+        withRuntimeTitles(attemptSession(true, sent ? { messages: [queued(text)] } : {})),
+      ),
+    );
+    renderSession(start, { snapshot }, attemptSession(true));
+    await settle();
+
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    expect(editor.disabled).toBe(false);
+    expect(editor.placeholder).toMatch(/^Add an instruction for /);
+    expect(screen.queryByText(/would run outside/)).toBeNull();
+    // Nothing typed: Stop stays; a typed message turns the same action into Send.
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
+    fireEvent.change(editor, { target: { value: text } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await settle();
+
+    const request = start.mock.calls[0]![1];
+    // The attempt's own agent, model and work mode: no overrides.
+    expect(Object.keys(request).sort()).toEqual(['agentAttempt', 'message', 'requestId']);
+    expect(request).toMatchObject({ message: text, agentAttempt: { attemptId: ATTEMPT } });
+    expect(editor.value).toBe('');
+    // Not delivered until the agent's conversation shows it: Queued, its meaning a tooltip.
+    expect(screen.getByText(text)).toBeTruthy();
+    expect(screen.getByLabelText(/^Queued\. .* gets it at its next step\.$/)).toBeTruthy();
+  });
+
+  it('says Delivered on a message the agent was given, and Not delivered once the attempt ended', async () => {
+    const served = attemptSession(false, {
+      open: false,
+      messages: [{ ...queued('Also add a rollback test.'), state: 'not-delivered' }],
+    });
+    renderSession(
+      vi.fn<ManagedSessionsApi['start']>(),
+      {},
+      {
+        ...served,
+        entries: [{ ...served.entries[0]!, id: M1.replace('f1', 'e1'), delivery: 'delivered' }],
+      },
+    );
+    await settle();
+
+    expect(
+      screen.getByLabelText(/^Delivered\. .*does not show whether it acted on it\.$/),
+    ).toBeTruthy();
+    expect(screen.getByText('Also add a rollback test.')).toBeTruthy();
+    expect(screen.getByLabelText(/^Not delivered\. The attempt ended/)).toBeTruthy();
+    // An ended attempt takes no message: the Composer is the Session's own.
+    expect((await screen.findByLabelText<HTMLTextAreaElement>('Message')).placeholder).toMatch(
+      /^Message /,
+    );
+  });
+
+  it('says why the attempt did not continue, beside its queued message', async () => {
+    renderSession(
+      vi.fn<ManagedSessionsApi['start']>(),
+      {},
+      attemptSession(false, {
+        messages: [queued('Check the index.')],
+        continueRefusal: {
+          reason: 'baseline-changed',
+          message: 'Files changed since the agent stopped: a.ts. Commit or undo them.',
+        },
+      }),
+    );
+    await settle();
+
+    expect(screen.getByText('Check the index.')).toBeTruthy();
+    expect(
+      screen.getByText(/did not continue: Files changed since the agent stopped/),
+    ).toBeTruthy();
+  });
+
+  it.each([
+    ['the agent is stopped and its provider cannot run a Turn', false, 'Continue'],
+    ['the outcome of its Turn is unknown', true, 'Send'],
+  ] as const)('takes no message while the Runtime refuses one (%s)', async (_, running, action) => {
+    const start = vi.fn<ManagedSessionsApi['start']>();
+    const served = attemptSession(running);
+    renderSession(
+      start,
+      {},
+      {
+        ...served,
+        session: {
+          ...served.session,
+          readiness: running ? 'requiresAttention' : 'authenticationRequired',
+          capabilities: { ...served.session.capabilities, start: false, message: false },
+        },
+        ...(served.activeTurn
+          ? { activeTurn: { ...served.activeTurn, state: 'unknown' as const } }
+          : {}),
+      },
+    );
+    await settle();
+
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    fireEvent.change(editor, { target: { value: 'Go on.' } });
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: action });
+    expect(button.disabled).toBe(true);
+    fireEvent.keyDown(editor, { key: 'Enter' });
+    await settle();
+    expect(start).not.toHaveBeenCalled();
+  });
+
+  it('offers no message to the attempt of an archived Session', async () => {
+    const served = attemptSession(false);
+    renderSession(
+      vi.fn<ManagedSessionsApi['start']>(),
+      {},
+      {
+        ...served,
+        session: {
+          ...served.session,
+          archivedAt: '2026-10-25T11:00:00Z',
+          capabilities: { ...served.session.capabilities, start: false, message: false },
+        },
+      },
+    );
+    await settle();
+
+    expect(screen.queryByLabelText('Message')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
+  });
+
+  it('keeps the draft and blocks Send while the Turn outcome is unknown, across a re-render', async () => {
+    const start = vi
+      .fn<ManagedSessionsApi['start']>()
+      .mockResolvedValue({ turnId: 'turn-1', delivery: 'delivered' });
+    const working = withRuntimeTitles(attemptSession(true));
+    const live = liveFixtureApi(working);
+    renderSession(start, { ...live.api, start }, working);
+    await settle();
+    await act(() => live.watched());
+    const projection = (unknown: boolean) => ({
+      session: {
+        ...working.session,
+        capabilities: { ...working.session.capabilities, message: !unknown, cancel: !unknown },
+      },
+      activeTurn: {
+        ...working.activeTurn!,
+        state: unknown ? ('unknown' as const) : ('active' as const),
+      },
+      currentActivity: null,
+      interaction: null,
+    });
+    const send = () => screen.getByRole<HTMLButtonElement>('button', { name: 'Send' });
+
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    fireEvent.change(editor, { target: { value: 'Half of an instruction' } });
+    await act(async () => {
+      live.pushChange({ kind: 'session', changes: { projection: projection(true) } });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    // Unknown: the owner keeps typing, Send stays off and the notice says to check first.
+    expect(screen.getByText(/Nothing can be sent until the outcome is checked/)).toBeTruthy();
+    expect(editor.disabled).toBe(false);
+    expect(editor.value).toBe('Half of an instruction');
+    fireEvent.change(editor, { target: { value: 'Half of an instruction, finished' } });
+    expect(send().disabled).toBe(true);
+    fireEvent.submit(editor.closest('form')!);
+    await settle();
+    expect(start).not.toHaveBeenCalled();
+
+    // Back to running: the same draft, and Send again.
+    await act(async () => {
+      live.pushChange({ kind: 'session', changes: { projection: projection(false) } });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.queryByText(/Nothing can be sent until the outcome is checked/)).toBeNull();
+    expect(editor.value).toBe('Half of an instruction, finished');
+    expect(send().disabled).toBe(false);
+
+    // A re-render (the view opened again) still holds the draft, and sends it.
+    cleanup();
+    renderSession(start, { ...liveFixtureApi(working).api, start }, working);
+    await settle();
+    const reopened = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    expect(reopened.value).toBe('Half of an instruction, finished');
+    fireEvent.click(send());
+    await settle();
+    expect(start.mock.calls[0]![1]).toMatchObject({ message: 'Half of an instruction, finished' });
+  });
+
+  it('leaves an unknown outcome refusal to the unknown outcome alert alone', async () => {
+    const start = vi
+      .fn<ManagedSessionsApi['start']>()
+      .mockRejectedValue(attemptRefusal('agent-outcome-unknown'));
+    const working = withRuntimeTitles(attemptSession(true));
+    const live = liveFixtureApi(working);
+    renderSession(start, { ...live.api, start }, working);
+    await settle();
+    await act(() => live.watched());
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    fireEvent.change(editor, { target: { value: 'Raced the unknown outcome' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    await settle();
+    await act(async () => {
+      live.pushChange({
+        kind: 'session',
+        changes: {
+          projection: {
+            session: {
+              ...working.session,
+              capabilities: { ...working.session.capabilities, message: false, cancel: false },
+            },
+            activeTurn: { ...working.activeTurn!, state: 'unknown' },
+            currentActivity: null,
+            interaction: null,
+          },
+        },
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    expect(screen.getByText(/Nothing can be sent until the outcome is checked/)).toBeTruthy();
+    expect(screen.queryByText(/cannot tell whether the agent's last Turn/)).toBeNull();
+    expect(editor.value).toBe('Raced the unknown outcome');
+  });
+
+  it('with the agent stopped, the same action continues the attempt', async () => {
+    const start = vi
+      .fn<ManagedSessionsApi['start']>()
+      .mockResolvedValue({ turnId: 'turn-2', delivery: 'continued' });
+    renderSession(start, {}, attemptSession(false));
+    await settle();
+
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    expect(editor.placeholder).toMatch(/^Message /);
+    fireEvent.change(editor, { target: { value: 'Please continue with the tests.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await settle();
+
+    expect(start.mock.calls[0]![1]).toMatchObject({ agentAttempt: { attemptId: ATTEMPT } });
+  });
+
+  it.each([
+    ['agent-attempt-closed', /attempt ended before your message reached it/],
+    ['agent-attempt-refused', /cannot continue this attempt now/],
+    // Only the agent's execution claim is unknown: this Session shows no unknown outcome alert.
+    ['agent-outcome-unknown', /cannot tell whether the agent's last Turn is still running/],
+  ])('keeps the message when the attempt refuses it (%s)', async (reason, copy) => {
+    const start = vi.fn<ManagedSessionsApi['start']>().mockRejectedValue(attemptRefusal(reason));
+    renderSession(start, {}, attemptSession(false));
+    await settle();
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    fireEvent.change(editor, { target: { value: 'Too late?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    await settle();
+
+    expect(screen.getByText(copy)).toBeTruthy();
+    expect(editor.value).toBe('Too late?');
   });
 });

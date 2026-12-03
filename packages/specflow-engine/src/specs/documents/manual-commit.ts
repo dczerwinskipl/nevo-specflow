@@ -50,8 +50,10 @@ import {
 } from '../manual-commit';
 import {
   isOwnAttemptCommit,
+  isOwnerCommitOf,
   NO_ATTEMPT_COMMIT_HOLDS,
   type AttemptCommitAuthority,
+  type OwnerCommitAuthority,
 } from '../uncommitted/attempts';
 import { attemptCommitHeld } from './attempt-commit-hold';
 import type { DocumentChangeJournal } from './changes/journal/model';
@@ -87,6 +89,13 @@ export interface ManualCommitCommand {
   readonly composed?: StoredMessage;
   /** `paths` were selected by the entries' durable authors (see `closureOf`). */
   readonly authorsJudged?: boolean;
+  /**
+   * `declared` may name edited ledger paths, committed as they are now (the owner's commit of
+   * checkout files, ADR 0029). Never set by a transport.
+   */
+  readonly adoptEdited?: boolean;
+  /** Who asks, recorded in the journal (the owner's commit of checkout files). Never a transport field. */
+  readonly principal?: string;
 }
 
 export interface ManualCommitCommandOptions extends ManualCommitOptions {
@@ -108,6 +117,11 @@ export interface ManualCommitCommandOptions extends ManualCommitOptions {
    * commit waits. Every other commit of a held path is refused. Never set by a transport.
    */
   readonly attemptCommit?: AttemptCommitAuthority;
+  /**
+   * The proof that this commit is the owner's commit of checkout files (ADR 0029) over the failed
+   * attempt commits it names: their holds do not refuse it. Never set by a transport.
+   */
+  readonly ownerCommit?: OwnerCommitAuthority;
   /** Seams of the flush of the document queue (tests). */
   readonly queue?: QueueDependencies;
 }
@@ -316,8 +330,13 @@ export function manualCommitPorts(
     async assertNotHeld(target, paths) {
       const holds =
         (await engine.attemptCommitHolds?.(target.checkout.workspaceId)) ?? NO_ATTEMPT_COMMIT_HOLDS;
-      const held = attemptCommitHeld(holds, paths, 'commit', (hold) =>
-        isOwnAttemptCommit(options.attemptCommit, hold),
+      const held = attemptCommitHeld(
+        holds,
+        paths,
+        'commit',
+        (hold) =>
+          isOwnAttemptCommit(options.attemptCommit, hold) ||
+          isOwnerCommitOf(options.ownerCommit, hold),
       );
       if (held !== undefined) {
         throw held;
@@ -422,6 +441,8 @@ export async function manualCommit(
       ...(command.declared !== undefined ? { declared: command.declared } : {}),
       ...(command.composed !== undefined ? { composed: command.composed } : {}),
       ...(command.authorsJudged === true ? { authorsJudged: true } : {}),
+      ...(command.adoptEdited === true ? { adoptEdited: true } : {}),
+      ...(command.principal !== undefined ? { principal: command.principal } : {}),
     },
     manualCommitPorts(engine, options),
   );

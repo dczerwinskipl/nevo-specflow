@@ -13,7 +13,11 @@ const allowAll = {
 
 describe('Session configuration: project policy and workstation enablement', () => {
   it('is disabled without a project section or project enablement', () => {
-    const disabled = { enabled: false, providers: { mock: { enabled: false } } };
+    const disabled = {
+      enabled: false,
+      providers: { mock: { enabled: false } },
+      maxConcurrentAgents: 3,
+    };
     expect(parseSessionsFeatureConfig({ project: undefined })).toEqual(disabled);
     expect(
       parseSessionsFeatureConfig({
@@ -35,6 +39,7 @@ describe('Session configuration: project policy and workstation enablement', () 
         { providerId: 'codex', reason: 'not-allowed' },
         { providerId: 'antigravity', reason: 'not-allowed' },
       ],
+      maxConcurrentAgents: 3,
     });
   });
 
@@ -62,6 +67,7 @@ describe('Session configuration: project policy and workstation enablement', () 
         { providerId: 'mock', reason: 'not-enabled' },
         { providerId: 'codex', reason: 'not-enabled' },
       ],
+      maxConcurrentAgents: 3,
     });
   });
 
@@ -71,7 +77,7 @@ describe('Session configuration: project policy and workstation enablement', () 
         project: { enabled: false, providers: { claude: { allowed: true } } },
         local: { providers: { claude: { enabled: false, executable: '/opt/claude/claude' } } },
       }),
-    ).toEqual({ enabled: false, providers: { mock: { enabled: false } } });
+    ).toEqual({ enabled: false, providers: { mock: { enabled: false } }, maxConcurrentAgents: 3 });
   });
 
   it('reports a provider the project does not allow as not allowed, even when turned off locally', () => {
@@ -192,11 +198,49 @@ describe('Session configuration: project policy and workstation enablement', () 
         { providerId: 'codex', reason: 'not-allowed' },
         { providerId: 'antigravity', reason: 'not-allowed' },
       ],
+      maxConcurrentAgents: 3,
     });
     const realOnly = parseSessionsFeatureConfig({
       project: { enabled: true, providers: { claude: { allowed: true } } },
     });
     expect(realOnly.providers.mock).toEqual({ enabled: false });
     expect(realOnly.withheld?.map((entry) => entry.providerId)).not.toContain('mock');
+  });
+
+  it('limits the agents at once by project policy only, 3 unless the project says otherwise', () => {
+    const limit = (maxConcurrentAgents: unknown) =>
+      parseSessionsFeatureConfig({ project: { ...allowAll, maxConcurrentAgents } })
+        .maxConcurrentAgents;
+    expect(limit(undefined)).toBe(3);
+    expect(limit(1)).toBe(1);
+    expect(limit(8)).toBe(8);
+    for (const invalid of [0, 17, 2.5, '3']) {
+      expect(() => limit(invalid)).toThrow('sessions.maxConcurrentAgents must be a whole number');
+    }
+
+    expect(() =>
+      parseSessionsFeatureConfig({ project: allowAll, local: { maxConcurrentAgents: 6 } }),
+    ).toThrow('sessions.maxConcurrentAgents is project policy');
+  });
+
+  it("names the repository's instructions for agents as a repository file, else nothing", () => {
+    expect(
+      parseSessionsFeatureConfig({
+        project: { ...allowAll, agentInstructions: '.nevo/agent-instructions.md' },
+      }).agentInstructions,
+    ).toBe('.nevo/agent-instructions.md');
+    expect(parseSessionsFeatureConfig({ project: allowAll }).agentInstructions).toBeUndefined();
+    for (const path of [
+      '/etc/rules.md',
+      'C:/rules.md',
+      '../rules.md',
+      'docs//a.md',
+      'a\\b.md',
+      '',
+    ]) {
+      expect(() =>
+        parseSessionsFeatureConfig({ project: { ...allowAll, agentInstructions: path } }),
+      ).toThrow(/sessions.agentInstructions must be a file of the repository/);
+    }
   });
 });

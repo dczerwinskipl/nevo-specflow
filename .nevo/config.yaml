@@ -34,6 +34,8 @@ runtime:
 # (that file also holds a provider's `executable` where it is not at the default path).
 sessions:
   enabled: true
+  # Every agent step's brief tells the agent to read this file first (AGENTS.md only points to it).
+  agentInstructions: .nevo/agent-instructions.md
   providers:
     claude: { allowed: true }
     codex: { allowed: true }

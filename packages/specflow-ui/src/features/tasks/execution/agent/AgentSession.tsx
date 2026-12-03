@@ -1,7 +1,7 @@
-import { useId } from 'react';
+import { useId, useState } from 'react';
 import { Link, useRouter } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { Typography } from '@nevo/ui';
+import { Typography, cn } from '@nevo/ui';
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import type { AgentLaunch } from '@nevo/specflow-contracts/workflow';
 import {
@@ -10,6 +10,7 @@ import {
   SessionProviderIcon,
   type StartCatalogue,
 } from '../../../sessions';
+import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
 
 /** How a fresh Session's agent is shown: the Runtime's catalogue, or why there is none. */
 export type AgentCatalogue =
@@ -35,13 +36,16 @@ export type SessionMode = 'fresh' | 'reuse' | 'gone' | 'not-chosen';
 export function SessionLink({
   sessionId,
   title,
+  className,
 }: {
   readonly sessionId: string;
   readonly title: string;
+  /** Layout of the link in its line (a history action keeps its 24px target). */
+  readonly className?: string;
 }) {
   const router = useRouter({ warn: false });
   if (!router) {
-    return <span className="text-content-primary">{title}</span>;
+    return <span className={cn('text-content-primary', className)}>{title}</span>;
   }
 
   return (
@@ -49,7 +53,7 @@ export function SessionLink({
       to="/sessions/$sessionId"
       params={{ sessionId }}
       search={{ collection: 'current' }}
-      className="text-content-link underline-offset-2 hover:underline"
+      className={cn('text-content-link underline-offset-2 hover:underline', className)}
     >
       {title}
     </Link>
@@ -59,15 +63,16 @@ export function SessionLink({
 function ContinuedSession({
   gone,
   launch,
-  step,
   sessionTitle,
   catalogue,
+  workMode,
 }: {
   readonly gone: boolean;
   readonly launch: AgentLaunch | undefined;
-  readonly step: string;
   readonly sessionTitle: string | undefined;
   readonly catalogue: AgentCatalogue;
+  /** The work mode the continued Session runs in (the Runtime's `workMode` title). */
+  readonly workMode: string | undefined;
 }) {
   const { t } = useTranslation();
   const sessionId = launch?.session.mode === 'reuse' ? launch.session.sessionId : undefined;
@@ -100,8 +105,13 @@ function ContinuedSession({
       <Typography as="p" variant="body-sm" className="text-content-secondary">
         {gone
           ? t('workflowExecution.agent.session.gone')
-          : t('workflowExecution.agent.session.continuesWhy', { model: modelLine, step })}
+          : t('workflowExecution.agent.session.continuesWhy', { model: modelLine })}
       </Typography>
+      {workMode && !gone ? (
+        <Typography as="p" variant="body-sm" className="text-content-secondary">
+          {t('workflowExecution.agent.session.workMode', { mode: workMode })}
+        </Typography>
+      ) : null}
     </div>
   );
 }
@@ -123,6 +133,7 @@ export function AgentSession({
   choice,
   modelUnassigned = false,
   workMode,
+  preselected = true,
   onChoice,
 }: {
   readonly mode: SessionMode;
@@ -138,27 +149,39 @@ export function AgentSession({
    * model") and says why; the configured id is never shown.
    */
   readonly modelUnassigned?: boolean;
-  /** The work mode a new Session of this choice runs in (the Runtime's `workMode` title). */
+  /** The work mode the Session of this choice runs in (the Runtime's `workMode` title). */
   readonly workMode?: string | undefined;
+  /**
+   * The choice starts as the agent role's settings (Run with agent). False where no settings
+   * preselect it (Create before the Specification exists): "Preselected from …" is never said.
+   */
+  readonly preselected?: boolean;
   readonly onChoice: (choice: FreshChoice) => void;
 }) {
   const { t } = useTranslation();
   const labelId = useId();
+  /** The owner picked the agent or model in this dialog: the choice is no longer the settings'. */
+  const [ownChoice, setOwnChoice] = useState(false);
   if (mode === 'reuse' || mode === 'gone') {
     return (
       <ContinuedSession
         gone={mode === 'gone'}
         launch={launch}
-        step={step}
         sessionTitle={sessionTitle}
         catalogue={catalogue}
+        workMode={workMode}
       />
     );
   }
 
   const ready = catalogue.status === 'ready' ? catalogue : undefined;
   const provider = ready?.providers.find((candidate) => candidate.providerId === choice.providerId);
-  const agentLine = [launch?.provider, launch?.model].filter(Boolean).join(' · ');
+  // The catalogue could not be read: the ids as recorded, through the shared formatter.
+  const agentLine = agentDisplayName({
+    provider: launch?.provider,
+    model: launch?.model,
+    effort: launch?.effort,
+  });
 
   return (
     <div className="grid gap-3">
@@ -179,6 +202,7 @@ export function AgentSession({
                 providerId={choice.providerId}
                 labelledBy={labelId}
                 onSelect={(providerId) => {
+                  setOwnChoice(true);
                   const next = ready.providers.find(
                     (candidate) => candidate.providerId === providerId,
                   );
@@ -200,13 +224,25 @@ export function AgentSession({
                         modelId: choice.modelId,
                         ...(choice.effort ? { effort: choice.effort } : {}),
                       }}
-                      onChange={(modelId, effort) =>
+                      onChange={(modelId, effort) => {
+                        setOwnChoice(true);
+                        // Picking a model keeps the effort chosen so far (the agent settings') when
+                        // the model offers it; otherwise none, so the provider's own default runs,
+                        // never the first effort of the list. Picking an effort sets it.
+                        const offered =
+                          provider.models.find((model) => model.modelId === modelId)?.efforts ?? [];
+                        const kept =
+                          modelId === choice.modelId
+                            ? effort
+                            : choice.effort !== undefined && offered.includes(choice.effort)
+                              ? choice.effort
+                              : undefined;
                         onChoice({
                           providerId: choice.providerId,
                           modelId,
-                          ...(effort ? { effort } : {}),
-                        })
-                      }
+                          ...(kept ? { effort: kept } : {}),
+                        });
+                      }}
                     />
                   </div>
                   {workMode ? (
@@ -236,10 +272,17 @@ export function AgentSession({
               })}
             </Typography>
           ) : null}
-          {(ready && !modelUnassigned) || independent ? (
+          {/* "Preselected from the … settings" only while the choice is still the settings' one:
+              once the owner picks the agent or model, it is theirs. */}
+          {(ready && preselected && !modelUnassigned && !ownChoice) || independent ? (
             <Typography as="p" variant="body-sm" className="text-content-secondary">
               {independent
-                ? t('workflowExecution.agent.session.independent', { step, role })
+                ? t(
+                    ownChoice
+                      ? 'workflowExecution.agent.session.independentOwn'
+                      : 'workflowExecution.agent.session.independent',
+                    { step, role },
+                  )
                 : t('workflowExecution.agent.session.preselected', { role })}
             </Typography>
           ) : null}

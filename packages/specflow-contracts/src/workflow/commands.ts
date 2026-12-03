@@ -9,6 +9,7 @@ import {
   ATTENTION_REASONS,
   AgentAttemptWorkSchema,
   AgentOptionSchema,
+  AgentUnavailableOptionSchema,
   BlockingTaskSchema,
   ExitBlockerSchema,
   LAUNCH_BLOCKERS,
@@ -21,6 +22,7 @@ import {
   WorkflowStepSchema,
   WorkflowSubjectSchema,
 } from './projection';
+import { AGENT_OWNER_NOTE_MAX_LENGTH } from '../documents/agent-commands';
 
 /**
  * The owner commands on a workflow subject and their results. The actor is never part of a request:
@@ -504,6 +506,11 @@ export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_COMMIT_REFUSED',
   /** The project control lock (as in Close): only `CONTROL_LOCK_BUSY` is worth a retry. */
   'CONTROL_LOCK_BUSY',
+  /**
+   * The lock is held by an owner SpecFlow cannot prove stopped: stop every SpecFlow process of the
+   * project, then run `nevo-specflow specs documents recover --confirmed-stopped`.
+   */
+  'CONTROL_LOCK_RECOVERY_REQUIRED',
   'CONTROL_LOCK_CORRUPT',
   'CONTROL_LOCK_OWNERSHIP_LOST',
   'CONTROL_LOCK_INVALID_HOME',
@@ -516,7 +523,7 @@ const codes = Type.Unsafe<WorkflowErrorCode>(
 
 /**
  * What holds a Specification whose workflow cannot change now (`WORKFLOW_SPECIFICATION_BUSY`):
- * `agent-turn` an agent Session Turn holds the project-wide write claim (retry once it ends, or stop
+ * `agent-turn` an agent Session Turn holds the write claim of the Specification's checkout (retry once it ends, or stop
  * it); `agent-turn-unknown` that Turn ended without a verified outcome (resolve the Session: Check
  * outcome, or its recovery); `claim-not-held` a write of an agent execution whose claim is no
  * longer held (its Turn settled: start a new one); `close` a Close of the Specification is unsettled. The other values are
@@ -696,6 +703,8 @@ export type WorkflowError = Static<typeof WorkflowErrorSchema>;
  * then is refused. `message` is the owner's note to the agent, after the brief. The actor is the
  * authenticated caller; the agent's actor comes from the Session, never from the body.
  */
+export { AGENT_OWNER_NOTE_MAX_LENGTH };
+
 export const AgentStepExecutionRequestSchema = Type.Object(
   {
     /** The idempotency key of this request: a repeat returns the same attempt and Turn. */
@@ -711,7 +720,12 @@ export const AgentStepExecutionRequestSchema = Type.Object(
     provider: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
     model: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
     effort: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
-    message: Type.Optional(Type.String({ minLength: 1, maxLength: 20_000 })),
+    /**
+     * The owner's note to the agent, sent after the brief in the same Turn (a Continue's note goes
+     * into the attempt's own Turn, with its scope; it never widens it) and recorded on the Turn in
+     * the attempt journal.
+     */
+    message: Type.Optional(Type.String({ minLength: 1, maxLength: AGENT_OWNER_NOTE_MAX_LENGTH })),
   },
   { additionalProperties: false },
 );
@@ -779,6 +793,19 @@ export const AgentStepExecutionCheckSchema = Type.Object(
 export type AgentStepExecutionCheck = Static<typeof AgentStepExecutionCheckSchema>;
 
 /**
+ * `GET /api/agent-execution/check`: whether a new agent could start in this project now, before
+ * anything is created for it (Create with an agent explains it before submit). `blocker`: the
+ * project's reason, the same option Run with agent shows: `agent-limit` while as many agents as
+ * `sessions.maxConcurrentAgents` allows work. Absent: nothing project-wide blocks a start (the
+ * provider, the checkout and the step are judged by the start itself).
+ */
+export const AgentAdmissionCheckSchema = Type.Object(
+  { blocker: Type.Optional(AgentUnavailableOptionSchema) },
+  { additionalProperties: false },
+);
+export type AgentAdmissionCheck = Static<typeof AgentAdmissionCheckSchema>;
+
+/**
  * Take over (F17, D19): the owner ends the active agent attempt `step#attempt` the owner was shown
  * (`taken-over`) and starts their own attempt of the step, once the agent's process is proven ended
  * (`WORKFLOW_SPECIFICATION_BUSY` while it may still run). Nothing the agent wrote is undone or
@@ -833,6 +860,8 @@ export const AGENT_ATTEMPT_EVENT_KINDS = [
   /** The attempt started when the owner handed their attempt of the step to the agent. */
   'handed-over',
   'turn-started',
+  /** A message the owner wrote to the agent during the attempt (the Session's Composer). */
+  'owner-message',
   'turn-ended',
   'proposal-refused',
   'return-requested',
@@ -899,6 +928,16 @@ export const AgentAttemptHistorySchema = Type.Object({
       turn: Type.Optional(Type.Integer({ minimum: 1 })),
       code: Type.Optional(Type.String()),
       runs: Type.Optional(Type.Integer({ minimum: 1 })),
+      /**
+       * A `turn-started` the owner sent a note with: the note (a Continue's note for the agent); an
+       * `owner-message`: the owner's message.
+       */
+      note: Type.Optional(Type.String({ maxLength: AGENT_OWNER_NOTE_MAX_LENGTH })),
+      /**
+       * An `owner-message` not delivered to the agent: `queued` while the attempt is open (its next
+       * Turn carries it), `not-delivered` once the attempt ended without it. Absent: delivered.
+       */
+      delivery: Type.Optional(literals(['queued', 'not-delivered'] as const)),
     }),
     { maxItems: 1000 },
   ),
@@ -925,6 +964,18 @@ export const WorkflowHistorySchema = Type.Object(
           endedAt: Type.Optional(Type.String()),
           actor: Type.Optional(WorkflowActorSchema),
           outcome: Type.Optional(AttemptOutcomeSchema),
+          /** The workflow's label of the transition the attempt took ("Breakdown approved"). */
+          transitionLabel: Type.Optional(Type.String()),
+          /** The owner's decision on a result held for confirmation (absent while it waits). */
+          confirmation: Type.Optional(
+            Type.Object({
+              state: literals(['confirmed', 'rejected'] as const),
+              at: Type.String(),
+              actor: WorkflowActorSchema,
+              /** The feedback of a Reject. */
+              feedback: Type.Optional(Type.String()),
+            }),
+          ),
           agent: Type.Optional(AgentAttemptHistorySchema),
         }),
         Type.Object({

@@ -82,7 +82,6 @@ async function emptySpecification(root: string, slug: string): Promise<string> {
       },
       documents: [{ id: 'overview', path: 'overview.md', type: 'overview' }],
       folders: [],
-      status: 'draft',
       location: 'active',
       priority: 10,
       created: '2026-10-27',

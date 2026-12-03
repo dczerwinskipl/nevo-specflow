@@ -33,6 +33,15 @@ describe('Work history labels', () => {
     expect(workItemTitle(t, base)).toBe('Bash');
   });
 
+  it('names a question to the person in words, never its raw tool name', () => {
+    const question: WorkSummary = { ...base, title: { text: 'AskUserQuestion', complete: true } };
+
+    expect(workItemTitle(t, question)).toBe('Asked you a question');
+    expect(workItemTitle(t, { ...question, operation: 'other' as const })).toBe(
+      'Asked you a question',
+    );
+  });
+
   it('heads a permission with what the person decided, that it waits, or that it was answered', () => {
     const permission: WorkSummary = {
       ...base,
@@ -61,7 +70,7 @@ describe('Work history labels', () => {
           reason: 'outside-worktree',
         },
       }),
-    ).toBe('Outside the worktree: agents can only write files inside the worktree.');
+    ).toBe('Outside the worktree: the agent can read and write files only inside the worktree.');
     expect(
       workFailureText(t, {
         ...base,

@@ -108,16 +108,25 @@ function ToolActionStatus({ item, glyph }: { item: ToolActionSummary; glyph: boo
 export function ToolActionHeader({
   item,
   asHeading,
+  withHeading = true,
 }: {
   item: ToolActionSummary;
   asHeading: boolean;
+  /** False where the screen's own header already names the action ("Ran command"). */
+  withHeading?: boolean;
 }) {
   const { t } = useTranslation();
   const { heading, subject } = toolActionHeading(t, item);
+  // Where the screen's header names the action, its subtitle is the whole subject unless the action
+  // is on a file (then only the file's name, `actionTarget`): the whole subject is not repeated here
+  // (dogfood 4b: a command read three times, in the header, here and in the COMMAND section).
+  const fileAction =
+    item.operation === 'read' || item.operation === 'edit' || item.operation === 'write';
+  const showSubject = subject !== undefined && (withHeading || fileAction);
 
   return (
     <div className="grid min-w-0 gap-1">
-      {asHeading ? (
+      {!withHeading ? null : asHeading ? (
         <Typography
           as="h2"
           variant="title-sm"
@@ -128,14 +137,19 @@ export function ToolActionHeader({
       ) : (
         <span className="min-w-0 text-content-primary [overflow-wrap:anywhere]">{heading}</span>
       )}
-      {subject && (
+      {showSubject && (
         <Typography
           as="p"
           variant="body-sm"
-          className="min-w-0 font-mono text-content-secondary [overflow-wrap:anywhere]"
+          // A compact preview (two lines at most, the whole text as its tooltip): the full command
+          // is the COMMAND section below, with Copy.
+          className="line-clamp-2 min-w-0 font-mono text-content-secondary [overflow-wrap:anywhere]"
+          title={subject}
           data-tool-action-subject=""
         >
-          {subject}
+          {/* Mono on the text itself: the body-sm variant's own font family wins over a class on
+              the Typography element. */}
+          <span className="font-mono">{subject}</span>
         </Typography>
       )}
       <ToolActionStatus item={item} glyph={asHeading} />

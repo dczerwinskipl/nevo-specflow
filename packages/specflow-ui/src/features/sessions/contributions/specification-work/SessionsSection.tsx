@@ -6,12 +6,14 @@ import { OperationalRow, type SemanticSupporting } from '../../../../shared/oper
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { WorkspaceSection } from '../../../../shared/workspace-section';
 import { SessionProviderIcon } from '../../shared/SessionProviderIcon';
+import { sessionTitleOf } from '../../shared/agentStepTitle';
 import {
   sessionRowFacts,
   sessionRowStatus,
   type SessionRowAgent,
   type SessionRowReadiness,
 } from '../../shared/sessionRow';
+import { productIcons } from '../../../../shared/product-icons';
 
 export interface SessionsSectionProps {
   /** The Sessions to show, the recommended one first. */
@@ -42,6 +44,7 @@ function agentOf(session: SessionSummary): SessionRowAgent | undefined {
         ...(session.providerTitle ? { providerTitle: session.providerTitle } : {}),
         ...(session.modelId ? { modelId: session.modelId } : {}),
         ...(session.modelTitle ? { modelTitle: session.modelTitle } : {}),
+        ...(session.effort ? { effort: session.effort } : {}),
       }
     : undefined;
 }
@@ -98,7 +101,7 @@ export function SessionsSection({
           id="resume-heading"
           headingTag="h2"
           title={t('specification.sessionsHeading')}
-          icon="chat"
+          icon={productIcons.session.collection}
         />
         <EmptyState
           variant="inline"
@@ -119,7 +122,7 @@ export function SessionsSection({
         id="resume-heading"
         headingTag="h2"
         title={t('specification.sessionsHeading')}
-        icon="chat"
+        icon={productIcons.session.collection}
         actions={
           <Button variant="ghost" size="sm" onClick={onOpenSessionsView}>
             {t('specification.allSessionsLink')}
@@ -133,13 +136,15 @@ export function SessionsSection({
             key={session.id}
             titleAs="span"
             leading={<SessionProviderIcon providerId={session.providerId} />}
-            primary={session.title}
+            // An agent step Session by its step (and Task); a title the owner gave it wins.
+            primary={sessionTitleOf(session.title, session.agentStep) ?? session.title}
             onPrimaryClick={canOpenSession ? () => onOpenSession(session.id) : undefined}
             dataAttributes={{ 'data-focus-key': `session:${session.id}` }}
             // The same row as the Session's row in the Specification Sessions list.
             factsLayout="inline"
             compactFacts={sessionRowFacts(
               {
+                ...(session.agentStep ? { attempt: session.agentStep.attempt } : {}),
                 ...(session.updatedAt ? { updatedAt: session.updatedAt } : {}),
                 agent: agentOf(session),
                 taskCount: session.taskCount ?? 0,

@@ -6,6 +6,9 @@ import { NO_POST_ACTIONS, type PostActionResult } from '../../operations/post-ac
 import { agentAttemptBindingOf, type OwnerActor, type WorkflowSubject } from '../../state/model';
 import type { AgentAttemptDependencies } from '../dependencies';
 import {
+  AGENT_COMMITTED_PATHS_CHARACTERS_MAX,
+  AGENT_COMMITTED_PATHS_MAX,
+  AGENT_DIRTY_PATH_LENGTH_MAX,
   isAttemptJournalSettled,
   isAttemptResolved,
   type AgentPostActionOutcome,
@@ -15,8 +18,37 @@ import {
 export type { AgentPostActionRunner } from './ports';
 
 /**
- * What a run reported, as the journal keeps it. A commit's paths are counted, not kept: those the
- * agent declared (`files`) and the rest, which SpecFlow wrote (`documents`).
+ * The paths a commit summary names: sorted, within {@link AGENT_COMMITTED_PATHS_MAX} paths and
+ * {@link AGENT_COMMITTED_PATHS_CHARACTERS_MAX} characters; `truncated` when some are left out.
+ */
+export function committedPathsOf(paths: readonly string[]): {
+  readonly paths: readonly string[];
+  readonly truncated?: true;
+} {
+  const sorted = [...new Set(paths)].sort();
+  const kept: string[] = [];
+  let characters = 0;
+  for (const path of sorted) {
+    if (
+      path === '' ||
+      path.length > AGENT_DIRTY_PATH_LENGTH_MAX ||
+      kept.length === AGENT_COMMITTED_PATHS_MAX ||
+      characters + path.length > AGENT_COMMITTED_PATHS_CHARACTERS_MAX
+    ) {
+      continue;
+    }
+
+    kept.push(path);
+    characters += path.length;
+  }
+
+  return { paths: kept, ...(kept.length < sorted.length ? { truncated: true as const } : {}) };
+}
+
+/**
+ * What a run reported, as the journal keeps it. A commit's paths are counted (those the agent
+ * declared, `files`, and the rest, which SpecFlow wrote, `documents`) and named, within a bound, so
+ * the history can tell what the commit held once the ledger was pruned.
  */
 function outcomesOf(
   results: readonly PostActionResult[],
@@ -38,6 +70,7 @@ function outcomesOf(
               ...(commit.sha !== undefined ? { sha: commit.sha } : {}),
               documents: commit.paths.length - files,
               files,
+              ...committedPathsOf(commit.paths),
             },
           }
         : {}),
@@ -62,6 +95,23 @@ async function singleFlight<T>(attemptId: string, run: () => Promise<T>): Promis
   inFlight.set(attemptId, result);
 
   return result;
+}
+
+/**
+ * Runs `work` while no post action of the attempts `attemptIds` runs in this process (nor another
+ * such section of them): the owner's commit of a failed attempt's work (ADR 0029) and the attempt's
+ * Retry commit never interleave their records.
+ */
+export async function exclusiveOfPostActions<T>(
+  attemptIds: readonly string[],
+  work: () => Promise<T>,
+): Promise<T> {
+  const [first, ...rest] = [...new Set(attemptIds)].sort();
+  if (first === undefined) {
+    return work();
+  }
+
+  return singleFlight(first, () => exclusiveOfPostActions(rest, work));
 }
 
 /** Which post actions a run takes: those never run, or (an owner's retry) the failed ones too. */

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -22,6 +23,7 @@ import { SPEC, TASK, taskWorkflowProjection } from '../projections.stories-suppo
 import { refusal } from '../ProjectWorkflowExecution.stories-support';
 import { WorkflowNow } from '../WorkflowNow';
 import { needsPolling } from './agentAttempt';
+import { ContinueDialog } from './ContinueDialog';
 import { POLL_MS, usePolling } from './usePolling';
 import {
   ATTEMPT_ID,
@@ -45,6 +47,8 @@ function renderNow(
   options: {
     readonly reconcile?: ReturnType<typeof vi.fn>;
     readonly projection?: WorkflowActionProjection;
+    /** The Specification's own Now (the same component, the Specification's data). */
+    readonly specification?: boolean;
   } = {},
 ) {
   stubLayoutApis();
@@ -77,8 +81,14 @@ function renderNow(
       ...api,
     },
   });
-  const projection = options.projection ?? agentAttemptProjection(attempt);
-  const subject = attempt === 'confirmation' ? { specId: SPEC } : { specId: SPEC, taskId: TASK };
+  const given = options.projection ?? agentAttemptProjection(attempt);
+  const projection = options.specification
+    ? ({ ...given, subject: { kind: 'specification', specId: SPEC } } as WorkflowActionProjection)
+    : given;
+  const subject =
+    attempt === 'confirmation' || options.specification
+      ? { specId: SPEC }
+      : { specId: SPEC, taskId: TASK };
 
   return render(
     <QueryClientProvider client={createSpecFlowQueryClient()}>
@@ -97,6 +107,13 @@ function renderNow(
   );
 }
 
+/** The buttons in the executor group, beside the agent and its Session (Stop agent). */
+function executorActions(container: HTMLElement) {
+  const group = container.querySelector('[data-now-executor-action]');
+
+  return Array.from(group?.querySelectorAll('button') ?? []).map((button) => button.textContent);
+}
+
 /** The action row's buttons (the ⋯ menu is not part of it). */
 function actions(container: HTMLElement) {
   const row = container.querySelector('[data-slot="workflow-actions"]');
@@ -110,7 +127,11 @@ describe('an agent working on a step', () => {
     const { container } = renderNow('working', { stopAgentExecution: stop });
 
     expect(screen.getByText(/agent working since/)).toBeTruthy();
-    expect(actions(container)).toEqual(['Stop agent']);
+    // Stop sits with the agent and its Session, not in the action row (owner, 2026-11-27).
+    expect(executorActions(container)).toEqual(['Stop agent']);
+    expect(actions(container)).toEqual([]);
+    expect(screen.getByText("You don't need to do anything until it finishes.")).toBeTruthy();
+    expect(container.querySelector('[data-now-active]')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Stop agent' }));
 
     await waitFor(() =>
@@ -136,15 +157,20 @@ describe('an agent working on a step', () => {
     const { container } = renderNow('working', {}, { projection });
 
     expect(screen.getByText(/The agent is waiting for you: it asks for permission/)).toBeTruthy();
-    expect(screen.queryByText(/You do not need to do anything/)).toBeNull();
-    expect(actions(container)).toEqual(['Answer the permission request', 'Stop agent']);
+    expect(screen.queryByText(/You don't need to do anything/)).toBeNull();
+    expect(actions(container)).toEqual(['Answer the permission request']);
+    expect(executorActions(container)).toEqual(['Stop agent']);
+    // The agent waits for the owner: nothing runs, so no in-progress mark.
+    expect(container.querySelector('[data-now-active]')).toBeNull();
   });
 
   it('says it is stopping, and never says stopped, until the process is proven ended', () => {
     const { container } = renderNow('stopping');
 
     expect(screen.getByText(/stopping the agent/)).toBeTruthy();
-    expect(actions(container)).toEqual(['Stopping…']);
+    expect(executorActions(container)).toEqual(['Stopping…']);
+    expect(actions(container)).toEqual([]);
+    expect(container.querySelector('[data-now-active]')).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Stopping…' }).hasAttribute('disabled')).toBe(true);
     expect(screen.queryByText(/stopped without/)).toBeNull();
   });
@@ -170,11 +196,60 @@ describe('an agent that stopped', () => {
     expect(screen.getByText('The agent stopped without proposing a result.')).toBeTruthy();
     expect(actions(container)).toEqual(['Continue', 'Take over']);
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    // The dialog asks for an optional note; Continue has the focus, so no note is one more press.
+    const dialog = await screen.findByRole('dialog');
+    const confirm = within(dialog).getByRole('button', { name: 'Continue' });
+    await waitFor(() => expect(document.activeElement).toBe(confirm));
+    expect(start).not.toHaveBeenCalled();
+    fireEvent.click(confirm);
 
     await waitFor(() =>
       expect(start).toHaveBeenCalledWith(
         { specId: SPEC, taskId: TASK },
         { requestId: expect.any(String) as string, expected: { step: 'implement', attempt: 2 } },
+      ),
+    );
+  });
+
+  it('says in the Continue dialog which work mode the continued Turn inherits', async () => {
+    stubLayoutApis();
+    render(
+      <LocalizationProvider instance={createSpecFlowI18n('en')}>
+        <ContinueDialog
+          open
+          onOpenChange={() => undefined}
+          stepTitle="Implement"
+          attempt={2}
+          workMode="Auto"
+          pending={false}
+          onContinue={() => undefined}
+        />
+      </LocalizationProvider>,
+    );
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/The agent works in the Auto mode\./)).toBeTruthy();
+  });
+
+  it("sends the owner's note for the agent with the Continue of the same attempt", async () => {
+    const start = vi.fn(never);
+    renderNow('stopped', { startAgentExecution: start });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Note for the agent (optional)'), {
+      target: { value: '  Run the tests one file at a time.  ' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Continue with the note' }));
+
+    await waitFor(() =>
+      expect(start).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        {
+          requestId: expect.any(String) as string,
+          expected: { step: 'implement', attempt: 2 },
+          message: 'Run the tests one file at a time.',
+        },
       ),
     );
   });
@@ -218,13 +293,90 @@ describe('an agent that stopped', () => {
     expect(start).not.toHaveBeenCalled();
   });
 
+  it('shows why a Continue the start refused was refused, with the files, not a pointer to nothing', async () => {
+    const start = vi.fn(() =>
+      Promise.reject(
+        refusal('WORKFLOW_AGENT_UNAVAILABLE', {
+          details: {
+            agent: {
+              kind: 'unavailable',
+              reason: 'baseline-changed',
+              paths: ['.scratch/tasks/a.md'],
+              count: 1,
+            },
+          },
+        }),
+      ),
+    );
+    renderNow('stopped', { startAgentExecution: start });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Continue' }),
+    );
+
+    // The dialog closes and the Now block says why, as before.
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'The agent cannot continue: 1 file changed since it stopped.',
+    );
+    expect(screen.getByText('.scratch/tasks/a.md')).toBeTruthy();
+    expect(screen.queryByText(/Refresh the page to see why/)).toBeNull();
+  });
+
+  it('says a provider the Runtime is still checking passes by itself, and reads again on its own', () => {
+    const projection = providerChecking();
+    renderNow('stopped', {}, { projection });
+
+    const status = screen
+      .getByText('SpecFlow is still checking the agent')
+      .closest('[role="status"]');
+    expect(status?.textContent).toContain('Nothing needs fixing');
+    expect(screen.queryByText(/Fix that/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Continue' }).hasAttribute('disabled')).toBe(true);
+    // Dogfood round 5 D6: the page no longer waits for Check again.
+    expect(needsPolling(projection)).toBe(true);
+  });
+
+  it('reads again after a Continue refused while the provider was being checked, and lets it go', async () => {
+    const start = vi.fn(() =>
+      Promise.reject(
+        refusal('WORKFLOW_AGENT_UNAVAILABLE', {
+          details: {
+            agent: { kind: 'unavailable', reason: 'provider-not-ready', checking: true },
+          },
+        }),
+      ),
+    );
+    renderNow('stopped', { startAgentExecution: start });
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      fireEvent.click(
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Continue' }),
+      );
+      expect(await screen.findByText('SpecFlow is still checking the agent')).toBeTruthy();
+
+      // The next read carries the provider's readiness itself: the pinned refusal gives way.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+      });
+      await waitFor(() =>
+        expect(screen.queryByText('SpecFlow is still checking the agent')).toBeNull(),
+      );
+      expect(screen.getByRole('button', { name: 'Continue' }).hasAttribute('disabled')).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('says the Session is gone when it is', () => {
     renderNow('session-gone');
 
     expect(screen.getByRole('alert').textContent).toContain('its session no longer exists');
-    // A Session that is gone is never a link: struck through, in the position line too.
+    // A Session that is gone is never a link: the executor row says it is deleted.
     expect(screen.queryByRole('link')).toBeNull();
-    expect(document.querySelector('.line-through')).toBeTruthy();
+    expect(screen.getByText('Session deleted')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Continue' }).hasAttribute('disabled')).toBe(true);
   });
 });
@@ -235,7 +387,9 @@ describe('a result that waits for the owner', () => {
     const { container } = renderNow('confirmation', { confirmResult });
 
     expect(screen.getByText(/Waiting for your confirmation/)).toBeTruthy();
-    expect(screen.getByText(/Five tasks cover the token exchange/)).toBeTruthy();
+    expect(screen.getByText('Tasks approved')).toBeTruthy();
+    // The result's feedback is one View feedback away (the Feedback view), never previewed here.
+    expect(screen.queryByText(/Five tasks cover the token exchange/)).toBeNull();
     expect(screen.getByText(/Confirming approves the 5 draft tasks \(t-01 to t-05\)/)).toBeTruthy();
     expect(actions(container)).toEqual(['Confirm', 'Reject']);
     fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
@@ -294,6 +448,32 @@ describe('a result that waits for the owner', () => {
 
     await waitFor(() => expect(history.mock.calls.length).toBeGreaterThan(reads));
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('lists the messages the agent never got and sends them back with Reject', async () => {
+    const rejectResult = vi.fn(() => Promise.resolve(settled as never));
+    const shown = agentAttemptProjection('confirmation');
+    renderNow(
+      'confirmation',
+      { rejectResult },
+      {
+        projection: {
+          ...shown,
+          position: {
+            ...shown.position,
+            notDelivered: ['Also log the rollback.'],
+          } as typeof shown.position,
+        },
+      },
+    );
+
+    expect(screen.getByText(/Not delivered to the agent before it finished/)).toBeTruthy();
+    expect(screen.getByText('Also log the rollback.')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Send back to the agent with Reject' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole<HTMLTextAreaElement>('textbox').value).toBe(
+      'Also log the rollback.',
+    );
   });
 
   it('rejects only with the owner’s feedback', async () => {
@@ -418,7 +598,7 @@ describe('the commit of a finished attempt', () => {
     );
 
     // One line of the Last hand-off: what was committed, then the commit's short id.
-    expect(await screen.findByText('1 document and 3 files committed · 3f9a1c7')).toBeTruthy();
+    expect(await screen.findByText('Work committed · 3f9a1c7')).toBeTruthy();
   });
 
   it('reads nothing when a person finished the step before', () => {
@@ -455,6 +635,24 @@ describe('the commit of a finished attempt', () => {
   });
 });
 
+/** A stopped attempt whose Continue waits only for the Runtime's first check of its provider. */
+function providerChecking(checking = true): WorkflowActionProjection {
+  const base = agentAttemptProjection('stopped');
+
+  return {
+    ...base,
+    agentAttempt: {
+      ...base.agentAttempt!,
+      continue: {
+        kind: 'unavailable',
+        reason: 'provider-not-ready',
+        detail: 'SpecFlow is still checking the provider claude; the Runtime has just started.',
+        ...(checking ? { checking: true as const } : {}),
+      },
+    },
+  };
+}
+
 describe('polling the attempt', () => {
   it('turns on while the agent works, is stopping, may still run, a return waits or a proposal is applied', () => {
     for (const c of ['working', 'stopping', 'unknown', 'return-requested', 'return-stop-failed']) {
@@ -468,6 +666,8 @@ describe('polling the attempt', () => {
     }
 
     expect(needsPolling({})).toBe(false);
+    // A provider that is not ready for a reason of its own waits for the owner's fix.
+    expect(needsPolling(providerChecking(false))).toBe(false);
     // The commit of a result that waits for Confirm changes by itself until it settles.
     expect(needsPolling(confirmationWithCommit('pending'))).toBe(true);
     expect(needsPolling(confirmationWithCommit('failed'))).toBe(false);
@@ -506,7 +706,8 @@ describe('a return that waits for the agent to stop', () => {
     const { container } = renderNow('return-stop-failed', { stopAgentExecution: stop });
 
     expect(screen.getByRole('alert').textContent).toContain('could not stop the agent');
-    expect(actions(container)).toEqual(['Stop again']);
+    expect(executorActions(container)).toEqual(['Stop again']);
+    expect(actions(container)).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: 'Stop again' }));
 
     await waitFor(() => expect(stop).toHaveBeenCalledOnce());
@@ -519,6 +720,22 @@ describe('a return that waits for the agent to stop', () => {
     expect(screen.getByText(/choose Return in the menu/)).toBeTruthy();
     expect(actions(container)).toEqual([]);
     expect(screen.getByRole('button', { name: 'Workflow operations' })).toBeTruthy();
+  });
+});
+
+describe('the Specification and the Task Now say an agent works the same way', () => {
+  it.each([
+    ['working', ['Stop agent'], true],
+    ['stopping', ['Stopping…'], true],
+    ['return-stop-failed', ['Stop again'], false],
+  ] as const)('%s: one active mark and Stop beside the agent', (attempt, stop, active) => {
+    for (const specification of [false, true]) {
+      const { container } = renderNow(attempt, {}, { specification });
+      expect(executorActions(container)).toEqual(stop);
+      expect(actions(container)).toEqual([]);
+      expect(container.querySelector('[data-now-active]') !== null).toBe(active);
+      cleanup();
+    }
   });
 });
 

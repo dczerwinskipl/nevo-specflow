@@ -39,6 +39,18 @@ export function agentStageOf(view: AgentAttemptView): AgentAttemptStage {
   }
 }
 
+/**
+ * The agent is not ready only because the Runtime has not finished checking its provider yet (it
+ * just started): it passes by itself within seconds, so the page reads again on its own.
+ */
+export function providerChecking(option: AgentOption | undefined): boolean {
+  return (
+    option?.kind === 'unavailable' &&
+    option.reason === 'provider-not-ready' &&
+    option.checking === true
+  );
+}
+
 /** Why Continue is refused now, when it is: the option's unavailable form. */
 export function continueRefusal(view: AgentAttemptView): UnavailableAgent | undefined {
   return view.continue.kind === 'unavailable' ? view.continue : undefined;
@@ -64,19 +76,20 @@ export function ownRefusal(
 
 /**
  * Whether the Now block must keep reading the projection by itself: the agent's Turn works, is
- * stopping or may still run, a return waits for it, its proposal is being applied, or the commit of
- * its result is still running while the result waits for the owner's Confirm. Every other state
+ * stopping or may still run, a return waits for it, its proposal is being applied, Continue waits
+ * for the Runtime to finish checking the provider (just after a restart), or the commit of its
+ * result is still running while the result waits for the owner's Confirm. Every other state
  * changes only when the owner acts.
  */
 export function needsPolling(projection: {
   readonly agentAttempt?: AgentAttemptView | undefined;
   readonly actions?: Pick<WorkflowActionProjection['actions'], 'confirm'>;
-  readonly projectHold?: unknown;
+  readonly checkoutHold?: unknown;
 }): boolean {
   // Another subject's agent holds the project: the hold ends by itself, so the block keeps reading.
   // The commit of a result that waits for Confirm runs by itself too.
   if (
-    projection.projectHold !== undefined ||
+    projection.checkoutHold !== undefined ||
     projection.actions?.confirm?.unavailable?.reason === 'attempt-commit-pending'
   ) {
     return true;
@@ -91,6 +104,8 @@ export function needsPolling(projection: {
     view.turn.state === 'working' ||
     view.turn.state === 'stopping' ||
     view.turn.state === 'unknown' ||
+    // Continue waits only for the Runtime's first check of the provider: it passes by itself.
+    providerChecking(continueRefusal(view)) ||
     view.returnRequest?.state === 'requested' ||
     view.proposal?.state === 'pending'
   );

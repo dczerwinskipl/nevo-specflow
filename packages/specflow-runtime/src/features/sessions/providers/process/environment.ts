@@ -17,10 +17,14 @@ const windowsBase = [
   'TMP',
 ];
 const posixBase = ['PATH', 'HOME', 'TMPDIR'];
-const reserved = (key: string) => key.toUpperCase().startsWith('NEVO_');
+const reserved = (key: string) =>
+  key.toUpperCase().startsWith('NEVO_') ||
+  // The write Turn's own Git configuration (`lifecycle/agent-git-environment.ts`).
+  /^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+)$/u.test(key.toUpperCase());
 
 /**
- * `environment` with an invocation's `runtime` entries (`NEVO_*` names only) added, for the process
+ * `environment` with an invocation's `runtime` entries (`NEVO_*` names and the write Turn's
+ * `GIT_CONFIG_*` entries only) added, for the process
  * of that invocation alone. Discovery and other processes keep the base environment.
  */
 export function withRuntimeEntries(

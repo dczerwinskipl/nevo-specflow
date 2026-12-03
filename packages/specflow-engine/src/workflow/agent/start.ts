@@ -1,3 +1,4 @@
+import { AGENT_OWNER_NOTE_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
 import { activeAttempt } from '@nevo/workflow';
 
 import { WorkflowError } from '../errors';
@@ -20,11 +21,12 @@ import {
 } from '../state/model';
 import { assertNoAttemptCommitWait } from '../attempt-commit-admission';
 import { admitAgentTurn, assertOwnerStateCommitted } from './boundary';
-import { agentContextInSection, stepContextInSection } from './context/read';
+import { agentContextInSection, resolveStepProfile, stepContextInSection } from './context/read';
 import type { AgentAttemptDependencies } from './dependencies';
 import {
   AGENT_ATTEMPT_JOURNAL_VERSION,
   AGENT_ATTEMPT_TURNS_MAX,
+  pendingAgentOwnerMessages,
   type AgentAttemptJournal,
   type AgentTurnBinding,
 } from './journal/model';
@@ -57,6 +59,14 @@ export interface StartAgentAttemptInput {
     readonly invocationId: string;
     readonly turnId: string;
     readonly requestDigest?: string;
+    /** The owner's note sent with the Turn, recorded on it (`AgentTurnBinding.ownerNote`). */
+    readonly ownerNote?: string;
+    /**
+     * The attempt's pending owner messages (`pendingAgentOwnerMessages`) this Turn's request carries,
+     * by id, in order: recorded `delivered` in this Turn when it is bound, so no later Turn sends them
+     * again.
+     */
+    readonly ownerMessages?: readonly string[];
   };
   /** The launch of a new attempt (D18): fresh or continued Session, and the chosen effort. */
   readonly launch?: { readonly session: 'fresh' | 'reuse'; readonly effort?: string };
@@ -101,6 +111,15 @@ function assertBindingInput(input: StartAgentAttemptInput): void {
   if (input.turn.requestDigest !== undefined && !SHA256.test(input.turn.requestDigest)) {
     invalidInput('The request digest of an agent Turn is a sha256 hex digest.');
   }
+
+  if (
+    input.turn.ownerNote !== undefined &&
+    (input.turn.ownerNote.length === 0 || input.turn.ownerNote.length > AGENT_OWNER_NOTE_MAX_LENGTH)
+  ) {
+    invalidInput(
+      `The owner's note to an agent has 1 to ${String(AGENT_OWNER_NOTE_MAX_LENGTH)} characters.`,
+    );
+  }
 }
 
 /**
@@ -130,6 +149,18 @@ export async function startAgentAttempt(
   input: StartAgentAttemptInput,
 ): Promise<StartAgentAttemptResult> {
   assertBindingInput(input);
+  // One operation (like finalize): the Project Home is proved with Git once, at the first lock
+  // admission, and the start's Specification lookups, the owner's commit and its sections reuse
+  // that proof instead of resolving the Project Home again for each lookup.
+  const operation = dependencies.workflow.operation ?? ((work) => work());
+
+  return operation(() => startInOperation(dependencies, input));
+}
+
+async function startInOperation(
+  dependencies: AgentAttemptDependencies,
+  input: StartAgentAttemptInput,
+): Promise<StartAgentAttemptResult> {
   const { subject } = input;
   const attemptId = dependencies.newId();
   // The start's own store change is the attempt's, made for its first Turn: its ledger entries name
@@ -179,7 +210,7 @@ export async function startAgentAttempt(
         runStart({
           // Hand to agent: the owner's own work in the step is refused here, before the owner's
           // commit (`WORKFLOW_OWNER_WORK_UNCOMMITTED`): nothing is committed for a refused hand.
-          admit: async () => {
+          admit: async (step) => {
             if (handOver) {
               await admitAgentTurn(dependencies, {
                 subject,
@@ -187,6 +218,14 @@ export async function startAgentAttempt(
                 expected: input.expected,
               });
             }
+
+            // A profile the agent could not read refuses here, before the owner's commit.
+            await resolveStepProfile(
+              workflow.catalogue,
+              dependencies.context,
+              subject.specId,
+              step,
+            );
 
             throw new StartChecked();
           },
@@ -212,7 +251,7 @@ export async function startAgentAttempt(
       // a baseline the Engine can attribute (B3), with the owner's workflow state committed, and the
       // agent context is read, once. The brief is rendered from it and its digest is recorded, so
       // what the attempt and its Turn record is what the agent is briefed with.
-      async admit() {
+      async admit(step) {
         const facts = await admitAgentTurn(dependencies, {
           subject,
           workspaceId: input.workspaceId,
@@ -225,7 +264,7 @@ export async function startAgentAttempt(
           );
         }
 
-        agent = await agentContextInSection(workflow, dependencies.context, subject);
+        agent = await agentContextInSection(workflow, dependencies.context, subject, step);
         const contextDigest = agent.taskContext?.digest;
         const attemptData: AgentAttemptBinding = {
           kind: 'agent-attempt',
@@ -265,7 +304,7 @@ async function bindTurn(
 ): Promise<AgentAttemptBinding> {
   const { workflow } = dependencies;
   // A resume writes nothing in the store, so the journal write is admitted on its own.
-  await dependencies.admission(undefined).admitWrite();
+  await dependencies.admission(undefined).admitWrite({ specId: input.subject.specId });
   const snapshot = await workflow.store.read(input.subject.specId);
   const run = loadSubject(workflow.catalogue, snapshot, input.subject).run;
   const active = activeAttempt(run);
@@ -288,8 +327,9 @@ async function bindTurn(
     );
   }
 
+  const { ownerMessages: carried = [], ...bound } = input.turn;
   const turn: AgentTurnBinding = {
-    ...input.turn,
+    ...bound,
     boundAt: isoNow(workflow),
     ...(contextDigest !== undefined ? { contextDigest } : {}),
   };
@@ -336,10 +376,51 @@ async function bindTurn(
     invalidInput(`An agent attempt takes at most ${String(AGENT_ATTEMPT_TURNS_MAX)} Turns.`);
   }
 
-  const next: AgentAttemptJournal = { ...journal, turns: [...journal.turns, turn] };
+  // A new Turn: a refusal to continue no longer holds.
+  const { continueRefusal: _held, ...open } = journal;
+  const next: AgentAttemptJournal = {
+    ...open,
+    turns: [...journal.turns, turn],
+    ...carriedDelivered(journal, carried, turn),
+  };
   await dependencies.journal.publish(next);
 
   return binding;
+}
+
+/**
+ * The owner messages a new Turn's request carries, recorded `delivered` in it in the same publication
+ * as its binding (a later Turn finds none of them pending). Only pending messages may be carried.
+ */
+function carriedDelivered(
+  journal: AgentAttemptJournal,
+  carried: readonly string[],
+  turn: AgentTurnBinding,
+): Pick<AgentAttemptJournal, 'ownerMessages'> {
+  if (carried.length === 0) {
+    return {};
+  }
+
+  const pending = new Set(pendingAgentOwnerMessages(journal).map((entry) => entry.messageId));
+  if (carried.some((id) => !pending.has(id))) {
+    throw new WorkflowError(
+      'WORKFLOW_STATE_CONFLICT',
+      'An owner message this Turn would carry was given to the agent already.',
+    );
+  }
+
+  return {
+    ownerMessages: (journal.ownerMessages ?? []).map((entry) =>
+      carried.includes(entry.messageId)
+        ? {
+            ...entry,
+            state: 'delivered' as const,
+            invocationId: turn.invocationId,
+            deliveredAt: turn.boundAt,
+          }
+        : entry,
+    ),
+  };
 }
 
 /**

@@ -1,4 +1,9 @@
 import type { TFunction } from 'i18next';
+import {
+  agentDisplayName,
+  type AgentTitleCatalogue,
+  type AgentNameSource,
+} from '../../../shared/agents/agentDisplayName';
 import type {
   GateStatus,
   OpenTask,
@@ -34,31 +39,53 @@ export function personLabel(t: TFunction, actorId: string, viewer: Viewer = {}):
   return actorId.replace(/^(local|user):/, '');
 }
 
-/** A recorded model's display name: the provider's title for it, else the id (`useModelTitle`). */
-export type ModelTitle = (
-  providerId: string | undefined,
-  modelId: string | undefined,
-) => string | undefined;
+/** The titles a Session carries for what it ran, as the Runtime names them. */
+export interface SessionTitles {
+  readonly providerTitle?: string | undefined;
+  readonly modelTitle?: string | undefined;
+  /** The model's effort the Session runs with ("high"). */
+  readonly effort?: string | undefined;
+}
+
+/** Where an agent's name comes from ({@link agentDisplayName}): its Session, then the catalogue. */
+export interface AgentTitles {
+  readonly catalogue?: AgentTitleCatalogue | undefined;
+  readonly session?: ((sessionId: string) => SessionTitles | undefined) | undefined;
+}
 
 /**
- * Who acted, as recorded: a person by {@link personLabel}, an agent by provider and model (the
- * model by its provider's title when `modelTitle` knows it).
+ * Who acted, as recorded: a person by {@link personLabel}, an agent by {@link agentDisplayName}
+ * (the titles its attempt recorded, else its Session's, else the catalogue's).
  */
 export function actorLabel(
   t: TFunction,
   actor: WorkflowActor,
   viewer: Viewer = {},
-  modelTitle?: ModelTitle,
+  titles: AgentTitles = {},
 ): string {
   if (actor.class === 'human') {
     return personLabel(t, actor.details.actorId, viewer);
   }
 
-  const model = modelTitle
-    ? modelTitle(actor.details.provider, actor.details.model)
-    : actor.details.model;
+  return agentDisplayName(agentOfActor(actor, titles));
+}
 
-  return [providerFallbackName(actor.details.provider), model].filter(Boolean).join(' · ');
+/** An agent actor with the titles it is named by, for {@link agentDisplayName}. */
+export function agentOfActor(
+  actor: Extract<WorkflowActor, { class: 'agent' }>,
+  titles: AgentTitles = {},
+): AgentNameSource {
+  const session = actor.details.sessionId ? titles.session?.(actor.details.sessionId) : undefined;
+
+  return {
+    provider: actor.details.provider,
+    providerTitle: actor.details.providerTitle ?? session?.providerTitle,
+    model: actor.details.model,
+    modelTitle: actor.details.modelTitle ?? session?.modelTitle,
+    // The attempt records no effort; its Session runs with the one chosen at the start.
+    effort: session?.effort,
+    catalogue: titles.catalogue,
+  };
 }
 
 /** `needs-changes` -> `Needs changes`: the fallback for an id that has no label. */
@@ -75,6 +102,16 @@ export function transitionLabel(transition: {
   readonly result?: string;
 }): string {
   return transition.label ?? transition.result ?? humanizeId(transition.id);
+}
+
+/**
+ * Whether a result is one the next attempt must act on: the workflow definition's `fail` result,
+ * such as a review that requested changes. It reads in the attention tone wherever it appears (the
+ * Last hand-off, the attempt history and the Feedback view); any other result reads as done. The
+ * label never decides it: a project names its results as it likes.
+ */
+export function isFailResult(result: string | undefined): boolean {
+  return result === 'fail';
 }
 
 const sameDay = (a: Date, b: Date) =>
@@ -136,11 +173,6 @@ export function formatRange(t: TFunction, from: string, to: string, locale: stri
     : formatWhen(t, to, locale);
 
   return `${start} – ${end}`;
-}
-
-/** An agent provider's name when the Sessions list does not give its title: `claude` is "Claude". */
-export function providerFallbackName(provider: string): string {
-  return humanizeId(provider);
 }
 
 export interface PreviewStep {
@@ -388,6 +420,72 @@ export interface StepTrack {
 }
 
 /**
+ * Where a run sits among its declared steps, as facts both screens have: at a step (`current`, with
+ * the next step's title when known), before the first start (`not-started`, the first step) or
+ * `completed`. The Overview's Now reads them from the outline, a Specifications list row from the
+ * list's workflow position.
+ */
+export type TrackFacts =
+  | {
+      readonly kind: 'current';
+      readonly position: number;
+      readonly total: number;
+      readonly title: string;
+      readonly next?: string;
+    }
+  | { readonly kind: 'not-started'; readonly total: number; readonly firstStep: string }
+  | { readonly kind: 'completed'; readonly total: number };
+
+/** The step track of {@link TrackFacts}: one wording for the Overview's Now and the list rows. */
+export function positionTrack(t: TFunction, facts: TrackFacts): StepTrack {
+  const { total } = facts;
+  switch (facts.kind) {
+    case 'current': {
+      const count = t('workflowExecution.now.progress', { position: facts.position, total });
+
+      return {
+        position: { state: 'current', step: facts.position },
+        total,
+        label:
+          facts.next !== undefined
+            ? t('workflowExecution.now.progressNext', {
+                position: facts.position,
+                total,
+                next: facts.next,
+              })
+            : count,
+        count,
+        ariaLabel: t('workflowExecution.now.track.current', {
+          position: facts.position,
+          total,
+          title: facts.title,
+        }),
+      };
+    }
+
+    case 'not-started':
+      return {
+        position: { state: 'not-started' },
+        total,
+        label: t('workflowExecution.now.firstStep', { title: facts.firstStep }),
+        count: t('workflowExecution.now.track.steps', { count: total }),
+        ariaLabel: t('workflowExecution.now.track.notStarted', { total, title: facts.firstStep }),
+      };
+    case 'completed': {
+      const label = t('workflowExecution.now.track.completed', { total });
+
+      return {
+        position: { state: 'completed' },
+        total,
+        label,
+        count: t('workflowExecution.now.track.allSteps', { count: total }),
+        ariaLabel: label,
+      };
+    }
+  }
+}
+
+/**
  * Where the run sits among its declared steps, from the outline only: at a step, before the first
  * start (the first step outlined) or completed. None without an outline and for an abandoned run
  * (the outline no longer says where it stopped).
@@ -403,20 +501,13 @@ export function stepTrack(
 
   const total = outline.stepCount;
   if (outline.current) {
-    return {
-      position: { state: 'current', step: outline.current.position },
+    return positionTrack(t, {
+      kind: 'current',
+      position: outline.current.position,
       total,
-      label: progressLine(t, outline) ?? '',
-      count: t('workflowExecution.now.progress', {
-        position: outline.current.position,
-        total,
-      }),
-      ariaLabel: t('workflowExecution.now.track.current', {
-        position: outline.current.position,
-        total,
-        title: outline.current.title,
-      }),
-    };
+      title: outline.current.title,
+      ...(outline.next ? { next: outline.next.title } : {}),
+    });
   }
 
   const firstStepTitle =
@@ -424,28 +515,12 @@ export function stepTrack(
       ? position.preview?.firstStepTitle
       : undefined;
   if (firstStepTitle !== undefined) {
-    return {
-      position: { state: 'not-started' },
-      total,
-      label: t('workflowExecution.now.firstStep', { title: firstStepTitle }),
-      count: t('workflowExecution.now.track.steps', { count: total }),
-      ariaLabel: t('workflowExecution.now.track.notStarted', { total, title: firstStepTitle }),
-    };
+    return positionTrack(t, { kind: 'not-started', total, firstStep: firstStepTitle });
   }
 
-  if (position.kind === 'terminal' && position.outcome === 'completed') {
-    const label = t('workflowExecution.now.track.completed', { total });
-
-    return {
-      position: { state: 'completed' },
-      total,
-      label,
-      count: t('workflowExecution.now.track.allSteps', { count: total }),
-      ariaLabel: label,
-    };
-  }
-
-  return undefined;
+  return position.kind === 'terminal' && position.outcome === 'completed'
+    ? positionTrack(t, { kind: 'completed', total })
+    : undefined;
 }
 
 /**

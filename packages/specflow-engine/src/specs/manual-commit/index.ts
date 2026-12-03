@@ -20,6 +20,7 @@ export {
   findManualCommitJournal,
   listManualCommitJournals,
   readManualCommitJournal,
+  readSnapshot,
 } from './journal-store';
 export {
   MANUAL_COMMIT_FLUSH_WAIT_MS,

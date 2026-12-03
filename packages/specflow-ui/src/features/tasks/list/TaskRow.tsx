@@ -81,7 +81,7 @@ export function TaskRow({
             <Typography
               as="div"
               variant="body-sm"
-              className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-content-secondary"
+              className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-content-muted"
               data-task-identity
             >
               {inGroup ? null : (

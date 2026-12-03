@@ -3,7 +3,7 @@ schemaVersion: 1
 id: task-planner
 title: Task planner
 description: Breaks a designed solution into cohesive, dependency-complete Tasks, each with its own task type.
-profile: nevo-agents:task-planner
+instructions: 'Break the designed solution into cohesive, dependency-complete Tasks that can each be implemented and reviewed on their own. Give each Task the right task type, its dependencies and the context it needs, and route missing solution decisions back instead of deciding them in the plan.'
 preferredProvider: claude
 providers:
   - provider: claude

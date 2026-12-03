@@ -61,6 +61,16 @@ const finishResult = (context: AgentFormContext): string =>
  */
 export const AGENT_COMMAND_MAX_BYTES = 7000;
 
+/** The longest owner note to an agent (a start's or a Continue's `message`), in characters. */
+export const AGENT_OWNER_NOTE_MAX_LENGTH = 4000;
+
+/**
+ * Where an agent writes the files it passes with `--content-file` / `--tasks-file`: inside its
+ * worktree (its file tools reach nothing outside), under `.nevo/local/`, which a Project Home must
+ * have Git-ignored, so the files never count as changes nor land in a commit.
+ */
+export const AGENT_SCRATCH_DIRECTORY = '.nevo/local/scratch';
+
 export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
   'specs list': { placement: 'read', form: () => 'specs list', purpose: 'List Specifications.' },
   'specs documents list': {
@@ -116,7 +126,12 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     purpose: 'Find repository documentation.',
   },
   'docs context': { placement: 'read' },
-  'docs search': { placement: 'read' },
+  'docs search': {
+    placement: 'read',
+    form: () => 'docs search <question...>',
+    purpose:
+      'Ask a question about the repository in your own words; it ends with the docs get command that reads the matching sections.',
+  },
   'specs documents add': {
     placement: 'brokered',
     operation: 'documents.create',

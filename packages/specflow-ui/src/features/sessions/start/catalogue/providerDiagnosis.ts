@@ -285,6 +285,9 @@ export function assessUnavailable(
           fixes: [{ applies: 'restart', text: diagnosis('notEnabledFix') }],
         },
       };
+    case 'PROVIDER_EXECUTION_DISABLED':
+      // This Runtime runs no provider process: its own reason text says so, and nothing here fixes it.
+      return { status: status('turnedOff'), diagnosis: withDetail({ fixes: [] }) };
     case 'SPECIFICATION_WORKTREE_UNSUPPORTED':
       return {
         status: status('worktree'),

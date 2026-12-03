@@ -93,7 +93,9 @@ it('admits only the owning Turn while an agent claim is unsettled, with Git off'
   await markWorkspaceExecutionDispatched(engine, intent);
   const refused = createTask(foreign, task('docs'));
   await expect(refused).rejects.toMatchObject(busy('agent-turn'));
-  await expect(refused).rejects.toThrow(`agent Session Turn (Session ${intent.ownerId})`);
+  await expect(refused).rejects.toThrow(
+    'An agent Session Turn holds the write claim of this checkout',
+  );
   await expect(
     rememberArchetypeModel(openArchetypeEditing(engine), 'implementer', {
       provider: 'codex',

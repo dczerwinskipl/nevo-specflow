@@ -1,4 +1,4 @@
-import type { MouseEvent } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import {
   Alert,
   Button,
@@ -7,7 +7,6 @@ import {
   Link,
   MenuItem,
   OverflowMenu,
-  StatusIndicator,
   Typography,
   cn,
 } from '@nevo/ui';
@@ -19,10 +18,37 @@ import { collectionContainer } from '../../../../shared/operational-list';
 import { WorkspaceSection } from '../../../../shared/workspace-section';
 import type { SpecificationWorkSectionContext } from '../../../specs';
 import { useSpecificationWorkflow } from '../../execution/specification/SpecificationWorkflow';
+import { TaskGroupHeader } from '../../list/TaskGroupHeader';
+import { CollapsedTaskGroup } from './CollapsedTaskGroup';
+import { useSupportSectionChoice } from '../../authoring/supportSectionState';
 import { TaskRow } from '../../list/TaskRow';
 import { taskRowViewOf } from '../../list/taskListModel';
 import { getGroupTone } from '../../list/presentation';
 import { emptyTasks } from '../../overview/tasksStepLine';
+import { productIcons } from '../../../../shared/product-icons';
+import { unreadableCauseOfSection, unreadableCopy } from '../../../../shared/unreadable/unreadable';
+
+/** The visit-scoped choice key of one Overview Tasks group. */
+const groupChoiceKey = (specId: string, groupId: string) => `overview/${specId}/tasks/${groupId}`;
+
+/**
+ * One group's open or collapsed state: every group starts open except Done; the user's toggle is
+ * remembered for the visit (`useSupportSectionChoice`), so leaving the Overview and coming back
+ * keeps it.
+ */
+function GroupDisclosure({
+  choiceKey,
+  defaultOpen,
+  children,
+}: {
+  readonly choiceKey: string;
+  readonly defaultOpen: boolean;
+  readonly children: (expanded: boolean, setExpanded: (open: boolean) => void) => ReactNode;
+}) {
+  const [choice, choose] = useSupportSectionChoice(choiceKey);
+
+  return children(choice ?? defaultOpen, choose);
+}
 
 /** A plain click opens in the app; a modified click keeps the browser's own behaviour. */
 const plainClick = (event: MouseEvent) =>
@@ -52,7 +78,7 @@ export function emptyTasksLine(
  * it. Without Tasks the section keeps its place with the line naming the workflow step that
  * produces them, and a quiet New task.
  */
-export function TasksSummarySection({ specId, data, actions }: SpecificationWorkSectionContext) {
+export function TasksSummarySection({ data, actions }: SpecificationWorkSectionContext) {
   const { t } = useTranslation();
   const workflow = useSpecificationWorkflow();
   const availability = data.sectionAvailability?.tasks;
@@ -63,10 +89,33 @@ export function TasksSummarySection({ specId, data, actions }: SpecificationWork
     return <FeatureUnavailable className="border-none" />;
   }
 
-  if (availability === 'forbidden' || availability === 'unavailable') {
+  if (availability === 'forbidden') {
     return (
-      <Alert tone="attention" title={t('specification.unavailableTitle')}>
-        {t('specification.unavailableDescription', { id: specId })}
+      <Alert tone="attention" title={t('specification.resourceAccessDeniedTitle')}>
+        {t('specification.resourceAccessDeniedDescription')}
+      </Alert>
+    );
+  }
+
+  if (availability === 'unavailable') {
+    // The Runtime could not read the Tasks now: `source_busy` (busy or recovering from a stop) or
+    // `source_unavailable` (also a file it cannot read). Transient, so it says so and offers Retry.
+    return (
+      <Alert tone="attention" role="status" title={t('specification.tasksUnreadableTitle')}>
+        <p>
+          {t(
+            unreadableCopy(unreadableCauseOfSection(data.sectionUnavailableReason?.tasks))
+              .description,
+          )}
+        </p>
+        <Button
+          className="mt-3"
+          variant="secondary"
+          size="sm"
+          onClick={() => void actions.refresh()}
+        >
+          {t('common.retry')}
+        </Button>
       </Alert>
     );
   }
@@ -77,7 +126,7 @@ export function TasksSummarySection({ specId, data, actions }: SpecificationWork
       id="tasks-summary-heading"
       headingTag="h2"
       title={t('specification.tasksHeading')}
-      icon="list-checks"
+      icon={productIcons.task.collection}
       actions={
         <>
           <Button variant="ghost" size="sm" onClick={() => actions.openTasks()}>
@@ -147,94 +196,97 @@ export function TasksSummarySection({ specId, data, actions }: SpecificationWork
         {overview.rows.map((row) => {
           const views = row.tasks.map(taskRowViewOf);
           const headingId = `tasks-summary-group-${row.groupId}`;
+          const bodyId = `${headingId}-rows`;
 
           return (
-            <section
+            <GroupDisclosure
               key={row.groupId}
-              className="grid min-w-0 gap-1 rounded-control pt-3"
-              aria-labelledby={headingId}
-              data-summary-group={row.groupId}
+              choiceKey={groupChoiceKey(data.id, row.groupId)}
+              defaultOpen
             >
-              {/* The group's name and count lead it: its rows never repeat the state. */}
-              <div className="flex min-w-0 items-center gap-2 px-2">
-                <span className="flex size-4 shrink-0 items-center justify-center">
-                  <StatusIndicator
+              {(expanded, setExpanded) => (
+                <section
+                  key={row.groupId}
+                  className="grid min-w-0 gap-1 rounded-control pt-3"
+                  aria-labelledby={headingId}
+                  data-summary-group={row.groupId}
+                >
+                  {/* The group's name and count lead it, in the one group header of every grouped list
+                  (the Tasks page's, the Specifications list's): its rows never repeat the state. */}
+                  <TaskGroupHeader
+                    // The Runtime's group name, as configured: no copy of the UI's own.
+                    name={row.name}
+                    count={row.count}
+                    isCollapsed={!expanded}
                     tone={getGroupTone({
                       id: row.groupId,
                       name: row.name,
                       collapsed: false,
                       rows: views,
                     })}
+                    controlsId={bodyId}
+                    headingId={headingId}
+                    onToggle={() => setExpanded(!expanded)}
                   />
-                </span>
-                <Typography
-                  as="h3"
-                  id={headingId}
-                  variant="label-sm"
-                  className="font-semibold text-content-primary"
-                >
-                  {/* The Runtime's group name, as configured: no copy of the UI's own. */}
-                  {row.name}
-                </Typography>
-                <Typography as="span" variant="body-sm" className="text-content-muted">
-                  {row.count}
-                </Typography>
-              </div>
-              <InformationList aria-labelledby={headingId}>
-                {views.map((view) => (
-                  <TaskRow
-                    key={view.id}
-                    row={view}
-                    fullTaskHref={actions.fullTaskHref(view.id)}
-                    onOpen={(taskId) => actions.openTask(taskId)}
-                    specificationTitle={data.title}
-                    titleOf={titleOf}
-                    inGroup
-                  />
-                ))}
-              </InformationList>
-              {row.more > 0 ? (
-                <Typography as="p" variant="body-sm" className="px-2 pb-2">
-                  {/* Inside its group, so "Show 3 more" needs no group name (owner, 2026-11-25). */}
-                  <Link
-                    href={actions.tasksHref({ group: row.groupId })}
-                    onClick={openGroup(row.groupId)}
-                    data-summary-more={row.groupId}
-                    // Read on its own (a links list), the link still names its group.
-                    aria-label={t('taskOverview.summary.moreIn', {
-                      count: row.more,
-                      group: row.name,
-                    })}
-                  >
-                    {t('taskOverview.summary.showMore', { count: row.more })}
-                  </Link>
-                </Typography>
-              ) : null}
-            </section>
+                  {expanded ? (
+                    <div id={bodyId} className="grid min-w-0 gap-1">
+                      <InformationList aria-labelledby={headingId}>
+                        {views.map((view) => (
+                          <TaskRow
+                            key={view.id}
+                            row={view}
+                            fullTaskHref={actions.fullTaskHref(view.id)}
+                            onOpen={(taskId) => actions.openTask(taskId)}
+                            specificationTitle={data.title}
+                            titleOf={titleOf}
+                            inGroup
+                          />
+                        ))}
+                      </InformationList>
+                      {row.more > 0 ? (
+                        <Typography as="p" variant="body-sm" className="px-2 pb-2">
+                          {/* Inside its group, so "Show 3 more" needs no group name (owner, 2026-11-25). */}
+                          <Link
+                            href={actions.tasksHref({ group: row.groupId })}
+                            onClick={openGroup(row.groupId)}
+                            data-summary-more={row.groupId}
+                            // Read on its own (a links list), the link still names its group.
+                            aria-label={t('taskOverview.summary.moreIn', {
+                              count: row.more,
+                              group: row.name,
+                            })}
+                          >
+                            {t('taskOverview.summary.showMore', { count: row.more })}
+                          </Link>
+                        </Typography>
+                      ) : null}
+                    </div>
+                  ) : null}
+                </section>
+              )}
+            </GroupDisclosure>
           );
         })}
-        {overview.compact.length > 0 ? (
-          <Typography
-            as="p"
-            variant="body-sm"
-            className="rounded-control px-2 py-2 text-content-secondary"
+        {/* Groups summarised by their count (Done, Cancelled): the same group, collapsed by default. */}
+        {overview.compact.map((group) => (
+          <GroupDisclosure
+            key={group.groupId}
+            choiceKey={groupChoiceKey(data.id, group.groupId)}
+            // Only Done starts collapsed (owner, 2026-12-02); Cancelled and Ended start open.
+            defaultOpen={group.groupId !== 'done'}
           >
-            {overview.compact.map((group, index) => (
-              <span key={group.groupId}>
-                {index > 0 ? ' · ' : null}
-                {/* The same link as "Show N more tasks". */}
-                <Link
-                  href={actions.tasksHref({ group: group.groupId })}
-                  onClick={openGroup(group.groupId)}
-                  data-summary-group={group.groupId}
-                >
-                  {/* The Runtime's group name and its count: no copy of the UI's own. */}
-                  {`${group.name} ${group.count}`}
-                </Link>
-              </span>
-            ))}
-          </Typography>
-        ) : null}
+            {(expanded, setExpanded) => (
+              <CollapsedTaskGroup
+                specId={data.id}
+                group={group}
+                expanded={expanded}
+                onToggle={() => setExpanded(!expanded)}
+                actions={actions}
+                specificationTitle={data.title}
+              />
+            )}
+          </GroupDisclosure>
+        ))}
       </div>
     </WorkspaceSection>
   );

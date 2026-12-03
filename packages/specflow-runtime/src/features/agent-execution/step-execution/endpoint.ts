@@ -3,8 +3,14 @@ import {
   AuthenticationRequiredErrorResponseSchema,
   AuthorizationForbiddenErrorResponseSchema,
 } from '@nevo/specflow-contracts/authorization';
+import {
+  AGENT_STEP_EXECUTION_STEPS,
+  OperationIdSchema,
+  type AgentStepExecutionStep,
+} from '@nevo/specflow-contracts/operations';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import {
+  AgentAdmissionCheckSchema,
   AgentStepExecutionCheckSchema,
   AgentStepExecutionRequestSchema,
   AgentStepExecutionResultSchema,
@@ -16,27 +22,80 @@ import {
   WorkflowSpecParamsSchema,
   WorkflowTaskParamsSchema,
 } from '@nevo/specflow-contracts/workflow';
-import { WorkflowError, type AgentOption, type WorkflowSubject } from '@nevo/specflow-engine';
+import type { WorkflowSubject } from '@nevo/specflow-engine';
 import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
+import { Type } from 'typebox';
 
 import { contractRef } from '../../../server/shared-contracts';
 import { requireCapability, type ResourceCapability } from '../../auth';
-import { SessionError } from '../../sessions';
 import { specScope, type ProjectIdSource } from '../../specs';
 import {
-  AgentUnavailableError,
   WorkflowUnavailableError,
   ownerActorOf,
   sendWorkflowFailure,
   toWire,
-  workflowFailure,
 } from '../../workflow';
-import type { AgentStepExecution } from './operation';
+import {
+  registerOperationEventsRoute,
+  type OperationEventsStreamOptions,
+  type OperationProgressRegistry,
+} from '../../operations';
+import type { AgentStartProgress, AgentStepExecution } from './operation';
+import { stepExecutionRefusal } from './refusal';
 
 export interface AgentStepExecutionRoutesOptions {
   /** Absent: every route answers 503 `WORKFLOW_UNAVAILABLE` (no Engine, the demo). */
   readonly agentStepExecution?: AgentStepExecution;
   readonly projectId?: ProjectIdSource;
+  /** Live progress of a start (SSE, by its request id); absent: no stream is served. */
+  readonly progress?: {
+    readonly registry: OperationProgressRegistry;
+    readonly stream?: OperationEventsStreamOptions;
+  };
+}
+
+/** The kind of an agent start's progress (the contracts' operation registry). */
+const AGENT_START_KIND = 'agent-step-execution';
+
+/**
+ * The stages of one start as the progress stream shows them: the stage that begins runs, the one
+ * before it is done, and a stage passed over (a continued Session opens none) is skipped.
+ */
+function startProgress(
+  registry: OperationProgressRegistry | undefined,
+  requestId: string,
+): {
+  readonly hear: AgentStartProgress;
+  complete(result: unknown): void;
+  fail(code: string): void;
+} {
+  const reporter = registry?.begin({
+    operationId: requestId,
+    kind: AGENT_START_KIND,
+    steps: AGENT_STEP_EXECUTION_STEPS,
+  });
+  let reached = -1;
+
+  return {
+    hear(stage: AgentStepExecutionStep) {
+      const index = AGENT_STEP_EXECUTION_STEPS.indexOf(stage);
+      if (!reporter || index <= reached) {
+        return;
+      }
+
+      AGENT_STEP_EXECUTION_STEPS.forEach((step, position) => {
+        if (position < index && position > reached) {
+          reporter.step(step, 'skipped');
+        } else if (position === reached) {
+          reporter.step(step, 'done');
+        }
+      });
+      reporter.step(stage, 'running');
+      reached = index;
+    },
+    complete: (result) => reporter?.complete(result),
+    fail: (code) => reporter?.fail(code),
+  };
 }
 
 const BODY_LIMIT_BYTES = 64 * 1024;
@@ -50,48 +109,6 @@ const errors = {
   503: contractRef(WorkflowErrorSchema),
 } as const;
 
-/** What a Session refusal on the way to the Turn means for the agent, by its code. */
-const SESSION_REASONS: Partial<
-  Record<string, Extract<AgentOption, { kind: 'unavailable' }>['reason']>
-> = {
-  PROVIDER_UNAVAILABLE: 'provider-not-ready',
-  PROVIDER_AUTH_REQUIRED: 'provider-not-ready',
-  PROVIDER_CATALOGUE_UNAVAILABLE: 'provider-not-ready',
-  CAPABILITY_UNSUPPORTED: 'provider-not-ready',
-  MODEL_UNSUPPORTED: 'provider-not-ready',
-  SESSION_DISABLED: 'provider-not-ready',
-  TURN_CONFLICT: 'project-busy',
-  SESSION_NOT_FOUND: 'session-unavailable',
-  SESSION_ARCHIVED: 'session-unavailable',
-};
-
-/**
- * A Session refusal on the way to the Turn, in the workflow vocabulary: the agent unavailable for a
- * reason the owner can act on (said in the Session's words), the request invalid, or the Session
- * store unavailable for now (503).
- */
-function refusalOf(error: unknown) {
-  if (error instanceof SessionError) {
-    const reason = SESSION_REASONS[error.code];
-    if (reason !== undefined) {
-      return workflowFailure(
-        new AgentUnavailableError(
-          { kind: 'unavailable', reason, detail: error.message },
-          error.message,
-        ),
-      );
-    }
-
-    return workflowFailure(
-      error.code === 'SESSION_INPUT_INVALID' || error.code === 'IDEMPOTENCY_CONFLICT'
-        ? new WorkflowError('WORKFLOW_INPUT_INVALID', error.message)
-        : new WorkflowUnavailableError(),
-    );
-  }
-
-  return workflowFailure(error);
-}
-
 function refusing<Request, Result>(
   handler: (request: Request, reply: FastifyReply) => Promise<Result>,
 ): (request: Request, reply: FastifyReply) => Promise<Result> {
@@ -100,7 +117,7 @@ function refusing<Request, Result>(
     try {
       return await handler(request, reply);
     } catch (error) {
-      const failure = refusalOf(error);
+      const failure = stepExecutionRefusal(error);
       if (!failure) {
         throw error;
       }
@@ -144,6 +161,30 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
     return options.agentStepExecution;
   };
 
+  // Whether a new agent could start in this project now: what Create with an agent explains before
+  // the owner submits (no Specification exists yet, so the grant is project-wide spec.create).
+  typed.get(
+    '/api/agent-execution/check',
+    {
+      onRequest: requireCapability({
+        resource: SpecCapabilities,
+        capability: SpecCapabilities.capabilities.Create,
+        // As Create's own routes (`/api/specs/create-options`, `POST /api/specs`) ask it.
+        scope: {},
+      }),
+      schema: {
+        tags: ['Workflow'],
+        summary: 'Check whether a new agent could start in this project now',
+        description:
+          "Read-only, before anything is created: `blocker` is the project's reason no agent can start now (`agent-limit` while as many agents as `sessions.maxConcurrentAgents` allows work), absent otherwise. Requires project-wide spec.create. The start judges the provider, the checkout and the step itself.",
+        response: { 200: AgentAdmissionCheckSchema, ...errors },
+      },
+    },
+    refusing(async (_request, reply) =>
+      reply.code(200).send(toWire(await execution().admission())),
+    ),
+  );
+
   const subjects = [
     {
       base: '/api/specs/:specId/workflow',
@@ -170,6 +211,22 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
     const subjectOf = (request: FastifyRequest) => subject(request.params as never);
     const tags = ['Workflow'];
 
+    // What a start is doing while its request runs, by its request id (display only).
+    if (options.progress) {
+      registerOperationEventsRoute(app, {
+        path: `${base}/agent-execution/:operationId/events`,
+        kind: AGENT_START_KIND,
+        summary: `Stream the stages of an agent start of a ${label}'s step`,
+        params: Type.Object(
+          { ...params.properties, operationId: OperationIdSchema },
+          { additionalProperties: false },
+        ),
+        authorize: manage,
+        registry: options.progress.registry,
+        ...(options.progress.stream ? { stream: options.progress.stream } : {}),
+      });
+    }
+
     typed.post(
       `${base}/agent-execution`,
       {
@@ -185,22 +242,34 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
       },
       refusing(async (request, reply) => {
         const { requestId, expected, provider, model, effort, message } = request.body;
-        const result = await execution().startAgentStepExecution({
-          subject: subjectOf(request),
-          principal: principal(request),
-          requestId,
-          expected: {
-            step: expected.step,
-            ...(expected.attempt !== undefined ? { attempt: expected.attempt } : {}),
-            ...(expected.handOver === true ? { handOver: true as const } : {}),
-          },
-          ...(provider !== undefined ? { provider } : {}),
-          ...(model !== undefined ? { model } : {}),
-          ...(effort !== undefined ? { effort } : {}),
-          ...(message !== undefined ? { message } : {}),
-        });
+        const progress = startProgress(options.progress?.registry, requestId);
+        try {
+          const result = await execution().startAgentStepExecution(
+            {
+              subject: subjectOf(request),
+              principal: principal(request),
+              requestId,
+              expected: {
+                step: expected.step,
+                ...(expected.attempt !== undefined ? { attempt: expected.attempt } : {}),
+                ...(expected.handOver === true ? { handOver: true as const } : {}),
+              },
+              ...(provider !== undefined ? { provider } : {}),
+              ...(model !== undefined ? { model } : {}),
+              ...(effort !== undefined ? { effort } : {}),
+              ...(message !== undefined ? { message } : {}),
+            },
+            progress.hear,
+          );
+          progress.complete(result);
 
-        return reply.code(200).send(result);
+          return reply.code(200).send(result);
+        } catch (error) {
+          const body = stepExecutionRefusal(error)?.body as { readonly code?: string } | undefined;
+          progress.fail(body?.code ?? 'WORKFLOW_UNAVAILABLE');
+
+          throw error;
+        }
       }),
     );
 

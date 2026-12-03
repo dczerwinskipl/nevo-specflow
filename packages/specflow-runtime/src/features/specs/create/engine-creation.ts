@@ -7,24 +7,29 @@ import {
   inspectCreateOptions,
   inspectPublicCreateOperation,
   listPublicCreateOperations,
-  loadProjectCatalogue,
   projectCreatedSpecification,
+  readArchetypeCatalogue,
   readPublicCreateOperationRow,
   readRegistrySnapshot,
-  toArchetypeCatalogue,
   willCommitCreatedScaffold,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 
 import type { OperationListSource, OperationSourceRow } from '../../operations';
+import type { CreateFirstStep } from './first-step';
 import type { SpecificationCreation } from './port';
 
-/** The project Runtime's `SpecificationCreation`: every call goes to the Engine, unchanged. */
-export function createEngineSpecificationCreation(engine: SpecFlowEngine): SpecificationCreation {
+/**
+ * The project Runtime's `SpecificationCreation`: every call goes to the Engine, unchanged.
+ * `firstStep` reads the first-step intents, whose agent start is part of a Create operation.
+ */
+export function createEngineSpecificationCreation(
+  engine: SpecFlowEngine,
+  options: { readonly firstStep?: Pick<CreateFirstStep, 'read'> } = {},
+): SpecificationCreation {
   return {
-    async archetypes() {
-      return toArchetypeCatalogue(await loadProjectCatalogue(engine));
-    },
+    // With each archetype's first workflow step, so Create can offer its agent start.
+    archetypes: () => readArchetypeCatalogue(engine),
     options: (onPolicyProblem) => inspectCreateOptions(engine, { onPolicyProblem }),
     willCommit: () => willCommitCreatedScaffold(engine),
     async defaultTarget() {
@@ -41,7 +46,7 @@ export function createEngineSpecificationCreation(engine: SpecFlowEngine): Speci
     },
     inspect: (operationId) => inspectPublicCreateOperation(engine, operationId),
     row: (operationId) => readPublicCreateOperationRow(engine, operationId),
-    operations: createOperationSource(engine),
+    operations: createOperationSource(engine, options.firstStep),
   };
 }
 
@@ -50,7 +55,10 @@ export function createEngineSpecificationCreation(engine: SpecFlowEngine): Speci
  * mapped onto the public rows. Raw stages never leave the Engine listing; the step checklist is
  * rebuilt from the public vocabulary (`specificationCreateSteps`) exactly like live progress.
  */
-function createOperationSource(engine: SpecFlowEngine): OperationListSource {
+function createOperationSource(
+  engine: SpecFlowEngine,
+  firstStep?: Pick<CreateFirstStep, 'read'>,
+): OperationListSource {
   return {
     kind: 'specification-create',
     async list() {
@@ -66,11 +74,27 @@ function createOperationSource(engine: SpecFlowEngine): OperationListSource {
           continue;
         }
 
-        const checklist = specificationCreateSteps(row.target.kind, row.commits === true);
-        const at = row.currentStep ? checklist.findIndex((step) => step === row.currentStep) : -1;
+        // A Create with a first-step intent ends with its agent start: until that is settled the
+        // operation is still running, on `starting-agent`.
+        const intent = await firstStep?.read(row.operationId).catch(() => undefined);
+        const checklist = specificationCreateSteps(
+          row.target.kind,
+          row.commits === true,
+          intent !== undefined,
+        );
+        const startingAgent = row.state === 'completed' && intent !== undefined && !intent.result;
+        const state = startingAgent ? 'in-progress' : row.state;
+        const currentStep = startingAgent ? 'starting-agent' : row.currentStep;
+        const at = currentStep ? checklist.findIndex((step) => step === currentStep) : -1;
         const steps =
-          row.state === 'completed'
-            ? checklist.map((id) => ({ id, status: 'done' as const }))
+          state === 'completed'
+            ? checklist.map((id) => ({
+                id,
+                status:
+                  id === 'starting-agent' && intent?.result?.status === 'not-started'
+                    ? ('skipped' as const)
+                    : ('done' as const),
+              }))
             : at >= 0
               ? checklist.map((id, index) => ({
                   id,
@@ -84,7 +108,7 @@ function createOperationSource(engine: SpecFlowEngine): OperationListSource {
               : undefined;
         rows.push({
           operationId: row.operationId,
-          state: row.state,
+          state,
           ...(row.title !== undefined ? { title: row.title } : {}),
           subject: {
             ...(row.specId ? { specId: row.specId } : {}),
@@ -95,9 +119,7 @@ function createOperationSource(engine: SpecFlowEngine): OperationListSource {
             workspaceId: row.target.workspaceId,
             ...(row.target.branch ? { branch: row.target.branch } : {}),
           },
-          ...(at >= 0 && row.currentStep && row.state !== 'completed'
-            ? { currentStep: row.currentStep }
-            : {}),
+          ...(at >= 0 && currentStep && state !== 'completed' ? { currentStep } : {}),
           ...(steps ? { steps } : {}),
           ...(row.startedAt ? { startedAt: row.startedAt } : {}),
           updatedAt: row.updatedAt,

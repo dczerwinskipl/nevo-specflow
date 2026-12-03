@@ -13,6 +13,7 @@ import {
   NoticeSeveritySchema,
   ToolSubjectSchema,
 } from '@nevo/specflow-contracts/sessions';
+import { AGENT_OWNER_NOTE_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
 import { SessionError } from '../errors';
 import type { DriverFact } from '../persistence/protocol';
 
@@ -33,13 +34,18 @@ const counters = Type.Object(
 const question = Type.Object(
   {
     kind: Type.Literal('question'),
+    header: Type.Optional(text(128)),
     prompt: text(8192),
     allowText: Type.Boolean(),
     maxSelections: Type.Optional(Type.Integer({ minimum: 1, maximum: 20 })),
     options: Type.Optional(
       Type.Array(
         Type.Object(
-          { id: Type.String({ minLength: 1, maxLength: 128 }), label: text(512) },
+          {
+            id: Type.String({ minLength: 1, maxLength: 128 }),
+            label: text(512),
+            description: Type.Optional(text(2048)),
+          },
           closed,
         ),
         { maxItems: 20 },
@@ -175,6 +181,10 @@ const schema = Type.Union([
   ),
   Type.Object({ kind: Type.Literal('lost'), message: text(2048) }, closed),
   Type.Object(
+    { kind: Type.Literal('owner-message'), key, text: text(AGENT_OWNER_NOTE_MAX_LENGTH) },
+    closed,
+  ),
+  Type.Object(
     {
       kind: Type.Literal('progress'),
       activity: Type.Union([Type.Literal('waiting'), Type.Literal('responding')]),
@@ -285,6 +295,9 @@ export function validateDriverFact(fact: DriverFact): void {
     } else {
       for (const option of i.options ?? []) {
         bounded(option.label, 512);
+        if (option.description !== undefined) {
+          bounded(option.description, 2048);
+        }
       }
 
       if (new Set(i.options?.map((o) => o.id)).size !== (i.options?.length ?? 0)) {

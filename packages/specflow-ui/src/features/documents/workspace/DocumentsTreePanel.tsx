@@ -6,12 +6,12 @@ import {
   AppContent,
   Button,
   InlineNote,
-  ScrollArea,
   Separator,
   cn,
   useWorkspaceCapabilities,
 } from '@nevo/ui';
 import {
+  TreePane,
   treePaneBlockClassName,
   treePaneContentClassName,
   treePaneTextClassName,
@@ -93,18 +93,10 @@ export function DocumentsTreePanel({
   const readOnly = data ? specificationReadOnlyReason(data) : undefined;
   const unmet = data ? unmetRequirements(data) : [];
 
-  return (
-    <AppContent className="h-full w-full">
-      {/* The location header is a breadcrumb trail; the page still needs its level-1 heading. */}
-      <h1 ref={headingRef} tabIndex={-1} className="sr-only">
-        {t('specification.viewDocuments')}
-      </h1>
-      <SessionRecoveryNotice specId={specId} />
-      <ScrollArea
-        direction="both"
-        className="min-h-0 flex-1"
-        contentClassName={treePaneContentClassName}
-      >
+  const preamble =
+    (sessionReturn && !supportsSplit) ||
+    (data && (issues.length > 0 || readOnly !== undefined || unmet.length > 0)) ? (
+      <div className={treePaneContentClassName}>
         {/* Stacked: the tree is the first view, so the way back to the Session sits above it (an open
             document shows its own link; on a split layout the document area carries it). */}
         {sessionReturn && !supportsSplit && (
@@ -133,61 +125,76 @@ export function DocumentsTreePanel({
             {(issues.length > 0 || unmet.length > 0) && <Separator />}
           </div>
         )}
-        {tree.isPending ? (
-          <p role="status" className={treePaneTextClassName}>
-            {t('documents.loadingDocuments')}
-          </p>
-        ) : !tree.data ? (
-          <div className={treePaneBlockClassName}>
-            <Alert tone="attention" title={t('documents.loadFailed')}>
-              <Button onClick={() => void tree.refetch()}>{t('common.retry')}</Button>
-            </Alert>
-          </div>
-        ) : (
-          <DocumentsExplorer
-            tree={tree.data}
-            catalogue={{
-              data: catalogue.data,
-              isPending: catalogue.isPending,
-              retry: () => void catalogue.refetch(),
-            }}
-            specificationTitle={specification.data?.title ?? specId}
-            // While the projection loads the rows show their content state only (same height).
-            relations={documentRelations(workflow.data?.documentRelations, {
-              kind: 'specification',
-              specId,
-            })}
-            relationsUnavailable={workflow.isError}
-            onRefresh={operations.refresh}
-            dirtyIds={dirtyIds}
-            controllerRef={controllerRef}
-            active={documentId}
-            onSelect={onSelect}
-            onAdd={(documents, folders) => consent.after(() => operations.add(documents, folders))}
-            onOperate={(operation) =>
-              // Before the drafts follow a changed id: the agreed discard is about the old one.
-              operations.operate(operation, { onConfirmed: consent.confirm })
-            }
-            beforeAction={async (options) => {
-              consent.begin([]);
-              // Create, classify and registration removal keep the drafts of open documents.
-              if (!options?.keepDrafts) {
-                if (requestRef.current && !(await requestRef.current())) {
-                  return false;
-                }
+      </div>
+    ) : null;
 
-                consent.begin(takeDiscardedRef?.current?.() ?? []);
+  return (
+    <AppContent className="h-full w-full">
+      {/* The location header is a breadcrumb trail; the page still needs its level-1 heading. */}
+      <h1 ref={headingRef} tabIndex={-1} className="sr-only">
+        {t('specification.viewDocuments')}
+      </h1>
+      <SessionRecoveryNotice specId={specId} />
+      {tree.isPending || !tree.data ? (
+        <TreePane>
+          {preamble}
+          {tree.isPending ? (
+            <p role="status" className={treePaneTextClassName}>
+              {t('documents.loadingDocuments')}
+            </p>
+          ) : (
+            <div className={treePaneBlockClassName}>
+              <Alert tone="attention" title={t('documents.loadFailed')}>
+                <Button onClick={() => void tree.refetch()}>{t('common.retry')}</Button>
+              </Alert>
+            </div>
+          )}
+        </TreePane>
+      ) : (
+        <DocumentsExplorer
+          preamble={preamble}
+          tree={tree.data}
+          catalogue={{
+            data: catalogue.data,
+            isPending: catalogue.isPending,
+            retry: () => void catalogue.refetch(),
+          }}
+          specificationTitle={specification.data?.title ?? specId}
+          // While the projection loads the rows show their content state only (same height).
+          relations={documentRelations(workflow.data?.documentRelations, {
+            kind: 'specification',
+            specId,
+          })}
+          relationsUnavailable={workflow.isError}
+          onRefresh={operations.refresh}
+          dirtyIds={dirtyIds}
+          controllerRef={controllerRef}
+          active={documentId}
+          onSelect={onSelect}
+          onAdd={(documents, folders) => consent.after(() => operations.add(documents, folders))}
+          onOperate={(operation) =>
+            // Before the drafts follow a changed id: the agreed discard is about the old one.
+            operations.operate(operation, { onConfirmed: consent.confirm })
+          }
+          beforeAction={async (options) => {
+            consent.begin([]);
+            // Create, classify and registration removal keep the drafts of open documents.
+            if (!options?.keepDrafts) {
+              if (requestRef.current && !(await requestRef.current())) {
+                return false;
               }
 
-              const snapshot = await documentsApi.documentTree(specId);
-              cache.setQueryData(documentTreeKeys.tree(specId), snapshot);
+              consent.begin(takeDiscardedRef?.current?.() ?? []);
+            }
 
-              return snapshot;
-            }}
-            onBusyChange={operations.setBusy}
-          />
-        )}
-      </ScrollArea>
+            const snapshot = await documentsApi.documentTree(specId);
+            cache.setQueryData(documentTreeKeys.tree(specId), snapshot);
+
+            return snapshot;
+          }}
+          onBusyChange={operations.setBusy}
+        />
+      )}
     </AppContent>
   );
 }

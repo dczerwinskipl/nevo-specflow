@@ -468,6 +468,27 @@ describe('demo document writes (D4 shapes)', () => {
     ).toEqual(['resolved']);
   });
 
+  it('creates missing ancestors of relative document paths atomically', async () => {
+    const { env, find, tree } = setup();
+    const add = (n: number, documents: { path: string; content: string }[]) =>
+      env.documents.create('alice', 'localization', { operationId: op(n), documents }, find);
+    const result = await add(1, [{ path: 'research/api/notes.md', content: '# Notes' }]);
+    expect(result.documents[0]?.path).toBe('research/api/notes.md');
+    expect((await tree('localization')).folders.map((folder) => folder.path)).toEqual(
+      expect.arrayContaining(['research', 'research/api']),
+    );
+    const before = await tree('localization');
+    expect(
+      await code(
+        add(2, [
+          { path: 'new/parents/note.md', content: '' },
+          { path: 'research/api/notes.md', content: 'overwrite' },
+        ]),
+      ),
+    ).toEqual(['DOCUMENT_PATH_CONFLICT', undefined]);
+    expect(await tree('localization')).toEqual(before);
+  });
+
   it('creates documents from a template and from content, with folders, and refuses conflicts', async () => {
     const { env, find, source, tree } = setup();
     const created = await env.documents.create(

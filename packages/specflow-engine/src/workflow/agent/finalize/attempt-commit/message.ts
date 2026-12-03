@@ -35,9 +35,15 @@ export function attemptCommitMessage(
     candidates.find((candidate) => codePoints(candidate.subject) <= COMMIT_SUBJECT_MAX) ??
     candidates.at(-1)!;
   const actor = journal.proposal?.actor ?? journal.actor;
-  const agent = actor.details.model
-    ? `${actor.details.provider} (${actor.details.model})`
-    : actor.details.provider;
+  // People read the tool and the model by their titles, "Claude Code · Opus 5.5", as the UI names
+  // the agent; the model's id stays in the trailer.
+  const model = actor.details.modelTitle ?? actor.details.model;
+  const agent = [
+    oneLine(actor.details.providerTitle ?? actor.details.provider),
+    model && oneLine(model),
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const body = [
     ...(chosen.title ? [] : [`Step: ${title}`]),
     `Step ${journal.step}, attempt ${String(journal.attempt)}, by agent ${agent}.`,
@@ -51,6 +57,7 @@ export function attemptCommitMessage(
       'Nevo-Action': 'attempt-commit',
       'Nevo-Attempt': journal.operationId,
       'Nevo-Step': `${journal.step}#${String(journal.attempt)}`,
+      ...(actor.details.model !== undefined ? { 'Nevo-Model': actor.details.model } : {}),
       ...(journal.subject.kind === 'task' ? { 'Nevo-Task': journal.subject.taskId } : {}),
     },
   };

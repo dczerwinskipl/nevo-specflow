@@ -9,13 +9,14 @@ import {
 } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
-import { Plus, Send, Square, X } from 'lucide-react';
+import { ArrowDown, Plus, Send, Square, X } from 'lucide-react';
 import {
   Alert,
   InlineNote,
   AppContent,
   AppWorkspace,
   Button,
+  Icon,
   IconButton,
   Menu,
   MenuContent,
@@ -23,12 +24,10 @@ import {
   MenuTrigger,
   MessageComposer,
   Spinner,
-  StatusIndicator,
   Tooltip,
   TooltipContent,
   TooltipProvider,
   TooltipTrigger,
-  Typography,
   WorkspaceHeader,
   useRegisterPinnedSecondaryTab,
   useSecondaryNavigation,
@@ -57,7 +56,7 @@ import {
   selectedWorkModeId,
 } from './workModes';
 import { createWorkInspector } from './WorkInspector';
-import { StepBriefLine, createStepBriefStack } from './brief/StepBrief';
+import { StepBriefMessage, createStepBriefStack } from './brief/StepBrief';
 import { SessionContext, sessionContextStack } from './context/SessionContext';
 import { SessionContextSourceProvider } from './context/sessionContextValue';
 import { useDropNarrowContextOnSplit, useSessionSidePanel } from './context/useSessionSidePanel';
@@ -84,11 +83,21 @@ import type {
 } from './context/sessionContextTypes';
 
 import { WorkBlock } from './WorkBlock';
-import { outcomeReason } from './outcomeReason';
-import { conversationItems, liveActivity } from './workBlockModel';
+import { liveActivity } from './workBlockModel';
+import { transcriptItems } from './conversation/transcriptItems';
+import { TurnOutcomeEvent } from './conversation/TurnOutcomeEvent';
+import { AgentIdentity } from './conversation/AgentIdentity';
+import { ComposerNotice } from './conversation/ComposerNotice';
+import { AttemptMessageStatus, UndeliveredAttemptMessages } from './conversation/AttemptMessages';
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
 import type { ManagedSessionsApi } from './api';
 import { newId } from '../../../shared/ids/newId';
+import { sessionTitleOf } from '../shared/agentStepTitle';
+import {
+  useWorkspaceChangesAfterTurn,
+  type WorkspaceChangesSource,
+} from './conversation/useWorkspaceChangesAfterTurn';
+import { productIcons } from '../../../shared/product-icons';
 
 function browserStorage() {
   try {
@@ -111,17 +120,15 @@ function EntryRow({
   entry,
   api,
   sessionId,
-  outcomeLabels,
   onGrow,
-  onOpenBrief,
 }: {
-  /** Never a `work-summary` entry: those are folded into a `WorkBlock` by `conversationItems`. */
+  /**
+   * A request, an answer, a Commentary or a SpecFlow notice: `transcriptItems` turns briefs, tool
+   * Work and Turn outcomes into items of their own.
+   */
   entry: ConversationEntry;
   api: ManagedSessionsApi;
   sessionId: string;
-  outcomeLabels: Record<string, string>;
-  /** Opens what the agent received for a request SpecFlow wrote (`origin`). */
-  onOpenBrief: (entry: ConversationEntry) => void;
   /** Forwarded to every `ReadableText` below — see its own doc comment in `MessageText.tsx`. */
   onGrow: () => void;
 }) {
@@ -131,26 +138,12 @@ function EntryRow({
   const textRef = useRef<ReadableTextHandle>(null);
   const handleCopy = () => textRef.current?.copy() ?? Promise.resolve(false);
 
-  if (entry.kind === 'request' && entry.origin?.kind === 'specflow-step-brief') {
-    // SpecFlow's own brief to the agent, never the owner's words: its line, the brief one tap away.
-    return (
-      <article
-        data-entry-id={entry.id}
-        data-entry-origin={entry.origin.kind}
-        className="grid min-w-0"
-      >
-        {srLabel}
-        <StepBriefLine origin={entry.origin} onOpen={() => onOpenBrief(entry)} />
-      </article>
-    );
-  }
-
   if (entry.kind === 'request') {
     return (
       <article data-entry-id={entry.id} className="group/message relative grid min-w-0 justify-end">
         {srLabel}
-        {/* `bg-surface-primary` — a brand-derived token (`brandEnvironment.ts`'s own
-            `surfacePrimary`, mixed 55% toward black) rather than the brand's full-saturation
+        {/* `bg-surface-primary` — a brand-derived token (a quiet tint of the brand per theme, see
+            Nevo UI `themes.ts` `brandDerivations`) rather than the brand's full-saturation
             `--color-action-primary`, which reads as a loud button fill rather than a quiet "this
             one is mine" message surface. A neutral `bg-surface-subtle` would give the user's own
             messages no visual identity distinct from the rest of the conversation. */}
@@ -170,6 +163,15 @@ function EntryRow({
             />
           </div>
         </RequestMessageActions>
+        {/* A message to the agent's attempt says its state; what it means is its tooltip. */}
+        {entry.delivery ? (
+          <div className="mt-1 grid justify-items-end">
+            <AttemptMessageStatus
+              state="delivered"
+              help={t('managedSession.attemptMessage.help.delivered')}
+            />
+          </div>
+        ) : null}
       </article>
     );
   }
@@ -212,76 +214,13 @@ function EntryRow({
     );
   }
 
-  if (entry.kind === 'commentary') {
-    // Plain muted prose, no icon, no container: a pulse icon does not fit commentary semantically,
-    // and it reads fine as Markdown alone. `text-content-muted` (not `-secondary`) so it is
-    // clearly quieter than the final answer below it without a box to lean on, while still
-    // reading against the page background.
-    return (
-      <article data-entry-id={entry.id} className="grid min-w-0 gap-1 text-content-muted">
-        {srLabel}
-        <ReadableText api={api} sessionId={sessionId} value={entry.text} onGrow={onGrow} />
-      </article>
-    );
-  }
-
-  // 'outcome' (only for a Turn with no Work block — `conversationItems` folds it into the block
-  // otherwise, so the fact appears once): no celebratory chrome on completion; a quiet semantic
-  // marker on failure/cancel. No "view work" link here: by construction this branch only
-  // ever renders for a Turn with zero `work-summary` entries, so that link would open an empty,
-  // dead-end Work history panel every time.
-  // Why it ended and what to do, when the Runtime recorded no Commentary of its own for it.
-  const reason = outcomeReason(entry.error, t);
-  // A failed or interrupted Turn is an error/warning state with its tone's icon, not a quiet
-  // bullet; a cancelled one (the owner's own stop) keeps the neutral marker.
-  const label = outcomeLabels[entry.text.text] ?? entry.text.text;
-  const warning =
-    entry.text.text === 'failed'
-      ? ('danger' as const)
-      : entry.text.text === 'interrupted'
-        ? ('attention' as const)
-        : undefined;
-
+  // The agent's Commentary (the first line of a work stage), the progress-commentary level of the
+  // shared typography (interaction-model.md "Visual conventions"): plain secondary prose, no icon,
+  // no container; quieter than the final answer (primary), louder than its tool row (muted).
   return (
-    <article
-      data-entry-id={entry.id}
-      className={cn(
-        'grid min-w-0 gap-1',
-        entry.text.text === 'failed' ? 'text-content-error' : 'text-content-secondary',
-      )}
-    >
+    <article data-entry-id={entry.id} className="grid min-w-0 gap-1 text-content-secondary">
       {srLabel}
-      {warning ? (
-        <InlineNote tone={warning}>
-          <span
-            className={cn(
-              'font-semibold',
-              warning === 'danger' ? 'text-content-error' : 'text-content-primary',
-            )}
-          >
-            {label}
-          </span>
-        </InlineNote>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          {/* The marker's accessible name names the specific outcome ("Zatrzymano"), not the
-              generic entry-kind label ("Wynik tury"). */}
-          {entry.text.text !== 'completed' && (
-            <StatusIndicator tone="neutral" aria-label={label} decorative={false} />
-          )}
-          <ReadableText
-            api={api}
-            sessionId={sessionId}
-            value={{ ...entry.text, text: label }}
-            onGrow={onGrow}
-          />
-        </div>
-      )}
-      {reason && (
-        <Typography as="p" variant="body-sm" className="text-content-secondary">
-          {reason}
-        </Typography>
-      )}
+      <ReadableText api={api} sessionId={sessionId} value={entry.text} onGrow={onGrow} />
     </article>
   );
 }
@@ -316,7 +255,13 @@ function ManagedSessionConversation({
   unarchive,
   composerFocusRequested,
   onComposerFocused,
+  reviewChanges,
+  workspaceChanges,
 }: {
+  /** Opens the Session's Specification's workspace changes, when there are any to show. */
+  reviewChanges?: () => void;
+  /** How many files the Specification's workspace has uncommitted now, when the Runtime reports it. */
+  workspaceChanges?: number;
   /** The Unarchive command (shared with the header menu), pressed from the archived bar. */
   unarchive: SessionCommandView & { run: () => void };
   /** Focus the Composer editor once it is back (a Restore succeeded). */
@@ -561,17 +506,32 @@ function ManagedSessionConversation({
     (mode) => mode.modeId === workModeId,
   )?.modelIds;
   const pairUnsupported = !modeRunsModel(provider, workModeId, selectedModelId);
+  // The Session of an open agent attempt: a message belongs to that attempt (its agent, model and
+  // work mode), read by the agent at its next step while it works, or continuing the attempt.
+  const agentAttempt = snapshot?.session.agentAttempt?.open
+    ? snapshot.session.agentAttempt
+    : undefined;
+  const agentWorking = !!agentAttempt && !!snapshot?.activeTurn;
   const canSend =
     !!snapshot &&
     !state.commandBusy &&
-    (!!state.pending || (snapshot.session.capabilities.start && !pairUnsupported)) &&
+    (!!state.pending ||
+      (agentAttempt
+        ? !!snapshot.session.capabilities.message
+        : snapshot.session.capabilities.start && !pairUnsupported)) &&
     (!!state.pending || !!state.draft.trim());
   // The composer shows one adaptive Send/Stop action, not two simultaneous
   // buttons: Stop only while a Turn is actually running and cancellable, Send/Retry otherwise.
+  // While the attempt's agent works, a typed message turns it into Send (as in Claude Code);
+  // an empty Composer keeps Stop.
   // Cancel is refused for a Turn whose outcome is unknown: it is settled by the reconcile notice.
   const unknownTurn = snapshot?.activeTurn?.state === 'unknown';
+  const messageWhileWorking = agentWorking && !state.pending && !!state.draft.trim();
   const canCancel =
-    !!snapshot?.session.capabilities.cancel && !!snapshot?.activeTurn && !unknownTurn;
+    !!snapshot?.session.capabilities.cancel &&
+    !!snapshot?.activeTurn &&
+    !unknownTurn &&
+    !messageWhileWorking;
   const archived = !!snapshot?.session.archivedAt;
   const viewOnly = isViewOnlySession(snapshot, !!state.pending);
   // After a Restore the Composer comes back with the `session` change; focus follows it there.
@@ -584,11 +544,15 @@ function ManagedSessionConversation({
   }, [composerFocusRequested, archived, onComposerFocused]);
   // A Send in flight (not a Stop or another command): the Composer says so at once.
   const sending = state.commandBusy && !!state.pending && !canCancel;
+  // The same action in every state; only what it does is named: with the attempt's agent stopped,
+  // a message continues the attempt.
   const sendActionLabelKey = canCancel
     ? 'managedSession.cancel'
     : state.pending
       ? 'managedSession.retrySend'
-      : 'managedSession.send';
+      : agentAttempt && !snapshot?.activeTurn
+        ? 'managedSession.continueAttempt'
+        : 'managedSession.send';
   const handleComposerSubmit = () => {
     if (!canSend) {
       return;
@@ -607,7 +571,9 @@ function ManagedSessionConversation({
   // resolved layout is (a runtime Secondary already splits from 730px, but there are no root tabs
   // yet): one visible surface, Back follows the path, the single runtime flow Back closes (`open`),
   // so the same Turn opened twice is one flow, never two tabs (workspace-dynamic-split.md).
-  const openWork = (turnId: string) => {
+  const openWork = (turnId: string, workIds: readonly string[] = []) => {
+    // A work row opens the Turn's Work history at that stage: expanded and scrolled to.
+    workStack.focusWork(turnId, workIds);
     const params = { sessionId, turnId };
     void (supportsSplit
       ? navigation.openTab(workStack, params)
@@ -624,13 +590,6 @@ function ManagedSessionConversation({
     void (supportsSplit
       ? navigation.openTab(briefStack, params)
       : navigation.open(briefStack, params));
-  };
-
-  const outcomeLabels: Record<string, string> = {
-    completed: t('managedSession.outcome.completed'),
-    failed: t('managedSession.outcome.failed'),
-    cancelled: t('managedSession.outcome.cancelled'),
-    interrupted: t('managedSession.outcome.interrupted'),
   };
 
   // Composer toolbar's "+" entry (full-session.md "Composer"). Attachments are local-only React
@@ -737,29 +696,96 @@ function ManagedSessionConversation({
                       viewOnly={viewOnly}
                     />
                   )}
-                  {conversationItems(snapshot.entries, {
+                  {transcriptItems(snapshot.entries, {
                     activeTurn: snapshot.activeTurn,
                     currentActivity: snapshot.currentActivity,
                     hasOlder: snapshot.history.hasOlder,
-                  }).map((item) =>
-                    item.type === 'work' ? (
-                      <WorkBlock
-                        key={item.block.id}
-                        block={item.block}
-                        onInspect={() => openWork(item.block.turnId)}
-                      />
-                    ) : (
-                      <EntryRow
-                        key={item.entry.id}
-                        entry={item.entry}
-                        api={api}
-                        sessionId={sessionId}
-                        outcomeLabels={outcomeLabels}
-                        onGrow={layoutChanged}
-                        onOpenBrief={openBrief}
-                      />
-                    ),
-                  )}
+                  }).map((item) => {
+                    switch (item.type) {
+                      case 'brief':
+                        return (
+                          <article
+                            key={item.entry.id}
+                            data-entry-id={item.entry.id}
+                            data-entry-origin={item.origin.kind}
+                            className="grid min-w-0"
+                          >
+                            <span className="sr-only">{t('managedSession.entry.request')}</span>
+                            <StepBriefMessage
+                              origin={item.origin}
+                              text={item.entry.text}
+                              onOpen={() => openBrief(item.entry)}
+                            />
+                          </article>
+                        );
+                      case 'agent':
+                        return (
+                          <AgentIdentity
+                            key={item.id}
+                            agent={{
+                              provider: snapshot.session.providerId,
+                              providerTitle: snapshot.session.providerTitle ?? provider?.title,
+                              model: snapshot.session.modelId,
+                              modelTitle: snapshot.session.modelTitle,
+                              effort: snapshot.session.effort,
+                            }}
+                          />
+                        );
+                      case 'stage':
+                        // One work stage: its Commentary and, right under it, its tool row — one
+                        // visually related group (tighter than the conversation's own rhythm).
+                        return (
+                          <div key={item.id} data-work-stage="" className="grid min-w-0 gap-2">
+                            {item.commentary.map((entry) => (
+                              <EntryRow
+                                key={entry.id}
+                                entry={entry}
+                                api={api}
+                                sessionId={sessionId}
+                                onGrow={layoutChanged}
+                              />
+                            ))}
+                            {item.block && (
+                              <WorkBlock
+                                block={item.block}
+                                onInspect={() => openWork(item.turnId, item.block?.workIds)}
+                              />
+                            )}
+                          </div>
+                        );
+                      case 'outcome':
+                        return (
+                          <TurnOutcomeEvent
+                            key={item.id}
+                            item={item}
+                            onReviewChanges={reviewChanges}
+                            workspaceChanges={workspaceChanges}
+                          />
+                        );
+                      default:
+                        return (
+                          <EntryRow
+                            key={item.entry.id}
+                            entry={item.entry}
+                            api={api}
+                            sessionId={sessionId}
+                            onGrow={layoutChanged}
+                          />
+                        );
+                    }
+                  })}
+                  {snapshot.session.agentAttempt ? (
+                    <UndeliveredAttemptMessages
+                      attempt={snapshot.session.agentAttempt}
+                      delivered={new Set(snapshot.entries.map((entry) => entry.id))}
+                      working={!!snapshot.activeTurn}
+                      agent={
+                        snapshot.session.providerTitle ??
+                        provider?.title ??
+                        snapshot.session.providerId
+                      }
+                    />
+                  ) : null}
                 </div>
                 {/* "Jump to latest": a genuinely independent floating control — deliberately a
                     SIBLING of `composerOverlayNode` below, never a flow child inside it, so its
@@ -779,28 +805,26 @@ function ManagedSessionConversation({
                     )}
                     style={{ bottom: `calc(${composerHeight}px + 0.5rem)` }}
                   >
-                    {/* `variant="secondary"`'s own background token (`--color-action-secondary`)
-                        is deliberately translucent — it is meant for a control sitting on an
-                        already-opaque surface, not one floating directly over scrolling content
-                        (it must stay opaque like the other floating buttons). `workspace-floating-pill`
-                        (`AppWorkspace.css`) overrides it to the same opaque material the mobile
-                        floating-navigation row's own buttons use, and reliably wins the cascade
-                        over the variant's Tailwind utility regardless of class order — see that
-                        rule's own doc comment. `shadow-lg` is this screen's shared "subtle
-                        floating surface" elevation (also applied to the Composer bar below, and
-                        mirrored by value in the floating-navigation row's own shadow) — not the
-                        heavier `shadow-xl` this used before, which read as too strong for a small
-                        pill. */}
-                    <Button
-                      className="workspace-floating-pill shadow-lg"
+                    {/* A small round down arrow just above the Composer (owner, 2026-11-26: the
+                        labelled pill covered several lines of the transcript); its words are its
+                        accessible name and tooltip. The secondary variant's own background is
+                        translucent, meant for a control on an already-opaque surface;
+                        `workspace-floating-pill` (Nevo UI `materials.css`) gives it the clear
+                        material the mobile floating-navigation buttons use, and the variant keeps
+                        its own border and raised depth. */}
+                    <IconButton
+                      aria-label={t('managedSession.latest')}
+                      title={t('managedSession.latest')}
+                      icon={ArrowDown}
+                      size="md"
                       variant="secondary"
+                      className="workspace-floating-pill rounded-full"
+                      data-return-to-latest=""
                       onClick={() => {
                         conversationScroll.followLatest();
                         void feed.latest();
                       }}
-                    >
-                      {t('managedSession.latest')}
-                    </Button>
+                    />
                   </div>
                 )}
                 <div
@@ -870,83 +894,106 @@ function ManagedSessionConversation({
                     )}
                   >
                     {snapshot.interaction && (
-                      <InteractionPrompt
-                        key={snapshot.interaction.interactionId}
-                        interaction={snapshot.interaction}
-                        busy={state.commandBusy || !snapshot.session.capabilities.manage}
-                        onRespond={(response) =>
-                          void feed.respond(snapshot.interaction!.interactionId, response)
-                        }
-                      />
+                      <ComposerNotice className="rounded-control">
+                        <InteractionPrompt
+                          key={snapshot.interaction.interactionId}
+                          interaction={snapshot.interaction}
+                          busy={state.commandBusy || !snapshot.session.capabilities.manage}
+                          onRespond={(response) =>
+                            void feed.respond(snapshot.interaction!.interactionId, response)
+                          }
+                        />
+                      </ComposerNotice>
                     )}
                     {unknownTurn && (
-                      <UnknownTurnNotice
-                        feed={feed}
-                        canManage={snapshot.session.capabilities.manage}
-                        reconcile={
-                          state.reconcile?.turnId === snapshot.activeTurn?.turnId
-                            ? state.reconcile
-                            : undefined
-                        }
-                      />
+                      <ComposerNotice>
+                        <UnknownTurnNotice
+                          feed={feed}
+                          canManage={snapshot.session.capabilities.manage}
+                          reconcile={
+                            state.reconcile?.turnId === snapshot.activeTurn?.turnId
+                              ? state.reconcile
+                              : undefined
+                          }
+                        />
+                      </ComposerNotice>
                     )}
                     {state.pendingUnreadable ? (
-                      <Alert tone="attention" title={t('managedSession.savedRequestUnreadable')}>
-                        <p>{t('managedSession.savedRequestUnreadableBody')}</p>
-                        <Button size="sm" onClick={() => feed.discardPending()}>
-                          {t('managedSession.discardSavedRequest')}
-                        </Button>
-                      </Alert>
-                    ) : (
-                      state.commandError &&
-                      (state.sendFailure === 'unconfirmed' && state.pending ? (
-                        // Outcome unknown: Retry (the Send button) confirms the same request; the
-                        // check re-reads the Session and either confirms it or frees the draft.
-                        <Alert tone="attention" title={t('managedSession.sendFailure.unconfirmed')}>
-                          <p>{t('managedSession.unconfirmedCheckBody')}</p>
-                          <Button
-                            size="sm"
-                            disabled={state.commandBusy}
-                            onClick={() => void feed.checkUnconfirmed()}
-                          >
-                            {t('managedSession.unconfirmedCheck')}
+                      <ComposerNotice>
+                        <Alert tone="attention" title={t('managedSession.savedRequestUnreadable')}>
+                          <p>{t('managedSession.savedRequestUnreadableBody')}</p>
+                          <Button size="sm" onClick={() => feed.discardPending()}>
+                            {t('managedSession.discardSavedRequest')}
                           </Button>
                         </Alert>
-                      ) : state.sendFailure ? (
-                        <Alert
-                          tone="attention"
-                          title={t(
-                            sendFailureKey(
-                              state.sendFailure === 'SESSION_RECOVERY_REQUIRED' && !unknownTurn
-                                ? 'SESSION_RECOVERY_REQUIRED_SESSION'
-                                : state.sendFailure,
-                            ),
+                      </ComposerNotice>
+                    ) : (
+                      state.commandError &&
+                      // The unknown outcome alert above already says it (its single owner).
+                      !(unknownTurn && state.sendFailure === 'agent-outcome-unknown') && (
+                        <ComposerNotice>
+                          {state.sendFailure === 'unconfirmed' && state.pending ? (
+                            // Outcome unknown: Retry (the Send button) confirms the same request; the
+                            // check re-reads the Session and either confirms it or frees the draft.
+                            <Alert
+                              tone="attention"
+                              title={t('managedSession.sendFailure.unconfirmed')}
+                            >
+                              <p>{t('managedSession.unconfirmedCheckBody')}</p>
+                              <Button
+                                size="sm"
+                                disabled={state.commandBusy}
+                                onClick={() => void feed.checkUnconfirmed()}
+                              >
+                                {t('managedSession.unconfirmedCheck')}
+                              </Button>
+                            </Alert>
+                          ) : state.sendFailure ? (
+                            <Alert
+                              tone="attention"
+                              title={t(
+                                sendFailureKey(
+                                  state.sendFailure === 'SESSION_RECOVERY_REQUIRED' && !unknownTurn
+                                    ? 'SESSION_RECOVERY_REQUIRED_SESSION'
+                                    : state.sendFailure,
+                                ),
+                              )}
+                            />
+                          ) : (
+                            <Alert tone="attention" title={t('managedSession.commandFailed')} />
                           )}
-                        />
-                      ) : (
-                        <Alert tone="attention" title={t('managedSession.commandFailed')} />
-                      ))
+                        </ComposerNotice>
+                      )
                     )}
                     {/* Archived in another view: said here until the `session` change brings the
                         archived bar (full-session.md "Session actions"). */}
                     <div>
                       <div role="status">
-                        {pairUnsupported && !state.pending && !archived && !viewOnly ? (
-                          <InlineNote tone="attention" className="mb-3">
-                            {t('managedSession.modeModelUnsupported', {
-                              mode:
-                                workModes.find((mode) => mode.id === workModeId)?.title ??
-                                workModeId,
-                              model:
-                                provider?.models.find((model) => model.modelId === selectedModelId)
-                                  ?.title ?? selectedModelId,
-                            })}
-                          </InlineNote>
+                        {pairUnsupported &&
+                        !agentAttempt &&
+                        !state.pending &&
+                        !archived &&
+                        !viewOnly ? (
+                          <ComposerNotice className="mb-3 px-4 py-3">
+                            <InlineNote tone="attention">
+                              {t('managedSession.modeModelUnsupported', {
+                                mode:
+                                  workModes.find((mode) => mode.id === workModeId)?.title ??
+                                  workModeId,
+                                model:
+                                  provider?.models.find(
+                                    (model) => model.modelId === selectedModelId,
+                                  )?.title ?? selectedModelId,
+                              })}
+                            </InlineNote>
+                          </ComposerNotice>
                         ) : null}
                         {state.archivedRefusal && !archived ? (
-                          <InlineNote tone="info" className="mb-3">
-                            {t('managedSession.sessionActions.archivedElsewhere')}
-                          </InlineNote>
+                          <ComposerNotice className="mb-3 px-4 py-3">
+                            <InlineNote tone="info">
+                              {t('managedSession.sessionActions.archivedElsewhere')}
+                            </InlineNote>
+                          </ComposerNotice>
                         ) : null}
                       </div>
                       {archived ? (
@@ -998,11 +1045,7 @@ function ManagedSessionConversation({
                             {t('managedSession.message')}
                           </label>
                           <MessageComposer
-                            // `shadow-lg` (a subtle shadow for every floating/elevated surface on this
-                            // screen, this bar included). Shares its literal value with
-                            // the "jump to latest" pill's own `shadow-lg` below and with the mobile
-                            // floating-navigation row's shadow (`AppWorkspace.css`), so all three read as
-                            // one coherent elevation rather than three different weights.
+                            // `shadow-lg`: the subtle elevation of this docked bar over the conversation.
                             //
                             // The DS `standalone` surface (`bg-surface-raised`) is opaque on purpose:
                             // the conversation scrolls underneath the docked Composer and must never
@@ -1035,6 +1078,22 @@ function ManagedSessionConversation({
                               ref={editorRef}
                               id="managed-message"
                               minRows={1}
+                              // Says who reads it; `content-muted` (not the fainter DS placeholder
+                              // tone) so it reads on the dark Composer surface.
+                              // Not "Add an instruction" while the outcome is unknown: nothing can be
+                              // sent to the agent then (the notice above says to check it first).
+                              placeholder={t(
+                                agentWorking && !unknownTurn
+                                  ? 'managedSession.composerPlaceholderWorking'
+                                  : 'managedSession.composerPlaceholder',
+                                {
+                                  agent:
+                                    snapshot.session.providerTitle ??
+                                    provider?.title ??
+                                    snapshot.session.providerId,
+                                },
+                              )}
+                              className="placeholder:text-content-muted"
                               value={state.draft}
                               onChange={(event) => feed.setDraft(event.target.value)}
                               disabled={
@@ -1096,7 +1155,7 @@ function ManagedSessionConversation({
                                     aria-label={t('managedSession.attach.action')}
                                   >
                                     <MenuItem
-                                      leadingIcon="file"
+                                      leadingIcon="upload"
                                       onSelect={() => fileAttachmentInputRef.current?.click()}
                                     >
                                       {t('managedSession.attach.addFile')}
@@ -1115,7 +1174,8 @@ function ManagedSessionConversation({
                                   onChange={(modeId) =>
                                     feed.setWorkMode(runtimeWorkModeCommand(provider, modeId))
                                   }
-                                  disabled={state.commandBusy || !!state.pending}
+                                  // The attempt's agent keeps its own work mode.
+                                  disabled={state.commandBusy || !!state.pending || !!agentAttempt}
                                   compact={!isSplit}
                                 />
                               </div>
@@ -1130,7 +1190,8 @@ function ManagedSessionConversation({
                                       : undefined
                                   }
                                   onChange={(modelId, effort) => feed.setModel(modelId, effort)}
-                                  disabled={state.commandBusy || !!state.pending}
+                                  // The attempt's agent keeps its own model and effort.
+                                  disabled={state.commandBusy || !!state.pending || !!agentAttempt}
                                   modelIds={workModeModelIds}
                                   compact={!isSplit}
                                 />
@@ -1214,7 +1275,21 @@ const explainedSendFailures = [
   // The Session (not a Turn above) needs recovery: nothing above to check.
   'SESSION_RECOVERY_REQUIRED_SESSION',
   'mode-model-unsupported',
+  'agent-attempt-closed',
+  'agent-attempt-refused',
+  // The Turn's outcome turned unknown before the Send reached it: check the outcome first.
+  'agent-outcome-unknown',
 ] as const;
+
+/** The Session's title led by the Session icon; the subtitle (its state) lines up under the icon. */
+function SessionHeaderTitle({ children }: { children: string }) {
+  return (
+    <span className="inline-flex max-w-full min-w-0 items-center gap-2 align-bottom">
+      <Icon name={productIcons.session.item} size="md" className="text-content-secondary" />
+      <span className="min-w-0 truncate">{children}</span>
+    </span>
+  );
+}
 
 function sendFailureKey(failure: string) {
   const known = (explainedSendFailures as readonly string[]).includes(failure)
@@ -1238,6 +1313,8 @@ export function ManagedSession({
   onSessionDeleted,
   onSessionChanged,
   onGoToSpecifications,
+  onReviewChanges,
+  workspaceChanges,
   namingPending = false,
 }: {
   /**
@@ -1286,8 +1363,25 @@ export function ManagedSession({
    * Session's title names the reader's way back.
    */
   onOpenDocumentation?: (sessionTitle?: string) => void;
+  /**
+   * Opens that Specification's uncommitted workspace changes (the route composition wires it): a
+   * Turn that ended badly after changing files offers it. Omitted: no such action.
+   */
+  onReviewChanges?: (specification: ContextSpecification) => void;
+  /**
+   * The Specification's uncommitted files, when the Runtime reports them (the route composition
+   * reads them): a Turn that ended badly states the count once it was read after that Turn ended
+   * (`useWorkspaceChangesAfterTurn`), and **Review workspace changes** is offered while there are
+   * some or the count is not known yet. Absent: a Runtime without the changes view, so the outcome
+   * says "may" and no review action leads to a dead end.
+   */
+  workspaceChanges?: WorkspaceChangesSource;
 }) {
   const { t } = useTranslation();
+  const reviewSpecification =
+    sessionContext.specification?.status === 'ready'
+      ? sessionContext.specification.value
+      : undefined;
   // The shell hint "a non-stacking Secondary (the pinned Context tab, the side-panel toggle) can be
   // shown" — NOT the layout of the conversation, which `ManagedSessionConversation` reads from
   // `useWorkspaceLayout()` (workspace-dynamic-split.md "Resolved layout vs shell capability").
@@ -1335,6 +1429,7 @@ export function ManagedSession({
   const workStack = useMemo(() => createWorkInspector(api, feed, owner), [api, feed, owner]);
   const briefStack = useMemo(() => createStepBriefStack(api), [api]);
   const snapshot = state.snapshot;
+  const workspaceNow = useWorkspaceChangesAfterTurn(snapshot, workspaceChanges);
   // Started here and not loaded yet: the start values stand in for the snapshot's.
   const fallback = useStartedSessionFallback({
     owner,
@@ -1495,7 +1590,7 @@ export function ManagedSession({
     ? {
         id: 'context',
         label: t('sessions.context.title'),
-        icon: 'file',
+        icon: productIcons.context,
         // Directly tappable on narrow instead of buried in the generic "More actions" overflow
         // (full-session.md "Secondary tabs"'s `[Context]` pill); `'always'` wins the single
         // narrow direct slot regardless of this header's own measured width.
@@ -1503,16 +1598,17 @@ export function ManagedSession({
         onPress: () => void navigation.open(sessionContextStack, {}),
       }
     : {
-        // Split layout: a persistent toggle that hides and shows the WHOLE side panel — Context
-        // and every opened tab, not only Context.
-        // With the tab rail shown the panel has no close of its own, so this is the one way to
+        // Split layout: Context as a secondary action (interaction-model.md "Visual
+        // conventions"): the Context icon and label, quieter than Continue or Start. It is a
+        // persistent toggle that hides and shows the side panel Context heads, with every opened
+        // tab. With the tab rail shown the panel has no close of its own, so this is the one way to
         // hide it. Hiding keeps the tabs and their stacks (`navigation.close` retains them);
         // showing again restores Context and the tab that was active.
         id: 'context',
-        label: t('managedSession.sidePanel'),
-        // The standard side-panel glyph, not a document.
-        icon: 'panel-right',
+        label: t('sessions.context.title'),
+        icon: productIcons.context,
         presentation: 'icon',
+        labelWhenWide: true,
         pressed: sidePanel.sidePanelOpen,
         direct: 'always',
         onPress: () => void sidePanel.toggle(),
@@ -1563,7 +1659,11 @@ export function ManagedSession({
     }
   }, [goneByOwnDelete, deletion]);
 
-  const sessionTitle = snapshot?.session.title ?? fallback.title;
+  // An agent step Session by its step (and Task); a title the owner gave it wins.
+  const shownTitle = snapshot
+    ? sessionTitleOf(snapshot.session.title, snapshot.session.agentStep)
+    : undefined;
+  const sessionTitle = shownTitle ?? fallback.title;
   const openDocumentation = useMemo(
     () => (onOpenDocumentation ? () => onOpenDocumentation(sessionTitle) : undefined),
     [onOpenDocumentation, sessionTitle],
@@ -1586,10 +1686,14 @@ export function ManagedSession({
         <AppWorkspace.Primary
           header={
             <WorkspaceHeader
+              // The Session icon says what the page is (interaction-model.md "Page identity"); the
+              // agent is named once, by the transcript's speaker line.
               title={
-                namingPending
-                  ? t('sessionNaming.provisionalTitle')
-                  : (snapshot?.session.title ?? fallback.title ?? t('managedSession.title'))
+                <SessionHeaderTitle>
+                  {namingPending
+                    ? t('sessionNaming.provisionalTitle')
+                    : (sessionTitle ?? t('managedSession.title'))}
+                </SessionHeaderTitle>
               }
               subtitle={headerSubtitle}
               status={
@@ -1619,6 +1723,12 @@ export function ManagedSession({
             unarchive={sessionActions.unarchive}
             composerFocusRequested={composerFocusRequested}
             onComposerFocused={onComposerFocused}
+            reviewChanges={
+              onReviewChanges && reviewSpecification && workspaceNow?.reviewable
+                ? () => onReviewChanges(reviewSpecification)
+                : undefined
+            }
+            workspaceChanges={workspaceNow?.count}
           />
           {sessionActions.dialogs}
         </AppWorkspace.Primary>

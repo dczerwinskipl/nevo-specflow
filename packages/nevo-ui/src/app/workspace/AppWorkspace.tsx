@@ -31,7 +31,7 @@ import {
   ITEM_TAB_COMPRESSED_WIDTH,
   ITEM_TABS_OVERFLOW_WIDTH,
 } from '../../components/navigation/ItemTabs/itemTabsLayout';
-import { workspaceSurfaceClassName } from '../../design-system/brandEnvironment';
+import { workspaceSurfaceClassName } from '../../design-system/environmentRecipes';
 import { cn } from '../../lib';
 import { useAppWorkspace } from '../shell/AppShell';
 import { AppContentScrollProvider } from './AppContent';
@@ -78,9 +78,6 @@ import {
  * workspaces in one document (and a product's own `ItemTabs`) never share element ids.
  */
 const SECONDARY_TABS_SCOPE_PREFIX = 'workspace-secondary-tabs';
-
-/** Scroll travel in one direction before the mobile floating controls hide (down) or return (up). */
-const FLOATING_HIDE_DISTANCE_PX = 12;
 
 /**
  * Width (px) under which the Secondary root-tab strip collapses to `ItemTabs`' switcher button —
@@ -851,9 +848,12 @@ function MobileRuntimeSurfaceRegion({
   // branch mounts/unmounts the real `ScrollArea` viewport — never for `contentOwnsScroll`, which
   // has no such element at all. React invokes a callback ref with `null` on unmount, so switching
   // back to split/desktop (unmounting this component) already clears it without extra cleanup.
+  // The same element, as state, for the surface's content (`useAppContentScrollOwner`).
+  const [scrollElement, setScrollElementState] = useState<HTMLElement | null>(null);
   const setScrollElement = useCallback(
     (node: HTMLDivElement | null) => {
       viewportRef.current = node;
+      setScrollElementState(node);
       onScrollElementChange?.(node);
     },
     [onScrollElementChange],
@@ -872,39 +872,20 @@ function MobileRuntimeSurfaceRegion({
     [onSheetElementChange],
   );
   const headerRef = useRef<HTMLDivElement>(null);
+  // Once the header has scrolled away, the floating navigation row covers its band.
+  const coveredTop = useCallback(() => headerRef.current?.offsetHeight ?? 0, []);
   const [headerCovered, setHeaderCovered] = useState(false);
   const headerCoveredRef = useRef(false);
   const showHeader =
     surface.header !== undefined || leadingAction !== undefined || trailingAction !== undefined;
 
-  // Where the last scroll event left the viewport and where the current scroll direction began:
-  // the floating controls step aside while the reader scrolls down (they never sit over a control
-  // the content scrolls under them) and return as soon as the reader scrolls back up.
-  const lastScrollTopRef = useRef(0);
-  const directionStartRef = useRef(0);
-  const scrollingDownRef = useRef(true);
   const updateHeaderCovered = useCallback(
     (scrollTop: number) => {
       const headerHeight = headerRef.current?.offsetHeight ?? 0;
       const covered = !showHeader || (headerHeight > 0 && scrollTop >= headerHeight - 0.5);
-      const last = lastScrollTopRef.current;
-      const down = scrollTop === last ? scrollingDownRef.current : scrollTop > last;
-      if (down !== scrollingDownRef.current) {
-        scrollingDownRef.current = down;
-        directionStartRef.current = last;
-      }
-
-      lastScrollTopRef.current = scrollTop;
 
       if (rootRef.current) {
         rootRef.current.dataset.headerCovered = String(covered);
-        const travelled = Math.abs(scrollTop - directionStartRef.current);
-        if (!covered || scrollTop <= 0) {
-          delete rootRef.current.dataset.floatingHidden;
-        } else if (travelled >= FLOATING_HIDE_DISTANCE_PX) {
-          // Only past a small distance: a wobble of a finger never toggles the controls.
-          rootRef.current.dataset.floatingHidden = String(down);
-        }
       }
 
       if (headerCoveredRef.current === covered) {
@@ -1092,7 +1073,7 @@ function MobileRuntimeSurfaceRegion({
                       data-workspace-sheet={surface.stackedSurface ?? 'sheet'}
                       ref={setSheetElement}
                     >
-                      <AppContentScrollProvider>
+                      <AppContentScrollProvider element={scrollElement} coveredTop={coveredTop}>
                         <div
                           aria-labelledby={tabPanelId ? tabPanelLabelledBy : undefined}
                           className="min-h-full"
@@ -1427,8 +1408,9 @@ function AppWorkspaceRoot({
       const target = secondaryRegionRef.current?.querySelector<HTMLElement>(
         '[data-workspace-header-title="true"]',
       );
-      // The incoming surface is still translated off-screen here; letting focus scroll would shift
-      // the overflow-hidden workspace container against the running transform.
+      // The incoming surface is still translated off-screen here; focus must not scroll anything
+      // toward it against the running transform (the workspace container clips and is never
+      // scrolled, see `group/workspace`).
       (target ?? secondaryRegionRef.current)?.focus({ preventScroll: true });
     });
 
@@ -1529,7 +1511,13 @@ function AppWorkspaceRoot({
         <WorkspacePrimarySheetContext.Provider value={primarySheetElement}>
           <div
             className={cn(
-              'group/workspace relative flex h-full max-w-full items-stretch overflow-hidden',
+              // `overflow-clip`, not `overflow-hidden`: a hidden box is still a scroll container,
+              // so any programmatic scroll inside a surface (`scrollIntoView`, a focus without
+              // `preventScroll`) also scrolled this box toward the incoming Secondary while it was
+              // still translated off-screen, and on a phone the scroll and the running transform
+              // painted as two offset copies (#67; again from Work history's scroll to a stage).
+              // A clipped box is never scrolled, whoever asks.
+              'group/workspace relative flex h-full max-w-full items-stretch overflow-clip',
               state.mode === 'split' && navigationMode === 'drawer' && workspaceSurfaceClassName,
             )}
             data-layout={state.mode}
@@ -1595,8 +1583,10 @@ export {
   AppContentContainer,
   AppWorkspaceBody,
   AppWorkspaceHeader,
+  useAppContentScrollOwner,
   type AppContentContainerProps,
   type AppContentContainerSize,
+  type AppContentScrollOwner,
 } from './AppContent';
 export {
   AppWorkspaceSlots,

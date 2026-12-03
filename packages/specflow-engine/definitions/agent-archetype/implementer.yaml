@@ -3,7 +3,7 @@ schemaVersion: 1
 id: implementer
 title: Implementer
 description: Implements a scoped change following the repository architecture, documentation and verification rules.
-profile: nevo-agents:implementer
+instructions: 'Implement exactly the scope of the step and the Task, following the repository architecture and its instructions for agents. Keep the change small and coherent, add or update the tests that prove it, run the checks the repository names and report each with its command and outcome (passed, failed, not run, or left to CI).'
 preferredProvider: claude
 providers:
   - provider: claude

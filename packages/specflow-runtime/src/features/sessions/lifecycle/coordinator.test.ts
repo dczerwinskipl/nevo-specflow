@@ -422,3 +422,80 @@ describe('Session coordinator', () => {
     expect((await runtime!.snapshot(sessionId, 'actor')).activeTurn?.turnId).not.toBe(turnId);
   });
 });
+
+describe('an owner message written into a running Turn', () => {
+  it('records it as the owner request where it was delivered, its id the message id, then runs its reader, once', async () => {
+    const gate = Promise.withResolvers<void>();
+    const mock = createMockDriver(async (_invocation, emit) => {
+      await emit({ kind: 'work-open', key: 'c', workKind: 'commentary', title: 'Reading' });
+      await emit({ kind: 'text', key: 'c', channel: 'commentary', text: 'Reading the plan.' });
+      await emit({ kind: 'work-update', key: 'c', state: 'completed' });
+      await gate.promise;
+      await emit({
+        kind: 'text',
+        key: 'answer',
+        channel: 'answer',
+        text: 'Done, transactionally.',
+      });
+    });
+    const order: string[] = [];
+    const driver: SessionDriver = {
+      ...mock,
+      supportsTurnInput: true,
+      start(invocation, emit, signal) {
+        const operation = mock.start(invocation, emit, signal);
+
+        return {
+          ...operation,
+          // The provider delivers it at once and says so, twice (a repeated echo).
+          input: async (message) => {
+            await emit({ kind: 'owner-message', key: message.messageId, text: message.text });
+            await emit({ kind: 'owner-message', key: message.messageId, text: message.text });
+          },
+        };
+      },
+    };
+    const { sessionId } = await setup(undefined, driver);
+    const { turnId } = await runtime!.start('actor', sessionId, {
+      requestId: randomUUID(),
+      message: 'Write the migration',
+    });
+    await vi.waitFor(async () =>
+      expect((await runtime!.snapshot(sessionId, 'actor')).entries.at(-1)?.kind).toBe('commentary'),
+    );
+
+    expect(runtime!.acceptsTurnInput('mock')).toBe(true);
+    const ended = runtime!.turnEnded(turnId);
+    const messageId = randomUUID();
+    await runtime!.deliver(
+      sessionId,
+      turnId,
+      { messageId, text: 'It must be transactional.' },
+      async () => {
+        order.push(`entry first: ${String(await runtime!.hasEntry(sessionId, messageId))}`);
+      },
+    );
+    gate.resolve();
+    expect(await ended).toEqual({ stopped: false });
+
+    const entries = (await runtime!.snapshot(sessionId, 'actor')).entries;
+    expect(entries.map((entry) => [entry.kind, entry.text.text])).toEqual([
+      ['request', 'Write the migration'],
+      ['commentary', 'Reading the plan.'],
+      ['request', 'It must be transactional.'],
+      ['answer', 'Done, transactionally.'],
+      ['outcome', 'completed'],
+    ]);
+    expect(order).toEqual(['entry first: true']);
+    expect(entries.find((entry) => entry.id === messageId)).toMatchObject({
+      kind: 'request',
+      delivery: 'delivered',
+    });
+    // The Turn ended: it takes no more input.
+    await expect(
+      runtime!.deliver(sessionId, turnId, { messageId: randomUUID(), text: 'late' }, () =>
+        Promise.resolve(),
+      ),
+    ).rejects.toMatchObject({ code: 'TURN_CONFLICT', details: { reason: 'turn-input-closed' } });
+  });
+});

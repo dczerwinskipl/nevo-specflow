@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { WorkflowExecutionFixture } from '../ProjectWorkflowExecution.stories-support';
+import { settleViewport } from '../../../../test-support/viewportSettle.stories-support';
 
 /*
  * The Now block while an agent runs a step and after it stops, once per state the Runtime can report
@@ -32,15 +33,70 @@ function actionsOf(now: HTMLElement) {
   return Array.from(row?.querySelectorAll('button') ?? []).map((button) => button.textContent);
 }
 
-/** Running: the Session in the position line and Stop agent as the one action. */
+/** The labels of the executor group's buttons (Stop agent beside the agent and its Session). */
+function executorActionsOf(now: HTMLElement) {
+  const group = now.querySelector('[data-now-executor] [data-now-executor-action]');
+
+  return Array.from(group?.querySelectorAll('button') ?? []).map((button) => button.textContent);
+}
+
+/**
+ * Running: the state line leads with the in-progress mark ("Agent working · Review"), the executor
+ * group holds the agent, its state, Open session and Stop agent, one short line under it; the
+ * action row is empty (owner review, 2026-11-27).
+ */
 export const Running: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(await within(now).findByText(/agent working since/, {}, wait)).toBeVisible();
+    await expect(now.querySelector('[data-now-active] svg')).not.toBeNull();
     await expect(
-      await within(now).findByRole('link', { name: 'Implement token exchange' }, wait),
+      await within(now).findByRole('link', { name: 'Open session' }, wait),
     ).toBeVisible();
-    await expect(actionsOf(now)).toEqual(['Stop agent']);
+    await expect(executorActionsOf(now)).toEqual(['Stop agent']);
+    await expect(actionsOf(now)).toEqual([]);
+    await expect(
+      within(now).getByText("You don't need to do anything until it finishes."),
+    ).toBeVisible();
+  },
+};
+
+/** The Feedback view once it is open in the Secondary. */
+async function feedbackView() {
+  return waitFor(() => {
+    const view = document.body.querySelector<HTMLElement>('[data-feedback-view]');
+    if (!view) {
+      throw new Error('the Feedback view is not open yet');
+    }
+
+    return view;
+  }, wait);
+}
+
+/**
+ * The Task page: Now's View feedback opens the same Feedback view as the Overview, read from the
+ * Task's own workflow history, at its reading width (never a sliver while the history loads).
+ */
+export const TaskFeedback: Story = {
+  args: { scenario: 'attempt-working' },
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    await userEvent.click(await within(now).findByRole('button', { name: 'View feedback' }, wait));
+    const view = await feedbackView();
+    await expect(within(view).getByRole('heading', { name: 'Review' })).toBeVisible();
+    await expect(view.querySelector('[data-feedback-markdown]')?.textContent).toBeTruthy();
+    await expect(view.getBoundingClientRect().width).toBeGreaterThan(300);
+  },
+};
+
+/** The result waiting for the owner: View feedback opens the attempt's Feedback view. */
+export const ConfirmationFeedback: Story = {
+  args: { scenario: 'attempt-confirmation' },
+  play: async ({ canvasElement }) => {
+    const now = await findNow(canvasElement);
+    await userEvent.click(await within(now).findByRole('button', { name: 'View feedback' }, wait));
+    const view = await feedbackView();
+    await expect(within(view).getByText(/Five tasks cover the token exchange/)).toBeVisible();
   },
 };
 
@@ -56,9 +112,11 @@ export const WaitingForOwner: Story = {
     await expect(
       await within(now).findByText(/The agent is waiting for you: it asked a question/),
     ).toBeVisible();
-    await expect(within(now).queryByText(/You do not need to do anything/)).toBeNull();
-    await expect(within(now).getByRole('button', { name: 'Answer the question' })).toBeVisible();
-    await expect(within(now).getByRole('button', { name: 'Stop agent' })).toBeVisible();
+    await expect(within(now).queryByText(/You don't need to do anything/)).toBeNull();
+    await expect(actionsOf(now)).toEqual(['Answer the question']);
+    await expect(executorActionsOf(now)).toEqual(['Stop agent']);
+    // Nothing runs while the agent waits for the owner: no in-progress mark.
+    await expect(now.querySelector('[data-now-active]')).toBeNull();
   },
 };
 
@@ -68,6 +126,8 @@ export const Stopping: Story = {
     const now = await findNow(canvasElement);
     await expect(await within(now).findByText(/stopping the agent/, {}, wait)).toBeVisible();
     await expect(within(now).getByText(/stays locked until SpecFlow sees/)).toBeVisible();
+    await expect(executorActionsOf(now)).toEqual(['Stopping…']);
+    await expect(now.querySelector('[data-now-active]')).not.toBeNull();
     const stopping = within(now).getByRole('button', { name: 'Stopping…' });
     await expect(stopping).toBeDisabled();
     await expect(stopping).toHaveAttribute('aria-busy', 'true');
@@ -94,7 +154,8 @@ export const ReturnStopFailed: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(await within(now).findByRole('alert', {}, wait)).toBeVisible();
-    await expect(actionsOf(now)).toEqual(['Stop again']);
+    await expect(executorActionsOf(now)).toEqual(['Stop again']);
+    await expect(actionsOf(now)).toEqual([]);
   },
 };
 
@@ -146,7 +207,7 @@ export const EndedWithoutResult: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
-      await within(now).findByText(/stopped without a result at/, {}, wait),
+      await within(now).findByText(/stopped without a result ·/, {}, wait),
     ).toBeVisible();
     await expect(
       within(now).getByText('The agent stopped without proposing a result.'),
@@ -254,11 +315,14 @@ export const TakenOverWithHistory: Story = {
       return within(found);
     }, wait);
     await expect(attempt.getByText(/^Taken over by /)).toBeVisible();
-    await expect(attempt.getByText(/The agent stopped without a result at/)).toBeVisible();
+    await expect(attempt.getByText(/The agent stopped without a result ·/)).toBeVisible();
+    // What it kept, collapsed: the documents by name, the other files by name and folder.
+    await userEvent.click(attempt.getByRole('button', { name: '5 changed files' }));
     await expect(attempt.getByRole('button', { name: 'task.md' })).toBeVisible();
-    await expect(attempt.getByText('src/auth/refresh.ts')).toBeVisible();
-    await userEvent.click(attempt.getByRole('button', { name: 'Show what happened' }));
-    await expect(attempt.getByText('The agent stopped')).toBeVisible();
+    await expect(attempt.getByText('refresh.ts')).toBeVisible();
+    await expect(attempt.getByText('Kept in the checkout, not committed')).toBeVisible();
+    // What was achieved, not the lifecycle the Engine recorded.
+    await expect(attempt.queryByText('The agent stopped')).toBeNull();
   },
 };
 
@@ -271,14 +335,12 @@ export const FinishedCommitted: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     // One line of the Last hand-off: what was committed and the commit's short id.
-    await expect(
-      await within(now).findByText('2 documents and 3 files committed · 3f9a1c7', {}, wait),
-    ).toBeVisible();
+    await expect(await within(now).findByText('Work committed · 3f9a1c7', {}, wait)).toBeVisible();
   },
 };
 
 /*
- * Another subject's agent holds the project. Its outcome unknown: the Overview says nothing can be
+ * Another subject's agent holds this checkout (ADR 0028). Its outcome unknown: the Overview says nothing can be
  * saved, links the holding Task and its Session, and offers no action of its own.
  */
 export const HoldOutcomeUnknownOnOtherSubject: Story = {
@@ -287,13 +349,13 @@ export const HoldOutcomeUnknownOnOtherSubject: Story = {
     const now = await findNow(canvasElement);
     const alert = await within(now).findByRole('alert', {}, wait);
     await expect(
-      within(alert).getByText('Nothing can be saved in this project right now.'),
+      within(alert).getByText('Nothing can be saved in this checkout right now.'),
     ).toBeVisible();
     await expect(
-      within(alert).getByRole('link', { name: 'Token exchange endpoint and session cookie' }),
+      within(alert).getByRole('link', { name: 'Rate-limit session refresh' }),
     ).toBeVisible();
     await expect(
-      within(alert).getByRole('link', { name: 'Implement token exchange' }),
+      within(alert).getByRole('link', { name: 'Implement session refresh limits' }),
     ).toBeVisible();
     await expect(actionsOf(now)).toEqual([]);
   },
@@ -305,7 +367,7 @@ export const HoldWorkingOnOtherSubject: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
-      await within(now).findByText(/An agent is working in this project/, {}, wait),
+      await within(now).findByText(/Another agent is working in this checkout/, {}, wait),
     ).toBeVisible();
     await expect(within(now).queryByRole('alert')).toBeNull();
     await expect(within(now).getByRole('button', { name: 'Finish step' })).toBeEnabled();
@@ -362,9 +424,7 @@ export const ConfirmationCommitted: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     // The agent's result names what its commit holds and the commit's short id, on one line.
-    await expect(
-      await within(now).findByText('7 documents committed · 3f9c2a1', {}, wait),
-    ).toBeVisible();
+    await expect(await within(now).findByText('Work committed · 3f9c2a1', {}, wait)).toBeVisible();
     await expect(within(now).getByRole('button', { name: 'Confirm' })).toBeEnabled();
   },
 };
@@ -405,5 +465,215 @@ export const ConfirmationCommitFailed: Story = {
     await expect(within(alert).getByRole('button', { name: 'Retry commit' })).toBeVisible();
     await expect(within(now).getByRole('button', { name: 'Confirm' })).toBeDisabled();
     await expect(within(now).getByRole('button', { name: 'Reject' })).toBeDisabled();
+  },
+};
+
+/** Opens the Specification's Activity history and returns it once its workflow entries are read. */
+async function openSpecificationHistory(canvasElement: HTMLElement) {
+  const canvas = within(canvasElement);
+  const history = () => canvas.queryByRole('complementary', { name: 'Activity history' });
+  // Beside Overview on a wide screen the history is open already; a narrow one opens its screen.
+  await canvas.findByRole('region', { name: 'Now' }, wait);
+  if (!history()) {
+    const opened = await canvas
+      .findByRole('complementary', { name: 'Activity history' }, { timeout: 3000 })
+      .catch(() => undefined);
+    const direct = canvas.queryByRole('button', { name: 'Activity history' });
+    if (opened) {
+      // Open beside Overview already.
+    } else if (direct) {
+      await userEvent.click(direct);
+    } else {
+      // On a phone the history is one of the header's More actions.
+      await userEvent.click(canvas.getAllByRole('button', { name: 'More actions' })[0]!);
+      await userEvent.click(
+        await within(document.body).findByRole('menuitem', { name: 'Activity history' }),
+      );
+    }
+  }
+
+  const aside = await canvas.findByRole('complementary', { name: 'Activity history' }, wait);
+  await waitFor(() => expect(aside.querySelector('[data-attempt-entry]')).not.toBeNull(), wait);
+
+  return within(aside);
+}
+
+/** The Activity history beside Overview or on its stacked screen. */
+function historyOf(canvasElement: HTMLElement): HTMLElement {
+  return within(canvasElement).getByRole('complementary', { name: 'Activity history' });
+}
+
+/** Each timeline entry by its title, with its outcome line when it has one, in order. */
+function timelineOf(aside: HTMLElement): string[] {
+  return Array.from(aside.querySelectorAll<HTMLElement>('li'))
+    .filter((entry) => !entry.parentElement?.closest('li'))
+    .map((entry) => {
+      const heading = entry.querySelector('[role="heading"]');
+      const outcome = entry.querySelector('[data-attempt-outcome]')?.textContent;
+      const title = heading?.textContent ?? entry.textContent ?? '';
+
+      return outcome ? `${title} · ${outcome}` : title;
+    });
+}
+
+/**
+ * Neither the agent's name nor Open session wraps: one line each. The name is "Claude Code · Opus
+ * 5.5" where it fits, else the model alone beside the mark; never cut, always whole for assistive
+ * technology.
+ */
+async function expectActorLinesOnOneLine(aside: HTMLElement, model_ = 'Opus 5.5') {
+  for (const line of Array.from(aside.querySelectorAll<HTMLElement>('[data-attempt-actor]'))) {
+    const name = line.querySelector<HTMLElement>('[data-agent-name]')!;
+    await expect(name).toHaveAccessibleName(`Claude Code · ${model_}`);
+    const model = name.querySelector<HTMLElement>('[data-agent-model]')!;
+    await expect(model.textContent).toBe(model_);
+    await expect(model.scrollWidth).toBeLessThanOrEqual(model.clientWidth);
+    await expect(model.getBoundingClientRect().top).toBeLessThan(
+      name.getBoundingClientRect().top + 2,
+    );
+    await expect(line.getBoundingClientRect().height).toBeLessThan(32);
+  }
+}
+
+/*
+ * The Specification's Activity history: one chronological timeline grouped by day, its agent's
+ * attempts marked by how they ended, the owner's own attempt (handed back to the agent), a chat
+ * Session outside the workflow with its "Session started", and "Specification created". The
+ * Session an attempt already represents has no "Session started" of its own.
+ */
+export const SpecificationActivityHistory: Story = {
+  args: { scenario: 'history-specification' },
+  play: async ({ canvasElement }) => {
+    const history = await openSpecificationHistory(canvasElement);
+    await expect(history.getByText('Today')).toBeVisible();
+    await expect(history.getByText('Yesterday')).toBeVisible();
+    for (const outcome of [
+      'Waiting for your confirmation',
+      'Changes requested',
+      'Completed',
+      /^Taken over by /,
+      'Handed to the agent',
+      'Finished, but not committed',
+      'Returned to Requirements',
+    ]) {
+      await expect(history.getByText(outcome)).toBeVisible();
+    }
+
+    await expect(history.getByText('Questions about the install matrix')).toBeVisible();
+    await expect(history.getAllByText('Session started')).toHaveLength(1);
+    await expect(history.getByText('Specification created')).toBeVisible();
+    // No "Agent attempts" section of its own: one list.
+    await expect(history.queryByText('Agent attempts')).toBeNull();
+
+    // The change rows are collapsed; SpecFlow's own records are never one of them.
+    await expect(history.getByRole('button', { name: '12 tasks' })).toHaveAttribute(
+      'aria-expanded',
+      'false',
+    );
+    await expect(history.queryByText('specification.yaml')).toBeNull();
+    await expect(history.getAllByText('05f9d80')[0]).toBeVisible();
+    await expect(history.getAllByRole('link', { name: 'Open session' })[0]).toBeVisible();
+    await expect(history.getByText(/^Result not accepted/)).toBeVisible();
+    // The elapsed range only, never a duration.
+    await expect(history.queryByText(/ min ·|\d h \d+ min/)).toBeNull();
+  },
+};
+
+/** The same history with the Completed Breakdown's change rows and the first feedback open. */
+export const SpecificationActivityHistoryExpanded: Story = {
+  args: { scenario: 'history-specification' },
+  play: async ({ canvasElement }) => {
+    const history = await openSpecificationHistory(canvasElement);
+    await userEvent.click(history.getByRole('button', { name: '12 tasks' }));
+    await expect(
+      history.getByRole('link', { name: 'End-to-end acceptance and roadmap coverage' }),
+    ).toBeVisible();
+    await expect(history.getByRole('button', { name: '8 more tasks' })).toBeVisible();
+    await userEvent.click(history.getByRole('button', { name: '8 changed files' }));
+    // A file by its name and folder, never the repeated Specification prefix.
+    await expect(history.getByText('install-matrix.md')).toBeVisible();
+    await expect(history.getByText('notes')).toBeVisible();
+    await userEvent.click(history.getAllByRole('button', { name: '3 changed files' })[0]!);
+    await expect(history.getAllByText('overview.md')[0]).toBeVisible();
+    // View feedback opens the one Feedback view; the timeline never expands it in place.
+    await userEvent.click(history.getAllByRole('button', { name: 'View feedback' })[0]!);
+    const feedback = await waitFor(() => {
+      const view = document.body.querySelector<HTMLElement>('[data-feedback-view]');
+      if (!view) {
+        throw new Error('the Feedback view is not open yet');
+      }
+
+      return view;
+    }, wait);
+    await expect(within(feedback).getByText(/Install and init stay separate Tasks/)).toBeVisible();
+  },
+};
+
+/**
+ * nevo-2's history as the dogfood Runtime records it: seven agent attempts, the owner's Finish after
+ * the take over and their Confirm of the second review (a line of that review's entry), newest first in one list ending with
+ * "Specification created"; no "Session started" rows (every Session is an attempt's). Every
+ * committed attempt names what it changed; the agent reads "Claude Code · Opus 5.5" on one line (the model alone beside the mark where it does not fit), at
+ * 375 px and beside Overview.
+ */
+export const Nevo2ActivityHistory: Story = {
+  args: { scenario: 'history-nevo-2' },
+  play: async ({ canvasElement }) => {
+    for (const [width, height] of [
+      [1440, 900],
+      [375, 812],
+    ] as const) {
+      await settleViewport(width, height);
+      const history = await openSpecificationHistory(canvasElement);
+      await expect(timelineOf(historyOf(canvasElement))).toEqual([
+        'Review the breakdown · Breakdown approved',
+        'Break the solution down · Breakdown proposed',
+        'Review the breakdown · Changes requested',
+        'Break the solution down · Breakdown proposed',
+        'Design the solution · Solution designed',
+        expect.stringMatching(/^Design the solution · Taken over by /),
+        'Write the Specification · Specification written',
+        'Gather requirements · Requirements agreed',
+        'Specification created',
+      ]);
+      await expect(history.queryByText('Session started')).toBeNull();
+      // The owner's Confirm is a line of the review it decided, not an entry of its own.
+      await expect(history.getByText(/^Confirmed by dominikczerwinski · /)).toBeVisible();
+      await expect(history.getAllByRole('button', { name: /changed files?$/ })).toHaveLength(5);
+      // The effort chosen for the Sessions is named with the model (dogfood 4b).
+      await expectActorLinesOnOneLine(historyOf(canvasElement), 'Opus 5.5 · high');
+    }
+  },
+};
+
+/**
+ * Continue with a note (owner, PR 169): the same Continue opens a small dialog with an optional note
+ * for the agent; Continue keeps the focus, so without a note it is one more press. Checked at 375 px
+ * and on desktop: the dialog fits, the label names the note, and the submit says it sends the note.
+ */
+export const ContinueWithNote: Story = {
+  args: { scenario: 'attempt-stopped' },
+  play: async ({ canvasElement }) => {
+    for (const [width, height] of [
+      [375, 812],
+      [1440, 900],
+    ] as const) {
+      await settleViewport(width, height);
+      const now = await findNow(canvasElement);
+      await userEvent.click(within(now).getByRole('button', { name: 'Continue' }));
+      const dialog = await within(document.body).findByRole('dialog', {}, wait);
+      const submit = within(dialog).getByRole('button', { name: 'Continue' });
+      await waitFor(() => expect(submit).toHaveFocus());
+      const field = within(dialog).getByLabelText('Note for the agent (optional)');
+      await userEvent.type(field, 'Run the tests one file at a time.');
+      await expect(
+        within(dialog).getByRole('button', { name: 'Continue with the note' }),
+      ).toBeEnabled();
+      const bounds = dialog.getBoundingClientRect();
+      await expect(bounds.left).toBeGreaterThanOrEqual(0);
+      await expect(bounds.right).toBeLessThanOrEqual(width);
+      await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(within(document.body).queryByRole('dialog')).toBeNull());
+    }
   },
 };

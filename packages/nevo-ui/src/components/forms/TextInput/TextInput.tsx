@@ -8,7 +8,7 @@ import { textControlDesignState } from '../shared/textControlState';
 const textInputBaseClassName =
   'text-input w-full font-sans text-body-md text-content-primary transition-colors placeholder:text-content-placeholder disabled:cursor-not-allowed';
 
-export const textInputControlClassName = `${textInputBaseClassName} h-control-height-default rounded-control border border-solid border-border-default bg-surface-control px-control-padding-default disabled:border-border-subtle disabled:bg-surface-subtle disabled:text-content-muted disabled:opacity-60`;
+export const textInputControlClassName = `${textInputBaseClassName} h-control-height-default rounded-control border border-solid border-control-edge bg-surface-field px-control-padding-default shadow-(--shadow-recessed) disabled:border-border-subtle disabled:shadow-none disabled:bg-surface-subtle disabled:text-content-muted disabled:opacity-60`;
 
 const inputGroupTextInputClassName = `${textInputBaseClassName} h-full min-w-0 flex-1 rounded-none border-0 bg-transparent p-0 outline-none disabled:bg-transparent disabled:text-content-muted disabled:opacity-100`;
 

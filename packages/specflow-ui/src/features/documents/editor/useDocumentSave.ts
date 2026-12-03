@@ -200,7 +200,9 @@ export function useDocumentSave({
         });
       }
 
-      await Promise.all([
+      // Refreshed in the background: the save has landed once the write is answered, so "Saving…"
+      // never waits for these reads (dogfood 4b: it lingered after the save).
+      void Promise.all([
         cache.invalidateQueries({
           queryKey: specificationKeys.detail(variables.specId),
           exact: true,
@@ -214,8 +216,13 @@ export function useDocumentSave({
       onSaved?.(variables.documentId);
     },
     // The tree changes with a save (revision, completeness) and with a refusal (read-only, missing).
-    onSettled: (_result, _error, variables) =>
-      cache.invalidateQueries({ queryKey: documentTreeKeys.tree(variables.specId), exact: true }),
+    // Not awaited either: the save ends when the write is answered.
+    onSettled: (_result, _error, variables) => {
+      void cache.invalidateQueries({
+        queryKey: documentTreeKeys.tree(variables.specId),
+        exact: true,
+      });
+    },
   });
   const { mutateAsync } = mutation;
 

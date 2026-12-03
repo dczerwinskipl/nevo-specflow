@@ -10,6 +10,12 @@ import { specificationWorkflowProjection } from '../../execution/projections.sto
 import { emptyTasksLine, TasksSummarySection } from './TasksSummarySection';
 import { tasksPreviewFixtures } from './tasksPreview.stories-support';
 
+// An open compact group (Cancelled starts open) reads its rows with the Tasks page's list query;
+// here it stays loading, so the summary renders without the application's services.
+vi.mock('../../list/useTaskListState', () => ({
+  useTaskListState: () => ({ status: 'loading' }),
+}));
+
 afterEach(cleanup);
 
 async function renderSummary(overview?: TaskOverview) {
@@ -58,8 +64,18 @@ describe('Overview Tasks summary', () => {
     expect(
       [...container.querySelectorAll('[data-summary-more]')].map((link) => link.textContent),
     ).toEqual(['Show 2 more', 'Show 1 more', 'Show 3 more']);
-    expect(screen.getByRole('link', { name: 'Done 10' })).not.toBeNull();
-    expect(screen.getByRole('link', { name: 'Cancelled 1' })).not.toBeNull();
+    // Done and Cancelled are groups (the banded header and its count), not links; only Done starts
+    // collapsed (owner, 2026-12-02).
+    expect(
+      screen.getByRole('button', { name: 'Expand Done section' }).getAttribute('aria-expanded'),
+    ).toBe('false');
+    expect(
+      screen
+        .getByRole('button', { name: 'Collapse Cancelled section' })
+        .getAttribute('aria-expanded'),
+    ).toBe('true');
+
+    expect(screen.queryByRole('link', { name: 'Done 10' })).toBeNull();
   });
 
   it('opens the Tasks page filtered to a group, the Full Task from a row', async () => {
@@ -76,16 +92,20 @@ describe('Overview Tasks summary', () => {
     expect(actions.openTasks).toHaveBeenNthCalledWith(2);
   });
 
-  it('renders the Runtime preview of a workspace read, compact groups as links', async () => {
-    const { container, actions } = await renderSummary();
+  it('renders the Runtime preview of a workspace read, only Done collapsed', async () => {
+    const { container } = await renderSummary();
 
     // Needs approval, In progress, Cannot start, Waiting, On hold: one row each.
     expect(rows(container)).toEqual(['T-04', 'T-02', 'T-07', 'T-03', 'T-05']);
     expect(container.querySelector('[data-row-task="T-07"]')?.textContent).toContain(
       'Requires attention · Cannot start: its context entry',
     );
-    fireEvent.click(screen.getByRole('link', { name: 'Cancelled 1' }));
-    expect(actions.openTasks).toHaveBeenCalledWith({ group: 'cancelled' });
+    expect(screen.getByRole('heading', { name: 'Cancelled' })).not.toBeNull();
+    expect(
+      screen
+        .getByRole('button', { name: 'Collapse Cancelled section' })
+        .getAttribute('aria-expanded'),
+    ).toBe('true');
   });
 
   it('keeps its place without Tasks', async () => {

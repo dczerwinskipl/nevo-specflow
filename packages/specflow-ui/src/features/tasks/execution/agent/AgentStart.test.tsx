@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { POLL_MS } from './usePolling';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentOption, AgentStepExecutionCheck } from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowQueryClient } from '../../../../app/queryClient';
@@ -175,15 +176,20 @@ describe('Run with agent dialog', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('continues the earlier Session: no picker, nothing but the step is sent', async () => {
+  it('continues the earlier Session in its own work mode: no picker, nothing but the step is sent', async () => {
     const startAgent = vi.fn(never);
-    renderNow(agentOptions.reuse, {
-      checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.reuse)),
+    const reuse = {
+      ...agentOptions.reuse,
+      workMode: { providerModeId: 'manual', title: 'Manual' },
+    };
+    renderNow(reuse, {
+      checkAgentExecution: () => Promise.resolve(checkOf(reuse)),
       startAgentExecution: startAgent,
     });
 
     const dialog = await openDialog();
     expect(within(dialog).getByText('Continues')).toBeTruthy();
+    expect(within(dialog).getByText('The agent works in the Manual mode.')).toBeTruthy();
     expect(within(dialog).queryByRole('radio')).toBeNull();
     fireEvent.click(footerOf(dialog)[1]!);
     await waitFor(() => expect(startAgent).toHaveBeenCalledTimes(1));
@@ -329,11 +335,14 @@ describe('Run with agent dialog', () => {
     fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
+    // The owner chose the model: nothing in the dialog calls it preselected from the settings.
+    expect(within(dialog).queryByText(/Preselected from/)).toBeNull();
     fireEvent.click(footerOf(dialog)[1]!);
     await waitFor(() =>
       expect(startAgent).toHaveBeenCalledWith(
         { specId: SPEC, taskId: TASK },
-        expect.objectContaining({ provider: 'claude', model: 'claude-sonnet' }),
+        // The agent settings' effort stays for the picked model, never the list's first (low).
+        expect.objectContaining({ provider: 'claude', model: 'claude-sonnet', effort: 'high' }),
       ),
     );
   });
@@ -366,6 +375,46 @@ describe('Run with agent dialog', () => {
     fireEvent.click(within(dialog).getByRole('radio', { name: /Codex/ }));
     await waitFor(() => expect(within(dialog).queryByRole('alert')).toBeNull());
     expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('checks again by itself after a start refused while the provider was being checked', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const check = vi.fn(() => Promise.resolve(checkOf(agentOptions.fresh)));
+      renderNow(agentOptions.fresh, {
+        checkAgentExecution: check,
+        startAgentExecution: () =>
+          Promise.reject(
+            refusal('WORKFLOW_AGENT_UNAVAILABLE', {
+              details: {
+                agent: {
+                  kind: 'unavailable',
+                  reason: 'provider-not-ready',
+                  checking: true,
+                  launch: agentOptions.fresh.launch,
+                },
+              },
+            }),
+          ),
+      });
+
+      const dialog = await openDialog();
+      await within(dialog).findByRole('radio', { name: /Claude/ });
+      fireEvent.click(footerOf(dialog)[1]!);
+      const alert = await within(dialog).findByRole('alert');
+      expect(within(alert).getByText('SpecFlow is still checking the agent')).toBeTruthy();
+      const reads = check.mock.calls.length;
+
+      // The page keeps its word: it reads again, and the check now says the agent can start.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+      });
+      expect(check.mock.calls.length).toBeGreaterThan(reads);
+      await waitFor(() => expect(within(dialog).queryByRole('alert')).toBeNull());
+      expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('retries a lost answer with the same request, and resolves it before another choice', async () => {

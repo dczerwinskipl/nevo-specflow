@@ -737,9 +737,10 @@
       "status": "current",
       "file": "docs/architecture/ai/session-association-and-list.md",
       "read_when": [
-        "reviewing session association and filtered list semantics"
+        "reviewing session association and filtered list semantics",
+        "changing Session association persistence, access scopes or deletion ownership"
       ],
-      "summary": "Atomic Specification Session creation, association projections, per-row authorization and signed bounded list cursors.",
+      "summary": "Atomic Specification Session creation, persisted association schema and lifetime, store-derived authorization and signed bounded list cursors.",
       "related": [
         "reference.api.sessions",
         "architecture.ai.session-storage-and-lifecycle",
@@ -841,6 +842,8 @@
         "architecture.ai.provider-boundary",
         "architecture.runtime.ownership-and-lifecycle",
         "reference.api.sessions",
+        "architecture.ai.session-association-and-list",
+        "engineering.shared.session-recovery",
         "reference.protocols.session-provider-driver"
       ],
       "scope": "specflow",
@@ -1674,11 +1677,12 @@
         "diagnosing TURN_CONFLICT or SESSION_RECOVERY_REQUIRED from a Turn start or reconcile",
         "designing writer admission for workflow steps or external CLI agents"
       ],
-      "summary": "The Engine journal that admits every native agent execution as a project-wide writer claim: the intent, the phases admitted, dispatched, unknown and settled, settlement only on a proven not-dispatched or native-result receipt, the project-write resource that excludes Create, Close, document changes, manual commits and every workflow write, the owned-claim admission of an agent Turn's own writes and of its finalize, the archive move, the crash windows, and how Runtime maps the errors.",
+      "summary": "The Engine journal that admits every native agent execution as a writer claim on the checkout it runs in: the intent, the phases admitted, dispatched, unknown and settled, settlement only on a proven not-dispatched or native-result receipt, the checkout resource that excludes a second agent, a Close and the Create, document, manual-commit and workflow writes of that checkout while agents in other checkouts run concurrently, the project's limit of agents at once, the owned-claim admission of an agent Turn's own writes and of its finalize, the archive move, the crash windows, and how Runtime maps the errors.",
       "related": [
         "architecture.runtime.specflow-engine",
         "architecture.runtime.agent-step-execution",
         "adr.0026-agent-step-execution",
+        "adr.0028-agent-executions-scoped-to-their-checkout",
         "architecture.ai.session-storage-and-lifecycle",
         "architecture.runtime.specflow-lifecycle",
         "engineering.shared.specflow-git-recovery",
@@ -2307,10 +2311,13 @@
       "read_when": [
         "driving workflow steps from managed Sessions",
         "binding a Session or Turn to a workflow attempt",
-        "designing batch, handover, rebind or multi-instance behaviour for managed execution"
+        "designing batch, handover, rebind or multi-instance behaviour for managed execution",
+        "letting the owner choose or remember the agent of a workflow step"
       ],
-      "summary": "Open proposals for connecting managed Sessions to the workflow kernel: attempt association, readiness before dispatch, workflow finish from a Session, batch and handover, native resume after rebind (S07), and multi-instance runs. Session storage and dispatch claims are implemented.",
+      "summary": "Open proposals for connecting managed Sessions to the workflow kernel beyond agent step execution: unattended continuation, batch and handover, native resume after rebind (S07), multi-instance runs, and an owner-chosen agent per step. The attempt association, readiness before dispatch and the finish from a Session are implemented (ADR 0026).",
       "related": [
+        "adr.0026-agent-step-execution",
+        "architecture.runtime.agent-step-execution",
         "ideas.specflow-engine",
         "ideas.specflow-engine.execution-scopes",
         "ideas.specflow-engine.workspace-binding-lifecycle",
@@ -3043,6 +3050,7 @@
       "read_when": [],
       "summary": "The owner can let an agent run one Specification or Task step (\"Run with agent\"). The agent's product CLI writes through a per-user local broker of the Runtime, authenticated by a per-Turn capability and admitted as the Turn's own execution claim; its finish is a proposal the Engine finalizes with the claim settlement once the process is proven stopped; the Engine commits the attempt's attributable work as one commit at finish; decisions only the owner takes wait for Confirm or Reject. Access to owner routes is the configured authentication mode only; the protocol is cooperative, not containment.",
       "related": [
+        "adr.0028-agent-executions-scoped-to-their-checkout",
         "architecture.runtime.agent-step-execution",
         "architecture.workflow.workflow-kernel",
         "architecture.runtime.workspace-execution-claims",
@@ -3052,7 +3060,8 @@
         "adr.0023-neutral-workflow-coordinator-and-manual-execution",
         "adr.0024-tasks-are-resources",
         "reference.api.specification-workflow",
-        "reference.cli.specflow-specification-commands"
+        "reference.cli.specflow-specification-commands",
+        "product.specflow.specification-creation"
       ],
       "scope": "specflow",
       "areas": [
@@ -3070,6 +3079,91 @@
         "commits",
         "confirmation",
         "trust-model"
+      ]
+    },
+    {
+      "id": "adr.0027-locks-released-only-on-positive-evidence",
+      "type": "adr",
+      "title": "A lock is released only on positive evidence that its owner is gone",
+      "status": "current",
+      "file": "docs/architecture/decisions/0027-locks-released-only-on-positive-evidence.md",
+      "read_when": [],
+      "summary": "The Project Home control lock, and the unfinished journal of a Create, are released or taken over without an operator exactly when the recorded owner is provably gone: its PID is not running, or a different process now has that PID (another start or creation time, another boot). A live owner is never overridden; an owner that cannot be judged fails closed and is left to the operator command. The Runtime applies the rule at startup and every waiter applies it while it waits; a Create the Runtime accepted is recorded before the Engine reserves anything and is resumed or settled at the next start.",
+      "related": [
+        "adr.0016-engine-owned-document-commits",
+        "architecture.runtime.document-write-and-commit-queue",
+        "architecture.ai.provider-process-ownership",
+        "engineering.shared.specification-create-recovery"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "cli"
+      ],
+      "tags": [
+        "control-lock",
+        "crash-recovery",
+        "create",
+        "executor-identity",
+        "native-stop"
+      ]
+    },
+    {
+      "id": "adr.0028-agent-executions-scoped-to-their-checkout",
+      "type": "adr",
+      "title": "An agent execution claims its checkout, not the project",
+      "status": "current",
+      "file": "docs/architecture/decisions/0028-agent-executions-scoped-to-their-checkout.md",
+      "read_when": [],
+      "summary": "The execution claim of an agent Turn is the checkout it runs in (`checkout:<workspaceId>`), no longer the whole project. Agents of Specifications in different worktrees run at the same time; the same checkout (the Tasks of one Specification, Specifications sharing a checkout) stays exclusive. Workflow writes are admitted against the claim of the Specification's own checkout; the definitions install stays project-wide. The project caps agents at once with `sessions.maxConcurrentAgents` (default 3). The UI's `project-busy` becomes `checkout-busy`, plus `agent-limit`.",
+      "related": [
+        "adr.0026-agent-step-execution",
+        "adr.0027-locks-released-only-on-positive-evidence",
+        "architecture.runtime.workspace-execution-claims",
+        "architecture.runtime.agent-step-execution",
+        "architecture.runtime.configuration"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "workflow",
+        "ai"
+      ],
+      "tags": [
+        "agent-execution",
+        "claims",
+        "concurrency",
+        "worktrees",
+        "configuration"
+      ]
+    },
+    {
+      "id": "adr.0029-owner-commit-of-checkout-files",
+      "type": "adr",
+      "title": "The owner commits chosen files of a checkout, an agent's failed or taken-over work included",
+      "status": "current",
+      "file": "docs/architecture/decisions/0029-owner-commit-of-checkout-files.md",
+      "read_when": [],
+      "summary": "The owner reads the Git state of a Specification's checkout (branch, base, every uncommitted file by kind: saved in SpecFlow, changed outside SpecFlow, a failed or taken-over agent attempt's work, and which actions wait) and commits chosen files of it. The commit is the manual commit of ADR 0018 with what the owner chose, not only ledger paths: the same lease, claims, journal, verification and queue rule, a revision precondition, and files saved together committed together. A failed attempt commit's hold does not refuse it; the attempt records the commit and is released only when none of its work stays uncommitted. Supersedes \"a manual commit takes ledger paths only\" for this commit.",
+      "related": [
+        "adr.0018-engine-commit-policy-and-manual-commit",
+        "adr.0016-engine-owned-document-commits",
+        "adr.0026-agent-step-execution",
+        "adr.0027-locks-released-only-on-positive-evidence",
+        "reference.api.specification-documents"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "ui"
+      ],
+      "tags": [
+        "manual-commit",
+        "git",
+        "uncommitted",
+        "attempt-commit",
+        "take-over"
       ]
     },
     {
@@ -3111,6 +3205,23 @@
       ]
     },
     {
+      "id": "design-system.implementation.react.component-feedback-and-content",
+      "type": "engineering",
+      "title": "Feedback and document content components",
+      "status": "current",
+      "file": "docs/design-system/implementation/react/component-feedback-and-content.md",
+      "read_when": [
+        "implementing or reviewing initial content appearance, status glyphs, progress position, notices, empty states and Markdown document rendering"
+      ],
+      "summary": "Component contracts for initial content appearance, status glyphs, progress position, notices, empty states and Markdown document rendering.",
+      "related": [
+        "design-system.implementation.react.component-guidelines",
+        "design-system.implementation.react.component-authoring-contract",
+        "design-system.principles.system-boundary"
+      ],
+      "scope": "nevo-ui"
+    },
+    {
       "id": "design-system.implementation.react.component-guidelines",
       "type": "engineering",
       "title": "React component guidelines",
@@ -3128,8 +3239,45 @@
         "design-system.principles.ui-ux-guidelines",
         "design-system.implementation.tailwind.styling-guidelines",
         "design-system.principles.system-boundary",
-        "engineering.shared.testing"
+        "engineering.shared.testing",
+        "design-system.implementation.react.component-feedback-and-content",
+        "design-system.implementation.react.component-input-and-overlay-patterns",
+        "design-system.implementation.react.component-tree-and-scrolling"
       ]
+    },
+    {
+      "id": "design-system.implementation.react.component-input-and-overlay-patterns",
+      "type": "engineering",
+      "title": "Input selection and overlay patterns",
+      "status": "current",
+      "file": "docs/design-system/implementation/react/component-input-and-overlay-patterns.md",
+      "read_when": [
+        "implementing or reviewing choice surfaces, Select and Combobox, option pickers, context switchers, menu notes, Dialog footers, keyboard avoidance and Drawer sheets"
+      ],
+      "summary": "Component contracts for choice surfaces, Select and Combobox, option pickers, context switchers, menu notes, Dialog footers, keyboard avoidance and Drawer sheets.",
+      "related": [
+        "design-system.implementation.react.component-guidelines",
+        "design-system.implementation.react.component-authoring-contract",
+        "design-system.principles.system-boundary"
+      ],
+      "scope": "nevo-ui"
+    },
+    {
+      "id": "design-system.implementation.react.component-tree-and-scrolling",
+      "type": "engineering",
+      "title": "Tree panes and scrolling regions",
+      "status": "current",
+      "file": "docs/design-system/implementation/react/component-tree-and-scrolling.md",
+      "read_when": [
+        "implementing or reviewing tree recipes, shared document-tree panes, docked search, empty search results and scrolling-region semantics"
+      ],
+      "summary": "Component contracts for tree recipes, shared document-tree panes, docked search, empty search results and scrolling-region semantics.",
+      "related": [
+        "design-system.implementation.react.component-guidelines",
+        "design-system.implementation.react.component-authoring-contract",
+        "design-system.principles.system-boundary"
+      ],
+      "scope": "nevo-ui"
     },
     {
       "id": "design-system.implementation.react.item-tabs",
@@ -3232,6 +3380,27 @@
       "related": [
         "design-system.implementation.react.component-guidelines",
         "design-system.principles.ui-ux-guidelines"
+      ]
+    },
+    {
+      "id": "design-system.implementation.theming",
+      "type": "engineering",
+      "title": "Themes, appearance and brand",
+      "status": "current",
+      "file": "docs/design-system/implementation/theming.md",
+      "read_when": [
+        "changing a colour, material, depth or ambient token",
+        "adding a theme or an appearance",
+        "styling a floating, overlay or form surface",
+        "switching or reading the theme in an application",
+        "scoping a runtime brand colour"
+      ],
+      "summary": "Nevo UI colours come from three separate layers: theme (light or dark palette), appearance (materials, control depth, ambient light) and brand (one primary colour). One TypeScript source generates the CSS; materials are unlayered recipes; the theme preference is applied before the first paint and kept by ThemeProvider.",
+      "related": [
+        "design-system.implementation.tailwind.styling-guidelines",
+        "design-system.implementation.library-packaging",
+        "design-system.implementation.react.component-input-and-overlay-patterns",
+        "design-system.implementation.storybook.guidelines"
       ]
     },
     {
@@ -3617,6 +3786,29 @@
       ]
     },
     {
+      "id": "engineering.shared.session-recovery",
+      "type": "engineering",
+      "title": "Managed Session operator recovery",
+      "status": "current",
+      "file": "docs/engineering/shared/session-recovery.md",
+      "read_when": [
+        "containing an unknown Session Turn whose native process cannot be proven stopped",
+        "recovering an old Session record without native process identity"
+      ],
+      "summary": "Read-only evidence collection, provider-process containment and offline backup for unknown managed Session Turns; no forced settlement, dispatch replay or database-row edits.",
+      "related": [
+        "architecture.ai.session-storage-and-lifecycle",
+        "architecture.ai.provider-process-ownership",
+        "architecture.runtime.workspace-execution-claims"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ai",
+        "runtime",
+        "testing"
+      ]
+    },
+    {
       "id": "engineering.shared.specflow-git-recovery",
       "type": "engineering",
       "title": "Durable Engine Git mutations, process coordination and recovery",
@@ -3682,6 +3874,25 @@
       ]
     },
     {
+      "id": "ideas.audits.current-document-dispositions-2026-11-23",
+      "type": "engineering",
+      "title": "Current documentation disposition coverage after the P2 split",
+      "status": "draft",
+      "file": "docs/ideas/audits/2026-11-23-current-document-dispositions.md",
+      "read_when": [
+        "continuing the per-document maintainability audit in issue 206"
+      ],
+      "summary": "Complete current-document coverage inventory with bounded P2 decisions, navigation/ADR structure acceptance, and explicit source-review work still tracked in issue 206; not a claim that the whole audit is complete.",
+      "related": [
+        "ideas.audits.documentation-maintainability-2026-11-22"
+      ],
+      "scope": "repo",
+      "areas": [
+        "docs",
+        "testing"
+      ]
+    },
+    {
       "id": "ideas.audits.documentation-maintainability-2026-11-22",
       "type": "engineering",
       "title": "Current-document maintainability audit and refactor ledger",
@@ -3691,7 +3902,7 @@
         "reviewing the documentation maintainability refactor PR stack",
         "planning follow-up audits of long current documents and retrieval benchmarking"
       ],
-      "summary": "Evidence and disposition ledger for the Create, Task, document-engine, workflow and UI documentation split, with deferred review candidates and unverified retrieval requirements.",
+      "summary": "Evidence and disposition ledger for the Create, Task, document-engine, workflow and UI documentation split, with reviewed P2 ownership changes, retained cohesive contracts, and explicit remaining audit coverage.",
       "related": [
         "ideas.documentation-maintainability",
         "architecture.runtime.specflow-lifecycle",
@@ -5053,6 +5264,39 @@
       ]
     },
     {
+      "id": "ideas.agent-access-policy",
+      "type": "product",
+      "title": "Agent access policy separate from the provider mode",
+      "status": "draft",
+      "file": "docs/ideas/specflow-runtime/agent-access-policy.md",
+      "read_when": [
+        "deciding who may run agent Sessions in provider Auto mode",
+        "confining agent writes or commands to the Specification worktree",
+        "adding roles or per-user limits to agent execution"
+      ],
+      "summary": "Proposed second axis next to the provider mode. An admin-assigned access policy (\"Full access\" or \"Workspace only\") that the user cannot change, enforced with the provider's native sandbox and deny rules where possible.",
+      "related": [
+        "adr.0026-agent-step-execution",
+        "adr.0028-agent-executions-scoped-to-their-checkout"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "runtime",
+        "ai",
+        "security",
+        "ui"
+      ],
+      "tags": [
+        "agent",
+        "sessions",
+        "authorization",
+        "permissions",
+        "auto-mode",
+        "sandbox",
+        "roles"
+      ]
+    },
+    {
       "id": "ideas.audits.2026-11-22-sessions-workflow",
       "type": "product",
       "title": "Sessions and workflow follow-ups — issue 184",
@@ -5072,6 +5316,68 @@
         "ux",
         "sessions",
         "workflow"
+      ]
+    },
+    {
+      "id": "ideas.audits.shell-geometry-2026-11",
+      "type": "product",
+      "title": "App Shell geometry decisions",
+      "status": "draft",
+      "file": "docs/ideas/audits/2026-11-shell-geometry.md",
+      "read_when": [
+        "changing the width or position of the Specifications list, Create Specification or a Specification screen",
+        "changing AppWorkspace fit, the Focused frame or the Bounded workspace rule",
+        "adding a section to Specification Overview or changing its columns",
+        "picking up an open UX finding about the shell, the navigator or mobile"
+      ],
+      "summary": "Owner decisions of November 2026 on SpecFlow screen geometry: one Focused frame that grows to 1440 px for the Specifications list and Create, full width inside a Specification, a two-column Create and Specification Overview, the alternatives that were rejected and why, and the UX findings left open for later work.",
+      "related": [
+        "design-system.principles.layout-and-containment",
+        "design-system.implementation.react.secondary-navigation",
+        "product.specflow.specification-creation",
+        "product.specflow.ui.interaction-model",
+        "product.specflow.ui.specification-overview",
+        "product.specflow.ui.specs-overview"
+      ]
+    },
+    {
+      "id": "ideas.audits.workflow-workbench-decisions-2026-11",
+      "type": "product",
+      "title": "Workflow and Task workbench decisions (November 2026)",
+      "status": "draft",
+      "file": "docs/ideas/audits/2026-11-workflow-workbench-decisions.md",
+      "read_when": [
+        "changing how a Task status, Requires attention or a document state is presented",
+        "changing the Overview Now, the Overview Tasks section, the Tasks page or the Full Task sections",
+        "changing the Close dialog, Close with Git off or the demo Runtime's workflow",
+        "looking for why one of these behaves the way it does"
+      ],
+      "summary": "Owner and coordinator decisions of the November 2026 UX round on the workflow and Task workbench: one status presentation model, Requires attention as \"the user must act\", the Now block, Task rows on the Overview and the Tasks page, Full Task sections, one document content state model, the Close dialog, Close with Git off as archive only, and the demo running the Engine. Each entry names the document that owns the rule.",
+      "related": [
+        "product.specflow.ui.specification-overview",
+        "product.specflow.ui.workflow-execution",
+        "product.specflow.ui.documents-archetypes",
+        "product.specflow.ui.shell-geometry",
+        "architecture.workflow.workflow-kernel",
+        "architecture.runtime.specification-documents",
+        "architecture.runtime.specflow-lifecycle",
+        "adr.0023-neutral-workflow-coordinator-and-manual-execution",
+        "adr.0025-demo-runs-the-engine-in-memory"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "decisions",
+        "status",
+        "attention",
+        "now-block",
+        "tasks",
+        "documents",
+        "close",
+        "demo"
       ]
     },
     {
@@ -5703,6 +6009,52 @@
       ]
     },
     {
+      "id": "product.specflow.specification-create-admission-and-errors",
+      "type": "product",
+      "title": "Specification Create Git admission and error feedback",
+      "status": "current",
+      "file": "docs/product/specflow/specification-create-admission-and-errors.md",
+      "read_when": [
+        "reviewing Create branch protection, blocked submission or uncertain failure copy"
+      ],
+      "summary": "User-visible specification Create Git admission and error feedback with immutable operation identity, authoritative inspection and explicit refusal/unknown-outcome boundaries.",
+      "related": [
+        "product.specflow.specification-creation",
+        "architecture.runtime.specification-create-options",
+        "engineering.shared.specification-create-recovery",
+        "reference.api.specflow-specification-operations",
+        "reference.api.operation-progress"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ]
+    },
+    {
+      "id": "product.specflow.specification-create-progress",
+      "type": "product",
+      "title": "Specification Create progress, retry and return paths",
+      "status": "current",
+      "file": "docs/product/specflow/specification-create-progress.md",
+      "read_when": [
+        "reviewing Create submission, progress, operation monitoring or return-to-form behavior"
+      ],
+      "summary": "User-visible specification Create progress, retry and return paths with immutable operation identity, authoritative inspection and explicit refusal/unknown-outcome boundaries.",
+      "related": [
+        "product.specflow.specification-creation",
+        "architecture.runtime.specification-create-options",
+        "engineering.shared.specification-create-recovery",
+        "reference.api.specflow-specification-operations",
+        "reference.api.operation-progress"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ]
+    },
+    {
       "id": "product.specflow.specification-creation",
       "type": "product",
       "title": "Create Specification and select its workspace",
@@ -5710,13 +6062,15 @@
       "file": "docs/product/specflow/specification-creation.md",
       "read_when": [
         "designing the Create Specification screen",
-        "describing branch defaults, target selection or uncertain responses"
+        "describing branch defaults, target selection or workspace placement"
       ],
-      "summary": "User-facing E2 Create choices and recovery wording without inferred future Git or workflow behavior.",
+      "summary": "Create form choices, accessible blocked submission and workspace/branch defaults; links to the separate Git refusal and progress/retry owners.",
       "related": [
         "reference.api.specflow-specification-operations",
         "reference.api.operation-progress",
-        "architecture.runtime.specflow-lifecycle"
+        "architecture.runtime.specflow-lifecycle",
+        "product.specflow.specification-create-admission-and-errors",
+        "product.specflow.specification-create-progress"
       ],
       "scope": "specflow",
       "areas": [
@@ -6106,9 +6460,11 @@
       "read_when": [
         "designing a UI screen, its navigation, or its back behavior",
         "choosing between an inline surface, an inspector, a sheet, and a page",
-        "defining what state is preserved across navigation"
+        "defining what state is preserved across navigation",
+        "choosing an icon for a product concept, or naming a page in its header and trail",
+        "choosing typography, action emphasis, colour, spacing, containers or disclosure on the Specification Overview, the Task page or a Session"
       ],
-      "summary": "Responsive shell with independent navigation and workspace breakpoints, the product hierarchy and routes, the reachability of every surface, starting a Session and the navigator, Back/Close semantics, and when to use floating, Secondary, pushed-detail, or full-workspace surfaces.",
+      "summary": "Responsive shell with independent navigation and workspace breakpoints, the product hierarchy and routes, the reachability of every surface, starting a Session and the navigator, Back/Close semantics, page identity and the product icon dictionary, the shared visual conventions of the Specification, Task and Session screens, and when to use floating, Secondary, pushed-detail, or full-workspace surfaces.",
       "related": [
         "product.specflow.ui.personas",
         "product.specflow.ui.ai-session-ux",
@@ -6138,23 +6494,22 @@
     {
       "id": "product.specflow.ui.shell-geometry",
       "type": "product",
-      "title": "App Shell geometry decisions",
+      "title": "SpecFlow screen geometry contract map",
       "status": "current",
       "file": "docs/product/specflow/ui/shell-geometry.md",
       "read_when": [
-        "changing the width or position of the Specifications list, Create Specification or a Specification screen",
-        "changing AppWorkspace fit, the Focused frame or the Bounded workspace rule",
-        "adding a section to Specification Overview or changing its columns",
-        "picking up an open UX finding about the shell, the navigator or mobile"
+        "locating the geometry owner for Specifications, Create, Overview or Full Session",
+        "changing the Focused frame or a screen's workspace sizing"
       ],
-      "summary": "Owner decisions of November 2026 on SpecFlow screen geometry: one Focused frame that grows to 1440 px for the Specifications list and Create, full width inside a Specification, a two-column Create and Specification Overview, the alternatives that were rejected and why, and the UX findings left open for later work.",
+      "summary": "Current geometry owners for the Focused frame, Create, Specification Overview, document workspaces and Session inspectors; historical alternatives are separate audit evidence.",
       "related": [
         "design-system.principles.layout-and-containment",
         "design-system.implementation.react.secondary-navigation",
         "product.specflow.specification-creation",
         "product.specflow.ui.interaction-model",
         "product.specflow.ui.specification-overview",
-        "product.specflow.ui.specs-overview"
+        "product.specflow.ui.specs-overview",
+        "product.specflow.ui.full-session"
       ]
     },
     {
@@ -6167,10 +6522,10 @@
         "changing the Specification Overview at /specs/:specId, its sections or their order",
         "changing the one/two-column arrangement, its threshold or focus behaviour",
         "changing Activity history placement or its open/closed default",
-        "changing the Overview Tasks summary or the Tasks page (/specs/:specId/tasks)",
+        "changing the Overview Tasks summary and its links to the full Task inventory",
         "changing what the Overview shows on a project Runtime (Now, Requires attention, Activity events, description)"
       ],
-      "summary": "Specification Overview as the control center of one Specification: summary, Now, Requires attention, the Tasks summary of the configured grouping, Sessions and Documents; the measured two-column arrangement from 1408 px of content width with 16 px hysteresis, focus restore across a crossing, Activity history as an on-demand Secondary, the preparation block, and the Tasks page (/specs/:specId/tasks) with its validated blocking and group filters.",
+      "summary": "Specification Overview as the control center of one Specification: summary, Now, Requires attention, the Tasks summary of the configured grouping, Sessions and Documents; the measured two-column arrangement from 1408 px of content width with 16 px hysteresis, focus restore across a crossing, Activity history as an on-demand Secondary and the preparation block. The separate Task inventory contract owns full-page filters and shared row status presentation.",
       "related": [
         "product.specflow.ui.shell-geometry",
         "product.specflow.ui.interaction-model",
@@ -6179,6 +6534,7 @@
         "reference.api.specification-workspace",
         "reference.api.task-reads",
         "product.specflow.ui.specification-sessions",
+        "product.specflow.ui.specification-tasks",
         "product.specflow.ui.workflow-execution"
       ],
       "scope": "specflow",
@@ -6230,6 +6586,29 @@
       ]
     },
     {
+      "id": "product.specflow.ui.specification-tasks",
+      "type": "product",
+      "title": "Specification Tasks page and Task row presentation",
+      "status": "current",
+      "file": "docs/product/specflow/ui/specification-tasks.md",
+      "read_when": [
+        "changing the Specification Tasks page, its URL filters or Task rows",
+        "changing Task status marks, supporting text or attention overlays"
+      ],
+      "summary": "Full Specification Task inventory, Runtime-owned groups, blocking/group and text filters, reusable Task rows, empty states and presented status/attention semantics.",
+      "related": [
+        "product.specflow.ui.specification-overview",
+        "product.specflow.ui.workflow-execution",
+        "architecture.runtime.task-read-pagination-and-grouping",
+        "reference.api.task-reads"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ]
+    },
+    {
       "id": "product.specflow.ui.specs-overview",
       "type": "product",
       "title": "Specifications list (Specs Overview)",
@@ -6240,7 +6619,7 @@
         "deciding what a Specification row may show or link to",
         "adding a state or a responsive rule to the Specifications list"
       ],
-      "summary": "The Specifications list at \"/\": backend-owned Current sections (Requires attention, Active, Ready, Draft) or a flat list when the Runtime has no work status, the row anatomy and its information budget, Archive milestones, search with filtered counts and forced disclosure, responsive behaviour and states.",
+      "summary": "The Specifications list at \"/\": backend-owned Current sections from where each Specification's workflow run stands (Requires attention, In progress, Not started, Ended) or a flat list when the Runtime has no work status, the row anatomy (the current step, as the Overview's Now names it) and its information budget, Archive milestones, search with filtered counts and forced disclosure, responsive behaviour and states.",
       "related": [
         "product.specflow.ui.interaction-model",
         "product.specflow.ui.shell-geometry",
@@ -6304,16 +6683,13 @@
     {
       "id": "product.specflow.ui.workflow-workbench-decisions",
       "type": "product",
-      "title": "Workflow and Task workbench decisions (November 2026)",
+      "title": "Workflow and Task workbench contract map",
       "status": "current",
       "file": "docs/product/specflow/ui/workflow-workbench-decisions.md",
       "read_when": [
-        "changing how a Task status, Requires attention or a document state is presented",
-        "changing the Overview Now, the Overview Tasks section, the Tasks page or the Full Task sections",
-        "changing the Close dialog, Close with Git off or the demo Runtime's workflow",
-        "looking for why one of these behaves the way it does"
+        "locating the product owner for Task status, attention, Now, document state or Close behavior"
       ],
-      "summary": "Owner and coordinator decisions of the November 2026 UX round on the workflow and Task workbench: one status presentation model, Requires attention as \"the user must act\", the Now block, Task rows on the Overview and the Tasks page, Full Task sections, one document content state model, the Close dialog, Close with Git off as archive only, and the demo running the Engine. Each entry names the document that owns the rule.",
+      "summary": "Topic-to-owner map for the workflow and Task workbench: Task status, attention, Now, Task rows, document content and Close. Current contracts are linked without repeating their rules.",
       "related": [
         "product.specflow.ui.specification-overview",
         "product.specflow.ui.workflow-execution",
@@ -6933,9 +7309,10 @@
         "enabling semantic documentation search or configuring an embedding endpoint",
         "changing the semantic search step of nevo-specflow init",
         "diagnosing a docs or ai.embeddings configuration error",
-        "choosing a relevance cutoff (minSimilarity) for semantic search results"
+        "choosing a relevance cutoff (minSimilarity) for semantic search results",
+        "configuring optional verification of vector-only search results with ai.reranking"
       ],
-      "summary": "The docs namespace (root, search.semantic), the documentation settings file <docs.root>/docs.yaml (taxonomy, proposals, exclude) and the ai.embeddings endpoint (baseUrl, model, optional protocol, spaceId, dimensions, apiKeyEnv, queryInstruction, minSimilarity, batchSize, timeoutMs): which file holds them, how they merge, their validation and defaults, and documentation-only configuration.",
+      "summary": "The docs namespace (root, search.semantic), the documentation settings file <docs.root>/docs.yaml (taxonomy, proposals, exclude) and the ai.embeddings endpoint (baseUrl, model, optional protocol, spaceId, dimensions, apiKeyEnv, queryInstruction, minSimilarity, batchSize, timeoutMs): which file holds them, how they merge, their validation and defaults, optional ai.reranking candidate verification, and documentation-only configuration.",
       "related": [
         "adr.0020-documentation-discovery-is-a-product-capability",
         "adr.0021-product-neutral-ai-semantic-search-engine",

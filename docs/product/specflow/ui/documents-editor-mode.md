@@ -28,12 +28,17 @@ document owns only what they mean in the product. Approved mock: Storybook
 
 - **Layout:** tree is Primary, document Secondary (`AppWorkspace fit="available"`). Wide 25/75, Compact 1/3–2/3; tree max 360 px. At workspace width 840 px or more it is permanently visible, never a drawer.
 
+- **Initial content:** when the authoritative document-tree read reports initial content, show its
+  plain explanation near the opened document's heading. Meaning and copy belong to
+  [Documents tree — content-state presentation](documents-tree.md#content-state-presentation).
+  This explains the glyph marker on touch and does not add an editing action or readiness state.
+
 ### Contents and properties
 
 Only Markdown **preview** with at least two H1–H4 headings has Contents.
 
 - **Wide panel (≥840 px):** text max 760 px; reserve at least 528 px for prose. Sticky Properties/Contents column uses 27% (232–320 px), one-line items with full-title tooltip.
-- **Contents navigation:** one indentation level per actual heading depth; no icons/numbers. Indicate current heading by tint/accent bar and follow reading position. Click scrolls smoothly, or instantly with reduced-motion preference.
+- **Contents navigation:** one indentation level per actual heading depth; no icons/numbers. Indicate current heading by a whole-row tint and follow reading position. Click scrolls smoothly, or instantly with reduced-motion preference.
 - **Narrower panel:** Contents icon next to tab/switcher opens a bottom sheet, also available first in Display menu. It is navigation, not a direct action slot. Choosing focuses the heading; dismissing restores icon focus.
 - **Properties:** collapsed, unframed row with touch target 44 px. No Contents while editing, in plain text or with fewer than two headings.
 

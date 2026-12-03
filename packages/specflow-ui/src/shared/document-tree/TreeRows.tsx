@@ -1,7 +1,7 @@
 import type { ReactNode, Ref } from 'react';
 import {
   Icon,
-  type IconName,
+  type IconGlyph,
   cn,
   treeAttentionGlyphClassName,
   treeAttentionStateLabelClassName,
@@ -18,10 +18,18 @@ import {
 } from '@nevo/ui';
 import { useFlatLevel } from './TreeLevel';
 import { TreeRowTooltip } from './TreeRowTooltip';
+import { TreeStateControl } from './TreeStateControl';
 import type { TreeRowFocus } from './useRovingTree';
+import { productIcons } from '../product-icons';
 
-/** A trailing state the reader must always see (the name gives way to it, never the label). */
+/** A trailing state: persistent text, or an inspectable glyph on compact rows. */
 export interface TreeRowState {
+  /** An independent inspection target, compact below 28rem of row width. */
+  readonly disclosure?: {
+    readonly icon: IconGlyph;
+    readonly title: string;
+    readonly details: readonly string[];
+  };
   readonly text: string;
   /**
    * The row itself needs attention (for example a missing file): the leading glyph becomes the
@@ -53,6 +61,8 @@ interface TreeRowSlots {
   editor?: ReactNode;
   /** The row's actions, a sibling of the row button. */
   menu?: ReactNode;
+  /** A control in front of the row, a sibling of the row button (a selection checkbox). */
+  leading?: ReactNode;
 }
 
 const stateLabelClassName = {
@@ -119,6 +129,7 @@ export function TreeFolderRow({
   focus,
   editor,
   menu,
+  leading,
 }: TreeRowSlots & {
   name: string;
   expanded: boolean;
@@ -133,6 +144,7 @@ export function TreeFolderRow({
       <div className={treeRowClassName}>
         {editor ?? (
           <>
+            {leading}
             <TreeRowTooltip name={name}>
               {(label) => (
                 <button
@@ -176,7 +188,8 @@ export function TreeFolderRow({
 export function TreeDocumentRow({
   name,
   wrap = false,
-  glyph = 'file',
+  glyph = productIcons.document.item,
+  glyphMark,
   lead = false,
   state,
   details = [],
@@ -189,10 +202,13 @@ export function TreeDocumentRow({
   focus,
   editor,
   menu,
+  leading,
 }: TreeRowSlots & {
   name: string;
   wrap?: boolean;
-  glyph?: IconName;
+  glyph?: IconGlyph;
+  /** A quiet fact marked on the existing glyph and read with the file name. */
+  glyphMark?: string;
   lead?: boolean;
   state?: TreeRowState;
   /** Tooltip lines (hover and keyboard focus) after the name. */
@@ -212,24 +228,35 @@ export function TreeDocumentRow({
   const wrapping = state?.wrap === true;
   // Beside folders a leading document starts like a folder: its glyph in the chevron column.
   const inChevronColumn = lead && !flat && !attention;
+  const documentGlyph = glyphMark ? (
+    <span className="relative inline-flex size-icon-md shrink-0 items-center justify-center">
+      <Icon name={glyph} />
+      <span
+        aria-hidden="true"
+        data-tree-glyph-mark=""
+        className="absolute -right-0.5 bottom-0 size-1.5 rounded-full bg-content-secondary ring-2 ring-workspace-material"
+      />
+    </span>
+  ) : (
+    <Icon name={glyph} />
+  );
 
   return (
     <li className={cn(treeNodeClassName, lead && 'mb-2')} data-focus-key={focusKey}>
       <div className={treeRowClassName}>
         {editor ?? (
           <>
-            <TreeRowTooltip name={name} details={details}>
+            {leading}
+            <TreeRowTooltip name={name} details={glyphMark ? [glyphMark, ...details] : details}>
               {(label) => {
                 const leading = (
                   <>
                     {attention ? (
                       <Icon name="triangle-alert" className={treeAttentionGlyphClassName} />
                     ) : inChevronColumn ? (
-                      <span className={treeGlyphSlotClassName}>
-                        <Icon name={glyph} />
-                      </span>
+                      <span className={treeGlyphSlotClassName}>{documentGlyph}</span>
                     ) : (
-                      <Icon name={glyph} />
+                      documentGlyph
                     )}
                     <span
                       ref={label}
@@ -253,7 +280,12 @@ export function TreeDocumentRow({
                       leading
                     )}
                     {spokenDetail && <span className="sr-only">{spokenDetail}</span>}
-                    {state && <StateLabel state={state} />}
+                    {glyphMark && <span className="sr-only"> {glyphMark}</span>}
+                    {state?.disclosure ? (
+                      <span className="sr-only"> {state.text}</span>
+                    ) : (
+                      state && <StateLabel state={state} />
+                    )}
                   </>
                 );
 
@@ -285,6 +317,7 @@ export function TreeDocumentRow({
                 );
               }}
             </TreeRowTooltip>
+            {state?.disclosure && <TreeStateControl name={name} state={state} />}
             {menu}
           </>
         )}

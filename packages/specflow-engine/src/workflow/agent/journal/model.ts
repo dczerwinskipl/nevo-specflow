@@ -4,6 +4,7 @@ import { Type } from 'typebox';
 import { Value } from 'typebox/value';
 
 import { ERROR_DETAIL_PATHS_MAX } from '@nevo/specflow-contracts/documents';
+import { AGENT_OWNER_NOTE_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
 
 import type { JournalKind } from '../../../specs/durable';
 import type { AttemptCommitWait } from '../../../specs/uncommitted/attempts';
@@ -23,6 +24,8 @@ import type { AgentActor, OwnerActor, WorkflowSubject } from '../../state/model'
 
 export const AGENT_ATTEMPT_JOURNAL_VERSION = 1;
 export const AGENT_ATTEMPT_RELATIVE_DIR = 'engine/operations/agent-attempt';
+/** One attempt records at most this many owner messages (`AgentOwnerMessage`). */
+export const AGENT_OWNER_MESSAGES_MAX = 40;
 /** One attempt takes at most this many Turns (each Continue is one). */
 export const AGENT_ATTEMPT_TURNS_MAX = 100;
 /** A Turn's dirty set names at most this many paths; more are cut (`truncated`). */
@@ -31,6 +34,13 @@ export const AGENT_DIRTY_PATHS_MAX = 500;
 export const AGENT_DIRTY_FILE_BYTES_MAX = 64 * 1024 * 1024;
 /** A dirty path longer than this is not named; the set is `truncated`. */
 export const AGENT_DIRTY_PATH_LENGTH_MAX = 1024;
+/**
+ * A commit summary names at most this many of its paths, of at most
+ * {@link AGENT_COMMITTED_PATHS_CHARACTERS_MAX} characters together; more are cut (`truncated`), so
+ * the names never push the journal past its size bound.
+ */
+export const AGENT_COMMITTED_PATHS_MAX = 200;
+export const AGENT_COMMITTED_PATHS_CHARACTERS_MAX = 64 * 1024;
 /**
  * A proposal holds one finish input, whose records fit the stored run record's budget, and the last
  * Turn's dirty set at most {@link AGENT_DIRTY_PATHS_MAX} paths.
@@ -59,10 +69,67 @@ export interface AgentTurnBinding {
    */
   readonly requestDigest?: string;
   /**
+   * The owner's note sent with this Turn (after the brief; a Continue's "note for the agent"),
+   * at most `AGENT_OWNER_NOTE_MAX_LENGTH` characters; absent without one.
+   */
+  readonly ownerNote?: string;
+  /**
    * When the attempt's finalize section ran for this Turn (it records the Turn's outcome and dirty
    * set and, in the same section, settles the Turn's execution claim).
    */
   readonly finalizedAt?: string;
+}
+
+/**
+ * A message the owner wrote to the agent while the attempt was open (the Session's Composer), in the
+ * order sent. Recorded before it is given to the agent, so a restart never loses it:
+ *
+ * - `queued`: not given to the agent yet; the next Turn of the attempt carries it (a Continue, or the
+ *   continuation that starts once the current Turn ended);
+ * - `sent`: written into the running Turn `invocationId`, not yet acknowledged by the provider; it
+ *   counts as queued again once that Turn ended without the acknowledgement
+ *   (`pendingAgentOwnerMessages`), unless the Session's transcript shows it was delivered;
+ * - `delivered`: the provider took it into the agent's conversation, in the Turn `invocationId`, at
+ *   `deliveredAt`: mid-Turn, when the provider echoed it (Claude's `isReplay` with the message's own
+ *   uuid), or as part of the request a Continue's Turn started with. Delivered says the agent was
+ *   given it, never that the model acted on it.
+ */
+export interface AgentOwnerMessage {
+  readonly messageId: string;
+  readonly text: string;
+  readonly sentAt: string;
+  readonly state: 'queued' | 'sent' | 'delivered';
+  readonly invocationId?: string;
+  readonly deliveredAt?: string;
+}
+
+/**
+ * Why the attempt did not continue by itself with the owner's queued messages once its Turn ended
+ * (a changed baseline, a busy project, an execution limit): what the Composer says beside them.
+ * Cleared when a Turn of the attempt is bound.
+ */
+export interface AgentContinueRefusal {
+  /** The agent option's reason (`baseline-changed`, …), else the refusal's code. */
+  readonly reason: string;
+  readonly message: string;
+  readonly at: string;
+}
+
+/**
+ * The owner messages the agent has not read and that no running Turn may still read, in the order
+ * sent: `queued` ones, and `sent` ones whose Turn ended (finalized) or is no longer the current one.
+ */
+export function pendingAgentOwnerMessages(
+  journal: Pick<AgentAttemptJournal, 'turns' | 'ownerMessages'>,
+): readonly AgentOwnerMessage[] {
+  const current = journal.turns.at(-1);
+
+  return (journal.ownerMessages ?? []).filter(
+    (message) =>
+      message.state === 'queued' ||
+      (message.state === 'sent' &&
+        (message.invocationId !== current?.invocationId || current?.finalizedAt !== undefined)),
+  );
 }
 
 /**
@@ -149,6 +216,26 @@ export interface AgentPostActionOutcome {
   readonly code?: string;
   /** The commit a completed `attempt-commit` made. */
   readonly commit?: AgentCommitSummary;
+  /**
+   * `owner`: the owner committed the attempt's work in place of its failed commit (ADR 0029): the
+   * last of their commits that left none of it uncommitted.
+   */
+  readonly by?: 'owner';
+}
+
+/**
+ * An owner's commit of checkout files (ADR 0029) that took some of a failed attempt commit's
+ * paths, recorded `pending` before that commit runs (a crash leaves the intent, which the manual
+ * commit journal of `operationId` resolves), then `committed` with its sha, or dropped when it
+ * committed nothing. Once nothing of the attempt's work is uncommitted, its attempt commit is `done`.
+ */
+export interface AgentOwnerCommit {
+  readonly operationId: string;
+  readonly at: string;
+  readonly state: 'pending' | 'committed';
+  readonly sha?: string;
+  /** The attempt's paths the commit takes (checkout-relative, sorted, bounded). */
+  readonly paths: readonly string[];
 }
 
 /**
@@ -160,6 +247,13 @@ export interface AgentCommitSummary {
   readonly sha?: string;
   readonly documents: number;
   readonly files: number;
+  /**
+   * The checkout-relative paths the commit held, sorted (absent in an older journal), at most
+   * {@link AGENT_COMMITTED_PATHS_MAX}; `truncated` when more were committed. What the history lists
+   * as the attempt's committed work once the ledger no longer holds it.
+   */
+  readonly paths?: readonly string[];
+  readonly truncated?: true;
 }
 
 /**
@@ -189,6 +283,8 @@ export interface AgentPostActionRecord {
   readonly runs?: number;
   /** `attempt-commit`: the declared paths with the hashes recorded when the step was published. */
   readonly declared?: readonly AgentDeclaredPath[];
+  /** `attempt-commit`: the owner's commits of its work while it failed (oldest first). */
+  readonly ownerCommits?: readonly AgentOwnerCommit[];
 }
 
 /**
@@ -267,6 +363,10 @@ export interface AgentAttemptJournal {
   readonly takeOver?: AgentTakeOver;
   /** Only when the finalize held the proposal for the owner's confirmation (D17). */
   readonly confirmation?: AgentOwnerConfirmation;
+  /** The owner's messages to the agent during the attempt, in the order sent. */
+  readonly ownerMessages?: readonly AgentOwnerMessage[];
+  /** Why the attempt did not continue by itself with its queued messages (cleared by a new Turn). */
+  readonly continueRefusal?: AgentContinueRefusal;
 }
 
 /**
@@ -393,6 +493,9 @@ const JournalSchema = Type.Object(
           boundAt: timestamp,
           contextDigest: Type.Optional(sha256),
           requestDigest: Type.Optional(sha256),
+          ownerNote: Type.Optional(
+            Type.String({ minLength: 1, maxLength: AGENT_OWNER_NOTE_MAX_LENGTH }),
+          ),
           finalizedAt: Type.Optional(timestamp),
         },
         closed,
@@ -468,6 +571,29 @@ const JournalSchema = Type.Object(
         closed,
       ),
     ),
+    ownerMessages: Type.Optional(
+      Type.Array(
+        Type.Object(
+          {
+            messageId: uuid,
+            text: Type.String({ minLength: 1, maxLength: AGENT_OWNER_NOTE_MAX_LENGTH }),
+            sentAt: timestamp,
+            state: Type.Union([
+              Type.Literal('queued'),
+              Type.Literal('sent'),
+              Type.Literal('delivered'),
+            ]),
+            invocationId: Type.Optional(uuid),
+            deliveredAt: Type.Optional(timestamp),
+          },
+          closed,
+        ),
+        { maxItems: AGENT_OWNER_MESSAGES_MAX },
+      ),
+    ),
+    continueRefusal: Type.Optional(
+      Type.Object({ reason: text(100), message: text(4000), at: timestamp }, closed),
+    ),
     confirmation: Type.Optional(
       Type.Object(
         {
@@ -514,10 +640,34 @@ const JournalSchema = Type.Object(
                           ),
                           documents: Type.Integer({ minimum: 0 }),
                           files: Type.Integer({ minimum: 0 }),
+                          paths: Type.Optional(
+                            Type.Array(text(AGENT_DIRTY_PATH_LENGTH_MAX), {
+                              maxItems: AGENT_COMMITTED_PATHS_MAX,
+                            }),
+                          ),
+                          truncated: Type.Optional(Type.Literal(true)),
                         },
                         closed,
                       ),
                     ),
+                    by: Type.Optional(Type.Literal('owner')),
+                  },
+                  closed,
+                ),
+                { maxItems: 20 },
+              ),
+            ),
+            ownerCommits: Type.Optional(
+              Type.Array(
+                Type.Object(
+                  {
+                    operationId: uuid,
+                    at: timestamp,
+                    state: Type.Union([Type.Literal('pending'), Type.Literal('committed')]),
+                    sha: Type.Optional(Type.String({ pattern: '^[0-9a-f]{40}(?:[0-9a-f]{24})?$' })),
+                    paths: Type.Array(text(AGENT_DIRTY_PATH_LENGTH_MAX), {
+                      maxItems: AGENT_COMMITTED_PATHS_MAX,
+                    }),
                   },
                   closed,
                 ),

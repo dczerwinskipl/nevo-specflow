@@ -1,0 +1,23 @@
+{
+  "searchableDocuments": 285,
+  "nonProposalDocuments": 192,
+  "chunks": 2773,
+  "nonProposalChunks": 1744,
+  "matchedVectors": 2773,
+  "corpusChunkHashesSha256": "0e3b4ece4c579c80130f527ded3a126b2b366b3f2fc462297d3086f490f8effa",
+  "identity": {
+    "chunkerVersion": 1,
+    "protocol": "openai-compatible",
+    "model": "qwen3-embedding:0.6b",
+    "space": "fp-f0677f1c6344f121",
+    "dimensions": 1024
+  },
+  "embeddingModel": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+  "profile": {
+    "minSimilarity": 0.36,
+    "minScore": 0.016,
+    "minQueryLength": 4
+  },
+  "implementation": "dc9322749b3d871d8f6663d9263f052cd5534651",
+  "rerankerRevision": "22e683669bc0f0bd69640a1354a6d0aebcfeede5"
+}

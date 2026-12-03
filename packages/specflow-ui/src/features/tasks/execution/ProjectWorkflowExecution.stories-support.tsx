@@ -6,7 +6,7 @@ import type { CloseMerge, RepositoryBlocker } from '@nevo/specflow-contracts/spe
 import type { UncommittedAttempt } from '@nevo/specflow-contracts/documents';
 import type { WorkspaceList } from '@nevo/specflow-contracts/workspaces';
 import type { SpecificationWorkspaceResponse } from '@nevo/specflow-contracts/specs/workspace';
-import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type { WorkflowActionProjection, WorkflowHistory } from '@nevo/specflow-contracts/workflow';
 import { ApiError } from '../../../api';
 import { createFixtureSpecsOverviewApi } from '../../../../test-support/specs/overview/api';
 import { createAuthStore } from '../../../auth/store';
@@ -16,6 +16,7 @@ import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModule
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices } from '../../../services';
+import type { CheckoutGitApi } from '../../git/read-model';
 import { createTaskDetailFixture } from '../detail/taskDetail.test-support';
 import {
   authoringApi,
@@ -35,11 +36,17 @@ import {
   confirmationWithCommit,
   finishedAttemptHistory,
   finishedAttemptProjection,
+  NEVO_2_SESSIONS,
+  nevo2AttemptsHistory,
+  specificationAttemptsHistory,
   takenOverAttemptHistory,
   type AttemptCase,
   type ConfirmationCommit,
 } from './agent/agentAttempt.stories-support';
 import {
+  HOLDER_SESSION_ID,
+  HOLDER_SESSION_TITLE,
+  HOLDER_TASK,
   SESSION_ID,
   SESSION_TITLE,
   agentOptions,
@@ -113,8 +120,12 @@ export type FinishedStoryScenario =
  */
 export type HandStoryScenario = 'hand-fresh' | 'hand-owner-work';
 
-/** The Task whose Implementation the owner took over from the agent, with its history. */
-export type HistoryStoryScenario = 'history-taken-over';
+/**
+ * The Task whose Implementation the owner took over from the agent, with its history; the
+ * Specification whose Activity history lists its agent's attempts, one per way an attempt ends.
+ */
+export type HistoryStoryScenario =
+  'history-taken-over' | 'history-specification' | 'history-nevo-2';
 
 /** Another subject's agent holds the project: its outcome is unknown (Overview), or it works (Task). */
 export type HoldStoryScenario = 'hold-outcome-unknown' | 'hold-working';
@@ -152,6 +163,8 @@ const closeScenarios: readonly string[] = [
 ];
 const specScenarios: readonly string[] = [
   'attempt-confirmation',
+  'history-specification',
+  'history-nevo-2',
   'hold-outcome-unknown',
   'waiting',
   'close-blocked',
@@ -430,7 +443,10 @@ function closePreviewOf(scenario: WorkflowStoryScenario) {
 
 /** The projection scenario behind a Specification story. */
 function specificationScenario(scenario: WorkflowStoryScenario): SpecificationWorkflowScenario {
-  return scenario === 'attempt-confirmation' || scenario === 'hold-outcome-unknown'
+  return scenario === 'attempt-confirmation' ||
+    scenario === 'hold-outcome-unknown' ||
+    scenario === 'history-specification' ||
+    scenario === 'history-nevo-2'
     ? 'waiting'
     : closeScenarios.includes(scenario)
       ? 'completed'
@@ -473,21 +489,17 @@ const heldTaskList = {
   ],
 };
 
-/** The projection of a subject while the agent of another subject (t-04) holds the project. */
+/** The projection of a subject while the agent of another subject (t-07) holds its checkout. */
 function withHold(
   base: WorkflowActionProjection,
   kind: 'agent-working' | 'agent-outcome-unknown',
 ): WorkflowActionProjection {
   return {
     ...base,
-    projectHold: {
+    checkoutHold: {
       kind,
-      subject: {
-        specId: SPEC,
-        taskId: 't-04',
-        title: 'Token exchange endpoint and session cookie',
-      },
-      sessionId: SESSION_ID,
+      subject: { specId: SPEC, ...HOLDER_TASK },
+      sessionId: HOLDER_SESSION_ID,
     },
   };
 }
@@ -525,11 +537,65 @@ function agentCaseOf(scenario: WorkflowStoryScenario): AgentCase | undefined {
   return scenario.startsWith('agent-') ? (scenario.slice('agent-'.length) as AgentCase) : undefined;
 }
 
+/**
+ * The workflow history as far as a subject's Last hand-off reads it: the attempt (or return) that
+ * made it, with its feedback.
+ */
+function handoffHistory(projection: WorkflowActionProjection): WorkflowHistory {
+  const handoff = projection.handoff;
+  const subject = projection.subject;
+  const items: WorkflowHistory['items'] =
+    handoff?.kind === 'transition'
+      ? [
+          {
+            kind: 'attempt',
+            sequence: 1,
+            step: handoff.from.step,
+            stepTitle: handoff.from.title,
+            attempt: handoff.from.attempt,
+            startedAt: handoff.from.at ?? '2026-11-13T11:00:00Z',
+            ...(handoff.from.at ? { endedAt: handoff.from.at } : {}),
+            ...(handoff.from.actor ? { actor: handoff.from.actor } : {}),
+            outcome: {
+              kind: 'transition',
+              transition: handoff.transition,
+              ...(handoff.result ? { result: handoff.result } : {}),
+              ...(handoff.feedback ? { feedback: handoff.feedback } : {}),
+              artifacts: handoff.artifacts,
+            },
+            ...(handoff.label ? { transitionLabel: handoff.label } : {}),
+          },
+        ]
+      : handoff?.kind === 'return'
+        ? [
+            {
+              kind: 'return',
+              sequence: 1,
+              at: handoff.at,
+              to: 'implement',
+              ...(handoff.feedback ? { feedback: handoff.feedback } : {}),
+            },
+          ]
+        : [];
+
+  return { subject, items };
+}
+
 /** The projection reads no Git: a dirty checkout shows only in the check and the refused start. */
 const projectedAgent = (agentCase: AgentCase) =>
-  agentOptions[agentCase === 'dirty' ? 'fresh' : agentCase];
+  agentOptions[agentCase === 'dirty' || agentCase === 'dirty-taken-over' ? 'fresh' : agentCase];
 
-function services(scenario: WorkflowStoryScenario, confirmationCommit?: ConfirmationCommit) {
+/** The checkout's Git in a story: off unless the story gives one (`features/git` stories). */
+const GIT_OFF: CheckoutGitApi = {
+  state: () => Promise.resolve({ git: 'off' }),
+  commit: () => new Promise(() => undefined),
+};
+
+function services(
+  scenario: WorkflowStoryScenario,
+  confirmationCommit?: ConfirmationCommit,
+  git: CheckoutGitApi = GIT_OFF,
+) {
   const state = { version: 4, findings: false };
   const agentCase = agentCaseOf(scenario);
   const handOver = scenario === 'hand-fresh' || scenario === 'hand-owner-work';
@@ -612,22 +678,33 @@ function services(scenario: WorkflowStoryScenario, confirmationCommit?: Confirma
     retryAttemptCommit: never,
     confirmResult: never,
     takeOverAgentExecution: never,
-    history: () =>
-      scenario === 'attempt-confirmation' && confirmationCommit
-        ? Promise.resolve(confirmationAttemptHistory(confirmationCommit) as never)
+    history: (subject) =>
+      scenario === 'attempt-confirmation'
+        ? Promise.resolve(confirmationAttemptHistory(confirmationCommit ?? 'committed') as never)
         : scenario === 'history-taken-over'
           ? Promise.resolve(takenOverAttemptHistory() as never)
-          : finished
-            ? Promise.resolve(
-                finishedAttemptHistory(
-                  scenario === 'finished-committed'
-                    ? { state: 'committed', sha: STORY_SHA, documents: 2, files: 3 }
-                    : scenario === 'finished-commit-pending'
-                      ? { state: 'pending' }
-                      : { state: 'failed', code: 'COMMIT_BLOCKED' },
-                ) as never,
-              )
-            : never(),
+          : scenario === 'history-specification'
+            ? Promise.resolve(specificationAttemptsHistory() as never)
+            : scenario === 'history-nevo-2'
+              ? Promise.resolve(nevo2AttemptsHistory() as never)
+              : finished
+                ? Promise.resolve(
+                    finishedAttemptHistory(
+                      scenario === 'finished-committed'
+                        ? { state: 'committed', sha: STORY_SHA, documents: 2, files: 3 }
+                        : scenario === 'finished-commit-pending'
+                          ? { state: 'pending' }
+                          : { state: 'failed', code: 'COMMIT_BLOCKED' },
+                    ) as never,
+                  )
+                : // Any other subject: the attempt behind its Last hand-off, so View feedback opens it.
+                  Promise.resolve(
+                    handoffHistory(
+                      subject.taskId
+                        ? taskProjection()
+                        : specificationWorkflowProjection(specificationScenario(scenario)),
+                    ),
+                  ),
     rejectResult: never,
     closePreview: () => closePreviewOf(scenario),
     // An agent Session still works in the worktree of the blocked Specification.
@@ -643,6 +720,7 @@ function services(scenario: WorkflowStoryScenario, confirmationCommit?: Confirma
   const defaults = createSpecFlowAppServices();
 
   return createSpecFlowAppServices({
+    checkoutGitApi: git,
     authStore: createAuthStore(defaults.authApi, {
       authenticationRequired: false,
       authenticated: false,
@@ -660,9 +738,13 @@ function services(scenario: WorkflowStoryScenario, confirmationCommit?: Confirma
           : Promise.resolve(storyWorkspaces),
     },
     taskApi: {
-      // Only the hold reason of the blocked story's held Task is read from the Tasks page read.
-      getTaskList: () =>
-        scenario === 'close-blocked' ? Promise.resolve(heldTaskList as never) : never(),
+      // The blocked story reads its held Task's hold reason; an open Overview group reads its Tasks.
+      getTaskList: (specId, query) =>
+        scenario === 'close-blocked'
+          ? Promise.resolve(heldTaskList as never)
+          : query.group
+            ? groupTaskList(scenario, specId, query.group)
+            : never(),
       getTask: () => {
         const response = taskResponse('started');
 
@@ -811,6 +893,40 @@ type WorkspaceTasks = Extract<
   { state: 'available' }
 >['data'];
 
+/** A workspace Task as the Tasks page row: neutral facts, the story reads its title, type and status. */
+function listEntryOf(task: WorkspaceTasks['groups'][number]['tasks'][number]) {
+  return {
+    id: task.id,
+    title: task.title,
+    type: task.type ?? { id: 'task', title: 'Task' },
+    dependsOn: task.dependsOn ?? [],
+    status: task.status,
+    facts: {
+      preparation: 'ready' as const,
+      escalated: false,
+      position: { state: 'not-started' as const },
+      startable: false,
+      startBlockers: [],
+      definitionChanged: false,
+    },
+  };
+}
+
+/** The Tasks page read of one group (`?group=`), from the scenario's own Tasks. */
+async function groupTaskList(scenario: WorkflowStoryScenario, specId: string, groupId: string) {
+  const workspace = await specificationWorkspace(scenario);
+  const tasks = workspace.sections.tasks;
+  const group =
+    tasks.state === 'available' ? tasks.data.groups.find((item) => item.id === groupId) : undefined;
+
+  return {
+    specId,
+    groups: group ? [{ ...group, tasks: group.tasks.map(listEntryOf) }] : [],
+    progress: { completed: 0, total: 0, cancelled: 0, ended: 0, onHold: 0 },
+    attention: [],
+  };
+}
+
 /**
  * The Tasks section as the Runtime keeps it consistent: the groups, the counts Now and the Close
  * facts read (`completed`/`total` without the cancelled ones), and the Overview's compact summary
@@ -833,16 +949,92 @@ function tasksSection(
       total: all.length - cancelled,
       cancelled,
       onHold: count('on-hold'),
+      // As the Runtime builds it: a `row` group previews its first two Tasks (and starts open), a
+      // `compact` one is its count (and starts collapsed).
       overview: {
-        rows: [],
-        compact: groups.map((group) => ({
-          groupId: group.id,
-          name: group.name,
-          count: group.tasks.length,
-        })),
+        rows: groups
+          .filter((group) => group.summary === 'row' && group.tasks.length > 0)
+          .map((group) => ({
+            groupId: group.id,
+            name: group.name,
+            count: group.tasks.length,
+            tasks: group.tasks.slice(0, 2).map(listEntryOf),
+            more: Math.max(0, group.tasks.length - 2),
+          })),
+        compact: groups
+          .filter((group) => group.summary !== 'row' && group.tasks.length > 0)
+          .map((group) => ({
+            groupId: group.id,
+            name: group.name,
+            count: group.tasks.length,
+          })),
       },
     },
   };
+}
+
+/**
+ * The Activity history events of the history stories: a "Session started" per Session (those of an
+ * attempt are represented by it and left out of the timeline; a chat Session outside the workflow
+ * keeps its event) and "Specification created".
+ */
+function historyActivity(
+  scenario: WorkflowStoryScenario,
+): SpecificationWorkspaceResponse['sections']['activity'] {
+  const started = (id: string, title: string, occurredAt: string) => ({
+    id: `session-started.${id}`,
+    occurredAt,
+    kind: 'session' as const,
+    event: 'session_started' as const,
+    title,
+    description: 'Session started',
+    targetId: id,
+    relatedSessionId: id,
+  });
+  const created = (daysAgo: number) => {
+    const day = new Date();
+    day.setDate(day.getDate() - daysAgo);
+    const pad = (value: number) => String(value).padStart(2, '0');
+
+    return {
+      id: 'specification-created',
+      occurredAt: `${String(day.getFullYear())}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`,
+      kind: 'info' as const,
+      event: 'specification_created' as const,
+      title: 'Specification created',
+      description: '',
+    };
+  };
+
+  if (scenario === 'history-nevo-2') {
+    return {
+      state: 'available',
+      data: {
+        items: [
+          ...NEVO_2_SESSIONS.map((session) => started(session.id, session.title, session.at)),
+          created(1),
+        ],
+      },
+    };
+  }
+
+  if (scenario === 'history-specification') {
+    const chat = new Date();
+    chat.setHours(0, 20, 0, 0);
+
+    return {
+      state: 'available',
+      data: {
+        items: [
+          started('s-chat', 'Questions about the install matrix', chat.toISOString()),
+          started(PLAN_SESSION_ID, PLAN_SESSION_TITLE, chat.toISOString()),
+          created(2),
+        ],
+      },
+    };
+  }
+
+  return { state: 'available', data: { items: [] } };
 }
 
 /**
@@ -874,10 +1066,28 @@ async function specificationWorkspace(
                 attention: [],
               },
             },
+            activity: scenario.startsWith('history-')
+              ? historyActivity(scenario)
+              : plain.sections.activity,
             sessions: {
               state: 'available',
               data: {
                 items: [
+                  ...(scenario === 'history-nevo-2'
+                    ? NEVO_2_SESSIONS.map((session) => ({
+                        id: session.id,
+                        title: session.title,
+                        status: 'quiet' as const,
+                        taskIds: [],
+                        providerId: 'claude',
+                        // As the live Runtime names them: the provider's own product title.
+                        providerTitle: 'Claude Code',
+                        modelTitle: 'Opus 5.5',
+                        // The effort the owner chose at Create (dogfood 4b: "Opus 5.5 · high").
+                        effort: 'high',
+                        updatedAt: session.at,
+                      }))
+                    : []),
                   ...(scenario === 'attempt-confirmation'
                     ? [
                         {
@@ -890,15 +1100,32 @@ async function specificationWorkspace(
                         },
                       ]
                     : []),
+                  // The Session of the other Task whose agent holds the checkout or left files.
+                  ...(scenario.startsWith('hold-') ||
+                  scenario === 'agent-checkout-busy' ||
+                  scenario === 'agent-dirty-taken-over'
+                    ? [
+                        {
+                          id: HOLDER_SESSION_ID,
+                          title: HOLDER_SESSION_TITLE,
+                          status:
+                            scenario === 'hold-outcome-unknown'
+                              ? ('unknown' as const)
+                              : scenario === 'agent-dirty-taken-over'
+                                ? ('quiet' as const)
+                                : ('active' as const),
+                          taskIds: [HOLDER_TASK.taskId],
+                          providerId: 'claude',
+                          providerTitle: 'Claude',
+                          modelTitle: 'Sonnet 5',
+                          updatedAt: '2026-11-13T10:05:00.000Z',
+                        },
+                      ]
+                    : []),
                   {
                     id: SESSION_ID,
                     title: SESSION_TITLE,
-                    status:
-                      scenario === 'hold-outcome-unknown'
-                        ? 'unknown'
-                        : scenario === 'hold-working'
-                          ? 'active'
-                          : 'quiet',
+                    status: 'quiet',
                     taskIds: [TASK],
                     providerId: 'claude',
                     providerTitle: 'Claude',
@@ -978,6 +1205,21 @@ async function specificationWorkspace(
     ]);
   }
 
+  if (scenario.startsWith('attempt-') || agentCaseOf(scenario) || scenario.startsWith('hold-')) {
+    // The Task the agent works on, by the title its own page shows ("Kept so far" and Run with
+    // agent name it).
+    return withTasks(
+      data.groups.map((group) => ({
+        ...group,
+        tasks: group.tasks.map((task) =>
+          task.id === TASK
+            ? { ...task, title: 'Token exchange endpoint and session cookie' }
+            : task,
+        ),
+      })),
+    );
+  }
+
   if (scenario !== 'abandoned') {
     return withTasks(data.groups);
   }
@@ -1007,10 +1249,13 @@ async function specificationWorkspace(
 export function WorkflowExecutionFixture({
   scenario,
   confirmationCommit,
+  git,
 }: {
   readonly scenario: WorkflowStoryScenario;
   /** `attempt-confirmation`: the commit of the agent's result, read from the history. */
   readonly confirmationCommit?: ConfirmationCommit;
+  /** The checkout's Git state and commit (off by default). */
+  readonly git?: CheckoutGitApi;
 }) {
   const setup = useMemo(() => {
     const query = createSpecFlowQueryClient();
@@ -1020,11 +1265,11 @@ export function WorkflowExecutionFixture({
       : `/specs/${SPEC}/tasks/${TASK}`;
     const router = createSpecFlowRouter(
       createMemoryHistory({ initialEntries: [path] }),
-      services(scenario, confirmationCommit),
+      services(scenario, confirmationCommit, git),
     );
 
     return { query, router };
-  }, [scenario, confirmationCommit]);
+  }, [scenario, confirmationCommit, git]);
 
   return (
     <QueryClientProvider client={setup.query}>

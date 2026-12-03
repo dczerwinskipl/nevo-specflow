@@ -1,23 +1,16 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { Check, Copy, WrapText } from 'lucide-react';
+import { Check, Copy } from 'lucide-react';
 import type { ContentRef, ToolActionSummary } from '@nevo/specflow-contracts/sessions';
-import {
-  Alert,
-  Button,
-  Collapsible,
-  Spinner,
-  Timeline,
-  Typography,
-  useWorkspaceCapabilities,
-} from '@nevo/ui';
+import { Alert, Button, Collapsible, Spinner, Timeline, Typography } from '@nevo/ui';
 import type { ManagedSessionsApi } from './api';
 import { historyEntry } from './pagedHistoryAnchor';
 import { ToolActionHeader } from './ToolActionHeader';
 import { ToolDetailCode } from './ToolDetailCode';
-import { workStateTone } from './workStatus';
+import { workMarkerTone, workStateTone } from './workStatus';
+import { workOperationIcon } from './workOperationIcon';
 import { useCodeWrapPreference } from './codeWrapPreference';
 import type { CodeLanguage } from '../../../shared/code-view';
 import { copyText } from '../../../shared/clipboard/copyText';
@@ -102,9 +95,11 @@ function CopyTextButton({ text, label }: { text: string; label: string }) {
           });
         }}
       >
-        <ResponsiveLabel>
+        {/* A block action is icon-only at every width, its words the accessible name and tooltip
+            (interaction-model.md "Page-level toggles"): a page toggle's words follow the header. */}
+        <span className="sr-only">
           {copied ? t('managedSession.copy.copied') : t('managedSession.workInspector.copy')}
-        </ResponsiveLabel>
+        </span>
       </Button>
       <span role="status" aria-live="polite" className="sr-only">
         {copied ? t('managedSession.copy.copied') : ''}
@@ -113,45 +108,9 @@ function CopyTextButton({ text, label }: { text: string; label: string }) {
   );
 }
 
-/**
- * A code header action's words: beside its icon where the shell can split (desktop), an
- * icon-only button where it cannot (a phone, `useWorkspaceCapabilities`, the signal the Composer's
- * pickers use), the words kept as its accessible name and tooltip.
- */
-function ResponsiveLabel({ children }: { children: string }) {
-  const { supportsSplit, measured } = useWorkspaceCapabilities();
-
-  return measured && !supportsSplit ? <span className="sr-only">{children}</span> : children;
-}
-
-/**
- * "Wrap lines" for every code block of the screen: one toggle in the screen's header, since the
- * choice is one for all blocks and remembered (owner, 2026-11-25: a toggle on each block that
- * changed all of them read as broken). Each block keeps only its own Copy.
- */
-export function WrapLinesToggle() {
-  const { t } = useTranslation();
-  const [wrap, setWrap] = useCodeWrapPreference();
-  const label = t('managedSession.workInspector.wrapLines');
-
-  return (
-    <Button
-      aria-pressed={wrap}
-      title={label}
-      leadingIcon={WrapText}
-      size="sm"
-      variant={wrap ? 'secondary' : 'ghost'}
-      onClick={() => setWrap(!wrap)}
-      data-wrap-lines=""
-    >
-      <ResponsiveLabel>{label}</ResponsiveLabel>
-    </Button>
-  );
-}
-
 /** One labelled code block of a ToolAction: its label, then Copy (the original text, never a
  * reformatted presentation), then the text on the product's code view. Wrap lines is the screen's
- * (`WrapLinesToggle`). */
+ * (a header action of the `actions` screen, `WorkInspector.tsx`). */
 function CodeSection({
   label,
   copyLabel,
@@ -373,9 +332,15 @@ function ToolActionContent({
   source,
   withHeader,
   asHeading = false,
+  withHeading = true,
+  authorization,
 }: {
   item: ToolActionSummary;
   source: ContentSource;
+  /** False where the screen's own header already names the action. */
+  withHeading?: boolean;
+  /** How the permission for this action was answered, between what it ran and its result. */
+  authorization?: ReactNode;
   /** Render the header (`ToolActionHeader`) as the first part of the content. */
   withHeader: boolean;
   /** The single-action screen's own heading (no parent Work title above it). */
@@ -394,7 +359,9 @@ function ToolActionContent({
     // `gap-5`: the screen's section rhythm (20px) between the header, the readable input, the
     // response and the raw parameters — separate blocks, not one stack of captions.
     <div className="grid min-w-0 gap-5">
-      {withHeader && <ToolActionHeader item={item} asHeading={asHeading} />}
+      {withHeader && (
+        <ToolActionHeader item={item} asHeading={asHeading} withHeading={withHeading} />
+      )}
       {blocks.map((block) => (
         <CodeSection
           key={block.key}
@@ -405,6 +372,7 @@ function ToolActionContent({
           lineNumbers={block.lineNumbers}
         />
       ))}
+      {authorization}
       {output.data && (
         // Shown with workspace paths relative; Copy keeps the tool's own text.
         <CodeSection
@@ -476,7 +444,11 @@ export function ToolActionTimelineItem({
 }) {
   return (
     <Timeline.Item {...historyEntry(item.actionId)}>
-      <Timeline.Marker active={item.state === 'active'} tone={workStateTone(item.state)} />
+      <Timeline.Marker
+        active={item.state === 'active'}
+        icon={workOperationIcon(item.operation)}
+        tone={workMarkerTone(item.state)}
+      />
       <Timeline.Content title={<ToolActionContent item={item} source={source} withHeader />} />
     </Timeline.Item>
   );
@@ -502,14 +474,26 @@ export function SingleToolActionDetail({
   item,
   source,
   withHeader,
+  authorization,
 }: {
   item: ToolActionSummary;
   source: ContentSource;
+  authorization?: ReactNode;
   /**
    * Heads the content with the action's header (as the screen's heading). False when the workspace
    * already shows it in the detail header row (`SingleToolActionHeader`, `detailHeader`).
    */
   withHeader: boolean;
 }) {
-  return <ToolActionContent item={item} source={source} withHeader={withHeader} asHeading />;
+  return (
+    <ToolActionContent
+      item={item}
+      source={source}
+      withHeader={withHeader}
+      asHeading
+      // Where it heads the content, the screen's own header names the action already.
+      withHeading={false}
+      authorization={authorization}
+    />
+  );
 }

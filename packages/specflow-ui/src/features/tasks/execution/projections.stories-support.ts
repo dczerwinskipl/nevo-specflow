@@ -84,6 +84,7 @@ export const buildWorkflow = {
 export type TaskWorkflowScenario =
   | 'first-start'
   | 'on-hold'
+  | 'dependencies'
   | 'review'
   | 'rework'
   | 'implement-gate'
@@ -227,6 +228,20 @@ function taskFixture(
       },
       task: lifecycle(false),
       taskAuthoring,
+    };
+  }
+
+  if (scenario === 'dependencies') {
+    // Approved, never started, held by two dependencies that are still open.
+    const held = taskFixture('on-hold', options);
+
+    return {
+      ...held,
+      position: {
+        ...(held.position as Extract<FixtureProjection['position'], { kind: 'blocked' }>),
+        blockers: [{ kind: 'dependencies', waitingFor: ['t-01', 't-02'], unsatisfiable: [] }],
+      },
+      task: lifecycle(false),
     };
   }
 
@@ -383,7 +398,7 @@ function taskFixture(
           },
           transition: 'changes-requested',
           label: 'Changes requested',
-          result: 'changes-requested',
+          result: 'fail',
           feedback:
             'The refresh path drops the original return URL when the cookie expires mid-request. Keep it in the state parameter and add a test for the expiry case.',
           artifacts: [],
@@ -419,14 +434,14 @@ function taskFixture(
           : [
               {
                 id: 'approved',
-                result: 'approved',
+                result: 'pass',
                 label: 'Approved',
                 target: { kind: 'terminal', outcome: 'completed' },
                 feedback: 'optional',
               },
               {
                 id: 'changes-requested',
-                result: 'changes-requested',
+                result: 'fail',
                 label: 'Changes requested',
                 target: { kind: 'step', step: 'implement' },
                 targetTitle: 'Implementation',
@@ -492,7 +507,7 @@ function readyForAgent(agent: AgentOption): FixtureProjection {
           },
           transition: 'changes-requested',
           label: 'Changes requested',
-          result: 'changes-requested',
+          result: 'fail',
           feedback:
             'The refresh path drops the original return URL when the cookie expires mid-request. Keep it in the state parameter and add a test for the expiry case.',
           artifacts: [],
@@ -528,7 +543,7 @@ function reviewByAgent(): WorkflowActionProjection {
       exits: [
         {
           id: 'approved',
-          result: 'approved',
+          result: 'pass',
           label: 'Approved',
           target: { kind: 'terminal', outcome: 'completed' },
           feedback: 'optional',
@@ -550,7 +565,7 @@ function reviewByAgent(): WorkflowActionProjection {
         },
         {
           id: 'changes-requested',
-          result: 'changes-requested',
+          result: 'fail',
           label: 'Changes requested',
           target: { kind: 'step', step: 'implement' },
           targetTitle: 'Implementation',
@@ -569,7 +584,11 @@ function reviewByAgent(): WorkflowActionProjection {
 /** The Task resource facts that match a projection scenario. */
 export function taskResourceFor(scenario: TaskWorkflowScenario): TaskResourceFacts {
   const held = scenario === 'on-hold';
-  const started = scenario !== 'first-start' && scenario !== 'ready-agent' && !held;
+  const started =
+    scenario !== 'first-start' &&
+    scenario !== 'ready-agent' &&
+    scenario !== 'dependencies' &&
+    !held;
   const spike = scenario === 'spike-gate' || scenario === 'spike-gate-met';
   const position: TaskResourceFacts['position'] = started
     ? {

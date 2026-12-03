@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { SessionsRuntime } from '../../sessions';
 import {
+  createSpecificationSessionInput,
   createWorkspaceSessionContribution,
   recommendSessions,
   sessionAttentionOf,
@@ -122,6 +123,63 @@ describe('workspace Session section policy', () => {
     expect(result.sessionIdentities?.map((identity) => identity.sessionId)).toContain('s-2');
   });
 
+  it('reads for the Specifications list the Sessions that wait for input, as the section does', async () => {
+    const rows = [
+      { sessionId: 'asking', readiness: 'requiresAttention' },
+      { sessionId: 'working', readiness: 'busy' },
+    ].map((row, index) => ({
+      ...row,
+      projectId: 'project',
+      specId: 'spec',
+      createdSeq: 2 - index,
+      updatedAt: '2026-12-02T08:12:00.000Z',
+    }));
+    const call = (request: { op: string; sessionIds?: string[] }) =>
+      Promise.resolve(
+        request.op === 'list'
+          ? { rows, hasMore: false }
+          : request.sessionIds!.map((sessionId) => ({
+              sessionId,
+              title: 'Gather requirements · attempt 1',
+              providerId: 'fake',
+              readiness: rows.find((row) => row.sessionId === sessionId)!.readiness,
+              activeTurn: { turnId: 't' },
+              createdAt: '2026-12-02T08:12:00.000Z',
+              updatedAt: '2026-12-02T08:12:00.000Z',
+            })),
+      );
+    const sessions = {
+      coordinator: { store: { call }, provider: () => undefined },
+    } as unknown as SessionsRuntime;
+
+    const origins = vi.fn(() =>
+      Promise.resolve(new Map([['asking', { step: 'gather', attempt: 1 } as never]])),
+    );
+    const agentSteps = { origins, title: () => 'Gather requirements · attempt 1' };
+    expect(await createSpecificationSessionInput({ sessions, agentSteps })('spec')).toEqual({
+      attention: [
+        expect.objectContaining({
+          kind: 'session',
+          targetId: 'asking',
+          code: 'session-input',
+          title: 'Gather requirements · attempt 1',
+        }),
+      ],
+      identities: [{ projectId: 'project', sessionId: 'asking', specId: 'spec' }],
+    });
+    expect(origins).toHaveBeenCalledTimes(1);
+    // Nothing waits: the step origins (a workflow read) are never read.
+    rows[0]!.readiness = 'ready';
+    expect(
+      (await createSpecificationSessionInput({ sessions, agentSteps })('spec'))?.attention,
+    ).toEqual([]);
+    expect(origins).toHaveBeenCalledTimes(1);
+    // Sessions turned off: no reading, not an empty one.
+    expect(
+      await createSpecificationSessionInput({ sessions: {} as SessionsRuntime })('spec'),
+    ).toBeUndefined();
+  });
+
   it('titles the Sessions at read time when a title source is given, keeping the stored one otherwise', async () => {
     const summaries: Record<string, string | undefined> = {
       old: 'Agent step execution',
@@ -154,18 +212,26 @@ describe('workspace Session section policy', () => {
       projectId: 'project',
       coordinator: { store: { call }, provider: () => undefined, usable: () => true },
     } as unknown as SessionsRuntime;
-    const derived = new Map([
-      ['old', 'Break the solution down · attempt 1'],
-      ['untitled', 'Implement · attempt 2 · Login form'],
-      ['renamed', 'Review · attempt 1'],
+    const origins = new Map([
+      ['old', { stepId: 'breakdown', stepTitle: 'Break the solution down', attempt: 1 }],
+      [
+        'untitled',
+        {
+          stepId: 'implement',
+          stepTitle: 'Implement',
+          attempt: 2,
+          taskId: 'T-1',
+          taskTitle: 'Login form',
+        },
+      ],
+      ['renamed', { stepId: 'review', stepTitle: 'Review', attempt: 1 }],
     ]);
+    const title = (stored: string | undefined, origin: { stepTitle: string; attempt: number }) =>
+      stored === 'My notes' ? stored : `${origin.stepTitle} · attempt ${String(origin.attempt)}`;
     const read = createWorkspaceSessionContribution({
       sessions,
       projectId: () => 'project',
-      sessionTitles: () =>
-        Promise.resolve((sessionId, stored) =>
-          stored === 'My notes' ? stored : (derived.get(sessionId) ?? stored),
-        ),
+      agentSteps: { origins: () => Promise.resolve(origins), title },
     });
 
     const result = await read('spec', { authz: { can: () => true } as never });
@@ -173,10 +239,12 @@ describe('workspace Session section policy', () => {
 
     expect(data?.items.map((item) => [item.id, item.title])).toEqual([
       ['old', 'Break the solution down · attempt 1'],
-      ['untitled', 'Implement · attempt 2 · Login form'],
+      ['untitled', 'Implement · attempt 2'],
       // A title the owner gave is kept.
       ['renamed', 'My notes'],
     ]);
+    // Each row carries its structured origin, so a client words its lines without parsing titles.
+    expect(data?.items.map((item) => item.agentStep)).toEqual([...origins.values()]);
     expect(result.sessionStarts?.map((start) => start.title)).toEqual(
       data?.items.map((item) => item.title),
     );
@@ -185,7 +253,7 @@ describe('workspace Session section policy', () => {
     const failing = createWorkspaceSessionContribution({
       sessions,
       projectId: () => 'project',
-      sessionTitles: () => Promise.reject(new Error('definitions unreadable')),
+      agentSteps: { origins: () => Promise.reject(new Error('definitions unreadable')), title },
     });
     const fallback = await failing('spec', { authz: { can: () => true } as never });
     expect(
@@ -193,5 +261,10 @@ describe('workspace Session section policy', () => {
         ? fallback.section.data.items.map((item) => item.title)
         : [],
     ).toEqual(['Agent step execution', undefined, 'My notes']);
+    expect(
+      fallback.section.state === 'available'
+        ? fallback.section.data.items.some((item) => item.agentStep)
+        : true,
+    ).toBe(false);
   });
 });

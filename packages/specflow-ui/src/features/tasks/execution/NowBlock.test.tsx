@@ -12,10 +12,16 @@ import { stubLayoutApis } from '../../../../test-support/app/stubLayoutApis';
 import { fakeTaskAuthoringApi } from '../authoring/authoring.test-support';
 import { specificationActionsKey } from '../read-model/specificationActions';
 import type { WorkflowExecutionApi } from './api';
-import { SPEC, dominik, withExits } from './projections.stories-support';
+import { SPEC, dominik, taskWorkflowProjection, withExits } from './projections.stories-support';
+import { NowBlock } from './NowBlock';
 import { WorkflowNow } from './WorkflowNow';
+import type { NowLinks } from './StartBlockerLines';
+import type { FeedbackRef } from './feedback/feedbackRef';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
 
 const never = () => new Promise<never>(() => undefined);
 
@@ -99,16 +105,18 @@ function breakdown(attempt = 1): WorkflowActionProjection {
 function OverviewNow({
   projection,
   onNewTask,
+  links = {},
 }: {
   readonly projection: WorkflowActionProjection;
   readonly onNewTask?: () => void;
+  readonly links?: NowLinks;
 }) {
   return (
     <WorkflowNow
       subject={{ specId: SPEC }}
       projection={projection}
       headingId="now"
-      links={{}}
+      links={links}
       artifactOptions={[]}
       specification={{ specId: SPEC, ...(onNewTask ? { onNewTask } : {}) }}
     />
@@ -116,36 +124,68 @@ function OverviewNow({
 }
 
 describe('the Specification Now block', () => {
-  it('says a review requested changes, with the feedback summary, on the rework attempt', () => {
-    const feedback =
-      'Two findings need changes: the detached HEAD case and the skill hold.\n\n' +
-      '1. CONFLICT, detached HEAD: the edge case says install writes and notes it did not commit.';
+  const changesRequested = (feedback: string): WorkflowActionProjection => ({
+    ...breakdown(2),
+    handoff: {
+      kind: 'transition',
+      from: { step: 'review', attempt: 1, title: 'Review the breakdown', actor: dominik },
+      transition: 'changes-requested',
+      label: 'Changes requested',
+      result: 'fail',
+      feedback,
+      artifacts: [],
+    },
+  });
+  const findings =
+    'Two findings need changes: the detached HEAD case and the skill hold.\n\n' +
+    '1. CONFLICT, detached HEAD: the edge case says install writes and notes it did not commit.';
+
+  it('says a review requested changes and opens its feedback in the Feedback view', () => {
+    const refs: FeedbackRef[] = [];
     renderNow(
       <OverviewNow
-        projection={{
-          ...breakdown(2),
-          handoff: {
-            kind: 'transition',
-            from: { step: 'review', attempt: 1, title: 'Review the breakdown', actor: dominik },
-            transition: 'changes-requested',
-            label: 'Changes requested',
-            result: 'fail',
-            feedback,
-            artifacts: [],
-          },
-        }}
+        projection={changesRequested(findings)}
+        links={{ feedback: (ref) => refs.push(ref) }}
       />,
     );
 
     const handoff = document.querySelector<HTMLElement>('[data-now-handoff]')!;
+    expect(handoff.dataset.handoffTone).toBe('blocking');
     expect(within(handoff).getByText('Changes requested')).toBeTruthy();
-    expect(within(handoff).getByText(/Two findings need changes/)).toBeTruthy();
-    expect(within(handoff).queryByText(/CONFLICT/)).toBeNull();
-    fireEvent.click(within(handoff).getByRole('button', { name: 'Show the full feedback' }));
-    expect(within(handoff).getByText(/CONFLICT, detached HEAD/)).toBeTruthy();
+    // No preview in place: one way to the whole feedback.
+    expect(within(handoff).queryByText(/Two findings need changes/)).toBeNull();
+    expect(
+      within(handoff).queryByRole('button', { name: /Show feedback|Open full feedback/ }),
+    ).toBeNull();
+    fireEvent.click(within(handoff).getByRole('button', { name: 'View feedback' }));
+    expect(refs).toEqual([{ step: 'review', attempt: 1 }]);
   });
 
-  it('says the last hand-off, its feedback collapsed when there is nothing to act on', () => {
+  it('names a return by when it happened, and has no View feedback without feedback', () => {
+    const refs: FeedbackRef[] = [];
+    const { unmount } = renderNow(
+      <OverviewNow
+        projection={{
+          ...breakdown(2),
+          handoff: { kind: 'return', at: '2026-11-14T10:00:00Z', feedback: findings },
+        }}
+        links={{ feedback: (ref) => refs.push(ref) }}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'View feedback' }));
+    expect(refs).toEqual([{ returnedAt: '2026-11-14T10:00:00Z' }]);
+    unmount();
+
+    renderNow(
+      <OverviewNow
+        projection={{ ...breakdown(2), handoff: { kind: 'return', at: '2026-11-14T10:00:00Z' } }}
+        links={{ feedback: (ref) => refs.push(ref) }}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'View feedback' })).toBeNull();
+  });
+
+  it('says the last hand-off line by line: the step, who and when', () => {
     renderNow(
       <OverviewNow
         projection={{
@@ -160,15 +200,16 @@ describe('the Specification Now block', () => {
             artifacts: [],
           },
         }}
+        links={{ feedback: () => undefined }}
       />,
     );
 
     const handoff = document.querySelector<HTMLElement>('[data-now-handoff]')!;
     expect(handoff.dataset.handoffTone).toBe('done');
     expect(within(handoff).getByText('Solution designed')).toBeTruthy();
+    expect(within(handoff).getByText('Design the solution')).toBeTruthy();
     expect(within(handoff).queryByText('Covers every acceptance criterion.')).toBeNull();
-    fireEvent.click(within(handoff).getByRole('button', { name: 'Show feedback' }));
-    expect(within(handoff).getByText('Covers every acceptance criterion.')).toBeTruthy();
+    expect(within(handoff).getByRole('button', { name: 'View feedback' })).toBeTruthy();
   });
 
   it('is a card that becomes a flush band below a 40rem page (a container query)', () => {
@@ -394,7 +435,8 @@ describe('the Specification Now block', () => {
 it('keeps Start pending and its refusal across remounts, scoped to its subject, through refresh', async () => {
   const projection = {
     ...breakdown(),
-    position: { kind: 'not-started' },
+    // A real not-started position (with its pin preview), as the contract requires.
+    position: taskWorkflowProjection('first-start').position,
     actions: { start: {} },
   } as WorkflowActionProjection;
   let rejectStart!: (error: Error) => void;
@@ -473,4 +515,93 @@ it('keeps Start pending and its refusal across remounts, scoped to its subject, 
   } finally {
     unsubscribe();
   }
+});
+
+describe('the shared Now composition', () => {
+  /** A Task that never started, held by two dependencies that are still open. */
+  function waitingForDependencies(): WorkflowActionProjection {
+    const held = taskWorkflowProjection('on-hold');
+    if (held.position.kind !== 'blocked') {
+      throw new Error('Expected a blocked position.');
+    }
+
+    return {
+      ...held,
+      position: {
+        ...held.position,
+        blockers: [{ kind: 'dependencies', waitingFor: ['t-01', 't-02'], unsatisfiable: [] }],
+      },
+    };
+  }
+
+  it('leads with the actionable readiness, the lifecycle position second', () => {
+    const dependencies = vi.fn();
+    renderNow(
+      <NowBlock projection={waitingForDependencies()} headingId="now" links={{ dependencies }} />,
+    );
+    const now = screen.getByRole('region', { name: 'Now' });
+
+    const lead = within(now).getByText('Waiting for dependencies');
+    expect(lead.closest('p')?.className).toContain('text-status-attention');
+    expect(within(now).getByText('Not started · First step · Design')).toBeTruthy();
+    expect(within(now).getByText('2 dependencies remaining')).toBeTruthy();
+    // Said once: no second "Waiting for 2 dependencies" blocker line.
+    expect(within(now).queryByText(/Waiting for 2 dependencies/)).toBeNull();
+    fireEvent.click(within(now).getByRole('button', { name: 'View dependencies' }));
+    expect(dependencies).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the hold first when the Task is on hold, whatever else holds it', () => {
+    renderNow(
+      <NowBlock
+        projection={waitingForDependencies()}
+        headingId="now"
+        links={{}}
+        hold={{ reason: 'Paused by the owner.' }}
+      />,
+    );
+
+    expect(screen.getByText('On hold')).toBeTruthy();
+    expect(screen.queryByText('Waiting for dependencies')).toBeNull();
+  });
+
+  it('names the agent that holds the step and opens its Session from the executor row', () => {
+    const projection = breakdown();
+    if (projection.position.kind !== 'active') {
+      throw new Error('Expected an active position.');
+    }
+
+    const held: WorkflowActionProjection = {
+      ...projection,
+      position: {
+        ...projection.position,
+        attempt: {
+          ...projection.position.attempt,
+          actor: {
+            class: 'agent',
+            details: {
+              provider: 'claude',
+              providerTitle: 'Claude Code',
+              model: 'claude-opus-5-5',
+              modelTitle: 'Opus 5.5',
+              sessionId: 'session-7',
+            },
+          },
+        },
+      },
+    };
+    renderNow(<NowBlock projection={held} headingId="now" links={{}} />);
+    const executor = document.querySelector<HTMLElement>('[data-now-executor]')!;
+
+    expect(within(executor).getByRole('img', { name: 'Claude Code · Opus 5.5' })).toBeTruthy();
+    // Blue is active: the state line and the title's in-progress mark.
+    expect(executor.querySelector('[data-now-executor-state="info"]')?.textContent).toMatch(
+      /^Working since /,
+    );
+    expect(screen.getByText('Agent working · Break the solution down')).toBeTruthy();
+    expect(document.querySelector('[data-now-active]')).not.toBeNull();
+    expect(within(executor).getByRole('link', { name: 'Open session' })).toBeTruthy();
+    // The executor replaces the quiet "started by" line: the agent is named once.
+    expect(screen.queryByText(/started by/)).toBeNull();
+  });
 });

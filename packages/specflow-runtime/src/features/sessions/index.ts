@@ -7,7 +7,11 @@ export {
 } from './workspace/checkout-quiescence';
 export { runAntigravityHook } from './providers/antigravity/hook-client';
 export { runAntigravityDiscovery } from './providers/antigravity/discovery/run';
-export { parseSessionsFeatureConfig, type SessionsFeatureConfig } from './configuration';
+export {
+  DEFAULT_MAX_CONCURRENT_AGENTS,
+  parseSessionsFeatureConfig,
+  type SessionsFeatureConfig,
+} from './configuration';
 export type { SessionDriver } from './providers/driver';
 export { SessionError } from './errors';
 export { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
@@ -34,6 +38,7 @@ export type {
 export { registerSessionErrorHandling } from './http/error-handling';
 export { SESSION_ROUTE_REFUSALS, sessionBodyErrors, sessionErrors } from './http/route-docs';
 export { listedSession } from './http/projection';
+export type { AgentStepOrigins } from './http/agent-step';
 export { authorizeSessionWrite } from './http/authorization';
 export { canStartSession, requireStartSession } from './start-authorization';
 export { sessionScope, type SessionScopeIdentity, type SessionCapabilityId } from './scope';

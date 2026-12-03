@@ -1,4 +1,8 @@
-import { SessionListLimits, type SessionInfo } from '@nevo/specflow-contracts/sessions';
+import {
+  SessionListLimits,
+  type AgentStepOrigin,
+  type SessionInfo,
+} from '@nevo/specflow-contracts/sessions';
 import type { RequestAuthorization } from '../../auth';
 import {
   SessionError,
@@ -7,6 +11,7 @@ import {
   type SessionListRow,
   type SessionListScan,
   type SessionCoordinator,
+  type SessionScopeIdentity,
   type StoredListSummary,
   type SessionsRuntime,
 } from '../../sessions';
@@ -25,13 +30,15 @@ interface WorkspaceSessionItem {
   providerTitle?: string;
   modelId?: string;
   modelTitle?: string;
+  effort?: string;
+  providerModeTitle?: string;
   updatedAt: string;
+  agentStep?: AgentStepOrigin;
 }
 export type StartSessionReason = 'sessions_disabled' | 'forbidden' | 'no_provider';
 
-/** The title a Session is shown with, from its stored one (see `sessionTitles`). */
+/** The title a Session is shown with, from its stored one (see `agentSteps`). */
 type SessionTitleOf = (sessionId: string, stored: string | undefined) => string | undefined;
-const storedTitle: SessionTitleOf = (_sessionId, stored) => stored;
 
 /** Effective Session readiness only; an Engine attempt never colours a Session row. */
 export function workspaceSessionStatus(readiness: SessionInfo['readiness']): Status {
@@ -122,6 +129,75 @@ async function waitingSessions(
   });
 }
 
+/** The Sessions of a Specification that wait for the owner's input, as Requires attention lists them. */
+export interface SpecificationSessionInput {
+  /** The `session-input` items, in index order (newest first), as the workspace section has them. */
+  readonly attention: ReturnType<typeof sessionAttentionOf>;
+  /** The store-derived identity of each Session they name (its scope decides who may see it). */
+  readonly identities: readonly SessionScopeIdentity[];
+}
+
+/**
+ * The Specifications list's reading of the Sessions that wait for the owner's input: the same scan
+ * and the same items as the workspace `sessions` section's `attention` (an agent attempt that asked
+ * a question is one), so a list row and its Overview's Requires attention agree. `undefined` when
+ * Sessions are off or the store cannot be read: the row then shows the workflow's facts alone.
+ */
+export function createSpecificationSessionInput(options: {
+  sessions: SessionsRuntime;
+  agentSteps?: {
+    readonly origins: (specId: string) => Promise<ReadonlyMap<string, AgentStepOrigin>>;
+    readonly title: (stored: string | undefined, origin: AgentStepOrigin) => string | undefined;
+  };
+}) {
+  return async (specId: string): Promise<SpecificationSessionInput | undefined> => {
+    const coordinator = options.sessions.coordinator;
+    if (!coordinator) {
+      return undefined;
+    }
+
+    let waiting: Awaited<ReturnType<typeof waitingSessions>>;
+    try {
+      // The scan first, with the stored titles: most Specifications have no Session waiting.
+      waiting = await waitingSessions(coordinator, specId, (_sessionId, stored) => stored);
+    } catch (error) {
+      if (!(error instanceof SessionError)) {
+        throw error;
+      }
+
+      return undefined;
+    }
+
+    // Only a waiting agent step Session needs its step and attempt for its title.
+    const agentSteps = options.agentSteps;
+    const origins: ReadonlyMap<string, AgentStepOrigin> =
+      waiting.length > 0 && agentSteps
+        ? await agentSteps.origins(specId).catch(() => new Map())
+        : new Map();
+    const titled = waiting.map(({ row, title: stored }) => {
+      const origin = origins.get(row.sessionId);
+      const title = origin && agentSteps ? agentSteps.title(stored, origin) : stored;
+
+      return { row, ...(title ? { title } : {}) };
+    });
+
+    return {
+      attention: sessionAttentionOf(
+        titled.map(({ row, title }) => ({
+          id: row.sessionId,
+          status: 'attention' as const,
+          ...(title ? { title } : {}),
+        })),
+      ),
+      identities: titled.map(({ row }) => ({
+        projectId: row.projectId,
+        sessionId: row.sessionId,
+        ...(row.specId !== undefined ? { specId: row.specId } : {}),
+      })),
+    };
+  };
+}
+
 /** Attention first, then active, then the most recently updated Session. */
 export function recommendSessions(
   rows: readonly { id: string; status: Status; updatedAt: string }[],
@@ -146,10 +222,14 @@ export function createWorkspaceSessionContribution(options: {
   sessions: SessionsRuntime;
   projectId: ProjectIdSource;
   /**
-   * How a Specification's Sessions are titled at read time (agent step Sessions by their step and
-   * attempt); absent: their stored titles. A failure keeps the stored titles.
+   * Agent step execution Sessions: the step and attempt each was made for (each row's `agentStep`)
+   * and the title it is shown with (by its step and attempt unless the owner named it). Absent:
+   * stored titles only. Origins that cannot be read leave the rows as stored.
    */
-  sessionTitles?: (specId: string) => Promise<SessionTitleOf>;
+  agentSteps?: {
+    readonly origins: (specId: string) => Promise<ReadonlyMap<string, AgentStepOrigin>>;
+    readonly title: (stored: string | undefined, origin: AgentStepOrigin) => string | undefined;
+  };
 }) {
   function startSession(
     specId: string,
@@ -179,9 +259,15 @@ export function createWorkspaceSessionContribution(options: {
       };
     }
 
-    const titleOf = options.sessionTitles
-      ? await options.sessionTitles(specId).catch(() => storedTitle)
-      : storedTitle;
+    const origins: ReadonlyMap<string, AgentStepOrigin> = options.agentSteps
+      ? await options.agentSteps.origins(specId).catch(() => new Map())
+      : new Map();
+    const titleOf: SessionTitleOf = (sessionId, stored) => {
+      const origin = origins.get(sessionId);
+
+      return origin && options.agentSteps ? options.agentSteps.title(stored, origin) : stored;
+    };
+
     try {
       const scan = await coordinator.store.call<SessionListScan>({
         op: 'list',
@@ -218,7 +304,10 @@ export function createWorkspaceSessionContribution(options: {
           ...(summary.providerTitle ? { providerTitle: summary.providerTitle } : {}),
           ...(summary.modelId ? { modelId: summary.modelId } : {}),
           ...(summary.modelTitle ? { modelTitle: summary.modelTitle } : {}),
+          ...(summary.effort ? { effort: summary.effort } : {}),
+          ...(summary.providerModeTitle ? { providerModeTitle: summary.providerModeTitle } : {}),
           updatedAt: summary.updatedAt,
+          ...(origins.has(row.sessionId) ? { agentStep: origins.get(row.sessionId)! } : {}),
         };
       });
       // Every Session that waits for input, also one beyond the rows (only scanned when more exist).

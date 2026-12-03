@@ -5,12 +5,19 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { ContentRef, ToolActionSummary } from '@nevo/specflow-contracts/sessions';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import type { ManagedSessionsApi } from './api';
-import {
-  SingleToolActionDetail,
-  SingleToolActionHeader,
-  WrapLinesToggle,
-} from './ToolActionDetails';
-import { resetCodeWrapPreference } from './codeWrapPreference';
+import { SingleToolActionDetail, SingleToolActionHeader } from './ToolActionDetails';
+import { resetCodeWrapPreference, useCodeWrapPreference } from './codeWrapPreference';
+
+/** Stands in for the actions screen's Wrap lines header action (`WorkInspector.tsx`). */
+function WrapLines() {
+  const [wrap, setWrap] = useCodeWrapPreference();
+
+  return (
+    <button type="button" aria-pressed={wrap} onClick={() => setWrap(!wrap)}>
+      Wrap lines
+    </button>
+  );
+}
 
 const rawInput = '{"pattern":"admission","path":"src","limit":3}';
 const rawOutput = 'src/admission.mjs:42: export function admission() {\n  return true;\n}';
@@ -58,8 +65,7 @@ function renderDetail(
       <QueryClientProvider
         client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
       >
-        {/* The screen's one Wrap lines, as the actions screen's header holds it. */}
-        <WrapLinesToggle />
+        <WrapLines />
         <SingleToolActionDetail
           item={item}
           source={{ api, sessionId: 'session-1' }}
@@ -90,7 +96,7 @@ describe('ToolAction details', () => {
   it('numbers only the JSON it pretty-printed; the verbatim response keeps its own lines, no gutter', async () => {
     renderDetail();
     const input = await screen.findByRole('textbox', { name: 'Parameters' });
-    const output = await screen.findByRole('textbox', { name: 'Tool response' });
+    const output = await screen.findByRole('textbox', { name: 'Result' });
 
     expect(input.closest('.cm-editor')!.querySelector('.cm-lineNumbers')).not.toBeNull();
     expect(output.closest('.cm-editor')!.querySelector('.cm-gutters')).toBeNull();
@@ -142,16 +148,17 @@ describe('ToolAction details', () => {
     const stack = document.querySelector('section')!.parentElement!;
     expect(stack.className).toContain('gap-5');
     expect(stack.className).not.toContain('gap-3');
-    expect(stack.firstElementChild?.querySelector('h2')).not.toBeNull();
+    // The content's header is the subject and the status: the screen's own header names the action.
+    expect(stack.firstElementChild?.querySelector('[data-tool-action-status]')).not.toBeNull();
+    expect(stack.querySelector('h2')).toBeNull();
   });
 
   const status = () => document.querySelector<HTMLElement>('[data-tool-action-status]')!;
 
-  it('heads a completed action with its full title, a success mark and the duration only', async () => {
+  it('heads a completed action with a success mark and the duration only', async () => {
     renderDetail();
     await screen.findByRole('textbox', { name: 'Parameters' });
 
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Search admission');
     const line = status();
     // The success icon is the visible mark; the state word is there for assistive technology only.
     expect(line.querySelector('svg.text-status-success')).not.toBeNull();
@@ -227,16 +234,32 @@ describe('ToolAction details', () => {
     );
     const content = await screen.findByRole('textbox', { name: 'Content' });
 
-    expect(screen.getByRole('heading', { level: 2 }).textContent).toBe('Wrote file');
     expect(document.querySelector('[data-tool-action-subject]')!.textContent).toBe('dummy/job.sh');
     expect(content.textContent).toContain('echo "Hello, $1"');
-    const response = screen.getByRole('textbox', { name: 'Tool response' });
+    const response = screen.getByRole('textbox', { name: 'Result' });
     expect(response.textContent).toBe('File created successfully at: dummy/job.sh');
     // The raw parameters stay one click away.
     const raw = screen.getByRole('button', { name: 'Raw parameters' });
     expect(raw.getAttribute('aria-expanded')).toBe('false');
     fireEvent.click(raw);
     expect(raw.getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('names a command once under the screen header that already shows it: in its COMMAND section', async () => {
+    const command = 'mkdir -p /tmp/job && cd /tmp/job && ./job.sh';
+    renderDetail(
+      {
+        ...action,
+        title: { text: 'Bash', complete: true },
+        operation: 'command',
+        subject: command,
+      },
+      true,
+      { 'content-in': JSON.stringify({ command }), 'content-out': rawOutput },
+    );
+    await screen.findByRole('textbox', { name: 'Command' });
+
+    expect(document.querySelector('[data-tool-action-subject]')).toBeNull();
   });
 
   it('wraps every block from the screen’s one Wrap lines, and remembers it', async () => {

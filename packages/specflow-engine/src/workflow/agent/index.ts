@@ -37,13 +37,25 @@ export {
   type AgentReturnRequest,
   type AgentTakeOver,
   type AgentTurnBinding,
+  type AgentOwnerMessage,
+  AGENT_OWNER_MESSAGES_MAX,
+  pendingAgentOwnerMessages,
 } from './journal/model';
+export {
+  markAgentOwnerMessage,
+  recordAgentContinueRefusal,
+  recordAgentOwnerMessage,
+  type MarkAgentOwnerMessageInput,
+  type RecordAgentOwnerMessageInput,
+  type RecordAgentOwnerMessageResult,
+} from './owner/messages';
 export {
   finalizeAgentAttempt,
   type FinalizeAgentAttemptInput,
   type FinalizeAgentAttemptResult,
   type FinalizeBoundary,
 } from './finalize/finalize';
+export { recoverOwnerCommits } from './owner/owner-commit';
 export {
   recoverAgentAttempts,
   retryAgentAttemptCommit,

@@ -31,6 +31,19 @@ pnpm docs:search "how are document commits owned by the engine"
 
 `docs:get` fails closed for `deprecated` and `superseded` documents. Replace an inactive ID with its current authoritative successor before continuing.
 
+Verification is Linux-first: on a Windows or macOS host run only unit tests and the single new or changed test case, and run real-Git files and package suites on Linux (`tools/dev/linux-test.sh`) or leave them to CI (`engineering.shared.testing`, `engineering.repository.local-setup`). An orchestrator writing briefs for other agents passes this rule on instead of asking for whole files or repeated runs on the host.
+
 Do not infer repository-specific rules when no matching documentation exists. Prefer the authoritative document over duplicated guidance in prompts or generated skills.
 
 When the user requests an end-to-end screen design or delivery process, select `nevo-agents:screen-coordinator` for the coordinating invocation. The coordinator owns scope and handoffs; specialist profiles retain their own responsibilities. The profile does not itself provide agent spawning or automatic session switching.
+
+## Working in a new Specification worktree
+
+A SpecFlow agent step works in a worktree freshly checked out from Git: it has no `node_modules` and no build output. Prepare it before running checks, and verify Linux-first as above:
+
+1. Install: `pnpm install --frozen-lockfile --offline`; if the lockfile changed and the offline store lacks a package, `pnpm install --frozen-lockfile --prefer-offline`.
+2. Build the packages the changed package depends on before typecheck: `pnpm turbo run build --filter=<pkg>^...` (for example `--filter=@nevo/specflow-runtime^...`).
+3. Check the documentation with `pnpm docs:check`.
+4. Implement: on the host, run the changed tests and the changed package's unit tests (never its real-Git files or whole suites, see above), its typecheck and lint.
+5. Review: run the real-Git test files of the change on the committed attempt with `tools/dev/linux-test.sh`, or state that they are left to CI.
+6. Report every check with its command and one outcome: passed, failed, not run (with the reason), or deliberately left to CI. A review keeps the four apart and never counts "not run" or "left to CI" as passed.

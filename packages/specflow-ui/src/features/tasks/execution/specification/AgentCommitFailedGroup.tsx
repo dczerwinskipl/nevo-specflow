@@ -1,11 +1,13 @@
 import { useTranslation } from 'react-i18next';
-import { GitCommitHorizontal } from 'lucide-react';
 import { Button, Typography } from '@nevo/ui';
 import type { UncommittedAttempt } from '@nevo/specflow-contracts/documents';
 import { commitReason } from '../agent/AttemptCommitNote';
 import { useAgentAttemptCommands } from '../agent/useAgentAttemptCommands';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import { Group, MONO, UNCOMMITTED_PATHS_SHOWN } from './CloseGroup';
+import { productIcons } from '../../../../shared/product-icons';
+import { useAppServices } from '../../../../app/useAppServices';
+import { useSpecificationWorkspace } from '../../../specs/read-model';
 
 /** One attempt: what it was, why its commit failed, its files and Retry commit. */
 function AttemptEntry({
@@ -22,13 +24,21 @@ function AttemptEntry({
       ? { specId: attempt.specId }
       : { specId: attempt.specId, taskId: attempt.taskId };
   const { retryCommit } = useAgentAttemptCommands(subject);
+  const { specificationApi } = useAppServices();
+  // The Task by its title, as everywhere else; its key while the title is not known.
+  const tasks = useSpecificationWorkspace(attempt.specId, specificationApi).data?.taskGroups;
+  const taskName =
+    attempt.taskId === undefined
+      ? undefined
+      : (tasks?.flatMap((group) => group.tasks).find((task) => task.id === attempt.taskId)?.title ??
+        attempt.taskId);
   const shown = attempt.paths.slice(0, UNCOMMITTED_PATHS_SHOWN);
   const more = attempt.count - shown.length;
   const step = t(
     attempt.taskId === undefined
       ? 'workflowExecution.close.agentCommit.stepSpecification'
       : 'workflowExecution.close.agentCommit.stepTask',
-    { step: attempt.stepTitle, task: attempt.taskId, attempt: attempt.attempt },
+    { step: attempt.stepTitle, task: taskName, attempt: attempt.attempt },
   );
 
   return (
@@ -58,7 +68,7 @@ function AttemptEntry({
         <Button
           size="sm"
           variant="secondary"
-          leadingIcon={GitCommitHorizontal}
+          leadingIcon={productIcons.commit}
           aria-label={t('workflowExecution.close.agentCommit.retryLabel', {
             step: attempt.stepTitle,
           })}

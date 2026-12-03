@@ -82,7 +82,12 @@ part of the Chromium suite unless the story is also tagged `capture`. This prese
 coverage without running every showcase variant in Playwright.
 
 Chromatic snapshots are opt-in at project level. A `visual` story must explicitly set
-`parameters.chromatic.disableSnapshot = false`. Keep the visual set intentionally small and prefer
+`parameters.chromatic.disableSnapshot = false`. Every snapshot is taken in a dark and a light mode
+(`parameters.chromatic.modes`, driven by the `theme` toolbar global). Story parameters deep-merge
+with the global modes, so a story whose content sets its own themes as nested scopes switches a mode
+off with `modes: { light: { disable: true } }`; listing only the mode it keeps has no effect. The preview wraps every story in
+`ThemeProvider` following the toolbar, and the page shows the theme's own canvas (the backgrounds
+addon is disabled). Keep the visual set intentionally small and prefer
 representative component states and composed product screens over exhaustive variant grids. Visual
 stories are render baselines, not interaction tests: they must not carry assertion-bearing `play`
 functions. Put behavioral assertions in a paired `contract` story that reuses the same scenario.

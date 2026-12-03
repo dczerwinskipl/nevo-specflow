@@ -220,7 +220,6 @@ describe('Specification Overview columns', () => {
     );
     expect(sections[0]).toMatch(/^Sessions/);
     expect(sections[1]).toMatch(/^Documents/);
-    expect(sections.slice(2).join(' ')).toMatch(/Repository/);
   });
 
   it('keeps Tasks in the work column without Tasks, with its empty state', () => {

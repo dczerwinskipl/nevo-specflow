@@ -8,6 +8,8 @@ export { StandaloneShell, type StandaloneShellProps } from './shell/StandaloneSh
 export {
   AppContent,
   AppContentContainer,
+  useAppContentScrollOwner,
+  type AppContentScrollOwner,
   AppWorkspace,
   AppWorkspaceBody,
   AppWorkspaceHeader,
@@ -63,3 +65,4 @@ export type {
   AppWorkspaceRegionProps,
   AppWorkspaceSecondaryRegionProps,
 } from './workspace/AppWorkspace';
+export * from './theme';

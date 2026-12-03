@@ -339,7 +339,7 @@ describe('manual workflow execution', () => {
         {
           step: 'review',
           attempt: 1,
-          result: 'changes-requested',
+          result: 'fail',
           feedback: 'Keep the return URL.',
         },
       ),
@@ -635,7 +635,7 @@ describe('manual workflow execution', () => {
         {
           step: 'review',
           attempt: 1,
-          result: 'approved',
+          result: 'pass',
           tasks: [{ id: 't-09', title: 'Sign-out', type: 'ui', dependsOn: ['t-08'] }],
         },
       ),
@@ -1319,4 +1319,64 @@ describe('manual workflow execution', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.queryByText(/already finished/)).toBeNull();
   });
+});
+
+it('says in Now why the agent Create asked for did not start, and that nothing started', () => {
+  renderWith(
+    <WorkflowNow
+      subject={{ specId: SPEC }}
+      projection={{
+        ...specificationWorkflowProjection('waiting'),
+        firstStepNotStarted: {
+          status: 'not-started',
+          step: { id: 'requirements', title: 'Gather requirements' },
+          code: 'WORKFLOW_AGENT_UNAVAILABLE',
+          detail: 'Claude Code is not ready.',
+          at: '2026-11-27T11:42:58.000Z',
+        },
+      }}
+      headingId="now"
+      links={{}}
+      artifactOptions={[]}
+    />,
+  );
+
+  expect(
+    screen.getByText(
+      /The agent did not start Gather requirements after the specification was created\. Claude Code is not ready\. Nothing was started\./,
+    ),
+  ).toBeTruthy();
+});
+
+it("says a refused first step's agent reason in its own words, not the Runtime's sentence", () => {
+  renderWith(
+    <WorkflowNow
+      subject={{ specId: SPEC }}
+      projection={{
+        ...specificationWorkflowProjection('waiting'),
+        firstStepNotStarted: {
+          status: 'not-started',
+          step: { id: 'requirements', title: 'Gather requirements' },
+          code: 'WORKFLOW_AGENT_UNAVAILABLE',
+          agent: {
+            kind: 'unavailable',
+            reason: 'agent-limit',
+            detail: '3 agents are already working (sessions.maxConcurrentAgents: 3).',
+          },
+          detail: '3 agents are already working (sessions.maxConcurrentAgents: 3).',
+          at: '2026-11-27T11:42:58.000Z',
+        },
+      }}
+      headingId="now"
+      links={{}}
+      artifactOptions={[]}
+    />,
+  );
+
+  expect(
+    screen.getByText(
+      /created\. As many agents as the project allows are working\. Nothing was started\./,
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByText(/maxConcurrentAgents/)).toBeNull();
 });

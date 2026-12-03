@@ -126,7 +126,13 @@ export type DriverFact =
       outcome: TurnOutcome;
       error?: { code: string; message: string; reason?: string };
     }
-  | { kind: 'lost'; message: string };
+  | { kind: 'lost'; message: string }
+  /**
+   * The agent read an owner message written into its running Turn (`ProviderOperation.input`), at
+   * this point of the Turn: the conversation records it as the owner's own `request`. `key` is the
+   * message id the input named.
+   */
+  | { kind: 'owner-message'; key: string; text: string };
 
 export type StoreCommand =
   | {
@@ -150,8 +156,16 @@ export type StoreCommand =
     }
   /** `boolean`: a Session with this id exists (archived included). */
   | { op: 'has-session'; sessionId: string }
+  /** `boolean`: the Session's conversation has this entry (an owner message's entry is its id). */
+  | { op: 'has-entry'; sessionId: string; entryId: string }
   /** `boolean`: the Session has this Turn (in any state). */
   | { op: 'has-turn'; sessionId: string; turnId: string }
+  /**
+   * The questions of the Turn the owner answered but whose answers never reached the agent (their
+   * Work did not complete: the Turn ended before the native batch was answered), in the order
+   * asked; `WorkSummary['question'][]`.
+   */
+  | { op: 'undelivered-answers'; sessionId: string; turnId: string }
   | {
       op: 'start';
       actor: string;
@@ -169,6 +183,8 @@ export type StoreCommand =
       ids?: { turnId: string; invocationId: string };
       /** In-process only (agent step execution): the Turn's `request` entry is SpecFlow's brief. */
       origin?: RequestOrigin;
+      /** In-process only: the owner's messages the brief carries, recorded after it in order. */
+      ownerMessages?: { messageId: string; text: string }[];
       /** In-process only (demo seed, D12): the ISO time the Worker clock reads for this command. */
       at?: string;
     }

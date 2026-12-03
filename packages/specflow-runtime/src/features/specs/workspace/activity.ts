@@ -3,6 +3,7 @@ import type { WorkspaceActivityRecord, WorkspaceReadModel } from './repository';
 /** At most this many activity events are returned (newest first), counted after authorization. */
 export const WORKSPACE_ACTIVITY_LIMIT = 50;
 const SPECIFICATION_CREATED_EVENT_ID = 'specification-created';
+const FIRST_STEP_NOT_STARTED_EVENT_ID = 'first-step-not-started';
 const SESSION_STARTED_EVENT_PREFIX = 'session-started.';
 
 const CALENDAR_DATE = /^(\d{4})-(\d{2})-(\d{2})$/u;
@@ -22,11 +23,24 @@ export interface WorkspaceActivityInput {
   readonly created?: string;
   /** The associated non-archived Sessions of the bounded `sessions` section (at most 100). */
   readonly sessionStarts: readonly WorkspaceSessionStart[];
+  /**
+   * Create was asked to start the first step with an agent and the start was refused: the step's
+   * title, why, and when (a record without a time is not an event).
+   */
+  readonly firstStepNotStarted?: {
+    readonly stepTitle: string;
+    readonly detail: string;
+    readonly at: string;
+    /** The agent option's reason and cause, when the refusal names one. */
+    readonly agentReason?: WorkspaceActivityRecord['agentReason'];
+    readonly agentCause?: WorkspaceActivityRecord['agentCause'];
+  };
 }
 
 /**
- * Project mode's partial activity history: "Specification created" (from the manifest date) and one
- * "Session started" per associated Session of the bounded `sessions` section. Newest first; a
+ * Project mode's partial activity history: "Specification created" (from the manifest date), one
+ * "Session started" per associated Session of the bounded `sessions` section, and the refused agent
+ * start of the first step Create was asked to run, when there was one. Newest first; a
  * date-only value sorts as the start of its calendar day (UTC), so same-day Session events sort
  * above it. Session events carry `targetId = relatedSessionId = sessionId`, so the workspace
  * authorization drops every Session the caller may not view.
@@ -49,6 +63,23 @@ export function composeWorkspaceActivity(
       sortKey: session.createdAt,
     }),
   );
+
+  const refused = input.firstStepNotStarted;
+  if (refused !== undefined && !Number.isNaN(Date.parse(refused.at))) {
+    events.push({
+      record: {
+        id: FIRST_STEP_NOT_STARTED_EVENT_ID,
+        occurredAt: refused.at,
+        kind: 'info',
+        event: 'first_step_not_started',
+        title: refused.stepTitle,
+        description: refused.detail,
+        ...(refused.agentReason ? { agentReason: refused.agentReason } : {}),
+        ...(refused.agentCause ? { agentCause: refused.agentCause } : {}),
+      },
+      sortKey: refused.at,
+    });
+  }
 
   if (input.created !== undefined && isCalendarDate(input.created)) {
     events.push({

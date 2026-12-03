@@ -11,10 +11,14 @@ import type {
   HistoryPage,
   WorkPage,
   ActionPage,
+  ProviderDescriptor,
 } from '@nevo/specflow-contracts/sessions';
+import type { FastifyRequest } from 'fastify';
 import { openSessionStore, type SessionStore } from './store';
 import type { SnapshotSource, StartAdmission, DriverFact } from './protocol';
 import { validateDriverFact } from '../providers/facts';
+import { effective } from '../http/projection';
+import { claudeLoss } from '../providers/claude/operation';
 
 let store: SessionStore | undefined;
 let directory = '';
@@ -652,6 +656,208 @@ describe('durable Session store', () => {
     await emit({ kind: 'action-update', key: 'a', state: 'completed' });
     expect(await read()).toMatchObject({ decision: 'allowed', subject: 'mkdir -p scratch' });
   });
+  it('records the answered question with the chosen option and the free text on its Work', async () => {
+    const { sessionId } = await create();
+    const start = await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      input: { requestId: randomUUID(), message: 'Ask me' },
+    });
+    let driverSeq = 0;
+    const emit = (fact: DriverFact) =>
+      store!.call({ op: 'fact', sessionId, ...start, driverSeq: ++driverSeq, fact });
+    await emit({ kind: 'work-open', key: 'q', workKind: 'interaction', title: 'Question' });
+    await emit({
+      kind: 'interaction',
+      key: 'q',
+      interaction: {
+        kind: 'question',
+        header: 'Scope',
+        prompt: 'Which batches?\n\nSelect one option or enter your answer.',
+        allowText: true,
+        maxSelections: 1,
+        options: [
+          { id: 'a', label: 'All' },
+          { id: 'b', label: 'Some' },
+        ],
+      },
+    });
+    const read = async () =>
+      (
+        await store!.call<WorkPage>({
+          op: 'work',
+          sessionId,
+          turnId: start.turnId,
+          actor: 'user',
+          limit: 40,
+        })
+      ).items[0]!;
+    expect((await read()).question).toBeUndefined();
+    await store!.call({
+      op: 'respond',
+      actor: 'user',
+      sessionId,
+      interactionId: (await snap(sessionId)).interaction!.interactionId,
+      input: {
+        requestId: randomUUID(),
+        kind: 'question',
+        answer: { optionIds: ['a'], text: 'Sessions last' },
+      },
+    });
+    expect((await read()).question).toEqual({
+      header: 'Scope',
+      text: 'Which batches?',
+      options: [
+        { id: 'a', label: 'All' },
+        { id: 'b', label: 'Some' },
+      ],
+      answer: { optionIds: ['a'], text: 'Sessions last' },
+    });
+    // Answered, not delivered yet: what a continuation carries if the Turn ends now.
+    const undelivered = () =>
+      store!.call({ op: 'undelivered-answers', sessionId, turnId: start.turnId });
+    await expect(undelivered()).resolves.toEqual([(await read()).question]);
+    await store!.call({
+      op: 'response-delivered',
+      sessionId,
+      turnId: start.turnId,
+      invocationId: start.invocationId,
+      nativeKeys: ['q'],
+    });
+    await expect(undelivered()).resolves.toEqual([]);
+  });
+  it('keeps an answer the Turn never delivered once the Turn is settled interrupted', async () => {
+    const { sessionId } = await create();
+    const start = await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      input: { requestId: randomUUID(), message: 'Ask me' },
+    });
+    let driverSeq = 0;
+    const emit = (fact: DriverFact) =>
+      store!.call({ op: 'fact', sessionId, ...start, driverSeq: ++driverSeq, fact });
+    await emit({ kind: 'work-open', key: 'q', workKind: 'interaction', title: 'Question' });
+    await emit({
+      kind: 'interaction',
+      key: 'q',
+      interaction: {
+        kind: 'question',
+        prompt: 'Which batches?',
+        allowText: true,
+        maxSelections: 1,
+        options: [{ id: 'a', label: 'All' }],
+      },
+    });
+    await store!.call({
+      op: 'respond',
+      actor: 'user',
+      sessionId,
+      interactionId: (await snap(sessionId)).interaction!.interactionId,
+      input: { requestId: randomUUID(), kind: 'question', answer: { optionIds: ['a'] } },
+    });
+    // The Runtime stopped before the native batch was answered: no response-delivered.
+    await emit({ kind: 'outcome', outcome: 'interrupted' });
+    expect((await snap(sessionId)).activeTurn).toBeUndefined();
+
+    await expect(
+      store!.call({ op: 'undelivered-answers', sessionId, turnId: start.turnId }),
+    ).resolves.toEqual([
+      {
+        text: 'Which batches?',
+        options: [{ id: 'a', label: 'All' }],
+        answer: { optionIds: ['a'] },
+      },
+    ]);
+  });
+  it('after SpecFlow stopped the agent for a refused frame, Continue is offered and carries the answers', async () => {
+    const { sessionId } = await create();
+    const start = await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      input: { requestId: randomUUID(), message: 'Ask me' },
+    });
+    let driverSeq = 0;
+    const emit = (fact: DriverFact) =>
+      store!.call({ op: 'fact', sessionId, ...start, driverSeq: ++driverSeq, fact });
+    await emit({ kind: 'work-open', key: 'q', workKind: 'interaction', title: 'Question' });
+    await emit({
+      kind: 'interaction',
+      key: 'q',
+      interaction: {
+        kind: 'question',
+        prompt: 'Which batches?',
+        allowText: true,
+        maxSelections: 1,
+        options: [{ id: 'a', label: 'All' }],
+      },
+    });
+    await store!.call({
+      op: 'respond',
+      actor: 'user',
+      sessionId,
+      interactionId: (await snap(sessionId)).interaction!.interactionId,
+      input: { requestId: randomUUID(), kind: 'question', answer: { optionIds: ['a'] } },
+    });
+    // Claude's refusal as the Claude operation settles it once the process tree is proven
+    // stopped (D7): an error notice, then interrupted, not lost; the answer was never delivered.
+    const refused =
+      claudeLoss.rejected +
+      ' It answered a control request SpecFlow did not send or no longer waits for.';
+    await emit({
+      kind: 'text',
+      key: 'provider-error',
+      channel: 'commentary',
+      text: refused,
+      notice: 'error',
+    });
+    await emit({
+      kind: 'outcome',
+      outcome: 'interrupted',
+      error: { code: 'INTERRUPTED', message: refused },
+    });
+
+    // No Turn waits for Check outcome: the Session is ready and a message continues the attempt
+    // (D1's `capabilities.message`)...
+    const settled = await snap(sessionId);
+    expect(settled.activeTurn).toBeUndefined();
+    expect(settled.session.readiness).toBe('ready');
+    const provider = {
+      providerId: 'mock',
+      title: 'Mock',
+      readiness: 'ready',
+      models: [],
+      modes: ['read-only', 'workspace-write'],
+      capabilities: {
+        questions: true,
+        permissions: true,
+        cancel: true,
+        resume: true,
+        modelOverride: false,
+        effortOverride: false,
+      },
+    } satisfies ProviderDescriptor;
+    const request = {
+      authz: { resolveCapabilities: () => ({ view: true, manage: true, 'execute-write': true }) },
+    } as unknown as FastifyRequest;
+    const projected = effective(settled, request, () => provider, {
+      projectId: 'project',
+      sessionId,
+    });
+    expect(projected.session.capabilities.message).toBe(true);
+    // ...and that Continue carries the answer the agent never received (D3).
+    await expect(
+      store!.call({ op: 'undelivered-answers', sessionId, turnId: start.turnId }),
+    ).resolves.toEqual([
+      {
+        text: 'Which batches?',
+        options: [{ id: 'a', label: 'All' }],
+        answer: { optionIds: ['a'] },
+      },
+    ]);
+  });
   it('checks single-selection answers before durable admission and expires native-cancelled questions', async () => {
     const { sessionId } = await create();
     const start = await store!.call<StartAdmission>({
@@ -716,6 +922,53 @@ describe('durable Session store', () => {
         input: { requestId: randomUUID(), kind: 'question', answer: { optionIds: ['a'] } },
       }),
     ).rejects.toMatchObject({ code: 'INTERACTION_EXPIRED' });
+  });
+  it('says what a running tool does, so a client names it in its own words', async () => {
+    const { sessionId } = await create();
+    const start = await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      input: { requestId: randomUUID(), message: 'Inspect' },
+    });
+    let driverSeq = 0;
+    const apply = async (fact: DriverFact) => {
+      validateDriverFact(fact);
+      await store!.call({ op: 'fact', sessionId, ...start, driverSeq: ++driverSeq, fact });
+      const snapshot = await snap(sessionId);
+      expect(sessionValidators.snapshot(snapshot)).toBe(true);
+
+      return snapshot.currentActivity;
+    };
+
+    await apply({ kind: 'work-open', key: 'w', workKind: 'tool', title: 'Read' });
+    const read = { kind: 'action-open', key: 'a', parentKey: 'w', title: 'Read' } as const;
+    expect(await apply({ ...read, operation: 'read', subject: 'docs/a.md' })).toMatchObject({
+      label: 'Read',
+      operation: 'read',
+      subject: 'docs/a.md',
+    });
+    // The newest running action names it, its own title included.
+    expect(
+      await apply({
+        kind: 'action-open',
+        key: 'b',
+        parentKey: 'w',
+        title: 'Bash',
+        operation: 'command',
+        subject: 'pnpm test',
+      }),
+    ).toMatchObject({ label: 'Bash', operation: 'command', subject: 'pnpm test' });
+    // The newer one closes: the older one still running names it again.
+    expect(await apply({ kind: 'action-update', key: 'b', state: 'completed' })).toMatchObject({
+      label: 'Read',
+      operation: 'read',
+    });
+    // None runs: only the Work, never an action that has closed.
+    const idle = await apply({ kind: 'action-update', key: 'a', state: 'completed' });
+    expect(idle).toMatchObject({ kind: 'tool', label: 'Read' });
+    expect(idle).not.toHaveProperty('operation');
+    expect(idle).not.toHaveProperty('subject');
   });
   it('bounds activity labels for valid long and multi-byte Work titles', async () => {
     const { sessionId } = await create();

@@ -177,7 +177,6 @@ async function handBuilt(root: string, slug: string, location: 'active' | 'archi
         { id: 'data', path: 'data.bin', type: 'notes' },
       ],
       folders: [],
-      status: 'draft',
       location,
       priority: 10,
       created: '2026-10-27',
@@ -1318,17 +1317,24 @@ describe('manual commit (ADR 0018)', () => {
       '-qm',
       'other',
     );
-    const admin = await listen(fx);
+    // One Runtime for both callers, as the other authorization tests do: a second Runtime would
+    // compile every response serializer again on its first request.
+    const admin = await listen(fx, {
+      assignments: [
+        { role: 'developer', scope: {} },
+        { userId: 'scoped', role: 'developer', scope: { specId: fx.specId } },
+      ],
+    });
     const otherFx: Fixture = { ...fx, specId: other.specId, dir: other.dir };
     expect((await save(admin, fx, 'notes-1', 'mine\n', sha256(notes(1)))).statusCode).toBe(200);
     expect((await save(admin, otherFx, 'notes-1', 'theirs\n', sha256(notes(1)))).statusCode).toBe(
       200,
     );
 
-    const scoped = await listen(fx, {
-      assignments: [{ role: 'developer', scope: { specId: fx.specId } }],
+    const response = await commitCall(admin.as('scoped'), fx, {
+      operationId: randomUUID(),
+      scope: 'all',
     });
-    const response = await commitCall(scoped, fx, { operationId: randomUUID(), scope: 'all' });
 
     expect(response.statusCode, response.body).toBe(200);
     const result = response.json<ManualCommitResult>();

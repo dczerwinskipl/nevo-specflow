@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AgentStepExecutionRequest,
@@ -9,6 +9,8 @@ import { invalidateAfterTaskChange } from '../../authoring/queries';
 import type { WorkflowSubjectRef } from '../api';
 import { workflowRefusalOf } from '../refusal';
 import { newId } from '../../../../shared/ids/newId';
+import { providerChecking } from './agentAttempt';
+import { POLL_MS } from './usePolling';
 
 /** What the owner chose for a fresh Session; a continued Session names nothing. */
 export type AgentChoice = Pick<AgentStepExecutionRequest, 'provider' | 'model' | 'effort'>;
@@ -45,6 +47,8 @@ export function useAgentStart(
   const target: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
   // The request whose answer was lost: its retry resends exactly it, under the same idempotency key.
   const lost = useRef<AgentStepExecutionRequest>(undefined);
+  // The request in flight, so its live stages can be watched while it runs.
+  const [sending, setSending] = useState<string>();
 
   const check = useQuery({
     queryKey: ['workflow', 'agent-check', specId, taskId ?? null],
@@ -54,10 +58,14 @@ export function useAgentStart(
     staleTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
+    // A provider the Runtime is still checking (it just started) passes by itself: read again.
+    refetchInterval: (query) => (providerChecking(query.state.data?.agent) ? POLL_MS : false),
+    refetchIntervalInBackground: false,
   });
 
   // A refusal was not applied, so the next request is a new one; a lost answer keeps the request.
   const send = async (request: AgentStepExecutionRequest) => {
+    setSending(request.requestId);
     try {
       const result = await workflowExecutionApi.startAgentExecution(target, request);
       lost.current = undefined;
@@ -114,5 +122,13 @@ export function useAgentStart(
     onSettled: () => invalidateAfterTaskChange(queryClient, specId),
   });
 
-  return { check, start };
+  return {
+    check,
+    start,
+    /** The live stages of the start in flight (the Runtime's stream), when the backend has one. */
+    progressUrl:
+      start.isPending && sending !== undefined
+        ? workflowExecutionApi.agentExecutionEventsUrl?.(target, sending)
+        : undefined,
+  };
 }

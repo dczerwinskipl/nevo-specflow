@@ -3,10 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { AccentBlock, Icon, InlineNote, Typography, cn } from '@nevo/ui';
 import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { GateList, type GateAction } from './GateList';
-import { InlineAction } from './InlineAction';
+import { TextAction } from '../../../shared/actions';
 import { closableInFinishDialog } from './FinishTasksOpen';
 import {
   actorLabel,
+  agentOfActor,
   attemptLine,
   doneWhen,
   formatWhen,
@@ -20,7 +21,31 @@ import { StepProgress } from './progress/StepProgress';
 import { handoffView } from './progress/handoffView';
 import { StartBlockerLines, type NowLinks } from './StartBlockerLines';
 import { useViewer } from './useViewer';
-import { useModelTitle } from './agent/modelTitles';
+import { WorkspaceSection } from '../../../shared/workspace-section';
+import { productIcons } from '../../../shared/product-icons';
+import { useAgentTitles } from './agent/modelTitles';
+import { NowExecutor } from './NowExecutor';
+import { ReadinessLine } from './ReadinessLine';
+import { getTaskStatePresentation } from '../read-model';
+
+/**
+ * The in-progress status mark of every surface (a Task "In progress" in a list or Depends on): the
+ * blue spinner, static under reduced motion. A state mark, never an entity icon.
+ */
+function ActiveMark() {
+  const inProgress = getTaskStatePresentation('in-progress');
+
+  return (
+    <span className="mr-1.5 inline-flex h-[1lh] items-center align-top" data-now-active="">
+      <Icon
+        name={inProgress.icon ?? 'loader'}
+        size="sm"
+        aria-hidden="true"
+        {...(inProgress.iconClassName ? { className: inProgress.iconClassName } : {})}
+      />
+    </span>
+  );
+}
 
 /** An icon inside running text: on the text line, no flex box that would shift the line. */
 function InlineIcon({ name }: { name: ComponentProps<typeof Icon>['name'] }) {
@@ -93,6 +118,8 @@ function StepTitle({ step }: { step: { readonly id: string; readonly title: stri
 
 export interface NowBlockProps {
   readonly projection: WorkflowActionProjection;
+  /** The Specification whose Sessions name the agents (Now names an agent as the history does). */
+  readonly specId?: string | undefined;
   readonly headingId: string;
   /** The subject's own status when it changes what can happen now (draft, on hold, abandoned). */
   readonly status?: ReactNode;
@@ -113,6 +140,11 @@ export interface NowBlockProps {
   readonly showHandoff?: boolean;
   /** Replaces the default waiting lines (the Overview's progress and its explanation). */
   readonly waitingContent?: ReactNode;
+  /**
+   * The Specification's "Active in Tasks" list: under its Task progress at the wait step (inside
+   * `waitingContent`), and after the position's supporting lines at any other step.
+   */
+  readonly activeWorks?: ReactNode;
   /** A line under the position's title (an abandonment's reason). */
   readonly titleNote?: ReactNode;
   /** A summary under the position (the step's purpose or Goal, a terminal Specification's Tasks). */
@@ -125,12 +157,18 @@ export interface NowBlockProps {
    */
   readonly hold?: { readonly reason?: string };
   /**
-   * Replaces the quiet position line (Run with agent mock proposal): an agent attempt's line with its
-   * Session link, a stop that waits for proof, an attempt that ended without a finish.
+   * Who works on the step: the shared executor row ({@link NowExecutor}) of an agent's attempt in
+   * any of its states. It replaces the quiet position line. Without it, a step an agent holds
+   * still shows the agent and its Session.
    */
-  readonly positionLine?: ReactNode;
-  /** What the attempt that handed over committed ("4 documents committed · 05f9d80"). */
+  readonly executor?: ReactNode;
+  /** What the attempt that handed over committed ("Work committed · 05f9d80"). */
   readonly handoffCommit?: string;
+  /**
+   * The agent's process runs (`useAgentAttemptNow`): the state line leads with the in-progress mark
+   * and says so ("Agent working · Review"). A person's own attempt is marked the same way.
+   */
+  readonly activity?: 'agent-working' | 'agent-stopping' | undefined;
 }
 
 /**
@@ -150,17 +188,20 @@ export function NowBlock({
   menu,
   showHandoff = true,
   waitingContent,
+  activeWorks,
   titleNote,
   summary,
   starting = false,
   hold,
-  positionLine,
+  executor: givenExecutor,
   handoffCommit,
+  specId,
+  activity: givenActivity,
 }: NowBlockProps) {
   const { t, i18n } = useTranslation();
   const viewer = useViewer();
-  // Agents by their provider's model title ("Opus 5.5"), not the recorded id.
-  const modelTitle = useModelTitle(undefined);
+  // Agents as every screen names them: their Session's titles, else the catalogue's.
+  const titles = useAgentTitles(specId);
   const { position, handoff } = projection;
   const when = (at: string) => formatWhen(t, at, i18n.language);
   // A Specification's Now places the step among the workflow's steps (Tasks have no outline).
@@ -171,13 +212,17 @@ export function NowBlock({
   let current: ReactNode;
   let facts: string | undefined;
   let supporting: ReactNode;
+  let executor = givenExecutor;
+  // Actionable readiness before the lifecycle state: dependencies hold the start.
+  let readiness: ReactNode;
+  // Something runs on the step now: the state line leads with the in-progress mark.
+  let activity: 'agent-working' | 'agent-stopping' | 'person-working' | undefined = givenActivity;
   switch (position.kind) {
     case 'not-started':
       current = t('workflowExecution.now.notStarted');
-      // The track's label names the first step.
-      facts = track
-        ? undefined
-        : t('workflowExecution.now.firstStep', { title: position.preview.firstStepTitle });
+      // The first step is named in words, with or without a track: the track's label line says
+      // "7 steps" and keeps the full position for its tooltip only.
+      facts = t('workflowExecution.now.firstStep', { title: position.preview.firstStepTitle });
       break;
     case 'ready':
       current = <StepTitle step={position.next.step} />;
@@ -188,10 +233,40 @@ export function NowBlock({
       facts = attemptLine(t, {
         number: position.attempt.number,
         since: formatWhen(t, position.attempt.startedAt, i18n.language, { timeOnlyToday: true }),
-        actor: actorLabel(t, position.attempt.actor, viewer, modelTitle),
+        actor: actorLabel(t, position.attempt.actor, viewer, titles),
       });
       if (position.attempt.takenOverFrom) {
         facts += ` · ${t('workflowExecution.now.takenOverFrom')}`;
+      }
+
+      if (position.attempt.actor.class === 'human') {
+        activity = 'person-working';
+      }
+
+      // An agent holds the step: the same executor row as its attempt's other states.
+      if (!executor && position.attempt.actor.class === 'agent') {
+        activity = 'agent-working';
+        const since = formatWhen(t, position.attempt.startedAt, i18n.language, {
+          timeOnlyToday: true,
+        });
+        executor = (
+          <NowExecutor
+            agent={{
+              ...agentOfActor(position.attempt.actor, titles),
+              provider: position.attempt.actor.details.provider,
+            }}
+            state={
+              position.attempt.number > 1
+                ? t('workflowExecution.now.agentWorkingAttempt', {
+                    attempt: position.attempt.number,
+                    since,
+                  })
+                : t('workflowExecution.now.agentWorking', { since })
+            }
+            tone="info"
+            sessionId={position.attempt.actor.details.sessionId}
+          />
+        );
       }
 
       break;
@@ -231,9 +306,9 @@ export function NowBlock({
             {links.tasks ? (
               <>
                 {' '}
-                <InlineAction className="ml-1" onClick={links.tasks}>
+                <TextAction className="ml-1" onClick={links.tasks}>
                   {t('workflowExecution.now.seeTasks')}
-                </InlineAction>
+                </TextAction>
               </>
             ) : null}
           </InlineNote>
@@ -260,7 +335,39 @@ export function NowBlock({
         current = t('workflowExecution.now.cannotStartTitle');
       }
 
-      supporting = <StartBlockerLines blockers={position.blockers} links={links} />;
+      {
+        const waitingFor = position.blockers.flatMap((blocker) =>
+          blocker.kind === 'dependencies' ? blocker.waitingFor : [],
+        );
+        if (waitingFor.length > 0 && !hold) {
+          // "Waiting for dependencies" leads; where the workflow stands is the quiet line under it
+          // and the count with its way to the dependencies closes the block's state.
+          readiness = (
+            <ReadinessLine
+              text={t('workflowExecution.now.dependenciesRemaining', {
+                count: waitingFor.length,
+              })}
+              action={
+                links.dependencies
+                  ? {
+                      label: t('workflowExecution.now.viewDependencies'),
+                      onPress: links.dependencies,
+                    }
+                  : undefined
+              }
+            />
+          );
+        }
+
+        supporting = (
+          <StartBlockerLines
+            blockers={position.blockers}
+            links={links}
+            omitWaitingDependencies={readiness !== undefined}
+          />
+        );
+      }
+
       break;
     case 'terminal':
       current = (
@@ -272,10 +379,31 @@ export function NowBlock({
       facts = position.abandonment
         ? t('workflowExecution.now.abandonedBy', {
             at: when(position.abandonment.at),
-            actor: actorLabel(t, position.abandonment.actor, viewer, modelTitle),
+            actor: actorLabel(t, position.abandonment.actor, viewer, titles),
           })
         : undefined;
       break;
+  }
+
+  if (activity && position.kind === 'active') {
+    const stepTitle = position.step.title || position.step.id;
+    current = (
+      <>
+        <ActiveMark />
+        {activity === 'person-working' ? (
+          <StepTitle step={position.step} />
+        ) : (
+          <span title={position.step.id}>
+            {t(
+              activity === 'agent-stopping'
+                ? 'workflowExecution.now.activityAgentStopping'
+                : 'workflowExecution.now.activityAgentWorking',
+              { step: stepTitle },
+            )}
+          </span>
+        )}
+      </>
+    );
   }
 
   if (starting && (position.kind === 'ready' || position.kind === 'not-started')) {
@@ -283,7 +411,27 @@ export function NowBlock({
   }
 
   // On hold, the hold leads with its reason; where the workflow stands is the quiet line under it.
-  let quiet: ReactNode = positionLine ?? facts;
+  let quiet: ReactNode = executor ? undefined : facts;
+  let titleTone =
+    position.kind === 'terminal' && position.outcome === 'completed'
+      ? 'text-status-success'
+      : undefined;
+  if (readiness) {
+    quiet = (
+      <>
+        {current}
+        {facts ? ` · ${facts}` : null}
+      </>
+    );
+    current = (
+      <>
+        <InlineIcon name="clock" />
+        {t('workflowExecution.now.waitingForDependencies')}
+      </>
+    );
+    titleTone = 'text-status-attention';
+  }
+
   if (hold) {
     quiet = (
       <>
@@ -307,10 +455,6 @@ export function NowBlock({
         )
       : [];
 
-  const titleTone =
-    position.kind === 'terminal' && position.outcome === 'completed'
-      ? 'text-status-success'
-      : undefined;
   const quietLine = (
     <Typography
       as="p"
@@ -325,19 +469,21 @@ export function NowBlock({
     position.kind === 'waiting' && waitingContent !== undefined && supporting === waitingContent;
   const lastHandoff =
     showHandoff && handoff && position.kind !== 'terminal'
-      ? handoffView(t, handoff, { locale: i18n.language, viewer, modelTitle })
+      ? handoffView(t, handoff, { locale: i18n.language, viewer, titles })
       : undefined;
 
   return (
     // Below a 40rem page the block is a flush band across the body padding, not a card in the sheet.
     <AccentBlock aria-labelledby={headingId} role="region" bleed="narrow" data-workflow-now="">
       <div className="grid gap-3">
-        <div className="flex min-h-6 items-center justify-between gap-2">
-          <Typography as="h2" variant="section-label" id={headingId} tabIndex={-1}>
-            {t('workflowExecution.now.heading')}
-          </Typography>
-          {menu}
-        </div>
+        {/* The shared section title, with Now's own icon like every other section. */}
+        <WorkspaceSection.Header
+          id={headingId}
+          title={t('workflowExecution.now.heading')}
+          icon={productIcons.now}
+          headingTag="h2"
+          actions={menu}
+        />
         {status}
         {/* A polite live region: a refresh after an action announces the new position. */}
         <div className={cn('grid', track ? 'gap-2' : 'gap-0.5')} aria-live="polite">
@@ -366,7 +512,9 @@ export function NowBlock({
           ) : null}
           {quietAfterWaiting ? null : quietLine}
         </div>
+        {executor}
         {summary}
+        {readiness}
         {done ? (
           <DoneWhenList
             done={done}
@@ -375,6 +523,7 @@ export function NowBlock({
           />
         ) : null}
         {supporting}
+        {supporting === waitingContent && waitingContent !== undefined ? null : activeWorks}
         {/* A wait step: what it waits for first (the Task progress), then how it continues. */}
         {quietAfterWaiting ? quietLine : null}
         {tasksOpen.map((transition) => (
@@ -391,9 +540,9 @@ export function NowBlock({
             {links.tasks ? (
               <>
                 {' '}
-                <InlineAction className="ml-1" onClick={links.tasks}>
+                <TextAction className="ml-1" onClick={links.tasks}>
                   {t('workflowExecution.now.seeTasks')}
-                </InlineAction>
+                </TextAction>
               </>
             ) : null}
           </InlineNote>
@@ -401,9 +550,20 @@ export function NowBlock({
         {lastHandoff ? (
           <LastHandoff
             heading={t('workflowExecution.now.lastHandoff')}
-            {...lastHandoff}
+            outcome={lastHandoff.outcome}
+            lines={lastHandoff.lines}
+            tone={lastHandoff.tone}
             {...(handoffCommit ? { commit: handoffCommit } : {})}
-            {...(links.attempt ? { onOpenDetails: links.attempt } : {})}
+            {...(lastHandoff.hasFeedback && links.feedback && handoff
+              ? {
+                  onOpenFeedback: () =>
+                    links.feedback?.(
+                      handoff.kind === 'transition'
+                        ? { step: handoff.from.step, attempt: handoff.from.attempt }
+                        : { returnedAt: handoff.at },
+                    ),
+                }
+              : {})}
           />
         ) : null}
         {note}

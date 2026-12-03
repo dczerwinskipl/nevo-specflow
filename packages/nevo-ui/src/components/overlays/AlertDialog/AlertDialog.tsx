@@ -24,11 +24,11 @@ export const AlertDialogContent = forwardRef<
 
   return (
     <AlertDialogPrimitive.Portal container={container}>
-      <AlertDialogPrimitive.Overlay className="fixed inset-0 z-40 bg-overlay" />
+      <AlertDialogPrimitive.Overlay className="material-scrim fixed inset-0 z-40 bg-overlay" />
       <AlertDialogPrimitive.Content
         ref={keyboard.ref}
         className={cn(
-          'fixed left-1/2 top-1/2 z-50 grid w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 gap-5 rounded-surface border border-border-default bg-surface-raised p-5 text-content-primary shadow-2xl outline-none',
+          'material-dense fixed left-1/2 top-1/2 z-50 grid w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 gap-5 rounded-surface border border-border-default p-5 text-content-primary outline-none',
           className,
         )}
         style={{ ...style, ...keyboard.style }}

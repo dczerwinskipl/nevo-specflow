@@ -30,6 +30,7 @@ import { GateList, type GateAction } from './GateList';
 import { transitionLabel } from './presentation';
 import { workflowRefusalOf } from './refusal';
 import { WorkflowRefusalAlert } from './WorkflowRefusalAlert';
+import { TextAction } from '../../../shared/actions';
 
 type Finish = NonNullable<WorkflowActionProjection['actions']['finish']>;
 export type FinishTransition = Finish['transitions'][number];
@@ -70,6 +71,12 @@ export interface FinishStepDialogProps {
   readonly pending: boolean;
   readonly error: unknown;
   readonly onSubmit: () => void;
+  /**
+   * The chosen artifacts that are uncommitted files (ADR 0029): Finish warns, never refuses, and
+   * never commits them; `onCommitFirst` opens the Commit panel (the draft is kept).
+   */
+  readonly uncommitted?: readonly string[];
+  readonly onCommitFirst?: () => void;
 }
 
 /**
@@ -94,6 +101,8 @@ export function FinishStepDialog({
   pending,
   error,
   onSubmit,
+  uncommitted = [],
+  onCommitFirst,
 }: FinishStepDialogProps) {
   const { t } = useTranslation();
   const formId = useId();
@@ -321,6 +330,22 @@ export function FinishStepDialog({
                   {t('workflowExecution.finish.artifactsHint')}
                 </Typography>
               )}
+              {uncommitted.length > 0 ? (
+                <InlineNote tone="attention" data-finish-uncommitted="">
+                  {t('git.finish.uncommitted', {
+                    count: uncommitted.length,
+                    names: uncommitted
+                      .map((path) => path.slice(path.lastIndexOf('/') + 1))
+                      .join(', '),
+                  })}
+                  {onCommitFirst ? (
+                    <>
+                      {' '}
+                      <TextAction onClick={onCommitFirst}>{t('git.finish.commitFirst')}</TextAction>
+                    </>
+                  ) : null}
+                </InlineNote>
+              ) : null}
               {remaining.length > 0 ? (
                 <Combobox
                   inputRef={(node) => {

@@ -211,7 +211,7 @@ async function finalizeInSection(
   }
 
   const owned: OwnedExecutionClaim = { operationId: intent.operationId, form: 'finalize' };
-  await dependencies.admission(owned).admitWrite();
+  await dependencies.admission(owned).admitWrite({ specId: journal.subject.specId });
   // Only a claim whose Turn was dispatched has a native result to settle with: refused before the
   // step state is published, so nothing is published that the settlement would then refuse.
   if (phase === undefined) {

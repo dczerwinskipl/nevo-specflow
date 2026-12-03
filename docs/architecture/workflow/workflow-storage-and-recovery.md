@@ -67,7 +67,7 @@ related:
 
 - **Preconditions:** each journal target records its prior SHA-256 (or absence). Before any fresh/replayed write, require the expected old state or already-published new state; check again immediately before replacement.
 - **Conflict:** external edits/branch changes yield `WORKFLOW_STATE_CONFLICT` and leave the journal pending; reads fail likewise. Operator may remove the named local journal to retain disk state.
-- **Partial risk:** removing a journal after a mid-publish external race can preserve a partially applied change. Engine writers are kept out by the writer admission: no change is applied while an agent execution claim other than the caller's own is unsettled (F05, [workspace execution claims](../runtime/workspace-execution-claims.md#the-project-wide-resource)); a writer outside the Engine (a hand edit, Git) is not.
+- **Partial risk:** removing a journal after a mid-publish external race can preserve a partially applied change. Engine writers are kept out by the writer admission: no change is applied while an agent execution claim other than the caller's own is unsettled (F05, [workspace execution claims](../runtime/workspace-execution-claims.md#the-checkout-is-the-claim)); a writer outside the Engine (a hand edit, Git) is not.
 - **Temp files:** readers ignore `.<record>.<uuid>.tmp`. Next mutation cleans only temp files for known record names; unrelated dot-files remain untouched.
 
 ### Foreign files and recovery

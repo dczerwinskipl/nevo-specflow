@@ -198,7 +198,7 @@ const RepoSchema = Type.Object({
   attention: Type.Array(WorkspaceAttentionSchema),
 });
 /**
- * Where an open agent attempt of a Task stands, as the Specification's Now lists it:
+ * Where an open attempt of a Task stands, as the Specification's Now lists it:
  *
  * - `working`: the agent's Turn runs (or its proposed result is being applied);
  * - `waiting-for-owner`: its Session waits for the owner's answer (the Session's own Requires
@@ -209,7 +209,9 @@ const RepoSchema = Type.Object({
  *   Session; the owner decides (the Task's `attempt-interrupted` item);
  * - `outcome-unknown`: SpecFlow cannot tell whether its process still runs (every write in its
  *   checkout waits); the owner checks the outcome (the Task's `attempt-outcome-unknown` item);
- * - `stopping`: the owner stopped it and its process has not ended yet.
+ * - `stopping`: the owner stopped it and its process has not ended yet;
+ * - `owner-working`: a person works on the attempt themself (they started it, or took it over from
+ *   the agent); nothing waits for them, and no agent or Session is involved.
  */
 export const ACTIVE_WORK_STATES = [
   'working',
@@ -218,8 +220,27 @@ export const ACTIVE_WORK_STATES = [
   'interrupted',
   'outcome-unknown',
   'stopping',
+  'owner-working',
 ] as const;
 export type ActiveWorkState = (typeof ACTIVE_WORK_STATES)[number];
+/** The agent working on an open attempt, as the attempt recorded it. */
+export const ActiveWorkAgentSchema = Type.Object(
+  {
+    provider: Type.String({ minLength: 1 }),
+    providerTitle: Type.Optional(Type.String()),
+    model: Type.Optional(Type.String()),
+    modelTitle: Type.Optional(Type.String()),
+    effort: Type.Optional(Type.String()),
+  },
+  { additionalProperties: false },
+);
+export type ActiveWorkAgent = Static<typeof ActiveWorkAgentSchema>;
+/** The person working on an open attempt themself (`owner-working`). */
+export const ActiveWorkPersonSchema = Type.Object(
+  { actorId: Type.String({ minLength: 1 }) },
+  { additionalProperties: false },
+);
+export type ActiveWorkPerson = Static<typeof ActiveWorkPersonSchema>;
 export const ActiveWorkSchema = Type.Object(
   {
     taskId: TaskIdSchema,
@@ -238,22 +259,15 @@ export const ActiveWorkSchema = Type.Object(
      */
     needsOwner: Type.Boolean(),
     /**
-     * The agent as the attempt recorded it (the tool, the model and the effort it was started
-     * with), for the agent's display name.
+     * Who works on the attempt, as it recorded it: the agent (the tool, the model and the effort it
+     * was started with, for the agent's display name), or, for `owner-working`, the person (their
+     * actor id, as a Task's attempt names them).
      */
-    actor: Type.Object(
-      {
-        provider: Type.String({ minLength: 1 }),
-        providerTitle: Type.Optional(Type.String()),
-        model: Type.Optional(Type.String()),
-        modelTitle: Type.Optional(Type.String()),
-        effort: Type.Optional(Type.String()),
-      },
-      { additionalProperties: false },
-    ),
+    actor: Type.Union([ActiveWorkAgentSchema, ActiveWorkPersonSchema]),
     /**
      * When its state began: the current Turn's start (`working`, `stopping`, `waiting-for-owner`),
-     * the end of its Turn (`interrupted`; its start for `outcome-unknown`) or of its attempt (`awaiting-confirmation`).
+     * the end of its Turn (`interrupted`; its start for `outcome-unknown`), of its attempt
+     * (`awaiting-confirmation`), or the attempt's start (`owner-working`).
      */
     activityAt: Type.String({ minLength: 1, maxLength: 40 }),
     /** The attempt's Session; absent when it has none or the caller may not view it. */
@@ -281,10 +295,10 @@ const TaskCollectionSchema = Type.Object({
   /** The Overview's compact summary of the groups and Now's explanation when stuck. */
   overview: TaskOverviewSchema,
   /**
-   * The Tasks' open agent attempts and the agent results that wait for the owner, one per Task:
-   * those that need the owner first, then the most recent activity. Derived from the same reading
-   * as `attention` (and the Sessions' `session-input` items), so an entry that needs the owner
-   * always has its Requires attention item.
+   * The Tasks' open attempts (an agent's or a person's) and the agent results that wait for the
+   * owner, one per Task: those that need the owner first, then the most recent activity. Derived
+   * from the same reading as `attention` (and the Sessions' `session-input` items), so an entry
+   * that needs the owner always has its Requires attention item.
    */
   activeWorks: Type.Array(ActiveWorkSchema),
 });

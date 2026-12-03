@@ -182,6 +182,53 @@ describe('the default dashboard grouping', () => {
 });
 
 describe('the Overview tasks section', () => {
+  it("lists the owner's own attempt of an In progress Task as active work (#252)", () => {
+    const { reading } = scenario();
+    const tasks = reading.inspection.tasks.map((entry) =>
+      entry.record.taskId === 'build'
+        ? {
+            ...entry,
+            record: {
+              ...entry.record,
+              run: {
+                workflow: { id: 'implementation', version: '1' },
+                position: { state: 'active', step: 'implement', attempt: 1 },
+                attempts: [
+                  {
+                    step: 'implement',
+                    attempt: 1,
+                    sequence: 1,
+                    startedAt: '2026-12-01T10:00:00.000Z',
+                    actor: { class: 'human', details: { actorId: 'local:ann', trust: 'local' } },
+                  },
+                ],
+              },
+            },
+          }
+        : entry,
+    );
+    const section = workspaceTasksOf({
+      reading: { ...reading, inspection: { ...reading.inspection, tasks } } as ExecutionReading,
+      catalogue: {
+        ...catalogue,
+        workflow: () => ({ steps: [{ id: 'implement', title: 'Implement' }] }),
+      } as unknown as ExecutionCatalogue,
+    }).section;
+
+    expect(section).toMatchObject({
+      data: {
+        activeWorks: [
+          {
+            taskId: 'build',
+            state: 'owner-working',
+            needsOwner: false,
+            actor: { actorId: 'local:ann' },
+          },
+        ],
+      },
+    });
+  });
+
   it('summarizes the groups, marks attention rows and explains why the specification is stuck', () => {
     const contribution = workspaceTasksOf(scenario());
     if (contribution.section.state !== 'available') {

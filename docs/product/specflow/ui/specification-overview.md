@@ -88,7 +88,8 @@ dashboard configuration). The Overview renders what the reads deliver.
   continuous stacked bar of the same colours; one image named by its summary ("1 of 11 tasks done:
   1 in progress, 2 ready to start, 7 waiting, 1 cancelled"). Directly under the Task progress, **Active in Tasks** (owner review 2026-11-30, section 3):
   the label with its count and how many need the owner ("Active in Tasks 3 · 2 need you"), then one
-  row per Task with an open agent attempt or an agent result that waits for the owner, in the
+  row per Task with an open attempt (an agent's, or a person's own: started in person or taken over
+  from the agent, issue #252) or an agent result that waits for the owner, in the
   Runtime's `activeWorks` order (those that need the owner first, then the most recent activity).
   A row is the state mark, the Task title (at most two lines, the full title as tooltip) and
   "step[ · attempt N] · state · time" with the state in its tone: working is the Now's spinner in
@@ -97,10 +98,13 @@ dashboard configuration). The Overview renders what the reads deliver.
   confirmation (the review mark) and interrupted, needs your decision (the pause mark) are in the
   attention tone, with "asked / finished / stopped … ago"; an unknown outcome (the agent's process may
   still run) is the danger tone with the alert mark, worded as the Now's executor line ("The agent's
-  outcome is unknown · started … ago"), never "stopped". The agent ("Claude Code · Opus 5.5 ·
+  outcome is unknown · started … ago"), never "stopped". A person's own attempt is active work, not
+  an agent's and not something that needs the owner: the person mark in the active (info) tone,
+  without motion, "You're working on it · started … ago" ("Ann is working on it" for someone else,
+  as the Task's Now names them), never counted in "need you". The agent ("Claude Code · Opus 5.5 ·
   high", the shared formatter) is only in the row's accessible name. The whole row opens that
-  attempt's Session (the Task when there is none to open). Four rows, then "Show N more" (with
-  "(k need you)" when hidden rows need the owner) expands the list in place. It is absent when
+  attempt's Session (the Task when there is none to open, as for a person's own attempt). Four
+  rows, then "Show N more" (with "(k need you)" when hidden rows need the owner) expands the list in place. It is absent when
   nothing is active (an In progress Task with nothing happening is not listed), and outside a wait
   step it follows the position's lines. What needs the owner is also in Requires attention, with its
   action: this list is for getting there. An open Overview reads the whole workspace and the

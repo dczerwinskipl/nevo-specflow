@@ -345,6 +345,7 @@ retired) and added Uncommitted files (FileDiff), again checked against every pai
 | Environment           | Container                      | Where a Session runs.                                     |
 | Owner confirmed       | UserCheck                      | The owner confirmed an agent's result.                    |
 | Owner rejected        | UserX                          | The owner rejected an agent's result.                     |
+| Owner working         | UserRound                      | A person works on an attempt themself.                    |
 
 Document types declare their icon in their definition
 (`packages/specflow-engine/definitions/document-type/*.yaml`, `icon:`), and a typed document shows

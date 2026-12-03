@@ -11,7 +11,10 @@
 **Nevo SpecFlow** runs development workflows defined in your Git repository. Its engine records where each Specification and Task stands, applies the repository's rules, and coordinates work across people and coding agents. That execution state persists across agent sessions. You host Nevo SpecFlow yourself and interact with the project through a browser workbench and CLI.
 
 <p align="center">
-  <img src="./assets/readme/specflow-hero.webp" alt="The single sign-on Specification Overview on desktop and phone. Now shows the Specification waiting for its Tasks, with Claude working on attempt 2 of the session cookie Task. Below are the Repository block with all changes committed, the items that require attention, and the Tasks list." width="960">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/specflow-hero-dark.webp">
+    <img src="./assets/readme/specflow-hero.webp" alt="The single sign-on Specification Overview on desktop and phone. Now shows the Specification waiting for its Tasks, with Claude working on attempt 2 of the session cookie Task. Below are the Repository block with all changes committed, the items that require attention, and the Tasks list." width="960">
+  </picture>
 </p>
 
 <p align="center"><sub>All screenshots are real Nevo SpecFlow screens showing demo data.</sub></p>
@@ -27,7 +30,10 @@ Once review passes, the Task can complete. When all linked Tasks are done, the S
 The Specification Overview shows the single sign-on Specification waiting for its linked Tasks. Review asked for changes on the session cookie Task, so its next Implementation attempt is ready to start.
 
 <p align="center">
-  <img src="./assets/readme/workflow-specification-waiting.webp" alt="The single sign-on Specification Overview: Now shows Waiting for tasks with one of six Tasks done, and Requires attention lists the session cookie Task with Review asked for changes and Start Implementation" width="860">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/workflow-specification-waiting-dark.webp">
+    <img src="./assets/readme/workflow-specification-waiting.webp" alt="The single sign-on Specification Overview: Now shows Waiting for tasks with one of six Tasks done, and Requires attention lists the session cookie Task with Review asked for changes and Start Implementation" width="860">
+  </picture>
 </p>
 
 <details>
@@ -35,12 +41,18 @@ The Specification Overview shows the single sign-on Specification waiting for it
 
   <p><strong>Review.</strong> The reviewer finishes Review with Changes requested and writes the required feedback.</p>
   <p align="center">
-    <img src="./assets/readme/workflow-review-changes-requested.webp" alt="The Finish Review dialog on the session cookie Task with Changes requested selected and feedback about the lost return URL" width="860">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/workflow-review-changes-requested-dark.webp">
+      <img src="./assets/readme/workflow-review-changes-requested.webp" alt="The Finish Review dialog on the session cookie Task with Changes requested selected and feedback about the lost return URL" width="860">
+    </picture>
   </p>
 
   <p><strong>Implementation.</strong> The Task is back in Implementation. Claude runs attempt 2, and the review feedback opens beside it.</p>
   <p align="center">
-    <img src="./assets/readme/workflow-implementation-attempt-2.webp" alt="The session cookie Task with Claude working on Implementation attempt 2, Changes requested as the last hand-off, and the review feedback open in a side panel" width="860">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/workflow-implementation-attempt-2-dark.webp">
+      <img src="./assets/readme/workflow-implementation-attempt-2.webp" alt="The session cookie Task with Claude working on Implementation attempt 2, Changes requested as the last hand-off, and the review feedback open in a side panel" width="860">
+    </picture>
   </p>
 </details>
 
@@ -87,19 +99,28 @@ Run the workbench in an environment you control. Git branches and isolated workt
 A Task step can run with a coding agent. SpecFlow starts a managed session with the step's brief, and the Task's Now block shows the agent at work.
 
 <p align="center">
-  <img src="./assets/readme/agent-task-working.webp" alt="The session cookie Task in Implementation attempt 2 with Agent working: Claude Sonnet 5, Open session and Stop agent, and the previous review's Changes requested hand-off" width="860">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/agent-task-working-dark.webp">
+    <img src="./assets/readme/agent-task-working.webp" alt="The session cookie Task in Implementation attempt 2 with Agent working: Claude Sonnet 5, Open session and Stop agent, and the previous review's Changes requested hand-off" width="860">
+  </picture>
 </p>
 
-You can write to the agent while it works. Each message shows whether the agent has read it yet.
+You can write to the agent while it works. Each message shows its delivery status: Queued, Delivered, or Not delivered.
 
 <p align="center">
-  <img src="./assets/readme/agent-message-delivered.webp" alt="The agent's session for Implementation attempt 2: the owner's message about the refresh token rotation is marked Delivered, and Claude replies and keeps editing" width="860">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/agent-message-delivered-dark.webp">
+    <img src="./assets/readme/agent-message-delivered.webp" alt="The agent's session for Implementation attempt 2: the owner's message about the refresh token rotation is marked Delivered, and Claude replies and keeps editing" width="860">
+  </picture>
 </p>
 
 Uncommitted changes keep the Specification from closing, and changes made outside SpecFlow also keep an agent from starting. The Repository block on the Overview commits them.
 
 <p align="center">
-  <img src="./assets/readme/agent-commit-repository.webp" alt="The Commit changes panel opened from the Repository block, listing six changed files on the feature branch with a commit message" width="860">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/agent-commit-repository-dark.webp">
+    <img src="./assets/readme/agent-commit-repository.webp" alt="The Commit changes panel opened from the Repository block, listing six changed files on the feature branch with a commit message" width="860">
+  </picture>
 </p>
 
 Run with agent is used day to day with Claude Code. Codex and Antigravity are listed as session providers but haven't been verified end to end.
@@ -109,14 +130,20 @@ Run with agent is used day to day with Claude Code. Codex and Antigravity are li
 A managed session can also be a conversation linked to a Specification. Here the owner asks Claude to check what happens to the return URL, and Work history lists what it read.
 
 <p align="center">
-  <img src="./assets/readme/agent-session-repository-read.gif" alt="A managed session linked to the single sign-on Specification: Claude reads src/auth/callback.ts, explains that the return URL is lost when the session cookie expires, and Work history opens with its two reads and one search" width="960">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/agent-session-repository-read-dark.gif">
+    <img src="./assets/readme/agent-session-repository-read.gif" alt="A managed session linked to the single sign-on Specification: Claude reads src/auth/callback.ts, explains that the return URL is lost when the session cookie expires, and Work history opens with its two reads and one search" width="960">
+  </picture>
   <br><em>Claude reads <code>src/auth/callback.ts</code> and finds where the return URL is lost.</em>
 </p>
 
 With remote access configured, the same session works on a phone. Its Context panel links back to the Specification and its Tasks, and opens the agent's Work history.
 
 <p align="center">
-  <img src="./assets/readme/agent-session-mobile.gif" alt="The same session on a phone: the conversation, then its Context panel with the single sign-on Specification and two related Tasks, then Work history with the files Claude read" width="310">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./assets/readme/agent-session-mobile-dark.gif">
+    <img src="./assets/readme/agent-session-mobile.gif" alt="The same session on a phone: the conversation, then its Context panel with the single sign-on Specification and two related Tasks, then Work history with the files Claude read" width="310">
+  </picture>
 </p>
 
 ## Getting started

@@ -1,5 +1,9 @@
 import { agentAttemptBindingOf, type AttentionItem } from '@nevo/specflow-engine';
-import type { ActiveWork, WorkspaceAttention } from '@nevo/specflow-contracts/specs/workspace';
+import type {
+  ActiveWork,
+  ActiveWorkAgent,
+  WorkspaceAttention,
+} from '@nevo/specflow-contracts/specs/workspace';
 
 import { workflowOf, type InspectionBasis } from '../engine/projection';
 
@@ -15,10 +19,23 @@ export interface OpenAgentAttempt {
   readonly step: { readonly id: string; readonly title: string };
   readonly attempt: number;
   readonly position: 'active' | 'awaiting-confirmation';
-  readonly actor: ActiveWork['actor'];
+  readonly actor: ActiveWorkAgent;
   readonly sessionId?: string;
   readonly startedAt: string;
   readonly endedAt?: string;
+}
+
+/**
+ * The open attempt a person works on themself (they started the step, or took it over from the
+ * agent), as ONE Engine reading recorded it: the active attempt of a run whose actor is a person.
+ */
+export interface OpenOwnerAttempt {
+  readonly taskId: string;
+  readonly taskTitle: string;
+  readonly step: { readonly id: string; readonly title: string };
+  readonly attempt: number;
+  readonly actorId: string;
+  readonly startedAt: string;
 }
 
 /**
@@ -62,35 +79,16 @@ export function openAgentAttemptsOf(
   basis: Pick<InspectionBasis, 'reading' | 'catalogue'>,
 ): OpenAgentAttempt[] {
   const attempts: OpenAgentAttempt[] = [];
-  for (const entry of basis.reading.inspection.tasks) {
-    const run = entry.record.run;
-    const position = run?.position;
-    // A changed workflow is its own attention item (`definition-changed`): its run is not read.
-    if (
-      !run ||
-      entry.definitionChanged ||
-      (position?.state !== 'active' && position?.state !== 'awaiting-confirmation')
-    ) {
+  for (const { record, position, ...open } of openAttemptsOf(basis)) {
+    const actor = record.actor;
+    if (actor?.class !== 'agent') {
       continue;
     }
 
-    const record = run.attempts.find(
-      (candidate) => candidate.step === position.step && candidate.attempt === position.attempt,
-    );
-    const actor = record?.actor;
-    if (!record || actor?.class !== 'agent') {
-      continue;
-    }
-
-    const title = workflowOf(basis.catalogue, entry)?.steps.find(
-      (step) => step.id === position.step,
-    )?.title;
     const effort = agentAttemptBindingOf(record)?.launch?.effort;
     const { details } = actor;
     attempts.push({
-      taskId: entry.record.taskId,
-      taskTitle: entry.record.title,
-      step: { id: position.step, title: title ?? position.step },
+      ...open,
       attempt: position.attempt,
       position: position.state,
       actor: {
@@ -107,6 +105,68 @@ export function openAgentAttemptsOf(
   }
 
   return attempts;
+}
+
+/**
+ * The open attempts people work on themselves (Task id order): a run active at a step whose
+ * attempt's actor is a person, whether they started it or took it over from the agent. A Task whose
+ * pinned workflow changed has none. Pure.
+ */
+export function openOwnerAttemptsOf(
+  basis: Pick<InspectionBasis, 'reading' | 'catalogue'>,
+): OpenOwnerAttempt[] {
+  return openAttemptsOf(basis).flatMap(({ record, position, ...open }) =>
+    position.state === 'active' && record.actor?.class === 'human'
+      ? [
+          {
+            ...open,
+            attempt: position.attempt,
+            actorId: record.actor.details.actorId,
+            startedAt: record.startedAt,
+          },
+        ]
+      : [],
+  );
+}
+
+/**
+ * The attempt each Task's run is at, active or waiting for the owner's confirmation, with its
+ * record and its step's title (Task id order). A changed workflow is its own attention item
+ * (`definition-changed`): its run is not read.
+ */
+function openAttemptsOf(basis: Pick<InspectionBasis, 'reading' | 'catalogue'>) {
+  return basis.reading.inspection.tasks.flatMap((entry) => {
+    const run = entry.record.run;
+    const position = run?.position;
+    if (
+      !run ||
+      entry.definitionChanged ||
+      (position?.state !== 'active' && position?.state !== 'awaiting-confirmation')
+    ) {
+      return [];
+    }
+
+    const record = run.attempts.find(
+      (candidate) => candidate.step === position.step && candidate.attempt === position.attempt,
+    );
+    if (!record) {
+      return [];
+    }
+
+    const title = workflowOf(basis.catalogue, entry)?.steps.find(
+      (step) => step.id === position.step,
+    )?.title;
+
+    return [
+      {
+        taskId: entry.record.taskId,
+        taskTitle: entry.record.title,
+        step: { id: position.step, title: title ?? position.step },
+        position,
+        record,
+      },
+    ];
+  });
 }
 
 /**
@@ -263,10 +323,15 @@ export function specificationAttemptAttentionOf(input: {
  *   each unknown one its `attempt-outcome-unknown` item, unless the Engine has an item on
  *   that Task already (a hold): at most one item per Task, and the Task always has one.
  *
+ * - an attempt a person works on themself is `owner-working` since it started: active work that
+ *   needs no one and adds no item.
+ *
  * `waiting-for-owner` is the Sessions' fact, applied where the workspace composes both. Pure.
  */
 export function activeWorksOf(input: {
   readonly attempts: readonly OpenAgentAttempt[];
+  /** The attempts people work on themselves; none by default. */
+  readonly ownerAttempts?: readonly OpenOwnerAttempt[];
   readonly attention: readonly AttentionItem[];
   readonly turns: ReadonlyMap<string, AgentTurnActivity>;
 }): { readonly works: ActiveWork[]; readonly attention: WorkspaceAttention[] } {
@@ -318,6 +383,19 @@ export function activeWorksOf(input: {
       actor: { ...attempt.actor },
       activityAt: at,
       ...(attempt.sessionId ? { sessionId: attempt.sessionId } : {}),
+    });
+  }
+
+  for (const attempt of input.ownerAttempts ?? []) {
+    works.push({
+      taskId: attempt.taskId,
+      taskTitle: attempt.taskTitle,
+      step: { ...attempt.step },
+      attempt: attempt.attempt,
+      state: 'owner-working',
+      needsOwner: false,
+      actor: { actorId: attempt.actorId },
+      activityAt: attempt.startedAt,
     });
   }
 

@@ -59,6 +59,25 @@ const work = (
   sessionId: sessionIdOf((next += 1)),
 });
 
+/** An attempt a person works on themself: no agent, no Session (`owner-working`). */
+const ownerWork = (
+  taskId: string,
+  taskTitle: string,
+  stepTitle: string,
+  minutes: number,
+  attempt = 1,
+): ActiveWork => ({
+  taskId,
+  taskTitle,
+  step: { id: stepTitle.toLowerCase().replace(/\W+/g, '-'), title: stepTitle },
+  attempt,
+  state: 'owner-working',
+  needsOwner: false,
+  // The trusted local person: "you" for whoever looks.
+  actor: { actorId: 'runtime:trusted-local' },
+  activityAt: minutesAgo(minutes),
+});
+
 const W = {
   token: () =>
     work('T-02', 'Token exchange endpoint and session cookie', 'Implement', 'working', 6),
@@ -73,6 +92,9 @@ const W = {
   logout: () => work('T-08', 'Single logout across tabs', 'Design', 'stopping', 31),
   claims: () =>
     work('T-09', 'Map identity provider groups to project roles', 'Implement', 'working', 2),
+  // Taken over from the agent (attempt 2), and one the owner started in person.
+  takenOver: () => ownerWork('T-05', 'Audit log of sign-in events', 'Implement', 8, 2),
+  started: () => ownerWork('T-07', 'Rate-limit session refresh', 'Implement', 25),
 };
 
 /** Those that need the owner first, then the most recent activity: the Runtime's order. */
@@ -105,6 +127,12 @@ const SCENARIOS = {
     inProgress: 7,
     completed: 3,
     total: 12,
+  },
+  owner: {
+    works: () => [W.takenOver(), W.button(), W.token(), W.started()],
+    inProgress: 4,
+    completed: 1,
+    total: 7,
   },
   interrupted: {
     works: () => [W.audit(), W.unknown(), W.token()],
@@ -198,29 +226,31 @@ async function workspaceOf(scenario: Scenario): Promise<SpecificationWorkspaceRe
     }
   });
   const sessions = base.sections.sessions;
-  const attemptSessions: WorkspaceSession[] = works.map((entry) => ({
-    id: entry.sessionId!,
-    title: `${entry.taskTitle} · ${entry.step.title}`,
-    taskIds: [entry.taskId],
-    status:
-      entry.state === 'working'
-        ? 'active'
-        : entry.state === 'waiting-for-owner'
-          ? 'attention'
-          : 'quiet',
-    providerId: 'claude',
-    providerTitle: 'Claude Code',
-    modelId: 'claude-opus-5-5',
-    modelTitle: 'Opus 5.5',
-    updatedAt: entry.activityAt,
-    agentStep: {
-      stepId: entry.step.id,
-      stepTitle: entry.step.title,
-      attempt: entry.attempt,
-      taskId: entry.taskId,
-      taskTitle: entry.taskTitle,
-    },
-  }));
+  const attemptSessions: WorkspaceSession[] = works
+    .filter((entry) => entry.sessionId)
+    .map((entry) => ({
+      id: entry.sessionId!,
+      title: `${entry.taskTitle} · ${entry.step.title}`,
+      taskIds: [entry.taskId],
+      status:
+        entry.state === 'working'
+          ? 'active'
+          : entry.state === 'waiting-for-owner'
+            ? 'attention'
+            : 'quiet',
+      providerId: 'claude',
+      providerTitle: 'Claude Code',
+      modelId: 'claude-opus-5-5',
+      modelTitle: 'Opus 5.5',
+      updatedAt: entry.activityAt,
+      agentStep: {
+        stepId: entry.step.id,
+        stepTitle: entry.step.title,
+        attempt: entry.attempt,
+        taskId: entry.taskId,
+        taskTitle: entry.taskTitle,
+      },
+    }));
   const sessionAttention = works
     .filter((entry) => entry.state === 'waiting-for-owner')
     .map((entry): WorkspaceAttention => ({
@@ -328,6 +358,33 @@ export const Interrupted: Story = {
     await expect(unknown.textContent).not.toMatch(/stopped/);
     const stopped = list.querySelector<HTMLElement>('li[data-now-active-work="interrupted"]')!;
     await expect(stopped.textContent).toMatch(/stopped/);
+  },
+};
+/**
+ * The owner's own work (taken over from the agent, or started in person) stays in the list as
+ * active work: the person mark in the active tone, "You're working on it", never counted as needing
+ * you, and the row opens the Task (there is no Session).
+ */
+export const OwnerWorking: Story = {
+  tags: ['contract'],
+  args: { scenario: 'owner' },
+  play: async ({ canvasElement }) => {
+    const list = await activeList(canvasElement);
+    await expect(within(list).getByText('4 · 1 needs you')).toBeVisible();
+    const owned = [
+      ...list.querySelectorAll<HTMLElement>('li[data-now-active-work="owner-working"]'),
+    ];
+    await expect(owned).toHaveLength(2);
+    for (const row of owned) {
+      await expect(within(row).getByText('You’re working on it')).toHaveClass('text-status-info');
+      const link = within(row).getByRole('link');
+      await expect(link.getAttribute('href')).not.toMatch(/^\/sessions\//);
+      await expect(link).toHaveAccessibleName(
+        /You’re working on it\s*·\s*started .+\s*\. Open the task$/,
+      );
+    }
+
+    await expect(within(owned[0]!).getByText('Implement · attempt 2')).toBeVisible();
   },
 };
 export const LongNames = capture('long');

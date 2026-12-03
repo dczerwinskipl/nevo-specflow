@@ -2866,18 +2866,22 @@
           "awaiting-confirmation": "Ready for your confirmation",
           "interrupted": "Interrupted, needs your decision",
           "stopping": "Stopping the agent",
-          "outcome-unknown": "The agent’s outcome is unknown"
+          "outcome-unknown": "The agent’s outcome is unknown",
+          "owner-working": "You’re working on it"
         },
+        "personWorking": "{{actor}} is working on it",
         "time": {
           "working": "{{duration}}",
           "waiting-for-owner": "asked {{ago}}",
           "awaiting-confirmation": "finished {{ago}}",
           "interrupted": "stopped {{ago}}",
           "stopping": "{{duration}}",
-          "outcome-unknown": "started {{ago}}"
+          "outcome-unknown": "started {{ago}}",
+          "owner-working": "started {{ago}}"
         },
         "rowAgent": ". {{agent}}. Open its session",
-        "rowAgentTask": ". {{agent}}. Open the task"
+        "rowAgentTask": ". {{agent}}. Open the task",
+        "rowTask": ". Open the task"
       }
     },
     "blocker": {

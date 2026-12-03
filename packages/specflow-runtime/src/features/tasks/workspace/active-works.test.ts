@@ -12,6 +12,7 @@ import {
   ATTEMPT_OUTCOME_UNKNOWN,
   activeWorksOf,
   openAgentAttemptsOf,
+  openOwnerAttemptsOf,
   specificationAttemptAttentionOf,
   type AgentTurnActivity,
   type OpenAgentAttempt,
@@ -219,6 +220,39 @@ describe('activeWorksOf', () => {
       ['c', 'stopping'],
     ]);
   });
+
+  it("lists a person's own attempt as the owner working since it started, needing no one", () => {
+    const { works, attention } = activeWorksOf({
+      attempts: [],
+      ownerAttempts: [
+        {
+          taskId: 'a',
+          taskTitle: 'Task a',
+          step: { id: 'implement', title: 'Implementation' },
+          attempt: 2,
+          actorId: 'local:dominik',
+          startedAt: '2026-12-01T10:00:00.000Z',
+        },
+      ],
+      attention: [],
+      turns: new Map(),
+    });
+
+    expect(works).toEqual([
+      {
+        taskId: 'a',
+        taskTitle: 'Task a',
+        step: { id: 'implement', title: 'Implementation' },
+        attempt: 2,
+        state: 'owner-working',
+        needsOwner: false,
+        actor: { actorId: 'local:dominik' },
+        activityAt: '2026-12-01T10:00:00.000Z',
+      },
+    ]);
+    expect(attention).toEqual([]);
+    expect(Value.Check(ActiveWorkSchema, works[0])).toBe(true);
+  });
 });
 
 describe('openAgentAttemptsOf', () => {
@@ -272,7 +306,8 @@ describe('openAgentAttemptsOf', () => {
             record('implement', { actor: agentActor, endedAt: '2026-12-01T11:00:00.000Z' }),
           ],
         }),
-        // A person's attempt, a Task not started, a changed workflow: none is listed.
+        // A person's attempt (see openOwnerAttemptsOf), a Task not started, a changed workflow:
+        // none is an agent attempt.
         task('c', {
           workflow: pin,
           position: { state: 'active', step: 'implement', attempt: 1 },
@@ -312,6 +347,165 @@ describe('openAgentAttemptsOf', () => {
         endedAt: '2026-12-01T11:00:00.000Z',
       }),
     ]);
+  });
+});
+
+describe('openOwnerAttemptsOf', () => {
+  const agentActor = { class: 'agent', details: { ...actor, sessionId: 'session-a' } } as const;
+  const owner = { class: 'human', details: { actorId: 'local:dominik', trust: 'local' } } as const;
+  const basis = (tasks: readonly object[]) =>
+    ({
+      reading: { inspection: { tasks } },
+      catalogue: {
+        workflow: () => ({
+          steps: [
+            { id: 'implement', title: 'Implementation' },
+            { id: 'review', title: 'Review' },
+          ],
+        }),
+        taskType: () => undefined,
+      },
+    }) as unknown as Pick<InspectionBasis, 'reading' | 'catalogue'>;
+  const task = (taskId: string, run: object | undefined, definitionChanged = false) => ({
+    record: { taskId, title: `Task ${taskId}`, type: 'feature', run },
+    definitionChanged,
+  });
+  const pin = { id: 'feature', version: '1' };
+  const agentAttempt = {
+    step: 'implement',
+    attempt: 1,
+    sequence: 1,
+    startedAt: '2026-12-01T10:00:00.000Z',
+    actor: agentActor,
+  };
+  // The Tasks' active works as the workspace composes them from one reading.
+  const worksOf = (tasks: readonly object[]) => {
+    const reading = basis(tasks);
+
+    return activeWorksOf({
+      attempts: openAgentAttemptsOf(reading),
+      ownerAttempts: openOwnerAttemptsOf(reading),
+      attention: [],
+      turns: new Map([['a', turn()]]),
+    });
+  };
+
+  it('reads the attempts people work on, started by them or taken over, and no other', () => {
+    const attempts = openOwnerAttemptsOf(
+      basis([
+        // Started by the owner in person.
+        task('a', {
+          workflow: pin,
+          position: { state: 'active', step: 'implement', attempt: 1 },
+          attempts: [
+            {
+              step: 'implement',
+              attempt: 1,
+              sequence: 1,
+              startedAt: '2026-12-01T09:00:00.000Z',
+              actor: owner,
+            },
+          ],
+        }),
+        // An agent's attempt, a step ready but not started, a changed workflow: none is listed.
+        task('b', {
+          workflow: pin,
+          position: { state: 'active', step: 'implement', attempt: 1 },
+          attempts: [agentAttempt],
+        }),
+        task('c', {
+          workflow: pin,
+          position: { state: 'ready', step: 'implement' },
+          attempts: [],
+        }),
+        task(
+          'd',
+          {
+            workflow: pin,
+            position: { state: 'active', step: 'implement', attempt: 1 },
+            attempts: [{ ...agentAttempt, actor: owner }],
+          },
+          true,
+        ),
+      ]),
+    );
+
+    expect(attempts).toEqual([
+      {
+        taskId: 'a',
+        taskTitle: 'Task a',
+        step: { id: 'implement', title: 'Implementation' },
+        attempt: 1,
+        actorId: 'local:dominik',
+        startedAt: '2026-12-01T09:00:00.000Z',
+      },
+    ]);
+  });
+
+  it('keeps the Task active from the agent through Take over to the owner, until the owner finishes', () => {
+    // The agent works on attempt 1.
+    expect(
+      worksOf([
+        task('a', {
+          workflow: pin,
+          position: { state: 'active', step: 'implement', attempt: 1 },
+          attempts: [agentAttempt],
+        }),
+      ]).works.map((work) => [work.state, work.attempt, work.sessionId]),
+    ).toEqual([['working', 1, 'session-a']]);
+
+    // The owner took it over: attempt 1 ended, the owner's attempt 2 is the active one.
+    const takenOver = {
+      ...agentAttempt,
+      endedAt: '2026-12-01T10:30:00.000Z',
+      outcome: { kind: 'taken-over' },
+    };
+    const ownerAttempt = {
+      step: 'implement',
+      attempt: 2,
+      sequence: 2,
+      startedAt: '2026-12-01T10:30:00.000Z',
+      actor: owner,
+    };
+    const afterTakeOver = worksOf([
+      task('a', {
+        workflow: pin,
+        position: { state: 'active', step: 'implement', attempt: 2 },
+        attempts: [takenOver, ownerAttempt],
+      }),
+    ]);
+    expect(afterTakeOver.works).toEqual([
+      {
+        taskId: 'a',
+        taskTitle: 'Task a',
+        step: { id: 'implement', title: 'Implementation' },
+        attempt: 2,
+        state: 'owner-working',
+        needsOwner: false,
+        actor: { actorId: 'local:dominik' },
+        activityAt: '2026-12-01T10:30:00.000Z',
+      },
+    ]);
+    expect(afterTakeOver.attention).toEqual([]);
+
+    // The owner finished the step: the next one is ready, nothing is active.
+    expect(
+      worksOf([
+        task('a', {
+          workflow: pin,
+          position: { state: 'ready', step: 'review' },
+          attempts: [
+            takenOver,
+            {
+              ...ownerAttempt,
+              endedAt: '2026-12-01T11:00:00.000Z',
+              finishedBy: owner,
+              outcome: { kind: 'transition', transition: 'done', artifacts: [] },
+            },
+          ],
+        }),
+      ]).works,
+    ).toEqual([]);
   });
 });
 

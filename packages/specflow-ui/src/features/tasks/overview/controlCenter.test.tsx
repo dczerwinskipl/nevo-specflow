@@ -318,6 +318,102 @@ describe('Specification control center', () => {
     }
   });
 
+  it("keeps a Task taken over from the agent active, as the owner's work, until it is finished", async () => {
+    // #252: after Take over the owner's attempt dropped out of Active in Tasks.
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      type Server = 'agent' | 'owner' | 'person' | 'finished';
+      let server: Server = 'agent';
+      const base = {
+        taskId: 'T-02',
+        taskTitle: 'Token exchange endpoint and session cookie',
+        step: { id: 'implementation', title: 'Implementation' },
+        needsOwner: false,
+        activityAt: new Date().toISOString(),
+      };
+      const works: Record<Server, ActiveWork[]> = {
+        agent: [
+          {
+            ...base,
+            attempt: 1,
+            state: 'working',
+            actor: { provider: 'claude', providerTitle: 'Claude Code' },
+            sessionId: '0193a5f2-6a1b-7c3d-8e4f-000000000001',
+          },
+        ],
+        // The local user ("you") took it over: attempt 2 is theirs, with no Session.
+        owner: [{ ...base, attempt: 2, state: 'owner-working', actor: { actorId: 'user:local' } }],
+        // Someone else works on it: named, as the Task's Now names them.
+        person: [{ ...base, attempt: 2, state: 'owner-working', actor: { actorId: 'user:ann' } }],
+        finished: [],
+      };
+      const workspace = async () => {
+        const response = await controlCenterWorkspace('waiting');
+        const tasks = response.sections.tasks;
+        if (tasks.state !== 'available') {
+          return response;
+        }
+
+        return {
+          ...response,
+          sections: {
+            ...response.sections,
+            tasks: {
+              state: 'available' as const,
+              data: {
+                ...tasks.data,
+                activeWorks: works[server],
+                attention: tasks.data.attention.filter((item) => item.targetId !== 'T-02'),
+              },
+            },
+          },
+        };
+      };
+
+      const row = () => document.querySelector<HTMLElement>('[data-now-active-work]');
+      const tick = () =>
+        act(async () => {
+          await vi.advanceTimersByTimeAsync(OVERVIEW_REFRESH_MS);
+        });
+
+      await renderAt(`/specs/${SPEC}`, 'waiting', workspace);
+      const active = await screen.findByRole('region', { name: 'Active in Tasks' });
+      expect(row()?.dataset.nowActiveWork).toBe('working');
+      expect(within(active).getByRole('link').getAttribute('href')).toMatch(/^\/sessions\//);
+
+      // Take over: still active, now the owner's own work, which needs no one.
+      server = 'owner';
+      await tick();
+      await waitFor(() => expect(row()?.dataset.nowActiveWork).toBe('owner-working'));
+      const owned = within(screen.getByRole('region', { name: 'Active in Tasks' })).getByRole(
+        'link',
+      );
+      expect(owned).toHaveProperty(
+        'textContent',
+        expect.stringMatching(/Implementation · attempt 2 · You’re working on it · started /),
+      );
+      expect(owned.getAttribute('href')).not.toMatch(/\/sessions\//);
+      expect(owned.getAttribute('aria-label') ?? owned.textContent).not.toMatch(/Claude/);
+      expect(row()?.querySelector('[data-now-active-work-state]')?.className).toMatch(
+        /text-status-info/,
+      );
+      expect(screen.queryByText(/need you|needs you/)).toBeNull();
+
+      server = 'person';
+      await tick();
+      await waitFor(() => expect(row()?.textContent).toMatch(/ann is working on it/));
+
+      // The owner finished the step: nothing is active any more.
+      server = 'finished';
+      await tick();
+      await waitFor(() =>
+        expect(screen.queryByRole('region', { name: 'Active in Tasks' })).toBeNull(),
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('re-reads quietly in the background and says only a persistent failure', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
     try {

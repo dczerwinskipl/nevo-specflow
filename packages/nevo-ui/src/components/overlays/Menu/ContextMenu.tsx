@@ -10,6 +10,7 @@ import { floatingContentClassName } from '../../../design-system/floatingRecipes
 import { cn } from '../../../lib';
 import { Icon, type IconGlyph } from '../../foundations/Icon';
 import { Typography } from '../../foundations/Typography';
+import { usePortalScope } from '../../foundations/Environment/usePortalScope';
 import { menuItemDefaults, menuItemVariants } from './Menu';
 
 /**
@@ -29,29 +30,35 @@ export const ContextMenuContent = forwardRef<
   ComponentRef<typeof RadixContextMenu.Content>,
   ContextMenuContentProps
 >(function ContextMenuContent(
-  { children, className, container, collisionPadding = 8, ...props },
+  { children, className, container, collisionPadding = 8, style, ...props },
   ref,
 ) {
   const capture = useDesignMetadata('Menu');
+  const scope = usePortalScope(ref);
 
   return (
-    <RadixContextMenu.Portal container={container}>
-      <RadixContextMenu.Content
-        ref={ref}
-        className={cn(
-          'menu-content',
-          floatingContentClassName,
-          // Same caps as `MenuContent`, on the context menu's own available-space variables.
-          'w-56 [&]:min-w-0 max-w-[var(--radix-context-menu-content-available-width)] max-h-[var(--radix-context-menu-content-available-height)] overflow-y-auto',
-          className,
-        )}
-        collisionPadding={collisionPadding}
-        {...props}
-        {...capture}
-      >
-        <div {...designSlot('Menu', 'items')}>{children}</div>
-      </RadixContextMenu.Content>
-    </RadixContextMenu.Portal>
+    <>
+      {scope.source}
+      <RadixContextMenu.Portal container={container}>
+        <RadixContextMenu.Content
+          {...scope.attributes}
+          ref={scope.ref}
+          className={cn(
+            'menu-content',
+            floatingContentClassName,
+            // Same caps as `MenuContent`, on the context menu's own available-space variables.
+            'w-56 [&]:min-w-0 max-w-[var(--radix-context-menu-content-available-width)] max-h-[var(--radix-context-menu-content-available-height)] overflow-y-auto',
+            className,
+          )}
+          collisionPadding={collisionPadding}
+          style={{ ...scope.style, ...style }}
+          {...props}
+          {...capture}
+        >
+          <div {...designSlot('Menu', 'items')}>{children}</div>
+        </RadixContextMenu.Content>
+      </RadixContextMenu.Portal>
+    </>
   );
 });
 

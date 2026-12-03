@@ -3,6 +3,7 @@ import { forwardRef, type ComponentPropsWithoutRef, type ComponentRef } from 're
 import { designSlot, useDesignMetadata } from '@nevo/figma-capture/metadata';
 import { floatingSurfaceClassName } from '../../../design-system/floatingRecipes';
 import { cn } from '../../../lib';
+import { usePortalScope } from '../../foundations/Environment/usePortalScope';
 
 export const Popover = PopoverPrimitive.Root;
 export const PopoverTrigger = PopoverPrimitive.Trigger;
@@ -26,38 +27,45 @@ export const PopoverContent = forwardRef<
     container,
     motion = 'default',
     sideOffset = 8,
+    style,
     ...props
   },
   ref,
 ) {
   const capture = useDesignMetadata('Popover');
+  const scope = usePortalScope(ref);
 
   return (
-    <PopoverPrimitive.Portal container={container}>
-      <PopoverPrimitive.Content
-        ref={ref}
-        align={align}
-        className={cn(
-          'popover-content',
-          floatingSurfaceClassName,
-          // Clamp to the collision-aware available size so the surface never outgrows the visible
-          // viewport (a software keyboard shrinks it); consumers still own width and padding.
-          'flex min-w-0 max-w-(--radix-popover-content-available-width) max-h-(--radix-popover-content-available-height) flex-col',
-          className,
-        )}
-        collisionPadding={collisionPadding}
-        sideOffset={sideOffset}
-        data-motion={motion}
-        {...props}
-        {...capture}
-      >
-        <div
-          className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
-          {...designSlot('Popover', 'content')}
+    <>
+      {scope.source}
+      <PopoverPrimitive.Portal container={container}>
+        <PopoverPrimitive.Content
+          {...scope.attributes}
+          ref={scope.ref}
+          align={align}
+          className={cn(
+            'popover-content',
+            floatingSurfaceClassName,
+            // Clamp to the collision-aware available size so the surface never outgrows the visible
+            // viewport (a software keyboard shrinks it); consumers still own width and padding.
+            'flex min-w-0 max-w-(--radix-popover-content-available-width) max-h-(--radix-popover-content-available-height) flex-col',
+            className,
+          )}
+          collisionPadding={collisionPadding}
+          sideOffset={sideOffset}
+          data-motion={motion}
+          style={{ ...scope.style, ...style }}
+          {...props}
+          {...capture}
         >
-          {children}
-        </div>
-      </PopoverPrimitive.Content>
-    </PopoverPrimitive.Portal>
+          <div
+            className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+            {...designSlot('Popover', 'content')}
+          >
+            {children}
+          </div>
+        </PopoverPrimitive.Content>
+      </PopoverPrimitive.Portal>
+    </>
   );
 });

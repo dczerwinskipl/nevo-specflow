@@ -3,6 +3,7 @@ import { forwardRef, type ComponentPropsWithoutRef, type ComponentRef } from 're
 import { cn } from '../../../lib';
 import { designSlot, useDesignMetadata } from '@nevo/figma-capture/metadata';
 import { IconButton } from '../../actions/IconButton';
+import { usePortalScope } from '../../foundations/Environment/usePortalScope';
 
 const defaultToastDismissLabel = 'Dismiss notification';
 export const ToastProvider = ToastPrimitive.Provider;
@@ -24,19 +25,25 @@ export const ToastViewport = forwardRef<
 export const Toast = forwardRef<
   ComponentRef<typeof ToastPrimitive.Root>,
   ComponentPropsWithoutRef<typeof ToastPrimitive.Root>
->(function Toast({ className, ...props }, ref) {
+>(function Toast({ className, style, ...props }, ref) {
   const capture = useDesignMetadata('Toast');
+  const scope = usePortalScope(ref);
 
   return (
-    <ToastPrimitive.Root
-      ref={ref}
-      className={cn(
-        'material-frosted relative flex flex-col gap-1 rounded-composite border border-border-default p-4 pr-12 text-content-primary',
-        className,
-      )}
-      {...props}
-      {...capture}
-    />
+    <>
+      {scope.source}
+      <ToastPrimitive.Root
+        {...scope.attributes}
+        ref={scope.ref}
+        className={cn(
+          'material-frosted relative flex flex-col gap-1 rounded-composite border border-border-default p-4 pr-12 text-content-primary',
+          className,
+        )}
+        style={{ ...scope.style, ...style }}
+        {...props}
+        {...capture}
+      />
+    </>
   );
 });
 export const ToastTitle = forwardRef<

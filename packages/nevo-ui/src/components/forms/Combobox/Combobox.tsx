@@ -17,6 +17,7 @@ import { floatingContentClassName } from '../../../design-system/floatingRecipes
 import { cn } from '../../../lib';
 import { Spinner } from '../../feedback/Spinner';
 import { Icon } from '../../foundations/Icon';
+import { usePortalScope } from '../../foundations/Environment/usePortalScope';
 import { Typography } from '../../foundations/Typography';
 import { useFieldControl } from '../Field';
 import {
@@ -123,6 +124,7 @@ export function Combobox({
     () => (filter === false ? () => true : (filter ?? defaultComboboxFilter)),
     [filter],
   );
+  const scope = usePortalScope<HTMLElement>();
 
   return (
     <AriaComboBox
@@ -164,8 +166,12 @@ export function Combobox({
       </div>
       {/* Register the React Aria portal with Radix too: it stays interactive inside a
           modal, and Escape belongs to this list before the enclosing Dialog. */}
+      {scope.source}
       <DismissableLayer asChild>
         <AriaPopover
+          {...scope.attributes}
+          ref={scope.ref}
+          style={scope.style}
           className={cn(
             floatingContentClassName,
             'pointer-events-auto flex w-max max-w-[calc(100vw-1rem)] flex-col',

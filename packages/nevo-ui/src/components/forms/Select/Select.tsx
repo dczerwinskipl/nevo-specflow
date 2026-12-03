@@ -18,6 +18,7 @@ import {
 import { cn } from '../../../lib';
 import { Icon } from '../../foundations/Icon';
 import { Typography } from '../../foundations/Typography';
+import { usePortalScope } from '../../foundations/Environment/usePortalScope';
 import { useFieldControl } from '../Field';
 import {
   dropdownOptionDescriptionClassName,
@@ -159,27 +160,35 @@ export const SelectContent = forwardRef<
     container,
     position = 'popper',
     sideOffset = 8,
+    style,
     ...props
   },
   ref,
 ) {
+  const scope = usePortalScope(ref);
+
   return (
-    <SelectPrimitive.Portal container={container}>
-      <SelectPrimitive.Content
-        ref={ref}
-        align={align}
-        className={cn(
-          'select-content w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-2rem)]',
-          floatingContentClassName,
-          className,
-        )}
-        position={position}
-        sideOffset={sideOffset}
-        {...props}
-      >
-        <SelectPrimitive.Viewport className="max-h-72 p-0">{children}</SelectPrimitive.Viewport>
-      </SelectPrimitive.Content>
-    </SelectPrimitive.Portal>
+    <>
+      {scope.source}
+      <SelectPrimitive.Portal container={container}>
+        <SelectPrimitive.Content
+          {...scope.attributes}
+          ref={scope.ref}
+          align={align}
+          className={cn(
+            'select-content w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-2rem)]',
+            floatingContentClassName,
+            className,
+          )}
+          position={position}
+          sideOffset={sideOffset}
+          style={{ ...scope.style, ...style }}
+          {...props}
+        >
+          <SelectPrimitive.Viewport className="max-h-72 p-0">{children}</SelectPrimitive.Viewport>
+        </SelectPrimitive.Content>
+      </SelectPrimitive.Portal>
+    </>
   );
 });
 

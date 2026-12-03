@@ -10,6 +10,7 @@ import {
   ListBoxItem as AriaListBoxItem,
   ListBoxSection as AriaListBoxSection,
   Popover as AriaPopover,
+  OverlayTriggerStateContext,
   type Key,
 } from 'react-aria-components';
 import { designSlot } from '@nevo/figma-capture/metadata';
@@ -17,6 +18,7 @@ import { floatingContentClassName } from '../../../design-system/floatingRecipes
 import { cn } from '../../../lib';
 import { Spinner } from '../../feedback/Spinner';
 import { Icon } from '../../foundations/Icon';
+import { usePortalScope } from '../../foundations/Environment/usePortalScope';
 import { Typography } from '../../foundations/Typography';
 import { useFieldControl } from '../Field';
 import {
@@ -162,10 +164,37 @@ export function Combobox({
           <Icon name="chevron-down" size="sm" />
         </AriaButton>
       </div>
+      <ComboboxPopover labels={labels} loading={loading}>
+        {children}
+      </ComboboxPopover>
+    </AriaComboBox>
+  );
+}
+
+function ComboboxPopover({
+  labels,
+  loading,
+  children,
+}: {
+  labels: ComboboxLabels;
+  loading: boolean;
+  children: ReactNode;
+}) {
+  const state = useContext(OverlayTriggerStateContext);
+  const scope = usePortalScope<HTMLElement>(undefined, { open: state?.isOpen });
+
+  return (
+    <>
       {/* Register the React Aria portal with Radix too: it stays interactive inside a
           modal, and Escape belongs to this list before the enclosing Dialog. */}
+      {scope.source}
       <DismissableLayer asChild>
         <AriaPopover
+          isOpen={state ? state.isOpen && scope.ready : undefined}
+          onOpenChange={(next) => state?.setOpen(next)}
+          {...scope.attributes}
+          ref={scope.ref}
+          style={scope.style}
           className={cn(
             floatingContentClassName,
             'pointer-events-auto flex w-max max-w-[calc(100vw-1rem)] flex-col',
@@ -200,7 +229,7 @@ export function Combobox({
           </AriaListBox>
         </AriaPopover>
       </DismissableLayer>
-    </AriaComboBox>
+    </>
   );
 }
 

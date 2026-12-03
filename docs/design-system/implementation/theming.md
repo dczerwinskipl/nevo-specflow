@@ -157,8 +157,37 @@ A consumer that overrides `--color-action-primary` inline must override
 `--color-action-primary-hover` with it, or hover shows the derived fill of the brand. The ambient
 light belongs to the appearance and never follows the brand.
 
-Portaled overlays (menus, popovers, Select content, dialogs, drawers, toasts) render under
-`<body>`, outside a brand scope: they use the page brand. A local brand does not reach them yet.
+### Portaled overlays
+
+Menus, context menus, popovers, Select, Combobox, tooltips, dialogs, drawers, date/time pickers and
+toasts carry the environment from the DOM location where their content is declared. This includes
+`AppBackground brandPrimary`, inline brand overrides and raw nested `data-nevo-theme` scopes. The
+portal stays under `<body>` or the caller's explicit `container`; its positioning, stacking, focus
+and scroll-lock owners do not change.
+
+The shared environment hook places an inert, non-rendering `template` at the content's source and
+resolves its snapshot before the opening primitive mounts the panel, including `defaultOpen`.
+Radix roots prepare registered sources in a layout phase before opening; React Aria and Toast
+surfaces likewise wait for their snapshot. This avoids starting descendant colour transitions from
+the page brand. Controlled state, change callbacks, focus, exit presence and portal hosts remain
+owned by their existing primitives. While the panel is mounted the hook observes only
+its source ancestors' theme, brand, style and class attributes, then disconnects on unmount. Nested
+overlays inherit the environment of their declaring surface. No application-wide DOM observation or
+polling is needed.
+
+The copied brand inputs are `--color-brand-primary`, `--color-action-primary`,
+`--color-action-primary-hover`, `--color-content-on-primary` and the per-theme
+`--brand-focus-ring-white-*` shares. Ordinary focus-ring, brand-surface, progress and action-glow
+roles are re-derived by the existing CSS on the panel. An effective inline override of one of those
+derived roles is carried as well; an inner theme/brand host that re-declares it ends inheritance of
+an outer override. Explicit attributes and inline styles on the overlay content take precedence over
+the inherited environment, and standard derivations follow an explicitly overridden theme or fill.
+Modal scrims receive the same source scope as their panel.
+
+A Toast inherits where its `Toast` component is declared, even if its `ToastViewport` lies elsewhere.
+A global notification service still uses its notification host's environment; calling `notify()` in
+a locally branded region does not implicitly give that global host the caller's scope. Application
+floating regions keep their explicit `AppFloatingOutlet` and its own environment.
 
 ## Theme API
 

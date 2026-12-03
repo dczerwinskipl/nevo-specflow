@@ -18,6 +18,8 @@ import {
 import { cn } from '../../../lib';
 import { Icon } from '../../foundations/Icon';
 import { Typography } from '../../foundations/Typography';
+import { usePortalScope } from '../../foundations/Environment/usePortalScope';
+import { withPortalOpenState } from '../../foundations/Environment/portalOpenState';
 import { useFieldControl } from '../Field';
 import {
   dropdownOptionDescriptionClassName,
@@ -33,6 +35,7 @@ interface SelectContextValue {
   invalid: boolean;
 }
 const SelectContext = createContext<SelectContextValue>({ disabled: false, invalid: false });
+const ScopedSelectRoot = withPortalOpenState(SelectPrimitive.Root);
 
 export type SelectProps = ComponentPropsWithoutRef<typeof SelectPrimitive.Root> & {
   invalid?: boolean;
@@ -47,7 +50,7 @@ export function Select({ disabled = false, invalid = false, ...props }: SelectPr
 
   return (
     <SelectContext.Provider value={{ disabled: field.disabled, invalid: resolvedInvalid }}>
-      <SelectPrimitive.Root disabled={field.disabled} {...props} />
+      <ScopedSelectRoot disabled={field.disabled} {...props} />
     </SelectContext.Provider>
   );
 }
@@ -159,27 +162,37 @@ export const SelectContent = forwardRef<
     container,
     position = 'popper',
     sideOffset = 8,
+    style,
     ...props
   },
   ref,
 ) {
+  const scope = usePortalScope(ref);
+
   return (
-    <SelectPrimitive.Portal container={container}>
-      <SelectPrimitive.Content
-        ref={ref}
-        align={align}
-        className={cn(
-          'select-content w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-2rem)]',
-          floatingContentClassName,
-          className,
-        )}
-        position={position}
-        sideOffset={sideOffset}
-        {...props}
-      >
-        <SelectPrimitive.Viewport className="max-h-72 p-0">{children}</SelectPrimitive.Viewport>
-      </SelectPrimitive.Content>
-    </SelectPrimitive.Portal>
+    <>
+      {scope.source}
+      {scope.ready && (
+        <SelectPrimitive.Portal container={container}>
+          <SelectPrimitive.Content
+            {...scope.attributes}
+            ref={scope.ref}
+            align={align}
+            className={cn(
+              'select-content w-[var(--radix-select-trigger-width)] max-w-[calc(100vw-2rem)]',
+              floatingContentClassName,
+              className,
+            )}
+            position={position}
+            sideOffset={sideOffset}
+            style={{ ...scope.style, ...style }}
+            {...props}
+          >
+            <SelectPrimitive.Viewport className="max-h-72 p-0">{children}</SelectPrimitive.Viewport>
+          </SelectPrimitive.Content>
+        </SelectPrimitive.Portal>
+      )}
+    </>
   );
 });
 

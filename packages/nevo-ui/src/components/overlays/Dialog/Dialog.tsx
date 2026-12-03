@@ -12,8 +12,10 @@ import { cn } from '../../../lib';
 import { designSlot, useDesignMetadata } from '@nevo/figma-capture/metadata';
 import { IconButton } from '../../actions/IconButton';
 import { useKeyboardAvoidance } from '../../behaviors/useVisualViewportInset';
+import { usePortalScope } from '../../foundations/Environment/usePortalScope';
+import { withPortalOpenState } from '../../foundations/Environment/portalOpenState';
 
-export const Dialog = DialogPrimitive.Root;
+export const Dialog = withPortalOpenState(DialogPrimitive.Root);
 export const DialogTrigger = DialogPrimitive.Trigger;
 export const DialogClose = DialogPrimitive.Close;
 
@@ -46,37 +48,48 @@ export const DialogContent = forwardRef<
 ) {
   // Re-centres within the visible area while the on-screen keyboard is open (no-op otherwise).
   const keyboard = useKeyboardAvoidance(ref, { mode: 'center' });
+  const scope = usePortalScope(keyboard.ref, { forceMount: props.forceMount });
   const capture = useDesignMetadata('Dialog');
   const labels = { ...defaultDialogLabels, ...labelsProp };
 
   return (
-    <DialogPrimitive.Portal container={container}>
-      <DialogPrimitive.Overlay className="material-scrim fixed inset-0 z-40 bg-overlay" />
-      <DialogPrimitive.Content
-        ref={keyboard.ref}
-        className={cn(
-          'material-dense fixed left-1/2 top-1/2 z-50 flex flex-col max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 gap-5 overflow-hidden rounded-surface border border-border-default p-5 text-content-primary outline-none',
-          className,
-        )}
-        style={{ ...style, ...keyboard.style }}
-        {...props}
-        {...capture}
-      >
-        {children}
-        {showClose ? (
-          <DialogPrimitive.Close asChild>
-            <IconButton
-              aria-label={closeLabel ?? labels.close}
-              className="absolute right-3 top-3"
-              icon="close"
-              size="sm"
-              variant="ghost"
-              {...designSlot('Dialog', 'close')}
-            />
-          </DialogPrimitive.Close>
-        ) : null}
-      </DialogPrimitive.Content>
-    </DialogPrimitive.Portal>
+    <>
+      {scope.source}
+      {scope.ready && (
+        <DialogPrimitive.Portal container={container}>
+          <DialogPrimitive.Overlay
+            {...scope.attributes}
+            style={scope.style}
+            className="material-scrim fixed inset-0 z-40 bg-overlay"
+          />
+          <DialogPrimitive.Content
+            {...scope.attributes}
+            ref={scope.ref}
+            className={cn(
+              'material-dense fixed left-1/2 top-1/2 z-50 flex flex-col max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 gap-5 overflow-hidden rounded-surface border border-border-default p-5 text-content-primary outline-none',
+              className,
+            )}
+            style={{ ...scope.style, ...style, ...keyboard.style }}
+            {...props}
+            {...capture}
+          >
+            {children}
+            {showClose ? (
+              <DialogPrimitive.Close asChild>
+                <IconButton
+                  aria-label={closeLabel ?? labels.close}
+                  className="absolute right-3 top-3"
+                  icon="close"
+                  size="sm"
+                  variant="ghost"
+                  {...designSlot('Dialog', 'close')}
+                />
+              </DialogPrimitive.Close>
+            ) : null}
+          </DialogPrimitive.Content>
+        </DialogPrimitive.Portal>
+      )}
+    </>
   );
 });
 

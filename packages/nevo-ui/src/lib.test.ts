@@ -16,6 +16,17 @@ describe('cn', () => {
     expect(cn('font-sans', 'font-mono font-semibold')).toBe('font-mono font-semibold');
   });
 
+  it('preserves text-control CSS hooks alongside size and colour overrides', () => {
+    for (const hook of ['text-input', 'text-area', 'text-area text-area-embedded']) {
+      expect(cn(`${hook} font-sans text-body-md text-content-primary`, 'text-content-muted')).toBe(
+        `${hook} font-sans text-body-md text-content-muted`,
+      );
+      expect(cn('text-content-primary text-body-md', hook)).toBe(
+        `text-content-primary text-body-md ${hook}`,
+      );
+    }
+  });
+
   it('overrides semantic surfaces, borders and themed shadows independently', () => {
     expect(
       cn(

@@ -16,7 +16,7 @@ const backgroundImages = [
   ),
 ];
 
-const mergeClasses = extendTailwindMerge({
+const mergeClasses = extendTailwindMerge<'text-control-hook' | 'embedded-text-control-hook'>({
   extend: {
     theme: {
       text: [...typographyVariantNames],
@@ -26,7 +26,13 @@ const mergeClasses = extendTailwindMerge({
       spacing: [validators.isAnyNonArbitrary],
     },
     // A named image and a background colour are independent, even though both use `bg-*`.
-    classGroups: { 'bg-image': [{ bg: backgroundImages }] },
+    classGroups: {
+      'bg-image': [{ bg: backgroundImages }],
+      // These component CSS hooks are not text colours. Keep their focus/invalid rules when
+      // the same control also declares a typography size and a foreground colour.
+      'text-control-hook': ['text-input', 'text-area'],
+      'embedded-text-control-hook': ['text-area-embedded'],
+    },
   },
 });
 

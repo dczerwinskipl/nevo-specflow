@@ -143,7 +143,7 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
     kind: 'unavailable',
     reason: 'profile-missing',
     detail:
-      'The agent profile of the archetype "implementer", .agents/skills/nevo-agents-implementer/SKILL.md, is not a file in the Specification\'s checkout (it is missing, a folder, a symbolic link or outside the repository), so the agent cannot read it. Often the Specification\'s branch is older than the Project Home\'s definitions: update the branch from the integration branch so it has the file. Otherwise add the file to the repository, or correct or remove "profile" in the agent archetype definition "implementer".',
+      'The agent profile of the archetype "implementer", .agents/skills/nevo-agents-implementer/SKILL.md, is not a file in the Specification\'s checkout (it is missing, a folder, a symbolic link or outside the repository), so the agent cannot read it. The Specification\'s branch may be older than the project\'s definitions. Bring the file into the branch with Git (for example by merging the integration branch), add it if no branch has it yet, or correct or remove "profile" in the agent archetype definition "implementer".',
     launch: fresh,
   },
 };

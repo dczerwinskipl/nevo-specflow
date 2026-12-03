@@ -109,7 +109,7 @@ describe('the agent profile of an agent attempt', () => {
   });
 
   it.each<[string, SingleFile | undefined, string]>([
-    ['missing (or a folder)', undefined, 'update the branch from the integration branch'],
+    ['missing (or a folder)', undefined, 'Bring the file into the branch with Git'],
     [
       'spelled in another letter case',
       { path: PROFILE, bytes: 42, sha256: SHA, spelled: '.agents/skills/Spec-Writer/SKILL.md' },
@@ -160,7 +160,7 @@ describe('the agent profile of an agent attempt', () => {
       ),
     ).rejects.toMatchObject({
       code: 'WORKFLOW_NOT_CONFIGURED',
-      message: expect.stringContaining('add the file to the repository') as unknown,
+      message: expect.stringContaining('add it if no branch has it yet') as unknown,
     });
   });
 

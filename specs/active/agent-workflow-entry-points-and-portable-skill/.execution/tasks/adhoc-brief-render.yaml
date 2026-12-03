@@ -8,7 +8,7 @@ run:
     revision: d8f1dfadc18806683432c558886ca6f99de4d5311e46419a35ce19334549ce20
   position:
     state: ready
-    step: review
+    step: implement
   attempts:
     - step: implement
       attempt: 1
@@ -46,4 +46,11 @@ run:
         transition: implemented
         feedback: Engine gatherSessionContext/readAgentSessionContext; Runtime renderAdHocBrief; mint returns brief on ad-hoc scope. Unrelated antigravity transport tests fail in this environment.
         artifacts: []
-  returns: []
+  returns:
+    - sequence: 2
+      at: 2026-12-03T00:44:33.853Z
+      from:
+        state: ready
+        step: review
+      to: implement
+      feedback: "Dogfood cleanup by owner decision 2026-12-03: this work was accepted without the required verification. Verification is required; the earlier 'keep the change minimal' note does not apply."

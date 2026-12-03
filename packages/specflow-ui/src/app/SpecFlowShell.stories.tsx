@@ -478,6 +478,12 @@ const ambientModes = (viewport: { width: number; height: number }) => ({
     viewport,
   },
   'ambient-satin-fold': { theme: 'dark', ambient: 'satin-fold', workspace: 'balanced', viewport },
+  'ambient-svg-topography': {
+    theme: 'dark',
+    ambient: 'svg-topography',
+    workspace: 'balanced',
+    viewport,
+  },
 });
 
 export const AmbientOverview: Story = {
@@ -489,6 +495,18 @@ export const AmbientOverview: Story = {
       cropToViewport: true,
       modes: {
         ...ambientModes({ width: 1440, height: 900 }),
+        'svg-topography-clear': {
+          theme: 'dark',
+          ambient: 'svg-topography',
+          workspace: 'clear',
+          viewport: { width: 1440, height: 900 },
+        },
+        'svg-topography-solid': {
+          theme: 'dark',
+          ambient: 'svg-topography',
+          workspace: 'solid',
+          viewport: { width: 1440, height: 900 },
+        },
         'carbon-clear': {
           theme: 'dark',
           ambient: 'carbon-relief',

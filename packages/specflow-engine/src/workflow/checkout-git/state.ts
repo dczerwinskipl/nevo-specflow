@@ -41,8 +41,9 @@ import { attemptWorkPaths, attemptWorkState } from './attempt-work';
  *   and Close wait for it;
  * - `attempt`: it is the work of a finished agent attempt whose own commit failed or has not run,
  *   of an attempt the owner took over, or of an open agent attempt (no outcome yet) one of whose
- *   Turns settled (`attemptId`). SpecFlow's own records (the manifest, the execution state, the Task
- *   files) are never an attempt's work: they keep their kind (`attemptWorkPaths`).
+ *   Turns settled (`attemptId`). SpecFlow's own records (the manifest, the execution state, the
+ *   Task index and each Task's `task.yaml`) are never an attempt's work: they keep their kind
+ *   (`attemptWorkPaths`); a Task's documents and content are.
  */
 export type CheckoutFileKind = 'saved' | 'outside' | 'attempt';
 
@@ -160,8 +161,7 @@ function groupsOf(entries: readonly ScopeEntry[]): Map<string, string> {
 
 /**
  * The agent attempts of the Specification and its Tasks whose work may be uncommitted, with their
- * journals (`attemptWorkState`): the taken-over ones and the open ones one of whose Turns settled;
- * with the Task manifests their work is judged against.
+ * journals (`attemptWorkState`): the taken-over ones and the open ones one of whose Turns settled.
  */
 async function agentAttemptsWithWork(
   dependencies: Pick<AgentAttemptDependencies, 'workflow' | 'journal'>,
@@ -195,7 +195,7 @@ async function agentAttemptsWithWork(
     }
   }
 
-  return { found, manifests: snapshot.manifests.map((entry) => entry.value) };
+  return found;
 }
 
 /**
@@ -250,10 +250,6 @@ export async function readCheckoutGitFacts(
 
   const manifest = found.specification.relativeManifestPath;
   const directory = manifest.slice(0, manifest.lastIndexOf('/'));
-  const specification = {
-    directory,
-    documents: found.specification.documents.map((entry) => `${directory}/${entry.path}`),
-  };
 
   // Whose attempt work a path is: a held attempt's first, then a taken-over or open attempt's.
   const attemptOf = new Map<string, string>();
@@ -272,7 +268,7 @@ export async function readCheckoutGitFacts(
   }
 
   const ledgerEntries = mine.flatMap((record) => record.entries);
-  for (const { journal, taskId, state } of withWork.found) {
+  for (const { journal, taskId, state } of withWork) {
     if (attempts.some((entry) => entry.attemptId === journal.operationId)) {
       continue;
     }
@@ -281,8 +277,7 @@ export async function readCheckoutGitFacts(
       journal,
       ledger: ledgerEntries,
       dirty,
-      specification,
-      manifests: withWork.manifests,
+      directory,
     }).filter((path) => !attemptOf.has(path));
     if (paths.length === 0) {
       continue;
@@ -349,7 +344,7 @@ export async function readCheckoutGitFacts(
     holds: holdsRead,
     specId,
     check: {
-      specificationDirectory: specification.directory,
+      specificationDirectory: directory,
       acceptExecutionState: true,
       siblingDirectories: siblings.map((sibling) => sibling.directory),
       ...(holdsRead.readable ? { holds: holdsRead } : {}),

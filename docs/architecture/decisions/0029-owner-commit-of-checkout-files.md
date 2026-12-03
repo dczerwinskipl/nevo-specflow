@@ -56,9 +56,12 @@ CLI's `nevo-specflow commit`) is unchanged.
      whose Turns settled: stopped, its result waits, or a later Turn never started). An attempt's
      uncommitted work has one definition, the one every view shows (`attemptWorkPaths`, amended for
      issue #253): what its Turns wrote (its ledger entries by author, alone or mixed), the dirty set
-     recorded when a Turn last settled and the paths its proposal declared, as far as they are dirty now, never SpecFlow's own records
-     (the manifest, `.execution/**`, `tasks/**` that is not a registered document; the rule an
-     attempt's changes are grouped by). A record keeps its own kind (`saved` or `outside`). A held
+     recorded when a Turn last settled and the paths its proposal declared, as far as they are dirty
+     now, never SpecFlow's own records. Those are named by file (owner decision, PR #271): the
+     manifest `specification.yaml`, `.execution/**`, `tasks/index.yaml` and each Task manifest
+     `tasks/<id>/task.yaml`; everything else under `tasks/<id>/` (a Task's content and documents,
+     those of the Tasks a planning attempt created included) is the agent's work. The same rule
+     groups an attempt's changes. A record keeps its own kind (`saved` or `outside`). A held
      attempt's paths come first; an open or taken-over attempt holds nothing.
      `waits` derives what is blocked from the kinds, by the shipped rules: Run with agent waits for a
      file that is not `saved` or for a waiting attempt commit (SpecFlow's own saves never hold it),

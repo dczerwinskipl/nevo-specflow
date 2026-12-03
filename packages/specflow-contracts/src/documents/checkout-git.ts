@@ -12,8 +12,8 @@ export const CHECKOUT_FILES_MAX = 1000;
  * (Run with agent does not wait for it, Close does); `outside` it changed outside SpecFlow (Run with
  * agent and Close wait); `attempt` an agent attempt's work whose commit failed or has not run, the
  * work of an attempt the owner took over, or of an open agent attempt (no outcome yet) one of whose
- * Turns settled. SpecFlow's own records (the manifest, the execution state, the Task files) are
- * never an attempt's work: they are `saved` or `outside`.
+ * Turns settled. SpecFlow's own records (the manifest, the execution state, the Task index and
+ * each Task's `task.yaml`) are never an attempt's work: they are `saved` or `outside`.
  */
 export const CHECKOUT_FILE_KINDS = ['saved', 'outside', 'attempt'] as const;
 export type CheckoutFileKind = (typeof CHECKOUT_FILE_KINDS)[number];

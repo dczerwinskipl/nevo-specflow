@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
 import type { LedgerEntry } from '../../specs/durable/ledger/model';
-import type { TaskManifest } from '../../tasks/resource/model';
 import type { AgentAttemptJournal } from '../agent/journal/model';
 import { attemptWorkPaths, attemptWorkState } from './attempt-work';
 
@@ -9,13 +8,12 @@ const SPEC = 'specs/active/sso';
 const TURN = 'turn-1';
 
 const journal = (input: {
-  readonly subject?: AgentAttemptJournal['subject'];
   readonly changed?: readonly string[];
   readonly declared?: readonly string[];
 }) =>
   ({
     operationId: 'attempt-1',
-    subject: input.subject ?? { kind: 'specification', specId: 'x' },
+    subject: { kind: 'specification', specId: 'x' },
     turns: [{ invocationId: TURN }],
     ...(input.changed
       ? { dirtySet: { paths: input.changed.map((path) => ({ path, sha256: 'a' })) } }
@@ -29,8 +27,6 @@ const entry = (path: string, executions: readonly string[], unattributed = false
     path,
     authors: { executions: [...executions], ...(unattributed ? { unattributed: true } : {}) },
   }) as unknown as LedgerEntry;
-
-const specification = { directory: SPEC, documents: [`${SPEC}/overview.md`] };
 
 describe('attemptWorkPaths', () => {
   it('is what the attempt wrote, left and declared, as far as it is uncommitted now', () => {
@@ -52,8 +48,7 @@ describe('attemptWorkPaths', () => {
         'src/declared.ts',
         'src/unrelated.ts',
       ]),
-      specification,
-      manifests: [],
+      directory: SPEC,
     });
 
     // A path recorded when the Turn ended but committed since is not uncommitted work any more.
@@ -75,30 +70,33 @@ describe('attemptWorkPaths', () => {
       journal: journal({ changed: [...records, 'src/a.ts'] }),
       ledger: records.map((path) => entry(path, [TURN])),
       dirty: new Set([...records, 'src/a.ts']),
-      specification,
-      manifests: [],
+      directory: SPEC,
     });
 
     expect(paths).toEqual(['src/a.ts']);
   });
 
-  it("counts a Task attempt's own registered documents as its work", () => {
-    const login = {
-      id: 'login',
-      documents: [{ id: 'task', path: 'task.md', type: 'task' }],
-    } as unknown as TaskManifest;
+  it('counts the documents of the Tasks a planning attempt created as its work, not their manifests', () => {
+    const created = [
+      `${SPEC}/tasks/index.yaml`,
+      `${SPEC}/tasks/login/task.yaml`,
+      `${SPEC}/tasks/login/task.md`,
+      `${SPEC}/tasks/login/screens.md`,
+      `${SPEC}/tasks/logout/task.yaml`,
+      `${SPEC}/tasks/logout/task.md`,
+    ];
     const paths = attemptWorkPaths({
-      journal: journal({
-        subject: { kind: 'task', specId: 'x', taskId: 'login' },
-        changed: [`${SPEC}/tasks/login/task.md`, `${SPEC}/.execution/tasks/login.yaml`],
-      }),
-      ledger: [],
-      dirty: new Set([`${SPEC}/tasks/login/task.md`, `${SPEC}/.execution/tasks/login.yaml`]),
-      specification,
-      manifests: [login],
+      journal: journal({ changed: created }),
+      ledger: created.map((path) => entry(path, [TURN])),
+      dirty: new Set(created),
+      directory: SPEC,
     });
 
-    expect(paths).toEqual([`${SPEC}/tasks/login/task.md`]);
+    expect(paths).toEqual([
+      `${SPEC}/tasks/login/screens.md`,
+      `${SPEC}/tasks/login/task.md`,
+      `${SPEC}/tasks/logout/task.md`,
+    ]);
   });
 });
 

@@ -416,7 +416,6 @@ function workOf(
   const changes = input.specification
     ? attemptChangesOf({
         specification: input.specification,
-        subject: input.subject,
         manifests: input.manifests,
         produced,
         paths: [...selection.paths, ...selection.mixed, ...(made?.paths ?? []), ...declared],
@@ -469,13 +468,12 @@ function workOf(
 
 /**
  * What an attempt changed, each path in one group (`AgentAttemptChanges`): a registered document
- * of the Specification (or of the Task the attempt works on), SpecFlow's own records below the
- * Specification's folder (`isSpecFlowRecord`: `.execution/**`, `tasks/**`, the manifest), else
- * another file. Pure.
+ * of the Specification or of one of its Tasks (a Task a planning attempt produced included),
+ * SpecFlow's own records (`isSpecFlowRecord`: the manifest, `.execution/**`, `tasks/index.yaml`,
+ * each `tasks/<id>/task.yaml`), else another file. Pure.
  */
 export function attemptChangesOf(input: {
   readonly specification: AttemptSpecification;
-  readonly subject: WorkflowSubject;
   readonly manifests: readonly TaskManifest[];
   /** The Task drafts the attempt produced. */
   readonly produced: readonly TaskManifest[];
@@ -484,7 +482,7 @@ export function attemptChangesOf(input: {
   readonly truncated?: boolean;
 }): AgentAttemptChanges {
   const { directory } = input.specification;
-  const registered = registeredDocumentsOf(input.specification, input.subject, input.manifests);
+  const registered = registeredDocumentsOf(input.specification, input.manifests);
   const documents: string[] = [];
   const files: string[] = [];
   const state: string[] = [];
@@ -494,7 +492,7 @@ export function attemptChangesOf(input: {
       continue;
     }
 
-    (isSpecFlowRecord(path, directory, registered) ? state : files).push(path);
+    (isSpecFlowRecord(path, directory) ? state : files).push(path);
   }
 
   return {

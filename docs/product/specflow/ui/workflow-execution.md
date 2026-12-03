@@ -755,10 +755,12 @@ history, and Back returns to the history. It is not a route.
 - **What an attempt changed** reads the same in the Task history and the Activity history. The
   Engine groups everything the attempt itself changed, committed or not (the files SpecFlow wrote
   for its Turns and the files its result declared, never the rest of the checkout), by what it is:
-  the Specification's (or the Task's) **registered documents**, the **Tasks** it produced (by
-  title), **other files**, and SpecFlow's own records (`.execution/**`, Task resource files, the
-  manifest). The counts of its commit follow the same groups, so "3 documents" is three registered
-  documents, never execution state.
+  the **registered documents** of the Specification and its Tasks, the **Tasks** it produced (by
+  title), **other files**, and SpecFlow's own records (the manifest, `.execution/**`,
+  `tasks/index.yaml`, each Task's `task.yaml`). A Task's documents and content are the agent's
+  work, the new Tasks' of a planning attempt too; in the changed files those of a Task it produced
+  are not repeated (its title in the Tasks row stands for them). The counts of its commit follow the
+  same groups, so "3 documents" is three registered documents, never execution state.
 - The history shows what an attempt achieved, not every event the Engine recorded: the ordinary
   lifecycle (started, working, stopped, finished, committed) stays in the attempt's data for
   diagnosis and recovery and is never listed. Only exceptions get a line: a result the Engine did
@@ -782,8 +784,8 @@ history, and Back returns to the history. It is not a route.
   is a line of the attempt, after the agent ("[person-check] Confirmed by you · 5:09 PM", "Rejected
   by you · 5:09 PM"; the Owner confirmed and Owner rejected icons). **View feedback ›** opens the shared
   [Feedback view](#feedback) when its result, its return or its Reject left feedback; the history
-  never expands feedback in place, however long it is (the Task history's entries too). SpecFlow's own records (execution state, Task resource
-  files, the manifest) are never listed. In the Task history the attempt sits inside the ordinary
+  never expands feedback in place, however long it is (the Task history's entries too). SpecFlow's own records (execution state, the Task index
+  and manifests, the Specification manifest) are never listed. In the Task history the attempt sits inside the ordinary
   entry (step, result line) and says how it ended when the entry's result does not ("Taken over by
   <person>", "Returned to <step>", "Abandoned", "The agent is working on it"; "The agent stopped
   without a result at <time>" when it never proposed one).

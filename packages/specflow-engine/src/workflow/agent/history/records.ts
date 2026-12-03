@@ -1,6 +1,10 @@
-import { TASKS_FOLDER, type TaskManifest } from '../../../tasks/resource/model';
+import {
+  TASK_INDEX_FILE,
+  TASK_MANIFEST_FILE,
+  TASKS_FOLDER,
+  type TaskManifest,
+} from '../../../tasks/resource/model';
 import { EXECUTION_DIRECTORY } from '../../../specs/execution-paths';
-import type { WorkflowSubject } from '../../state/model';
 
 /** The Specification manifest's file name in its folder. */
 const MANIFEST_FILE = 'specification.yaml';
@@ -14,48 +18,43 @@ export interface RecordsSpecification {
 }
 
 /**
- * The documents an attempt of `subject` registers as documents: the Specification's and, for a
- * Task attempt, that Task's own. Pure.
+ * The registered documents of a Specification in a checkout: its own and every Task's (the Tasks a
+ * planning attempt just produced included). Pure.
  */
 export function registeredDocumentsOf(
   specification: RecordsSpecification,
-  subject: WorkflowSubject,
   manifests: readonly TaskManifest[],
 ): ReadonlySet<string> {
   const { directory } = specification;
-  const task =
-    subject.kind === 'task'
-      ? manifests.find((manifest) => manifest.id === subject.taskId)
-      : undefined;
 
   return new Set([
     ...specification.documents,
-    ...(task
-      ? task.documents.map((entry) => `${directory}/${TASKS_FOLDER}/${task.id}/${entry.path}`)
-      : []),
+    ...manifests.flatMap((task) =>
+      task.documents.map((entry) => `${directory}/${TASKS_FOLDER}/${task.id}/${entry.path}`),
+    ),
   ]);
 }
 
 /**
- * Whether a checkout-relative path is SpecFlow's own record of the Specification in `directory`
- * (the manifest, `.execution/**`, `tasks/**`) and not one of the `registered` documents: never an
- * agent attempt's own work. The one rule an attempt's changes (`attemptChangesOf`) and its
- * uncommitted work in the checkout (`attemptWorkPaths`) are judged by. Pure.
+ * Whether a checkout-relative path is SpecFlow's own record of the Specification in `directory`,
+ * by file: its manifest (`specification.yaml`), its run records (`.execution/**`), the Task index
+ * (`tasks/index.yaml`) and each Task's manifest (`tasks/<id>/task.yaml`). Never an agent attempt's
+ * own work; everything else under `tasks/<id>/` (a Task's content and documents) is. The one rule
+ * an attempt's changes (`attemptChangesOf`) and its uncommitted work in the checkout
+ * (`attemptWorkPaths`) are judged by. Pure.
  */
-export function isSpecFlowRecord(
-  path: string,
-  directory: string,
-  registered: ReadonlySet<string>,
-): boolean {
-  if (registered.has(path) || !path.startsWith(directory + '/')) {
+export function isSpecFlowRecord(path: string, directory: string): boolean {
+  if (!path.startsWith(directory + '/')) {
     return false;
   }
 
   const relative = path.slice(directory.length + 1);
+  const segments = relative.split('/');
 
   return (
     relative === MANIFEST_FILE ||
     relative.startsWith(EXECUTION_DIRECTORY + '/') ||
-    relative.startsWith(TASKS_FOLDER + '/')
+    relative === `${TASKS_FOLDER}/${TASK_INDEX_FILE}` ||
+    (segments.length === 3 && segments[0] === TASKS_FOLDER && segments[2] === TASK_MANIFEST_FILE)
   );
 }

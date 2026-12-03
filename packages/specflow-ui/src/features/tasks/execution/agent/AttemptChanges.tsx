@@ -172,8 +172,9 @@ function TaskList({
 /**
  * What an agent attempt changed, as compact rows collapsed by default (workflow-execution.md,
  * "Activity history"): "N changed files" (its registered documents first, they open, then the other
- * files) and the Tasks it produced (by title), each row only when it has any. SpecFlow's own records
- * (`state`) stay in the read model for diagnosis and are never shown here.
+ * files) and the Tasks it produced (by title), each row only when it has any. The files of a Task
+ * it produced are that Task's row entry, never repeated among the changed files. SpecFlow's own
+ * records (`state`) stay in the read model for diagnosis and are never shown here.
  */
 export function AttemptChanges({
   changes,
@@ -186,7 +187,11 @@ export function AttemptChanges({
   readonly openDocument?: ((path: string) => boolean) | undefined;
 }) {
   const { t } = useTranslation();
-  const { directory, documents, tasks, files } = changes;
+  const { directory, tasks } = changes;
+  const produced = tasks.map((task) => `${directory}/tasks/${task.id}/`);
+  const own = (path: string) => !produced.some((folder) => path.startsWith(folder));
+  const documents = changes.documents.filter(own);
+  const files = changes.files.filter(own);
   if (documents.length + tasks.length + files.length === 0) {
     return null;
   }

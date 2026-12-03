@@ -808,6 +808,15 @@ describe('taking over an agent that stopped', () => {
     expect(within(dialog).queryByText('The agent left no uncommitted files.')).toBeNull();
   });
 
+  it('names no files and does not claim there are none when the checkout cannot tell them apart', async () => {
+    renderNow('stopped', {}, { git: { ...gitState([]), incomplete: true } as CheckoutGitState });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Take over' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(/The agent’s files stay as it left them/)).toBeTruthy();
+    expect(within(dialog).queryByText('The agent left no uncommitted files.')).toBeNull();
+  });
+
   it('says the agent left no files when the checkout names none of its work', async () => {
     renderNow('stopped', {}, { git: gitState([]) });
 

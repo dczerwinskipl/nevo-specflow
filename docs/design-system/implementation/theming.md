@@ -85,9 +85,25 @@ The workspace's own floating controls take the clear recipe by selector, because
 them: `.mobile-floating-navigation > button` and `.workspace-floating-pill` (a product control
 floating over scrolling content, for example a "jump to latest" Button).
 
-Drawer panels use translucent frosted material. Blurred background shapes and colour showing
-through are intentional, provided foreground content remains legible. Changes to the approved
-material opacity require explicit visual approval.
+Glass is an intentional visual contract, not a defect to remove during UI review. Translucent
+materials (including mobile navigation drawers) let blurred background shapes and colour show
+through to convey depth and continuity. Backdrop blur suppresses background detail; complete
+concealment of the underlying page is not the goal. The mere visibility of blurred content or
+coloured patches is not a finding, including on mobile and over saturated actions.
+
+Preserve the accepted material recipes and their opacity, blur, saturation, rim and shadow tokens.
+Agents MUST NOT retune these values, replace translucent materials with opaque fills, or bypass the
+recipes locally as incidental fixes in feature work. Any intentional departure from the approved
+appearance requires explicit owner approval of the visual change before implementation. Passing
+CI or an independent AI visual review does not constitute that approval.
+
+If a material appears problematic, compare equivalent rendered states with the accepted reference
+in both themes and relevant viewport sizes. Distinguish an observed defect (for example failed
+foreground contrast, obscured controls or incorrect compositing) from a subjective preference.
+Inspect computed styles and measure contrast on the composited backdrop where applicable; a
+screenshot alone does not establish a readability failure. Report the evidence and propose a
+scoped correction for approval rather than changing the shared material autonomously. Preserve
+accessibility requirements and the existing reduced-transparency and unsupported-browser fallbacks.
 
 Every recipe falls back to a solid `surface-raised` fill without backdrop blur when the user asks
 for reduced transparency or the browser has no `backdrop-filter`.

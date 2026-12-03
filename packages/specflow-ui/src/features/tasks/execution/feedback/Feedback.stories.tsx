@@ -267,6 +267,9 @@ export const ChangesRequested: Story = {
   play: async ({ canvasElement }) => {
     const view = await openFeedback(canvasElement);
     await expect(within(view).getByText('Changes requested')).toBeVisible();
+    await expect(view.querySelector('[data-feedback-outcome]')).toHaveClass(
+      'text-status-attention',
+    );
   },
 };
 

@@ -4,6 +4,7 @@ import type { AttemptCommitView } from '../agent/AttemptCommitNote';
 import {
   actorLabel,
   formatWhen,
+  isFailResult,
   transitionLabel,
   type AgentTitles,
   type Viewer,
@@ -56,7 +57,7 @@ export function handoffView(
   return {
     outcome: transitionLabel({ ...handoff, id: handoff.transition }),
     lines,
-    tone: handoff.result === 'fail' ? 'blocking' : 'done',
+    tone: isFailResult(handoff.result) ? 'blocking' : 'done',
     hasFeedback,
   };
 }

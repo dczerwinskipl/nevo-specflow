@@ -27,7 +27,7 @@ export function AdaptivePickerSurface({
           {...scope.attributes}
           ref={scope.ref}
           style={scope.style}
-          className="fixed inset-0 z-50 flex items-end justify-center bg-overlay px-2 pt-12"
+          className="fixed inset-0 z-50 flex items-end justify-center bg-overlay px-2 pt-12 text-content-primary"
           isDismissable
         >
           <Modal className="w-full max-w-sm min-w-0 outline-none">

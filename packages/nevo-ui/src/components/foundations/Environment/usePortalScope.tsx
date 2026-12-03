@@ -2,17 +2,36 @@ import { useCallback, useLayoutEffect, useState, type CSSProperties, type Ref } 
 import { DEFAULT_THEME, themeNames, type ThemeName } from '../../../design-system/themes';
 
 /** Brand inputs and derived roles may also be overridden inline by a consumer. */
-export const portalBrandVariables: readonly `--${string}`[] = [
+export const portalBrandInputs: readonly `--${string}`[] = [
   '--color-brand-primary',
   '--color-action-primary',
   '--color-action-primary-hover',
   '--color-content-on-primary',
+  ...themeNames.map((theme) => `--brand-focus-ring-white-${theme}` as const),
+];
+
+const derivedBrandVariables = new Set<`--${string}`>([
   '--color-focus-ring',
   '--color-surface-primary',
   '--color-progress-fill',
   '--drop-shadow-action-glow',
-  ...themeNames.map((theme) => `--brand-focus-ring-white-${theme}` as const),
-];
+]);
+export const portalBrandVariables = [...portalBrandInputs, ...derivedBrandVariables];
+
+function hasInlineRoleOverride(source: HTMLElement, variable: string): boolean {
+  for (let ancestor: HTMLElement | null = source; ancestor; ancestor = ancestor.parentElement) {
+    if (ancestor.style.getPropertyValue(variable)) {
+      return true;
+    }
+
+    // These hosts declare the brand derivations anew, rather than inheriting an outer override.
+    if (ancestor.matches(':root, [data-nevo-theme], [data-nevo-brand]')) {
+      return false;
+    }
+  }
+
+  return false;
+}
 
 type ScopeStyle = CSSProperties & Record<`--${string}`, string>;
 export interface PortalScopeSnapshot {
@@ -35,6 +54,11 @@ export function readPortalScope(source: HTMLElement): PortalScopeSnapshot {
   const computed = source.ownerDocument.defaultView?.getComputedStyle(source);
   const style: ScopeStyle = {};
   for (const variable of portalBrandVariables) {
+    // Keep ordinary derivations in CSS so an explicit theme/fill on the panel can recompute them.
+    if (derivedBrandVariables.has(variable) && !hasInlineRoleOverride(source, variable)) {
+      continue;
+    }
+
     const value = computed?.getPropertyValue(variable).trim();
     if (value) {
       style[variable] = value;
@@ -103,7 +127,7 @@ export function usePortalScope<T extends HTMLElement>(forwardedRef?: Ref<T>) {
   }, [source, surface]);
 
   return {
-    source: <template ref={setSource} data-nevo-portal-source="" />,
+    source: <template ref={setSource} data-nevo-portal-source="" style={{ display: 'none' }} />,
     ref,
     attributes: {
       'data-nevo-theme': snapshot?.theme,

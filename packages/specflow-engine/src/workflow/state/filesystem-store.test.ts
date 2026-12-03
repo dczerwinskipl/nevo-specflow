@@ -185,7 +185,7 @@ describe('filesystem workflow store', () => {
           const path = join(resourceDirectory(), task.id, 'task.yaml');
           await writeFile(path, serializeTaskManifest(task));
           try {
-            await restarted.store.apply(specId, change);
+            return await restarted.store.apply(specId, change);
           } finally {
             await writeFile(path, serializeTaskManifest({ ...task, status: 'cancelled' }));
           }
@@ -601,8 +601,9 @@ describe('filesystem workflow store: a change interrupted around its commit reco
       expect(after).not.toBe(before);
       expect(await exists(journalPath())).toBe(true);
 
-      // The next change finishes it: recorded under the same id, with the content it replaced.
-      await plain.apply(SPEC, {});
+      // The next change finishes it: recorded under the same id, with the content it replaced, and
+      // names that id as the one it recovered (it wrote nothing of its own).
+      expect(await plain.apply(SPEC, {})).toEqual({ recovered: [...recorded.keys()][0] });
       expect(await exists(journalPath())).toBe(false);
       expect([...recorded.values()]).toEqual([
         {

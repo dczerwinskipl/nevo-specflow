@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { sha256Hex } from '../../hash';
 import { foldPathKey } from '../../specs/document-rules/document-paths';
 import { canonicalJson } from '../../specs/definitions/resolved-catalogue';
@@ -7,7 +9,7 @@ import { TASK_MANIFEST_FILE, type TaskIndex, type TaskManifest } from '../../tas
 import { WorkflowError } from '../errors';
 import { serializeSpecificationRecord, serializeTaskRunRecord } from './codec';
 import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
-import type { ExecutionSnapshot, Versioned, WorkflowStore } from './store';
+import type { AppliedExecutionChange, ExecutionSnapshot, Versioned, WorkflowStore } from './store';
 import {
   assertChangeIdentity,
   assertNoNewIssues,
@@ -135,7 +137,7 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
         ].sort();
       }),
     apply: (specId, change) =>
-      settled(() => {
+      settled((): AppliedExecutionChange => {
         assertChangeIdentity(change);
         const state = stateOf(specId);
         const snapshot = snapshotOf(specId, state);
@@ -219,6 +221,16 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
         for (const write of change.runs ?? []) {
           state.runs.set(write.taskId, versioned(write.next));
         }
+
+        // No pending change to recover: a change is applied whole or not at all.
+        const writes =
+          change.specification !== undefined ||
+          change.index !== undefined ||
+          (change.manifests ?? []).length > 0 ||
+          (change.runs ?? []).length > 0 ||
+          (change.documents ?? []).length > 0;
+
+        return writes ? { operationId: randomUUID() } : {};
       }),
   };
 }

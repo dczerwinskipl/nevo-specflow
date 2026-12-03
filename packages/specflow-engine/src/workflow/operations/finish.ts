@@ -23,7 +23,7 @@ import {
   type WorkflowActor,
   type WorkflowSubject,
 } from '../state/model';
-import type { ExecutionChange, ExecutionSnapshot } from '../state/store';
+import { ownOperationIds, type ExecutionChange, type ExecutionSnapshot } from '../state/store';
 import { assertAgentAuthority, assertSameSession, finishDigest } from './actors';
 import {
   advance,
@@ -123,7 +123,7 @@ export async function finishStep(
   const operation = dependencies.operation ?? ((work) => work());
 
   return operation(async () => {
-    const { result, stepTitle } = await recordFinish(dependencies, request);
+    const { result, stepTitle, operationIds } = await recordFinish(dependencies, request);
     const postActions = await (dependencies.postActions ?? NO_POST_ACTIONS).afterStepFinished({
       subject: request.subject,
       step: request.step,
@@ -131,6 +131,7 @@ export async function finishStep(
       attempt: request.attempt,
       actor: request.actor,
       replayed: result.replayed === true,
+      operationIds,
     });
 
     return postActions.length > 0 ? { ...result, postActions } : result;
@@ -146,8 +147,8 @@ interface RecordedFinish {
 function recordFinish(
   dependencies: WorkflowDependencies,
   request: FinishStepInput,
-): Promise<RecordedFinish> {
-  return dependencies.serialize(async (): Promise<RecordedFinish> => {
+): Promise<RecordedFinish & { readonly operationIds: readonly string[] }> {
+  return dependencies.serialize(async () => {
     const plan = await planFinish(
       dependencies,
       await dependencies.store.read(request.subject.specId),
@@ -155,12 +156,19 @@ function recordFinish(
     );
     // A replay publishes an empty change: the read showed the finish through a pending journal when
     // its publication crashed, and the empty change publishes that journal, so the files are complete.
-    await dependencies.store.apply(
+    // That journal is the finish's own change, so a replay names the id it recovered.
+    const applied = await dependencies.store.apply(
       request.subject.specId,
       plan.kind === 'replayed' ? {} : plan.change,
     );
+    const operationIds =
+      plan.kind === 'replayed'
+        ? applied.recovered === undefined
+          ? []
+          : [applied.recovered]
+        : ownOperationIds(applied);
 
-    return { result: plan.result, stepTitle: plan.stepTitle };
+    return { result: plan.result, stepTitle: plan.stepTitle, operationIds };
   });
 }
 

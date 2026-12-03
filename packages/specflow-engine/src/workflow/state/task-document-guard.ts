@@ -43,7 +43,7 @@ export function guardTaskDocumentChanges(
         }
       }
 
-      await store.apply(specId, change);
+      return store.apply(specId, change);
     },
   };
 }

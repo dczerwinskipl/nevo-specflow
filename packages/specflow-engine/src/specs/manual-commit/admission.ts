@@ -43,7 +43,7 @@ import {
 import { ledgerOwnerKey } from '../durable/ledger/model';
 import { SharedResourceError } from '../durable/claims';
 import { resourcesForManualCommit } from './claims';
-import { gitRefusal, manualCommitError } from './errors';
+import { closureUnprovableError, gitRefusal, manualCommitError } from './errors';
 import {
   findManualCommitJournal,
   listManualCommitJournals,
@@ -206,6 +206,10 @@ export async function admitManualCommit(
     new Set(request.unlinkedPaths ?? []),
     request.authorsJudged === true,
   );
+  if (!check.ok && check.kind === 'closure-unprovable') {
+    throw closureUnprovableError(check.paths);
+  }
+
   if (!check.ok) {
     throw manualCommitError(
       'subset-invalid',

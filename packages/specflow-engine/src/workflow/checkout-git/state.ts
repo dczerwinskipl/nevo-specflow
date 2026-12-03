@@ -138,7 +138,11 @@ function letterOf(fact: DirtyPathFact): CheckoutFile['status'] {
   return fact.added ? 'A' : 'M';
 }
 
-/** The groups of saved files: paths that share an operation travel together (`closureOf`). */
+/**
+ * The groups of saved files: paths that share an operation travel together (`closureOf`). When
+ * closure cannot be proven (an entry forgot its oldest operation ids), every saved file is one group:
+ * only all of them together can be committed.
+ */
 function groupsOf(entries: readonly ScopeEntry[]): Map<string, string> {
   const groups = new Map<string, string>();
   for (const entry of entries) {
@@ -147,12 +151,18 @@ function groupsOf(entries: readonly ScopeEntry[]): Map<string, string> {
     }
 
     const closure = closureOf(entries, [entry.path]);
-    if (closure.length < 2) {
+    if (!closure.ok) {
+      const all = entries.map((candidate) => candidate.path).sort();
+
+      return new Map(all.length < 2 ? [] : all.map((path) => [path, all[0]!] as const));
+    }
+
+    if (closure.paths.length < 2) {
       continue;
     }
 
-    for (const path of closure) {
-      groups.set(path, closure[0]!);
+    for (const path of closure.paths) {
+      groups.set(path, closure.paths[0]!);
     }
   }
 

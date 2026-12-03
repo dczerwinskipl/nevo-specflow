@@ -378,6 +378,12 @@ export interface AgentAttemptJournal {
  */
 export interface AgentOwnerConfirmation {
   readonly state: 'pending' | 'confirmed' | 'rejected';
+  /**
+   * The commit operation id of the owner's decision's store change, recorded with the decision: the
+   * owner's commit of a replayed Confirm or Reject, and of the Retry of a confirmed attempt, names
+   * it. Absent while pending, and for a decision whose record was repaired after a crash.
+   */
+  readonly operationIds?: readonly string[];
 }
 
 /**
@@ -602,6 +608,7 @@ const JournalSchema = Type.Object(
             Type.Literal('confirmed'),
             Type.Literal('rejected'),
           ]),
+          operationIds: Type.Optional(Type.Array(uuid, { maxItems: 1 })),
         },
         closed,
       ),

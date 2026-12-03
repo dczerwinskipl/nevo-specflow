@@ -17,7 +17,8 @@ export function guardExecutionClaims(
     taskFolderExists: (specId, taskId) => store.taskFolderExists(specId, taskId),
     async apply(specId, change) {
       await admission.admitWrite({ specId });
-      await store.apply(specId, change);
+
+      return store.apply(specId, change);
     },
   };
 }

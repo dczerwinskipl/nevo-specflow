@@ -266,7 +266,7 @@ describe('the subset of a manual commit', () => {
     expect(await ledgerPaths(project)).toEqual([specPath(3)]);
   });
 
-  it('refuses a partial subset once a path forgot older operation ids, and takes the whole scope', async () => {
+  it('refuses a partial subset once a path forgot older operation ids, naming it, and takes the whole scope', async () => {
     const project = await manualModeProject();
     await saveAllUncommitted(
       project,
@@ -285,7 +285,7 @@ describe('the subset of a manual commit', () => {
     const refused = await refusal(commitUncommitted(project, { paths: [specPath(1)] }));
 
     expect(refused.code).toBe('MANUAL_COMMIT_SUBSET_INVALID');
-    expect(refused.details).toMatchObject({ paths: [specPath(1), specPath(2)] });
+    expect(refused.details).toEqual({ cause: 'closure-unprovable', paths: [specPath(2)] });
     expect(headCount(project)).toBe(before);
 
     const all = await commitUncommitted(project, { paths: [specPath(1), specPath(2)] });

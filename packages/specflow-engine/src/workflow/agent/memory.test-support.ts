@@ -177,7 +177,8 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
       }
 
       events.push('store');
-      await workflow.store.apply(specId, change);
+
+      return workflow.store.apply(specId, change);
     },
   };
   const dependencies: AgentAttemptDependencies = {

@@ -18,7 +18,7 @@ import {
   type OwnerActor,
   type WorkflowSubject,
 } from '../../state/model';
-import type { ExecutionChange, ExecutionSnapshot } from '../../state/store';
+import { ownOperationIds, type ExecutionChange, type ExecutionSnapshot } from '../../state/store';
 import type { AgentAttemptDependencies } from '../dependencies';
 import { runAgentPostActions } from '../finalize/post-actions';
 import { isAttemptJournalSettled, type AgentAttemptJournal } from '../journal/model';
@@ -186,13 +186,17 @@ async function recordDecision(
   dependencies: AgentAttemptDependencies,
   journal: AgentAttemptJournal,
   record: AttemptRecord,
+  operationIds: readonly string[] = [],
 ): Promise<AgentAttemptJournal> {
   const decided = record.confirmation?.state;
   if (journal.confirmation?.state !== 'pending' || decided === undefined || decided === 'pending') {
     return journal;
   }
 
-  const next: AgentAttemptJournal = { ...journal, confirmation: { state: decided } };
+  const next: AgentAttemptJournal = {
+    ...journal,
+    confirmation: { state: decided, ...(operationIds.length > 0 ? { operationIds } : {}) },
+  };
   await dependencies.admission(undefined).admitWrite({ specId: journal.subject.specId });
   await dependencies.journal.publish(next);
   if (isAttemptJournalSettled(next)) {
@@ -215,7 +219,12 @@ async function decideInSection<TResult>(
   dependencies: AgentAttemptDependencies,
   input: AgentResultDecisionInput,
   plan: (snapshot: ExecutionSnapshot, record: AttemptRecord) => Promise<DecisionPlan<TResult>>,
-): Promise<{ readonly result: TResult; readonly attemptId: string }> {
+): Promise<{
+  readonly result: TResult;
+  readonly attemptId: string;
+  /** The decision's commit operation ids: its change's own, or for a replay the recorded ones. */
+  readonly operationIds: readonly string[];
+}> {
   const { workflow } = dependencies;
 
   return workflow.serialize(async () => {
@@ -223,17 +232,28 @@ async function decideInSection<TResult>(
     const found = await agentAttemptOf(dependencies, snapshot, input);
     const journal = await recordDecision(dependencies, found.journal, found.record);
     const planned = await plan(snapshot, found.record);
-    await workflow.store.apply(input.subject.specId, planned.change);
+    const applied = await workflow.store.apply(input.subject.specId, planned.change);
+    const own = ownOperationIds(applied);
     const decided = attemptRecordOf(
       dependencies,
       await workflow.store.read(input.subject.specId),
       input,
     );
     if (decided) {
-      await recordDecision(dependencies, journal, decided);
+      await recordDecision(dependencies, journal, decided, own);
     }
 
-    return { result: planned.result, attemptId: journal.operationId };
+    // A replay writes nothing: its decision's change is the one the journal recorded, else (its
+    // publication crashed before the journal recorded it) the pending change the replay published.
+    const replayed =
+      journal.confirmation?.operationIds ??
+      (applied.recovered === undefined ? [] : [applied.recovered]);
+
+    return {
+      result: planned.result,
+      attemptId: journal.operationId,
+      operationIds: own.length > 0 ? own : replayed,
+    };
   });
 }
 
@@ -270,8 +290,10 @@ export async function confirmAgentResult(
   const operation = workflow.operation ?? ((work) => work());
 
   return operation(async () => {
-    const { result, attemptId } = await decideInSection(dependencies, input, (snapshot, record) =>
-      planConfirm(dependencies, snapshot, record, input),
+    const { result, attemptId, operationIds } = await decideInSection(
+      dependencies,
+      input,
+      (snapshot, record) => planConfirm(dependencies, snapshot, record, input),
     );
     // With Git on, Confirm applied only after the attempt commit ran (`assertNoAttemptCommitWait`).
     // With Git off an attempt commit a crash left pending is run first all the same (it records
@@ -285,6 +307,7 @@ export async function confirmAgentResult(
       attempt: input.attempt,
       actor: input.actor,
       replayed: confirmed.replayed === true,
+      operationIds,
     });
 
     return { ...confirmed, postActions };
@@ -410,16 +433,16 @@ export async function rejectAgentResult(
   const operation = workflow.operation ?? ((work) => work());
 
   return operation(async () => {
-    const { result, stepTitle } = (
-      await decideInSection(dependencies, input, (snapshot, record) =>
-        planReject(dependencies, snapshot, record, input),
-      )
-    ).result;
+    const decided = await decideInSection(dependencies, input, (snapshot, record) =>
+      planReject(dependencies, snapshot, record, input),
+    );
+    const { result, stepTitle } = decided.result;
     // The owner's run write is an owner change: committed by the owner's commit at once, never left
     // for the next attempt to build on (its commit would then refuse it as mixed).
     const postActions =
       (await workflow.postActions?.afterOwnerChange?.({
         subject: input.subject,
+        operationIds: decided.operationIds,
         phrase: `reject the result of "${stepTitle}"${ofSubject(input.subject)}`,
         details: [`Step ${input.step}, attempt ${input.attempt}.`],
       })) ?? [];

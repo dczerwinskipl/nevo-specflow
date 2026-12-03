@@ -6,6 +6,8 @@ import {
   type ManualCommitCommandResult,
 } from '../../specs/documents/manual-commit';
 import {
+  closureOf,
+  closureUnprovableError,
   findManualCommitJournal,
   manualCommitError,
   readSnapshot,
@@ -57,7 +59,10 @@ const LOCKED_REASON: Record<NonNullable<CheckoutFile['locked']>, string> = {
  *
  * - the files are judged against the Git state the owner looked at (`revision`, else
  *   `MANUAL_COMMIT_STALE`); a path that is not uncommitted, or locked, refuses the whole request
- *   (`MANUAL_COMMIT_SUBSET_INVALID`), and so does a group of files saved together that is split;
+ *   (`MANUAL_COMMIT_SUBSET_INVALID`), and so does a group of files saved together that is split
+ *   (`closure-unprovable` when SpecFlow cannot tell the groups apart: then only all saved files go);
+ * - a file whose save still waits in the queue refuses (`MANUAL_COMMIT_UNAVAILABLE`), whatever its
+ *   kind;
  * - a file SpecFlow saved and nobody edited since goes as its ledger entry; any other file goes with
  *   the content it has now (an edited saved file is adopted: its stale entry is pruned after), so an
  *   edit made between the read and the commit refuses it (`MANUAL_COMMIT_CONFLICT`);
@@ -219,6 +224,14 @@ function planOf(
     .filter((file) => file.group !== undefined && groups.has(file.group) && !chosen.has(file.path))
     .map((file) => file.path);
   if (split.length > 0) {
+    const closure = closureOf(
+      [...facts.ledger.values()],
+      wanted.filter((path) => facts.ledger.has(path)),
+    );
+    if (!closure.ok) {
+      throw closureUnprovableError(closure.truncated);
+    }
+
     throw manualCommitError(
       'subset-invalid',
       'Files saved together are committed together; choose all of them.',
@@ -234,15 +247,16 @@ function planOf(
   for (const path of wanted) {
     const fact = facts.dirty.get(path)!;
     const entry = facts.ledger.get(path);
-    if (entry?.postSha256 === fact.sha256) {
-      ledger.push(path);
-    } else if (entry === undefined && byPath.get(path)?.kind === 'saved') {
-      // Saved, but its change still waits in the queue: it is a ledger entry once the queue settles.
+    if (fact.engine?.some((write) => write.source === 'journal') === true) {
+      // A save of it still waits in the queue, whatever its kind (a saved file, an attempt's work,
+      // one edited outside): it is a ledger entry once the queue settles.
       throw manualCommitError(
         'unavailable-queue',
         'SpecFlow is still saving some of these files; try again in a moment.',
         { paths: [path] },
       );
+    } else if (entry?.postSha256 === fact.sha256) {
+      ledger.push(path);
     } else {
       declared.push({ path, sha256: fact.sha256 });
     }

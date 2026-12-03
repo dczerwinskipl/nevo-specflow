@@ -238,6 +238,8 @@ async function startInOperation(
       });
     await dependencies.workflow.postActions?.afterOwnerChange?.({
       subject,
+      // It applied no change of its own; what this commit takes is decided separately (#259).
+      operationIds: [],
       phrase: handOver
         ? `save the workflow state before ${input.expected.step}${ofSubject(subject)} is handed to an agent`
         : `save the workflow state before an agent runs ${input.expected.step}${ofSubject(subject)}`,

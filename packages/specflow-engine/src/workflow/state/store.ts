@@ -102,6 +102,25 @@ export const NO_EXECUTION_STATE_COMMITS: ExecutionStateCommits = {
   admit: () => Promise.resolve({ record: () => Promise.resolve() }),
 };
 
+/**
+ * What one `apply` published, by the commit operation ids its changes are recorded under
+ * (`ExecutionStateCommits`): an owner's commit takes the ledger entries that carry them.
+ */
+export interface AppliedExecutionChange {
+  /** This change's id; absent when it wrote nothing. */
+  readonly operationId?: string;
+  /** The id of a pending change (a publication a crash interrupted) published before it. */
+  readonly recovered?: string;
+}
+
+/**
+ * The ids an operation names for the change it applied itself (post actions' `operationIds`): its
+ * own, never a `recovered` one (that change was another operation's).
+ */
+export function ownOperationIds(applied: AppliedExecutionChange): string[] {
+  return applied.operationId === undefined ? [] : [applied.operationId];
+}
+
 export interface WorkflowStore {
   read(specId: string): Promise<ExecutionSnapshot>;
   /**
@@ -111,7 +130,7 @@ export interface WorkflowStore {
    * record, or one that would add a Task resource issue, is refused with `WORKFLOW_STATE_CORRUPT`
    * before anything is written. An empty change only finishes a pending change.
    */
-  apply(specId: string, change: ExecutionChange): Promise<void>;
+  apply(specId: string, change: ExecutionChange): Promise<AppliedExecutionChange>;
   /**
    * The files of one Task folder (its manifest included), as POSIX paths relative to the folder in
    * name order, with a pending change laid over; stage files of an interrupted write are left out.

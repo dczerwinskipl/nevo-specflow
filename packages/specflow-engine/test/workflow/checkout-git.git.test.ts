@@ -1,8 +1,9 @@
 // Integration (real project, real Git): the owner's Git state of a Specification checkout and the
 // owner's commit of chosen files (ADR 0029): each kind of file, the waits they imply, a commit of
 // SpecFlow's saves and outside files, a failed attempt's work (a partial commit keeps Confirm
-// waiting, the rest releases it), an open and a taken-over attempt's work, and the refusals (split group, stale
-// state, a busy queue). Each case runs on a copy of one template (`../support/agent-attempt-project.ts`).
+// waiting, the rest releases it), an open and a taken-over attempt's work, and the refusals (split
+// group, stale state, a save still waiting in the queue whatever the file's kind). Each case runs on
+// a copy of one template (`../support/agent-attempt-project.ts`).
 import { randomUUID } from 'node:crypto';
 import { symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -201,6 +202,40 @@ it('refuses a split group, a stale state and a save still waiting in the queue; 
     });
   }
 
+  expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+}, 600_000);
+
+it('commits an open attempt’s settled work, and refuses an attempt file whose save still waits in the queue', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Open attempt');
+  const overview = `${spec.directory}/overview.md`;
+  const attempt = await agentAttempt(spec, {
+    step: 'requirements',
+    archetype: 'spec-writer',
+    propose: false,
+    work: async (owned) => {
+      await saveDocument(spec, 'overview', overview, '# Started by the agent\n', owned);
+      await put('src/app.ts', 'export const app = "agent";\n');
+    },
+  });
+  expect(await attempt.finalize(attempt.agent)).toEqual({ kind: 'turn-ended' });
+  const open = await stateOf(spec);
+  expect(kinds(open)).toMatchObject({ [overview]: 'attempt', 'src/app.ts': 'attempt' });
+
+  // Its saves settled: an open attempt blocks no deliberate commit of its work.
+  await commit(spec, ['src/app.ts'], open);
+  expect(filesOf('HEAD')).toEqual(['src/app.ts']);
+  const head = git(root, 'rev-parse', 'HEAD');
+
+  // A save of its document still waits in the queue: refused whatever the file's kind.
+  await autoCommitDocuments(true);
+  await ownerSave(spec, 'overview.md', '# Queued\n');
+  const queued = await stateOf(spec);
+  expect(kinds(queued)[overview]).toBe('attempt');
+  await expect(commit(spec, [overview], queued)).rejects.toMatchObject({
+    code: 'MANUAL_COMMIT_UNAVAILABLE',
+    details: { cause: 'queue-not-empty', paths: [overview] },
+  });
   expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
 }, 600_000);
 

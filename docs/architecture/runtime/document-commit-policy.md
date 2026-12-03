@@ -85,7 +85,7 @@ the sha256 of the sorted `path:postSha256` list.
 
 Manual commit shares the queued commit port, checkout-scoped claim, lease and durable journal. It commits **only** uncommitted ledger paths, never arbitrary worktree changes (`git commit -a` is not equivalent).
 
-- **Scope:** `specification`, `definitions` or `all`, optionally narrowed to a subset **closed under operation IDs**.
+- **Scope:** `specification`, `definitions` or `all`, optionally narrowed to a subset **closed under operation IDs**. When an entry has forgotten its oldest operation IDs, closure cannot be proven: only the whole scope commits, and any smaller subset (an automatic owner commit of workflow state included) is refused `MANUAL_COMMIT_SUBSET_INVALID`, cause `closure-unprovable`, never widened to the scope.
 - **Effective paths:** selected ledger entries differing from `HEAD`. A changed branch, modified post-image or mismatched ledger revision refuses the whole request (`MANUAL_COMMIT_CONFLICT`).
 - **Message:** validated/sanitized user text plus Engine trailers; author follows ADR 0013.
 

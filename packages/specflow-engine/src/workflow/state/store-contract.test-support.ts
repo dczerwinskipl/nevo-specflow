@@ -421,8 +421,25 @@ export function describeWorkflowStoreContract(name: string, create: () => Workfl
     it('applies an empty change as nothing', async () => {
       const store = await seeded();
       const before = await store.read(SPEC);
-      await store.apply(SPEC, {});
+      expect(await store.apply(SPEC, {})).toEqual({});
       expect(await store.read(SPEC)).toEqual(before);
+    });
+
+    it("returns each change's own commit operation id", async () => {
+      const store = create();
+      const first = await store.apply(SPEC, {
+        specification: { expected: null, next: record('requirements') },
+      });
+      const snapshot = await store.read(SPEC);
+      const second = await store.apply(SPEC, {
+        specification: {
+          expected: snapshot.specification?.revision ?? null,
+          next: record('solution'),
+        },
+      });
+      expect(first).toEqual({ operationId: expect.any(String) as unknown });
+      expect(second).toEqual({ operationId: expect.any(String) as unknown });
+      expect(second.operationId).not.toBe(first.operationId);
     });
   });
 }

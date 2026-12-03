@@ -26,6 +26,11 @@ export interface WorkflowPostActions {
 
 export interface OwnerChangeEvent {
   readonly subject: WorkflowSubject;
+  /**
+   * The commit operation ids of the store changes this operation applied
+   * (`AppliedExecutionChange.operationId`); empty when it applied none.
+   */
+  readonly operationIds: readonly string[];
   /** What happened, for the commit subject (`reject the result of "Review"`). */
   readonly phrase: string;
   /** Body lines of the commit. */
@@ -41,6 +46,12 @@ export interface StepFinishedEvent {
   readonly actor: WorkflowActor;
   /** The finish repeated a recorded one (nothing changed). */
   readonly replayed: boolean;
+  /**
+   * The commit operation ids of the finish's store change: its own, or for a replayed finish the
+   * pending change its empty change published (`recovered`, a crashed first publication); empty
+   * when there is none.
+   */
+  readonly operationIds: readonly string[];
 }
 
 /**

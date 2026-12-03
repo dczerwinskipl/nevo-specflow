@@ -14,6 +14,7 @@ import { pruneUncommitted } from '../uncommitted';
 import { NO_ATTEMPT_COMMIT_HOLDS } from '../uncommitted/attempts';
 import {
   closureOf,
+  closureUnprovableError,
   editedSince,
   readWorkingContents,
   scopeEntriesOf,
@@ -69,6 +70,11 @@ export interface ExecutionStateCommitChange {
   readonly phrase: string;
   /** Body lines, for example the step id and attempt. */
   readonly details?: readonly string[];
+  /**
+   * The commit operation ids of the store changes the triggering operation applied. Carried, not yet
+   * used: the commit still selects the Specification's execution state (scoped selection, #259).
+   */
+  readonly operationIds?: readonly string[];
 }
 
 const messageText = (message: { subject: string; body: string }): string =>
@@ -81,7 +87,8 @@ const messageText = (message: { subject: string; body: string }): string =>
  * post action of a manual step (owner decision 2026-11-12). It is a manual commit (ADR 0018) of the
  * `specification` scope limited to those paths, closed under shared operation ids (an operation is
  * never split), so no other uncommitted path of the Specification goes with it and nothing outside the
- * ledger is ever committed. Runs outside the project control lock.
+ * ledger is ever committed. Runs outside the project control lock. When closure cannot be proven (an
+ * entry forgot its oldest operation ids) it commits nothing and refuses `closure-unprovable`.
  *
  * The Task index (`tasks/index.yaml`) joins no operations ({@link closureOf} `unlinked`): every Task
  * create, edit or removal rewrites it whole, so it would tie the operations of all Tasks into one.
@@ -168,13 +175,13 @@ export async function commitExecutionState(
     const seed = entries
       .map((entry) => entry.path)
       .filter((path) => isExecutionStatePathOf(directory, path) && !authored.has(path));
-    const closure = seed.length === 0 ? [] : closureOf(entries, seed, unlinked);
+    const closure = seed.length === 0 ? [] : closedOver(entries, seed, unlinked);
     // Only what an owner's operation ties to the agent's work: the rest is the attempt's alone.
     const agents = closure.filter((path) => authored.has(path));
     const edited = await heldOf(found.workspaceRoot, entries, closure, unlinked);
     const withAgents =
       agents.length > 0 || shared.length > 0
-        ? withAgentWork(edited, closureOf(entries, agents, unlinked), closure, shared)
+        ? withAgentWork(edited, closedOver(entries, agents, unlinked), closure, shared)
         : edited;
 
     return {
@@ -238,6 +245,23 @@ export async function commitExecutionState(
 }
 
 /**
+ * {@link closureOf}, refusing when closure cannot be proven: the post action fails with the reason
+ * and commits nothing, rather than taking more than its operation.
+ */
+function closedOver(
+  entries: readonly ScopeEntry[],
+  seed: readonly string[],
+  unlinked: ReadonlySet<string>,
+): string[] {
+  const closure = closureOf(entries, seed, unlinked);
+  if (!closure.ok) {
+    throw closureUnprovableError(closure.truncated);
+  }
+
+  return closure.paths;
+}
+
+/**
  * `held` widened by the agents' entries of `closure` and what travels with them (`travelling`): never
  * committed here; `edited` stays what someone edited, and `attempt` says an owner's change waits for
  * an attempt commit.
@@ -278,7 +302,7 @@ async function heldOf(
     return undefined;
   }
 
-  const travelling = new Set(closureOf(entries, edited, unlinked));
+  const travelling = new Set(closedOver(entries, edited, unlinked));
 
   return { edited, paths: closure.filter((path) => travelling.has(path)) };
 }
@@ -346,7 +370,7 @@ async function withIndex(
   }
 
   const travelling = new Set(
-    closureOf(entries, [...held.paths, ...closure.filter(heldTask)], unlinked),
+    closedOver(entries, [...held.paths, ...closure.filter(heldTask)], unlinked),
   );
 
   return {

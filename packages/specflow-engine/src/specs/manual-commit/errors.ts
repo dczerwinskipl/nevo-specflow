@@ -6,6 +6,7 @@ import type {
 
 import { GitCapabilityError } from '../../git/errors';
 import { DocumentError } from '../document-rules/errors';
+import { LEDGER_MAX_OPERATION_IDS } from '../durable/ledger/model';
 
 /** What can refuse or fail a manual commit, as data. The map below turns each into a contract code. */
 export const MANUAL_COMMIT_CAUSES = [
@@ -118,6 +119,23 @@ export function manualCommitError(
     mapping.code,
     message,
     Object.keys(details).length > 0 ? details : undefined,
+  );
+}
+
+/**
+ * The refusal of a commit whose closure cannot be proven (`closureOf` `unprovable`): `truncated` are
+ * the entries that forgot their oldest operations. Only every uncommitted file of the scope together
+ * (or a commit with Git) is safe then.
+ */
+export function closureUnprovableError(truncated: readonly string[]): DocumentError {
+  const named =
+    truncated.slice(0, 5).join(', ') +
+    (truncated.length > 5 ? ` and ${String(truncated.length - 5)} more` : '');
+
+  return manualCommitError(
+    'subset-invalid',
+    `SpecFlow kept only the last ${String(LEDGER_MAX_OPERATION_IDS)} changes of ${named}, so it cannot tell which files the earlier ones were saved with. Nothing was committed. Commit all of the Specification's uncommitted files together (Repository → Commit → Select all, or \`nevo-specflow commit\`), or commit with Git.`,
+    { cause: 'closure-unprovable', paths: truncated },
   );
 }
 

@@ -87,8 +87,10 @@ const turnOf = (overrides: Partial<AgentTurnIdentity> = {}): AgentTurnIdentity =
 
 describe('agent attempt start', () => {
   it('records the binding on the attempt and the Turn in the journal', async () => {
-    const { dependencies, workflow } = agentDependencies();
+    const { dependencies, workflow, state } = agentDependencies();
     const started = await startAgentAttempt(dependencies, startInput());
+    // The commit before the start names no change: the start applied none before it.
+    expect(state.ownerChanges.map((event) => event.operationIds)).toEqual([[]]);
 
     expect(started).toMatchObject({
       kind: 'started',

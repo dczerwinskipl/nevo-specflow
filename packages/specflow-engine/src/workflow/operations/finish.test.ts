@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import type { WorkflowActor } from '../state/model';
+import type { AppliedExecutionChange, ExecutionChange } from '../state/store';
 import { finishStep, type FinishStepInput } from './finish';
 import { inspectExecution } from './inspect';
 import type { PostActionResult, StepFinishedEvent } from './post-actions';
@@ -311,8 +312,21 @@ describe('a repeated finish (F16)', () => {
   it('runs the post actions after the change is published, again for a repeated finish', async () => {
     const events: StepFinishedEvent[] = [];
     const result: PostActionResult = { action: 'commit-execution-state', status: 'completed' };
+    const memory = memoryDependencies(catalogue);
+    const applied: AppliedExecutionChange[] = [];
     const dependencies = {
-      ...memoryDependencies(catalogue),
+      ...memory,
+      store: {
+        ...memory.store,
+        // The repeated finish's empty change publishes a pending journal (a crashed publication).
+        apply: async (specId: string, change: ExecutionChange) => {
+          const own = await memory.store.apply(specId, change);
+          const answer = Object.keys(change).length === 0 ? { recovered: 'recovered-id' } : own;
+          applied.push(answer);
+
+          return answer;
+        },
+      },
       postActions: {
         afterStepFinished: (event: StepFinishedEvent) => {
           events.push(event);
@@ -333,6 +347,10 @@ describe('a repeated finish (F16)', () => {
       ['requirements', 1, false],
       ['requirements', 1, true],
     ]);
+    // The finish names its own change; the replay the change its empty change recovered.
+    const finished = applied.at(-2)!.operationId;
+    expect(finished).toEqual(expect.any(String));
+    expect(events.map((event) => event.operationIds)).toEqual([[finished], ['recovered-id']]);
   });
 
   it('refuses another finish of the same attempt', async () => {

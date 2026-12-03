@@ -48,7 +48,10 @@ import { readRegisteredDocumentsOfType } from '../specs/documents/document-reade
 import { DocumentError } from '../specs/document-rules/errors';
 import { SpecificationError } from '../specs/model';
 import { admitExecutionStateChange } from '../specs/documents/api';
-import { commitExecutionState } from '../specs/documents/execution-state-commit';
+import {
+  commitExecutionState,
+  type ExecutionStateCommitChange,
+} from '../specs/documents/execution-state-commit';
 import { ofSubject } from './operations/loaded-execution';
 import type { PostActionResult, WorkflowPostActions } from './operations/post-actions';
 import { hasPendingExecutionChange } from './state/pending-task-change';
@@ -358,11 +361,13 @@ function enginePostActions(engine: SpecFlowEngine): WorkflowPostActions {
       commitOwnerState(engine, event.subject.specId, {
         phrase: `finish "${event.stepTitle}"${ofSubject(event.subject)}`,
         details: [`Step ${event.step}, attempt ${event.attempt}.`],
+        operationIds: event.operationIds,
       }),
     afterOwnerChange: (event) =>
       commitOwnerState(engine, event.subject.specId, {
         phrase: event.phrase,
         ...(event.details !== undefined ? { details: event.details } : {}),
+        operationIds: event.operationIds,
       }),
   };
 }
@@ -382,7 +387,7 @@ const listed = (paths: readonly string[]): string =>
 async function commitOwnerState(
   engine: SpecFlowEngine,
   specId: string,
-  change: { readonly phrase: string; readonly details?: readonly string[] },
+  change: ExecutionStateCommitChange,
 ): Promise<readonly PostActionResult[]> {
   const action = 'commit-execution-state';
   try {

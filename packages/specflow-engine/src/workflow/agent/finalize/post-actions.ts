@@ -369,6 +369,8 @@ export async function retryAgentAttemptCommit(
           attempt: input.attempt,
           actor: input.actor,
           replayed: true,
+          // The Confirm's own change, as its journal recorded it.
+          operationIds: journal.confirmation?.operationIds ?? [],
         }),
       };
     }

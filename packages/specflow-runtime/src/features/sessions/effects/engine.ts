@@ -5,11 +5,15 @@ import {
   abandonWorkspaceExecutionAdmission,
   settleWorkspaceExecution,
   inspectWorkspaceExecution,
+  ProjectControlLockError,
+  WorkspaceExecutionError,
   type SpecFlowEngine,
   type WorkspaceExecutionIntent,
+  type WorkspaceExecutionReceipt,
 } from '@nevo/specflow-engine';
 import { createHash } from 'node:crypto';
 import type { SessionEffects, SessionEffectIdentity } from '../lifecycle/effects';
+import type { SessionInfo, StartTurnResult } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../errors';
 
 export function workspaceExecutionIdentity(engine: SpecFlowEngine) {
@@ -34,13 +38,135 @@ export function recordedIdentity(
     .digest('hex');
 }
 
-export function createEngineSessionEffects(engine: SpecFlowEngine): SessionEffects {
+/**
+ * Settles the claim of a Turn of an agent attempt instead of the bare settlement: the attempt's
+ * finalize (the agent-execution feature), which publishes the step state and settles the claim in
+ * one section (D12). Called with the claim's recorded intent and the native-stop receipt.
+ */
+export type AgentAttemptSettlement = (
+  intent: WorkspaceExecutionIntent & { readonly attempt: { readonly attemptId: string } },
+  receipt: WorkspaceExecutionReceipt,
+) => Promise<void>;
+
+/**
+ * The agent-execution feature's judgement of an agent attempt Turn's claim (D19): `admissible`
+ * prepares (outside the lock) the check that runs inside the claim admission's control-lock section
+ * and refuses a Turn whose attempt the owner took over or returned after it was bound (the check
+ * must not take the lock); `abandoned` applies what such an owner action left waiting once the claim
+ * was abandoned as never dispatched (no finalize runs then).
+ */
+export interface AgentTurnAdmission {
+  admissible(attemptId: string, invocationId: string): Promise<() => Promise<void>>;
+  abandoned(attemptId: string): Promise<void>;
+  /**
+   * The Session's open agent attempt as its Composer reaches it (`SessionInfo.agentAttempt`);
+   * `undefined` when no open attempt works in the Session.
+   */
+  attemptMessaging?(specId: string, sessionId: string): Promise<SessionInfo['agentAttempt']>;
+  /**
+   * An owner message (Start a Turn) in a Session of the Specification `specId`. In the Session of
+   * an open agent attempt it belongs to that attempt, never to a separate chat (with a narrower
+   * scope, outside the attempt's journal and baseline): delivered into its running Turn, queued
+   * until its current step ends, or the attempt's continuation. `undefined`: no open attempt works
+   * in the Session (and `expectedAttempt` is absent), so the message starts an ordinary Turn.
+   */
+  ownerMessage?(
+    specId: string,
+    input: {
+      readonly sessionId: string;
+      readonly principal: string;
+      readonly requestId: string;
+      readonly message: string;
+      readonly expectedAttempt?: string;
+    },
+  ): Promise<Required<StartTurnResult> | undefined>;
+}
+
+/**
+ * An admission failure that proves no claim was recorded, as a refusal with its reason: the project
+ * control lock stayed busy (thrown before the admission's section runs), or the claimed workspace or
+ * the Specification's binding to it is not what the Turn was started for (checked before the claim
+ * is published). The Turn then ends as never started instead of with an unknown outcome.
+ */
+function notAdmitted(error: unknown): SessionError | undefined {
+  if (error instanceof ProjectControlLockError && error.code === 'CONTROL_LOCK_BUSY') {
+    return new SessionError(
+      'TURN_CONFLICT',
+      'Another SpecFlow operation held the project while the agent was starting.',
+      { reason: 'project-busy' },
+      { cause: error },
+    );
+  }
+
+  if (error instanceof WorkspaceExecutionError && error.code === 'EXECUTION_CONFLICT') {
+    return new SessionError(
+      'TURN_CONFLICT',
+      'The workspace the agent was started for was not available.',
+      { reason: 'execution-workspace-unavailable' },
+      { cause: error },
+    );
+  }
+
+  return undefined;
+}
+
+export function createEngineSessionEffects(
+  engine: SpecFlowEngine,
+  options: {
+    readonly settleAgentAttempt?: AgentAttemptSettlement;
+    readonly agentTurns?: AgentTurnAdmission;
+    /** The project's limit of agents writing at once (`sessions.maxConcurrentAgents`). */
+    readonly maxConcurrentAgents?: number;
+  } = {},
+): SessionEffects {
   function intent(identity: SessionEffectIdentity): WorkspaceExecutionIntent {
     return {
       operationId: identity.invocationId,
       ownerId: identity.sessionId,
       binding: identity.binding,
+      ...(identity.attemptId !== undefined ? { attempt: { attemptId: identity.attemptId } } : {}),
     };
+  }
+
+  /**
+   * The intent as the claim recorded it, when it is this identity's: a recovery identity (from the
+   * Session store) does not carry the agent attempt, which the recorded intent does.
+   */
+  async function recordedIntent(
+    identity: SessionEffectIdentity,
+  ): Promise<WorkspaceExecutionIntent> {
+    const expected = intent(identity);
+    const record = await inspectWorkspaceExecution(engine, identity.invocationId);
+    const recorded = record?.intent;
+
+    return recorded?.operationId === expected.operationId &&
+      recorded.ownerId === expected.ownerId &&
+      recorded.binding === expected.binding &&
+      (expected.attempt === undefined || recorded.attempt?.attemptId === expected.attempt.attemptId)
+      ? recorded
+      : expected;
+  }
+
+  /** The settlement of a claim with a native-stop receipt: the attempt's finalize, or the bare one. */
+  async function settleWith(
+    request: WorkspaceExecutionIntent,
+    receipt: WorkspaceExecutionReceipt,
+    target: Parameters<typeof settleWorkspaceExecution>[3],
+  ): Promise<void> {
+    if (request.attempt !== undefined) {
+      if (!options.settleAgentAttempt) {
+        throw new SessionError(
+          'SESSION_RECOVERY_REQUIRED',
+          'An agent attempt Turn settles only through its finalize.',
+        );
+      }
+
+      await options.settleAgentAttempt({ ...request, attempt: request.attempt }, receipt);
+
+      return;
+    }
+
+    await settleWorkspaceExecution(engine, request, receipt, target);
   }
 
   /**
@@ -69,16 +195,29 @@ export function createEngineSessionEffects(engine: SpecFlowEngine): SessionEffec
     try {
       return await run();
     } catch (error) {
+      if (error instanceof SessionError) {
+        throw error;
+      }
+
       if ((error as { code?: unknown }).code === 'RESOURCE_CONFLICT') {
         throw new SessionError(
           'TURN_CONFLICT',
-          'An unfinished project writer prevents agent execution.',
+          'An unfinished writer of this checkout prevents agent execution.',
         );
       }
 
+      if ((error as { code?: unknown }).code === 'EXECUTION_LIMIT') {
+        throw new SessionError('TURN_CONFLICT', (error as Error).message, {
+          reason: 'agent-limit',
+        });
+      }
+
+      // The Engine's own code and message stay with the error for the Runtime's log.
       throw new SessionError(
         'SESSION_RECOVERY_REQUIRED',
         'Engine execution evidence could not be confirmed.',
+        undefined,
+        { cause: error },
       );
     }
   }
@@ -94,7 +233,36 @@ export function createEngineSessionEffects(engine: SpecFlowEngine): SessionEffec
       }
 
       const request = intent(identity);
-      const record = await guarded(() => admitWorkspaceExecution(engine, request, target));
+      const { attemptId } = identity;
+      const turns = options.agentTurns;
+      const check =
+        attemptId !== undefined && turns
+          ? await guarded(() => turns.admissible(attemptId, identity.invocationId))
+          : undefined;
+      const admissible = check
+        ? async () => {
+            try {
+              await check();
+            } catch (error) {
+              // The owner ended the attempt or replaced the Turn: refused before any claim, so
+              // the Turn ends as never started.
+              throw new SessionError(
+                'TURN_CONFLICT',
+                error instanceof Error ? error.message : 'The agent attempt cannot run.',
+              );
+            }
+          }
+        : undefined;
+      const record = await guarded(() =>
+        admitWorkspaceExecution(engine, request, target, {
+          ...(admissible ? { admissible } : {}),
+          ...(options.maxConcurrentAgents !== undefined
+            ? { maxConcurrent: options.maxConcurrentAgents }
+            : {}),
+        }).catch((error: unknown) => {
+          throw notAdmitted(error) ?? error;
+        }),
+      );
       if (record.phase !== 'admitted') {
         throw new SessionError(
           'SESSION_RECOVERY_REQUIRED',
@@ -111,6 +279,11 @@ export function createEngineSessionEffects(engine: SpecFlowEngine): SessionEffec
         abandon: () =>
           guarded(async () => {
             await abandonWorkspaceExecutionAdmission(engine, request, target);
+            if (attemptId !== undefined) {
+              // A return recorded while the claim was only admitted applies now (no finalize runs
+              // for a Turn that never started); a failure here is repaired at the next owner read.
+              await turns?.abandoned(attemptId).catch(() => undefined);
+            }
           }),
         unknown: () =>
           guarded(async () => {
@@ -118,12 +291,7 @@ export function createEngineSessionEffects(engine: SpecFlowEngine): SessionEffec
           }),
         settle: (evidence) =>
           guarded(async () => {
-            await settleWorkspaceExecution(
-              engine,
-              request,
-              { ...evidence, invocationId: identity.invocationId },
-              target,
-            );
+            await settleWith(request, { ...evidence, invocationId: identity.invocationId }, target);
           }),
       };
     },
@@ -157,9 +325,8 @@ export function createEngineSessionEffects(engine: SpecFlowEngine): SessionEffec
           return undefined;
         }
 
-        record = await guarded(() =>
-          abandonWorkspaceExecutionAdmission(engine, intent(identity), target),
-        );
+        const recorded = record.intent;
+        record = await guarded(() => abandonWorkspaceExecutionAdmission(engine, recorded, target));
       }
 
       if (record.phase !== 'settled') {
@@ -187,10 +354,9 @@ export function createEngineSessionEffects(engine: SpecFlowEngine): SessionEffec
         );
       }
 
-      await guarded(() =>
-        settleWorkspaceExecution(
-          engine,
-          intent(identity),
+      await guarded(async () =>
+        settleWith(
+          await recordedIntent(identity),
           { invocationId: identity.invocationId, process: 'stopped', outcome: 'interrupted' },
           target,
         ),

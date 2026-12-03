@@ -78,6 +78,12 @@ export const WorkflowTransitionFileSchema = Type.Object(
     feedback: Type.Optional(Type.Union([Type.Literal('required'), Type.Literal('optional')])),
     effects: effects(),
     /**
+     * `owner`: an agent's proposal for this transition is not applied by the agent; the owner
+     * confirms it. A person's own finish needs no confirmation. Work-step transitions only (checked
+     * by the Engine).
+     */
+    confirmation: Type.Optional(Type.Literal('owner')),
+    /**
      * Task workflows only: finishing with this transition escalates to the Specification. The Task
      * goes `on-hold` with the feedback as its reason, and the Specification gets the attention item
      * `task-escalated`. Requires `feedback: required` and a step target (checked by the Engine).
@@ -229,12 +235,28 @@ export type WorkflowDefinitionFile = Static<typeof WorkflowDefinitionFileSchema>
 /** A provider id (`claude`, `codex`, `antigravity`, ...): open, the Runtime decides which are available. */
 const providerId = () => catalogueId();
 
+export const AgentArchetypePermissionsFileSchema = Type.Object(
+  {
+    allow: Type.Array(Type.String({ minLength: 1, maxLength: 200 }), {
+      maxItems: 64,
+      uniqueItems: true,
+    }),
+  },
+  { additionalProperties: false },
+);
+export type AgentArchetypePermissionsFile = Static<typeof AgentArchetypePermissionsFileSchema>;
+
 export const AgentArchetypeProviderFileSchema = Type.Object(
   {
     provider: providerId(),
     /** Absent: the provider is known for this archetype but no model is chosen yet. */
     model: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
     effort: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+    /**
+     * Tools the Runtime lets an agent Turn of this archetype use on this provider without a
+     * permission prompt: provider-specific read-only tool and command rules, opaque to the Engine.
+     */
+    permissions: Type.Optional(AgentArchetypePermissionsFileSchema),
   },
   { additionalProperties: false },
 );
@@ -246,9 +268,22 @@ export const AgentArchetypeDefinitionFileSchema = Type.Object(
     id: catalogueId(),
     title: title(),
     description: shortText(),
-    /** The agent profile whose instructions the agent works with (for example `nevo-agents:reviewer`). */
+    /**
+     * The agent profile: how the role works (its duties, working rules and definition of done), as
+     * the path of an instructions file from the root of the repository the agent works in (for
+     * example `.agents/skills/reviewer/SKILL.md`). The brief tells the agent to read and follow it
+     * before starting; it never widens permissions or overrides SpecFlow's rules. The path is
+     * checked when the definition loads ({@link agentProfilePathProblem}); the file is resolved in
+     * the attempt's checkout at every start and Continue, and a missing one refuses the Turn.
+     */
     profile: Type.Optional(Type.String({ minLength: 1, maxLength: 200 })),
     instructions: Type.Optional(instructionsText()),
+    /**
+     * An independent archetype (a review facet) always works in a fresh Session, never one continued
+     * from the previous step. A workflow transition with `session: reuse` into a step of such an
+     * archetype is refused. Default `false`.
+     */
+    independent: Type.Optional(Type.Boolean()),
     /** The provider a fresh Session of this archetype starts with. */
     preferredProvider: Type.Optional(providerId()),
     providers: Type.Array(AgentArchetypeProviderFileSchema, { maxItems: 16 }),
@@ -256,6 +291,37 @@ export const AgentArchetypeDefinitionFileSchema = Type.Object(
   { additionalProperties: false },
 );
 export type AgentArchetypeDefinitionFile = Static<typeof AgentArchetypeDefinitionFileSchema>;
+
+/**
+ * Why an agent archetype's `profile` cannot name a file of the repository, or `undefined` when it
+ * can: it must be a relative path with `/` separators from the repository root, without a drive
+ * letter, a backslash, a `:`, an empty, `.` or `..` segment, or glob characters, so it never leaves the
+ * repository and always names one file. Whether the file exists is a fact of the checkout the agent
+ * works in, checked when the agent starts.
+ */
+export function agentProfilePathProblem(path: string): string | undefined {
+  if (path.startsWith('/') || /^[A-Za-z]:/u.test(path)) {
+    return 'it is an absolute path; give the path from the repository root instead';
+  }
+
+  if (path.includes('\\')) {
+    return 'it uses a backslash; separate folders with "/"';
+  }
+
+  if (path.split('/').some((segment) => segment === '' || segment === '.' || segment === '..')) {
+    return 'it has an empty, "." or ".." segment; give a plain path inside the repository';
+  }
+
+  if (path.includes(':')) {
+    return 'it has a ":", as a profile id would; a profile is the path of its instructions file';
+  }
+
+  if (/[*?[\]{}]/u.test(path)) {
+    return 'it has glob characters; name exactly one file';
+  }
+
+  return undefined;
+}
 
 export const TaskTypeDefinitionFileSchema = Type.Object(
   {

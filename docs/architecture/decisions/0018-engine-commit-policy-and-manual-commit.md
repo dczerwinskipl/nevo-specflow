@@ -29,7 +29,11 @@ related:
 Current (owner decision). It **extends** ADR 0016 (queued commits):
 abandon and auto-commit-off are one state (decision 5). It is
 **general**: the document capability is the first user; tasks and reviews adopt it when they exist. Language follows
-[normative language](../principles/normative-language.md).
+[normative language](../principles/normative-language.md). [ADR 0029](0029-owner-commit-of-checkout-files.md)
+extends decision 8: the owner's commit of checkout files takes chosen paths, not only ledger paths
+(the ledger commit itself is unchanged). [ADR 0029](0029-owner-commit-of-checkout-files.md)
+extends decision 8: the owner's commit of checkout files takes chosen paths, not only ledger paths
+(the ledger commit itself is unchanged).
 
 ## Context
 

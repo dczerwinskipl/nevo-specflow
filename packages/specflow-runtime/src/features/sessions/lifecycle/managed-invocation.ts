@@ -1,8 +1,16 @@
+import { AGENT_GIT_ENVIRONMENT } from './agent-git-environment';
 import type { DriverFact } from '../persistence/protocol';
 import type { Invocation, SessionDriver, ProviderOperation, EmitFact } from '../providers/driver';
 import { validateDriverFact } from '../providers/facts';
 import { SessionError } from '../errors';
+import { planPermissionAllowlist } from './permission-allowlist';
+import { failureDetails, type SessionLog } from './log';
 import type { SessionEffects, SessionEffectClaim } from './effects';
+import {
+  redactFact,
+  type InvocationCapabilities,
+  type InvocationGrant,
+} from './invocation-capabilities';
 
 type Outcome = Extract<DriverFact, { kind: 'outcome' }>;
 /** Engine owns effects; the SQLite Worker remains the only canonical Turn authority. */
@@ -11,9 +19,21 @@ export function createManagedInvocation(options: {
   binding: string;
   driver: SessionDriver;
   effects: SessionEffects;
+  /**
+   * Mints the invocation capability of a Turn of a Session associated with a Specification (D11):
+   * after the Engine claim, before the driver starts; active once the claim is dispatched, revoked
+   * when the Turn's transport ends, before the claim settles.
+   */
+  capabilities?: InvocationCapabilities;
+  /** The agent attempt the Turn is bound to (agent step execution): recorded in the claim, scopes the capability. */
+  agentAttempt?: { readonly attemptId: string };
+  /** The archetype allowlist of an agent step execution Turn (D20); reported when the driver cannot apply it. */
+  permissions?: { readonly allow: readonly string[] };
   signal: AbortSignal;
   stop(): void;
   persist: EmitFact;
+  /** Where a failure that ends the Turn without a known outcome is reported. */
+  log?: SessionLog;
   finalize(
     result: Outcome,
     source: 'native-result' | 'not-dispatched',
@@ -21,11 +41,21 @@ export function createManagedInvocation(options: {
   ): Promise<void>;
 }): ProviderOperation & { emit: EmitFact } {
   let native: ProviderOperation | undefined;
+  /** The provider operation once started; `undefined` when the invocation ended without one. */
+  const started = Promise.withResolvers<ProviderOperation | undefined>();
   let claim: SessionEffectClaim | undefined;
   let driverInvoked = false;
   let observed: Outcome | undefined;
   let contradictory = false;
-  const emit: EmitFact = async (fact) => {
+  let grant: InvocationGrant | undefined;
+  // One revocation per invocation: every later path waits for the same outcome.
+  let revocation: Promise<'drained' | 'timed-out'> | undefined;
+  const revoke = () => (grant ? (revocation ??= grant.revoke()) : Promise.resolve('drained'));
+  // Nothing the provider reports is stored with a capability value in it.
+  const redact = <T extends DriverFact>(fact: T): T =>
+    grant ? redactFact(fact, (text) => grant!.redact(text)) : fact;
+  const emit: EmitFact = async (reported) => {
+    const fact = redact(reported);
     validateDriverFact(fact);
     if (fact.kind === 'outcome') {
       if (
@@ -60,7 +90,22 @@ export function createManagedInvocation(options: {
   let dispatchAttempted = false,
     dispatched = false;
 
-  async function unknown(message: string) {
+  const identity = () => ({
+    sessionId: options.invocation.sessionId,
+    turnId: options.invocation.turnId,
+    invocationId: options.invocation.invocationId,
+  });
+  async function unknown(message: string, error?: unknown) {
+    options.log?.warn(
+      {
+        ...(error !== undefined ? failureDetails(error) : {}),
+        ...identity(),
+        driverInvoked,
+        dispatchAttempted,
+      },
+      'An agent Turn ended with an unknown outcome: ' + message,
+    );
+    await revoke();
     options.stop();
     // An admitted claim keeps its not-dispatched proof for recovery; only a possibly dispatched
     // one becomes unknown.
@@ -81,6 +126,7 @@ export function createManagedInvocation(options: {
             dispatchAttempted = true;
             await claim!.dispatch();
             dispatched = true;
+            grant?.activate();
           },
         }
       : {}),
@@ -117,6 +163,7 @@ export function createManagedInvocation(options: {
         workspace: context.workspace,
         workspaceIdentity: context.workspaceIdentity,
         ...(context.specId !== undefined ? { specId: context.specId } : {}),
+        ...(options.agentAttempt ? { attemptId: options.agentAttempt.attemptId } : {}),
       });
       // Every write driver works only in the root the Engine claimed; checked before dispatch, so a
       // mismatch is abandoned as never started.
@@ -140,11 +187,63 @@ export function createManagedInvocation(options: {
         return;
       }
 
+      if (options.agentAttempt && (!options.capabilities || context.specId === undefined)) {
+        // An attempt's Turn writes only through the broker: never dispatched without a capability.
+        throw new SessionError(
+          'CAPABILITY_UNSUPPORTED',
+          'An agent attempt runs only in its Specification with the agent broker.',
+        );
+      }
+
+      if (options.capabilities && context.specId !== undefined) {
+        grant = await options.capabilities.mint({
+          invocationId: options.invocation.invocationId,
+          sessionId: options.invocation.sessionId,
+          turnId: options.invocation.turnId,
+          specId: context.specId,
+          workspace: claim.workspace,
+          provider: options.invocation.selection.providerId,
+          ...(options.invocation.selection.modelId !== undefined
+            ? { model: options.invocation.selection.modelId }
+            : {}),
+          ...(options.agentAttempt ? { attemptId: options.agentAttempt.attemptId } : {}),
+        });
+      }
+
+      const allowlist = planPermissionAllowlist(
+        options.invocation.selection.providerId,
+        options.driver.supportsPermissionAllowlist === true,
+        options.permissions?.allow ?? [],
+      );
+      if (allowlist.notice !== undefined) {
+        const key = 'permission-allowlist';
+        await emit({
+          kind: 'work-open',
+          key,
+          workKind: 'commentary',
+          title: 'Permission allowlist',
+        });
+        await emit({
+          kind: 'text',
+          key,
+          channel: 'commentary',
+          text: allowlist.notice,
+          notice: 'warning',
+        });
+      }
+
       driverInvoked = true;
       native = options.driver.start(
         {
           ...options.invocation,
+          ...(allowlist.permissions ? { permissions: allowlist.permissions } : {}),
           ...evidenceFirst,
+          // Every write Turn: its agent's Git runs no automatic housekeeping in the shared
+          // repository; an attempt's Turn also gets its broker endpoint and capability.
+          runtimeEnvironment: {
+            values: { ...AGENT_GIT_ENVIRONMENT, ...grant?.environment },
+            secrets: grant?.secrets ?? [],
+          },
           executionContext: {
             ...context,
             workspaceIdentity: context.workspaceIdentity,
@@ -159,13 +258,24 @@ export function createManagedInvocation(options: {
         emit,
         options.signal,
       );
+      started.resolve(native);
       // A rejected canonical write need not destroy the process owner's independent
       // proof. Wait for its final disposition, never relaunch the native operation.
       let outputUncertain = false;
       await native.done.catch(() => {
         outputUncertain = true;
       });
-      const evidence = await native.settlement?.catch(() => undefined);
+      // The Turn is ending: its capability admits nothing more, and the broker calls still running
+      // finish before any settlement.
+      if ((await revoke()) === 'timed-out') {
+        // A broker write may still land: recovery or finalize decides, never a normal settlement.
+        await unknown('Agent broker calls were still running when the Turn ended.');
+
+        return;
+      }
+
+      const settled = await native.settlement?.catch(() => undefined);
+      const evidence = settled?.result ? { ...settled, result: redact(settled.result) } : settled;
       if (!dispatchAttempted) {
         // No provider process of this invocation was recorded, so none received input: the claim
         // is still admitted and settles as never dispatched.
@@ -191,6 +301,8 @@ export function createManagedInvocation(options: {
         return;
       }
 
+      // A forced stop or an unverified ending leaves the outcome unknown. SpecFlow's own stop of a
+      // process whose output it refused (`host-stopped`) is positive evidence: interrupted.
       if (
         evidence?.process !== 'stopped' ||
         !evidence.result ||
@@ -229,7 +341,12 @@ export function createManagedInvocation(options: {
           {
             kind: 'outcome',
             outcome: 'failed',
-            error: { code: 'TURN_CONFLICT', message: error.message },
+            // The project's limit of agents at once keeps its reason, so a client words it.
+            error: {
+              code: 'TURN_CONFLICT',
+              message: error.message,
+              ...(error.details?.reason ? { reason: error.details.reason } : {}),
+            },
           },
           'not-dispatched',
         );
@@ -238,10 +355,19 @@ export function createManagedInvocation(options: {
       }
 
       if (!driverInvoked && claim) {
+        // A refusal that names its reason (e.g. the Claude policy check) says it, so the client
+        // can word it; any other stays the generic "could not start".
+        const named = error instanceof SessionError && error.details?.reason ? error : undefined;
         const result: Outcome = {
           kind: 'outcome',
           outcome: options.signal.aborted ? 'cancelled' : 'failed',
-          error: { code: 'PROVIDER_UNAVAILABLE', message: 'Agent execution could not start.' },
+          error: named
+            ? {
+                code: 'PROVIDER_UNAVAILABLE',
+                message: named.message,
+                reason: named.details!.reason!,
+              }
+            : { code: 'PROVIDER_UNAVAILABLE', message: 'Agent execution could not start.' },
         };
         try {
           // This Runtime has not called the driver: the stopped/not-started
@@ -255,18 +381,37 @@ export function createManagedInvocation(options: {
           await options.finalize(result, 'not-dispatched');
 
           return;
-        } catch {
+        } catch (settlement) {
           /* Preserve ambiguous publication; recovery reads the same claim. */
+          options.log?.warn(
+            { ...failureDetails(settlement), ...identity() },
+            'An agent Turn that never started could not be settled.',
+          );
         }
       }
 
-      await unknown('Agent lifecycle or Engine settlement could not be persisted.');
+      await unknown('Agent lifecycle or Engine settlement could not be persisted.', error);
+    } finally {
+      started.resolve(undefined);
+      await revoke();
     }
   })();
 
   return {
     done,
     emit,
+    async input(message) {
+      // Not started yet (its claim is being admitted): the message waits for the provider process,
+      // which writes it right after the Turn's own request.
+      const operation = native ?? (await started.promise);
+      if (!operation?.input) {
+        throw new SessionError('TURN_CONFLICT', 'The Turn takes no more messages.', {
+          reason: 'turn-input-closed',
+        });
+      }
+
+      return operation.input(message);
+    },
     respond(key, response) {
       if (!native) {
         throw new SessionError('INTERACTION_EXPIRED', 'Agent operation has not started.');

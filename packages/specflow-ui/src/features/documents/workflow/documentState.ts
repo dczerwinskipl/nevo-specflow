@@ -1,6 +1,8 @@
 import type { DocumentContentState } from '@nevo/specflow-contracts/documents';
 import type { DocumentRelation } from '@nevo/specflow-contracts/workflow';
+import type { IconGlyph } from '@nevo/ui';
 import { message, type Message } from '../../../i18n/message';
+import { productIcons } from '../../../shared/product-icons';
 import { gateLabel } from './gateLabel';
 
 /*
@@ -20,7 +22,8 @@ export interface DocumentStateLabel {
   /** A workflow relation remains a separate inspectable control in the tree. */
   readonly workflow?: {
     readonly summary: Message;
-    readonly icon: 'workflow' | 'triangle-alert';
+    /** The attention glyph when the gate blocks now, else the workflow step's product icon. */
+    readonly icon: IconGlyph;
   };
   /** The label where the row has room. */
   readonly text: Message;
@@ -143,7 +146,7 @@ export function documentStateLabel(
     ...(baseline ? { content: initialContent } : {}),
     workflow: {
       summary: relation.blocksNow ? message('documents.state.blocksStep') : message(keys.short),
-      icon: relation.blocksNow ? 'triangle-alert' : 'workflow',
+      icon: relation.blocksNow ? 'triangle-alert' : productIcons.workflowStep,
     },
     text: full,
     short,

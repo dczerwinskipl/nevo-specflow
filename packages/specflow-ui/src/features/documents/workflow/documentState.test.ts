@@ -2,6 +2,7 @@ import type { DocumentRelation } from '@nevo/specflow-contracts/workflow';
 import { describe, expect, it } from 'vitest';
 import { createSpecFlowI18n } from '../../../i18n/i18n';
 import { translateMessage, type Message } from '../../../i18n/message';
+import { productIcons } from '../../../shared/product-icons';
 import { documentRelations, documentStateLabel, sharedContentLabel } from './documentState';
 
 const en = createSpecFlowI18n('en').t;
@@ -60,7 +61,7 @@ describe('documentStateLabel', () => {
     );
     const used = documentStateLabel('baseline', relation('used', { blocksNow: false }), elsewhere)!;
     expect(renderMessage(used.workflow!.summary)).toBe('Used');
-    expect(used.workflow!.icon).toBe('workflow');
+    expect(used.workflow!.icon).toBe(productIcons.workflowStep);
     expect(used.tone).toBe('secondary');
   });
   it('says nothing for an authored or unknown document no gate names', () => {

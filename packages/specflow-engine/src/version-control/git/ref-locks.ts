@@ -1,0 +1,117 @@
+import { lstat } from 'node:fs/promises';
+import { resolve } from 'node:path';
+
+import { GitCapabilityError } from '../../git/errors';
+import { executeGit } from '../../git/process';
+
+/**
+ * Ref-lock contention between the Engine and another Git process of the same repository (an agent
+ * in another worktree, ADR 0028): the lock files a fast-forward publication of `branch` in the
+ * checkout `root` needs. Git creates a `<name>.lock` exclusively and refuses with "Unable to create
+ * '...lock': File exists" while another process holds it; the refusal changes nothing.
+ */
+export interface RefLockWaitOptions {
+  /** How long to wait for the locks to go away (default 10 s). */
+  readonly timeoutMs?: number;
+  /** First poll interval; doubles up to 1 s (default 50 ms). */
+  readonly intervalMs?: number;
+}
+
+const LOCK_REFUSAL = /Unable to create '([^']+\.lock)': File exists|cannot lock ref/iu;
+
+/** Whether Git's output says another process held a lock it needed. */
+export function isGitLockContention(stderr: string): boolean {
+  return LOCK_REFUSAL.test(stderr);
+}
+
+async function exists(path: string): Promise<boolean> {
+  try {
+    await lstat(path);
+
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
+
+/** The lock files of the checkout's index and HEAD, the branch's ref and `packed-refs`. */
+async function lockPaths(root: string, branch: string): Promise<readonly string[]> {
+  const dirs = await executeGit(root, ['rev-parse', '--git-dir', '--git-common-dir']);
+  const [gitDir, commonDir] = dirs.stdout.trim().split(/\r?\n/u);
+  if (dirs.exitCode !== 0 || !gitDir || !commonDir) {
+    throw new GitCapabilityError('GIT_OPERATION_FAILED', 'Cannot locate the checkout Git dirs.');
+  }
+
+  const own = resolve(root, gitDir);
+  const common = resolve(root, commonDir);
+
+  return [
+    resolve(own, 'index.lock'),
+    resolve(own, 'HEAD.lock'),
+    resolve(common, 'refs', 'heads', ...branch.split('/')) + '.lock',
+    resolve(common, 'packed-refs.lock'),
+  ];
+}
+
+/**
+ * Waits, bounded, until no other Git process holds a lock the fast-forward of `branch` in `root`
+ * takes. Runs before the publication intent is recorded: when the wait runs out it throws
+ * `GIT_OPERATION_FAILED` (reason `ref-lock-contended`) naming the lock, and nothing has changed, so
+ * the caller can be retried.
+ */
+export async function awaitGitRefLocks(
+  root: string,
+  branch: string,
+  options: RefLockWaitOptions = {},
+): Promise<void> {
+  const deadline = Date.now() + (options.timeoutMs ?? 10_000);
+  let interval = options.intervalMs ?? 50;
+  const paths = await lockPaths(root, branch);
+  for (;;) {
+    const held: string[] = [];
+    for (const path of paths) {
+      if (await exists(path)) {
+        held.push(path);
+      }
+    }
+
+    if (held.length === 0) {
+      return;
+    }
+
+    if (Date.now() >= deadline) {
+      throw new GitCapabilityError(
+        'GIT_OPERATION_FAILED',
+        `Another Git process holds ${held.join(', ')} (for example an agent's Git command in ` +
+          'another worktree). Nothing was changed; retry once it has finished.',
+        'ref-lock-contended',
+      );
+    }
+
+    await sleep(interval);
+    interval = Math.min(interval * 2, 1000);
+  }
+}
+
+/**
+ * Runs `attempt` again, bounded, while Git refuses it for a lock another process holds (a refusal
+ * that changed nothing). Returns the last result: success, a different failure, or the contention
+ * once `timeoutMs` ran out.
+ */
+export async function retryOnGitLockContention<
+  T extends { readonly exitCode: number; readonly stderr: string },
+>(attempt: () => Promise<T>, options: RefLockWaitOptions = {}): Promise<T> {
+  const deadline = Date.now() + (options.timeoutMs ?? 10_000);
+  let interval = options.intervalMs ?? 50;
+  for (;;) {
+    const result = await attempt();
+    if (result.exitCode === 0 || !isGitLockContention(result.stderr) || Date.now() >= deadline) {
+      return result;
+    }
+
+    await sleep(interval);
+    interval = Math.min(interval * 2, 1000);
+  }
+}

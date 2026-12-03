@@ -6,9 +6,12 @@ import type {
   RenameSession,
   ArchiveSession,
   ReconcileTurnResult,
+  RequestOrigin,
+  WorkSummary,
 } from '@nevo/specflow-contracts/sessions';
 import { SessionLimits, utf8Bytes } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../errors';
+import { failureDetails, type SessionLog } from './log';
 import { setTimeout as delay } from 'node:timers/promises';
 import type { SessionStore } from '../persistence/store';
 import {
@@ -30,7 +33,24 @@ import { validateDriverFact } from '../providers/facts';
 import { nativeStopEvidence } from '../providers/process';
 import { executionBinding, type SessionEffects } from './effects';
 import { createManagedInvocation } from './managed-invocation';
+import { redactFact, type InvocationCapabilities } from './invocation-capabilities';
+import { redactAgentCapabilityShapes } from '@nevo/specflow-contracts/runtime';
 import { createSessionTelemetryService } from './telemetry';
+
+/** In-process options of a Turn start (agent step execution); never taken from a request. */
+export interface TurnStartOptions {
+  readonly ids?: { readonly turnId: string; readonly invocationId: string };
+  readonly agentAttempt?: { readonly attemptId: string };
+  /** The archetype's provider allowlist for this Turn (D20); applied only by a driver that supports it. */
+  readonly agentPermissions?: { readonly allow: readonly string[] };
+  /** In-process only (agent step execution): the Turn's request is SpecFlow's brief of this step. */
+  readonly origin?: RequestOrigin;
+  /**
+   * In-process only (agent step execution): the owner's messages the brief carries, recorded after
+   * it as the owner's own `request` entries, in order.
+   */
+  readonly ownerMessages?: readonly { readonly messageId: string; readonly text: string }[];
+}
 
 interface ActiveInvocation {
   sessionId: string;
@@ -39,6 +59,14 @@ interface ActiveInvocation {
   operation?: ProviderOperation;
   done: Promise<void>;
   emit: (fact: DriverFact) => Promise<void>;
+  /** What to do once the agent read an owner message given with `deliver`, by its message id. */
+  readers: Map<string, () => Promise<void>>;
+}
+
+function inputClosed(): SessionError {
+  return new SessionError('TURN_CONFLICT', 'The Turn takes no more messages.', {
+    reason: 'turn-input-closed',
+  });
 }
 
 /** Where a Specification's Session was resolved to run: its workspace, root and checkout incarnation. */
@@ -74,6 +102,10 @@ export function createSessionCoordinator(
   workspaceOccupancy?: {
     beginTurn(workspaceId: string, sessionId: string): { end(): void } | undefined;
   },
+  /** Gives a write Turn of a Specification's Session its invocation capability (D11). */
+  invocationCapabilities?: InvocationCapabilities,
+  /** Where contained failures are reported (the Runtime's logger). */
+  log?: SessionLog,
 ) {
   const driverList: readonly SessionDriver[] = Array.isArray(drivers)
     ? drivers
@@ -370,6 +402,32 @@ export function createSessionCoordinator(
     });
   }
 
+  /**
+   * {@link recover} of one Turn that just detached unknown in this Runtime; no proof keeps it
+   * unknown. Skipped once the Runtime is closing (startup recovery asks then): shutdown neither
+   * waits for it nor reports what closing interrupted.
+   */
+  async function settleDetached(sessionId: string, turnId: string) {
+    try {
+      const [candidate] = await call<EffectRecoveryCandidate[]>({
+        op: 'effect-candidates',
+        sessionId,
+        turnId,
+      });
+      if (candidate && !closed) {
+        await recover(candidate, 'runtime-recovery', candidate.invocationId);
+      }
+    } catch (error) {
+      // Missing proof remains unknown: Check outcome or startup recovery asks again.
+      if (!closed) {
+        log?.warn(
+          { ...failureDetails(error), sessionId, turnId },
+          'A Turn with an unknown outcome could not be settled when it ended.',
+        );
+      }
+    }
+  }
+
   return {
     store,
     telemetry,
@@ -410,8 +468,16 @@ export function createSessionCoordinator(
           afterSession = candidate.sessionId;
           try {
             await recover(candidate, 'runtime-recovery', candidate.invocationId);
-          } catch {
-            /* Missing proof remains unknown; continue past it without redispatch. */
+          } catch (error) {
+            // Missing proof remains unknown; continue past it without redispatch.
+            log?.warn(
+              {
+                ...failureDetails(error),
+                sessionId: candidate.sessionId,
+                turnId: candidate.turnId,
+              },
+              'A Turn with an unknown outcome could not be settled at startup.',
+            );
           }
         }
       }
@@ -486,11 +552,33 @@ export function createSessionCoordinator(
         }),
       );
     },
+    /**
+     * Refuses a selection the provider cannot run now, with the provider's own reason, before
+     * anything else exists (agent step execution checks this before the Engine starts an attempt).
+     * `create` and `start` check the same again.
+     */
+    async validate(
+      selection: Invocation['selection'],
+      association?: { readonly specId: string },
+    ): Promise<void> {
+      accepting();
+      if (!available) {
+        throw new SessionError('PROVIDER_UNAVAILABLE', 'No Session provider is enabled.');
+      }
+
+      const driver = driverFor(selection.providerId);
+      await validate(driver, selection);
+      if (association && checkoutBound(driver) && (await inSeparateWorktree(association.specId))) {
+        throw worktreeProviderUnsupported();
+      }
+    },
     /** `association` is written verbatim; only a Turn start reads it (execution workspace). */
+    /** `options.sessionId` is in-process only (agent step execution): the Session's chosen id. */
     async create(
       actor: string,
       input: CreateSession,
       association?: AssociationWrite,
+      options: { readonly sessionId?: string } = {},
     ): Promise<{ sessionId: string }> {
       input = Object.freeze(structuredClone(input));
       association = association && Object.freeze(structuredClone(association));
@@ -517,9 +605,24 @@ export function createSessionCoordinator(
         throw worktreeProviderUnsupported();
       }
 
-      return call({ op: 'create', actor, input, ...(association ? { association } : {}) });
+      return call({
+        op: 'create',
+        actor,
+        input,
+        ...(association ? { association } : {}),
+        ...(options.sessionId !== undefined ? { sessionId: options.sessionId } : {}),
+      });
     },
-    async start(actor: string, sessionId: string, input: StartTurn): Promise<{ turnId: string }> {
+    /**
+     * Starts a Turn. `options` are in-process only (agent step execution): the Turn and invocation ids chosen
+     * before the Turn exists and the agent attempt the Turn is bound to; such a Turn must write.
+     */
+    async start(
+      actor: string,
+      sessionId: string,
+      input: StartTurn,
+      options: TurnStartOptions = {},
+    ): Promise<{ turnId: string }> {
       input = Object.freeze(structuredClone(input));
       accepting();
       const cached = await call<{ turnId: string } | undefined>({
@@ -562,6 +665,10 @@ export function createSessionCoordinator(
       const driver = driverFor(selection.providerId);
       await validate(driver, selection);
       const writing = selection.mode === 'workspace-write';
+      if (options.agentAttempt && !writing) {
+        throw new SessionError('SESSION_INPUT_INVALID', 'An agent attempt Turn writes.');
+      }
+
       const placement =
         selection.providerId === 'mock'
           ? { context: executionContext }
@@ -597,6 +704,11 @@ export function createSessionCoordinator(
               }
             : {}),
           ...(binding ? { effectBinding: binding } : {}),
+          ...(options.ids ? { ids: options.ids } : {}),
+          ...(options.origin ? { origin: options.origin } : {}),
+          ...(options.ownerMessages?.length
+            ? { ownerMessages: options.ownerMessages.map((message) => ({ ...message })) }
+            : {}),
         });
         if (!admitted.fresh) {
           return { turnId: admitted.turnId };
@@ -607,10 +719,13 @@ export function createSessionCoordinator(
         }
 
         const controller = new AbortController();
+        const readers = new Map<string, () => Promise<void>>();
         let seq = 0,
           tail = Promise.resolve();
         let uncertain = false;
-        const emit = async (fact: DriverFact) => {
+        const emit = async (reported: DriverFact) => {
+          // Whatever the provider reports, nothing shaped like an agent capability is stored.
+          const fact = redactFact(reported, redactAgentCapabilityShapes);
           validateDriverFact(fact);
           if (fact.kind === 'text' && utf8Bytes(fact.text) > SessionLimits.chunkBytes) {
             throw new SessionError(
@@ -643,6 +758,14 @@ export function createSessionCoordinator(
             }
 
             seq = next;
+            if (fact.kind === 'owner-message') {
+              // Delivered: the conversation's entry (its id is the message's) is the durable proof,
+              // committed first; the sender's record follows, and a restart in between is reconciled
+              // from that entry, so a delivered message is never sent again.
+              const reader = readers.get(fact.key);
+              readers.delete(fact.key);
+              await reader?.().catch(() => undefined);
+            }
           });
           tail = operation.catch(() => undefined);
           await operation;
@@ -653,6 +776,7 @@ export function createSessionCoordinator(
           invocationId: admitted.invocationId,
           controller,
           emit,
+          readers,
           done: Promise.resolve(),
         };
         active.set(admitted.turnId, live);
@@ -695,9 +819,13 @@ export function createSessionCoordinator(
                 binding: binding!,
                 driver,
                 effects: effects!,
+                ...(invocationCapabilities ? { capabilities: invocationCapabilities } : {}),
+                ...(options.agentAttempt ? { agentAttempt: options.agentAttempt } : {}),
+                ...(options.agentPermissions ? { permissions: options.agentPermissions } : {}),
                 signal: controller.signal,
                 stop: () => controller.abort('persistence-loss'),
                 persist: emit,
+                ...(log ? { log } : {}),
                 finalize: async (result, source, recovered = false) => {
                   await call({
                     op: 'reconcile-effect',
@@ -782,6 +910,10 @@ export function createSessionCoordinator(
                         error instanceof SessionError
                           ? error.message
                           : 'Provider operation failed.',
+                      // A stable reason the client can word itself (e.g. the policy check).
+                      ...(error instanceof SessionError && error.details?.reason
+                        ? { reason: error.details.reason }
+                        : {}),
                     },
                   }),
             });
@@ -789,6 +921,13 @@ export function createSessionCoordinator(
             turnHold?.end();
             if (active.get(admitted.turnId) === live) {
               active.delete(admitted.turnId);
+            }
+
+            // A write Turn left unknown is settled at once when the evidence Check outcome uses
+            // already proves it (ADR 0027), e.g. a claim admission that failed before any provider
+            // process existed; otherwise it stays unknown, as startup recovery would leave it.
+            if (writing && uncertain && !closed) {
+              await settleDetached(sessionId, admitted.turnId);
             }
           }
         })();
@@ -801,6 +940,93 @@ export function createSessionCoordinator(
           turnHold?.end();
         }
       }
+    },
+    /** Whether the provider's running Turns take an owner message (`SessionDriver.supportsTurnInput`). */
+    acceptsTurnInput(providerId: string): boolean {
+      return available && registry.get(providerId)?.supportsTurnInput === true;
+    },
+    /**
+     * In-process only (agent step execution): writes an owner message into the running Turn
+     * `turnId`, which the agent reads at its next step; `onRead` runs once it did, before the
+     * conversation records the message as the owner's. Refused (`TURN_CONFLICT`, reason
+     * `turn-input-closed`) when the Turn is not running in this process or takes no more input.
+     */
+    async deliver(
+      sessionId: string,
+      turnId: string,
+      message: { readonly messageId: string; readonly text: string },
+      onRead: () => Promise<void>,
+    ): Promise<void> {
+      accepting();
+      const live = active.get(turnId);
+      if (
+        live?.sessionId !== sessionId ||
+        !live.operation?.input ||
+        live.controller.signal.aborted
+      ) {
+        throw inputClosed();
+      }
+
+      live.readers.set(message.messageId, onRead);
+      try {
+        await live.operation.input(message);
+      } catch {
+        live.readers.delete(message.messageId);
+
+        throw inputClosed();
+      }
+    },
+    /**
+     * In-process only: resolves once the Turn `turnId` running in this process ended (its settlement
+     * recorded), with whether it was stopped (cancelled, or the Runtime shut down). `undefined`: it
+     * is not running in this process.
+     */
+    turnEnded(turnId: string): Promise<{ readonly stopped: boolean }> | undefined {
+      const live = active.get(turnId);
+
+      return live?.done.then(
+        () => ({ stopped: live.controller.signal.aborted }),
+        () => ({ stopped: live.controller.signal.aborted }),
+      );
+    },
+    /** Whether the Session's conversation has the entry `entryId` (an owner message's delivery). */
+    hasEntry: (sessionId: string, entryId: string) =>
+      call<boolean>({ op: 'has-entry', sessionId, entryId }),
+    /** The Session's home Specification (`undefined`: a standalone Session). */
+    async homeSpecOf(sessionId: string): Promise<string | undefined> {
+      return (await call<{ specId?: string }>({ op: 'identity', sessionId })).specId;
+    },
+    /**
+     * Whether this Runtime runs the invocation now. An execution claim of an invocation it does not
+     * run (a crash left it `admitted` or `dispatched`) waits for its Session's recovery.
+     */
+    runsInvocation: (invocationId: string) =>
+      [...active.values()].some((live) => live.invocationId === invocationId),
+    /** Whether a Session with this id exists. */
+    hasSession: (sessionId: string) => call<boolean>({ op: 'has-session', sessionId }),
+    /** Whether the Session has the Turn `turnId` (a Turn start that may have been admitted). */
+    hasTurn: (sessionId: string, turnId: string) =>
+      call<boolean>({ op: 'has-turn', sessionId, turnId }),
+    /**
+     * The questions of the Turn `turnId` the owner answered whose answers never reached the agent
+     * (the Turn ended before the native batch was answered), in the order asked.
+     */
+    undeliveredAnswers: (sessionId: string, turnId: string) =>
+      call<NonNullable<WorkSummary['question']>[]>({
+        op: 'undelivered-answers',
+        sessionId,
+        turnId,
+      }),
+    /** In-process workflow orchestration only: adds Tasks of its home Specification to a Session. */
+    async associateTasks(sessionId: string, specId: string, taskIds: readonly string[]) {
+      accepting();
+      await call({
+        op: 'associate-tasks',
+        sessionId,
+        specId,
+        taskIds: [...taskIds],
+        origin: 'workflow',
+      });
     },
     async cancel(actor: string, sessionId: string, turnId: string, requestId: string) {
       accepting();
@@ -890,6 +1116,12 @@ export function createSessionCoordinator(
       }
 
       closed = true;
+      // A provider's background discovery (its probe runs in the workspace) ends with the Runtime.
+      const driversClosing = Promise.all(
+        driverList.map((driver) =>
+          driver.close ? driver.close().catch(() => undefined) : Promise.resolve(),
+        ),
+      );
       const telemetryClosing = telemetry.close();
       void telemetryClosing.catch(() => undefined);
       for (const live of active.values()) {
@@ -900,7 +1132,7 @@ export function createSessionCoordinator(
       try {
         await telemetryClosing;
         await Promise.race([
-          Promise.all([...active.values()].map((live) => live.done)),
+          Promise.all([...active.values()].map((live) => live.done)).then(() => driversClosing),
           delay(5000, undefined, { signal: timeout.signal }).then(() => {
             throw new SessionError(
               'SESSION_RECOVERY_REQUIRED',

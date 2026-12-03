@@ -35,6 +35,25 @@ policy and does not reproduce screen or design-system rules.
 | Session conversation and inspectors               | [Full Session](full-session.md)                                                                              |
 | Route and Specification context                   | [Interaction model](interaction-model.md)                                                                    |
 
+## Floating controls on mobile (#208)
+
+The floating ☰/⋯ controls on mobile intentionally overlap content while scrolling (about one line).
+This is a deliberate owner decision (#208): for a user who scrolls, it is the least irritating way
+to keep the screen space. It only looks like a defect on static screenshots, so agents and reviewers
+must not report it as an issue or "fix" it: no hiding on scroll, no bands or bars, no padding hacks.
+Making the buttons bigger is a possible future change, but it needs a standard layout change and is
+not in scope.
+
+## Open owner decision: compact title on scroll
+
+Proposal (review 2026-11-26): one shared `AppWorkspace` mechanism, not one per screen, that
+observes the body's page title (`data-page-title`) and, once it has scrolled away, shows a compact
+form of it in the application header (the header's identity line, never a new row). It conflicts
+with "Identity adds no band or bar" ([Page identity](interaction-model.md#page-identity-and-product-icons))
+and with the floating ☰/⋯ of a stacked layout (#208), which keep no header while scrolled, so it
+needs the owner's decision before any work. The floating controls' overlap while scrolling is
+decided, not open (see [Floating controls on mobile](#floating-controls-on-mobile-208)).
+
 ## Historical alternatives
 
 The [November 2026 geometry record](../../../ideas/audits/2026-11-shell-geometry.md) preserves

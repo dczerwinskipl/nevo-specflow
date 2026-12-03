@@ -69,16 +69,6 @@ describe('SpecificationWorkspace', () => {
     expect(markup.match(/<h1\b/g)).toHaveLength(1);
   });
 
-  it('renders repository context when git is enabled', () => {
-    const markup = renderWorkspaceMarkup();
-
-    expect(markup).toContain('Repozytorium');
-    expect(markup).toContain('feature/session-refresh');
-    expect(markup).toContain('PR #128');
-    expect(markup).toContain('Przegląd PR');
-    expect(markup).toContain('Wszystkie zmiany');
-  });
-
   it('renders correct heading outline and specification title-lg hierarchy', () => {
     const markup = renderWorkspaceMarkup();
 
@@ -92,8 +82,7 @@ describe('SpecificationWorkspace', () => {
 
     // h3 major workspace sections
     expect(markup).toContain('<h3');
-    expect(markup).toContain('text-section-label');
-    expect(markup).toContain('Repozytorium');
+    expect(markup).toContain('text-section-title');
     expect(markup).toContain('Zadania');
 
     // The Tasks summary names the configured groups as rows, not headings.

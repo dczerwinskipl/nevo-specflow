@@ -1,0 +1,316 @@
+import { randomUUID } from 'node:crypto';
+
+import { createAuthorization } from '@nevo/authorization';
+import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
+import { SpecificationBusyError, type ActionProjection } from '@nevo/specflow-engine';
+import Fastify from 'fastify';
+import { describe, expect, it } from 'vitest';
+
+import { RUNTIME_FASTIFY_OPTIONS } from '../../../server/app';
+import { registerRuntimeErrorHandler } from '../../../server/error-handler';
+import { registerSharedContracts } from '../../../server/shared-contracts';
+import { createRequestAuthorization } from '../../auth/authorization/request-authorization';
+import { SessionError } from '../../sessions';
+import { AgentUnavailableError, demoAgentAvailability } from '../../workflow';
+import { createOperationProgressRegistry } from '../../operations';
+import { agentStepExecutionEndpoint } from './endpoint';
+import type { AgentStepExecution } from './operation';
+
+const SPEC = 'spec-1';
+const alice = { kind: 'user' as const, id: 'alice' };
+const viewer = { kind: 'user' as const, id: 'viewer' };
+const creator = { kind: 'user' as const, id: 'creator' };
+const policy = createAuthorization({
+  resources: [SpecCapabilities],
+  roles: {
+    manage: [SpecCapabilities.capabilities.View, SpecCapabilities.capabilities.Manage],
+    viewer: [SpecCapabilities.capabilities.View],
+    create: [SpecCapabilities.capabilities.Create],
+  },
+  assignments: [
+    { subject: alice, role: 'manage', scope: { specId: SPEC } },
+    { subject: creator, role: 'create', scope: {} },
+    { subject: viewer, role: 'viewer', scope: { specId: SPEC } },
+  ],
+});
+const launch = {
+  archetype: 'implementer',
+  provider: 'claude',
+  model: 'claude-sonnet-5-5',
+  session: { mode: 'fresh' as const },
+};
+
+function appWith(agentStepExecution: Partial<AgentStepExecution>, user = alice) {
+  const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+  registerSharedContracts(app);
+  registerRuntimeErrorHandler(app);
+  app.decorateRequest('authz', {
+    getter: () => createRequestAuthorization({ mode: 'subject', subject: user }, policy),
+  });
+  app.register(agentStepExecutionEndpoint, {
+    agentStepExecution: agentStepExecution as AgentStepExecution,
+  });
+
+  return app;
+}
+
+const ask = (
+  app: ReturnType<typeof appWith>,
+  path = `/api/specs/${SPEC}/workflow/agent-execution`,
+) =>
+  app.inject({
+    method: 'POST',
+    url: path,
+    payload: { requestId: randomUUID(), expected: { step: 'implement' } },
+  });
+
+describe('agent step execution routes', () => {
+  it('answers whether a new agent could start in the project, for one who may create', async () => {
+    const blocker = {
+      kind: 'unavailable' as const,
+      reason: 'agent-limit' as const,
+      detail: '3 agents are already working in this project.',
+    };
+    const check = (user: typeof alice) =>
+      appWith({ admission: () => Promise.resolve({ blocker }) }, user).inject({
+        method: 'GET',
+        url: '/api/agent-execution/check',
+      });
+
+    const allowed = await check(creator);
+    expect(allowed.statusCode).toBe(200);
+    expect(allowed.json()).toEqual({ blocker });
+    expect((await check(viewer)).statusCode).toBe(403);
+  });
+
+  it('explains an unavailable agent with its reason and paths (409, before anything starts)', async () => {
+    const app = appWith({
+      startAgentStepExecution: () =>
+        Promise.reject(
+          new AgentUnavailableError(
+            {
+              kind: 'unavailable',
+              reason: 'dirty-baseline',
+              paths: ['src/a.ts'],
+              count: 4,
+              launch,
+            },
+            'An agent cannot do this step now.',
+          ),
+        ),
+    });
+
+    const response = await ask(app);
+
+    expect(response.statusCode).toBe(409);
+    expect(response.json()).toMatchObject({
+      code: 'WORKFLOW_AGENT_UNAVAILABLE',
+      details: { agent: { reason: 'dirty-baseline', paths: ['src/a.ts'], count: 4, launch } },
+    });
+    await app.close();
+  });
+
+  it('keeps `checking` of a provider still being checked in the serialized check (D6)', async () => {
+    const agent = {
+      kind: 'unavailable' as const,
+      reason: 'provider-not-ready' as const,
+      detail: 'SpecFlow is still checking the provider claude; the Runtime has just started.',
+      checking: true as const,
+      launch,
+    };
+    const app = appWith({
+      check: () => Promise.resolve({ position: { step: 'implement' }, agent }),
+    });
+
+    const response = await app.inject({
+      method: 'GET',
+      url: `/api/specs/${SPEC}/workflow/agent-execution/check`,
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({ position: { step: 'implement' }, agent });
+    await app.close();
+  });
+
+  it("answers a Session refusal as the agent's provider not being ready", async () => {
+    const app = appWith({
+      startAgentStepExecution: () =>
+        Promise.reject(
+          new SessionError('PROVIDER_UNAVAILABLE', 'Session provider is not enabled.'),
+        ),
+    });
+
+    const response = await ask(app, `/api/specs/${SPEC}/tasks/t1/workflow/agent-execution`);
+
+    expect(response.json()).toMatchObject({
+      code: 'WORKFLOW_AGENT_UNAVAILABLE',
+      details: {
+        agent: { reason: 'provider-not-ready', detail: 'Session provider is not enabled.' },
+      },
+    });
+    await app.close();
+  });
+
+  it('needs Manage, and passes the subject and the expected position', async () => {
+    const calls: unknown[] = [];
+    const result = {
+      kind: 'started' as const,
+      subject: { kind: 'task' as const, specId: SPEC, taskId: 't1' },
+      attemptId: 'a',
+      step: 'implement',
+      attempt: 1,
+      sessionId: 's',
+      turnId: 't',
+      session: 'fresh' as const,
+    };
+    const startAgentStepExecution = (request: unknown) => {
+      calls.push(request);
+
+      return Promise.resolve(result);
+    };
+
+    const refused = appWith({ startAgentStepExecution }, viewer);
+    expect((await ask(refused)).statusCode).toBe(403);
+    await refused.close();
+
+    const app = appWith({ startAgentStepExecution });
+    const response = await ask(app, `/api/specs/${SPEC}/tasks/t1/workflow/agent-execution`);
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual(result);
+    expect(calls).toMatchObject([
+      {
+        subject: result.subject,
+        principal: JSON.stringify(alice),
+        expected: { step: 'implement' },
+      },
+    ]);
+    await app.close();
+  });
+
+  it('takes a stopped agent attempt over as the owner, needs Manage, and refuses while it runs', async () => {
+    const calls: unknown[] = [];
+    const subject = { kind: 'specification' as const, specId: SPEC };
+    let busy = false;
+    const takeOver = (input: unknown) => {
+      calls.push(input);
+      if (busy) {
+        return Promise.reject(
+          new SpecificationBusyError(
+            'The agent is still working on this attempt.',
+            { cause: 'agent-turn', sessionId: 's' },
+            { operationId: 'i', sessionId: 's' },
+          ),
+        );
+      }
+
+      return Promise.resolve({
+        subject,
+        takenOver: { attemptId: 'a', step: 'implement', attempt: 1 },
+        context: {
+          step: { id: 'implement', title: 'Implement', kind: 'work', purpose: 'p' },
+          attempt: 2,
+        },
+      } as never);
+    };
+
+    const url = `/api/specs/${SPEC}/workflow/agent-execution/take-over`;
+    const payload = { step: 'implement', attempt: 1 };
+
+    const refused = appWith({ takeOver }, viewer);
+    expect((await refused.inject({ method: 'POST', url, payload })).statusCode).toBe(403);
+    await refused.close();
+
+    const app = appWith({ takeOver });
+    const response = await app.inject({ method: 'POST', url, payload });
+    expect(response.statusCode).toBe(200);
+    expect(response.json()).toEqual({
+      subject,
+      takenOver: { attemptId: 'a', step: 'implement', attempt: 1 },
+      step: { id: 'implement', title: 'Implement', kind: 'work', purpose: 'p' },
+      attempt: 2,
+    });
+    expect(calls).toMatchObject([
+      { subject, step: 'implement', attempt: 1, actor: { class: 'human' } },
+    ]);
+
+    busy = true;
+    const running = await app.inject({ method: 'POST', url, payload });
+    expect(running.statusCode).toBe(409);
+    expect(running.json()).toMatchObject({
+      code: 'WORKFLOW_SPECIFICATION_BUSY',
+      details: { cause: 'agent-turn' },
+    });
+    await app.close();
+  });
+
+  it('marks every available agent of the demo Runtime unavailable, keeping its launch', async () => {
+    const projection: ActionProjection = {
+      subject: { kind: 'specification', specId: SPEC },
+      position: {
+        kind: 'ready',
+        next: {
+          step: { id: 'implement', title: 'Implement', kind: 'work', executors: ['agent'] },
+          human: false,
+          agent: { kind: 'available', launch },
+        },
+      },
+      actions: {},
+    } as unknown as ActionProjection;
+
+    expect((await demoAgentAvailability(projection.subject, projection)).position).toMatchObject({
+      next: { agent: { kind: 'unavailable', reason: 'demo', launch } },
+    });
+  });
+
+  it('records the stages of a start under its request id: a continued Session opens none', async () => {
+    const registry = createOperationProgressRegistry();
+    const app = Fastify({ ajv: RUNTIME_FASTIFY_OPTIONS.ajv });
+    registerSharedContracts(app);
+    registerRuntimeErrorHandler(app);
+    app.decorateRequest('authz', {
+      getter: () => createRequestAuthorization({ mode: 'subject', subject: alice }, policy),
+    });
+    const result = {
+      kind: 'continued' as const,
+      subject: { kind: 'specification' as const, specId: SPEC },
+      attemptId: 'attempt-1',
+      step: 'implement',
+      attempt: 1,
+      sessionId: 'session-1',
+      turnId: 'turn-1',
+      session: 'reuse' as const,
+    };
+    app.register(agentStepExecutionEndpoint, {
+      agentStepExecution: {
+        startAgentStepExecution: (_request, progress) => {
+          progress?.('checking');
+          progress?.('recording');
+          progress?.('starting-agent');
+          progress?.('starting-agent');
+
+          return Promise.resolve(result);
+        },
+      } as AgentStepExecution,
+      progress: { registry },
+    });
+    const requestId = randomUUID();
+
+    const response = await app.inject({
+      method: 'POST',
+      url: `/api/specs/${SPEC}/workflow/agent-execution`,
+      payload: { requestId, expected: { step: 'implement' } },
+    });
+
+    expect(response.statusCode).toBe(200);
+    expect(registry.peek(requestId, 'agent-step-execution')).toMatchObject({
+      status: 'completed',
+    });
+    expect(registry.list().find((item) => item.operationId === requestId)?.steps).toEqual([
+      { id: 'checking', status: 'done' },
+      { id: 'recording', status: 'done' },
+      { id: 'opening-session', status: 'skipped' },
+      { id: 'starting-agent', status: 'done' },
+    ]);
+    await app.close();
+  });
+});

@@ -5,9 +5,14 @@ import {
   BlockingTaskSchema,
   HeldTaskBlocksSchema,
 } from '../../workflow/projection';
-import { SessionIdSchema } from '../../sessions/model';
+import { AgentStepOriginSchema, SessionIdSchema } from '../../sessions/model';
 import { SpecIdSchema, TaskIdSchema, WorkspaceIdSchema } from '../../identifiers';
 import { DocumentContentStateSchema } from '../../documents/vocabulary';
+import { AGENT_UNAVAILABLE_CAUSES, AGENT_UNAVAILABLE_REASONS } from '../../workflow/projection';
+
+/** A closed string union of `values`. */
+const literals = <const T extends readonly string[]>(values: T) =>
+  Type.Unsafe<T[number]>(Type.Union(values.map((value) => Type.Literal(value))));
 export * from '../../tasks';
 export * from '../../documents';
 
@@ -25,7 +30,18 @@ export const ReadSectionSchema = <T extends ReturnType<typeof Type.Object>>(data
     Type.Object({ state: Type.Literal('available'), data }),
     Type.Object({
       state: Type.Literal('unavailable'),
-      reason: Type.Union([Type.Literal('not_implemented'), Type.Literal('source_unavailable')]),
+      /**
+       * `source_busy`: the source is held by another writer (the project control lock) longer than
+       * a read waits; a retry soon can succeed. `source_recovery`: the lock is held by a process
+       * nothing proves stopped (or is corrupt); only an operator's recovery helps.
+       * `source_unavailable`: it cannot be read now.
+       */
+      reason: Type.Union([
+        Type.Literal('not_implemented'),
+        Type.Literal('source_unavailable'),
+        Type.Literal('source_busy'),
+        Type.Literal('source_recovery'),
+      ]),
     }),
     Type.Object({ state: Type.Literal('forbidden') }),
   ]);
@@ -82,7 +98,13 @@ export const WorkspaceSessionSchema = Type.Object(
     providerTitle: Type.Optional(Type.String({ minLength: 1, maxLength: 512 })),
     modelId: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
     modelTitle: Type.Optional(Type.String({ minLength: 1, maxLength: 512 })),
+    /** The model's effort the Session runs with ("high"); absent for the provider's default. */
+    effort: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+    /** The title of the provider mode the Session runs in (for Claude: Auto, Manual, ...). */
+    providerModeTitle: Type.Optional(Type.String({ minLength: 1, maxLength: 512 })),
     updatedAt: Type.String({ minLength: 1, maxLength: 40 }),
+    /** An agent step execution Session's step and attempt (sessions `AgentStepOrigin`). */
+    agentStep: Type.Optional(AgentStepOriginSchema),
   },
   { additionalProperties: false },
 );
@@ -126,6 +148,7 @@ export const WorkspaceAttentionSchema = Type.Object({
     ),
   ),
   taskIds: Type.Optional(Type.Array(TaskIdSchema)),
+  brokenTaskIds: Type.Optional(Type.Array(TaskIdSchema)),
   blocking: Type.Optional(Type.Array(BlockingTaskSchema)),
   blocks: Type.Optional(HeldTaskBlocksSchema),
 });
@@ -143,16 +166,29 @@ const ActivitySchema = Type.Object({
    * then carry English fallback text. Absent for a source-written event shown as delivered.
    */
   event: Type.Optional(
-    Type.Union([Type.Literal('specification_created'), Type.Literal('session_started')], {
-      description:
-        'Known Runtime event for client localization (specification_created or session_started); title and description are fallbacks.',
-    }),
+    Type.Union(
+      [
+        Type.Literal('specification_created'),
+        Type.Literal('session_started'),
+        Type.Literal('first_step_not_started'),
+      ],
+      {
+        description:
+          'Known Runtime event for client localization (specification_created, session_started, or first_step_not_started: the agent Create was asked to start on the first step did not start; title names the step, description the reason); title and description are fallbacks.',
+      },
+    ),
   ),
   title: Type.String(),
   description: Type.String(),
   targetId: Type.Optional(IdSchema),
   /** Session provenance for generic events carrying Session data. */
   relatedSessionId: Type.Optional(SessionIdSchema),
+  /**
+   * `first_step_not_started` with an agent reason: the agent option's `reason` and `cause`, so a
+   * client says why in its own words (`description` is then the Runtime's English fallback).
+   */
+  agentReason: Type.Optional(literals(AGENT_UNAVAILABLE_REASONS)),
+  agentCause: Type.Optional(literals(AGENT_UNAVAILABLE_CAUSES)),
 });
 const RepoSchema = Type.Object({
   repositoryName: Type.Optional(Type.String()),
@@ -161,6 +197,71 @@ const RepoSchema = Type.Object({
   uncommittedCount: Type.Optional(Type.Integer({ minimum: 0 })),
   attention: Type.Array(WorkspaceAttentionSchema),
 });
+/**
+ * Where an open agent attempt of a Task stands, as the Specification's Now lists it:
+ *
+ * - `working`: the agent's Turn runs (or its proposed result is being applied);
+ * - `waiting-for-owner`: its Session waits for the owner's answer (the Session's own Requires
+ *   attention item, `session-input`);
+ * - `awaiting-confirmation`: its result waits for the owner's Confirm or Reject (the Task's
+ *   `awaiting-confirmation` item);
+ * - `interrupted`: its Turn ended without a result that moved the run, or it never got its
+ *   Session; the owner decides (the Task's `attempt-interrupted` item);
+ * - `outcome-unknown`: SpecFlow cannot tell whether its process still runs (every write in its
+ *   checkout waits); the owner checks the outcome (the Task's `attempt-outcome-unknown` item);
+ * - `stopping`: the owner stopped it and its process has not ended yet.
+ */
+export const ACTIVE_WORK_STATES = [
+  'working',
+  'waiting-for-owner',
+  'awaiting-confirmation',
+  'interrupted',
+  'outcome-unknown',
+  'stopping',
+] as const;
+export type ActiveWorkState = (typeof ACTIVE_WORK_STATES)[number];
+export const ActiveWorkSchema = Type.Object(
+  {
+    taskId: TaskIdSchema,
+    taskTitle: Type.String(),
+    step: Type.Object(
+      { id: Type.String({ minLength: 1 }), title: Type.String() },
+      { additionalProperties: false },
+    ),
+    attempt: Type.Integer({ minimum: 1 }),
+    state: Type.Unsafe<ActiveWorkState>(
+      Type.Union(ACTIVE_WORK_STATES.map((state) => Type.Literal(state))),
+    ),
+    /**
+     * The owner has to act: `waiting-for-owner`, `awaiting-confirmation`, `interrupted` or
+     * `outcome-unknown`.
+     */
+    needsOwner: Type.Boolean(),
+    /**
+     * The agent as the attempt recorded it (the tool, the model and the effort it was started
+     * with), for the agent's display name.
+     */
+    actor: Type.Object(
+      {
+        provider: Type.String({ minLength: 1 }),
+        providerTitle: Type.Optional(Type.String()),
+        model: Type.Optional(Type.String()),
+        modelTitle: Type.Optional(Type.String()),
+        effort: Type.Optional(Type.String()),
+      },
+      { additionalProperties: false },
+    ),
+    /**
+     * When its state began: the current Turn's start (`working`, `stopping`, `waiting-for-owner`),
+     * the end of its Turn (`interrupted`; its start for `outcome-unknown`) or of its attempt (`awaiting-confirmation`).
+     */
+    activityAt: Type.String({ minLength: 1, maxLength: 40 }),
+    /** The attempt's Session; absent when it has none or the caller may not view it. */
+    sessionId: Type.Optional(SessionIdSchema),
+  },
+  { additionalProperties: false },
+);
+export type ActiveWork = Static<typeof ActiveWorkSchema>;
 const ChangesSchema = Type.Object({
   base: Type.Array(Type.String()),
   uncommitted: Type.Array(Type.String()),
@@ -179,6 +280,13 @@ const TaskCollectionSchema = Type.Object({
   attention: Type.Array(WorkspaceAttentionSchema),
   /** The Overview's compact summary of the groups and Now's explanation when stuck. */
   overview: TaskOverviewSchema,
+  /**
+   * The Tasks' open agent attempts and the agent results that wait for the owner, one per Task:
+   * those that need the owner first, then the most recent activity. Derived from the same reading
+   * as `attention` (and the Sessions' `session-input` items), so an entry that needs the owner
+   * always has its Requires attention item.
+   */
+  activeWorks: Type.Array(ActiveWorkSchema),
 });
 const DocumentCollectionSchema = Type.Object({
   items: Type.Array(WorkspaceDocumentSchema),
@@ -228,8 +336,13 @@ export const SpecificationWorkspaceResponseSchema = Type.Object({
   recommendedSessionId: Type.Optional(SessionIdSchema),
   specification: Type.Object({
     id: IdSchema,
-    /** Optional human-facing Specification key (for example `UI-1234`). */
-    key: Type.Optional(Type.String()),
+    /** The human key Create gave the Specification (`nevo-2`); absent for one created without. */
+    key: Type.Optional(
+      Type.String({
+        description:
+          'Human key of the Specification from its manifest (for example nevo-2), as the Specifications list shows it; absent when the manifest has none.',
+      }),
+    ),
     title: Type.String(),
     summary: Type.String({
       description:
@@ -264,6 +377,8 @@ export const SpecificationReadErrorSchema = Type.Object(
       Type.Literal('specification_task_not_found'),
       Type.Literal('specification_source_unavailable'),
     ]),
+    /** Why the source is unavailable, when only an operator's recovery helps. */
+    code: Type.Optional(Type.Literal('CONTROL_LOCK_RECOVERY_REQUIRED')),
   },
   { $id: 'SpecificationReadError' },
 );

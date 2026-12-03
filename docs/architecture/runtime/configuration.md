@@ -79,9 +79,9 @@ specs:
     current:
       sections:
         - requires-attention
-        - active
-        - ready
-        - draft
+        - in-progress
+        - not-started
+        - ended
 
 sessions:
   enabled: false # managed Sessions feature; default false
@@ -90,6 +90,8 @@ sessions:
     claude: { allowed: false }
     codex: { allowed: false }
     antigravity: { allowed: false }
+  maxConcurrentAgents: 3 # agents writing at once in different checkouts; 1 to 16, default 3
+  agentInstructions: .nevo/agent-instructions.md # optional; default: AGENTS.md when present
 
 git:
   enabled: true
@@ -185,11 +187,17 @@ Current ownership is explicit:
 - `specs.overview.current.sections`: project-owned ordered Current Overview sections; local Specs
   configuration is rejected.
 - `sessions`: the project owns policy, the workstation owns enablement. Project config holds
-  `enabled` (the managed Sessions feature) and `providers.{mock,claude,codex,antigravity}.allowed`;
+  `enabled` (the managed Sessions feature), `providers.{mock,claude,codex,antigravity}.allowed` and
+  `maxConcurrentAgents` (how many agents may write at once in different checkouts, a whole number
+  from 1 to 16, default 3; see
+  [Workspace execution claims](workspace-execution-claims.md#the-checkout-is-the-claim)) and
+  `agentInstructions` (the repository's rules for agents, a file named by its path from the
+  repository root with `/` separators; every agent brief tells the agent to read it first, and
+  without it the brief points to `AGENTS.md` when there is one);
   local config holds only `providers.<provider>.enabled` and, for real providers, an optional
   absolute `executable`. A provider runs only when the project enables the feature and allows it,
   the workstation does not turn it off, and its CLI is ready. Local config cannot widen policy: a
-  local `sessions.enabled`, a local `allowed`, or a local `enabled: true` or `executable` for a provider the project
+  local `sessions.enabled`, a local `maxConcurrentAgents`, a local `allowed`, or a local `enabled: true` or `executable` for a provider the project
   does not allow are refused, as are `executable` in project config and the former project
   `providers.<provider>.enabled` (the refusal says to replace it with `allowed`). Unknown keys are
   refused in both files. See

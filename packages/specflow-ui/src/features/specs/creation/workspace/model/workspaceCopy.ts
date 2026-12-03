@@ -13,6 +13,7 @@ const knownReasons = new Set([
   'branch-protected',
   'branch-not-allowed',
   'git-policy-invalid',
+  'agent-working',
 ]);
 const reasonSuffix = (reason?: string) => (reason && knownReasons.has(reason) ? reason : 'other');
 /** Reader-facing reason of an unavailable workspace; falls back to a neutral word. */

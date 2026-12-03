@@ -46,6 +46,14 @@ function fakeExecutionApi(overrides: Partial<WorkflowExecutionApi> = {}) {
     returnTo: vi.fn(never),
     reevaluateWait: vi.fn(never),
     abandon: vi.fn(never),
+    checkAgentExecution: vi.fn(never),
+    startAgentExecution: vi.fn(never),
+    stopAgentExecution: vi.fn(never),
+    retryAttemptCommit: vi.fn(never),
+    confirmResult: vi.fn(never),
+    takeOverAgentExecution: vi.fn(never),
+    history: vi.fn(never),
+    rejectResult: vi.fn(never),
     closePreview: vi.fn(never),
     closeOccupancy: vi.fn(() => Promise.resolve({ blockers: [] })),
     close: vi.fn(never),
@@ -542,7 +550,8 @@ describe('manual workflow execution', () => {
 
     // The refreshed projection is the next attempt: the dialog of the finished one is gone.
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-    expect(screen.getByRole('status').textContent).toBe(
+    // Said once the lost finish settles, not while it still runs.
+    expect((await screen.findByRole('status')).textContent).toBe(
       'This step was already finished. What you can do now is shown below.',
     );
     expect(finish).toHaveBeenCalledTimes(1);
@@ -1310,4 +1319,64 @@ describe('manual workflow execution', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.queryByText(/already finished/)).toBeNull();
   });
+});
+
+it('says in Now why the agent Create asked for did not start, and that nothing started', () => {
+  renderWith(
+    <WorkflowNow
+      subject={{ specId: SPEC }}
+      projection={{
+        ...specificationWorkflowProjection('waiting'),
+        firstStepNotStarted: {
+          status: 'not-started',
+          step: { id: 'requirements', title: 'Gather requirements' },
+          code: 'WORKFLOW_AGENT_UNAVAILABLE',
+          detail: 'Claude Code is not ready.',
+          at: '2026-11-27T11:42:58.000Z',
+        },
+      }}
+      headingId="now"
+      links={{}}
+      artifactOptions={[]}
+    />,
+  );
+
+  expect(
+    screen.getByText(
+      /The agent did not start Gather requirements after the specification was created\. Claude Code is not ready\. Nothing was started\./,
+    ),
+  ).toBeTruthy();
+});
+
+it("says a refused first step's agent reason in its own words, not the Runtime's sentence", () => {
+  renderWith(
+    <WorkflowNow
+      subject={{ specId: SPEC }}
+      projection={{
+        ...specificationWorkflowProjection('waiting'),
+        firstStepNotStarted: {
+          status: 'not-started',
+          step: { id: 'requirements', title: 'Gather requirements' },
+          code: 'WORKFLOW_AGENT_UNAVAILABLE',
+          agent: {
+            kind: 'unavailable',
+            reason: 'agent-limit',
+            detail: '3 agents are already working (sessions.maxConcurrentAgents: 3).',
+          },
+          detail: '3 agents are already working (sessions.maxConcurrentAgents: 3).',
+          at: '2026-11-27T11:42:58.000Z',
+        },
+      }}
+      headingId="now"
+      links={{}}
+      artifactOptions={[]}
+    />,
+  );
+
+  expect(
+    screen.getByText(
+      /created\. As many agents as the project allows are working\. Nothing was started\./,
+    ),
+  ).toBeTruthy();
+  expect(screen.queryByText(/maxConcurrentAgents/)).toBeNull();
 });

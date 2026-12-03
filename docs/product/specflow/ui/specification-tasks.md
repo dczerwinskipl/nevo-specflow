@@ -28,7 +28,7 @@ present them. The Overview's compact summary remains in
 
 `/specs/:specId/tasks` is the Specification's full Task inventory and the navigator's **Tasks**
 item (a Full Task under it keeps Tasks active). It renders the Runtime's grouping as delivered, in
-configured order, with the groups the configuration collapses (Cancelled, Ended) collapsed; the
+configured order, with the groups the configuration collapses (by default only Done) collapsed; the
 section count is the progress text and the header offers **New task** when the Specification
 projection allows it. No checkboxes and no bulk actions (plan 06 F12 is deferred).
 
@@ -67,7 +67,7 @@ The page's search is router-owned and validated; absence is the default:
   their groups, resolved by the Runtime when read, never from ids in the URL. A filter bar shows
   "Blocking specification · 2 tasks" (or "Nothing blocks the specification now") with a clear
   button, and the count reads "2 of 7 shown". Review tasks pushes the entry; clearing replaces it.
-- `group=<id>` (the Overview's "N more in <group>" and its compact links) lists only that group's
+- `group=<id>` (the Overview's "Show N more tasks: <group>", and an opened compact group's rows) lists only that group's
   Tasks, resolved by the Runtime when read (`GET /api/specs/:specId/tasks?group=<id>`), as rows
   without a group header (also a group the configuration collapses); focus stays where the page
   puts it. A filter chip names the group ("Waiting") with a clear button, and the section count

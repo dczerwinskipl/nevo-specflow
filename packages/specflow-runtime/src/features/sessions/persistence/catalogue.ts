@@ -39,7 +39,10 @@ export type SessionListSummary = Omit<SessionListItem, 'association'>;
  * A summary as stored: the stored readiness plus the mode facts its effective readiness reads, and
  * no catalogue titles. Never returned as is (`listedSession` projects it).
  */
-export type StoredListSummary = Omit<SessionListSummary, 'providerTitle' | 'modelTitle'> &
+export type StoredListSummary = Omit<
+  SessionListSummary,
+  'providerTitle' | 'modelTitle' | 'providerModeTitle'
+> &
   Pick<SessionInfo, 'mode' | 'providerModeId'>;
 
 const IDENTITIES_MAX = SessionListLimits.scanBudget;
@@ -186,6 +189,7 @@ export function createSessionCatalogue({ get, all, projectId, associations }: De
             ...(session.title ? { title: session.title } : {}),
             providerId: session.providerId,
             ...(session.modelId ? { modelId: session.modelId } : {}),
+            ...(session.effort ? { effort: session.effort } : {}),
             mode: session.mode,
             ...(session.providerModeId ? { providerModeId: session.providerModeId } : {}),
             readiness: session.readiness,

@@ -3,7 +3,7 @@ schemaVersion: 1
 id: task-planner
 title: Task planner
 description: Breaks a designed solution into cohesive, dependency-complete Tasks, each with its own task type.
-profile: nevo-agents:task-planner
+profile: .agents/skills/nevo-agents-task-planner/SKILL.md
 preferredProvider: claude
 providers:
   - provider: claude

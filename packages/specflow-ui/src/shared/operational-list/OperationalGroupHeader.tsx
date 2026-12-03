@@ -19,7 +19,15 @@ export interface OperationalGroupHeaderProps {
   readonly selectable?: boolean;
   readonly ariaDisabled?: boolean;
   readonly headingTag?: 'h2' | 'h3' | 'h4' | 'span';
+  /** The heading's id, for a list or section labelled by it. */
+  readonly headingId?: string;
 }
+
+/**
+ * The one group header of every grouped list (Specifications, Tasks page, the Overview's Tasks): a
+ * filled band, so a header never reads as one of its rows (owner, 2026-11-27), with the disclosure
+ * chevron, the group's tone, name and count.
+ */
 
 export function OperationalGroupHeader({
   label,
@@ -33,6 +41,7 @@ export function OperationalGroupHeader({
   selectable = false,
   ariaDisabled = false,
   headingTag = 'h2',
+  headingId,
 }: OperationalGroupHeaderProps) {
   const listContext = useOptionalInformationListContext();
   const effectiveSelectable = selectable || (listContext?.selectable ?? false);
@@ -77,8 +86,11 @@ export function OperationalGroupHeader({
         ) : null}
         <Typography
           as={headingTag}
+          {...(headingId ? { id: headingId } : {})}
           variant="label-sm"
-          className="font-semibold text-content-primary"
+          // A group label sits under the section title: medium weight, so the title stays the one
+          // semibold heading of the section (owner review 2026-12-01).
+          className="font-medium text-content-primary"
         >
           {label}
         </Typography>

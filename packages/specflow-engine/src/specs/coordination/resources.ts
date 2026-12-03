@@ -3,13 +3,21 @@ import { listCreateJournals, type CreateJournal } from '../create/journal';
 // Journal-only dependency: importing execution operations here would create an admission cycle.
 import { listExecutionJournals } from '../../execution/journal';
 import {
+  readWorkspaceRegistry,
+  resolveSpecWorkspaceId,
+} from '../../project/workspace/registry/registry';
+import type { WorkspaceExecutionJournal } from '../../execution/model';
+import {
   SharedResourceError,
   assertClaimsAvailable,
   claimCheckOf,
   overlaps,
+  ownsExecutionClaim,
   sortedResources,
+  type ClaimHolder,
   type ClaimSelf,
   type ClaimSource,
+  type OwnedExecutionClaim,
   type MutationResource,
 } from '../durable';
 import { documentChangeClaims } from '../documents/write/claim-source';
@@ -72,30 +80,131 @@ const createClaims: ClaimSource<CreateJournal> = {
 };
 
 /**
- * The refusal of a write while an agent Session Turn holds the project-wide write claim
- * (`project-write:`, see the workspace execution claims): it names the Session and what to do. A
+ * The refusal of a write while an agent Session Turn holds the write claim of the checkout the write
+ * goes to (`checkout:`, see the workspace execution claims): what holds it and what to do. The
+ * Session is named only in the refusal's details (`ownerId`), never by its id in the words. A
  * running Turn (`admitted`, `dispatched`) refuses until it ends, its own Engine commands included. A
  * claim in `unknown` belongs to a Turn that has already ended without a verified outcome: waiting
  * does not release it, only resolving the Session does (Check outcome, or its recovery).
  */
-export function agentTurnClaimMessage(
-  sessionId: string,
-  phase: 'admitted' | 'dispatched' | 'unknown',
-): string {
+export function agentTurnClaimMessage(phase: 'admitted' | 'dispatched' | 'unknown'): string {
   if (phase === 'unknown') {
     return (
-      `An agent Session Turn (Session ${sessionId}) ended without a verified outcome, so its ` +
-      'project-wide write claim is still held and no other Engine write of this project is ' +
+      'An agent Session Turn ended without a verified outcome, so its ' +
+      'write claim on this checkout is still held and no other Engine write to this checkout is ' +
       'admitted. Waiting does not release it: open the Session and use Check outcome, or recover ' +
       'the Session, then retry.'
     );
   }
 
   return (
-    `An agent Session Turn (Session ${sessionId}) holds the project-wide write claim: no other ` +
-    'Engine write of this project is admitted until that Turn ends, including the Task and ' +
+    'An agent Session Turn holds the write claim of this checkout: no other ' +
+    'Engine write to this checkout is admitted until that Turn ends, including the Task and ' +
     'document commands run inside the Turn. Retry once the Turn has ended, or stop it.'
   );
+}
+
+/**
+ * The resources a write of the Specification's own state takes, as the execution claims see it: the
+ * checkout the Specification is bound to (else the primary checkout), shared with other such writes
+ * but excluded by an agent execution in that checkout (`checkout:`). Reads the registry (no Git).
+ */
+export async function specificationWriteScope(
+  context: ResolvedProjectHome,
+  specId: string,
+): Promise<readonly MutationResource[]> {
+  const registry = await readWorkspaceRegistry(context);
+
+  return ['checkout-scoped:' + resolveSpecWorkspaceId(registry, specId)];
+}
+
+/**
+ * Who asks, as the execution claims see it: a {@link ClaimSelf}, or a writer with no journal of its
+ * own (a workflow kernel operation) that may only name the execution it acts for.
+ */
+export type ExecutionClaimSelf =
+  ClaimSelf | { readonly kind?: undefined; readonly ownedExecution?: OwnedExecutionClaim };
+
+/**
+ * The unsettled execution claim that refuses `self`, if any: every unsettled claim whose resources
+ * overlap `requested` (all of them when `requested` is absent: a project-wide write) except the
+ * caller's own execution (`external` admission of the same operation) and the claim
+ * `self.ownedExecution` names in a phase its form admits (`ownsExecutionClaim`). Pure: the order of
+ * `journals` decides which conflict is reported.
+ */
+export function foreignExecutionClaim(
+  journals: Iterable<WorkspaceExecutionJournal>,
+  self: ExecutionClaimSelf | undefined,
+  requested?: readonly MutationResource[],
+): Extract<ClaimHolder, { kind: 'external' }> | undefined {
+  for (const execution of journals) {
+    const { operationId, ownerId } = execution.intent;
+    if (
+      execution.phase === 'settled' ||
+      (requested !== undefined && !overlaps(execution.resources, requested)) ||
+      (self?.kind === 'external' && self.operationId === operationId) ||
+      ownsExecutionClaim(self, operationId, execution.phase)
+    ) {
+      continue;
+    }
+
+    return { kind: 'external', operationId, ownerId, phase: execution.phase };
+  }
+
+  return undefined;
+}
+
+/** Whether the claim an owned execution names has an unsettled journal. Pure. */
+export function ownedClaimUnsettled(
+  journals: Iterable<WorkspaceExecutionJournal>,
+  owned: OwnedExecutionClaim,
+): boolean {
+  for (const execution of journals) {
+    if (execution.intent.operationId === owned.operationId && execution.phase !== 'settled') {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
+ * Refuses (`RESOURCE_CONFLICT`, naming the Session) while an execution claim other than the caller's
+ * own is unsettled on a resource that overlaps `requested` (any claim at all when `requested` is
+ * absent: a project-wide write such as the definitions install); the execution half of
+ * {@link assertSharedResourcesAvailable}, independent of Git. `requested` may be a lookup (the
+ * Specification's checkout, {@link specificationWriteScope}): it is only run when some other claim
+ * is unsettled. Caller holds the project control lock.
+ */
+export async function assertNoForeignExecutionClaim(
+  context: ResolvedProjectHome,
+  self: ExecutionClaimSelf | undefined,
+  requested?: readonly MutationResource[] | (() => Promise<readonly MutationResource[]>),
+): Promise<void> {
+  const journals: WorkspaceExecutionJournal[] = [];
+  for await (const execution of listExecutionJournals(context, true)) {
+    journals.push(execution);
+  }
+
+  // An owned write whose claim is gone is refused, never admitted as an unclaimed one. A claim that
+  // is unsettled but in a phase its form does not admit is reported below as the holder.
+  const owned = self?.ownedExecution;
+  if (owned !== undefined && !ownedClaimUnsettled(journals, owned)) {
+    throw new SharedResourceError(
+      'OWNED_CLAIM_NOT_HELD',
+      'The agent Turn this write belongs to is not running (its claim has ended or never started); the write is refused.',
+    );
+  }
+
+  if (foreignExecutionClaim(journals, self) === undefined) {
+    return;
+  }
+
+  const resources = typeof requested === 'function' ? await requested() : requested;
+  const holder = foreignExecutionClaim(journals, self, resources);
+  if (holder !== undefined) {
+    throw new SharedResourceError('RESOURCE_CONFLICT', agentTurnClaimMessage(holder.phase), holder);
+  }
 }
 
 /**
@@ -109,25 +218,7 @@ export async function assertSharedResourcesAvailable(
   requested: readonly MutationResource[],
   self?: ClaimSelf,
 ): Promise<void> {
-  for await (const execution of listExecutionJournals(context, true)) {
-    if (
-      execution.phase === 'settled' ||
-      (self?.kind === 'external' && self.operationId === execution.intent.operationId)
-    ) {
-      continue;
-    }
-
-    throw new SharedResourceError(
-      'RESOURCE_CONFLICT',
-      agentTurnClaimMessage(execution.intent.ownerId, execution.phase),
-      {
-        kind: 'external',
-        operationId: execution.intent.operationId,
-        ownerId: execution.intent.ownerId,
-        phase: execution.phase,
-      },
-    );
-  }
+  await assertNoForeignExecutionClaim(context, self, requested);
 
   await assertClaimsAvailable(
     context,

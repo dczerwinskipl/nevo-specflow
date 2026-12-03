@@ -109,12 +109,18 @@ Lifecycle states keep their semantics:
   there. Only this explicit path restores a draft. The remedies of the explanation return to the form with that change made.
 - **Outcome unknown / recovery required**: a separate calm state with the same explanation and a
   single **Check the result** / **Check operation status** action for the same operation, never a
-  second create and no way back to the form to start another.
+  second create and no way back to the form to start another. The status line says why in one line:
+  SpecFlow was busy or recovering from a stop (`CONTROL_LOCK_BUSY`), did not answer in time, or did
+  not confirm the result. When the Runtime has no record of an operation it accepted (it stopped
+  before starting it), the action is **Retry**: the same request under the same operation id, which
+  cannot create a second specification or branch.
 - **Opened without a stored request** (a direct link, cleared storage; a reload is the same): the
   page asks the server by `operationId` and shows what it knows (running: the steps without a
   title; finished: the specification opens; failed: the explanation), never a duplicate. An
-  operation the server has no record of is shown calmly as **Operation not found**, with a way back
-  to Create; nothing is sent.
+  operation the server has no record of is shown calmly as **Operation not found** (it may have
+  been lost when SpecFlow stopped, or the link is wrong), with **Back to Create**, which restores
+  the draft this browser kept for the operation when there is one; nothing is sent, and no text
+  offers a retry that cannot happen.
 
 ### Way back from elsewhere: the operations panel
 

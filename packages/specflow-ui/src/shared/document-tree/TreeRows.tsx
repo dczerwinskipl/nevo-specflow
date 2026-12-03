@@ -1,7 +1,7 @@
 import type { ReactNode, Ref } from 'react';
 import {
   Icon,
-  type IconName,
+  type IconGlyph,
   cn,
   treeAttentionGlyphClassName,
   treeAttentionStateLabelClassName,
@@ -20,12 +20,13 @@ import { useFlatLevel } from './TreeLevel';
 import { TreeRowTooltip } from './TreeRowTooltip';
 import { TreeStateControl } from './TreeStateControl';
 import type { TreeRowFocus } from './useRovingTree';
+import { productIcons } from '../product-icons';
 
 /** A trailing state: persistent text, or an inspectable glyph on compact rows. */
 export interface TreeRowState {
   /** An independent inspection target, compact below 28rem of row width. */
   readonly disclosure?: {
-    readonly icon: IconName;
+    readonly icon: IconGlyph;
     readonly title: string;
     readonly details: readonly string[];
   };
@@ -60,6 +61,8 @@ interface TreeRowSlots {
   editor?: ReactNode;
   /** The row's actions, a sibling of the row button. */
   menu?: ReactNode;
+  /** A control in front of the row, a sibling of the row button (a selection checkbox). */
+  leading?: ReactNode;
 }
 
 const stateLabelClassName = {
@@ -126,6 +129,7 @@ export function TreeFolderRow({
   focus,
   editor,
   menu,
+  leading,
 }: TreeRowSlots & {
   name: string;
   expanded: boolean;
@@ -140,6 +144,7 @@ export function TreeFolderRow({
       <div className={treeRowClassName}>
         {editor ?? (
           <>
+            {leading}
             <TreeRowTooltip name={name}>
               {(label) => (
                 <button
@@ -183,7 +188,7 @@ export function TreeFolderRow({
 export function TreeDocumentRow({
   name,
   wrap = false,
-  glyph = 'file',
+  glyph = productIcons.document.item,
   glyphMark,
   lead = false,
   state,
@@ -197,10 +202,11 @@ export function TreeDocumentRow({
   focus,
   editor,
   menu,
+  leading,
 }: TreeRowSlots & {
   name: string;
   wrap?: boolean;
-  glyph?: IconName;
+  glyph?: IconGlyph;
   /** A quiet fact marked on the existing glyph and read with the file name. */
   glyphMark?: string;
   lead?: boolean;
@@ -240,6 +246,7 @@ export function TreeDocumentRow({
       <div className={treeRowClassName}>
         {editor ?? (
           <>
+            {leading}
             <TreeRowTooltip name={name} details={glyphMark ? [glyphMark, ...details] : details}>
               {(label) => {
                 const leading = (

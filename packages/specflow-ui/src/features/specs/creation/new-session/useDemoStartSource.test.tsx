@@ -28,6 +28,7 @@ vi.mock('@tanstack/react-query', async (importOriginal) => ({
   useQuery: () => ({ data: undefined, isPending: true, isError: false, refetch: vi.fn() }),
   useQueryClient: () => ({
     setQueryData: vi.fn(),
+    getQueryData: vi.fn(),
     invalidateQueries: vi.fn(() => Promise.resolve()),
   }),
 }));

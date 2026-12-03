@@ -1,0 +1,417 @@
+import type { SpecFlowEngine } from '../../application';
+import { sha256Hex } from '../../hash';
+import { resolveSpecificationForRead } from '../../specs/discovery';
+import { type LedgerRecord } from '../../specs/durable/ledger/model';
+import { listLedgerRecords } from '../../specs/durable';
+import { closureOf, scopeEntriesOf, type ScopeEntry } from '../../specs/manual-commit';
+import type { AttemptCommitPathHold } from '../../specs/uncommitted/attempts';
+import { openVersionControl } from '../../version-control';
+import { readProjectGitPolicy } from '../../version-control/worktrees/config';
+import { lstat } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { readWorkspaceRegistry } from '../../project/workspace/registry/registry';
+import {
+  isAcceptedDirtyPath,
+  siblingSpecificationDirectories,
+  type CleanTreeCheck,
+} from '../../specs/lifecycle/preflight';
+import type { AttemptCommitHolds } from '../../specs/uncommitted/attempts';
+import {
+  AttributionRefusalError,
+  assertCleanBaseline,
+  isEngineAttributed,
+  type AttributionFacts,
+  type DirtyPathFact,
+} from '../agent/boundary/attribution';
+import { specificationWaitOf } from '../attempt-commit-admission';
+import { engineAttributionFacts } from '../agent/boundary/engine-facts';
+import type { AgentAttemptDependencies } from '../agent/dependencies';
+import { readAttemptCommitHolds } from '../agent/finalize/attempt-commit/holds';
+import {
+  attemptInvocations,
+  selectAttemptLedgerEntries,
+} from '../agent/finalize/attempt-commit/selection';
+import { agentAttemptBindingOf } from '../state/model';
+
+/**
+ * What one uncommitted file of the checkout is (ADR 0029):
+ *
+ * - `saved`: SpecFlow saved it (a document, a Task file, the execution state) and it still holds
+ *   what SpecFlow wrote; Run with agent does not wait for it, Close does;
+ * - `outside`: it changed outside SpecFlow (an edit on disk, a tool, a terminal); Run with agent
+ *   and Close wait for it;
+ * - `attempt`: it is the work of a finished agent attempt whose own commit failed or has not run,
+ *   or of an attempt the owner took over (`attemptId`).
+ */
+export type CheckoutFileKind = 'saved' | 'outside' | 'attempt';
+
+/** One uncommitted file, as the Git widget and the commit panel show it. */
+export interface CheckoutFile {
+  readonly path: string;
+  /** The status letter: `A` new, `M` modified, `D` removed, `R` renamed, `U` in conflict. */
+  readonly status: 'A' | 'M' | 'D' | 'R' | 'U';
+  readonly kind: CheckoutFileKind;
+  /** The attempt whose work it is (`kind: attempt`). */
+  readonly attemptId?: string;
+  /**
+   * Files saved together share a group (the first path of it): they are committed together or not
+   * at all. Absent for a file that travels alone.
+   */
+  readonly group?: string;
+  /**
+   * Why the owner cannot commit it here, when they cannot: `other-owner` (another Specification's
+   * or the definitions' saved file), `oversize` (too large to verify), `folder` (a nested
+   * repository), `attempt-commit-pending` (the attempt's own commit is about to run).
+   */
+  readonly locked?: 'other-owner' | 'oversize' | 'folder' | 'symlink' | 'attempt-commit-pending';
+}
+
+/** A finished or taken-over agent attempt with uncommitted work in the checkout. */
+export interface CheckoutAttempt {
+  readonly attemptId: string;
+  readonly step: string;
+  readonly attempt: number;
+  readonly taskId?: string;
+  /** `commit-failed` and `commit-pending` hold Confirm and Reject; `taken-over` holds nothing. */
+  readonly state: 'commit-failed' | 'commit-pending' | 'taken-over';
+  /** Its uncommitted files (checkout-relative, sorted). */
+  readonly paths: readonly string[];
+}
+
+/** Which actions wait for a commit now (derived from the kinds of files and the attempts). */
+export interface CheckoutWaits {
+  /** The clean-baseline admission of an agent Turn, or a waiting attempt commit, refuses it. */
+  readonly runWithAgent: boolean;
+  /** Close's clean-tree check refuses a dirty path (its own execution state it takes along). */
+  readonly close: boolean;
+  /** The workflow admission refuses a write: an attempt's commit failed or has not run. */
+  readonly confirm: boolean;
+}
+
+export type CheckoutGitState =
+  | { readonly git: 'off' }
+  | {
+      readonly git: 'on';
+      readonly branch: string;
+      /** The branch Close integrates into, when the project names one. */
+      readonly base?: string;
+      /** The identity of what the owner looked at: a commit of another state is stale. */
+      readonly revision: string;
+      readonly files: readonly CheckoutFile[];
+      /** More files are uncommitted than SpecFlow can tell apart: nothing can be committed here. */
+      readonly incomplete: boolean;
+      readonly attempts: readonly CheckoutAttempt[];
+      readonly waits: CheckoutWaits;
+    };
+
+/** What the read derives a commit from, beside the answer (the owner's commit judges these). */
+export interface CheckoutGitFacts {
+  readonly state: Extract<CheckoutGitState, { git: 'on' }>;
+  readonly workspaceId: string;
+  /** The dirty paths with their content now. */
+  readonly dirty: ReadonlyMap<string, DirtyPathFact>;
+  /** The ledger entries of the Specification, by path. */
+  readonly ledger: ReadonlyMap<string, ScopeEntry>;
+  readonly holds: readonly AttemptCommitPathHold[];
+}
+
+function letterOf(fact: DirtyPathFact): CheckoutFile['status'] {
+  const status = fact.status ?? '';
+  if (status.includes('U') || status === 'AA' || status === 'DD') {
+    return 'U';
+  }
+
+  if (status.includes('R') || status.includes('C')) {
+    return 'R';
+  }
+
+  if (status.includes('D') || (fact.sha256 === null && fact.oversize !== true && !fact.added)) {
+    return 'D';
+  }
+
+  return fact.added ? 'A' : 'M';
+}
+
+/** The groups of saved files: paths that share an operation travel together (`closureOf`). */
+function groupsOf(entries: readonly ScopeEntry[]): Map<string, string> {
+  const groups = new Map<string, string>();
+  for (const entry of entries) {
+    if (groups.has(entry.path)) {
+      continue;
+    }
+
+    const closure = closureOf(entries, [entry.path]);
+    if (closure.length < 2) {
+      continue;
+    }
+
+    for (const path of closure) {
+      groups.set(path, closure[0]!);
+    }
+  }
+
+  return groups;
+}
+
+/** The taken-over agent attempts of the Specification and its Tasks, with their journals. */
+async function takenOverAttempts(
+  dependencies: Pick<AgentAttemptDependencies, 'workflow' | 'journal'>,
+  specId: string,
+) {
+  const snapshot = await dependencies.workflow.store.read(specId);
+  const runs = [
+    ...(snapshot.specification ? [{ run: snapshot.specification.value.run }] : []),
+    ...snapshot.runs.map((entry) => ({ run: entry.value.run, taskId: entry.value.taskId })),
+  ];
+  const found = [];
+  for (const { run, taskId } of runs as { run: (typeof runs)[number]['run']; taskId?: string }[]) {
+    for (const record of run.attempts) {
+      const binding = agentAttemptBindingOf(record);
+      if (binding === undefined || record.outcome?.kind !== 'taken-over') {
+        continue;
+      }
+
+      const journal = await dependencies.journal.read(binding.attemptId);
+      if (journal !== undefined) {
+        found.push({ journal, taskId });
+      }
+    }
+  }
+
+  return found;
+}
+
+/**
+ * The Git state of a Specification's checkout for the owner (ADR 0029): its branch, every
+ * uncommitted file with its kind (SpecFlow's save, changed outside SpecFlow, an agent attempt's
+ * work), the attempts whose work it is and which actions wait. Built from the Engine's own facts,
+ * never duplicated: Git's status and the attribution of each dirty path to the Engine's uncommitted
+ * writes (`engineAttributionFacts`, the rule Run with agent judges a baseline by), the finished
+ * attempts' holds (`readAttemptCommitHolds`, the rule Confirm and Reject are refused by) and the
+ * ledger. `git: 'off'` while the project has Git disabled. Lock-free and read-only.
+ */
+export async function readCheckoutGitFacts(
+  engine: SpecFlowEngine,
+  dependencies: Pick<AgentAttemptDependencies, 'workflow' | 'journal'>,
+  specId: string,
+): Promise<CheckoutGitFacts | { readonly git: 'off' }> {
+  const policy = (await readProjectGitPolicy(engine.context)).policy;
+  if (!policy.enabled) {
+    return { git: 'off' };
+  }
+
+  const found = await resolveSpecificationForRead(engine, specId);
+  if (found.status !== 'available') {
+    throw new Error('The Specification source is unavailable.');
+  }
+
+  const { workspaceId, workspaceRoot } = found;
+  const [facts, holdsRead, listing, branch, takenOver] = await Promise.all([
+    engineAttributionFacts(engine, workspaceId),
+    readAttemptCommitHolds(engine, workspaceId),
+    listLedgerRecords(engine.context, { workspaceId }),
+    openVersionControl(engine).commits.currentBranch(workspaceRoot),
+    takenOverAttempts(dependencies, specId),
+  ]);
+  const records: readonly LedgerRecord[] = listing.records;
+  const mine = records.filter(
+    (record) => record.owner.kind === 'specification' && record.owner.id === specId,
+  );
+  const entries = scopeEntriesOf(mine);
+  const ledger = new Map(entries.map((entry) => [entry.path, entry]));
+  const others = new Set(
+    records
+      .filter((record) => !mine.includes(record))
+      .flatMap((record) => record.entries.map((entry) => entry.path)),
+  );
+  const groups = groupsOf(entries);
+  const holds = holdsRead.readable
+    ? holdsRead.holds.filter((hold) => hold.wait.subject.specId === specId)
+    : [];
+  const dirtyFacts = facts?.paths ?? [];
+  const dirty = new Map(dirtyFacts.map((fact) => [fact.path, fact]));
+
+  // Whose attempt work a path is: a held attempt's first, then a taken-over attempt's.
+  const attemptOf = new Map<string, string>();
+  const attempts: CheckoutAttempt[] = [];
+  for (const hold of holds) {
+    const paths = hold.paths.filter((path) => dirty.has(path) || ledger.has(path));
+    paths.forEach((path) => attemptOf.set(path, hold.wait.attemptId));
+    attempts.push({
+      attemptId: hold.wait.attemptId,
+      step: hold.wait.step,
+      attempt: hold.wait.attempt,
+      ...(hold.wait.subject.taskId !== undefined ? { taskId: hold.wait.subject.taskId } : {}),
+      state: hold.wait.reason === 'attempt-commit-failed' ? 'commit-failed' : 'commit-pending',
+      paths,
+    });
+  }
+
+  for (const { journal, taskId } of takenOver) {
+    const invocations = attemptInvocations(journal);
+    const written = selectAttemptLedgerEntries(
+      mine.flatMap((record) => record.entries),
+      invocations,
+    );
+    const changed = (journal.dirtySet?.paths ?? []).map((entry) => entry.path);
+    const paths = [...new Set([...written.paths, ...written.mixed, ...changed])]
+      .filter((path) => dirty.has(path) && !attemptOf.has(path))
+      .sort();
+    if (paths.length === 0) {
+      continue;
+    }
+
+    paths.forEach((path) => attemptOf.set(path, journal.operationId));
+    attempts.push({
+      attemptId: journal.operationId,
+      step: journal.step,
+      attempt: journal.attempt,
+      ...(taskId !== undefined ? { taskId } : {}),
+      state: 'taken-over',
+      paths,
+    });
+  }
+
+  // A symbolic link is never a file the manual commit can prove (`readWorkingContent`).
+  const links = new Set<string>();
+  for (const fact of dirtyFacts) {
+    if (await isSymbolicLink(join(workspaceRoot, ...fact.path.split('/')))) {
+      links.add(fact.path);
+    }
+  }
+
+  const pendingAttempts = new Set(
+    attempts.filter((entry) => entry.state === 'commit-pending').map((entry) => entry.attemptId),
+  );
+  const files: CheckoutFile[] = dirtyFacts.map((fact) => {
+    const attemptId = attemptOf.get(fact.path);
+    const kind: CheckoutFileKind =
+      attemptId !== undefined ? 'attempt' : isEngineAttributed(fact) ? 'saved' : 'outside';
+    const locked: CheckoutFile['locked'] =
+      fact.area.kind === 'nested-repository'
+        ? 'folder'
+        : links.has(fact.path)
+          ? 'symlink'
+          : fact.oversize === true
+            ? 'oversize'
+            : others.has(fact.path) && !ledger.has(fact.path)
+              ? 'other-owner'
+              : attemptId !== undefined && pendingAttempts.has(attemptId)
+                ? 'attempt-commit-pending'
+                : undefined;
+    const group = groups.get(fact.path);
+
+    return {
+      path: fact.path,
+      status: letterOf(fact),
+      kind,
+      ...(attemptId !== undefined ? { attemptId } : {}),
+      ...(group !== undefined ? { group } : {}),
+      ...(locked !== undefined ? { locked } : {}),
+    };
+  });
+  const incomplete = facts === undefined || facts.incomplete || !holdsRead.readable;
+  const manifest = found.specification.relativeManifestPath;
+  const siblings = await siblingSpecificationDirectories(
+    workspaceRoot,
+    workspaceId,
+    await readWorkspaceRegistry(engine.context),
+    specId,
+  );
+  const waits = waitsOf({
+    facts,
+    holds: holdsRead,
+    specId,
+    check: {
+      specificationDirectory: manifest.slice(0, manifest.lastIndexOf('/')),
+      acceptExecutionState: true,
+      siblingDirectories: siblings.map((sibling) => sibling.directory),
+      ...(holdsRead.readable ? { holds: holdsRead } : {}),
+    },
+  });
+  const state: CheckoutGitFacts['state'] = {
+    git: 'on',
+    branch,
+    ...(policy.integrationTargetBranch ? { base: policy.integrationTargetBranch } : {}),
+    revision: sha256Hex(
+      JSON.stringify([
+        branch,
+        files.map((file) => [file.path, file.kind, file.group ?? null, file.locked ?? null]),
+        dirtyFacts.map((fact) => [fact.path, fact.sha256]),
+        attempts.map((entry) => [entry.attemptId, entry.state]),
+      ]),
+    ),
+    files,
+    incomplete,
+    attempts,
+    waits,
+  };
+
+  return { state, workspaceId, dirty, ledger, holds };
+}
+
+async function isSymbolicLink(absolute: string): Promise<boolean> {
+  try {
+    return (await lstat(absolute)).isSymbolicLink();
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Which actions wait, judged by the very rules that admit them, never re-derived: Run with agent by
+ * the clean-baseline admission of an agent Turn (`assertCleanBaseline`) and the workflow write
+ * admission of a waiting attempt commit (`specificationWaitOf`); Close by its clean-tree check
+ * (`isAcceptedDirtyPath`: the Specification's own and its siblings' execution state are accepted,
+ * an attempt's held path never); Confirm and Reject by the workflow write admission. A rule that
+ * cannot judge (records unreadable) waits.
+ */
+function waitsOf(input: {
+  readonly facts: AttributionFacts | undefined;
+  readonly holds: AttemptCommitHolds;
+  readonly specId: string;
+  readonly check: CleanTreeCheck;
+}): CheckoutWaits {
+  let attemptWaits: boolean;
+  try {
+    attemptWaits = specificationWaitOf(input.holds, input.specId) !== undefined;
+  } catch {
+    attemptWaits = true;
+  }
+
+  let baselineRefused = false;
+  if (input.facts !== undefined) {
+    try {
+      assertCleanBaseline(input.facts);
+    } catch (error) {
+      if (!(error instanceof AttributionRefusalError)) {
+        throw error;
+      }
+
+      baselineRefused = true;
+    }
+  }
+
+  const unaccepted =
+    input.facts === undefined ||
+    input.facts.incomplete ||
+    input.facts.paths.some((fact) => !isAcceptedDirtyPath(fact.path, input.check));
+
+  return {
+    runWithAgent: baselineRefused || attemptWaits,
+    close: unaccepted || attemptWaits,
+    confirm: attemptWaits,
+  };
+}
+
+/** {@link readCheckoutGitFacts}, as the owner sees it. */
+export async function readCheckoutGitState(
+  engine: SpecFlowEngine,
+  dependencies: Pick<AgentAttemptDependencies, 'workflow' | 'journal'>,
+  specId: string,
+): Promise<CheckoutGitState> {
+  const facts = await readCheckoutGitFacts(engine, dependencies, specId);
+
+  return 'git' in facts ? facts : facts.state;
+}

@@ -1,0 +1,230 @@
+import type { AgentLaunch, AgentOption } from '@nevo/specflow-engine';
+import { describe, expect, it } from 'vitest';
+
+import {
+  agentLimitDetail,
+  chosenLaunch,
+  withRuntimeReasons,
+  sessionWorkMode,
+  type AgentRuntimeFacts,
+} from './availability';
+
+const launch: AgentLaunch = {
+  archetype: 'implementer',
+  provider: 'claude',
+  model: 'claude-sonnet-5-5',
+  session: { mode: 'fresh' },
+};
+const available: AgentOption = { kind: 'available', launch };
+const ready: AgentRuntimeFacts = { sessions: true, provider: { ready: true } };
+
+describe('the agent option with the Runtime reasons', () => {
+  it.each<[string, AgentRuntimeFacts, Partial<Extract<AgentOption, { kind: 'unavailable' }>>]>([
+    ['the demo', { ...ready, demo: true }, { reason: 'demo' }],
+    // Facts the Runtime knows itself carry a cause, so a client words them (not the detail).
+    [
+      'Sessions off',
+      { sessions: false },
+      { reason: 'provider-not-ready', cause: 'sessions-disabled' },
+    ],
+    [
+      'a provider not enabled in this Runtime',
+      {
+        sessions: true,
+        provider: { ready: false, detail: 'Not enabled.', cause: 'provider-not-enabled' },
+      },
+      { reason: 'provider-not-ready', cause: 'provider-not-enabled' },
+    ],
+    [
+      'a holder SpecFlow cannot tell is still running',
+      { ...ready, busy: { detail: 'Unknown.', cause: 'holder-outcome-unknown' } },
+      { reason: 'checkout-busy', cause: 'holder-outcome-unknown' },
+    ],
+    [
+      'a provider that is not ready',
+      { sessions: true, provider: { ready: false, detail: 'Not signed in.' } },
+      { reason: 'provider-not-ready', detail: 'Not signed in.' },
+    ],
+    [
+      'a provider the Runtime is still checking',
+      {
+        sessions: true,
+        provider: { ready: false, checking: true, detail: 'SpecFlow is still checking it.' },
+      },
+      { reason: 'provider-not-ready', checking: true, detail: 'SpecFlow is still checking it.' },
+    ],
+    [
+      'another agent in the checkout',
+      { ...ready, busy: { detail: 'An agent is working in this checkout.' } },
+      { reason: 'checkout-busy', detail: 'An agent is working in this checkout.' },
+    ],
+    [
+      'another agent attempt in the checkout, named by what it works on',
+      {
+        ...ready,
+        busy: {
+          detail: 'The agent working on Sign-in is working in this checkout.',
+          holder: {
+            kind: 'agent-working',
+            subject: { specId: 'spec-1', taskId: 'task-1', title: 'Sign-in' },
+            sessionId: 'session-1',
+          },
+        },
+      },
+      {
+        reason: 'checkout-busy',
+        holder: {
+          kind: 'agent-working',
+          subject: { specId: 'spec-1', taskId: 'task-1', title: 'Sign-in' },
+          sessionId: 'session-1',
+        },
+      },
+    ],
+    [
+      'the work a taken-over agent attempt left',
+      {
+        ...ready,
+        baseline: {
+          reason: 'dirty-baseline',
+          paths: ['src/a.ts'],
+          count: 1,
+          leftBy: {
+            ended: 'taken-over',
+            subject: { specId: 'spec-1', title: 'Spec' },
+            sessionId: 'session-1',
+          },
+        },
+      },
+      {
+        reason: 'dirty-baseline',
+        leftBy: {
+          ended: 'taken-over',
+          subject: { specId: 'spec-1', title: 'Spec' },
+          sessionId: 'session-1',
+        },
+      },
+    ],
+    [
+      'as many agents as the project allows at once, elsewhere',
+      { ...ready, agents: { running: 3, max: 3 } },
+      {
+        reason: 'agent-limit',
+        detail: expect.stringContaining('maxConcurrentAgents: 3') as string,
+      },
+    ],
+    [
+      'an agent profile the agent could not read, before a dirty checkout',
+      {
+        ...ready,
+        profile: { detail: 'The agent profile of the archetype "implementer" is not a file.' },
+        baseline: { reason: 'dirty-baseline', paths: ['src/a.ts'], count: 1 },
+      },
+      {
+        reason: 'profile-missing',
+        detail: 'The agent profile of the archetype "implementer" is not a file.',
+      },
+    ],
+    [
+      'a dirty checkout',
+      { ...ready, baseline: { reason: 'dirty-baseline', paths: ['src/a.ts'], count: 3 } },
+      { reason: 'dirty-baseline', paths: ['src/a.ts'], count: 3 },
+    ],
+    [
+      'files changed since the last Turn',
+      {
+        ...ready,
+        baseline: {
+          reason: 'baseline-changed',
+          detail: '1 file(s) changed since the agent stopped: b.md. Undo or commit, then continue.',
+          paths: ['b.md'],
+          count: 1,
+        },
+      },
+      {
+        reason: 'baseline-changed',
+        detail: '1 file(s) changed since the agent stopped: b.md. Undo or commit, then continue.',
+        paths: ['b.md'],
+      },
+    ],
+  ])('is unavailable for %s, keeping the launch', (_name, facts, expected) => {
+    expect(withRuntimeReasons(available, facts)).toEqual(
+      expect.objectContaining({ kind: 'unavailable', launch, ...expected }),
+    );
+  });
+
+  it('names the first blocker an owner resolves first', () => {
+    expect(
+      withRuntimeReasons(available, {
+        sessions: true,
+        provider: { ready: false },
+        busy: { detail: 'x' },
+        baseline: { reason: 'dirty-baseline', paths: [], count: 1 },
+      }),
+    ).toMatchObject({ reason: 'provider-not-ready' });
+  });
+
+  it('starts below the limit, and names the busy checkout before the limit', () => {
+    expect(withRuntimeReasons(available, { ...ready, agents: { running: 2, max: 3 } })).toBe(
+      available,
+    );
+    expect(
+      withRuntimeReasons(available, {
+        ...ready,
+        busy: { detail: 'x' },
+        agents: { running: 3, max: 3 },
+      }),
+    ).toMatchObject({ reason: 'checkout-busy' });
+  });
+
+  it("keeps the definitions' own reason and an available option as they are", () => {
+    const missing: AgentOption = { kind: 'unavailable', reason: 'model-missing' };
+    expect(withRuntimeReasons(missing, { sessions: false })).toBe(missing);
+    expect(withRuntimeReasons({ ...available, independent: true }, ready)).toEqual({
+      ...available,
+      independent: true,
+    });
+  });
+});
+
+describe('the launch an agent step execution start uses (D18)', () => {
+  it('takes the owner choice only for a fresh Session', () => {
+    expect(chosenLaunch(launch, {})).toBe(launch);
+    expect(chosenLaunch(launch, { model: 'claude-opus-5-5' })).toMatchObject({
+      provider: 'claude',
+      model: 'claude-opus-5-5',
+    });
+    // Another provider needs its own model.
+    expect(chosenLaunch(launch, { provider: 'codex' })).toMatchObject({
+      provider: 'codex',
+      model: '',
+    });
+    expect(
+      chosenLaunch({ ...launch, session: { mode: 'reuse', sessionId: 's' } }, { model: 'm' }),
+    ).toBe('not-for-a-continued-session');
+  });
+});
+
+describe('the work mode of a continued agent Session', () => {
+  const providerModes = [
+    { modeId: 'auto', title: 'Auto', nativeMode: 'auto', mode: 'workspace-write' as const },
+    { modeId: 'manual', title: 'Manual', nativeMode: 'default', mode: 'workspace-write' as const },
+  ].map((mode) => ({ ...mode, readiness: 'ready' as const }));
+
+  it("names the Session's own mode by the catalogue's title, never by its id alone", () => {
+    expect(sessionWorkMode({ providerModes }, 'manual')).toEqual({
+      providerModeId: 'manual',
+      title: 'Manual',
+    });
+    expect(sessionWorkMode({ providerModes }, 'plan')).toBeUndefined();
+    expect(sessionWorkMode({ providerModes }, undefined)).toBeUndefined();
+    expect(sessionWorkMode(undefined, 'auto')).toBeUndefined();
+  });
+});
+
+describe("the project's limit of agents at once", () => {
+  it('blocks only once as many agents work as the project allows', () => {
+    expect(agentLimitDetail(undefined)).toBeUndefined();
+    expect(agentLimitDetail({ running: 2, max: 3 })).toBeUndefined();
+    expect(agentLimitDetail({ running: 3, max: 3 })).toContain('sessions.maxConcurrentAgents: 3');
+  });
+});

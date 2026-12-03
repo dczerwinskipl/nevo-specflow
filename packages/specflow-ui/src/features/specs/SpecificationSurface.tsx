@@ -15,12 +15,15 @@ import {
   WorkspaceHeader,
 } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
+import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { invalidateSpecificationWorkspace } from './read-model/queries';
+import { invalidateSpecificationWorkspace, specificationKeys } from './read-model/queries';
+import { unreadableCauseOf, unreadableCopy } from '../../shared/unreadable/unreadable';
 
 import type { SpecificationWorkspaceData } from './read-model/model';
 import { SpecificationWorkspace } from './workspace/SpecificationWorkspace';
 import { useSpecificationWorkspace } from './read-model/useSpecificationWorkspace';
+import { refreshFailedOf } from './read-model/staleness';
 import type { TaskSection, TasksPageTarget } from './workspace/WorkspaceContext';
 
 export interface SpecificationSurfaceProps {
@@ -74,14 +77,22 @@ function SpecificationSurfaceConnected({
     data,
     isLoading,
     isError,
+    error,
     errorStatus,
     isDomainNotFound,
     refetch,
-    isRefetching,
     fetchStatus,
+    dataUpdatedAt,
+    errorUpdatedAt,
   } = useSpecificationWorkspace(specId);
+  // Only a Refresh the owner asked for says "Refreshing"; the Overview's background re-reads
+  // (every 10 s) land quietly.
+  const [refreshing, setRefreshing] = useState(false);
+  const [ownFailedAt, setOwnFailedAt] = useState<number>();
 
   if (isError && (!data || errorStatus === 401 || errorStatus === 403 || errorStatus === 404)) {
+    const failed = unreadableCopy(unreadableCauseOf(error));
+
     return (
       <AppWorkspace split="primary" labels={workspaceLabels}>
         <AppWorkspace.Primary
@@ -111,7 +122,7 @@ function SpecificationSurfaceConnected({
                       ? t('specification.resourceAccessDeniedTitle')
                       : isDomainNotFound
                         ? t('specification.notFoundTitle')
-                        : t('specification.unavailableTitle')
+                        : t(failed.title)
                   }
                   className="max-w-content-standard"
                 >
@@ -120,7 +131,7 @@ function SpecificationSurfaceConnected({
                       ? t('specification.resourceAccessDeniedDescription')
                       : isDomainNotFound
                         ? t('specification.notFoundDescription', { id: specId })
-                        : t('specification.unavailableDescription', { id: specId })}
+                        : t(failed.description)}
                   </Typography>
 
                   <div className="mt-3 flex items-center gap-3">
@@ -173,7 +184,15 @@ function SpecificationSurfaceConnected({
   }
 
   const refreshWorkspace = async () => {
-    await invalidateSpecificationWorkspace(queryClient, specId);
+    setRefreshing(true);
+    try {
+      await (onRefresh ?? (() => invalidateSpecificationWorkspace(queryClient, specId)))();
+      // The owner's own read: a failure is said at once (background ticks wait to be persistent).
+      const state = queryClient.getQueryState(specificationKeys.detail(specId));
+      setOwnFailedAt(state?.status === 'error' ? state.errorUpdatedAt : undefined);
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   return (
@@ -187,12 +206,18 @@ function SpecificationSurfaceConnected({
       onOpenChanges={onOpenChanges}
       onOpenTask={onOpenTask}
       onOpenFullDocument={onOpenFullDocument}
-      onRefresh={onRefresh ?? refreshWorkspace}
+      onRefresh={refreshWorkspace}
       onOpenTasks={onOpenTasks}
       onOpenSession={onOpenSession}
       onNewSession={onNewSession}
-      refreshFailed={isError && Boolean(data)}
-      refreshing={isRefetching}
+      refreshFailed={refreshFailedOf({
+        isError,
+        hasData: Boolean(data),
+        dataUpdatedAt,
+        errorUpdatedAt,
+        ownFailedAt,
+      })}
+      refreshing={refreshing}
     />
   );
 }

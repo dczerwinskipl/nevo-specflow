@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { ControlCenterApp } from './ControlCenterApp.stories-support';
 
 const meta = {
@@ -11,6 +12,7 @@ const meta = {
       control: 'select',
       options: [
         'waiting',
+        'changes-requested',
         'blocked',
         'stuck',
         'empty',
@@ -27,9 +29,107 @@ const meta = {
 } satisfies Meta<typeof ControlCenterApp>;
 export default meta;
 type Story = StoryObj<typeof meta>;
+const wait = { timeout: 5000 };
 
-/** Waiting for tasks: Now with the progress, Requires attention, the Tasks summary, Sessions. */
-export const Default: Story = {};
+/** The shared Feedback view, once it is open (a Secondary screen). */
+async function feedbackView() {
+  return waitFor(() => {
+    const view = document.body.querySelector<HTMLElement>('[data-feedback-view]');
+    if (!view) {
+      throw new Error('the Feedback view is not open yet');
+    }
+
+    return view;
+  }, wait);
+}
+
+/**
+ * Waiting for tasks: Now with the step and Task progress, the Last hand-off (an approved breakdown:
+ * the step, the agent and when one line each, what it committed, View feedback), Requires
+ * attention, the Tasks summary, Sessions. View feedback opens the one Feedback view directly: no
+ * preview, no second step through the Activity history.
+ */
+export const Default: Story = {
+  play: async ({ canvasElement }) => {
+    const handoff = await within(canvasElement).findByRole(
+      'heading',
+      { name: 'Last hand-off' },
+      wait,
+    );
+    const block = handoff.closest<HTMLElement>('[data-now-handoff]')!;
+    await expect(within(block).getByText('Breakdown approved')).toBeVisible();
+    await expect(
+      await within(block).findByText('Work committed · 05f9d80', {}, wait),
+    ).toBeVisible();
+    await expect(within(block).queryByText(/No gaps or conflicts/)).toBeNull();
+    await userEvent.click(within(block).getByRole('button', { name: 'View feedback' }));
+    const view = await feedbackView();
+    await expect(within(view).getByRole('heading', { name: 'Review the breakdown' })).toBeVisible();
+    await expect(within(view).getByText('Breakdown approved')).toBeVisible();
+    await expect(within(view).getByText(/^Attempt 1 · /)).toBeVisible();
+    await expect(within(view).getByText(/Logout clears both the access/)).toBeVisible();
+  },
+};
+
+/**
+ * The groups the Overview summarises by count (Done, Cancelled) are groups like the others: the
+ * banded header with its count, collapsed by default, opening in place to the Tasks page's rows
+ * (owner, 2026-11-30); never a bare link.
+ */
+async function checkTerminalGroups(canvasElement: HTMLElement) {
+  const summary = await waitFor(() => {
+    const section = canvasElement.querySelector<HTMLElement>('[data-summary-group="done"]');
+    if (!section) {
+      throw new Error('the Done group is not rendered yet');
+    }
+
+    return section;
+  }, wait);
+  const header = summary.querySelector<HTMLElement>('[data-spec-section-header]')!;
+  await expect(getComputedStyle(header).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
+  const toggle = within(header).getByRole('button', { name: 'Expand Done section' });
+  await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+  await expect(summary.querySelector('[data-row-task]')).toBeNull();
+  await expect(within(summary).queryByRole('link', { name: /^Done \d/ })).toBeNull();
+  await userEvent.click(toggle);
+  await waitFor(() => expect(summary.querySelector('[data-row-task]')).not.toBeNull(), wait);
+  await expect(
+    within(header).getByRole('button', { name: 'Collapse Done section' }),
+  ).toHaveAttribute('aria-expanded', 'true');
+}
+
+export const TerminalGroups: Story = {
+  tags: ['contract', '!autodocs'],
+  play: async ({ canvasElement }) => checkTerminalGroups(canvasElement),
+};
+export const TerminalGroupsMobile: Story = {
+  tags: ['contract', '!autodocs'],
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  play: async ({ canvasElement }) => checkTerminalGroups(canvasElement),
+};
+
+/**
+ * The review requested changes: the breakdown is ready to start again and the Last hand-off is
+ * marked in the attention tone; its feedback is one View feedback away, never previewed.
+ */
+export const ChangesRequested: Story = {
+  args: { scenario: 'changes-requested' },
+  play: async ({ canvasElement }) => {
+    const handoff = await within(canvasElement).findByRole(
+      'heading',
+      { name: 'Last hand-off' },
+      wait,
+    );
+    const block = handoff.closest<HTMLElement>('[data-now-handoff]')!;
+    await expect(within(block).getByText('Changes requested')).toBeVisible();
+    await expect(block.dataset.handoffTone).toBe('blocking');
+    await expect(within(block).queryByText(/misses the token refresh path/)).toBeNull();
+    await userEvent.click(within(block).getByRole('button', { name: 'View feedback' }));
+    await expect(
+      within(await feedbackView()).getByText(/misses the token refresh path/),
+    ).toBeVisible();
+  },
+};
 
 const capture = (args: Story['args']): Story => ({ tags: ['capture'], args });
 

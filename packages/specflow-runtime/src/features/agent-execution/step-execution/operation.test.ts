@@ -1,0 +1,1371 @@
+import type {
+  ActionProjection,
+  AgentAttemptJournal,
+  CheckoutHold,
+  WorkflowSubject,
+} from '@nevo/specflow-engine';
+import { describe, expect, it } from 'vitest';
+
+import type { ActiveAgentAttempt, AgentStepEngine } from './engine-port';
+import { SessionError } from '../../sessions';
+import {
+  createAgentStepExecution,
+  derivedId,
+  requestOriginOf,
+  type AgentStepSessions,
+} from './operation';
+
+const SPEC = 'spec-1';
+const subject: WorkflowSubject = { kind: 'specification', specId: SPEC };
+const ATTEMPT = '00000000-0000-4000-8000-0000000000a1';
+const WORKSPACE = '00000000-0000-4000-8000-0000000000b1';
+const launch = {
+  archetype: 'task-planner',
+  provider: 'controlled',
+  model: 'm',
+  session: { mode: 'fresh' as const },
+};
+const ready: ActionProjection = {
+  subject,
+  position: {
+    kind: 'ready',
+    next: {
+      step: { id: 'breakdown', title: 'Break it down' },
+      human: true,
+      agent: { kind: 'available', launch },
+    },
+  },
+  actions: {},
+} as unknown as ActionProjection;
+const active: ActionProjection = {
+  subject,
+  position: {
+    kind: 'active',
+    step: { id: 'breakdown', title: 'Break it down' },
+    attempt: { number: 1, startedAt: 't', actor: { class: 'agent', details: { provider: 'x' } } },
+    exits: [],
+  },
+  actions: {},
+} as unknown as ActionProjection;
+
+/** The owner holds attempt 1 of the step; Hand to agent is offered. */
+const ownerHolds: ActionProjection = {
+  subject,
+  position: {
+    kind: 'active',
+    step: { id: 'breakdown', title: 'Break it down' },
+    attempt: {
+      number: 1,
+      startedAt: 't',
+      actor: { class: 'human', details: { actorId: 'owner', trust: 'local' } },
+    },
+    exits: [],
+  },
+  actions: {
+    handToAgent: { step: 'breakdown', attempt: 1, agent: { kind: 'available', launch } },
+  },
+} as unknown as ActionProjection;
+
+/**
+ * A fake Engine: `start` records the attempt the way the Engine's journal does (one Turn per
+ * invocation), so a retry of the same request finds it.
+ */
+function fakes(
+  options: {
+    failFirstTurnStart?: boolean;
+    refuseStart?: boolean;
+    failFirstCreate?: boolean;
+    hold?: CheckoutHold;
+    /** The agents' claims taking slots, the ones this Runtime runs, and the project's limit. */
+    slots?: {
+      readonly claims: readonly string[];
+      readonly live: readonly string[];
+      readonly max: number;
+    };
+    /** The provider's reason refusing every selection. */
+    refuseSelection?: string;
+    /** What the subject's projection is before an agent attempt exists (default: ready). */
+    before?: ActionProjection;
+    /** The checkout's baseline refusal. */
+    baseline?: Awaited<ReturnType<AgentStepEngine['baseline']>>;
+    /** The model ids the provider lists. */
+    models?: readonly string[];
+    /** The model an alias of `models` runs (Claude's `opus` runs `claude-opus-5-5`). */
+    resolved?: Readonly<Record<string, string>>;
+    /** Sessions that exist already, and the model and effort every Session runs. */
+    existing?: readonly string[];
+    sessionModel?: {
+      readonly modelId: string;
+      readonly effort?: string;
+      readonly providerModeId?: string;
+    };
+    /** The models the provider runs in its auto mode (it lists auto and accept edits then). */
+    autoFor?: string[];
+    /** The Turn keeps running and its Session asks the owner this (a pending interaction). */
+    waiting?: 'question' | 'permission';
+    /** Every Turn keeps running until `endTurn` (no pending interaction). */
+    running?: boolean;
+    /** The provider's running Turns take no owner message. */
+    noLiveInput?: boolean;
+    /** The answers the owner gave in a Turn that never reached its agent, by Turn id. */
+    undelivered?: Readonly<
+      Record<string, Awaited<ReturnType<AgentStepSessions['undeliveredAnswers']>>>
+    >;
+    /** The Runtime has not finished its first check of the provider (it just started). */
+    providerUnchecked?: boolean;
+  } = {},
+) {
+  const live: {
+    running: boolean;
+    /** Where SpecFlow lost track of the running Turn: its claim, or its Session's Turn. */
+    unknown?: 'claim' | 'session';
+  } = { running: options.running === true || options.waiting !== undefined };
+  /** Owner messages written into running Turns, in order, and what runs once each was read. */
+  const delivered: { turnId: string; text: string; read: () => Promise<void> }[] = [];
+  /** A running Turn refuses input (it is ending). */
+  const input = { refused: false };
+  const endings = new Map<string, (value: { stopped: boolean }) => void>();
+  /** The Session's conversation entries (an owner message's delivery is its id). */
+  const entries = new Set<string>();
+  /** The Session's home Specification. */
+  const home = { specId: SPEC };
+  /** The checkout's baseline refusal now (`options.baseline` at first). */
+  const baselineNow = { value: options.baseline };
+  /** The journal of the attempt once it ended (`closeAttempt`). */
+  let ended: AgentAttemptJournal | undefined;
+  const created = new Set<string>(options.existing);
+  let failCreate = options.failFirstCreate === true;
+  const calls: string[] = [];
+  /** The message of every Turn the Sessions started, in order. */
+  const messages: string[] = [];
+  /** The provider mode of every Session created, in order. */
+  const createdModes: (string | undefined)[] = [];
+  const createdTitles: (string | undefined)[] = [];
+  const origins: unknown[] = [];
+  /** `contextChanged`: the Task context changed since the Turn was bound (the brief refuses). */
+  const context = { changed: false };
+  let attempt: ActiveAgentAttempt | undefined;
+  const turns = new Set<string>();
+  let failTurnStart = options.failFirstTurnStart === true;
+  const engine: AgentStepEngine = {
+    actions: () => Promise.resolve(attempt ? active : (options.before ?? ready)),
+    activeAttempt: () => Promise.resolve(attempt),
+    claimPhase: () =>
+      Promise.resolve(
+        live.unknown === 'claim' ? 'unknown' : live.running ? 'dispatched' : 'settled',
+      ),
+    busyWriter: () => Promise.resolve(undefined),
+    runningAgents: () => Promise.resolve(options.slots?.claims ?? []),
+    checkoutHold: () => Promise.resolve(options.hold),
+    archetypeAllowlist: () => Promise.resolve(undefined),
+    profileProblem: () => Promise.resolve(undefined),
+    workspaceIdOf: () => Promise.resolve(WORKSPACE),
+    baseline: (_subject, _workspaceId, expected) => {
+      calls.push(expected.handOver ? 'baseline hand-over' : 'baseline');
+
+      return Promise.resolve(baselineNow.value);
+    },
+    start(input) {
+      calls.push(
+        `engine.start ${input.expected.handOver ? 'hand-over' : input.expected.attempt === undefined ? 'new' : 'continue'}`,
+      );
+      if (options.refuseStart) {
+        return Promise.reject(new Error('refused'));
+      }
+
+      const { ownerMessages: carried = [], ...bound } = input.turn;
+      const turn = { ...bound, boundAt: 't' + String((attempt?.journal.turns.length ?? 0) + 1) };
+      const journal = (attempt?.journal ?? {
+        operationId: ATTEMPT,
+        subject,
+        step: 'breakdown',
+        attempt: 1,
+        actor: input.actor,
+        workspaceId: WORKSPACE,
+        turns: [],
+      }) as unknown as AgentAttemptJournal;
+      attempt = {
+        attemptId: ATTEMPT,
+        workspaceId: WORKSPACE,
+        step: 'breakdown',
+        attempt: 1,
+        ...(input.launch
+          ? { launch: input.launch }
+          : attempt?.launch
+            ? { launch: attempt.launch }
+            : {}),
+        journal: {
+          ...journal,
+          turns: [...journal.turns, live.running ? turn : { ...turn, finalizedAt: 'tf' }],
+          ...(journal.ownerMessages
+            ? {
+                ownerMessages: journal.ownerMessages.map((entry) =>
+                  carried.includes(entry.messageId)
+                    ? {
+                        ...entry,
+                        state: 'delivered' as const,
+                        invocationId: turn.invocationId,
+                        deliveredAt: turn.boundAt,
+                      }
+                    : entry,
+                ),
+              }
+            : {}),
+        },
+      };
+
+      return Promise.resolve({
+        attemptId: ATTEMPT,
+        brief: { step: { id: 'breakdown', title: 'Break it down' }, attempt: 1, text: 'started' },
+      });
+    },
+    brief: (_subject, _attemptId, invocationId) =>
+      context.changed
+        ? Promise.reject(new Error('WORKFLOW_STATE_CONFLICT'))
+        : Promise.resolve({
+            step: { id: 'breakdown', title: 'Break it down' },
+            attempt: 1,
+            text: `retried ${invocationId}`,
+          }),
+    work: () =>
+      Promise.resolve({
+        documents: [],
+        mixed: [],
+        tasks: [],
+        declared: [],
+        commit: { state: 'none' },
+      }),
+    returnStep: (input) =>
+      Promise.resolve({
+        kind: 'return-requested',
+        subject: input.subject,
+        to: input.step,
+        attemptId: ATTEMPT,
+        step: 'breakdown',
+        attempt: 1,
+        sessionId: attempt?.journal.actor.details.sessionId ?? '',
+        turnId: attempt?.journal.turns.at(-1)?.turnId ?? '',
+        requestedAt: 't3',
+      }),
+    takeOver: () => Promise.reject(new Error('not used')),
+    recordOwnerMessage(record) {
+      const journal = attempt!.journal;
+      const current = journal.turns.at(-1)!;
+      const message = {
+        messageId: record.messageId,
+        text: record.text,
+        sentAt: 's' + String((journal.ownerMessages?.length ?? 0) + 1),
+        ...(record.live?.invocationId === current.invocationId
+          ? { state: 'sent' as const, invocationId: current.invocationId }
+          : { state: 'queued' as const }),
+      };
+      attempt = {
+        ...attempt!,
+        journal: { ...journal, ownerMessages: [...(journal.ownerMessages ?? []), message] },
+      };
+
+      return Promise.resolve({ message, created: true });
+    },
+    markOwnerMessage({ messageId, state }) {
+      const journal = attempt!.journal;
+      attempt = {
+        ...attempt!,
+        journal: {
+          ...journal,
+          ownerMessages: journal.ownerMessages!.map((entry) =>
+            entry.messageId !== messageId || entry.state !== 'sent'
+              ? entry
+              : state === 'delivered'
+                ? { ...entry, state, deliveredAt: 'r' }
+                : { messageId, text: entry.text, sentAt: entry.sentAt, state },
+          ),
+        },
+      };
+
+      return Promise.resolve();
+    },
+    recordContinueRefusal({ reason, message }) {
+      attempt = {
+        ...attempt!,
+        journal: { ...attempt!.journal, continueRefusal: { reason, message, at: 'x' } },
+      };
+
+      return Promise.resolve();
+    },
+    journalOf: () => Promise.resolve(ended ?? attempt?.journal),
+    lastAttemptJournal: () => Promise.resolve(ended ?? attempt?.journal),
+  };
+  const sessions: AgentStepSessions = {
+    available: () => options.providerUnchecked !== true,
+    runsInvocation: (invocationId) => options.slots?.live.includes(invocationId) ?? true,
+    provider: () =>
+      options.providerUnchecked
+        ? ({ providerId: 'claude', title: 'Claude Code', readiness: 'unknown' } as never)
+        : options.models || options.autoFor
+          ? ({
+              title: 'Controlled',
+              models: (options.models ?? []).map((modelId) => ({
+                modelId,
+                title: modelId,
+                efforts: ['low', 'high'],
+                ...(options.resolved?.[modelId]
+                  ? { resolvedModelId: options.resolved[modelId] }
+                  : {}),
+              })),
+              providerModes: [
+                {
+                  modeId: 'acceptEdits',
+                  title: 'Accept edits',
+                  nativeMode: 'acceptEdits',
+                  mode: 'workspace-write',
+                  readiness: 'ready',
+                },
+                {
+                  modeId: 'auto',
+                  title: 'Auto',
+                  nativeMode: 'auto',
+                  mode: 'workspace-write',
+                  readiness: 'ready',
+                  modelIds: options.autoFor ?? [],
+                },
+              ],
+            } as never)
+          : undefined,
+    validate(selection) {
+      calls.push(`session.validate ${selection.providerId} ${selection.modelId ?? ''}`);
+
+      return options.refuseSelection
+        ? Promise.reject(new SessionError('MODEL_UNSUPPORTED', options.refuseSelection))
+        : Promise.resolve();
+    },
+    create(_actor, input, _association, chosen) {
+      calls.push(`session.create ${input.requestId}`);
+      createdModes.push(input.providerModeId);
+      createdTitles.push(input.title);
+      if (failCreate) {
+        failCreate = false;
+
+        return Promise.reject(new Error('create failed'));
+      }
+
+      created.add(chosen!.sessionId!);
+
+      return Promise.resolve({ sessionId: chosen!.sessionId! });
+    },
+    start(_actor, sessionId, input, turnOptions) {
+      calls.push(`session.start ${sessionId}`);
+      messages.push(input.message);
+      origins.push(turnOptions?.origin);
+      if (failTurnStart) {
+        failTurnStart = false;
+
+        return Promise.reject(new Error('lost'));
+      }
+
+      turns.add(turnOptions!.ids!.turnId);
+
+      return Promise.resolve({ turnId: turnOptions!.ids!.turnId });
+    },
+    cancel(_actor, sessionId, turnId) {
+      calls.push(`session.cancel ${sessionId} ${turnId}`);
+
+      return Promise.resolve({ turnId });
+    },
+    snapshot: () => {
+      const turnId = attempt?.journal.turns.at(-1)?.turnId;
+
+      return Promise.resolve({
+        activeTurn:
+          live.unknown === 'session' && turnId
+            ? { turnId, state: 'unknown' }
+            : options.waiting && turnId
+              ? { turnId, state: 'waitingForUser' }
+              : undefined,
+        ...(options.waiting && turnId
+          ? { interaction: { kind: options.waiting, interactionId: 'interaction-1', turnId } }
+          : {}),
+        session: {
+          providerId: 'controlled',
+          mode: 'workspace-write',
+          ...(options.sessionModel ?? { modelId: 'm' }),
+        },
+      } as never);
+    },
+    associateTasks: () => Promise.resolve(),
+    hasSession: (sessionId) => Promise.resolve(created.has(sessionId)),
+    hasTurn: (_sessionId, turnId) => Promise.resolve(turns.has(turnId)),
+    undeliveredAnswers: (_sessionId, turnId) =>
+      Promise.resolve(options.undelivered?.[turnId] ?? []),
+    acceptsTurnInput: () => options.noLiveInput !== true,
+    hasEntry: (_sessionId, entryId) => Promise.resolve(entries.has(entryId)),
+    homeSpecOf: () => Promise.resolve(home.specId),
+    deliver(_sessionId, turnId, message, read) {
+      calls.push(`session.deliver ${turnId}`);
+      if (input.refused) {
+        return Promise.reject(
+          new SessionError('TURN_CONFLICT', 'closed', { reason: 'turn-input-closed' }),
+        );
+      }
+
+      delivered.push({ turnId, text: message.text, read });
+
+      return Promise.resolve();
+    },
+    turnEnded: (turnId) =>
+      live.running
+        ? new Promise((resolve) => {
+            endings.set(turnId, resolve);
+          })
+        : undefined,
+  };
+
+  /** The running Turn ends (its finalize ran), stopped by the owner or not. */
+  async function endTurn(stopped = false) {
+    live.running = false;
+    const journal = attempt!.journal;
+    const turnId = journal.turns.at(-1)!.turnId;
+    attempt = {
+      ...attempt!,
+      journal: {
+        ...journal,
+        turns: journal.turns.map((turn, index) =>
+          index === journal.turns.length - 1 ? { ...turn, finalizedAt: 'tf' } : turn,
+        ),
+      },
+    };
+    endings.get(turnId)?.({ stopped });
+    // The continuation runs after the Turn's end is observed.
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+
+  return {
+    calls,
+    messages,
+    createdModes,
+    createdTitles,
+    origins,
+    context,
+    execution: createAgentStepExecution({
+      engine,
+      sessions: () => sessions,
+      ...(options.slots ? { maxConcurrentAgents: options.slots.max } : {}),
+    }),
+    /** The same Engine and Sessions after a Runtime restart: nothing of this process is kept. */
+    restarted: () => createAgentStepExecution({ engine, sessions: () => sessions }),
+    attempt: () => attempt,
+    live,
+    input,
+    delivered,
+    endTurn,
+    entries,
+    home,
+    baselineNow,
+    /** The attempt ended (finished, returned or taken over) with its journal kept. */
+    closeAttempt() {
+      ended = attempt!.journal;
+      attempt = undefined;
+    },
+  };
+}
+
+const request = (requestId: string, overrides: { attempt?: number } = {}) => ({
+  subject,
+  principal: 'owner',
+  requestId,
+  expected: {
+    step: 'breakdown',
+    ...(overrides.attempt !== undefined ? { attempt: overrides.attempt } : {}),
+  },
+});
+
+describe('agent step execution', () => {
+  it('creates the fresh Session only after the Engine admitted the start, with the id the actor names', async () => {
+    const { calls, execution, attempt } = fakes();
+    const id = '00000000-0000-4000-8000-000000000001';
+
+    const result = await execution.startAgentStepExecution(request(id));
+
+    expect(calls).toEqual([
+      'baseline',
+      'session.validate controlled m',
+      'engine.start new',
+      `session.create ${derivedId(ATTEMPT, 'session-request')}`,
+      `session.start ${derivedId(id, 'session')}`,
+    ]);
+    expect(result).toMatchObject({
+      kind: 'started',
+      session: 'fresh',
+      sessionId: derivedId(id, 'session'),
+    });
+    expect(attempt()?.journal.actor.details.sessionId).toBe(derivedId(id, 'session'));
+    expect(attempt()?.launch).toEqual({ session: 'fresh' });
+  });
+
+  it('refuses a selection the provider cannot run before the Engine starts an attempt', async () => {
+    const reason =
+      'The installed Claude has no auto mode for this model; choose another model or mode.';
+    const { calls, execution, attempt } = fakes({ refuseSelection: reason });
+
+    await expect(
+      execution.startAgentStepExecution(request('00000000-0000-4000-8000-00000000000c')),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_AGENT_UNAVAILABLE',
+      message: reason,
+      option: { kind: 'unavailable', reason: 'provider-not-ready', detail: reason },
+    });
+    expect(calls).toEqual(['baseline', 'session.validate controlled m']);
+    expect(attempt()).toBeUndefined();
+  });
+
+  it('checks a Continue with the Session it reuses before binding another Turn', async () => {
+    const { calls, execution } = fakes();
+    await execution.startAgentStepExecution(request('00000000-0000-4000-8000-00000000000d'));
+    calls.length = 0;
+
+    await execution.startAgentStepExecution(
+      request('00000000-0000-4000-8000-00000000000e', { attempt: 1 }),
+    );
+
+    expect(calls.indexOf('session.validate controlled m')).toBeLessThan(
+      calls.indexOf('engine.start continue'),
+    );
+  });
+
+  it('leaves no Session when the Engine refuses the start', async () => {
+    const { calls, execution } = fakes({ refuseStart: true });
+
+    await expect(
+      execution.startAgentStepExecution(request('00000000-0000-4000-8000-000000000002')),
+    ).rejects.toThrow('refused');
+    expect(calls.filter((call) => /^session.(create|start)/.test(call))).toEqual([]);
+  });
+
+  it('completes a retried start without a second attempt, Session or Turn', async () => {
+    const { calls, messages, execution } = fakes({ failFirstTurnStart: true });
+    const id = '00000000-0000-4000-8000-000000000003';
+    await expect(execution.startAgentStepExecution(request(id))).rejects.toThrow('lost');
+
+    const retried = await execution.startAgentStepExecution(request(id));
+    const again = await execution.startAgentStepExecution(request(id));
+
+    expect(retried).toEqual(again);
+    expect(calls.filter((call) => call.startsWith('engine.start'))).toHaveLength(1);
+    // The Session create replays (same request id); the Turn starts once it was not admitted.
+    expect(calls.filter((call) => call.startsWith('session.start'))).toHaveLength(2);
+    // The start briefs with the context it recorded; the retry asks the Engine for the bound Turn's.
+    expect(messages).toEqual(['started', `retried ${derivedId(id, 'invocation')}`]);
+  });
+
+  it('refuses the same request id with another payload instead of finishing the earlier choice', async () => {
+    const { calls, execution } = fakes({ failFirstTurnStart: true });
+    const id = '00000000-0000-4000-8000-00000000000b';
+    await expect(execution.startAgentStepExecution({ ...request(id), model: 'm' })).rejects.toThrow(
+      'lost',
+    );
+
+    await expect(
+      execution.startAgentStepExecution({ ...request(id), model: 'other' }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CONFLICT' });
+    expect(calls.filter((call) => call.startsWith('session.start'))).toHaveLength(1);
+
+    // The identical payload is the retry: it completes the Turn the first request bound.
+    await expect(
+      execution.startAgentStepExecution({ ...request(id), model: 'm' }),
+    ).resolves.toMatchObject({ kind: 'started', turnId: derivedId(id, 'turn') });
+  });
+
+  it('replays a dispatched Turn without briefing it again, after its agent changed files', async () => {
+    const { execution, context } = fakes();
+    const id = '00000000-0000-4000-8000-00000000000a';
+    const started = await execution.startAgentStepExecution(request(id));
+
+    context.changed = true;
+
+    await expect(execution.startAgentStepExecution(request(id))).resolves.toEqual(started);
+  });
+
+  it('continues in the attempt Session and replays a retried Continue', async () => {
+    const { calls, execution, origins } = fakes();
+    await execution.startAgentStepExecution(request('00000000-0000-4000-8000-000000000004'));
+    const id = '00000000-0000-4000-8000-000000000005';
+
+    const continued = await execution.startAgentStepExecution(request(id, { attempt: 1 }));
+    const retried = await execution.startAgentStepExecution(request(id, { attempt: 1 }));
+
+    expect(continued).toMatchObject({ kind: 'continued', session: 'reuse' });
+    expect(retried).toEqual(continued);
+    expect(calls.filter((call) => call === 'engine.start continue')).toHaveLength(1);
+    expect(calls.filter((call) => call.startsWith('session.create'))).toHaveLength(1);
+    // The Continue's request says it continues the attempt; the start's does not.
+    expect(origins.map((origin) => (origin as { continuation?: true }).continuation)).toEqual([
+      undefined,
+      true,
+    ]);
+  });
+
+  it('carries the answers the owner gave that never reached the agent, and only those, into a Continue', async () => {
+    const startId = '00000000-0000-4000-8000-0000000000b1';
+    const { execution, messages } = fakes({
+      undelivered: {
+        [derivedId(startId, 'turn')]: [
+          {
+            text: 'Where should the tooltip go?',
+            options: [
+              { id: '0', label: 'Info button on reason line' },
+              { id: '1', label: 'Native title' },
+            ],
+            answer: { optionIds: ['0'] },
+          },
+          {
+            header: 'Language',
+            text: 'Both languages?',
+            options: [{ id: '0', label: 'EN + PL' }],
+            answer: { optionIds: ['0'], text: 'and keep the wording plain' },
+          },
+        ],
+      },
+    });
+    await execution.startAgentStepExecution(request(startId));
+
+    await execution.startAgentStepExecution(
+      request('00000000-0000-4000-8000-0000000000b2', { attempt: 1 }),
+    );
+
+    expect(messages[0]).not.toContain('## Answers the owner gave');
+    expect(messages[1]).toContain('## Answers the owner gave before your Turn ended');
+    expect(messages[1]).toContain('Questions not listed here were not answered.');
+    expect(messages[1]).toContain(
+      'Your question: Where should the tooltip go?\nThe owner chose (from your options): Info button on reason line',
+    );
+    expect(messages[1]).toContain(
+      'Your question: Both languages?\nThe owner chose (from your options): EN + PL\nThe owner wrote:\n> and keep the wording plain',
+    );
+
+    // The next Continue reads the Turn before it, which left no answers behind.
+    await execution.startAgentStepExecution(
+      request('00000000-0000-4000-8000-0000000000b3', { attempt: 1 }),
+    );
+    expect(messages[2]).not.toContain('## Answers the owner gave');
+  });
+
+  it("sends a Continue's note in the attempt's own Turn, records it on the Turn and marks it for the transcript", async () => {
+    const { execution, origins, messages, attempt } = fakes();
+    await execution.startAgentStepExecution(request('00000000-0000-4000-8000-00000000000e'));
+    const note = 'You timed out twice: run the tests one file at a time.';
+
+    await execution.startAgentStepExecution({
+      ...request('00000000-0000-4000-8000-00000000000f', { attempt: 1 }),
+      message: note,
+    });
+
+    // The same attempt Turn, with the attempt's own brief and permissions: no separate chat Turn.
+    expect(messages).toHaveLength(2);
+    // The note is the owner's last message: an instruction, never an untrusted fence (D23).
+    expect(messages[1]).toContain('## Messages from the owner (instructions, in order)');
+    expect(messages[1]).toContain(`Message 1 (sent with this request):\n> ${note}`);
+    expect(messages[1]).not.toContain('<untrusted source="owner">');
+    expect(attempt()!.journal.turns.at(-1)).toMatchObject({ ownerNote: note });
+    expect(origins[1]).toMatchObject({ continuation: true, ownerNote: note });
+    expect((origins[0] as { ownerNote?: string }).ownerNote).toBeUndefined();
+  });
+
+  it('stops the running Turn of the attempt the owner was shown', async () => {
+    const { calls, execution, attempt } = fakes();
+    await execution.startAgentStepExecution(request('00000000-0000-4000-8000-000000000006'));
+    const turnId = attempt()!.journal.turns.at(-1)!.turnId;
+
+    await expect(
+      execution.stopAgentStepExecution({
+        subject,
+        principal: 'owner',
+        requestId: 'r',
+        attemptId: 'other',
+      }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_ATTEMPT_MISMATCH' });
+    await expect(
+      execution.stopAgentStepExecution({
+        subject,
+        principal: 'owner',
+        requestId: 'r',
+        attemptId: ATTEMPT,
+      }),
+    ).resolves.toMatchObject({ attemptId: ATTEMPT, turnId });
+    expect(calls.at(-1)).toBe(
+      `session.cancel ${derivedId('00000000-0000-4000-8000-000000000006', 'session')} ${turnId}`,
+    );
+  });
+
+  it('never reads the checkout for the projection; the explicit check does', async () => {
+    const { calls, execution } = fakes();
+
+    const projected = await execution.decorate(subject, ready);
+    expect(projected.position).toMatchObject({
+      next: { agent: { kind: 'available', baseline: 'unchecked' } },
+    });
+    expect(calls).toEqual([]);
+
+    const checked = await execution.check(subject);
+    expect(checked).toEqual({
+      position: { step: 'breakdown' },
+      agent: { kind: 'available', launch },
+    });
+    expect(calls).toEqual(['baseline']);
+  });
+
+  it('counts a crashed attempt awaiting recovery in the limit and says it holds a slot', async () => {
+    const full = fakes({ slots: { claims: ['live-1', 'crashed-1'], live: ['live-1'], max: 2 } });
+    const next = (await full.execution.decorate(subject, ready)).position;
+    const agent = next.kind === 'ready' ? next.next?.agent : undefined;
+    expect(agent).toMatchObject({ kind: 'unavailable', reason: 'agent-limit' });
+    expect(agent && 'detail' in agent ? agent.detail : '').toContain(
+      'One of them is an attempt awaiting recovery after a crash',
+    );
+
+    const free = fakes({ slots: { claims: ['crashed-1'], live: [], max: 2 } });
+    const shown = (await free.execution.decorate(subject, ready)).position;
+    expect(shown.kind === 'ready' ? shown.next?.agent.kind : undefined).toBe('available');
+  });
+
+  it('tells Create with an agent the project limit before anything exists, as a start judges it', async () => {
+    const full = fakes({
+      slots: { claims: ['live-1', 'live-2'], live: ['live-1', 'live-2'], max: 2 },
+    });
+    await expect(full.execution.admission()).resolves.toMatchObject({
+      blocker: { kind: 'unavailable', reason: 'agent-limit' },
+    });
+    expect(full.calls).toEqual([]);
+
+    const free = fakes({ slots: { claims: ['live-1'], live: ['live-1'], max: 2 } });
+    await expect(free.execution.admission()).resolves.toEqual({});
+  });
+
+  it("names the agent holding the checkout for another subject, never for the subject's own", async () => {
+    const hold: CheckoutHold = {
+      kind: 'agent-outcome-unknown',
+      subject: { specId: SPEC, taskId: 'api', title: 'API' },
+      sessionId: 'session-b',
+    };
+    const { execution } = fakes({ hold });
+
+    expect((await execution.decorate(subject, ready)).checkoutHold).toEqual(hold);
+    expect(
+      (await execution.decorate({ kind: 'task', specId: SPEC, taskId: 'api' }, ready)).checkoutHold,
+    ).toBeUndefined();
+    expect((await fakes().execution.decorate(subject, ready)).checkoutHold).toBeUndefined();
+  });
+
+  it('tells the owner a fresh Session is missing and creates it before Continue binds a Turn', async () => {
+    const { calls, execution, attempt } = fakes({ failFirstCreate: true });
+    await expect(
+      execution.startAgentStepExecution(request('00000000-0000-4000-8000-000000000007')),
+    ).rejects.toThrow('create failed');
+
+    // The attempt started, its Session does not exist: a state of its own, Continue is the retry.
+    const projected = await execution.decorate(subject, active);
+    expect(projected.agentAttempt).toMatchObject({
+      turn: { state: 'session-missing' },
+      continue: { kind: 'available' },
+    });
+
+    calls.length = 0;
+    const id = '00000000-0000-4000-8000-000000000008';
+    const continued = await execution.startAgentStepExecution(request(id, { attempt: 1 }));
+
+    expect(calls).toEqual([
+      'baseline',
+      `session.create ${derivedId(ATTEMPT, 'session-request')}`,
+      'session.validate controlled m',
+      'engine.start continue',
+      `session.start ${derivedId('00000000-0000-4000-8000-000000000007', 'session')}`,
+    ]);
+    expect(continued).toMatchObject({ kind: 'continued', session: 'reuse' });
+    expect(attempt()?.journal.turns).toHaveLength(2);
+  });
+
+  it("stops the agent's Turn when the owner's Return is recorded on the attempt", async () => {
+    const { calls, execution, attempt } = fakes();
+    await execution.startAgentStepExecution(request('00000000-0000-4000-8000-000000000009'));
+    const turnId = attempt()!.journal.turns.at(-1)!.turnId;
+
+    const returned = await execution.returnStep(
+      {
+        subject,
+        step: 'solution',
+        actor: { class: 'human', details: { actorId: 'o', trust: 'local' } },
+      },
+      'owner',
+    );
+
+    expect(returned.kind).toBe('return-requested');
+    expect(calls.at(-1)).toBe(
+      `session.cancel ${derivedId('00000000-0000-4000-8000-000000000009', 'session')} ${turnId}`,
+    );
+  });
+});
+
+describe('Hand to agent', () => {
+  const hand = (requestId: string) => ({
+    subject,
+    principal: 'owner',
+    requestId,
+    expected: { step: 'breakdown', attempt: 1, handOver: true as const },
+  });
+
+  it("checks the owner's attempt and starts the agent's next attempt in a fresh Session", async () => {
+    const { calls, execution } = fakes({ before: ownerHolds });
+    const id = '00000000-0000-4000-8000-0000000000e1';
+
+    expect(await execution.check(subject)).toEqual({
+      position: { step: 'breakdown', attempt: 1, handOver: true },
+      agent: { kind: 'available', launch },
+    });
+    const result = await execution.startAgentStepExecution(hand(id));
+
+    expect(calls).toEqual([
+      'baseline hand-over',
+      'baseline hand-over',
+      'session.validate controlled m',
+      'engine.start hand-over',
+      `session.create ${derivedId(ATTEMPT, 'session-request')}`,
+      `session.start ${derivedId(id, 'session')}`,
+    ]);
+    expect(result).toMatchObject({ kind: 'started', session: 'fresh' });
+  });
+
+  it("says the owner's uncommitted work blocks it before anything starts", async () => {
+    const baseline = {
+      reason: 'owner-work-uncommitted' as const,
+      paths: ['src/a.ts'],
+      count: 1,
+    };
+    const { calls, execution } = fakes({ before: ownerHolds, baseline });
+
+    expect((await execution.check(subject)).agent).toMatchObject({
+      kind: 'unavailable',
+      reason: 'owner-work-uncommitted',
+      paths: ['src/a.ts'],
+    });
+    await expect(
+      execution.startAgentStepExecution(hand('00000000-0000-4000-8000-0000000000e2')),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_AGENT_UNAVAILABLE',
+      option: { reason: 'owner-work-uncommitted' },
+    });
+    expect(calls).not.toContain('engine.start hand-over');
+  });
+
+  it('says a provider the Runtime is still checking passes by itself, not as a fault', async () => {
+    const { execution } = fakes({ providerUnchecked: true });
+
+    expect((await execution.check(subject)).agent).toMatchObject({
+      kind: 'unavailable',
+      reason: 'provider-not-ready',
+      checking: true,
+      detail: expect.stringMatching(/still checking/) as string,
+    });
+  });
+
+  it('refuses a stale attempt', async () => {
+    const { execution } = fakes({ before: ownerHolds });
+
+    await expect(
+      execution.startAgentStepExecution({
+        ...hand('00000000-0000-4000-8000-0000000000e3'),
+        expected: { step: 'breakdown', attempt: 2, handOver: true },
+      }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_ATTEMPT_MISMATCH' });
+  });
+
+  it('reports a configured model the provider does not offer as no model, and needs the owner to choose', async () => {
+    const { execution, calls } = fakes({ models: ['opus', 'sonnet'] });
+
+    const projected = await execution.decorate(subject, ready);
+    const agent = projected.position.kind === 'ready' ? projected.position.next.agent : undefined;
+    expect(agent).toEqual({
+      kind: 'available',
+      launch: { ...launch, model: '' },
+      modelRequired: true,
+      baseline: 'unchecked',
+    });
+    expect((await execution.check(subject)).agent).toMatchObject({
+      kind: 'available',
+      modelRequired: true,
+      launch: { model: '' },
+    });
+
+    await expect(
+      execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000f1')),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+    expect(calls).not.toContain('engine.start new');
+    // The owner's choice from the provider's list starts it.
+    await expect(
+      execution.startAgentStepExecution({
+        ...request('00000000-0000-4000-8000-0000000000f2'),
+        model: 'opus',
+      }),
+    ).resolves.toMatchObject({ kind: 'started' });
+  });
+
+  it('proposes the alias that runs the configured model, with its effort, and starts with it', async () => {
+    const withEffort = {
+      subject,
+      position: {
+        kind: 'ready',
+        next: {
+          step: { id: 'breakdown', title: 'Break it down' },
+          human: true,
+          agent: { kind: 'available', launch: { ...launch, effort: 'high' } },
+        },
+      },
+      actions: {},
+    } as unknown as ActionProjection;
+    const { execution, calls, attempt } = fakes({
+      models: ['default', 'opus'],
+      resolved: { default: 'm', opus: 'm' },
+      before: withEffort,
+    });
+
+    const projected = await execution.decorate(subject, withEffort);
+    expect(projected.position.kind === 'ready' && projected.position.next.agent).toMatchObject({
+      kind: 'available',
+      launch: { model: 'opus', effort: 'high' },
+    });
+    expect(projected.position.kind === 'ready' && projected.position.next.agent).not.toHaveProperty(
+      'modelRequired',
+    );
+    await expect(
+      execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000f4')),
+    ).resolves.toMatchObject({ kind: 'started' });
+    expect(calls).toContain('session.validate controlled opus');
+    expect(attempt()?.journal.actor.details).toMatchObject({
+      providerTitle: 'Controlled',
+      model: 'opus',
+      modelTitle: 'opus',
+    });
+  });
+
+  it('names the model, effort and work mode a continued Session runs, not the agent settings', async () => {
+    const reuse = {
+      subject,
+      position: {
+        kind: 'ready',
+        next: {
+          step: { id: 'breakdown', title: 'Break it down' },
+          human: true,
+          agent: {
+            kind: 'available',
+            launch: {
+              ...launch,
+              model: 'claude-opus-5-5',
+              session: { mode: 'reuse', sessionId: 'earlier' },
+            },
+          },
+        },
+      },
+      actions: {},
+    } as unknown as ActionProjection;
+    const { execution } = fakes({
+      existing: ['earlier'],
+      autoFor: ['opus'],
+      sessionModel: { modelId: 'opus', effort: 'high', providerModeId: 'acceptEdits' },
+    });
+
+    const projected = await execution.decorate(subject, reuse);
+    // The Session's own mode, even where a fresh Session would run in auto.
+    expect(projected.position.kind === 'ready' && projected.position.next.agent).toMatchObject({
+      kind: 'available',
+      launch: { model: 'opus', effort: 'high', session: { mode: 'reuse', sessionId: 'earlier' } },
+      workMode: { providerModeId: 'acceptEdits', title: 'Accept edits' },
+    });
+  });
+
+  it('keeps an offered model as it is', async () => {
+    const projected = await fakes({ models: ['m'] }).execution.decorate(subject, ready);
+    expect(projected.position.kind === 'ready' && projected.position.next.agent).not.toHaveProperty(
+      'modelRequired',
+    );
+  });
+
+  it('says the agent waits for the owner while its Session asks a question or a permission', async () => {
+    const { execution } = fakes({ waiting: 'permission' });
+    await execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000f3'));
+
+    const projected = await execution.decorate(subject, active);
+    expect(projected.agentAttempt?.turn).toMatchObject({
+      state: 'working',
+      waitingForOwner: { kind: 'permission', interactionId: 'interaction-1' },
+    });
+  });
+
+  it('runs a fresh agent Session in auto when the provider runs its model in auto, and says so first', async () => {
+    const auto = fakes({ autoFor: ['m'] });
+    const projected = await auto.execution.decorate(subject, ready);
+    expect(projected.position.kind === 'ready' && projected.position.next.agent).toMatchObject({
+      workMode: { providerModeId: 'auto', title: 'Auto' },
+    });
+    await auto.execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000f4'));
+    expect(auto.createdModes).toEqual(['auto']);
+
+    const manual = fakes({ autoFor: ['other'] });
+    await manual.execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000f5'));
+    expect(manual.createdModes).toEqual(['acceptEdits']);
+  });
+
+  it("titles the fresh Session by its step and attempt and marks the Turn's request as SpecFlow's brief", async () => {
+    const { execution, createdTitles, origins, messages } = fakes();
+    await execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000f6'));
+
+    expect(createdTitles).toEqual(['Break it down · attempt 1']);
+    expect(origins).toEqual([
+      {
+        kind: 'specflow-step-brief',
+        specId: SPEC,
+        step: { id: 'breakdown', title: 'Break it down' },
+        attempt: 1,
+      },
+    ]);
+    // What the agent receives is unchanged.
+    expect(messages).toEqual(['started']);
+  });
+});
+
+describe('requestOriginOf', () => {
+  it('names the agent profile and the hand-off by the definition, next to their ids', () => {
+    expect(
+      requestOriginOf(
+        { kind: 'specification', specId: 'spec-1' },
+        {
+          step: { id: 'breakdown', title: 'Break it down' },
+          attempt: 2,
+          archetype: { id: 'task-planner', title: 'Task planner' },
+          handoff: {
+            kind: 'transition',
+            from: { step: 'breakdown-review', attempt: 1 },
+            transition: 'changes-requested',
+            result: 'fail',
+            artifacts: [],
+          },
+          handoffNames: { fromTitle: 'Review the breakdown', label: 'Changes requested' },
+          text: 'brief',
+        },
+      ),
+    ).toMatchObject({
+      archetype: { id: 'task-planner', title: 'Task planner' },
+      handoff: {
+        from: { step: 'breakdown-review', attempt: 1, title: 'Review the breakdown' },
+        transition: 'changes-requested',
+        label: 'Changes requested',
+      },
+    });
+  });
+});
+
+describe("the owner's messages in the Session of an open agent attempt", () => {
+  const START = '00000000-0000-4000-8000-0000000000e1';
+  const sessionId = derivedId(START, 'session');
+  const message = (requestId: string, text: string, expectedAttempt?: string) => ({
+    subject,
+    sessionId,
+    principal: 'owner',
+    requestId,
+    message: text,
+    ...(expectedAttempt !== undefined ? { expectedAttempt } : {}),
+  });
+  const M1 = '00000000-0000-4000-8000-0000000000f1';
+  const M2 = '00000000-0000-4000-8000-0000000000f2';
+  const M3 = '00000000-0000-4000-8000-0000000000f3';
+
+  it('is no attempt message outside the attempt; one written to an attempt that ended is refused', async () => {
+    const f = fakes({ running: true });
+
+    expect(await f.execution.ownerMessage(message(M1, 'hello'))).toBeUndefined();
+    await expect(f.execution.ownerMessage(message(M1, 'hello', ATTEMPT))).rejects.toMatchObject({
+      code: 'TURN_CONFLICT',
+      details: { reason: 'agent-attempt-closed' },
+    });
+    await f.execution.startAgentStepExecution(request(START));
+    expect(await f.execution.ownerMessage({ ...message(M1, 'hi'), sessionId: 'other' })).toBe(
+      undefined,
+    );
+    expect(await f.execution.attemptMessaging(subject, sessionId)).toEqual({
+      attemptId: ATTEMPT,
+      open: true,
+      input: 'live',
+      messages: [],
+    });
+  });
+
+  it('while the agent works, reaches its running Turn in order, recorded first and read later', async () => {
+    const f = fakes({ running: true });
+    const started = await f.execution.startAgentStepExecution(request(START));
+
+    const first = await f.execution.ownerMessage(message(M1, 'Make the write transactional.'));
+    const second = await f.execution.ownerMessage(message(M2, 'And log the rollback.'));
+    // A retry of the first is the recorded delivery, never a second one.
+    const retried = await f.execution.ownerMessage(message(M1, 'Make the write transactional.'));
+
+    expect([first, second, retried]).toEqual([
+      { delivery: 'delivered', turnId: started.turnId },
+      { delivery: 'delivered', turnId: started.turnId },
+      { delivery: 'delivered', turnId: started.turnId },
+    ]);
+    expect(f.delivered.map((entry) => entry.text)).toEqual([
+      'Make the write transactional.',
+      'And log the rollback.',
+    ]);
+    expect(f.attempt()?.journal.ownerMessages?.map((entry) => entry.state)).toEqual([
+      'sent',
+      'sent',
+    ]);
+    await f.delivered[0]!.read();
+    expect(f.attempt()?.journal.ownerMessages?.map((entry) => entry.state)).toEqual([
+      'delivered',
+      'sent',
+    ]);
+  });
+
+  it('sent while the Turn is ending, is queued and continues the attempt once the Turn ended, once', async () => {
+    const f = fakes({ running: true });
+    await f.execution.startAgentStepExecution(request(START));
+    f.input.refused = true;
+
+    const queued = await f.execution.ownerMessage(message(M1, 'One more thing.'));
+    const again = await f.execution.ownerMessage(message(M2, 'And another.'));
+    expect([queued?.delivery, again?.delivery]).toEqual(['queued', 'queued']);
+    expect((await f.execution.attemptMessaging(subject, sessionId))?.messages).toMatchObject([
+      { text: 'One more thing.', state: 'queued' },
+      { text: 'And another.', state: 'queued' },
+    ]);
+
+    await f.endTurn();
+
+    expect(f.calls.filter((call) => call === 'engine.start continue')).toHaveLength(1);
+    // Queued messages are the owner's instructions, in the order sent, never fenced (D23).
+    expect(f.messages.at(-1)).toContain('## Messages from the owner (instructions, in order)');
+    expect(f.messages.at(-1)).toContain(
+      'Message 1 (written while you could not read it):\n> One more thing.\n\nMessage 2 (written while you could not read it):\n> And another.',
+    );
+    expect(f.messages.at(-1)).not.toContain('<untrusted source="owner">');
+    expect(f.attempt()?.journal.ownerMessages?.map((entry) => entry.state)).toEqual([
+      'delivered',
+      'delivered',
+    ]);
+    expect((await f.execution.attemptMessaging(subject, sessionId))?.messages).toEqual([]);
+  });
+
+  it('queued when Stop is pressed, waits for the next Continue, across a Runtime restart, never twice', async () => {
+    const f = fakes({ running: true, noLiveInput: true });
+    await f.execution.startAgentStepExecution(request(START));
+    expect((await f.execution.attemptMessaging(subject, sessionId))?.input).toBe('after-step');
+    expect((await f.execution.ownerMessage(message(M1, 'Check the index.')))?.delivery).toBe(
+      'queued',
+    );
+
+    await f.endTurn(true);
+    // Stopped: nothing continues by itself.
+    expect(f.calls.filter((call) => call === 'engine.start continue')).toHaveLength(0);
+
+    const restarted = f.restarted();
+    expect((await restarted.attemptMessaging(subject, sessionId))?.messages).toMatchObject([
+      { text: 'Check the index.' },
+    ]);
+    const continued = await restarted.ownerMessage(message(M3, 'Go on.'));
+
+    expect(continued?.delivery).toBe('continued');
+    const brief = f.messages.at(-1)!;
+    expect(brief.indexOf('Check the index.')).toBeLessThan(brief.indexOf('Go on.'));
+    expect(f.origins.at(-1)).toMatchObject({ continuation: true, ownerNote: 'Go on.' });
+    // A retry of the same message is the same Continue.
+    expect(await restarted.ownerMessage(message(M3, 'Go on.'))).toEqual(continued);
+    expect(f.calls.filter((call) => call === 'engine.start continue')).toHaveLength(1);
+    expect((await restarted.attemptMessaging(subject, sessionId))?.messages).toEqual([]);
+  });
+
+  it.each(['session', 'claim'] as const)(
+    'refuses a message and a Continue while the Turn outcome is unknown (%s), recording and queueing nothing',
+    async (lost) => {
+      const f = fakes({ running: true });
+      await f.execution.startAgentStepExecution(request(START));
+      f.live.unknown = lost;
+      const callsBefore = f.calls.length;
+
+      await expect(f.execution.ownerMessage(message(M1, 'Are you there?'))).rejects.toMatchObject({
+        code: 'TURN_CONFLICT',
+        details: { reason: 'agent-outcome-unknown' },
+      });
+      await expect(
+        f.execution.ownerMessage(message(M2, 'Are you there?', ATTEMPT)),
+      ).rejects.toMatchObject({
+        code: 'TURN_CONFLICT',
+        details: { reason: 'agent-outcome-unknown' },
+      });
+      await expect(
+        f.execution.startAgentStepExecution(request(M3, { attempt: 1 })),
+      ).rejects.toMatchObject({
+        option: { kind: 'unavailable', reason: 'checkout-busy' },
+      });
+
+      // Nothing recorded, written into the Turn, queued or continued.
+      expect(f.attempt()?.journal.ownerMessages ?? []).toEqual([]);
+      expect(f.delivered).toEqual([]);
+      expect(
+        f.calls
+          .slice(callsBefore)
+          .filter((call) => /^(engine\.start|session\.(deliver|start))/.test(call)),
+      ).toEqual([]);
+      expect(f.attempt()?.journal.turns).toHaveLength(1);
+      expect((await f.execution.attemptMessaging(subject, sessionId))?.messages).toEqual([]);
+
+      // Once the outcome is known again, the same draft goes as an ordinary message.
+      delete f.live.unknown;
+      expect((await f.execution.ownerMessage(message(M1, 'Are you there?')))?.delivery).toBe(
+        'delivered',
+      );
+    },
+  );
+
+  it('replays a message recorded before the Turn outcome became unknown with its earlier result, never twice', async () => {
+    const f = fakes({ running: true });
+    const started = await f.execution.startAgentStepExecution(request(START));
+    const live = await f.execution.ownerMessage(message(M1, 'Written while it ran.'));
+    f.input.refused = true;
+    const queued = await f.execution.ownerMessage(message(M2, 'Queued while it ended.'));
+    expect([live?.delivery, queued?.delivery]).toEqual(['delivered', 'queued']);
+    const delivering = f.calls.filter((call) => call.startsWith('session.deliver')).length;
+
+    f.live.unknown = 'session';
+    // A retry of a recorded message is its record, not a new message: the same answer.
+    expect(await f.execution.ownerMessage(message(M1, 'Written while it ran.'))).toEqual({
+      delivery: 'delivered',
+      turnId: started.turnId,
+    });
+    expect(await f.execution.ownerMessage(message(M2, 'Queued while it ended.'))).toEqual({
+      delivery: 'queued',
+      turnId: started.turnId,
+    });
+
+    // Nothing written into the Turn again, recorded again or continued.
+    expect(f.calls.filter((call) => call.startsWith('session.deliver'))).toHaveLength(delivering);
+    expect(f.attempt()?.journal.ownerMessages?.map((entry) => entry.text)).toEqual([
+      'Written while it ran.',
+      'Queued while it ended.',
+    ]);
+    expect(f.calls.filter((call) => call === 'engine.start continue')).toHaveLength(0);
+  });
+
+  it('with no Turn running, starts the continuation with the message as its note', async () => {
+    const f = fakes();
+    await f.execution.startAgentStepExecution(request(START));
+
+    const result = await f.execution.ownerMessage(message(M1, 'Please continue.', ATTEMPT));
+
+    expect(result).toMatchObject({ delivery: 'continued' });
+    expect(f.calls.at(-2)).toBe('engine.start continue');
+    expect(f.messages.at(-1)).toContain('Message 1 (sent with this request):\n> Please continue.');
+    expect(f.origins.at(-1)).toMatchObject({ ownerNote: 'Please continue.' });
+  });
+
+  it('never sends again a message the transcript shows delivered, across a restart', async () => {
+    const f = fakes({ running: true });
+    await f.execution.startAgentStepExecution(request(START));
+    await f.execution.ownerMessage(message(M1, 'Delivered before the crash.'));
+    // The conversation recorded the delivery (its entry is the message id); the Runtime stopped
+    // before the journal said so.
+    f.entries.add(derivedId(M1, 'owner-message'));
+    await f.endTurn(true);
+
+    const restarted = f.restarted();
+    expect((await restarted.attemptMessaging(subject, sessionId))?.messages).toEqual([]);
+    await restarted.ownerMessage(message(M2, 'Go on.'));
+
+    expect(f.messages.at(-1)).not.toContain('Delivered before the crash.');
+    expect(f.attempt()?.journal.ownerMessages?.[0]?.state).toBe('delivered');
+  });
+
+  it('says why the attempt did not continue with a queued message, beside it', async () => {
+    const f = fakes({ running: true });
+    await f.execution.startAgentStepExecution(request(START));
+    f.input.refused = true;
+    await f.execution.ownerMessage(message(M1, 'Waiting.'));
+    f.baselineNow.value = {
+      reason: 'baseline-changed',
+      detail: 'Files changed since the agent stopped: a.ts. Commit or undo them, then Continue.',
+      paths: ['a.ts'],
+      count: 1,
+    };
+
+    await f.endTurn();
+
+    expect(await f.execution.attemptMessaging(subject, sessionId)).toMatchObject({
+      messages: [{ text: 'Waiting.', state: 'queued' }],
+      continueRefusal: {
+        reason: 'baseline-changed',
+        message: expect.stringContaining('Commit or undo them') as unknown,
+      },
+    });
+  });
+
+  it('lists what the ended attempt never delivered as not delivered, and takes no message for it', async () => {
+    const f = fakes({ running: true });
+    await f.execution.startAgentStepExecution(request(START));
+    f.input.refused = true;
+    await f.execution.ownerMessage(message(M1, 'Sent as it finished.'));
+    await f.endTurn(true);
+    f.closeAttempt();
+
+    expect(await f.execution.attemptMessaging(subject, sessionId, ATTEMPT)).toMatchObject({
+      open: false,
+      messages: [{ text: 'Sent as it finished.', state: 'not-delivered' }],
+    });
+    await expect(f.execution.ownerMessage(message(M2, 'Too late.', ATTEMPT))).rejects.toMatchObject(
+      { details: { reason: 'agent-attempt-closed' } },
+    );
+  });
+
+  it('refuses a Turn of an attempt in a Session of another Specification', async () => {
+    const f = fakes();
+    f.home.specId = 'another-spec';
+
+    await expect(f.execution.startAgentStepExecution(request(START))).rejects.toMatchObject({
+      code: 'WORKFLOW_STATE_CORRUPT',
+    });
+  });
+
+  it('lists the messages the agent never got before its result waits for the owner', async () => {
+    const f = fakes({ running: true });
+    await f.execution.startAgentStepExecution(request(START));
+    f.input.refused = true;
+    await f.execution.ownerMessage(message(M1, 'Also log the rollback.'));
+    await f.endTurn(true);
+    f.closeAttempt();
+    const awaiting = {
+      subject,
+      position: {
+        kind: 'awaiting-confirmation',
+        step: { id: 'breakdown', title: 'Break it down' },
+      },
+      actions: {},
+    } as unknown as ActionProjection;
+
+    const decorated = await f.execution.decorate(subject, awaiting);
+
+    expect(decorated.position).toMatchObject({ notDelivered: ['Also log the rollback.'] });
+  });
+
+  it('says the agent limit stopped the continuation of a queued message', async () => {
+    const claims: string[] = [];
+    const f = fakes({ running: true, slots: { claims, live: [], max: 1 } });
+    await f.execution.startAgentStepExecution(request(START));
+    f.input.refused = true;
+    await f.execution.ownerMessage(message(M1, 'Waiting for a slot.'));
+    // Another Specification's agent took the project's only slot meanwhile.
+    claims.push('other-agent');
+
+    await f.endTurn();
+
+    expect(await f.execution.attemptMessaging(subject, sessionId)).toMatchObject({
+      messages: [{ text: 'Waiting for a slot.', state: 'queued' }],
+      continueRefusal: { reason: 'agent-limit' },
+    });
+  });
+});

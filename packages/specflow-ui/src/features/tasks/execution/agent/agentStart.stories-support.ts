@@ -1,0 +1,149 @@
+import type { AgentLaunch, AgentOption } from '@nevo/specflow-contracts/workflow';
+
+/*
+ * The Runtime's answers about an agent for the step "Implementation" of the story Task, one per case
+ * of Run with agent: shared by the stories and the component tests.
+ */
+
+export const SESSION_ID = 's-7f3a';
+export const SESSION_TITLE = 'Implement token exchange';
+
+/**
+ * Another Task of the same Specification, whose agent holds the checkout or left files behind: never
+ * the story Task itself, whose page the dialog opens over.
+ */
+export const HOLDER_SESSION_ID = 's-2c9e';
+export const HOLDER_SESSION_TITLE = 'Implement session refresh limits';
+export const HOLDER_TASK = { taskId: 't-07', title: 'Rate-limit session refresh' } as const;
+
+const fresh: AgentLaunch = {
+  archetype: 'implementer',
+  provider: 'claude',
+  model: 'claude-sonnet',
+  effort: 'high',
+  session: { mode: 'fresh' },
+};
+
+/** The step each case is about: an independent facet is a Review, the others are Implementation. */
+export function stepOfAgentCase(agentCase: AgentCase): { id: string; title: string } {
+  return agentCase === 'independent'
+    ? { id: 'review', title: 'Review' }
+    : { id: 'implement', title: 'Implementation' };
+}
+
+export type AgentCase =
+  | 'fresh'
+  | 'reuse'
+  | 'independent'
+  | 'dirty'
+  | 'dirty-taken-over'
+  | 'no-agent'
+  | 'provider-not-ready'
+  | 'model-not-offered'
+  | 'session-gone'
+  | 'checkout-busy'
+  | 'agent-limit'
+  | 'profile-missing';
+
+/**
+ * Hand to agent from the owner's own attempt while the owner's changes are not committed: the check
+ * names them (the projection, which reads no Git, offers the fresh agent).
+ */
+export const ownerWorkOption: AgentOption = {
+  kind: 'unavailable',
+  reason: 'owner-work-uncommitted',
+  paths: ['src/auth/refresh.ts', 'src/auth/refresh.test.ts'],
+  count: 2,
+  launch: fresh,
+};
+
+export const agentOptions: Record<AgentCase, AgentOption> = {
+  fresh: {
+    kind: 'available',
+    launch: fresh,
+    baseline: 'unchecked',
+    // The Runtime names the work mode a new Session of this launch runs in.
+    workMode: { providerModeId: 'acceptEdits', title: 'Accept edits' },
+  },
+  reuse: {
+    kind: 'available',
+    launch: { ...fresh, session: { mode: 'reuse', sessionId: SESSION_ID } },
+    baseline: 'unchecked',
+  },
+  independent: {
+    kind: 'available',
+    launch: { ...fresh, archetype: 'reviewer' },
+    independent: true,
+    baseline: 'unchecked',
+  },
+  dirty: {
+    kind: 'unavailable',
+    reason: 'dirty-baseline',
+    paths: ['package.json', 'scratch-notes.txt', 'src/auth/refresh.ts'],
+    count: 3,
+    launch: fresh,
+  },
+  // What the agent left in another Task's step the owner took over (dogfood 5, D8).
+  'dirty-taken-over': {
+    kind: 'unavailable',
+    reason: 'dirty-baseline',
+    paths: ['src/auth/exchange.ts', 'src/auth/exchange.test.ts'],
+    count: 2,
+    leftBy: {
+      ended: 'taken-over',
+      subject: { specId: 'sso', ...HOLDER_TASK },
+      sessionId: HOLDER_SESSION_ID,
+    },
+    launch: fresh,
+  },
+  'no-agent': { kind: 'unavailable', reason: 'provider-not-chosen' },
+  'provider-not-ready': {
+    kind: 'unavailable',
+    reason: 'provider-not-ready',
+    detail: 'Claude is not signed in on this machine. Sign in with the Claude CLI, then try again.',
+    launch: fresh,
+  },
+  // The role's settings name a model the provider does not offer (dogfood #189:
+  // `claude-opus-5-5` while Claude Code offers `opus`): no model is assigned and the owner chooses.
+  'model-not-offered': {
+    kind: 'available',
+    launch: { ...fresh, model: '' },
+    modelRequired: true,
+    baseline: 'unchecked',
+  },
+  'session-gone': {
+    kind: 'unavailable',
+    reason: 'session-unavailable',
+    launch: { ...fresh, session: { mode: 'reuse', sessionId: SESSION_ID } },
+  },
+  // Another Task of this Specification has an agent working in the same worktree: named by the
+  // Task it works on and its Session (whose title names the step), never by a Session id.
+  'checkout-busy': {
+    kind: 'unavailable',
+    reason: 'checkout-busy',
+    detail:
+      "The agent working on Rate-limit session refresh is working in this checkout; wait until it stops. Agents in other Specifications' worktrees do not block this one.",
+    holder: {
+      kind: 'agent-working',
+      subject: { specId: 'sso', ...HOLDER_TASK },
+      sessionId: HOLDER_SESSION_ID,
+    },
+    launch: fresh,
+  },
+  // Agents of three other Specifications work in their own worktrees: the project's limit.
+  'agent-limit': {
+    kind: 'unavailable',
+    reason: 'agent-limit',
+    detail:
+      '3 agents are already working in this project, as many as it allows at once (sessions.maxConcurrentAgents: 3). This one can start when one of them stops.',
+    launch: fresh,
+  },
+  // The archetype names an agent profile file the Specification's checkout does not have.
+  'profile-missing': {
+    kind: 'unavailable',
+    reason: 'profile-missing',
+    detail:
+      'The agent profile of the archetype "implementer", .agents/skills/nevo-agents-implementer/SKILL.md, is not a file in the Specification\'s checkout (it is missing, a folder, a symbolic link or outside the repository), so the agent cannot read it. Often the Specification\'s branch is older than the Project Home\'s definitions: update the branch from the integration branch so it has the file. Otherwise add the file to the repository, or correct or remove "profile" in the agent archetype definition "implementer".',
+    launch: fresh,
+  },
+};

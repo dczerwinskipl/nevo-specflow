@@ -17,6 +17,7 @@ import { transitionWork } from '../lifecycle/reducer';
 import {
   countActionOpened,
   countActionTransition,
+  countNotice,
   countWorkOpened,
   countWorkTransition,
   hasToolActions,
@@ -51,6 +52,10 @@ interface FactDependencies extends Pick<StoreDatabase, 'get' | 'run'> {
     workId?: string,
     existing?: string,
     digest?: WorkDigest,
+    error?: ConversationEntry['error'],
+    notice?: ConversationEntry['notice'],
+    origin?: ConversationEntry['origin'],
+    delivered?: { readonly messageId: string },
   ): ConversationEntry;
   reviseWorkDigest(this: void, session: StoredSession, turn: StoredTurn): void;
 }
@@ -72,6 +77,32 @@ export function createProviderFacts({
   reviseWorkDigest,
   telemetry,
 }: FactDependencies) {
+  /**
+   * While the current activity is this tool Work, it names the Work's newest action still running
+   * (its title, operation and subject), so a client says it in its own words; once none runs, only
+   * the Work itself (its title), never an action that has closed.
+   */
+  function nameRunningAction(s: ReturnType<typeof session>, w: WorkSummary): void {
+    const activity = s.snapshot.currentActivity;
+    if (activity?.workId !== w.workId || activity.kind !== 'tool') {
+      return;
+    }
+
+    const live = get(
+      "SELECT data FROM actions WHERE work=? AND json_extract(data,'$.state') IN ('queued','active','waiting') ORDER BY ordinal DESC LIMIT 1",
+      w.workId,
+    );
+    const running = live ? decode<ToolActionSummary>(live) : undefined;
+    s.snapshot.currentActivity = {
+      turnId: activity.turnId,
+      workId: activity.workId,
+      kind: activity.kind,
+      ...(running?.operation ? { operation: running.operation } : {}),
+      ...(running?.subject ? { subject: running.subject } : {}),
+      label: prefix(Buffer.from(running?.title.text ?? w.title.text, 'utf8'), 1024),
+    };
+  }
+
   function applyFact(c: Extract<StoreCommand, { op: 'fact' }>, effectVerified = false): boolean {
     const s = session(c.sessionId),
       t = turn(c.turnId, c.sessionId);
@@ -114,6 +145,24 @@ export function createProviderFacts({
       settle(s, t, f.outcome, f.error);
 
       return true;
+    }
+
+    if (f.kind === 'owner-message') {
+      // The owner's own words, at the point of the Turn where the provider delivered them; the
+      // entry is the message's id, so its delivery is provable from the store after a restart.
+      entry(
+        s,
+        c.turnId,
+        'request',
+        preview(body(c.sessionId, f.text)),
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        { messageId: f.key },
+      );
     }
 
     if (f.kind === 'lost') {
@@ -202,6 +251,8 @@ export function createProviderFacts({
         kind: f.workKind,
         state: 'active',
         title: { text: f.title, complete: true },
+        ...(f.operation ? { operation: f.operation } : {}),
+        ...(f.subject ? { subject: f.subject } : {}),
         createdAt: now(),
         updatedAt: now(),
       };
@@ -275,6 +326,7 @@ export function createProviderFacts({
         state: 'active',
         title: { text: f.title, complete: true },
         operation: f.operation ?? 'other',
+        ...(f.subject ? { subject: f.subject } : {}),
         createdAt: now(),
         updatedAt: now(),
       };
@@ -289,6 +341,16 @@ export function createProviderFacts({
         JSON.stringify(action),
       );
       w.actionCount = (w.actionCount ?? 0) + 1;
+      // The Work is named by its first ToolAction.
+      if (w.actionCount === 1) {
+        w.operation = action.operation;
+        if (action.subject) {
+          w.subject = action.subject;
+        }
+      }
+
+      nameRunningAction(s, w);
+
       w.revision++;
       w.updatedAt = now();
       run('UPDATE work SET data=? WHERE id=?', JSON.stringify(w), w.workId);
@@ -317,12 +379,26 @@ export function createProviderFacts({
         }
 
         action.state = f.state;
+        if (f.state === 'failed' && f.error) {
+          action.error = f.error;
+        }
+
         action.revision++;
         action.updatedAt = now();
         run('UPDATE actions SET data=? WHERE id=?', JSON.stringify(action), action.actionId);
       }
 
       const w = decode<WorkSummary>(get('SELECT data FROM work WHERE id=?', String(row!.work)));
+      nameRunningAction(s, w);
+      // The Work's first failure names what failed and why, so its row can say it.
+      if (action.state === 'failed' && f.error && !w.failure) {
+        w.failure = {
+          ...(action.subject ? { subject: action.subject } : {}),
+          message: f.error.message,
+          ...(f.error.reason ? { reason: f.error.reason } : {}),
+        };
+      }
+
       w.revision++;
       w.updatedAt = now();
       run('UPDATE work SET data=? WHERE id=?', JSON.stringify(w), w.workId);
@@ -378,7 +454,18 @@ export function createProviderFacts({
           fail('SESSION_INPUT_INVALID', 'Cannot append text to settled Work.');
         }
 
+        // SpecFlow's own note (its first text carries the notice): counted apart from the agent's
+        // progress notes.
+        if (!existing && f.notice && w.kind === 'commentary' && t.work) {
+          t.work = countNotice(t.work);
+        }
+
         w.content = ref;
+        // Narration Work reads as its own words (Work history shows its title), never a kind.
+        if (w.kind === 'commentary' || w.kind === 'reasoning') {
+          w.title = preview(ref);
+        }
+
         w.revision++;
         w.updatedAt = now();
         run('UPDATE work SET data=? WHERE id=?', JSON.stringify(w), w.workId);
@@ -393,6 +480,9 @@ export function createProviderFacts({
           preview(ref),
           undefined,
           entryId,
+          undefined,
+          undefined,
+          f.notice ? { severity: f.notice } : undefined,
         ).id;
         if (f.channel === 'answer') {
           t.summary.finalAnswer = preview(ref);
@@ -456,6 +546,11 @@ export function createProviderFacts({
         workId: w.workId,
         revision: 1,
       };
+      // The Work says which kind of request it is (a client never guesses it from a title).
+      w.interaction = f.interaction.kind === 'permission' ? 'permission' : 'question';
+      w.revision++;
+      run('UPDATE work SET data=? WHERE id=?', JSON.stringify(w), w.workId);
+      emit(s, 'work', { turnId: c.turnId, items: [w] });
       run(
         'INSERT INTO interactions VALUES(?,?,?,?,?,?)',
         i.interactionId,

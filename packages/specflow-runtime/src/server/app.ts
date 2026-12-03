@@ -1,26 +1,38 @@
+import type { FirstStepNotStarted } from '@nevo/specflow-contracts/workflow';
 import compress from '@fastify/compress';
+import type { AgentStepOrigin } from '@nevo/specflow-contracts/sessions';
 import cookie from '@fastify/cookie';
 import { RuntimeInfoResponseSchema } from '@nevo/specflow-contracts/runtime';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
-import { openWorkflow, withCheckoutQuiescence } from '@nevo/specflow-engine';
+import { openAgentAttempts, openWorkflow, withCheckoutQuiescence } from '@nevo/specflow-engine';
 import Fastify, {
   type FastifyInstance,
   type FastifyServerOptions,
   type RawServerBase,
 } from 'fastify';
 
-import { authCookieNames, createAuthFeature, type AuthFeatureDependencies } from '../features/auth';
+import {
+  authCookieNames,
+  createAuthFeature,
+  type AuthFeatureDependencies,
+  type RequestAuthorization,
+} from '../features/auth';
 import type { RuntimeConfig } from '../config/types';
 import {
   checkoutSessions,
+  DEFAULT_MAX_CONCURRENT_AGENTS,
   createSessionsFeature,
+  type AgentStepOrigins,
+  type AgentTurnAdmission,
+  type SessionsRuntime,
   projectSessionStoreDirectory,
   runtimeCheckoutQuiescence,
   type SessionReferenceOwner,
   type SessionDriver,
 } from '../features/sessions';
 import {
-  createEngineTaskProgress,
+  createEngineAttemptAttention,
+  createEngineOverviewExecution,
   createEngineTaskSources,
   createProjectTaskEngine,
   createEngineWorkspaceTasks,
@@ -32,7 +44,19 @@ import {
   createEngineWorkspaceDocuments,
   type DocumentsFeatureDependencies,
 } from '../features/documents';
-import { createWorkflowFeature, type WorkflowFeatureDependencies } from '../features/workflow';
+import { createGitFeature } from '../features/git';
+import {
+  createWorkflowFeature,
+  demoAgentAvailability,
+  type WorkflowFeatureDependencies,
+} from '../features/workflow';
+import {
+  agentStepOrigins,
+  agentStepTitle,
+  createAgentExecutionFeature,
+  createUnavailableAgentStepExecutionFeature,
+  shownSessionTitle,
+} from '../features/agent-execution';
 import {
   createDocsFeature,
   openProjectDocumentLookup,
@@ -43,6 +67,7 @@ import { createWorkspaceOccupancy, createWorkspacesFeature } from '../features/w
 import {
   createEngineAssociationTargets,
   createSessionAssociationsFeature,
+  createSpecificationSessionInput,
   createStoreSessionAssociations,
   createWorkspaceSessionContribution,
   type AssociationTargets,
@@ -92,6 +117,10 @@ export interface RuntimeAppDependencies {
     driver?: SessionDriver | readonly SessionDriver[];
     /** Engine facts of associated Specifications and Tasks (default: the Engine, project mode). */
     targets?: AssociationTargets;
+    /** Agent step origins of Sessions (default: the Engine's attempt records, project mode). */
+    agentStepOrigins?: AgentStepOrigins;
+    /** Agent attempt Turns of Sessions (default: the agent-execution feature, project mode). */
+    agentTurns?: AgentTurnAdmission;
   };
   readonly auth?: AuthFeatureDependencies;
   readonly specs?: SpecsFeatureDependencies;
@@ -219,9 +248,43 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
   // Which checkouts agent Session Turns work in: Close never removes one of them (and holds a
   // checkout against new Turns while it removes it).
   const workspaceOccupancy = createWorkspaceOccupancy();
+  // Project mode: a write Turn of a Specification's Session gets an invocation capability and
+  // writes through the local agent broker (D11).
+  // Agent step execution: the Session coordinator is read at request time (the Sessions feature owns it).
+  const sessionsHolder: { runtime?: SessionsRuntime } = {};
+  const agentExecution =
+    mode === 'project' && engine
+      ? createAgentExecutionFeature({
+          engine,
+          projectDocument,
+          coordinator: () => sessionsHolder.runtime?.coordinator,
+          projectId: () => engine.context.project.projectId,
+          maxConcurrentAgents:
+            config.sessions?.maxConcurrentAgents ?? DEFAULT_MAX_CONCURRENT_AGENTS,
+          ...(config.sessions?.agentInstructions !== undefined
+            ? { agentInstructions: config.sessions.agentInstructions }
+            : {}),
+          progress: { registry: progressRegistry, stream: progressStream },
+        })
+      : undefined;
   const sessionsFeature = createSessionsFeature({
     ...(engine ? { engine } : {}),
+    ...(dependencies.sessions?.agentStepOrigins
+      ? { agentStepOrigins: dependencies.sessions.agentStepOrigins }
+      : mode === 'project' && taskEngine
+        ? {
+            agentStepOrigins: (specId: string) => agentStepOrigins(taskEngine.openWorkflow, specId),
+          }
+        : {}),
     workspaceOccupancy,
+    ...(agentExecution
+      ? {
+          invocationCapabilities: agentExecution.capabilities,
+          settleAgentAttempt: agentExecution.settleAgentAttempt,
+          agentTurns: agentExecution.agentTurns,
+        }
+      : {}),
+    ...(dependencies.sessions?.agentTurns ? { agentTurns: dependencies.sessions.agentTurns } : {}),
     config: mode === 'project' ? config.sessions : undefined,
     storage:
       dependencies.sessions?.storage ??
@@ -243,6 +306,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
         }
       : {}),
   });
+  sessionsHolder.runtime = sessionsFeature.runtime;
   // The association registry: the demo catalogue, or the Session store behind the Engine facts.
   const associationTargets =
     demo?.associationTargets ??
@@ -270,20 +334,65 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
   // and `documents` sections, the Session association registry of the `sessions`
   // section, and both feed the partial `activity` history, unless a contribution was injected (tests).
   const specContributions = dependencies.specs?.contributions ?? demo?.contributions;
+  // Agent step execution Sessions are named by their step and attempt, in the workspace and the list.
+  const agentSteps = taskEngine
+    ? {
+        agentSteps: {
+          origins: (specId: string) => agentStepOrigins(taskEngine.openWorkflow, specId),
+          title: (stored: string | undefined, origin: AgentStepOrigin) =>
+            shownSessionTitle(stored, agentStepTitle(origin)),
+        },
+      }
+    : {};
+  // The Specifications feature keeps Create's first-step results; bound once it is composed below.
+  const firstStepRefusals: {
+    of?: (specId: string) => Promise<FirstStepNotStarted | undefined>;
+  } = {};
   const contributions = demo
     ? specContributions
     : {
         ...specContributions,
         ...(taskEngine && !specContributions?.tasks
-          ? { tasks: createEngineWorkspaceTasks(taskEngine) }
+          ? {
+              // The Tasks' active works read each open agent attempt's Turn from agent execution.
+              tasks: createEngineWorkspaceTasks(
+                taskEngine,
+                agentExecution?.agentStepExecution.turnActivity,
+              ),
+            }
           : {}),
         ...(engine && !specContributions?.documents
           ? { documents: createEngineWorkspaceDocuments(engine) }
           : {}),
         ...(!specContributions?.activity
           ? {
-              activity: (_specId: string, input: Parameters<typeof composeWorkspaceActivity>[0]) =>
-                Promise.resolve(composeWorkspaceActivity(input)),
+              activity: async (
+                specId: string,
+                input: Parameters<typeof composeWorkspaceActivity>[0],
+              ) => {
+                // A refused agent start of the first step Create asked for is part of the history.
+                const refused = await firstStepRefusals.of?.(specId).catch(() => undefined);
+
+                return composeWorkspaceActivity({
+                  ...input,
+                  ...(refused?.at !== undefined
+                    ? {
+                        firstStepNotStarted: {
+                          stepTitle: refused.step.title || refused.step.id,
+                          detail: refused.detail ?? refused.code,
+                          at: refused.at,
+                          // The agent reason, so the client says why in its own words.
+                          ...(refused.agent?.kind === 'unavailable'
+                            ? {
+                                agentReason: refused.agent.reason,
+                                ...(refused.agent.cause ? { agentCause: refused.agent.cause } : {}),
+                              }
+                            : {}),
+                        },
+                      }
+                    : {}),
+                });
+              },
             }
           : {}),
         ...(!specContributions?.sessions
@@ -291,61 +400,95 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
               sessions: createWorkspaceSessionContribution({
                 sessions: sessionsFeature.runtime,
                 projectId,
+                ...agentSteps,
               }),
             }
           : {}),
       };
-  const productFeatures: readonly RuntimeFeature[] = [
-    createSpecsFeature({
-      ...(config.specs ? { config: config.specs } : {}),
-      dependencies: {
-        // Close asks whether an agent can work in a checkout it removes: this Runtime's own Turns
-        // while it owns the Session store, else the store's owner record.
-        engine:
-          engine &&
-          withCheckoutQuiescence(
+  // Create's "then run the first step with this agent" is started by agent step execution.
+  const firstStepStarter = dependencies.specs?.firstStepStarter ?? agentExecution?.firstStepStarter;
+  // Bound once the auth feature exists (it is composed after the product features it authorizes).
+  const principals: {
+    authorize?: (principal: string) => RequestAuthorization | undefined;
+  } = {};
+  const specsFeature = createSpecsFeature({
+    ...(config.specs ? { config: config.specs } : {}),
+    dependencies: {
+      authorizePrincipal: (principal) => principals.authorize?.(principal),
+      // Close asks whether an agent can work in a checkout it removes: this Runtime's own Turns
+      // while it owns the Session store, else the store's owner record.
+      engine:
+        engine &&
+        withCheckoutQuiescence(
+          engine,
+          runtimeCheckoutQuiescence({
             engine,
-            runtimeCheckoutQuiescence({
+            sessions: sessionsFeature.runtime,
+            runningSessions: (workspaceId) => workspaceOccupancy.runningSessions(workspaceId),
+          }),
+        ),
+      overviewRepository: dependencies.specs?.overviewRepository ?? demo?.overviewRepository,
+      workspaceRepository: dependencies.specs?.workspaceRepository ?? demo?.workspaceRepository,
+      contributions,
+      ...(taskEngine
+        ? { overviewExecution: createEngineOverviewExecution(taskEngine, app.log) }
+        : {}),
+      // A list row's Requires attention is its Overview's: the Sessions that wait for the owner's
+      // input and the Tasks' interrupted agent attempts too.
+      ...(demo
+        ? {}
+        : {
+            overviewRowAttention: {
+              sessionInput: createSpecificationSessionInput({
+                sessions: sessionsFeature.runtime,
+                ...agentSteps,
+              }),
+              ...(taskEngine
+                ? {
+                    attemptAttention: createEngineAttemptAttention(
+                      taskEngine,
+                      agentExecution?.agentStepExecution.turnActivity,
+                    ),
+                  }
+                : {}),
+            },
+          }),
+      sessions: sessionReferences,
+      projectId,
+      // Create's first-step intent: the Runtime starts the first step with an agent after Create.
+      ...(firstStepStarter ? { firstStepStarter } : {}),
+      // Close deletes a checkout only after the documentation index there is released (E9).
+      releaseWorkspace: releaseAfterQuiescence(
+        workspaceOccupancy,
+        docsFeature.releaseWorkspaceDocs,
+      ),
+      ...(engine
+        ? {
+            runningSessions: checkoutSessions({
               engine,
               sessions: sessionsFeature.runtime,
               runningSessions: (workspaceId) => workspaceOccupancy.runningSessions(workspaceId),
             }),
-          ),
-        overviewRepository: dependencies.specs?.overviewRepository ?? demo?.overviewRepository,
-        workspaceRepository: dependencies.specs?.workspaceRepository ?? demo?.workspaceRepository,
-        contributions,
-        ...(taskEngine ? { taskProgress: createEngineTaskProgress(taskEngine) } : {}),
-        sessions: sessionReferences,
-        projectId,
-        // Close deletes a checkout only after the documentation index there is released (E9).
-        releaseWorkspace: releaseAfterQuiescence(
-          workspaceOccupancy,
-          docsFeature.releaseWorkspaceDocs,
-        ),
-        ...(engine
-          ? {
-              runningSessions: checkoutSessions({
-                engine,
-                sessions: sessionsFeature.runtime,
-                runningSessions: (workspaceId) => workspaceOccupancy.runningSessions(workspaceId),
-              }),
-            }
-          : {}),
-        // The demo Runtime serves its own Create routes (and events route) below.
-        ...(demo
-          ? {}
-          : {
-              progress: {
-                registry: progressRegistry,
-                stream: progressStream,
-                ...(dependencies.operations?.now ? { now: dependencies.operations.now } : {}),
-                ...(dependencies.operations?.staleAfterMs !== undefined
-                  ? { staleAfterMs: dependencies.operations.staleAfterMs }
-                  : {}),
-              },
-            }),
-      },
-    }),
+          }
+        : {}),
+      // The demo Runtime serves its own Create routes (and events route) below.
+      ...(demo
+        ? {}
+        : {
+            progress: {
+              registry: progressRegistry,
+              stream: progressStream,
+              ...(dependencies.operations?.now ? { now: dependencies.operations.now } : {}),
+              ...(dependencies.operations?.staleAfterMs !== undefined
+                ? { staleAfterMs: dependencies.operations.staleAfterMs }
+                : {}),
+            },
+          }),
+    },
+  });
+  firstStepRefusals.of = (specId) => specsFeature.firstStepNotStarted(specId);
+  const productFeatures: readonly RuntimeFeature[] = [
+    specsFeature,
     createTasksFeature({
       ...(taskEngine ? { engine: taskEngine } : {}),
       ...dependencies.tasks,
@@ -367,12 +510,29 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
         : {}),
       ...(taskDocuments ? { taskDocuments } : {}),
     }),
+    // The owner's Git state and commit of a checkout; the demo Runtime has no checkout.
+    createGitFeature({ ...(engine && !demo ? { engine } : {}), projectId }),
     createWorkflowFeature({
       ...(taskEngine ? { openWorkflow: taskEngine.openWorkflow } : {}),
+      // What only the Runtime knows of the agent option; the demo runs no agent.
+      ...(agentExecution
+        ? {
+            agentAvailability: agentExecution.agentAvailability,
+            agentReturn: agentExecution.agentStepExecution.returnStep,
+          }
+        : demo
+          ? { agentAvailability: demoAgentAvailability }
+          : {}),
+      // Now says why the agent Create was asked to start did not start (project Runtime only).
+      ...(demo ? {} : { firstStepNotStarted: (specId: string) => firstStepRefusals.of!(specId) }),
+      // Retry commit acts on the Project Home's agent attempts; the demo Runtime has none.
+      ...(engine && !demo ? { openAgentAttempts: () => openAgentAttempts(engine) } : {}),
       ...dependencies.workflow,
       projectId,
     }),
     sessionsFeature,
+    // Without an Engine the agent step execution routes answer 503, like the workflow routes.
+    agentExecution ?? createUnavailableAgentStepExecutionFeature(),
     createSessionAssociationsFeature({
       associations,
       targets: associationTargets,
@@ -401,6 +561,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
     ...(dependencies.auth ? { dependencies: dependencies.auth } : {}),
   });
 
+  principals.authorize = (principal) => authFeature.authorizePrincipal(principal);
   await authFeature.register(app);
 
   app.withTypeProvider<TypeBoxTypeProvider>().get(

@@ -1,0 +1,351 @@
+import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
+import {
+  AuthenticationRequiredErrorResponseSchema,
+  AuthorizationForbiddenErrorResponseSchema,
+} from '@nevo/specflow-contracts/authorization';
+import {
+  AGENT_STEP_EXECUTION_STEPS,
+  OperationIdSchema,
+  type AgentStepExecutionStep,
+} from '@nevo/specflow-contracts/operations';
+import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
+import {
+  AgentAdmissionCheckSchema,
+  AgentStepExecutionCheckSchema,
+  AgentStepExecutionRequestSchema,
+  AgentStepExecutionResultSchema,
+  StopAgentStepExecutionRequestSchema,
+  StopAgentStepExecutionResultSchema,
+  TakeOverAgentStepExecutionRequestSchema,
+  TakeOverAgentStepExecutionResultSchema,
+  WorkflowErrorSchema,
+  WorkflowSpecParamsSchema,
+  WorkflowTaskParamsSchema,
+} from '@nevo/specflow-contracts/workflow';
+import type { WorkflowSubject } from '@nevo/specflow-engine';
+import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
+import { Type } from 'typebox';
+
+import { contractRef } from '../../../server/shared-contracts';
+import { requireCapability, type ResourceCapability } from '../../auth';
+import { specScope, type ProjectIdSource } from '../../specs';
+import {
+  WorkflowUnavailableError,
+  ownerActorOf,
+  sendWorkflowFailure,
+  toWire,
+} from '../../workflow';
+import {
+  registerOperationEventsRoute,
+  type OperationEventsStreamOptions,
+  type OperationProgressRegistry,
+} from '../../operations';
+import type { AgentStartProgress, AgentStepExecution } from './operation';
+import { stepExecutionRefusal } from './refusal';
+
+export interface AgentStepExecutionRoutesOptions {
+  /** Absent: every route answers 503 `WORKFLOW_UNAVAILABLE` (no Engine, the demo). */
+  readonly agentStepExecution?: AgentStepExecution;
+  readonly projectId?: ProjectIdSource;
+  /** Live progress of a start (SSE, by its request id); absent: no stream is served. */
+  readonly progress?: {
+    readonly registry: OperationProgressRegistry;
+    readonly stream?: OperationEventsStreamOptions;
+  };
+}
+
+/** The kind of an agent start's progress (the contracts' operation registry). */
+const AGENT_START_KIND = 'agent-step-execution';
+
+/**
+ * The stages of one start as the progress stream shows them: the stage that begins runs, the one
+ * before it is done, and a stage passed over (a continued Session opens none) is skipped.
+ */
+function startProgress(
+  registry: OperationProgressRegistry | undefined,
+  requestId: string,
+): {
+  readonly hear: AgentStartProgress;
+  complete(result: unknown): void;
+  fail(code: string): void;
+} {
+  const reporter = registry?.begin({
+    operationId: requestId,
+    kind: AGENT_START_KIND,
+    steps: AGENT_STEP_EXECUTION_STEPS,
+  });
+  let reached = -1;
+
+  return {
+    hear(stage: AgentStepExecutionStep) {
+      const index = AGENT_STEP_EXECUTION_STEPS.indexOf(stage);
+      if (!reporter || index <= reached) {
+        return;
+      }
+
+      AGENT_STEP_EXECUTION_STEPS.forEach((step, position) => {
+        if (position < index && position > reached) {
+          reporter.step(step, 'skipped');
+        } else if (position === reached) {
+          reporter.step(step, 'done');
+        }
+      });
+      reporter.step(stage, 'running');
+      reached = index;
+    },
+    complete: (result) => reporter?.complete(result),
+    fail: (code) => reporter?.fail(code),
+  };
+}
+
+const BODY_LIMIT_BYTES = 64 * 1024;
+
+const errors = {
+  401: contractRef(AuthenticationRequiredErrorResponseSchema),
+  403: contractRef(AuthorizationForbiddenErrorResponseSchema),
+  404: contractRef(WorkflowErrorSchema),
+  409: contractRef(WorkflowErrorSchema),
+  422: contractRef(WorkflowErrorSchema),
+  503: contractRef(WorkflowErrorSchema),
+} as const;
+
+function refusing<Request, Result>(
+  handler: (request: Request, reply: FastifyReply) => Promise<Result>,
+): (request: Request, reply: FastifyReply) => Promise<Result> {
+  return async (request, reply) => {
+    reply.header('Cache-Control', 'no-store');
+    try {
+      return await handler(request, reply);
+    } catch (error) {
+      const failure = stepExecutionRefusal(error);
+      if (!failure) {
+        throw error;
+      }
+
+      void sendWorkflowFailure(reply, failure);
+
+      return reply as unknown as Result;
+    }
+  };
+}
+
+/**
+ * The agent step execution owner routes of a Specification and of a Task: start an agent attempt of the step
+ * the owner was shown, continue the active one, or hand the owner's attempt to an agent
+ * (`agent-execution`, `expected.handOver`), and stop its running agent
+ * (`agent-execution/stop`), and take the stopped attempt over (`agent-execution/take-over`). They
+ * drive a run, so they need `Manage`; the caller is the owner, the agent's actor comes only from the
+ * Session the Runtime binds.
+ */
+export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutionRoutesOptions> = (
+  app,
+  options,
+  done,
+) => {
+  const typed = app.withTypeProvider<TypeBoxTypeProvider>();
+  const guard = (capability: ResourceCapability<typeof SpecCapabilities>) =>
+    requireCapability({
+      resource: SpecCapabilities,
+      capability,
+      scope: (request) =>
+        specScope(options.projectId?.(), (request.params as { specId: string }).specId),
+    });
+  const manage = guard(SpecCapabilities.capabilities.Manage);
+  const view = guard(SpecCapabilities.capabilities.View);
+  const principal = (request: FastifyRequest) => request.authz.readContext().subject;
+  const execution = (): AgentStepExecution => {
+    if (!options.agentStepExecution) {
+      throw new WorkflowUnavailableError();
+    }
+
+    return options.agentStepExecution;
+  };
+
+  // Whether a new agent could start in this project now: what Create with an agent explains before
+  // the owner submits (no Specification exists yet, so the grant is project-wide spec.create).
+  typed.get(
+    '/api/agent-execution/check',
+    {
+      onRequest: requireCapability({
+        resource: SpecCapabilities,
+        capability: SpecCapabilities.capabilities.Create,
+        // As Create's own routes (`/api/specs/create-options`, `POST /api/specs`) ask it.
+        scope: {},
+      }),
+      schema: {
+        tags: ['Workflow'],
+        summary: 'Check whether a new agent could start in this project now',
+        description:
+          "Read-only, before anything is created: `blocker` is the project's reason no agent can start now (`agent-limit` while as many agents as `sessions.maxConcurrentAgents` allows work), absent otherwise. Requires project-wide spec.create. The start judges the provider, the checkout and the step itself.",
+        response: { 200: AgentAdmissionCheckSchema, ...errors },
+      },
+    },
+    refusing(async (_request, reply) =>
+      reply.code(200).send(toWire(await execution().admission())),
+    ),
+  );
+
+  const subjects = [
+    {
+      base: '/api/specs/:specId/workflow',
+      params: WorkflowSpecParamsSchema,
+      subject: (params: { specId: string }): WorkflowSubject => ({
+        kind: 'specification',
+        specId: params.specId,
+      }),
+      label: 'Specification',
+    },
+    {
+      base: '/api/specs/:specId/tasks/:taskId/workflow',
+      params: WorkflowTaskParamsSchema,
+      subject: (params: { specId: string; taskId?: string }): WorkflowSubject => ({
+        kind: 'task',
+        specId: params.specId,
+        taskId: params.taskId ?? '',
+      }),
+      label: 'Task',
+    },
+  ] as const;
+
+  for (const { base, params, subject, label } of subjects) {
+    const subjectOf = (request: FastifyRequest) => subject(request.params as never);
+    const tags = ['Workflow'];
+
+    // What a start is doing while its request runs, by its request id (display only).
+    if (options.progress) {
+      registerOperationEventsRoute(app, {
+        path: `${base}/agent-execution/:operationId/events`,
+        kind: AGENT_START_KIND,
+        summary: `Stream the stages of an agent start of a ${label}'s step`,
+        params: Type.Object(
+          { ...params.properties, operationId: OperationIdSchema },
+          { additionalProperties: false },
+        ),
+        authorize: manage,
+        registry: options.progress.registry,
+        ...(options.progress.stream ? { stream: options.progress.stream } : {}),
+      });
+    }
+
+    typed.post(
+      `${base}/agent-execution`,
+      {
+        onRequest: manage,
+        bodyLimit: BODY_LIMIT_BYTES,
+        schema: {
+          tags,
+          summary: `Start agent step execution of the next step of a ${label}, continue its attempt, or hand the owner's attempt to an agent`,
+          params,
+          body: AgentStepExecutionRequestSchema,
+          response: { 200: AgentStepExecutionResultSchema, ...errors },
+        },
+      },
+      refusing(async (request, reply) => {
+        const { requestId, expected, provider, model, effort, message } = request.body;
+        const progress = startProgress(options.progress?.registry, requestId);
+        try {
+          const result = await execution().startAgentStepExecution(
+            {
+              subject: subjectOf(request),
+              principal: principal(request),
+              requestId,
+              expected: {
+                step: expected.step,
+                ...(expected.attempt !== undefined ? { attempt: expected.attempt } : {}),
+                ...(expected.handOver === true ? { handOver: true as const } : {}),
+              },
+              ...(provider !== undefined ? { provider } : {}),
+              ...(model !== undefined ? { model } : {}),
+              ...(effort !== undefined ? { effort } : {}),
+              ...(message !== undefined ? { message } : {}),
+            },
+            progress.hear,
+          );
+          progress.complete(result);
+
+          return reply.code(200).send(result);
+        } catch (error) {
+          const body = stepExecutionRefusal(error)?.body as { readonly code?: string } | undefined;
+          progress.fail(body?.code ?? 'WORKFLOW_UNAVAILABLE');
+
+          throw error;
+        }
+      }),
+    );
+
+    typed.get(
+      `${base}/agent-execution/check`,
+      {
+        onRequest: view,
+        schema: {
+          tags,
+          summary: `Check whether an agent can run the step of a ${label} now`,
+          params,
+          response: { 200: AgentStepExecutionCheckSchema, ...errors },
+        },
+      },
+      refusing(async (request, reply) =>
+        reply.code(200).send(toWire(await execution().check(subjectOf(request)))),
+      ),
+    );
+
+    typed.post(
+      `${base}/agent-execution/stop`,
+      {
+        onRequest: manage,
+        bodyLimit: BODY_LIMIT_BYTES,
+        schema: {
+          tags,
+          summary: `Stop the agent working on a ${label}'s step`,
+          params,
+          body: StopAgentStepExecutionRequestSchema,
+          response: { 200: StopAgentStepExecutionResultSchema, ...errors },
+        },
+      },
+      refusing(async (request, reply) => {
+        const result = await execution().stopAgentStepExecution({
+          subject: subjectOf(request),
+          principal: principal(request),
+          requestId: request.body.requestId,
+          attemptId: request.body.attemptId,
+        });
+
+        return reply.code(200).send(result);
+      }),
+    );
+
+    typed.post(
+      `${base}/agent-execution/take-over`,
+      {
+        onRequest: manage,
+        bodyLimit: BODY_LIMIT_BYTES,
+        schema: {
+          tags,
+          summary: `Take over the stopped agent attempt of a ${label}'s step and go on yourself`,
+          params,
+          body: TakeOverAgentStepExecutionRequestSchema,
+          response: { 200: TakeOverAgentStepExecutionResultSchema, ...errors },
+        },
+      },
+      refusing(async (request, reply) => {
+        const result = await execution().takeOver({
+          subject: subjectOf(request),
+          step: request.body.step,
+          attempt: request.body.attempt,
+          actor: ownerActorOf(principal(request)),
+        });
+
+        return reply.code(200).send(
+          toWire({
+            subject: result.subject,
+            takenOver: result.takenOver,
+            step: result.context.step,
+            attempt: result.context.attempt,
+          }),
+        );
+      }),
+    );
+  }
+
+  done();
+};

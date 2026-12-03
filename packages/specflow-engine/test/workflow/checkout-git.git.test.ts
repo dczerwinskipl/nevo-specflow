@@ -1,0 +1,422 @@
+// Integration (real project, real Git): the owner's Git state of a Specification checkout and the
+// owner's commit of chosen files (ADR 0029): each kind of file, the waits they imply, a commit of
+// SpecFlow's saves and outside files, a failed attempt's work (a partial commit keeps Confirm
+// waiting, the rest releases it), a taken-over attempt's work, and the refusals (split group, stale
+// state, a busy queue). Each case runs on a copy of one template (`../support/agent-attempt-project.ts`).
+import { randomUUID } from 'node:crypto';
+import { symlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+
+import { expect, it } from 'vitest';
+
+import {
+  applyDocumentChange,
+  commitCheckoutFiles,
+  confirmAgentResult,
+  inspectActions,
+  openAgentAttempts,
+  openWorkflow,
+  readCheckoutGitState,
+  takeOverAgentAttempt,
+  type CheckoutGitState,
+} from '../../src/testing';
+import { readLedgerRecord } from '../../src/specs/durable';
+import { ManualCommitInterrupted } from '../../src/specs/manual-commit';
+import {
+  recordOwnerCommitIntent,
+  recoverOwnerCommits,
+} from '../../src/workflow/agent/owner/owner-commit';
+import {
+  agentAttempt,
+  autoCommitDocuments,
+  dirty,
+  engine,
+  filesOf,
+  newSpecification,
+  owner,
+  ownerSave,
+  put,
+  root,
+  saveDocument,
+  toBreakdownReview,
+  treeDocument,
+  useAttemptProject,
+  type Spec,
+} from '../support/agent-attempt-project';
+import { git } from '../support/git-project';
+
+useAttemptProject('specflow-checkout-git-');
+
+type On = Extract<CheckoutGitState, { git: 'on' }>;
+
+async function stateOf(spec: Spec): Promise<On> {
+  const state = await readCheckoutGitState(engine, await openAgentAttempts(engine), spec.specId);
+  if (state.git !== 'on') {
+    throw new Error('Git is off.');
+  }
+
+  return state;
+}
+
+async function commit(spec: Spec, paths: readonly string[], state?: On) {
+  const current = state ?? (await stateOf(spec));
+
+  return commitCheckoutFiles(engine, await openAgentAttempts(engine), {
+    specId: spec.specId,
+    operationId: randomUUID(),
+    paths,
+    revision: current.revision,
+    message: 'Commit chosen files',
+    principal: 'local:owner',
+  });
+}
+
+const kinds = (state: On) => Object.fromEntries(state.files.map((file) => [file.path, file.kind]));
+
+it('reads the Git state: clean, each kind of file with what waits, and off', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Git state');
+  const clean = await stateOf(spec);
+  expect(clean).toMatchObject({
+    branch: 'feature/work',
+    files: [],
+    attempts: [],
+    incomplete: false,
+    waits: { runWithAgent: false, close: false, confirm: false },
+  });
+
+  // A SpecFlow save waits only for Close; Run with agent does not wait for it.
+  const overview = `${spec.directory}/overview.md`;
+  await ownerSave(spec, 'overview.md', '# Saved in SpecFlow\n');
+  const saved = await stateOf(spec);
+  expect(saved.files).toEqual([{ path: overview, status: 'M', kind: 'saved' }]);
+  expect(saved.waits).toEqual({ runWithAgent: false, close: true, confirm: false });
+
+  // A file changed outside SpecFlow makes Run with agent wait too; a new file is `A`.
+  await put('src/app.ts', 'export const app = "edited";\n');
+  await put('src/new.ts', 'export const added = true;\n');
+  const outside = await stateOf(spec);
+  expect(kinds(outside)).toEqual({
+    [overview]: 'saved',
+    'src/app.ts': 'outside',
+    'src/new.ts': 'outside',
+  });
+  expect(outside.files.find((file) => file.path === 'src/new.ts')?.status).toBe('A');
+  expect(outside.waits).toEqual({ runWithAgent: true, close: true, confirm: false });
+  expect(outside.revision).not.toBe(saved.revision);
+
+  // Git off: there is no Git state to show.
+  await writeFile(join(root, '.nevo', 'config.yaml'), 'runtime: {}\ngit:\n  enabled: false\n');
+  expect(await readCheckoutGitState(engine, await openAgentAttempts(engine), spec.specId)).toEqual({
+    git: 'off',
+  });
+}, 600_000);
+
+it('commits SpecFlow saves and files changed outside SpecFlow as the owner, an edited save included', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Owner commit');
+  const overview = `${spec.directory}/overview.md`;
+  await ownerSave(spec, 'overview.md', '# Saved in SpecFlow\n');
+  await put('src/app.ts', 'export const app = "outside";\n');
+
+  const result = await commit(spec, [overview, 'src/app.ts']);
+  expect(result.commit.state).toBe('committed');
+  expect(filesOf('HEAD')).toEqual([overview, 'src/app.ts']);
+  expect(git(root, 'log', '-1', '--format=%s')).toBe('Commit chosen files');
+  expect(dirty()).toEqual([]);
+  expect(
+    (
+      await readLedgerRecord(engine.context, engine.workspace.workspaceId, {
+        kind: 'specification',
+        id: spec.specId,
+      })
+    )?.entries ?? [],
+  ).toEqual([]);
+
+  // A SpecFlow save edited on disk afterwards is the owner's now: it is committed as it is.
+  await ownerSave(spec, 'overview.md', '# Saved again\n');
+  await put(overview, '# Edited by hand after the save\n');
+  const edited = await stateOf(spec);
+  expect(kinds(edited)).toEqual({ [overview]: 'outside' });
+  await commit(spec, [overview], edited);
+  expect(dirty()).toEqual([]);
+  expect(git(root, 'show', `HEAD:${overview}`)).toBe('# Edited by hand after the save');
+  expect(
+    (
+      await readLedgerRecord(engine.context, engine.workspace.workspaceId, {
+        kind: 'specification',
+        id: spec.specId,
+      })
+    )?.entries ?? [],
+  ).toEqual([]);
+}, 600_000);
+
+it('refuses a split group, a stale state and a save still waiting in the queue; nothing is committed', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Refusals');
+  // A rename saves the old and the new path together: one group, committed together.
+  await applyDocumentChange(engine, spec.specId, randomUUID(), {
+    action: 'create',
+    documents: [{ path: 'notes.md', content: 'Notes.\n' }],
+    folders: [],
+  });
+  await commit(spec, [`${spec.directory}/notes.md`]);
+  const head = git(root, 'rev-parse', 'HEAD');
+  const { document } = await treeDocument(spec, 'notes.md');
+  await applyDocumentChange(engine, spec.specId, randomUUID(), {
+    action: 'rename',
+    target: { kind: 'document', documentId: document.id },
+    name: 'renamed.md',
+    expectedRevision: document.revision,
+  });
+  const notes = `${spec.directory}/renamed.md`;
+  const state = await stateOf(spec);
+  const group = state.files.find((file) => file.path === notes)?.group;
+  expect(group).toBeDefined();
+  expect(state.files.filter((file) => file.group === group).length).toBeGreaterThan(1);
+  await expect(commit(spec, [notes], state)).rejects.toMatchObject({
+    code: 'MANUAL_COMMIT_SUBSET_INVALID',
+    details: { cause: 'closure-incomplete' },
+  });
+
+  // The files changed after the owner looked at them: stale.
+  await put('src/app.ts', 'export const app = "later";\n');
+  await expect(commit(spec, ['src/app.ts'], state)).rejects.toMatchObject({
+    code: 'MANUAL_COMMIT_STALE',
+  });
+  // A path that is not uncommitted.
+  await expect(commit(spec, ['src/missing.ts'])).rejects.toMatchObject({
+    code: 'MANUAL_COMMIT_SUBSET_INVALID',
+    details: { cause: 'path-not-uncommitted' },
+  });
+
+  // With automatic commits on, a save waits in the queue until it is committed: busy.
+  await autoCommitDocuments(true);
+  await ownerSave(spec, 'overview.md', '# Queued\n');
+  const queued = await stateOf(spec);
+  const overview = `${spec.directory}/overview.md`;
+  if (queued.files.some((file) => file.path === overview)) {
+    await expect(commit(spec, [overview], queued)).rejects.toMatchObject({
+      code: 'MANUAL_COMMIT_UNAVAILABLE',
+    });
+  }
+
+  expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+}, 600_000);
+
+it('commits a failed attempt’s work: a partial commit keeps Confirm waiting, the rest releases it', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Failed attempt');
+  await toBreakdownReview(spec);
+  const overview = `${spec.directory}/overview.md`;
+  const attempt = await agentAttempt(spec, {
+    step: 'breakdown-review',
+    archetype: 'reviewer',
+    input: { result: 'pass', feedback: 'Ready.' },
+    declared: ['src/app.ts'],
+    work: async (owned) => {
+      await saveDocument(spec, 'overview', overview, '# Reviewed by the agent\n', owned);
+      await put('src/app.ts', 'export const app = 2;\n');
+    },
+    faults: async (boundary) => {
+      if (boundary === 'post-actions-pending') {
+        await put('src/app.ts', 'export const app = 3;\n');
+      }
+    },
+  });
+  expect(await attempt.finalize(attempt.faulty)).toMatchObject({
+    kind: 'awaiting-confirmation',
+    postActions: [{ action: 'attempt-commit', status: 'failed' }],
+  });
+
+  const state = await stateOf(spec);
+  expect(state.attempts).toEqual([
+    expect.objectContaining({ attemptId: attempt.attemptId, state: 'commit-failed' }),
+  ]);
+  expect(kinds(state)[overview]).toBe('attempt');
+  expect(kinds(state)['src/app.ts']).toBe('attempt');
+  expect(state.waits.confirm).toBe(true);
+
+  const workflow = await openWorkflow(engine);
+  const confirmOf = async () => {
+    const projection = await inspectActions(workflow, spec.subject);
+
+    return projection.position.kind === 'awaiting-confirmation'
+      ? { action: projection.actions.confirm, digest: projection.position.confirmsDigest }
+      : undefined;
+  };
+
+  // Only the agent's code file: the attempt's documents stay uncommitted, so Confirm still waits.
+  const partial = await commit(spec, ['src/app.ts'], state);
+  expect(partial.released).toEqual([]);
+  expect(filesOf('HEAD')).toEqual(['src/app.ts']);
+  expect((await confirmOf())?.action?.unavailable?.reason).toBe('attempt-commit-failed');
+
+  // The rest of its work: the hold is released, the attempt says the owner committed it.
+  const rest = await stateOf(spec);
+  const result = await commit(
+    spec,
+    rest.files.map((file) => file.path),
+    rest,
+  );
+
+  expect(result.released).toEqual([attempt.attemptId]);
+  const journal = await (await openAgentAttempts(engine)).journal.read(attempt.attemptId);
+  expect(journal?.postActions?.[0]).toMatchObject({
+    state: 'done',
+    outcomes: [{ status: 'completed', by: 'owner' }],
+  });
+  const shown = await confirmOf();
+  expect(shown?.action?.unavailable).toBeUndefined();
+  await expect(
+    confirmAgentResult(attempt.agent, {
+      subject: spec.subject,
+      step: 'breakdown-review',
+      attempt: 1,
+      actor: owner,
+      requestId: randomUUID(),
+      confirmsDigest: shown!.digest,
+    }),
+  ).resolves.toMatchObject({ transition: 'approved' });
+}, 600_000);
+
+it('commits a taken-over attempt’s work, grouped under that attempt', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Taken over');
+  const overview = `${spec.directory}/overview.md`;
+  const attempt = await agentAttempt(spec, {
+    step: 'requirements',
+    archetype: 'spec-writer',
+    propose: false,
+    work: (owned) => saveDocument(spec, 'overview', overview, '# Started by the agent\n', owned),
+  });
+  expect(await attempt.finalize(attempt.agent)).toEqual({ kind: 'turn-ended' });
+  await takeOverAgentAttempt(attempt.agent, {
+    subject: spec.subject,
+    step: 'requirements',
+    attempt: 1,
+    actor: owner,
+  });
+
+  const state = await stateOf(spec);
+  expect(state.attempts).toEqual([
+    expect.objectContaining({ attemptId: attempt.attemptId, state: 'taken-over' }),
+  ]);
+  expect(state.files.find((file) => file.path === overview)).toMatchObject({
+    kind: 'attempt',
+    attemptId: attempt.attemptId,
+  });
+  // A taken-over attempt holds nothing. Its file holds what SpecFlow saved for the agent, so the
+  // clean-baseline admission of Run with agent accepts it: only Close waits.
+  expect(state.waits).toEqual({ runWithAgent: false, close: true, confirm: false });
+
+  await commit(
+    spec,
+    state.files.map((file) => file.path),
+    state,
+  );
+  expect(dirty()).toEqual([]);
+  expect((await stateOf(spec)).attempts).toEqual([]);
+}, 600_000);
+
+/** The breakdown review whose attempt commit failed (an outside edit of its declared file). */
+async function failedReview(spec: Spec) {
+  await toBreakdownReview(spec);
+  const overview = `${spec.directory}/overview.md`;
+  const attempt = await agentAttempt(spec, {
+    step: 'breakdown-review',
+    archetype: 'reviewer',
+    input: { result: 'pass', feedback: 'Ready.' },
+    declared: ['src/app.ts'],
+    work: async (owned) => {
+      await saveDocument(spec, 'overview', overview, '# Reviewed by the agent\n', owned);
+      await put('src/app.ts', 'export const app = 2;\n');
+    },
+    faults: async (boundary) => {
+      if (boundary === 'post-actions-pending') {
+        await put('src/app.ts', 'export const app = 3;\n');
+      }
+    },
+  });
+  await attempt.finalize(attempt.faulty);
+
+  return attempt;
+}
+
+const attemptCommitOf = async (attemptId: string) =>
+  (await (await openAgentAttempts(engine)).journal.read(attemptId))?.postActions?.[0];
+
+it('survives a crash between the intent, the commit and its record: the replay releases the attempt', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Crash');
+  const attempt = await failedReview(spec);
+  const agent = await openAgentAttempts(engine);
+
+  // An intent whose commit never reserved anything (a crash before it): recovery drops it.
+  await recordOwnerCommitIntent(agent, attempt.attemptId, randomUUID(), ['src/app.ts']);
+  expect(await recoverOwnerCommits(agent)).toEqual([]);
+  expect(await attemptCommitOf(attempt.attemptId)).toMatchObject({ state: 'failed' });
+  expect((await attemptCommitOf(attempt.attemptId))?.ownerCommits).toBeUndefined();
+
+  // A crash after the commit exists, before anything recorded it: the attempt still waits.
+  const state = await stateOf(spec);
+  const paths = state.files.map((file) => file.path);
+  const input = {
+    specId: spec.specId,
+    operationId: randomUUID(),
+    paths,
+    revision: state.revision,
+    message: 'Commit the agent work',
+    principal: 'local:owner',
+  };
+  const stop = () => Promise.reject(new ManualCommitInterrupted('afterCommit'));
+  await expect(
+    commitCheckoutFiles(engine, agent, input, { deps: { hooks: { afterCommit: stop } } }),
+  ).rejects.toBeInstanceOf(ManualCommitInterrupted);
+  expect(await attemptCommitOf(attempt.attemptId)).toMatchObject({
+    state: 'failed',
+    ownerCommits: [{ operationId: input.operationId, state: 'pending' }],
+  });
+
+  // Another request under the same id is refused; the same request completes and releases it.
+  await expect(
+    commitCheckoutFiles(engine, agent, { ...input, paths: ['src/app.ts'] }),
+  ).rejects.toMatchObject({ code: 'DOCUMENT_OPERATION_CONFLICT' });
+  await expect(
+    commitCheckoutFiles(engine, agent, { ...input, principal: 'local:someone-else' }),
+  ).rejects.toMatchObject({ code: 'DOCUMENT_OPERATION_CONFLICT' });
+
+  const replayed = await commitCheckoutFiles(engine, agent, input);
+  expect(replayed).toMatchObject({ replayed: true, released: [attempt.attemptId] });
+  expect(await attemptCommitOf(attempt.attemptId)).toMatchObject({ state: 'done' });
+  expect(dirty()).toEqual([]);
+}, 600_000);
+
+it('refuses while an agent Turn works in the same checkout', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Busy');
+  // The Turn is admitted and dispatched and changes a file; it has not ended (no finalize).
+  await agentAttempt(spec, {
+    step: 'requirements',
+    archetype: 'spec-writer',
+    propose: false,
+    work: () => put('README.md', '# Edited\n'),
+  });
+  const head = git(root, 'rev-parse', 'HEAD');
+  await expect(commit(spec, ['README.md'])).rejects.toMatchObject({ code: 'SPEC_BUSY' });
+  expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+}, 600_000);
+
+it('does not commit a symbolic link: it is locked, and a request naming it is refused', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Link');
+  await symlink('app.ts', join(root, 'src', 'link.ts'));
+  const state = await stateOf(spec);
+  expect(state.files).toEqual([
+    expect.objectContaining({ path: 'src/link.ts', kind: 'outside', locked: 'symlink' }),
+  ]);
+  await expect(commit(spec, ['src/link.ts'], state)).rejects.toMatchObject({
+    code: 'MANUAL_COMMIT_SUBSET_INVALID',
+    details: { cause: 'locked-symlink' },
+  });
+}, 600_000);

@@ -36,6 +36,12 @@ export interface OwnerCommitPlanInput {
   /** The operations the commit is for (the seed): the triggering change's store operations. */
   readonly operationIds: readonly string[];
   /**
+   * The workflow subject the commit is for: its run record (`.execution/specification.yaml` for the
+   * Specification run, `.execution/tasks/<id>.yaml` for a Task) is one of its own paths even when it
+   * is a shared file.
+   */
+  readonly subject: { readonly taskId?: string | undefined };
+  /**
    * The agent executions an attempt commit still takes (D15); `undefined` when the attempt journals
    * cannot all be read.
    */
@@ -52,6 +58,18 @@ export interface OwnerCommitPlan {
   readonly authored: ReadonlySet<string>;
   /** {@link sharedStateFiles}. */
   readonly shared: ReadonlySet<string>;
+  /**
+   * The operations whose change the commit may carry: the trigger's, and an earlier uncommitted
+   * operation that wrote only paths of the trigger's own (it adds no path). `foreignSharedOf` holds a
+   * shared file with any other operation on it.
+   */
+  readonly admitted: ReadonlySet<string>;
+  /**
+   * The paths of earlier uncommitted operations the closure reaches that wrote more than the
+   * trigger's own paths (another document, another Task's state): their change cannot be separated
+   * from this one, so the commit takes nothing of the closure (it holds it all). Empty when none.
+   */
+  readonly inseparable: readonly string[];
 }
 
 /**
@@ -60,6 +78,13 @@ export interface OwnerCommitPlan {
  * entry of the Specification). A shared file goes only when a seed operation wrote it. Refuses
  * `closure-unprovable` when an entry forgot older operation ids (nothing is then provably apart).
  * No operation ids: nothing.
+ *
+ * An earlier uncommitted operation the closure reaches travels with the commit only when every path
+ * it wrote is one of the trigger's own paths (its non-shared paths, and the subject's run record):
+ * an owner's Take over of Task T before the owner's Finish of T, for example. One that wrote any
+ * other path (a document, another Task's state) is not the trigger's change and cannot be separated
+ * from it: `inseparable` names those paths, and the commit holds the whole closure instead of
+ * committing that operation under the trigger's name.
  */
 export function planOwnerCommit(input: OwnerCommitPlanInput): OwnerCommitPlan {
   const { entries, directory, pending } = input;
@@ -75,27 +100,55 @@ export function planOwnerCommit(input: OwnerCommitPlanInput): OwnerCommitPlan {
   const seed = written.map((entry) => entry.path).filter((path) => !shared.has(path));
   const closure = seed.length === 0 ? [] : closedOver(entries, seed, shared);
   const sharedWritten = written.map((entry) => entry.path).filter((path) => shared.has(path));
+  const record = `${directory}/${runRecordPath(input.subject)}`;
+  const own = new Set([...seed, ...sharedWritten.filter((path) => path === record)]);
+  const pathsOf = new Map<string, string[]>();
+  for (const entry of entries) {
+    for (const id of entry.operationIds) {
+      pathsOf.set(id, [...(pathsOf.get(id) ?? []), entry.path]);
+    }
+  }
+
+  const admitted = new Set(
+    [...pathsOf].flatMap(([id, paths]) =>
+      operations.has(id) || paths.every((path) => own.has(path)) ? [id] : [],
+    ),
+  );
+  const reached = new Set(
+    entries.filter((entry) => closure.includes(entry.path)).flatMap((entry) => entry.operationIds),
+  );
+  const inseparable = [
+    ...new Set(
+      [...reached]
+        .filter((id) => !admitted.has(id))
+        .flatMap((id) => pathsOf.get(id) ?? [])
+        .filter((path) => !own.has(path)),
+    ),
+  ].sort();
 
   return {
     closure: [...new Set([...closure, ...sharedWritten])].sort(),
     authored,
     shared,
+    admitted,
+    inseparable,
   };
 }
 
 /**
  * The shared files of `committing` that must stay uncommitted: one that forgot older operation ids
- * (what they wrote is unknown), or one that holds a change of an operation that also wrote a path
- * this commit does not take: another Task's registration, another subject's run, or this commit's
- * own operation whose other paths are held (its created Tasks waiting with a held index, an edited
- * file), so a shared file never shows a change HEAD lacks the rest of. An operation that wrote only
- * shared files, or whose other paths are committed already (no longer in the ledger), holds nothing
- * back. Sorted.
+ * (what they wrote is unknown); one that holds a change of an operation that is not `admitted` (not
+ * the commit's own: another Task's registration, another subject's run, an earlier operation that
+ * wrote only that file for another subject); or one that holds a change of an operation that also
+ * wrote a path this commit does not take (this commit's own operation whose other paths are held:
+ * its created Tasks waiting with a held index, an edited file), so a shared file never shows a
+ * change HEAD lacks the rest of. Sorted.
  */
 export function foreignSharedOf(
   entries: readonly LedgerEntry[],
   shared: ReadonlySet<string>,
   committing: ReadonlySet<string>,
+  admitted: ReadonlySet<string>,
 ): string[] {
   const pathsOf = new Map<string, string[]>();
   for (const entry of entries) {
@@ -113,8 +166,9 @@ export function foreignSharedOf(
     .filter(
       (entry) =>
         entry.operationCount > entry.operationIds.length ||
-        entry.operationIds.some((id) =>
-          (pathsOf.get(id) ?? []).some((path) => !committing.has(path)),
+        entry.operationIds.some(
+          (id) =>
+            !admitted.has(id) || (pathsOf.get(id) ?? []).some((path) => !committing.has(path)),
         ),
     )
     .map((entry) => entry.path)
@@ -145,18 +199,18 @@ export function startOperationsOf(
 /**
  * What the start's own commit takes, as far as the ledger tells (no working tree, no Git):
  * {@link planOwnerCommit} of {@link startOperationsOf}, without what an attempt's work holds. It
- * takes nothing (no `operationIds` either) when a shared file of it would be held, when
+ * takes nothing (no `operationIds` either) when a shared file of it would be held, when an earlier
+ * operation cannot be separated from its own (`inseparable`), when
  * that would reach another Task's records or documents (an operation is never split, so the
  * start cannot take its own without them), when closure cannot be proven, or when agents' entries
  * cannot be attributed: the owner commits those from Repository. The start's commit itself also
  * holds edited paths and the index's HEAD consistency; a path held that way stays uncommitted and
  * refuses the start after the commit.
  */
-export function startCommitPathsOf(
-  input: Omit<OwnerCommitPlanInput, 'operationIds'> & {
-    readonly subject: { readonly taskId?: string | undefined };
-  },
-): { readonly operationIds: readonly string[]; readonly paths: readonly string[] } {
+export function startCommitPathsOf(input: Omit<OwnerCommitPlanInput, 'operationIds'>): {
+  readonly operationIds: readonly string[];
+  readonly paths: readonly string[];
+} {
   const none = { operationIds: [], paths: [] };
   const operationIds = startOperationsOf(input.entries, input.directory, input.subject);
   if (operationIds.length === 0) {
@@ -170,7 +224,7 @@ export function startCommitPathsOf(
     return taskId !== undefined && taskId !== input.subject.taskId;
   };
 
-  if (plan === undefined || plan.closure.some(foreignSubject)) {
+  if (plan === undefined || plan.inseparable.length > 0 || plan.closure.some(foreignSubject)) {
     return none;
   }
 
@@ -189,7 +243,10 @@ export function startCommitPathsOf(
   // A held shared file would hold back what its operations wrote too (the index the Tasks it
   // registers, the run record its operation's other files): the start then takes nothing rather than
   // a part that leaves HEAD inconsistent.
-  if (foreignSharedOf(input.entries, plan.shared, new Set(kept)).length > 0 || kept.length === 0) {
+  if (
+    foreignSharedOf(input.entries, plan.shared, new Set(kept), plan.admitted).length > 0 ||
+    kept.length === 0
+  ) {
     return none;
   }
 
@@ -240,6 +297,11 @@ export interface HeldExecutionState {
    * for the owner to commit from Repository.
    */
   readonly shared?: readonly string[];
+  /**
+   * The paths of earlier uncommitted operations whose change cannot be separated from this commit's
+   * (`OwnerCommitPlan` `inseparable`): the whole closure is held, nothing of it committed.
+   */
+  readonly inseparable?: readonly string[];
 }
 
 /**
@@ -292,6 +354,8 @@ function taskOf(directory: string, path: string): string | undefined {
 
 export interface IndexScope {
   readonly ledger: readonly LedgerEntry[];
+  /** {@link OwnerCommitPlan} `admitted`. */
+  readonly admitted: ReadonlySet<string>;
   readonly entries: readonly ClosureEntry[];
   readonly closure: readonly string[];
   readonly index: string;
@@ -315,7 +379,7 @@ export async function withShared(
   let held = initial;
   for (;;) {
     const kept = new Set(scope.closure.filter((path) => !(held?.paths.includes(path) ?? false)));
-    const foreign = foreignSharedOf(scope.ledger, scope.unlinked, kept);
+    const foreign = foreignSharedOf(scope.ledger, scope.unlinked, kept, scope.admitted);
     const widened: HeldExecutionState | undefined =
       foreign.length === 0
         ? held
@@ -323,6 +387,7 @@ export async function withShared(
             edited: held?.edited ?? [],
             paths: [...new Set([...(held?.paths ?? []), ...foreign])].sort(),
             shared: [...new Set([...(held?.shared ?? []), ...foreign])].sort(),
+            ...(held?.inseparable ? { inseparable: held.inseparable } : {}),
             ...(held?.attempt ? { attempt: true as const } : {}),
             ...(held?.unattributable ? { unattributable: true as const } : {}),
           };
@@ -385,6 +450,7 @@ async function withIndex(
     edited: held.edited,
     paths: [...new Set([...closure.filter((path) => travelling.has(path)), index])].sort(),
     ...(held.shared ? { shared: held.shared } : {}),
+    ...(held.inseparable ? { inseparable: held.inseparable } : {}),
     ...(held.attempt ? { attempt: true as const } : {}),
     ...(held.unattributable ? { unattributable: true as const } : {}),
   };

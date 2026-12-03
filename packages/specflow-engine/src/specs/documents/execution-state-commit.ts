@@ -9,8 +9,10 @@ import { resolveSpecification } from '../discovery';
 import { readLedgerRecord } from '../durable';
 import { pruneUncommitted } from '../uncommitted';
 import { NO_ATTEMPT_COMMIT_HOLDS } from '../uncommitted/attempts';
+import { DocumentError } from '../document-rules/errors';
 import {
   editedSince,
+  operationsRevisionOf,
   readWorkingContents,
   scopeEntriesOf,
   type ScopeEntry,
@@ -61,7 +63,15 @@ export interface ExecutionStateCommitChange {
    * the commit; none: nothing is committed (`no-operation`).
    */
   readonly operationIds: readonly string[];
+  /**
+   * The workflow subject the change is of: its run record is one of the change's own paths even
+   * though the Specification run record is a shared file (`planOwnerCommit`).
+   */
+  readonly subject: { readonly taskId?: string | undefined };
 }
+
+/** How often a commit planned on a ledger that changed before its admission is planned again. */
+const PLAN_ATTEMPTS = 3;
 
 const messageText = (message: { subject: string; body: string }): string =>
   message.body.length > 0 ? `${message.subject}\n\n${message.body}` : message.subject;
@@ -142,16 +152,34 @@ export async function commitExecutionState(
     });
     const ledger = record?.entries ?? [];
     const entries = scopeEntriesOf(record === undefined ? [] : [record]);
-    const { closure, authored, shared } = planOwnerCommit({
+    const { closure, authored, shared, admitted, inseparable } = planOwnerCommit({
       entries: ledger,
       directory,
       operationIds: change.operationIds,
+      subject: change.subject,
       pending,
     });
     // What an agent attempt's commit still takes (D15) is the agent's work, never this owner's
     // commit's: it is left out with everything that travels with it, and the owner's change tied to
     // it waits for that commit (`attempt`).
     const agents = closure.filter((path) => authored.has(path));
+    const flags = {
+      ...(agents.length > 0 ? { attempt: true as const } : {}),
+      ...(pending === undefined && agents.length > 0 ? { unattributable: true as const } : {}),
+    };
+    // An earlier operation that cannot be separated from this change: nothing of it is committed
+    // under this change's name.
+    if (inseparable.length > 0) {
+      return {
+        ledger,
+        entries,
+        closure,
+        shared,
+        admitted,
+        held: { edited: [], paths: closure, inseparable, ...flags } as HeldExecutionState,
+      };
+    }
+
     const edited = await heldOf(found.workspaceRoot, entries, closure, shared);
     const withAgents =
       agents.length > 0
@@ -163,6 +191,7 @@ export async function commitExecutionState(
       entries,
       closure,
       shared,
+      admitted,
       // Execution state agents wrote while the journals cannot all be read: whose it is is unknown.
       held:
         pending === undefined && agents.length > 0
@@ -175,56 +204,69 @@ export async function commitExecutionState(
     };
   };
 
-  let planned = await plan();
-  if (planned.held && planned.held.edited.length > 0) {
-    // An edit a person already committed with Git is no edit any more: the prune drops the entries
-    // HEAD holds (the sweep would, later), and only what is still edited is held.
-    await pruneUncommitted(engine, { workspaceId: found.workspaceId });
-    planned = await plan();
-  }
+  const commitPlanned = async (): Promise<ExecutionStateCommitOutcome> => {
+    let planned = await plan();
+    if (planned.held && planned.held.edited.length > 0) {
+      // An edit a person already committed with Git is no edit any more: the prune drops the
+      // entries HEAD holds (the sweep would, later), and only what is still edited is held.
+      await pruneUncommitted(engine, { workspaceId: found.workspaceId });
+      planned = await plan();
+    }
 
-  const { ledger, entries, closure, shared } = planned;
-  const held = await withShared(
-    planned.held,
-    {
-      ledger,
-      entries,
-      closure,
-      index,
-      directory,
-      unlinked: shared,
-    },
-    (paths) => commits.pathFacts(found.workspaceRoot, paths),
-  );
-  const paths = held ? closure.filter((path) => !held.paths.includes(path)) : closure;
-  if (paths.length === 0) {
-    return { kind: 'nothing-to-commit', ...(held ? { held } : {}) };
-  }
+    const { ledger, entries, closure, shared, admitted } = planned;
+    const held = await withShared(
+      planned.held,
+      { ledger, admitted, entries, closure, index, directory, unlinked: shared },
+      (paths) => commits.pathFacts(found.workspaceRoot, paths),
+    );
+    const paths = held ? closure.filter((path) => !held.paths.includes(path)) : closure;
+    if (paths.length === 0) {
+      return { kind: 'nothing-to-commit', ...(held ? { held } : {}) };
+    }
 
-  const result = await manualCommit(
-    engine,
-    {
-      operationId: randomUUID(),
-      scope: 'specification',
-      specId,
-      message: messageText(
-        workflowCommitMessage(change.phrase, found.specification.slug, change.details),
-      ),
-      paths,
-      unlinkedPaths: [...shared],
-    },
-    options,
-  );
-  if (result.paths.length === 0) {
-    return { kind: 'nothing-to-commit', ...(held ? { held } : {}) };
-  }
+    const result = await manualCommit(
+      engine,
+      {
+        operationId: randomUUID(),
+        scope: 'specification',
+        specId,
+        message: messageText(
+          workflowCommitMessage(change.phrase, found.specification.slug, change.details),
+        ),
+        paths,
+        unlinkedPaths: [...shared],
+        // The plan holds for exactly these operations: one that lands before the admission (on a
+        // shared file, even with the same content) refuses it, and the commit is planned again.
+        operationsRevision: operationsRevisionOf(entries),
+      },
+      options,
+    );
+    if (result.paths.length === 0) {
+      return { kind: 'nothing-to-commit', ...(held ? { held } : {}) };
+    }
 
-  return {
-    kind: 'committed',
-    ...(result.commit.sha !== undefined ? { sha: result.commit.sha } : {}),
-    paths: result.paths,
-    ...(held ? { held } : {}),
+    return {
+      kind: 'committed',
+      ...(result.commit.sha !== undefined ? { sha: result.commit.sha } : {}),
+      paths: result.paths,
+      ...(held ? { held } : {}),
+    };
   };
+
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await commitPlanned();
+    } catch (error) {
+      if (attempt >= PLAN_ATTEMPTS || !isOperationsChanged(error)) {
+        throw error;
+      }
+    }
+  }
+}
+
+/** The manual commit's refusal of a plan whose operations changed before its admission. */
+function isOperationsChanged(error: unknown): boolean {
+  return error instanceof DocumentError && error.details?.cause === 'operations-changed';
 }
 
 /** The paths of `closure` edited since their post-image, and everything that travels with them. */

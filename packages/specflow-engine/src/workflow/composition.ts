@@ -15,6 +15,7 @@ import { resolveExecutionCatalogue, type ExecutionCatalogue } from './definition
 import { WorkflowError as CoreWorkflowError } from '@nevo/workflow';
 import { WorkflowError } from './errors';
 import type { ExecutionHolds, WorkflowDependencies } from './operations/loaded-execution';
+import type { WorkflowSubject } from './state/model';
 import { exitStateOf, readSpecificationExitState } from './operations/specification-exit';
 import {
   closeBlockers,
@@ -362,15 +363,21 @@ function enginePostActions(engine: SpecFlowEngine): WorkflowPostActions {
         phrase: `finish "${event.stepTitle}"${ofSubject(event.subject)}`,
         details: [`Step ${event.step}, attempt ${event.attempt}.`],
         operationIds: event.operationIds,
+        subject: commitSubjectOf(event.subject),
       }),
     afterOwnerChange: (event) =>
       commitOwnerState(engine, event.subject.specId, {
         phrase: event.phrase,
         ...(event.details !== undefined ? { details: event.details } : {}),
         operationIds: event.operationIds,
+        subject: commitSubjectOf(event.subject),
       }),
   };
 }
+
+/** The workflow subject as the owner's commit names it (`ExecutionStateCommitChange.subject`). */
+const commitSubjectOf = (subject: WorkflowSubject): { readonly taskId?: string } =>
+  subject.kind === 'task' ? { taskId: subject.taskId } : {};
 
 const listed = (paths: readonly string[]): string =>
   paths.slice(0, 10).join(', ') +
@@ -383,7 +390,8 @@ const listed = (paths: readonly string[]): string =>
  * `WORKFLOW_ATTEMPT_COMMIT_REQUIRED`, execution state no journal can attribute `failed`
  * `WORKFLOW_STATE_CORRUPT`, both with the paths held. Only paths a person edited by hand are held
  * on a `completed` result (they stay theirs to commit), and shared files that also hold another
- * uncommitted operation's change (`held.shared`, the owner's to commit from Repository). A change
+ * uncommitted operation's change (`held.shared`, the owner's to commit from Repository), or the whole
+ * change when an earlier operation cannot be separated from it (`held.inseparable`). A change
  * that names no operation commits nothing: `skipped` `no-operation`.
  */
 async function commitOwnerState(
@@ -402,6 +410,9 @@ async function commitOwnerState(
               paths: outcome.held.paths,
               ...(outcome.held.shared && outcome.held.shared.length > 0
                 ? { shared: outcome.held.shared }
+                : {}),
+              ...(outcome.held.inseparable && outcome.held.inseparable.length > 0
+                ? { inseparable: outcome.held.inseparable }
                 : {}),
             },
           }

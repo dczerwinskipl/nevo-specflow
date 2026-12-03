@@ -247,6 +247,7 @@ it('refuses worktree Close, Abandon and the owner’s commit of the agent’s st
   expect(
     await commitExecutionState(engine, spec.specId, {
       phrase: 'finish',
+      subject: {},
       operationIds: await everyOperationOf(engine, created.workspaceId, spec.specId),
     }),
   ).toMatchObject({ kind: 'nothing-to-commit' });
@@ -403,6 +404,7 @@ async function lastStepWaitsForAttemptCommit(
     expect(
       await commitExecutionState(other, spec.specId, {
         phrase: 'finish',
+        subject: {},
         operationIds: await everyOperationOf(
           other,
           workspaceId ?? engine.workspace.workspaceId,

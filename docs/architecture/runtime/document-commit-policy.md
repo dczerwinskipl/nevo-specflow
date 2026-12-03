@@ -217,19 +217,28 @@ published change is ONE document operation of action `workflow` (contract
   - **Seed and closure.** The post action names the operation ids of the store changes it applied
     (`operationIds` of `StepFinishedEvent` and `OwnerChangeEvent`). Their ledger entries seed the
     commit, closed under shared operation ids over **every** entry of the Specification, documents
-    included: an operation is never split, so its own document writes go with it, and the earlier
-    history of a file it wrote (with what those operations wrote) travels with that file. Another
-    subject's records, another operation's documents and the owner's drafts are never taken. No
-    operation ids (a replayed finish whose change was published before): nothing is committed and
-    nothing is swept in its name (`skipped`, reason `no-operation`; the UI and the CLI say the step is
-    finished, no commit was made, and the files are the owner's to commit from Repository).
+    included: an operation is never split, so its own document writes go with it. Another subject's
+    records, another operation's documents and the owner's drafts are never taken. No operation ids
+    (a replayed change whose change was published before): nothing is committed and nothing is swept
+    in its name (`skipped`, reason `no-operation`; the UI and the CLI say the change is recorded, no
+    commit was made, and the files are the owner's to commit from Repository).
+  - **Earlier operations.** An earlier uncommitted operation the closure reaches (through a file it
+    shares with the trigger) travels with the commit only when every path it wrote is one of the
+    trigger's own paths: its non-shared paths and the subject's run record (an owner's Take over of
+    Task T before the owner's Finish of T). One that also wrote another path (a document, another
+    Task's state) cannot be separated from the trigger's change: nothing of the closure is committed,
+    it is all held (`held.inseparable` names the other paths, "commit them together from
+    Repository"), rather than committing that earlier operation under the trigger's name.
   - **Shared files.** The Task index (`tasks/index.yaml`) and the Specification run record
     (`.execution/specification.yaml`) join no operations: every Task create, edit and removal and every
     run rewrites them, so they would tie all subjects into one. One goes only when an operation of the
-    commit wrote it and it holds no change of an uncommitted operation (another one, or the commit's
-    own) that writes a path this commit does not take (nor forgot older operations); otherwise it is
-    held (`held.shared`, "kept uncommitted because it holds a change whose other files are not
-    committed yet; commit it from Repository"). So a finish whose drafted Tasks wait with a held index,
+    commit wrote it, every uncommitted operation on it is one of the commit's own (the trigger's, or
+    an earlier one admitted above: an operation of another subject that wrote only that file is
+    not), none of them wrote a path this commit does not take, and it forgot no older operations;
+    otherwise it is held (`held.shared`, "kept uncommitted because it holds changes that are not this
+    change's own, or whose other files are not committed yet; commit it from Repository"). A Task's
+    own run record still commits when only the shared run record is held (shared files join no
+    operations). So a finish whose drafted Tasks wait with a held index,
     or whose edited file is held, keeps its run record back too: HEAD never shows the run past a step
     without that step's files.
   - **Edited paths.** A path edited since the Engine wrote it (an agent writing `tasks/<id>/task.md`
@@ -242,6 +251,11 @@ published change is ONE document operation of action `workflow` (contract
     index entry without its Task (no `unregistered`, `broken` or `dangling` Task read from HEAD).
     Edits of Tasks HEAD already registers still commit. No automatic commit is preferred to a commit
     with inconsistent state or foreign work.
+  - **Plan and admission.** The plan judges who wrote each path from the ledger; the manual commit is
+    admitted only on the operations it was planned on (`operationsRevision`: the entries with their
+    operation counts and ids, not only their content), so an operation that lands in between (on a
+    shared file, even with the same bytes) refuses it (`MANUAL_COMMIT_STALE`, cause
+    `operations-changed`), and the commit is planned again (at most three times).
   - **What stays uncommitted.** The changes of other operations (Task create, edit, remove and status
     changes, a Take over) and the held paths stay uncommitted until the owner commits them (from
     Repository, `nevo-specflow commit` or Git) or a Close archives them. A later automatic commit

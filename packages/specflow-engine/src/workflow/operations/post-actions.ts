@@ -67,6 +67,11 @@ export interface HeldPostActionPaths {
   readonly paths: readonly string[];
   /** Shared files held because they also hold another uncommitted operation's change. */
   readonly shared?: readonly string[];
+  /**
+   * Files of earlier uncommitted operations that cannot be separated from this change: the whole
+   * change is held, nothing of it committed.
+   */
+  readonly inseparable?: readonly string[];
 }
 
 export type PostActionResult =

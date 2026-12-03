@@ -250,6 +250,11 @@ const HeldPathsSchema = Type.Object({
   edited: Type.Array(Type.String()),
   paths: Type.Array(Type.String()),
   shared: Type.Optional(Type.Array(Type.String())),
+  /**
+   * Files of earlier uncommitted operations that cannot be separated from this change (they wrote
+   * its files and others): the whole change is held, nothing of it committed.
+   */
+  inseparable: Type.Optional(Type.Array(Type.String())),
 });
 
 export const PostActionResultSchema = Type.Union([

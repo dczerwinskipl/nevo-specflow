@@ -48,6 +48,25 @@ export function revisionOfScope(
 }
 
 /**
+ * The revision of a scope's operations: sha256 of the sorted entries with their post-images, operation
+ * counts and kept operation ids. Unlike `ledgerRevision` (content only), it changes with any operation
+ * recorded since, even one that left the same content: what a plan that judged who wrote each path
+ * (`commitExecutionState`) passes as `operationsRevision`, so the commit is admitted only on the
+ * operations it was planned on.
+ */
+export function operationsRevisionOf(
+  entries: readonly Pick<ScopeEntry, 'path' | 'postSha256' | 'operationIds' | 'operationCount'>[],
+): string {
+  const lines = entries.map(
+    (entry) =>
+      `${entry.path}:${entry.postSha256 ?? 'absent'}:${String(entry.operationCount)}:${entry.operationIds.join(',')}`,
+  );
+  lines.sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+
+  return sha256Hex(lines.join('\n'));
+}
+
+/**
  * The paths that must travel together with `seed`: an operation's file and its registry change are
  * never split, so every path that shares an operation id with a selected path is selected too, and
  * so on transitively. Sorted. Entries keep at most their newest `LEDGER_MAX_OPERATION_IDS`
@@ -222,6 +241,7 @@ export function fingerprintOfRequest(input: {
   readonly declared?: readonly DeclaredCommitPath[] | undefined;
   readonly authorsJudged?: boolean | undefined;
   readonly adoptEdited?: boolean | undefined;
+  readonly operationsRevision?: string | undefined;
 }): string {
   return sha256Hex(
     JSON.stringify({
@@ -243,6 +263,9 @@ export function fingerprintOfRequest(input: {
         : {}),
       ...(input.authorsJudged === true ? { authorsJudged: true } : {}),
       ...(input.adoptEdited === true ? { adoptEdited: true } : {}),
+      ...(input.operationsRevision !== undefined
+        ? { operationsRevision: input.operationsRevision }
+        : {}),
     }),
   );
 }

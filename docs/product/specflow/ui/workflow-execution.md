@@ -157,19 +157,22 @@ opened by the header's history toggle.
   document). A step that produces Tasks lists the drafts it proposed earlier, ticked: ticked drafts stay
   drafts, unticked ones are cancelled, Tasks created by hand are not affected; keeping a draft that
   depends on an unticked one is refused in the dialog.
-- **What the finish committed.** With automatic commits off, the finish commits only its own
-  workflow changes. When that commit left something behind, the Now block says so beside the finished
-  step, until the next attempt is active, keeping "the step is finished" apart from "the commit was
-  not made": a file edited outside SpecFlow ("… stay uncommitted …. Commit those files in
-  Repository → Commit; otherwise Close includes them."), a shared workflow file that holds a
-  change whose other files are not committed yet (another task's, or this step's own Tasks waiting
-  with it) ("The shared workflow files (<paths>) hold a change whose other files are not committed
-  yet, so they stay uncommitted, and so do the files of any Task this
-  step adds or removes. Commit them in Repository → Commit."), a finish that was already recorded,
-  so no commit was made now ("SpecFlow made no commit now, because this finish was already recorded
-  earlier. If its files are still uncommitted, commit them in Repository → Commit."), and a commit
-  that failed ("Its workflow state was not committed (<code>): it stays uncommitted. Commit it in
-  Repository → Commit …").
+- **What the commit did.** With automatic commits off, a Finish, a Return, a Confirm, a Reject and a
+  Retry commit commit only their own workflow changes. When that commit left something behind, the
+  Now block says so beside the subject's position (the latest such change of the subject; until its
+  next attempt is active), keeping the change ("The step is finished.", "The run is back at the
+  earlier step.", "The result is confirmed.", "The result is rejected.", "The commit was tried
+  again.") apart from its commit: a file edited outside SpecFlow ("… stay uncommitted …. Commit those
+  files in Repository → Commit; otherwise Close includes them."), shared workflow files that hold
+  changes that are not this change's own or whose other files stay uncommitted ("The shared workflow
+  files (<paths>) hold changes …. Commit them in Repository → Commit."), earlier changes that cannot
+  be separated from it ("Its workflow files also hold earlier changes that cannot be separated from
+  it (<paths>), so SpecFlow committed none of them. Commit them together in Repository → Commit."),
+  a change already recorded earlier, so no commit was made now ("SpecFlow made no commit now, because
+  this change was already recorded earlier. …"), a Retry commit with nothing left to commit ("No
+  commit was made: there was nothing left to commit."), and a commit that failed ("Its workflow state
+  was not committed (<code>): it stays uncommitted. Commit it in Repository → Commit …"). A commit
+  that took everything says nothing more.
 - **Exit gates.** The selected result lists the gates it needs (met ones as satisfied checks, unmet
   ones with what is missing, in the attention tone, and an action such as opening or creating the
   document): here the gate refuses the action the person is about to take. While one is unmet Finish

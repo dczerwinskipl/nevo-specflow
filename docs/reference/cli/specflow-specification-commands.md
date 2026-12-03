@@ -388,10 +388,10 @@ nevo-specflow commit --scope all --spec payments --json
 - **Workflow commits.** With automatic commits off, `workflow finish`, `return`, `confirm`, `reject` and `retry-commit`
   of a confirmed attempt commit only their own workflow changes; the changes of other operations (Task create, edit,
   remove and status changes, a take-over) stay for this command. Their output says what stayed behind: a line
-  starting `Kept uncommitted:` names a shared file (the Task index, the Specification run record) that holds a
-  change whose other files are not committed yet, and a line starting `No commit made now:` a change that was
-  already recorded earlier (a repeated request);
-  both point to Repository or this command.
+  starting `Kept uncommitted:` names a shared file (the Task index, the Specification run record) that holds changes
+  that are not this change's own or whose other files are not committed yet, a line starting `Nothing of this change
+committed:` earlier changes that cannot be separated from it, and a line starting `No commit made now:` a change
+  that was already recorded earlier (a repeated request); all point to Repository or this command.
 - **Safety.** A listed path that was edited after the Engine wrote it, or a checkout on another branch than the one
   the changes were made on, refuses the whole request (`MANUAL_COMMIT_CONFLICT`); a protected branch is
   `BRANCH_PROTECTED`; while document commits of the scope are pending, failed or need recovery the command is

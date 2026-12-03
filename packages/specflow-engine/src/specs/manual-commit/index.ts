@@ -58,6 +58,7 @@ export { readWorkingContents, readWorkingContent } from './working';
 export {
   closureOf,
   editedSince,
+  operationsRevisionOf,
   type Closure,
   type ClosureEntry,
   revisionOfScope,

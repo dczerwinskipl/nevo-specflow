@@ -630,9 +630,10 @@ describe('manual workflow execution', () => {
           shared: ['specs/active/s/tasks/index.yaml'],
         },
       },
-      'The step is finished. The shared workflow files (specs/active/s/tasks/index.yaml) hold a ' +
-        'change whose other files are not committed yet, so they stay uncommitted, and so do the ' +
-        'files of any Task this step adds or removes. Commit them in Repository → Commit.',
+      'The step is finished. The shared workflow files (specs/active/s/tasks/index.yaml) hold ' +
+        'changes that are not this change’s own, or whose other files are not committed yet, so ' +
+        'they stay uncommitted, and so do the files of any Task this change adds or removes. ' +
+        'Commit them in Repository → Commit.',
     ],
     [
       'a commit not made for a replayed finish',
@@ -641,7 +642,7 @@ describe('manual workflow execution', () => {
         status: 'skipped' as const,
         reason: 'no-operation',
       },
-      'The step is finished. SpecFlow made no commit now, because this finish was already ' +
+      'The step is finished. SpecFlow made no commit now, because this change was already ' +
         'recorded earlier. If its files are still uncommitted, commit them in Repository → Commit.',
     ],
   ])(

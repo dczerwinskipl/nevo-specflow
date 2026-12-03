@@ -13,6 +13,7 @@ import { DocumentError } from '../../src/specs/document-rules/errors';
 import {
   markLeaseActive,
   markLeaseIdle,
+  readLedgerRecord,
   recordLedgerEntries,
   withLedgerLock,
   writeCheckoutLease,
@@ -29,7 +30,11 @@ import {
 } from '../../src/specs/documents/reading';
 import { manualCommit, readUncommittedScope } from '../../src/specs/documents/manual-commit';
 import { previewCloseOperation, reserveCloseOperation } from '../../src/testing';
-import { listManualCommitJournals } from '../../src/specs/manual-commit';
+import {
+  listManualCommitJournals,
+  operationsRevisionOf,
+  scopeEntriesOf,
+} from '../../src/specs/manual-commit';
 import { sha256Hex } from '../../src/hash';
 import { GIT_OFF, failure, removeTrackedRoots } from '../support/documents-fixture';
 import { GIT_ON, ledgerOf, ledgerPaths, setLocalAutoCommit } from '../support/document-writes';
@@ -423,6 +428,29 @@ describe('what refuses a manual commit', () => {
     expect(current).not.toBe(seen);
     const ok = await commitUncommitted(project, { ledgerRevision: current });
     expect(ok.paths).toHaveLength(2);
+  });
+
+  it('refuses a commit planned on operations that changed since, even with the same content', async () => {
+    const project = await manualModeProject();
+    await saveUncommitted(project, 1, 'one\n');
+    const planned = await operationsRevision(project);
+    const seen = await ledgerRevisionOf(project);
+    // Two more operations land on the path and leave its content as it was planned.
+    await saveUncommitted(project, 1, 'other\n');
+    await saveUncommitted(project, 1, 'one\n');
+    expect(await ledgerRevisionOf(project)).toBe(seen);
+    const before = headCount(project);
+
+    expect(
+      await refusal(
+        commitUncommitted(project, { ledgerRevision: seen, operationsRevision: planned }),
+      ),
+    ).toMatchObject({ code: 'MANUAL_COMMIT_STALE', details: { cause: 'operations-changed' } });
+    expect(headCount(project)).toBe(before);
+    const ok = await commitUncommitted(project, {
+      operationsRevision: await operationsRevision(project),
+    });
+    expect(ok.paths).toEqual([specPath(1)]);
   });
 
   it('refuses a protected branch with nothing reserved, though the saves were allowed on it', async () => {
@@ -865,3 +893,17 @@ describe('the scopes', () => {
     expect(all.entries.map((entry) => entry.path)).toEqual([specPath(1)]);
   });
 });
+
+/** The operations revision of the Specification's ledger entries now (`operationsRevisionOf`). */
+async function operationsRevision(project: Awaited<ReturnType<typeof manualModeProject>>) {
+  const record = await readLedgerRecord(
+    project.engine.context,
+    project.engine.workspace.workspaceId,
+    {
+      kind: 'specification',
+      id: project.specId,
+    },
+  );
+
+  return operationsRevisionOf(scopeEntriesOf(record === undefined ? [] : [record]));
+}

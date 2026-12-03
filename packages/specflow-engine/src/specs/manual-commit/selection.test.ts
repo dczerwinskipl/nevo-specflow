@@ -5,6 +5,7 @@ import {
   closureOf,
   editedSince,
   fingerprintOfRequest,
+  operationsRevisionOf,
   revisionOfScope,
   selectEntries,
   type ScopeEntry,
@@ -259,5 +260,19 @@ describe('the fingerprint of a request', () => {
     expect(fingerprintOfRequest({ ...base, paths: undefined })).not.toBe(
       fingerprintOfRequest({ ...base, paths: [] }),
     );
+  });
+});
+
+describe('operationsRevisionOf', () => {
+  it('changes when an operation lands on a path after planning, even with the same content', () => {
+    const run = { ...entry('specs/active/s/.execution/specification.yaml', ['op-a']), owner: 'x' };
+    const planned = operationsRevisionOf([run]);
+    // Another operation rewrites the shared run record with the same bytes: the content revision
+    // stays, the operations revision does not, so the stale plan is refused.
+    const landed = { ...run, operationIds: ['op-a', 'op-b'], operationCount: 2 };
+
+    expect(revisionOfScope([landed])).toBe(revisionOfScope([run]));
+    expect(operationsRevisionOf([landed])).not.toBe(planned);
+    expect(operationsRevisionOf([{ ...run }])).toBe(planned);
   });
 });

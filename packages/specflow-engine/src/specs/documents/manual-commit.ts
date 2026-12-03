@@ -96,6 +96,11 @@ export interface ManualCommitCommand {
   readonly adoptEdited?: boolean;
   /** Who asks, recorded in the journal (the owner's commit of checkout files). Never a transport field. */
   readonly principal?: string;
+  /**
+   * The operations the caller planned on (`operationsRevisionOf`; `commitExecutionState`): any
+   * operation recorded since refuses `MANUAL_COMMIT_STALE`. Never set by a transport.
+   */
+  readonly operationsRevision?: string;
 }
 
 export interface ManualCommitCommandOptions extends ManualCommitOptions {
@@ -443,6 +448,9 @@ export async function manualCommit(
       ...(command.authorsJudged === true ? { authorsJudged: true } : {}),
       ...(command.adoptEdited === true ? { adoptEdited: true } : {}),
       ...(command.principal !== undefined ? { principal: command.principal } : {}),
+      ...(command.operationsRevision !== undefined
+        ? { operationsRevision: command.operationsRevision }
+        : {}),
     },
     manualCommitPorts(engine, options),
   );

@@ -33,21 +33,38 @@ function entry(
   };
 }
 
-const plan = (entries: LedgerEntry[], operationIds: string[], pending = new Set<string>()) =>
-  planOwnerCommit({ entries, directory: DIR, operationIds, pending });
+interface Subject {
+  readonly taskId?: string;
+}
 
-/** What the commit takes: the plan's closure without what `withShared` holds (no Task moved). */
+const plan = (entries: LedgerEntry[], operationIds: string[], subject: Subject = {}) =>
+  planOwnerCommit({ entries, directory: DIR, operationIds, subject, pending: new Set<string>() });
+
+/**
+ * What the commit takes: the plan's closure without what `withShared` holds (no Task moved), the
+ * whole closure held when an earlier operation cannot be separated (as `commitExecutionState`).
+ */
 async function committed(
   entries: LedgerEntry[],
   operationIds: string[],
-  moved: string[] = [],
-  initial?: HeldExecutionState,
-) {
-  const { closure, shared } = plan(entries, operationIds);
-  const held = await withShared(
+  {
+    moved = [],
     initial,
+    subject = {},
+  }: {
+    moved?: string[];
+    initial?: HeldExecutionState;
+    subject?: Subject;
+  } = {},
+) {
+  const { closure, shared, admitted, inseparable } = plan(entries, operationIds, subject);
+  const start: HeldExecutionState | undefined =
+    inseparable.length > 0 ? { edited: [], paths: closure, inseparable } : initial;
+  const held = await withShared(
+    start,
     {
       ledger: entries,
+      admitted,
       entries,
       closure,
       index: INDEX,
@@ -75,23 +92,56 @@ describe('planOwnerCommit', () => {
       entry(draftOf('b'), ['edit-b']),
     ];
 
-    expect(plan(entries, ['return-a']).closure).toEqual([runOf('a')]);
+    expect(plan(entries, ['return-a'], { taskId: 'a' })).toMatchObject({
+      closure: [runOf('a')],
+      inseparable: [],
+    });
   });
 
-  it('takes the earlier history of the same path, with what those operations wrote', () => {
+  it("takes an earlier operation that wrote only the trigger's own paths (Take over, then Finish)", async () => {
+    const entries = [entry(runOf('t'), ['take-over-t', 'finish-t']), entry(runOf('b'), ['b'])];
+
+    expect(await committed(entries, ['finish-t'], { subject: { taskId: 't' } })).toEqual({
+      paths: [runOf('t')],
+      held: undefined,
+    });
+  });
+
+  it('holds the whole closure when an earlier operation also wrote another path', async () => {
     const entries = [
       entry(runOf('a'), ['start-a', 'return-a']),
-      entry(manifestOf('a'), ['start-a']),
+      entry(DOCUMENT, ['start-a']),
       entry(runOf('b'), ['take-over-b']),
     ];
 
-    expect(plan(entries, ['return-a']).closure).toEqual([runOf('a'), manifestOf('a')].sort());
+    const { paths, held } = await committed(entries, ['return-a'], { subject: { taskId: 'a' } });
+
+    // The start's document cannot be separated from A's run record: nothing goes in A's name.
+    expect(paths).toEqual([]);
+    expect(held).toMatchObject({ inseparable: [DOCUMENT] });
+    expect(held?.paths).toEqual([DOCUMENT, runOf('a')].sort());
+  });
+
+  it("holds an earlier operation's shared file and unrelated document with the trigger's", async () => {
+    const entries = [
+      entry(SPEC_RUN, ['earlier', 'finish-a']),
+      entry(DOCUMENT, ['earlier']),
+      entry(runOf('a'), ['earlier', 'finish-a']),
+    ];
+
+    const { paths, held } = await committed(entries, ['finish-a'], { subject: { taskId: 'a' } });
+
+    expect(paths).toEqual([]);
+    expect(held).toMatchObject({ inseparable: [DOCUMENT, SPEC_RUN].sort() });
   });
 
   it('never splits an operation that also wrote a document outside the execution state', () => {
     const entries = [entry(runOf('a'), ['finish-a']), entry(DOCUMENT, ['finish-a', 'edit'])];
 
-    expect(plan(entries, ['finish-a']).closure).toEqual([DOCUMENT, runOf('a')].sort());
+    expect(plan(entries, ['finish-a'], { taskId: 'a' })).toMatchObject({
+      closure: [DOCUMENT, runOf('a')].sort(),
+      inseparable: [],
+    });
   });
 
   it('takes nothing without operation ids', () => {
@@ -123,7 +173,7 @@ describe('the shared files', () => {
       entry(runOf('b'), ['take-over-b']),
     ];
 
-    expect(await committed(entries, ['create-a'], ['a'])).toEqual({
+    expect(await committed(entries, ['create-a'], { moved: ['a'] })).toEqual({
       paths: [manifestOf('a'), INDEX].sort(),
       held: undefined,
     });
@@ -138,7 +188,7 @@ describe('the shared files', () => {
       entry(manifestOf('b'), ['create-b']),
     ];
 
-    const { paths, held } = await committed(entries, ['create-a'], ['a', 'b']);
+    const { paths, held } = await committed(entries, ['create-a'], { moved: ['a', 'b'] });
 
     // The run record holds this commit's own operation, whose Task waits with the index: it waits
     // too, so HEAD never shows the run past a step whose Tasks it lacks. Nothing is committed.
@@ -150,9 +200,8 @@ describe('the shared files', () => {
   it('hold the run record when an edited file of the commit’s own operation is held', async () => {
     const entries = [entry(SPEC_RUN, ['finish']), entry(DOCUMENT, ['finish'])];
 
-    const { paths, held } = await committed(entries, ['finish'], [], {
-      edited: [DOCUMENT],
-      paths: [DOCUMENT],
+    const { paths, held } = await committed(entries, ['finish'], {
+      initial: { edited: [DOCUMENT], paths: [DOCUMENT] },
     });
 
     expect(paths).toEqual([]);
@@ -166,7 +215,7 @@ describe('the shared files', () => {
       entry(manifestOf('b'), ['create-b']),
     ];
 
-    expect(await committed(entries, ['edit-a'], ['b'])).toEqual({
+    expect(await committed(entries, ['edit-a'], { moved: ['b'] })).toEqual({
       paths: [manifestOf('a')],
       held: expect.objectContaining({ shared: [INDEX], paths: [INDEX] }) as HeldExecutionState,
     });
@@ -179,9 +228,21 @@ describe('the shared files', () => {
       entry(runOf('b'), ['finish-b']),
     ];
 
-    const { paths, held } = await committed(entries, ['finish-a']);
+    const { paths, held } = await committed(entries, ['finish-a'], { subject: { taskId: 'a' } });
 
     expect(paths).toEqual([runOf('a')]);
+    expect(held).toMatchObject({ shared: [SPEC_RUN], paths: [SPEC_RUN] });
+  });
+
+  it("hold the run record an earlier operation of another subject wrote alone, and commit the Task's own file", async () => {
+    // A (the Specification run) wrote only the run record; Task B's finish writes its own record and
+    // the run record. The run record holds A's change: it is held. B's own record goes (shared files
+    // join no operations, the accepted partial rule; B's operation has no other held file).
+    const entries = [entry(SPEC_RUN, ['spec-a', 'finish-b']), entry(runOf('b'), ['finish-b'])];
+
+    const { paths, held } = await committed(entries, ['finish-b'], { subject: { taskId: 'b' } });
+
+    expect(paths).toEqual([runOf('b')]);
     expect(held).toMatchObject({ shared: [SPEC_RUN], paths: [SPEC_RUN] });
   });
 
@@ -197,9 +258,14 @@ describe('the shared files', () => {
       entry(runOf('a'), ['finish-a']),
     ];
 
-    expect(foreignSharedOf(entries, new Set([SPEC_RUN]), new Set([SPEC_RUN, runOf('a')]))).toEqual([
-      SPEC_RUN,
-    ]);
+    expect(
+      foreignSharedOf(
+        entries,
+        new Set([SPEC_RUN]),
+        new Set([SPEC_RUN, runOf('a')]),
+        new Set(['finish-a']),
+      ),
+    ).toEqual([SPEC_RUN]);
   });
 });
 

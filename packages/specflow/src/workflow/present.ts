@@ -418,8 +418,16 @@ export function postActionLines(postActions: readonly PostActionResult[]): strin
 
     if (post.status === 'completed' && post.held) {
       const shared = post.held.shared ?? [];
+      const inseparable = post.held.inseparable ?? [];
 
       return [
+        ...(inseparable.length > 0
+          ? [
+              `Nothing of this change committed: earlier changes that cannot be separated from it ` +
+                `also wrote ${inseparable.join(', ')}. Commit them together from Repository (or ` +
+                '`nevo-specflow commit`).',
+            ]
+          : []),
         ...(post.held.edited.length > 0
           ? [
               `Workflow state left uncommitted (${post.held.paths.length} files), edited outside the ` +
@@ -429,8 +437,9 @@ export function postActionLines(postActions: readonly PostActionResult[]): strin
           : []),
         ...(shared.length > 0
           ? [
-              `Kept uncommitted: ${shared.join(', ')} holds a change whose other files are not ` +
-                'committed yet. Commit it from Repository (or `nevo-specflow commit`).',
+              `Kept uncommitted: ${shared.join(', ')} holds changes that are not this change's own, ` +
+                'or whose other files are not committed yet. Commit it from Repository (or ' +
+                '`nevo-specflow commit`).',
             ]
           : []),
       ];

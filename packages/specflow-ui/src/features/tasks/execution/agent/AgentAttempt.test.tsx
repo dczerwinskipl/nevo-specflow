@@ -393,6 +393,29 @@ describe('an agent that stopped', () => {
 });
 
 describe('a result that waits for the owner', () => {
+  it("shows what the Confirm's commit left beside the confirmed result (#274)", async () => {
+    const confirmResult = vi.fn(() =>
+      Promise.resolve({
+        postActions: [
+          {
+            action: 'commit-execution-state',
+            status: 'skipped',
+            reason: 'no-operation',
+          },
+        ],
+      } as never),
+    );
+    renderNow('confirmation', { confirmResult });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm' }));
+
+    expect(
+      await screen.findByText(
+        'The result is confirmed. SpecFlow made no commit now, because this change was already ' +
+          'recorded earlier. If its files are still uncommitted, commit them in Repository → Commit.',
+      ),
+    ).toBeTruthy();
+  });
+
   it('shows the proposal and what Confirm applies, and confirms exactly what was shown', async () => {
     const confirmResult = vi.fn(() => Promise.resolve(settled as never));
     const { container } = renderNow('confirmation', { confirmResult });

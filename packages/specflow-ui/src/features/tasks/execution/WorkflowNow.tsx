@@ -1,14 +1,10 @@
-import { Fragment, useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineNote, Typography } from '@nevo/ui';
 import { writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
 import { subscribeTaskAttention } from '../overview/attentionRequests';
 import { NowOperationsMenu } from './NowOperationsMenu';
-import type {
-  FinishWorkflowResult,
-  GateStatus,
-  WorkflowActionProjection,
-} from '@nevo/specflow-contracts/workflow';
+import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { WorkflowSubjectRef } from './api';
 import {
   attemptKeyOf,
@@ -30,32 +26,13 @@ import { StartTaskDialog, type PinPreview } from './StartTaskDialog';
 import type { NowLinks } from './StartBlockerLines';
 import { nowActionPlan, personLabel } from './presentation';
 import { useWorkflowCommands } from './useWorkflowCommands';
+import { CommitResultNote } from './CommitResultNote';
+import { useLatestCommitResult } from './commitResult';
 import { useViewer } from './useViewer';
 import { WorkflowRefusalAlert } from './WorkflowRefusalAlert';
 import { productIcons } from '../../../shared/product-icons';
 import { CommitPanel } from '../../git';
 import { uncommittedArtifacts, useCheckoutGitState } from '../../git/read-model';
-
-type PostAction = NonNullable<FinishWorkflowResult['postActions']>[number];
-type FailedPostAction = Extract<PostAction, { status: 'failed' }>;
-type HeldPostAction = Extract<PostAction, { status: 'completed' }> & {
-  readonly held: NonNullable<Extract<PostAction, { status: 'completed' }>['held']>;
-};
-
-/** What a finish's commit of the workflow state left to say, for the subject it finished. */
-interface FinishCommitNote {
-  readonly subjectKey: string;
-  readonly failed: readonly FailedPostAction[];
-  readonly held: readonly HeldPostAction[];
-  /**
-   * The commit was not made (`skipped` `no-operation`): a replayed finish names no change to
-   * commit, so its files, if any are still uncommitted, are the owner's to commit from Repository.
-   */
-  readonly notCommitted: boolean;
-}
-
-const subjectKeyOf = (subject: WorkflowSubjectRef): string =>
-  `${subject.specId}/${subject.taskId ?? ''}`;
 
 export interface WorkflowNowProps {
   readonly subject: WorkflowSubjectRef;
@@ -172,13 +149,11 @@ export function WorkflowNow({
       : emptyDraft(attemptKey, finish?.transitions);
   const [kept, setKept] = useState(false);
   const [confirmed, setConfirmed] = useState<PinPreview>();
-  const [commitNote, setCommitNote] = useState<FinishCommitNote>();
-  // The commit result belongs to the finish that ran it: shown for that subject until its next
-  // attempt is active, never carried into another step or another subject's Now.
-  const shownCommitNote =
-    commitNote?.subjectKey === subjectKeyOf(subject) && finish === undefined
-      ? commitNote
-      : undefined;
+  // The commit result of the subject's latest Finish, Return, Confirm, Reject or Retry commit
+  // (`commitResultKey`): shown for that subject until its next attempt is active (Finish is offered
+  // again), never carried into another subject's Now.
+  const latestCommit = useLatestCommitResult(subject);
+  const shownCommitNote = finish === undefined ? latestCommit : undefined;
   const preview = previewOf(position);
   const next =
     position.kind === 'not-started' || position.kind === 'ready' ? position.next : undefined;
@@ -252,7 +227,6 @@ export function WorkflowNow({
     }
 
     const feedback = draft.feedback.trim();
-    const finishedSubject = subjectKeyOf(subject);
     commands.finish.mutate(
       {
         step: finish.step,
@@ -274,27 +248,10 @@ export function WorkflowNow({
           : {}),
       },
       {
-        onSuccess: (result) => {
+        onSuccess: () => {
           setDialog(undefined);
           setDraft(undefined);
           setKept(false);
-          const postActions = result.postActions ?? [];
-          setCommitNote({
-            subjectKey: finishedSubject,
-            failed: postActions.filter(
-              (action): action is FailedPostAction => action.status === 'failed',
-            ),
-            held: postActions.filter(
-              (action): action is HeldPostAction =>
-                action.status === 'completed' && action.held !== undefined,
-            ),
-            notCommitted: postActions.some(
-              (action) =>
-                action.action === 'commit-execution-state' &&
-                action.status === 'skipped' &&
-                action.reason === 'no-operation',
-            ),
-          });
         },
       },
     );
@@ -672,36 +629,7 @@ export function WorkflowNow({
       {kept && finish && draft.transitionId ? (
         <InlineNote tone="info">{t('workflowExecution.now.finishKept')}</InlineNote>
       ) : null}
-      {shownCommitNote?.failed.map((action) => (
-        <InlineNote key={action.action} tone="attention">
-          {action.code === 'WORKFLOW_ATTEMPT_COMMIT_REQUIRED'
-            ? t('workflowExecution.now.postActionAttemptCommit')
-            : t('workflowExecution.now.postActionFailed', { code: action.code })}
-        </InlineNote>
-      ))}
-      {shownCommitNote?.held.map((action) => (
-        <Fragment key={action.action}>
-          {action.held.edited.length > 0 ? (
-            <InlineNote tone="attention">
-              {t('workflowExecution.now.postActionHeld', {
-                edited: action.held.edited.join(', '),
-              })}
-            </InlineNote>
-          ) : null}
-          {action.held.shared && action.held.shared.length > 0 ? (
-            <InlineNote tone="attention">
-              {t('workflowExecution.now.postActionHeldShared', {
-                paths: action.held.shared.join(', '),
-              })}
-            </InlineNote>
-          ) : null}
-        </Fragment>
-      ))}
-      {shownCommitNote?.notCommitted ? (
-        <InlineNote tone="attention" role="status">
-          {t('workflowExecution.now.postActionNoOperation')}
-        </InlineNote>
-      ) : null}
+      {shownCommitNote ? <CommitResultNote result={shownCommitNote} /> : null}
       {dialog !== 'start' && commands.start.isError ? (
         <WorkflowRefusalAlert error={commands.start.error} />
       ) : null}

@@ -817,6 +817,7 @@ it('never commits an edit made after a crash at the step publication as the agen
   // Even seeded with every operation of its ledger: the agent's entries stay held for its commit.
   const outcome = await commitExecutionState(engine, spec.specId, {
     phrase: 'add a Task',
+    subject: {},
     operationIds: await everyOperationOf(engine, engine.workspace.workspaceId, spec.specId),
   });
   expect(outcome).toMatchObject({ kind: 'nothing-to-commit' });

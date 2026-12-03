@@ -51,7 +51,7 @@ export function SpecificationNow({
   readonly inProgress?: number | undefined;
   /** Why the wait cannot continue (the Runtime's `tasks-stuck` Tasks). */
   readonly stuck?: TaskOverview['stuck'];
-  /** The Tasks' open agent attempts and results waiting for the owner (the Runtime's order). */
+  /** The Tasks' open attempts (an agent's or a person's) and results waiting for the owner. */
   readonly activeWorks?: readonly ActiveWork[] | undefined;
   readonly fullTaskHref: (taskId: string) => string;
   readonly onOpenTask: (taskId: string) => void;

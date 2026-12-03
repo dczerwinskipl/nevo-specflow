@@ -84,15 +84,18 @@ and contribute through narrow ports. Project mode never falls back to demo fixtu
   compact-group totals, and a `stuck` explanation of blocking Tasks only when appropriate.
   `preparationState` is `empty` without Tasks, `preparing` if any Task is draft, otherwise
   `prepared`; when the Tasks source cannot be read, it stays `empty`.
-- `activeWorks` lists the Tasks' open agent attempts and the agent results that wait for the
-  owner, one per Task, from the same Engine reading as the Tasks attention: an attempt whose result
-  waits is listed exactly when its Task has the `awaiting-confirmation` item; an active agent
+- `activeWorks` lists the Tasks' open attempts (an agent's or a person's) and the agent results
+  that wait for the owner, one per Task, from the same Engine reading as the Tasks attention: an
+  attempt whose result waits is listed exactly when its Task has the `awaiting-confirmation` item; an active agent
   attempt is `working`, `stopping`, `outcome-unknown` or `interrupted` by agent step
   execution's reading of its current Turn (its journal, execution claim and Session; a proposed
   result being applied is still working; a process SpecFlow cannot tell has ended is
   `outcome-unknown`, never said to have stopped; ended without a result or never started is
   interrupted), and each interrupted or unknown one adds its Task's `attempt-interrupted` or
   `attempt-outcome-unknown` attention item unless the Engine already has an item on that Task.
+  An active attempt a person works on themself (started in person, or taken over from the agent)
+  is `owner-working` since the attempt started, with the person's actor id instead of an agent and
+  no Session: active work that needs no one (`needsOwner` false) and adds no attention item.
   The Specification's own active agent attempt (its run at a step an agent works on) is read the
   same way and adds a `specification` item with the same codes, unless the Engine already has a
   Specification item for that step; the Turn it reads must be of the same step and attempt. The

@@ -196,7 +196,7 @@ diagram. Mermaid is loaded with a dynamic `import()` on the first diagram, so a 
 downloads it. It runs with `securityLevel: 'strict'`, no HTML labels, `startOnLoad: false` and suppressed
 error rendering, and each drawing gets a fresh id. The `base` theme takes its colours and font from the
 design-system tokens read when the diagram is drawn (`color-scheme` decides dark mode); shapes have no
-shadows (Mermaid's drop-shadow filters are removed with CSS).
+shadows (Mermaid's filter attributes and filter declarations are removed at the generated SVG boundary).
 
 Size: a diagram opens readable first: fitted to the column but never below 10 px text (scale `10/14`, the
 labels being 14 px); a diagram that fits keeps its natural size and is never enlarged. What does not fit

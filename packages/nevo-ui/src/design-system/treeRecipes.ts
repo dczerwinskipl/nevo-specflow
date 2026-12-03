@@ -67,7 +67,7 @@ export const treeItemClassName = [
   'flex min-h-tree-row-height min-w-0 flex-1 items-start gap-tree-gap rounded-control border border-solid border-transparent px-control-padding-inline py-tree-line-inset text-left text-body-md',
   'bg-transparent text-content-secondary',
   'hover:bg-surface-hover hover:text-content-primary',
-  '[&[aria-current]:not([aria-current=false])]:bg-surface-selected [&[aria-current]:not([aria-current=false])]:text-content-primary [&[aria-current]:not([aria-current=false])]:*:first:text-content-link',
+  '[&[aria-current]:not([aria-current=false])]:bg-surface-selected [&[aria-current]:not([aria-current=false])]:text-content-primary [&[aria-current]:not([aria-current=false])]:*:first:text-[color:var(--tree-glyph-color,var(--color-content-link))]',
   'disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent disabled:hover:text-content-secondary',
   fastColorTransitionClassName,
 ].join(' ');
@@ -175,7 +175,8 @@ export const treeAttentionStateLabelClassName =
  * Attention tone of a row item's leading icon (for example a warning glyph of a missing file). It
  * wins over the selected row's accent icon colour: the warning stays a warning when the row is open.
  */
-export const treeAttentionGlyphClassName = 'shrink-0 text-status-attention!';
+export const treeAttentionGlyphClassName =
+  'shrink-0 [--tree-glyph-color:var(--color-status-attention)] text-status-attention';
 
 /**
  * Quiet inline hint under an opened empty folder (for example "Folder is empty. Add a file or folder

@@ -128,10 +128,12 @@ Depth lives in the shared recipes, not in attribute selectors:
 
 Structural surfaces (group headers, progress and segmented tracks) keep `surface-control`.
 
-`cn` is plain `clsx`, not tailwind-merge: a consumer class for the same property as a recipe class
-does not replace it, and the order of the compiled CSS decides. A state that must change a recipe's
-border, fill or shadow uses a variant utility (for example Pagination's selected page,
-`aria-[current=page]:border-border-strong`), which comes after the plain recipe utility.
+`cn` combines conditional classes with `clsx` and resolves conflicting Tailwind utilities with
+`tailwind-merge`, configured for Nevo typography sizes and named geometry tokens. For the same property and
+state, the last utility wins: a consumer's `pb-1` replaces a recipe's `pb-2`. Font size and text
+colour remain independent, as do different responsive and interaction variants. Material classes
+are component recipes, not interchangeable utilities. Express interaction changes through state
+variants; do not use important modifiers to override recipes.
 
 ## Brand scope
 

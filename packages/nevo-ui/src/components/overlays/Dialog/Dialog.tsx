@@ -67,7 +67,7 @@ export const DialogContent = forwardRef<
           <DialogPrimitive.Close asChild>
             <IconButton
               aria-label={closeLabel ?? labels.close}
-              className="absolute! right-3 top-3"
+              className="absolute right-3 top-3"
               icon="close"
               size="sm"
               variant="ghost"

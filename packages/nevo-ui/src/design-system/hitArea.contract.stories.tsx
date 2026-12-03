@@ -1,5 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import type { CSSProperties } from 'react';
+import { waitFor, within } from '@testing-library/dom';
+import { Button } from '../components/actions/Button';
 import { IconButton } from '../components/actions/IconButton';
 import { Link } from '../components/actions/Link';
 import { Checkbox, CheckboxField } from '../components/forms/Checkbox';
@@ -7,6 +9,27 @@ import { RadioGroup, RadioGroupItem } from '../components/forms/RadioGroup';
 import { Switch, SwitchField } from '../components/forms/Switch';
 import { Collapsible } from '../components/content/Collapsible';
 import { Icon } from '../components/foundations/Icon';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogTitle,
+  DialogTrigger,
+} from '../components/overlays/Dialog';
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerTitle,
+  DrawerTrigger,
+} from '../components/overlays/Drawer';
+import {
+  Toast,
+  ToastClose,
+  ToastProvider,
+  ToastTitle,
+  ToastViewport,
+} from '../components/feedback/Toast';
 import {
   treeLeafItemClassName,
   treeNodeClassName,
@@ -98,6 +121,89 @@ export const CoarsePointer44: Story = {
     </div>
   ),
   play: async ({ canvas }) => verify(canvas.getByTestId('coarse'), 44),
+};
+
+/** Close actions replace the hit-area recipe's relative position while keeping its touch target. */
+export const PositionedCloseActions: Story = {
+  render: () => (
+    <div className="flex gap-4">
+      <Dialog>
+        <DialogTrigger asChild>
+          <Button>Open dialog</Button>
+        </DialogTrigger>
+        <DialogContent style={touch}>
+          <DialogTitle>Dialog</DialogTitle>
+          <DialogDescription>A close action anchored to its panel.</DialogDescription>
+        </DialogContent>
+      </Dialog>
+      <Drawer>
+        <DrawerTrigger asChild>
+          <Button>Open drawer</Button>
+        </DrawerTrigger>
+        <DrawerContent closeLabel="Close drawer" style={touch}>
+          <DrawerTitle>Drawer</DrawerTitle>
+          <DrawerDescription>A close action anchored to its panel.</DrawerDescription>
+        </DrawerContent>
+      </Drawer>
+      <ToastProvider duration={Infinity}>
+        <Toast defaultOpen style={touch}>
+          <ToastTitle>Notification</ToastTitle>
+          <ToastClose />
+        </Toast>
+        <ToastViewport />
+      </ToastProvider>
+    </div>
+  ),
+  play: async ({ canvas, userEvent }) => {
+    const body = within(document.body);
+    const verifyClose = async (control: HTMLElement) =>
+      waitFor(() => {
+        assert(
+          getComputedStyle(control).position === 'absolute',
+          'The close action stays absolute.',
+        );
+        const area = getComputedStyle(control, '::after');
+        assert(
+          parseFloat(area.width) >= 44 && parseFloat(area.height) >= 44,
+          'The close touch target stays 44px.',
+        );
+        const rect = control.getBoundingClientRect();
+        assert(
+          hit(rect.left + rect.width / 2, rect.top + rect.height / 2 + 20, control),
+          `${control.getAttribute('aria-label')}: the extended close target still hits the close action (${JSON.stringify(rect.toJSON())}).`,
+        );
+      });
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Open dialog' }));
+    const dialogClose = within(await body.findByRole('dialog', { name: 'Dialog' })).getByRole(
+      'button',
+      { name: 'Close dialog' },
+    );
+    await verifyClose(dialogClose);
+    await userEvent.click(dialogClose);
+    await waitFor(() =>
+      assert(
+        getComputedStyle(document.body).pointerEvents !== 'none',
+        'Dialog dismissal releases the pointer lock.',
+      ),
+    );
+    await userEvent.click(canvas.getByRole('button', { name: 'Open drawer' }));
+    const drawerClose = within(await body.findByRole('dialog', { name: 'Drawer' })).getByRole(
+      'button',
+      { name: 'Close drawer' },
+    );
+    await verifyClose(drawerClose);
+    await userEvent.click(drawerClose);
+    await waitFor(() =>
+      assert(
+        getComputedStyle(document.body).pointerEvents !== 'none',
+        'Drawer dismissal releases the pointer lock.',
+      ),
+    );
+    const toastClose = await body.findByRole('button', { name: 'Dismiss notification' });
+    await verifyClose(toastClose);
+    await userEvent.click(toastClose);
+  },
 };
 
 export const FieldLabelsAreFullRowTargets: Story = {

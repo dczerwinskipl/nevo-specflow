@@ -200,8 +200,8 @@ exception is a link inside a sentence or paragraph.
 Rules:
 
 - The pseudo-element belongs to the control, so a click on it activates the control; layout and the
-  visual size do not change. The recipe makes the element `relative`; do not add `absolute`/`fixed`
-  to the same element (`cn` does not merge Tailwind conflicts).
+  visual size do not change. The recipe defaults to `relative`; a consumer may replace it with
+  `absolute`/`fixed` through `cn` while retaining the same owned hit area.
 - Already applied: `Checkbox`, `RadioGroupItem`, `Switch`, every `IconButton` size, the label of
   `SwitchField`/`CheckboxField`/`RadioGroupOption` (`SwitchField` label also spans the row), and
   `Link layout="standalone"`. `Link` defaults to `layout="inline"` (exempt, unchanged).

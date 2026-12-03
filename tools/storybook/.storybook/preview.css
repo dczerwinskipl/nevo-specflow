@@ -4,3 +4,44 @@
 @source '../../../packages/nevo-ui/src';
 @source '../../../packages/specflow-ui/src';
 @source '../../../examples';
+
+/* Temporary ambient experiment. Only Storybook's dark preview is affected; the current mode
+   and the light theme keep the production scene. Materials, brand and components are unchanged. */
+html[data-nevo-theme='dark'][data-nevo-ambient='deep-graphite'] {
+  --color-canvas: #101113;
+  --color-workspace-material: #17181b;
+  --background-image-app-base: radial-gradient(
+    ellipse 75% 65% at 0% 10%,
+    rgba(110, 117, 129, 0.075),
+    transparent 78%
+  );
+  --background-image-workspace: radial-gradient(
+    ellipse 65% 45% at 0% 0%,
+    rgba(120, 128, 141, 0.025),
+    transparent 80%
+  );
+}
+
+html[data-nevo-theme='dark'][data-nevo-ambient='steel-ambient'] {
+  --color-canvas: #101216;
+  --color-workspace-material: #17191e;
+  --background-image-app-base:
+    radial-gradient(ellipse 75% 85% at -12% 65%, rgba(58, 84, 125, 0.22), transparent 80%),
+    radial-gradient(ellipse 90% 60% at 95% 0%, rgba(60, 83, 106, 0.08), transparent 85%);
+  --background-image-workspace:
+    radial-gradient(ellipse 70% 80% at -8% 70%, rgba(60, 87, 124, 0.09), transparent 80%),
+    radial-gradient(ellipse 80% 60% at 100% 0%, rgba(64, 86, 108, 0.04), transparent 80%);
+}
+
+html[data-nevo-theme='dark'][data-nevo-ambient='abstract-fold'] {
+  --color-canvas: #101115;
+  --color-workspace-material: #17191d;
+  --background-image-app-base:
+    radial-gradient(ellipse 85% 50% at -30% 35%, rgba(67, 93, 134, 0.22), transparent 78%),
+    linear-gradient(132deg, transparent 12%, rgba(90, 104, 126, 0.07) 39%, transparent 64%),
+    radial-gradient(ellipse 80% 55% at 95% 100%, rgba(39, 67, 79, 0.13), transparent 80%);
+  --background-image-workspace:
+    radial-gradient(ellipse 85% 45% at -25% 35%, rgba(65, 87, 122, 0.1), transparent 78%),
+    linear-gradient(132deg, transparent 15%, rgba(82, 98, 120, 0.045) 40%, transparent 65%),
+    radial-gradient(ellipse 75% 50% at 95% 100%, rgba(45, 70, 81, 0.075), transparent 80%);
+}

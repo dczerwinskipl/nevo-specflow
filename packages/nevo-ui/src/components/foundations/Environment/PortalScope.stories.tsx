@@ -55,6 +55,9 @@ async function open(family: PortalFamily, { canvas, userEvent }: StoryContext) {
       await userEvent.click(canvas.getByRole('combobox', { name: 'Scoped combobox' }));
       break;
     case 'date-picker':
+    case 'date-time-picker':
+    case 'date-range-picker':
+    case 'time-picker':
       await userEvent.click(within(canvas.getByTestId('picker-control')).getByRole('button'));
       break;
     default:
@@ -65,7 +68,7 @@ async function open(family: PortalFamily, { canvas, userEvent }: StoryContext) {
 }
 
 async function surface(family: PortalFamily): Promise<HTMLElement> {
-  if (family === 'combobox' || family === 'date-picker') {
+  if (family === 'combobox' || (family.endsWith('picker') && family !== 'legacy-picker')) {
     const child =
       family === 'combobox'
         ? await body().findByRole('listbox')
@@ -119,7 +122,7 @@ async function close(family: PortalFamily, { canvas, userEvent }: StoryContext) 
   await waitFor(() => {
     if (family === 'combobox') {
       equal(body().queryByRole('listbox'), null, 'Combobox closes');
-    } else if (family === 'date-picker') {
+    } else if (family.endsWith('picker') && family !== 'legacy-picker') {
       equal(body().queryByRole('dialog', { name: 'Choose date' }), null, 'Date picker closes');
     } else {
       equal(body().queryByTestId('scoped-panel'), null, 'Overlay closes');
@@ -160,6 +163,9 @@ export const AlertDialogScope = familyContract('alert-dialog');
 export const DrawerScope = familyContract('drawer');
 export const ToastDeclaredLocally = familyContract('toast');
 export const DatePickerDesktop = familyContract('date-picker');
+export const DateTimePickerDesktop = familyContract('date-time-picker');
+export const DateRangePickerDesktop = familyContract('date-range-picker');
+export const TimePickerDesktop = familyContract('time-picker');
 export const LegacyPickerScope = familyContract('legacy-picker');
 
 export const RawDomTheme: Story = {
@@ -376,5 +382,23 @@ export const CustomContainer: Story = {
 export const DatePickerMobile: Story = {
   ...familyContract('date-picker'),
   args: { family: 'date-picker', mobile: true },
+  globals: { viewport: { value: 'mobile2', isRotated: false } },
+};
+
+export const DateTimePickerMobile: Story = {
+  ...familyContract('date-time-picker'),
+  args: { family: 'date-time-picker', mobile: true },
+  globals: { viewport: { value: 'mobile2', isRotated: false } },
+};
+
+export const DateRangePickerMobile: Story = {
+  ...familyContract('date-range-picker'),
+  args: { family: 'date-range-picker', mobile: true },
+  globals: { viewport: { value: 'mobile2', isRotated: false } },
+};
+
+export const TimePickerMobile: Story = {
+  ...familyContract('time-picker'),
+  args: { family: 'time-picker', mobile: true },
   globals: { viewport: { value: 'mobile2', isRotated: false } },
 };

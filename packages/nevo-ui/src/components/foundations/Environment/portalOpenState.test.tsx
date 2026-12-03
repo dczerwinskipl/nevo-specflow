@@ -59,6 +59,46 @@ function Content({
 
 afterEach(cleanup);
 
+it('does not prepare an independently closed child when its enclosing root opens', () => {
+  const firstScopes: string[] = [];
+  function IndependentContent({ open }: { open: boolean }) {
+    const scope = usePortalScope<HTMLDivElement>(
+      (node) => {
+        if (node) {
+          firstScopes.push(node.style.getPropertyValue('--color-brand-primary'));
+        }
+      },
+      { open },
+    );
+
+    return (
+      <>
+        {scope.source}
+        {open &&
+          scope.ready &&
+          createPortal(
+            <div {...scope.attributes} style={scope.style} ref={scope.ref} />,
+            document.body,
+          )}
+      </>
+    );
+  }
+
+  const fixture = (outer: boolean, inner: boolean, brand: string) => (
+    <Root open={outer}>
+      <div style={{ '--color-brand-primary': brand } as CSSProperties}>
+        <IndependentContent open={inner} />
+      </div>
+    </Root>
+  );
+  const view = render(fixture(false, false, '#1687ff'));
+  view.rerender(fixture(true, false, '#1687ff'));
+  view.rerender(fixture(true, false, '#7c3aed'));
+  view.rerender(fixture(true, true, '#7c3aed'));
+  expect(firstScopes.length).toBeGreaterThan(0);
+  expect(firstScopes.every((scope) => scope === '#7c3aed')).toBe(true);
+});
+
 it('prepares defaultOpen before the first surface ref, without emitting onOpenChange', () => {
   const changed = vi.fn();
   const mounted = vi.fn((node: HTMLDivElement) => {

@@ -95,7 +95,9 @@ export function usePortalScope<T extends HTMLElement>(
 ) {
   const root = useContext(PortalOpenState);
   const active = options.forceMount ? true : (options.open ?? root?.open ?? true);
-  const register = root?.register;
+  // React Aria and Toast own their opening state independently of any enclosing Radix root.
+  // An outer prepare must not mark their closed snapshot ready for a later independent open.
+  const register = options.open === undefined ? root?.register : undefined;
   const [source, setSource] = useState<HTMLTemplateElement | null>(null);
   const sourceRef = useRef<HTMLTemplateElement | null>(null);
   const [surface, setSurface] = useState<T | null>(null);

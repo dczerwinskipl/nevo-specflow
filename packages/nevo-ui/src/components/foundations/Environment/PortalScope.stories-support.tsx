@@ -1,9 +1,11 @@
 import { useCallback, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
-import { parseDate } from '@internationalized/date';
 import { Button as AriaButton, Heading as AriaHeading } from 'react-aria-components';
 import { Button } from '../../actions/Button';
 import { DatePicker } from '../../forms/DateTime/DatePicker';
+import { DateTimePicker } from '../../forms/DateTime/DateTimePicker';
+import { DateRangePicker } from '../../forms/DateTime/DateRangePicker';
+import { TimePicker } from '../../forms/DateTime/TimePicker';
 import { PickerPopover } from '../../forms/DateTime/shared/PickerPopover';
 import { Combobox, ComboboxItem } from '../../forms/Combobox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../forms/Select';
@@ -61,6 +63,9 @@ export const portalFamilies = [
   'drawer',
   'toast',
   'date-picker',
+  'date-time-picker',
+  'date-range-picker',
+  'time-picker',
   'legacy-picker',
 ] as const;
 export type PortalFamily = (typeof portalFamilies)[number];
@@ -275,16 +280,30 @@ function PortalExample({
         </ToastProvider>
       );
     case 'date-picker':
+    case 'date-time-picker':
+    case 'date-range-picker':
+    case 'time-picker': {
+      const Picker =
+        family === 'date-picker'
+          ? DatePicker
+          : family === 'date-time-picker'
+            ? DateTimePicker
+            : family === 'date-range-picker'
+              ? DateRangePicker
+              : TimePicker;
+
       return (
         <div data-testid="picker-control">
-          <DatePicker
+          <Picker
             aria-label="Scoped date"
-            defaultValue={parseDate('2026-12-03')}
+            labels={{ dialog: 'Choose date' }}
             pickerPresentation={mobile ? 'mobile' : 'desktop'}
             defaultOpen={scenario === 'default-open'}
           />
         </div>
       );
+    }
+
     case 'legacy-picker':
       return (
         <>

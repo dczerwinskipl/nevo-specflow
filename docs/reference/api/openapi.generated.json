@@ -40218,6 +40218,12 @@
                                     "enum": [
                                       "taken-over"
                                     ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "open"
+                                    ]
                                   }
                                 ]
                               },

@@ -104,6 +104,16 @@ export function transitionLabel(transition: {
   return transition.label ?? transition.result ?? humanizeId(transition.id);
 }
 
+/**
+ * Whether a result is one the next attempt must act on: the workflow definition's `fail` result,
+ * such as a review that requested changes. It reads in the attention tone wherever it appears (the
+ * Last hand-off, the attempt history and the Feedback view); any other result reads as done. The
+ * label never decides it: a project names its results as it likes.
+ */
+export function isFailResult(result: string | undefined): boolean {
+  return result === 'fail';
+}
+
 const sameDay = (a: Date, b: Date) =>
   a.getFullYear() === b.getFullYear() &&
   a.getMonth() === b.getMonth() &&

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { WorkflowExecutionFixture } from './ProjectWorkflowExecution.stories-support';
 
 const meta = {
@@ -69,8 +69,35 @@ export const TaskWaitingForDependencies: Story = {
     await expect(within(now).queryByText(/Waiting for 2 dependencies/)).toBeNull();
   },
 };
-/** Rework after a review asked for changes: the hand-off, Finish step, and Return in ⋯. */
-export const TaskRework: Story = { tags: ['capture'] };
+/**
+ * Rework after a review asked for changes: the hand-off, Finish step, and Return in ⋯. Changes
+ * requested reads in the attention tone, in the Last hand-off and in the Feedback view alike.
+ */
+export const TaskRework: Story = {
+  tags: ['capture'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const heading = await canvas.findByRole(
+      'heading',
+      { name: 'Last hand-off' },
+      { timeout: 10000 },
+    );
+    const handoff = heading.closest<HTMLElement>('[data-now-handoff]')!;
+    await expect(within(handoff).getByText('Changes requested')).toBeVisible();
+    await expect(handoff.dataset.handoffTone).toBe('blocking');
+    await userEvent.click(within(handoff).getByRole('button', { name: 'View feedback' }));
+    const outcome = await waitFor(() => {
+      const line = document.body.querySelector<HTMLElement>('[data-feedback-outcome]');
+      if (!line) {
+        throw new Error('the Feedback view is not open yet');
+      }
+
+      return line;
+    });
+    await expect(outcome).toHaveTextContent('Changes requested');
+    await expect(outcome).toHaveClass('text-status-attention');
+  },
+};
 /**
  * A step without document gates (the shipped workflows): no "Done when" at all, only where the work
  * goes; no document carries a relation ("needed to …").

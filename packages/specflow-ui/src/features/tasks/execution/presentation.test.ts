@@ -6,6 +6,7 @@ import {
   attemptLine,
   documentGateFix,
   doneWhen,
+  isFailResult,
   nowActionPlan,
   personLabel,
   progressLine,
@@ -49,6 +50,18 @@ describe('recorded actor labels', () => {
         ann,
       ),
     ).toBe('you');
+  });
+});
+
+describe('result tone', () => {
+  it('reads the fail result (Changes requested) as one the next attempt must act on', () => {
+    expect(isFailResult('fail')).toBe(true);
+  });
+
+  it('reads pass, a custom result and no result as done, whatever the label says', () => {
+    expect(isFailResult('pass')).toBe(false);
+    expect(isFailResult('changes-requested')).toBe(false);
+    expect(isFailResult(undefined)).toBe(false);
   });
 });
 

@@ -461,6 +461,53 @@ export const Specs: Story = {
   tags: ['visual'],
   parameters: { chromatic: { disableSnapshot: false } },
 };
+// Compare identical routed product fixtures, not a mock of the shell. Only these two stories
+// multiply the ambient modes; the rest of the catalog retains its existing snapshot policy.
+const ambientModes = (viewport: { width: number; height: number }) => ({
+  'ambient-current': { theme: 'dark', ambient: 'current', viewport },
+  'ambient-deep-graphite': { theme: 'dark', ambient: 'deep-graphite', viewport },
+  'ambient-steel': { theme: 'dark', ambient: 'steel-ambient', viewport },
+  'ambient-abstract-fold': { theme: 'dark', ambient: 'abstract-fold', viewport },
+});
+
+export const AmbientOverview: Story = {
+  args: { path: '/specs/admission?collection=current' },
+  tags: ['visual'],
+  parameters: {
+    chromatic: {
+      disableSnapshot: false,
+      cropToViewport: true,
+      modes: ambientModes({ width: 1440, height: 900 }),
+    },
+  },
+  play: async ({ canvas }) => {
+    await canvas.findByRole('heading', {
+      name: 'Deterministic admission and execution boundaries',
+      level: 1,
+    });
+  },
+};
+
+export const AmbientMobileDrawer: Story = {
+  args: AmbientOverview.args,
+  globals: { viewport: { value: 'mobile1', isRotated: false } },
+  tags: ['visual'],
+  parameters: {
+    chromatic: {
+      disableSnapshot: false,
+      cropToViewport: true,
+      modes: ambientModes({ width: 390, height: 844 }),
+    },
+  },
+  play: async ({ canvas, canvasElement, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: 'Open navigation' }));
+    await waitFor(
+      () => canvasElement.ownerDocument.querySelector('.drawer-panel[data-state="open"]'),
+      'Ambient comparison requires the open navigation drawer.',
+    );
+  },
+};
+
 export const Default: Story = {
   args: { path: '/ui-playground' },
   argTypes: {

@@ -10,6 +10,7 @@ import {
   specificationWorkflowProjection,
   taskWorkflowProjection,
 } from '../projections.stories-support';
+import type { CheckoutGitApi } from '../../../git/read-model';
 import { SESSION_ID, agentOptions } from './agentStart.stories-support';
 
 /*
@@ -72,6 +73,49 @@ const work: AgentAttemptView['work'] = {
   declared: [],
   changed: { paths: AGENT_FILES },
   commit: { state: 'none' },
+};
+
+/**
+ * The checkout's Git state beside the stopped attempt (`GET /api/specs/:specId/git`): the agent's
+ * work now is what it left (its two documents and three files), and SpecFlow's own save of the
+ * Task's run record is not the agent's. The take-over dialog lists the attempt's `paths`.
+ */
+export const stoppedAttemptGit: CheckoutGitApi = {
+  state: () => {
+    const paths = [...work.documents, ...AGENT_FILES].sort();
+
+    return Promise.resolve({
+      git: 'on',
+      branch: 'feature/nevo-3-single-sign-on',
+      revision: 'revision-stopped',
+      files: [
+        ...paths.map((path) => ({
+          path,
+          status: 'M' as const,
+          kind: 'attempt' as const,
+          attemptId: ATTEMPT_ID,
+        })),
+        {
+          path: 'specs/active/single-sign-on/.execution/tasks/t-04.yaml',
+          status: 'M' as const,
+          kind: 'saved' as const,
+        },
+      ],
+      incomplete: false,
+      attempts: [
+        {
+          attemptId: ATTEMPT_ID,
+          step: 'implement',
+          attempt: 2,
+          taskId: TASK,
+          state: 'open',
+          paths,
+        },
+      ],
+      waits: { runWithAgent: true, close: true, confirm: false },
+    });
+  },
+  commit: () => new Promise(() => undefined),
 };
 
 function view(c: Exclude<AttemptCase, 'confirmation'>): AgentAttemptView {

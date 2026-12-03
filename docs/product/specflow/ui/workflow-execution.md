@@ -710,10 +710,15 @@ history, and Back returns to the history. It is not a route.
 
 - **Take over** is offered once the agent's process is proven ended. Its dialog "Take over <step>":
   "The agent's attempt ends as taken over, and your own attempt N starts. You then finish the step
-  yourself." **The agent's work stays** lists its paths: nothing is undone; the files stay as the
-  agent left them, uncommitted until you commit them; finishing the step does not commit them, and
-  Close lists them until they are committed ("The agent left no uncommitted files." when there are
-  none). The Session stays open to read but no longer works on the step (or, when it is gone, "no
+  yourself." **The agent's work stays: N files** lists its paths (the first five, then "and N
+  more"): nothing is undone; the files stay as the agent left them, uncommitted until you commit
+  them; finishing the step does not commit them, and Close lists them until they are committed
+  ("The agent left no uncommitted files." when there are none). The list is the attempt's work as
+  the checkout's Git state names it now (ADR 0029), the files the Repository block counts as "by the
+  agent", never SpecFlow's own records. Opening the dialog reads that state again; until a read
+  made since it opened answers (or when it cannot be read, or Git is off) the dialog names no files,
+  does not say there are none, and says "The agent's files stay as it left them…" instead of
+  "These files…". The Session stays open to read but no longer works on the step (or, when it is gone, "no
   longer exists").
 - Then Now is a person's attempt: "Attempt 3 · in progress since <time> · started by you · taken
   over from the agent", with Finish step.
@@ -741,18 +746,22 @@ history, and Back returns to the history. It is not a route.
   workflow state (the owner's work in the step, a document not committed yet). The agent's attempt
   would count them as its own work, so they are named before anything is sent (five paths, then "and
   N more", the checkout's folder with **Copy path**), "Commit your work, or undo what you do not
-  need, then check again. The agent then goes on from what you committed.", and the primary is
-  disabled.
+  need, then check again. The agent then goes on from what you committed. Repository may count
+  more files: SpecFlow commits the step's own workflow files itself when it hands the step over.",
+  and the primary is disabled.
 - After the hand, Now is the agent's attempt as for Run with agent. The Task history shows the
   owner's attempt with the line "Handed to the agent"; the agent's attempt lists "Handed to the
   agent" as its first event instead of "Started".
 - **What an attempt changed** reads the same in the Task history and the Activity history. The
   Engine groups everything the attempt itself changed, committed or not (the files SpecFlow wrote
   for its Turns and the files its result declared, never the rest of the checkout), by what it is:
-  the Specification's (or the Task's) **registered documents**, the **Tasks** it produced (by
-  title), **other files**, and SpecFlow's own records (`.execution/**`, Task resource files, the
-  manifest). The counts of its commit follow the same groups, so "3 documents" is three registered
-  documents, never execution state.
+  the **registered documents** of the Specification and its Tasks, the **Tasks** it produced (by
+  title), **other files**, and SpecFlow's own records (the manifest, `.execution/**`,
+  `tasks/index.yaml`, each Task's `task.yaml`). A Task's documents and content are the agent's
+  work, the new Tasks' of a planning attempt too: they are listed among the changed files, beside
+  the Tasks row (the Tasks it created and the files it changed are two separate facts; both rows
+  stay collapsed by default). The counts of its commit follow the
+  same groups, so "3 documents" is three registered documents, never execution state.
 - The history shows what an attempt achieved, not every event the Engine recorded: the ordinary
   lifecycle (started, working, stopped, finished, committed) stays in the attempt's data for
   diagnosis and recovery and is never listed. Only exceptions get a line: a result the Engine did
@@ -776,8 +785,8 @@ history, and Back returns to the history. It is not a route.
   is a line of the attempt, after the agent ("[person-check] Confirmed by you · 5:09 PM", "Rejected
   by you · 5:09 PM"; the Owner confirmed and Owner rejected icons). **View feedback ›** opens the shared
   [Feedback view](#feedback) when its result, its return or its Reject left feedback; the history
-  never expands feedback in place, however long it is (the Task history's entries too). SpecFlow's own records (execution state, Task resource
-  files, the manifest) are never listed. In the Task history the attempt sits inside the ordinary
+  never expands feedback in place, however long it is (the Task history's entries too). SpecFlow's own records (execution state, the Task index
+  and manifests, the Specification manifest) are never listed. In the Task history the attempt sits inside the ordinary
   entry (step, result line) and says how it ended when the entry's result does not ("Taken over by
   <person>", "Returned to <step>", "Abandoned", "The agent is working on it"; "The agent stopped
   without a result at <time>" when it never proposed one).

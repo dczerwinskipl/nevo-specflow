@@ -17,11 +17,10 @@ const task = (id: string, title: string): TaskManifest =>
   }) as unknown as TaskManifest;
 
 describe('attemptChangesOf', () => {
-  it('puts each path of a Specification attempt in one group', () => {
+  it('puts each path of a Specification attempt that created a Task in one group', () => {
     const login = task('login', 'Sign in with SSO');
     const changes = attemptChangesOf({
       specification: { directory: SPEC, documents: [`${SPEC}/overview.md`] },
-      subject: { kind: 'specification', specId: 'x' },
       manifests: [login],
       produced: [login],
       paths: [
@@ -31,22 +30,26 @@ describe('attemptChangesOf', () => {
         `${SPEC}/specification.yaml`,
         `${SPEC}/.execution/specification.yaml`,
         `${SPEC}/tasks/index.yaml`,
+        `${SPEC}/tasks/login/task.yaml`,
         `${SPEC}/tasks/login/task.md`,
+        `${SPEC}/tasks/login/sketch.txt`,
         'src/a.ts',
       ],
     });
 
     expect(changes).toEqual({
       directory: SPEC,
-      documents: [`${SPEC}/overview.md`],
+      // The new Task's document is the attempt's work, as the Specification's own.
+      documents: [`${SPEC}/overview.md`, `${SPEC}/tasks/login/task.md`],
       tasks: [{ id: 'login', title: 'Sign in with SSO' }],
-      // An unregistered file of the Specification is a file, not a document.
-      files: [`${SPEC}/notes.txt`, 'src/a.ts'],
+      // An unregistered file of the Specification or of a Task is a file, not a document.
+      files: [`${SPEC}/notes.txt`, `${SPEC}/tasks/login/sketch.txt`, 'src/a.ts'],
+      // SpecFlow's own records, by file: never the agent's work.
       state: [
         `${SPEC}/.execution/specification.yaml`,
         `${SPEC}/specification.yaml`,
         `${SPEC}/tasks/index.yaml`,
-        `${SPEC}/tasks/login/task.md`,
+        `${SPEC}/tasks/login/task.yaml`,
       ],
     });
   });
@@ -55,7 +58,6 @@ describe('attemptChangesOf', () => {
     const login = task('login', 'Sign in with SSO');
     const changes = attemptChangesOf({
       specification: { directory: SPEC, documents: [] },
-      subject: { kind: 'task', specId: 'x', taskId: 'login' },
       manifests: [login],
       produced: [],
       paths: [`${SPEC}/tasks/login/task.md`, `${SPEC}/.execution/tasks/login.yaml`],

@@ -114,6 +114,25 @@ describe('AgentBlocker', () => {
     expect(screen.queryByText(/Open its session/)).toBeNull();
   });
 
+  it("says the owner's uncommitted work leaves out the step's own workflow state SpecFlow commits", () => {
+    renderBlocker({
+      kind: 'unavailable',
+      reason: 'owner-work-uncommitted',
+      paths: ['src/app.ts'],
+      count: 1,
+    });
+
+    expect(screen.getByText('src/app.ts')).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Repository may count more files: SpecFlow commits the step’s own workflow files itself when it hands the step over\.$/,
+      ),
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/^These files have changes that are not committed\./).textContent,
+    ).not.toContain('Repository');
+  });
+
   it("shows the Engine's sentence about a missing agent profile, with Check again", () => {
     const sentence =
       'The implementer archetype names the agent profile .nevo/agents/implementer.md, which is not in this checkout. Commit it, then check again.';

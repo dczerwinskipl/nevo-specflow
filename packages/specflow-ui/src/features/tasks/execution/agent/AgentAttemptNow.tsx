@@ -1,12 +1,12 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useRouter } from '@tanstack/react-router';
 import { Trans, useTranslation } from 'react-i18next';
 import { CircleStop } from 'lucide-react';
 import { Button, InlineNote, Typography, type StatusTone } from '@nevo/ui';
 import type { AgentAttemptView, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
-import { agentWorkPaths } from './takeOverPaths';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
+import { useCheckoutGitState } from '../../../git/read-model';
 import type { WorkflowSubjectRef } from '../api';
 import { actorLabel, agentOfActor, formatWhen, humanizeId, transitionLabel } from '../presentation';
 import { useAgentTitles } from './modelTitles';
@@ -115,20 +115,48 @@ export interface AgentNow {
   readonly activity?: 'agent-working' | 'agent-stopping';
 }
 
-/** The take-over dialog with the title of the agent's Session. */
+/**
+ * The take-over dialog with the title of the agent's Session and the agent's uncommitted work as
+ * the checkout's Git state names it now (the attempt's `paths`, the same files the Repository block
+ * counts as the agent's work). Opening the dialog reads that state again; until a read made since
+ * it opened answers (browser clock only), and while it cannot tell the files apart (`incomplete`),
+ * the dialog names no files.
+ */
 function TakeOverDialogFor({
   specId,
+  attemptId,
+  openedAt,
   sessionId,
   gone,
   ...dialog
-}: Omit<React.ComponentProps<typeof TakeOverDialog>, 'session' | 'sessionGone'> & {
+}: Omit<
+  React.ComponentProps<typeof TakeOverDialog>,
+  'session' | 'sessionGone' | 'paths' | 'open'
+> & {
   readonly specId: string;
+  readonly attemptId: string;
+  /** When the owner opened the dialog (`Date.now()`); `undefined` while it is closed. */
+  readonly openedAt: number | undefined;
   readonly sessionId: string;
   readonly gone: boolean;
 }) {
   const { t } = useTranslation();
   const { specificationApi } = useAppServices();
   const workspace = useSpecificationWorkspace(specId, specificationApi).data;
+  const git = useCheckoutGitState(specId);
+  const open = openedAt !== undefined;
+  const { refetch } = git;
+  useEffect(() => {
+    if (open) {
+      void refetch();
+    }
+  }, [open, refetch]);
+  // An incomplete state cannot tell the attempt's files apart: as unknown as an unread one.
+  const current =
+    git.state !== undefined && !git.state.incomplete && open && git.dataUpdatedAt >= openedAt;
+  const paths = current
+    ? (git.state?.attempts.find((entry) => entry.attemptId === attemptId)?.paths ?? [])
+    : undefined;
   const sessionTitle =
     workspace?.sessions.find((session) => session.id === sessionId)?.title ??
     t('workflowExecution.agentAttempt.sessionFallback');
@@ -136,6 +164,8 @@ function TakeOverDialogFor({
   return (
     <TakeOverDialog
       {...dialog}
+      open={open}
+      paths={paths}
       sessionGone={gone}
       session={
         gone ? (
@@ -361,7 +391,9 @@ function useAgentAttemptNowParts({
   const [rejecting, setRejecting] = useState(false);
   /** The feedback a Reject starts with (the owner messages the agent never got), if any. */
   const [rejectFeedback, setRejectFeedback] = useState<string | undefined>();
-  const [takingOver, setTakingOver] = useState(false);
+  /** When the owner opened the take-over dialog; `undefined` while it is closed. */
+  const [takeOverOpenedAt, setTakeOverOpenedAt] = useState<number | undefined>();
+  const setTakingOver = (open: boolean) => setTakeOverOpenedAt(open ? Date.now() : undefined);
   const [continuingWithNote, setContinuingWithNote] = useState(false);
   const when = (at: string, timeOnlyToday = false) =>
     formatWhen(t, at, i18n.language, { timeOnlyToday });
@@ -868,7 +900,6 @@ function useAgentAttemptNowParts({
           </Typography>
         ) : null;
       const canTakeOver = view.takeOver.kind === 'available';
-      const takeOverPaths = agentWorkPaths(work, filePaths);
 
       return {
         executor: line(
@@ -951,13 +982,13 @@ function useAgentAttemptNowParts({
             {canTakeOver ? (
               <TakeOverDialogFor
                 specId={subject.specId}
+                attemptId={view.attemptId}
                 sessionId={view.sessionId}
                 gone={ownRefusal(view.continue) === 'session-gone'}
-                open={takingOver}
+                openedAt={takeOverOpenedAt}
                 onOpenChange={setTakingOver}
                 stepTitle={stepTitle}
                 nextAttempt={attempt + 1}
-                paths={takeOverPaths}
                 pending={commands.takeOver.isPending}
                 error={commands.takeOver.error}
                 onConfirm={() =>

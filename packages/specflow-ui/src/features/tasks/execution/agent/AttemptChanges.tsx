@@ -172,7 +172,8 @@ function TaskList({
 /**
  * What an agent attempt changed, as compact rows collapsed by default (workflow-execution.md,
  * "Activity history"): "N changed files" (its registered documents first, they open, then the other
- * files) and the Tasks it produced (by title), each row only when it has any. SpecFlow's own records
+ * files) and the Tasks it produced (by title), each row only when it has any. The two rows say
+ * different things: a new Task's documents and files are changed files too. SpecFlow's own records
  * (`state`) stay in the read model for diagnosis and are never shown here.
  */
 export function AttemptChanges({

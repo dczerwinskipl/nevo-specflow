@@ -144,10 +144,13 @@ new approval subsystem. The following still separate a reviewed design from exec
    already been accepted in the conversation; this does not approve every new proposal here.
 2. Approval and promotion of the bounded registry exception, exact schema/read/mutation contract,
    metadata revision semantics and version compatibility. Engine + shared contracts own this work.
-3. Reconcile with the final [#169](https://github.com/dczerwinskipl/nevo-specflow/pull/169) contract
-   before production integration: it changes document-state presentation and attempt-commit
-   read-only ownership. Do not bypass an active attempt or mutate its publication. No Task
-   execution, Session or Overview implementation is changed by this design PR.
+3. Use the merged [#169](https://github.com/dczerwinskipl/nevo-specflow/pull/169) contract,
+   inspected at `00100e030`. It removes Specification lifecycle status from the manifest and adds
+   `DocumentTree.attemptCommit`. A new metadata action must respect the attempt owner for its
+   logical document target and for the registry path it writes: a held `specification.yaml`
+   blocks registry changes even if the document's own bytes are not held. Do not bypass an active
+   attempt or mutate its publication. No Task execution, Session or Overview implementation is
+   changed by this design PR, and no top-level Specification status is reintroduced.
 
 **Preparation status:** product core decided; UX and technical extension proposed for review.
 The feature is not ready for execution and #232 is not closed by this design.

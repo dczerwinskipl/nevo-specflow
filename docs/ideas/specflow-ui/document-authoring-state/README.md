@@ -233,8 +233,9 @@ Direct review images: [Wide document](wide-1280-draft.png), [Narrow tree](narrow
   Independent Narrow/Wide mock review is complete; product owner approval remains outstanding.
 - **Technical unblock:** accepted persistence/API capability with authorization, coherent reads,
   conflict and unknown-outcome behavior; architecture/Docs capability owner resolves it.
-- **Integration:** rebase/reconcile the document-state presentation with #169 after it merges,
-  including its active-attempt read-only policy. Do not edit its branch or Overview in this work.
+- **Integration:** use the merged #169 baseline (`00100e030`), including its document-state
+  presentation and active-attempt read-only policy. The technical proposal records the inspected
+  registry/attempt-commit boundary. No Overview or workflow implementation is changed here.
 - **Continue now:** review this design and prepare the separate persistence proposal. Production
   implementation waits for owner-approved design, independent responsive UX review and exact
   authoritative technical contracts. Task execution, Sessions, Overview, #254 and postponed #250

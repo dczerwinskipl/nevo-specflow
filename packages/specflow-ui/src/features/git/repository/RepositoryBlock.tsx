@@ -131,12 +131,14 @@ export function RepositoryBlock({
                     className="text-content-secondary"
                     data-repository-kinds=""
                   >
-                    {kindsOf(t, state).map((part, index) => (
-                      // A part never breaks; the line wraps between parts, the separator with
-                      // the part it leads.
+                    {kindsOf(t, state).map((part, index, parts) => (
+                      // A part never breaks; the line wraps between parts, the separator ending
+                      // the part before it (a wrapped line never starts with it).
                       <span key={part}>
                         {index > 0 ? ' ' : null}
-                        <span className="whitespace-nowrap">{index > 0 ? `· ${part}` : part}</span>
+                        <span className="whitespace-nowrap">
+                          {index < parts.length - 1 ? `${part} ·` : part}
+                        </span>
                       </span>
                     ))}
                   </Typography>

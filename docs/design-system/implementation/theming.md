@@ -78,16 +78,16 @@ notification's `border-action-primary/60`); a recipe never sets a border colour.
 | `material-clear`     | compact controls floating over scrolling content              |
 | `material-frosted`   | menus, popovers, Select content, toasts, floating windows     |
 | `material-dense`     | Dialog and AlertDialog panels (they carry forms)              |
-| `material-inspector` | Drawer panels (near-opaque: full screen on a phone)           |
+| `material-inspector` | Drawer panels                                                 |
 | `material-scrim`     | the blurred backdrop of a modal Dialog, AlertDialog or Drawer |
 
 The workspace's own floating controls take the clear recipe by selector, because consumers render
 them: `.mobile-floating-navigation > button` and `.workspace-floating-pill` (a product control
 floating over scrolling content, for example a "jump to latest" Button).
 
-A Drawer panel can cover the whole screen on a phone, with nothing of the page around it: its fill
-is near-opaque, so the page behind may tint it but never shows through as shapes (a saturated
-action behind it must not read as a patch in the panel).
+Drawer panels use translucent frosted material. Blurred background shapes and colour showing
+through are intentional, provided foreground content remains legible. Changes to the approved
+material opacity require explicit visual approval.
 
 Every recipe falls back to a solid `surface-raised` fill without backdrop blur when the user asks
 for reduced transparency or the browser has no `backdrop-filter`.

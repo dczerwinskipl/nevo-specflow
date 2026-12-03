@@ -69,6 +69,7 @@ const preview: Preview = {
           { value: 'deep-graphite', title: 'Deep graphite' },
           { value: 'carbon-relief', title: 'Carbon relief' },
           { value: 'satin-fold', title: 'Satin fold' },
+          { value: 'svg-topography', title: 'SVG · Topography' },
         ],
         dynamicTitle: true,
       },

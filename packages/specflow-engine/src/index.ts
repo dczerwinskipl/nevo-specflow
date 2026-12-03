@@ -194,6 +194,13 @@ export {
   type ManualCommitScope,
 } from './specs/manual-commit';
 export type { ControlLockTakeoverResult } from './project/control-lock-takeover';
+/** Windows-safe state-file primitives, for host-owned state records next to the Engine's. */
+export {
+  readFileWindowsSafe,
+  renameWindowsSafe,
+  type RenameOperations,
+  type TransientRetryOptions,
+} from './project/fs';
 export { toArchetypeCatalogue } from './specs/archetypes';
 export {
   DefinitionInstallError,

@@ -1,5 +1,4 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { CreateSpecRequestSchema } from '@nevo/specflow-contracts/specs';
@@ -7,6 +6,8 @@ import { isExecutorIdentity, type ExecutorIdentity } from '@nevo/specflow-engine
 import { OperationIdSchema } from '@nevo/specflow-contracts/operations';
 import { Type, type Static } from 'typebox';
 import { Value } from 'typebox/value';
+
+import { readRecordFile, writeRecordFile } from './record-file';
 
 /**
  * A Create the Runtime accepted, as it received it: written before the Engine reserves anything, so
@@ -65,7 +66,7 @@ const FILE_SUFFIX = '.json';
 const isMissing = (error: unknown) =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'ENOENT';
 
-/** One JSON file per operation id, written through a staged file and a rename (never half). */
+/** One JSON file per operation id, written through {@link writeRecordFile} (never half). */
 export function createFileCreateRequestStore(directory: () => string): CreateRequestStore {
   const pathOf = (operationId: string) => {
     if (!Value.Check(OperationIdSchema, operationId)) {
@@ -76,15 +77,9 @@ export function createFileCreateRequestStore(directory: () => string): CreateReq
   };
 
   async function readPath(path: string): Promise<StoredCreateRequest | undefined> {
-    let text: string;
-    try {
-      text = await readFile(path, 'utf8');
-    } catch (error) {
-      if (isMissing(error)) {
-        return undefined;
-      }
-
-      throw error;
+    const text = await readRecordFile(path);
+    if (text === undefined) {
+      return undefined;
     }
 
     try {
@@ -102,17 +97,7 @@ export function createFileCreateRequestStore(directory: () => string): CreateReq
   return {
     read: (operationId) => readPath(pathOf(operationId)),
     async write(record) {
-      const path = pathOf(record.operationId);
-      await mkdir(directory(), { recursive: true });
-      const staged = join(directory(), `.${record.operationId}.${randomUUID()}.tmp`);
-      await writeFile(staged, `${JSON.stringify(record)}\n`, { flag: 'wx', mode: 0o600 });
-      try {
-        await rename(staged, path);
-      } catch (error) {
-        await rm(staged, { force: true });
-
-        throw error;
-      }
+      await writeRecordFile(pathOf(record.operationId), `${JSON.stringify(record)}\n`);
     },
     async list() {
       let names: string[];

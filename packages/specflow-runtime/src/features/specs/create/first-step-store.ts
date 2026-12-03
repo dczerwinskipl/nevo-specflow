@@ -1,5 +1,4 @@
-import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, readdir, rename, rm, writeFile } from 'node:fs/promises';
+import { readdir, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import {
@@ -11,6 +10,8 @@ import {
 import { OperationIdSchema } from '@nevo/specflow-contracts/operations';
 import { Type, type Static } from 'typebox';
 import { Value } from 'typebox/value';
+
+import { readRecordFile, writeRecordFile } from './record-file';
 
 /**
  * A Create's "then run the first step with this agent" intent, as the Runtime stores it: who asked
@@ -56,8 +57,8 @@ const isMissing = (error: unknown) =>
   typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'ENOENT';
 
 /**
- * One JSON file per operation id (the id is a UUID, so it is a safe file name). Writes go through a
- * staged file and a rename, so a crash leaves the previous record or the new one, never half.
+ * One JSON file per operation id (the id is a UUID, so it is a safe file name). Writes go through
+ * {@link writeRecordFile} (never half a record).
  */
 export function createFileFirstStepIntentStore(directory: string): FirstStepIntentStore {
   const pathOf = (operationId: string) => {
@@ -69,15 +70,9 @@ export function createFileFirstStepIntentStore(directory: string): FirstStepInte
   };
 
   async function readPath(path: string): Promise<StoredFirstStepIntent | undefined> {
-    let text: string;
-    try {
-      text = await readFile(path, 'utf8');
-    } catch (error) {
-      if (isMissing(error)) {
-        return undefined;
-      }
-
-      throw error;
+    const text = await readRecordFile(path);
+    if (text === undefined) {
+      return undefined;
     }
 
     try {
@@ -92,17 +87,7 @@ export function createFileFirstStepIntentStore(directory: string): FirstStepInte
   return {
     read: (operationId) => readPath(pathOf(operationId)),
     async write(intent) {
-      await mkdir(directory, { recursive: true });
-      const path = pathOf(intent.operationId);
-      const staged = join(directory, `.${intent.operationId}.${randomUUID()}.tmp`);
-      await writeFile(staged, `${JSON.stringify(intent, null, 2)}\n`, { flag: 'wx', mode: 0o600 });
-      try {
-        await rename(staged, path);
-      } catch (error) {
-        await rm(staged, { force: true });
-
-        throw error;
-      }
+      await writeRecordFile(pathOf(intent.operationId), `${JSON.stringify(intent, null, 2)}\n`);
     },
     async list() {
       let names: string[];

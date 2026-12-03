@@ -90,9 +90,14 @@ sequenceDiagram
    (`step-execution/operation.ts`) checks the position the owner was shown (`expected.step`, and
    `expected.attempt` for Continue), the projection's agent option and the Runtime's reasons
    (`availability.ts`, in this order: the definitions' reason, `demo`, `provider-not-ready`,
-   `project-busy`, `dirty-baseline` or `baseline-changed`). A refusal is
+   `checkout-busy` (another agent works in the subject's checkout), `agent-limit` (as many agents
+   as the project allows work elsewhere, `sessions.maxConcurrentAgents`), and, from the checkout
+   read with the baseline, `profile-missing` (the archetype's agent profile is not a file the agent
+   can read there; `detail` is the Engine's sentence), `dirty-baseline` or `baseline-changed`). A refusal is
    `WORKFLOW_AGENT_UNAVAILABLE` with the option in `details.agent`, so the form can explain it; the
-   dialog asks `GET .../agent-execution/check` when it opens.
+   dialog asks `GET .../agent-execution/check` when it opens. Before a Specification exists,
+   Create with an agent asks `GET /api/agent-execution/check` (`admission`): the project's limit of
+   agents at once, judged by the same `agentLimitDetail`, as `blocker`.
 2. **Engine start.** `startAgentAttempt` runs the ordinary start in one `serialize` section with
    the trusted `AgentActor {archetype, provider, model, sessionId}`, an expected position (a stale
    one refuses), the baseline admission and the attempt binding as `hostData`
@@ -108,7 +113,10 @@ sequenceDiagram
    state root inside the checkout), so the start's own run record never changes it. A retried
    request whose Turn is not dispatched yet reads the context again (`readAgentTurnContext`) and is
    refused `WORKFLOW_STATE_CONFLICT` when its digest is not the Turn's; Continue briefs a new Turn
-   with the current context. A retried request whose Turn was dispatched already is answered from
+   with the current context. A Continue's `message` (the owner's note for the agent, at most
+   `AGENT_OWNER_NOTE_MAX_LENGTH` = 4000 characters) is appended to that brief, after the queued
+   owner messages, under "Messages from the owner (instructions, in order)" in the same Turn (D23), with the attempt's scope and allowlist, and recorded on the Turn in the
+   journal (`ownerNote`; a `turn-started` history event carries it as `note`). A retried request whose Turn was dispatched already is answered from
    the attempt without a new brief.
 3. **Session and Turn.** Session, Turn and invocation ids are derived from the request id, so a
    retried request finds what the first one made. The Turn records the digest of the request's
@@ -117,8 +125,8 @@ sequenceDiagram
    never finishes the earlier choice under a new one. A fresh Session is created with the id the actor
    already names (origin `workflow`, title "Agent step execution"); a continued Session that moves
    into a Task's step is associated with that Task (`associate-tasks`). The Turn starts in
-   `workspace-write` mode with the brief, the owner's optional note (fenced as untrusted) and the
-   allowlist.
+   `workspace-write` mode with the brief, the owner's messages and optional note (instructions,
+   quoted and in order, never fenced as untrusted) and the allowlist.
 4. **Claim and capability.** The claim intent carries `attempt {attemptId}`. Inside the admission
    section the Turn must still be the attempt's last Turn, and the attempt neither ended, returned
    nor taken over (`assertAgentTurnAdmissible`). The capability is minted with the scope the Engine
@@ -177,7 +185,8 @@ case runs with operation id `uuidv8(sha256(invocationId, requestId))`, so a clie
 replay and the same request id under another invocation is another operation.
 
 **Operations** (`AGENT_BROKER_OPERATIONS`): `scope.describe` (always), `documents.create`,
-`documents.save`, `documents.classify`, `tasks.create`, `tasks.edit`, `workflow.finish`. A
+`documents.save`, `documents.classify`, `tasks.create`, `tasks.edit`, `tasks.remove`,
+`workflow.finish`. A
 `workflow.finish` answers `recorded`, `replaced` or `replayed`; it is applied only by the finalize.
 
 **Refusals.** An Engine refusal of an admitted operation keeps its own code and details
@@ -197,13 +206,17 @@ Every message says what the agent can do and never carries the capability or an 
 
 Derived by the Engine (`workflow/agent/scope/`), enforced by the broker:
 
-| Turn                                         | Writes                                                                                                                                                                                   |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ad-hoc` (an associated Session, no attempt) | `documents.create`, `documents.save`, `documents.classify` of the home Specification                                                                                                     |
-| `attempt`                                    | documents of the subject (a Task subject: its Task's documents only); `tasks.create`, `tasks.edit` only when the step declares `produces: tasks`; `workflow.finish` of the bound attempt |
+| Turn                                         | Writes                                                                                                                                                                                                                                               |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ad-hoc` (an associated Session, no attempt) | `documents.create`, `documents.save`, `documents.classify` of the home Specification                                                                                                                                                                 |
+| `attempt`                                    | documents of the subject (a Task subject: its Task's documents only); `tasks.create`, `tasks.edit`, `tasks.remove` and the documents of the step's Task drafts only when the step declares `produces: tasks`; `workflow.finish` of the bound attempt |
 
 A Task drafted in an attempt is recorded with origin `produced` by that step and attempt; an agent
-edits only drafts its step produced. An agent write that would build on another author's
+edits, removes and rewrites the documents of only the drafts its step produced, in any attempt of
+the step (a later attempt reworks them after a review). The broker asks the Engine
+(`assertAgentDraftTask`) before it writes a draft's documents; an approved or started Task is refused
+`WORKFLOW_EXECUTOR_NOT_ALLOWED` with the remedy: propose a `cancelled` task decision in the finish,
+which the owner confirms. An agent write that would build on another author's
 uncommitted change of the same path is refused (`foreign-uncommitted`, "commit it first"); two Turns
 of one attempt, or two ad-hoc Turns of one Session, are the same author. Conversely, while a finished
 attempt's own commit waits, any other write to a path that commit takes (the owner's included) is
@@ -217,21 +230,41 @@ set, every command is placed before its action runs:
   (`specs list`, `specs documents list|read|validate|status`, `tasks list|inspect`,
   `workflow actions|context`, `project inspect`, `definitions list|show|validate`, `commit status`,
   `docs list|get|find|context|search`; `docs search` starts no index catch-up);
+- `READ_ONLY_FORMS`: a command that is a local read only in its read-only form, with the options it
+  may be given: `docs check` with none. Any other option given (`docs check --write` regenerates the
+  index) refuses it with `AGENT_SCOPE_REFUSED`, naming the option and the read-only form;
 - `BROKERED` (from `AGENT_BROKERED_COMMANDS`): `specs documents add|save|classify`,
-  `tasks create|edit`, `workflow finish` (with `--changed <path>`), sent to the broker;
+  `tasks create|edit|remove`, `workflow finish` (with `--changed <path>`), sent to the broker;
 - everything else is refused with `AGENT_SCOPE_REFUSED` before an Engine opens, including the owner
-  commands `workflow confirm|reject|retry-commit|take-over|return|start`, `tasks status|remove`,
+  commands `workflow confirm|reject|retry-commit|take-over|return|start`, `tasks status`,
   `specs close|abandon` and `commit`. A table test requires every registered command to be in
-  exactly one of `READS`, `BROKERED` and `REFUSED`, so a new command is closed to agents until it is
-  placed.
+  exactly one of `READS`, `BROKERED`, `READ_ONLY_FORMS` and `REFUSED`, so a new command is closed to
+  agents until it is placed.
 
 The brief (`brief/render.ts`, `operations.ts`) lists the writes the scope admits and the reads,
 with their exact forms, from the same table (`AGENT_COMMANDS`), so it never names a refused command.
+Its "Finishing this step" section lists every result of the bound step (`--result` value, label,
+transition, target, feedback); the `workflow finish` form shows `--result (pass | fail)`, or no
+`--result` for a single-exit step. Its rules name the command size limit (7000 bytes; a longer Bash
+command is denied with its size, the limit and `--content-file` as the remedy) and that `--path` is
+relative to the Specification folder.
+
+**What the owner sees.** The Turn's request entry carries `origin` (`specflow-step-brief`: subject,
+optional Task, step, attempt, handoff as data, `continuation: true` when the Turn is a Continue
+of the same attempt rather than its start, and `ownerNote`, the owner's note sent with it); the entry's text is the full brief (its content
+reference reads all of it). A fresh Session is titled "<step title> · attempt <n>" (and the Task
+title), created in `auto` when the provider runs the model in auto, else `acceptEdits`; a continued
+Session keeps its own mode (the option's `workMode`, by the catalogue's title, which Run with agent
+and Continue show). While the Turn waits on a pending question or permission of its Session,
+`agentAttempt.turn.waitingForOwner` names it (`kind`, `interactionId`). A configured model the
+provider does not list is reported as `modelRequired` with an empty model. After a step returned
+(for example a review that requested changes), `handoff` on the projection names the step that
+finished, its transition, label, result and feedback.
 
 ## Proposal, attribution and finalize
 
 The proposal and its checks are in [workflow agent attempts](../workflow/workflow-agent-attempts.md#agent-attempts);
-the claim forms in [workspace execution claims](workspace-execution-claims.md#the-project-wide-resource).
+the claim forms in [workspace execution claims](workspace-execution-claims.md#the-checkout-is-the-claim).
 In short:
 
 - `proposeAgentFinish` runs under the `turn` form of the Turn's own claim, validates the input with
@@ -274,10 +307,14 @@ attempt's step events and the work it left, partial work never rolled back) are 
 attempt commit made a commit, `work.commit` names its `sha` and counts its paths (`documents`
 SpecFlow wrote, `files` the agent declared), from the post action's run record in the journal.
 
-Every projection of another subject carries `projectHold` while an agent Turn holds the project
-(`agent-working`, or `agent-outcome-unknown` while its process may still run), naming the subject it
-works on with its title and its Session. The Runtime derives it in `decorate` from the unsettled
-execution claims that carry an attempt and the attempt's journal, without Git.
+Every projection of another subject in the same checkout carries `checkoutHold` while an agent
+Turn holds that checkout (`agent-working`, or `agent-outcome-unknown` while its process may still
+run), naming the subject it works on with its title and its Session: another Task of the
+Specification, or another Specification bound to the same checkout. An agent in another checkout
+(another Specification's worktree) never holds it
+([ADR 0028](../decisions/0028-agent-executions-scoped-to-their-checkout.md)). The Runtime derives it
+in `decorate` from the unsettled execution claims of the subject's checkout that carry an attempt
+and the attempt's journal, without Git.
 
 ## Provider permissions (D20)
 
@@ -287,10 +324,15 @@ table; other providers none). `planPermissionAllowlist` applies only rules
 `partitionAgentPermissionRules` accepts and reports ignored ones in the Turn; a driver without
 `supportsPermissionAllowlist` gets none and the Turn says so.
 
-Claude: setting sources are off and `Bash` always asks, so no owner or project permission is merged.
-Scoped read-tool rules become native `allow` rules; an allowlisted product CLI call is approved by
-the host only when it is exactly one bare `nevo-specflow <allowed command>` without shell control,
-expansion or glob characters (`isAllowlistedCliCommand`), and only while `nevo-specflow` on `PATH`
+Claude: setting sources are off, so no owner or project permission is merged, and SpecFlow adds no
+Bash rule: the Session's native work mode decides each Bash call (ADR 0026 D20, owner decision
+2026-11-26; in `auto` Claude's classifier). Scoped read-tool rules become native `allow` rules. Of
+the commands Claude itself asks about, one is approved by the host only when it
+consists of allowlisted product CLI calls alone (`judgeAgentCliCommand`: parsed as the shell splits
+it, calls joined by `&&`, `;`, `|` or new lines, an optional leading absolute `cd`, literal words,
+file redirections and quoted here-documents only; the `cd` folder and read files inside the
+worktree, outputs only into its scratch folder, relative paths only after the absolute `cd`,
+`command-paths.ts`; ADR 0026 D20), and only while `nevo-specflow` on `PATH`
 can only be the installed CLI (no relative or empty `PATH` entry, no entry or resolved executable
 inside the workspace; `cli-path.ts`). Each approval is recorded in the Turn; anything else goes to
 the owner.
@@ -321,10 +363,57 @@ The capability is a secret of the Turn:
 
 An attempt journal moves to `settled/` once the attempt ended and nothing of it is left to run.
 
+## Create's first-step intent
+
+Create with an agent ([ADR 0026, D22](../decisions/0026-agent-step-execution.md#d22--create-can-start-the-first-step-with-an-agent-supersedes-dogfood-d5))
+reaches agent step execution through the Specifications feature, never through the UI. The agent
+execution feature hands it a `FirstStepStarter` (`features/agent-execution/feature.ts`): a start of
+the new Specification's first step as the stored principal, with the request id
+`derivedId(operationId, 'create-first-step')`, and the refusal mapped like the owner route maps it
+(`step-execution/refusal.ts`: a Session refusal becomes the agent option the owner can act on). The
+intent owner is `features/specs/create/first-step.ts` with its store `first-step-store.ts`
+(`<stateRoot>/runtime/create-first-step/`); `run-create.ts` admits the intent before the Engine
+Create and settles it after, and the create endpoint's `onListen` hook runs the startup resume
+(never before the server listens). Every start first waits for `FirstStepStarter.ready()`, the
+providers' first readiness check; a `provider-not-ready` refusal is retried in the process and
+recorded only when it outlasts the retries, always with its reason (`detail`) and time (`at`) and the
+Specification it belongs to. `notStartedOf(specId)` reads it back for the actions projection
+(`firstStepNotStarted`, composed in `features/workflow/feature.ts`) and the Activity history
+(`first_step_not_started`, `features/specs/workspace/activity.ts`).
+
+| Crash or failure                                                                  | State left                           | Resolution                                                                                             |
+| --------------------------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------ |
+| After the intent is stored, before the reservation                                | Intent, no journal                   | Dropped (the failed request, or the startup step).                                                     |
+| Create journal not completed                                                      | Intent pending, journal non-terminal | The Create's retry with the same operation id completes it and settles the intent.                     |
+| Create completed, start not made or not recorded                                  | Intent pending, journal completed    | The startup step makes the start with the derived request id (an earlier start is found again).        |
+| Start failed for a passing reason (store unavailable, unexpected error, shutdown) | Intent pending                       | Retried in the process, then by the startup step; the derived request id finds a start made meanwhile. |
+| Start refused                                                                     | Intent settled `not-started`         | Nothing to recover: Run with agent, a new request, from the Create page or the Overview.               |
+| Runtime restarted during the start; provider not checked yet                      | Intent pending, journal completed    | The startup step waits for the server to listen and the providers' first check, then starts it once.   |
+
+## The cost and the stages of a start
+
+A start is one workflow operation in the Engine (`startAgentAttempt` runs in `workflow.operation`)
+and in the Runtime port (`engine-port.ts`: the archetype lookup, the start and the brief's scope read
+together), so the Project Home is proved with Git once, at the first control-lock admission, as for
+every workflow mutation ([Project Home](project-home-and-workspaces.md)). Before (dogfood 4b) each of
+its four Specification lookups outside a lock section resolved the Project Home again: 18 full
+resolutions, about 118 Git processes per Run with agent; now 2 resolutions, about 20 processes. On a
+quiet workstation that is 4.4–4.9 s down to 1.1 s; under load each process takes several times longer,
+which is how one start took 33–51 s.
+
+While the request runs, `GET <workflow>/agent-execution/{requestId}/events` streams its stages
+(operation kind `agent-step-execution`, display only): `checking` (the agent, the provider and the
+checkout), `recording` (the owner's commit and the attempt), `opening-session` (a fresh Session;
+`skipped` when the Session continues) and `starting-agent` (the Turn). The Run with agent dialog
+shows them instead of a bare "Starting…".
+
 ## Limits and non-goals
 
 The trust model is [ADR 0026, Trust model](../decisions/0026-agent-step-execution.md#trust-model-and-its-limits):
-cooperative, same OS user, no containment. One agent execution per project at a time. The demo
+cooperative, same OS user, no containment. One agent execution per checkout at a time; agents of
+Specifications in different worktrees run concurrently, up to the project's
+`sessions.maxConcurrentAgents` (default 3,
+[ADR 0028](../decisions/0028-agent-executions-scoped-to-their-checkout.md)). The demo
 Runtime runs no agent (`demo`; its routes answer 503 `WORKFLOW_UNAVAILABLE`). Unattended
 continuation (F01), an MCP transport over the broker, and Activity history step events are not
 implemented.

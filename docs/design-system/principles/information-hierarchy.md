@@ -77,10 +77,18 @@ a comparable product section.
 Default treatment:
 
 - semantic role: section title;
-- typography: `section-label`;
-- emphasis: primary content colour;
-- uppercase treatment: provided canonical by `section-label` (12px, 16px line height, semibold, uppercase, 0.12em letter spacing);
+- typography: `section-title` (18px, 24px line height, semibold, sentence case, no letter spacing),
+  below the page's entity title (`title-lg`) and above every group label and item name inside the
+  section;
+- emphasis: primary content colour; an optional section icon is `sm`, `content-secondary`;
 - use a real heading element when it participates in the document/accessibility outline.
+
+Page sections are separated by the section divider (`divider-section`, 32 px between sections) and
+never by a card, background or border of their own. A divider inside a section (between its groups
+or rows) is `divider`, so the section boundary always reads stronger than any boundary inside it.
+
+The uppercase `section-label` is not a page section title: it names groups in navigation, menus,
+pickers and compact side panes (Session Context), where it is owned by that component.
 
 Do not use section-title styling for a branch, Task, Session, identifier, state, or other value
 merely because that value is important.
@@ -92,7 +100,8 @@ A group label names a subgroup inside a collection, such as a Task group or stat
 Default treatment:
 
 - semantic role: group label;
-- typography: `label-sm`;
+- typography: `label-sm` at medium weight, so the section title stays the one semibold heading of
+  the section;
 - emphasis: primary content colour;
 - counts or compact group metadata remain secondary to the label.
 

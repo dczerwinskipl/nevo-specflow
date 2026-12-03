@@ -3,10 +3,6 @@ import { describe, expect, it } from 'vitest';
 import { ArchetypeCatalogueSchema } from '@nevo/specflow-contracts/documents';
 
 import { seedCatalogueForTesting } from '../../definitions/testing-install';
-import {
-  createExecutionCatalogue,
-} from '../../workflow/definitions/catalogue';
-import type { WorkflowDefinition } from '../../workflow/definitions/model';
 import { toArchetypeCatalogue } from './projection';
 
 const catalogue = await seedCatalogueForTesting();
@@ -28,53 +24,17 @@ describe('public catalogue projection', () => {
     expect(overview.include).toBe('always');
     expect('preselected' in overview).toBe(false);
   });
-});
 
-describe('first step of the bound workflow', () => {
-  const workflow = (executors: readonly string[], subject = 'specification'): WorkflowDefinition =>
-    ({
-      id: 'flow',
-      entryStep: 'first',
-      annotations: { subject },
-      steps: [{ id: 'first', kind: 'work', title: 'First', executors }],
-    }) as unknown as WorkflowDefinition;
-  const execution = (definition: WorkflowDefinition, bound = true) =>
-    createExecutionCatalogue({
-      workflows: [definition],
-      archetypes: [],
-      taskTypes: [],
-      specificationArchetypes: catalogue.archetypes.map((archetype) => ({
-        id: archetype.id,
-        execution: bound ? { workflow: 'flow' } : undefined,
-      })),
-    });
-  const firstStepOf = (source: ReturnType<typeof execution> | undefined) =>
-    toArchetypeCatalogue({ catalogue, ...(source ? { execution: source } : {}) }).archetypes[0]!
-      .firstStep;
-
-  it('is an agent step when its executors include agent', () => {
-    expect(firstStepOf(execution(workflow(['agent', 'human'])))).toEqual({
-      id: 'first',
-      title: 'First',
+  it('carries the first step the resolver names, and none without one', () => {
+    const withSteps = toArchetypeCatalogue({ catalogue }, (id) =>
+      id === 'feature' ? { id: 'gather', title: 'Gather requirements', agent: true } : undefined,
+    );
+    expect([...Value.Errors(ArchetypeCatalogueSchema, withSteps)]).toEqual([]);
+    expect(withSteps.archetypes.find((item) => item.id === 'feature')?.firstStep).toEqual({
+      id: 'gather',
+      title: 'Gather requirements',
       agent: true,
     });
-  });
-
-  it('is not an agent step when only a human can execute it', () => {
-    expect(firstStepOf(execution(workflow(['human'])))?.agent).toBe(false);
-  });
-
-  it('is absent without a binding, without a source and with an invalid binding', () => {
-    expect(firstStepOf(execution(workflow(['agent']), false))).toBeUndefined();
-    expect(firstStepOf(undefined)).toBeUndefined();
-    expect(firstStepOf(execution(workflow(['agent'], 'task')))).toBeUndefined();
-  });
-
-  it('conforms to the contract schema', () => {
-    const projected = toArchetypeCatalogue({
-      catalogue,
-      execution: execution(workflow(['agent'])),
-    });
-    expect([...Value.Errors(ArchetypeCatalogueSchema, projected)]).toEqual([]);
+    expect('firstStep' in withSteps.archetypes.find((item) => item.id === 'minimal')!).toBe(false);
   });
 });

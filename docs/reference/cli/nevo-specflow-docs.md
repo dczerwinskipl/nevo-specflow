@@ -137,9 +137,15 @@ section ranking's candidates has no sections. Both rankings split text into the 
 Unicode letter and digit runs after compatibility normalization (NFKD), lower-cased, with
 diacritics removed and the letters without a decomposition folded to ASCII (`ł` → `l`, `ø` → `o`,
 `ß` → `ss`, `đ` → `d`, `æ` → `ae`, `œ` → `oe`, `þ` → `th`), so `płatności` is one word and
-matches `PŁATNOŚCI` and the ASCII-typed `platnosci`. Section text is matched by these exact
-words without stemming, because the engine does not know the corpus language; only the frontmatter
-ranking folds English plurals, and only of words that are ASCII after normalization.
+matches `PŁATNOŚCI` and the ASCII-typed `platnosci`. Section text uses these words without stemming. For a single-word query only, an
+otherwise unknown word of at least four normalized Unicode code points can match
+words beginning with it. An exact word in any searched section disables completion;
+more than 32 distinct completions disables it too. Only searched sections supply
+completions; one section scores its best completion rather than summing variants.
+Multiword queries retain exact matching. This is lexical matching (`wordMatch: true`),
+so vector relevance filtering preserves it. It does not translate or correct typos.
+Only the frontmatter ranking folds English plurals, and only of words that are ASCII
+after normalization. `find` and `context` retain their existing behavior.
 
 **Relevance cutoff.** With `ai.embeddings.minSimilarity` set
 ([configuration](../configuration/documentation-and-embeddings.md#relevance-cutoff-minsimilarity)),
@@ -149,18 +155,25 @@ may then return fewer documents than `--limit`, or none, still with `mode: hybri
 (the default) a hybrid search fills `--limit` with its nearest sections by meaning, also for a
 question nothing in the documentation answers.
 
+Optional `ai.reranking` additionally verifies the original query against each vector-only
+candidate's best section, removing hits below its calibrated score without backfilling. It preserves
+word matches and applies equally to omitted-proposal counts. Empty hybrid results and results
+containing only proposals are therefore reachable. Failure of configured verification produces a
+lexical result with `endpoint-unreachable`, never unverified vectors. See
+[verification configuration](../configuration/documentation-and-embeddings.md#optional-verification-of-vector-only-results).
+
 **Mode.** With `docs.search.semantic: true` and a reachable `ai.embeddings` endpoint, the section
 ranking is hybrid. Otherwise it is BM25 alone and the result states why. Every result carries
 `mode`; a lexical result carries `reason.code` and a `reason.message` with the cause. A lexical
 answer still exits 0.
 
-| `reason.code`          | When                                                                                                                                                                                                                             |
-| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `semantic-disabled`    | `docs.search.semantic` is absent or `false`                                                                                                                                                                                      |
-| `no-endpoint`          | semantic search is enabled but `ai.embeddings` is not configured                                                                                                                                                                 |
-| `endpoint-unreachable` | the endpoint failed, timed out or returned unusable vectors, or the `apiKeyEnv` variable is not set; a timeout or refused connection while a process updates the index is `index-building` instead                               |
-| `index-building`       | the index does not cover the current documents yet: another process is updating it (also when the endpoint, busy with that refresh, times out or refuses), or more sections lack vectors than a search embeds, or `--no-refresh` |
-| `index-unavailable`    | the index cannot be read or written (for example a permission problem); waiting does not help                                                                                                                                    |
+| `reason.code`          | When                                                                                                                                                                                                                                         |
+| ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `semantic-disabled`    | `docs.search.semantic` is absent or `false`                                                                                                                                                                                                  |
+| `no-endpoint`          | semantic search is enabled but `ai.embeddings` is not configured                                                                                                                                                                             |
+| `endpoint-unreachable` | the endpoint failed, timed out or returned unusable vectors, or the `apiKeyEnv` variable is not set, or configured result verification failed; a timeout or refused connection while a process updates the index is `index-building` instead |
+| `index-building`       | the index does not cover the current documents yet: another process is updating it (also when the endpoint, busy with that refresh, times out or refuses), or more sections lack vectors than a search embeds, or `--no-refresh`             |
+| `index-unavailable`    | the index cannot be read or written (for example a permission problem); waiting does not help                                                                                                                                                |
 
 **Freshness.** Before answering, `search` brings the index up to date: it reads and hashes every
 document (sizes and modification times are not trusted, so a change that keeps both, such as a
@@ -454,7 +467,7 @@ lexically. `semantic status` never seeds.
 
 The commands work without `.nevo/config.yaml`, without `.nevo/local/config.yaml` and without
 `<docs.root>/docs.yaml`, and they do not need an initialized project (no `runtime` section). They
-read and validate only the `docs` and `ai.embeddings` namespaces and `docs.yaml` (the taxonomy and
+read and validate only the `docs`, `ai.embeddings` and optional `ai.reranking` namespaces and `docs.yaml` (the taxonomy and
 path prefixes); `docs` is project-owned and rejected in the local file. The keys, their defaults and the secret rules are in the
 [documentation and embeddings configuration reference](../configuration/documentation-and-embeddings.md).
 

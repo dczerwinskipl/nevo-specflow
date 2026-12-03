@@ -10,7 +10,10 @@ import {
   validateTelemetryContextUsage,
   CommandPermissionActionSchema,
   ToolOperationSchema,
+  NoticeSeveritySchema,
+  ToolSubjectSchema,
 } from '@nevo/specflow-contracts/sessions';
+import { AGENT_OWNER_NOTE_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
 import { SessionError } from '../errors';
 import type { DriverFact } from '../persistence/protocol';
 
@@ -31,13 +34,18 @@ const counters = Type.Object(
 const question = Type.Object(
   {
     kind: Type.Literal('question'),
+    header: Type.Optional(text(128)),
     prompt: text(8192),
     allowText: Type.Boolean(),
     maxSelections: Type.Optional(Type.Integer({ minimum: 1, maximum: 20 })),
     options: Type.Optional(
       Type.Array(
         Type.Object(
-          { id: Type.String({ minLength: 1, maxLength: 128 }), label: text(512) },
+          {
+            id: Type.String({ minLength: 1, maxLength: 128 }),
+            label: text(512),
+            description: Type.Optional(text(2048)),
+          },
           closed,
         ),
         { maxItems: 20 },
@@ -104,7 +112,14 @@ const schema = Type.Union([
   Type.Object({ kind: Type.Literal('interaction-expired'), key }, closed),
   Type.Object({ kind: Type.Literal('correlation'), providerSessionId: key }, closed),
   Type.Object(
-    { kind: Type.Literal('work-open'), key, workKind: WorkKindSchema, title: text(2048) },
+    {
+      kind: Type.Literal('work-open'),
+      key,
+      workKind: WorkKindSchema,
+      title: text(2048),
+      operation: Type.Optional(ToolOperationSchema),
+      subject: Type.Optional(ToolSubjectSchema),
+    },
     closed,
   ),
   Type.Object({ kind: Type.Literal('work-update'), key, state: WorkStateSchema }, closed),
@@ -115,10 +130,24 @@ const schema = Type.Union([
       parentKey: key,
       title: text(2048),
       operation: Type.Optional(ToolOperationSchema),
+      subject: Type.Optional(ToolSubjectSchema),
     },
     closed,
   ),
-  Type.Object({ kind: Type.Literal('action-update'), key, state: WorkStateSchema }, closed),
+  Type.Object(
+    {
+      kind: Type.Literal('action-update'),
+      key,
+      state: WorkStateSchema,
+      error: Type.Optional(
+        Type.Object(
+          { code: text(64), message: text(1024), reason: Type.Optional(text(128)) },
+          closed,
+        ),
+      ),
+    },
+    closed,
+  ),
   Type.Object(
     {
       kind: Type.Literal('text'),
@@ -129,6 +158,7 @@ const schema = Type.Union([
         ),
       ),
       text: text(16384),
+      notice: Type.Optional(NoticeSeveritySchema),
     },
     closed,
   ),
@@ -140,11 +170,20 @@ const schema = Type.Union([
     {
       kind: Type.Literal('outcome'),
       outcome: TurnOutcomeSchema,
-      error: Type.Optional(Type.Object({ code: text(64), message: text(2048) }, closed)),
+      error: Type.Optional(
+        Type.Object(
+          { code: text(64), message: text(2048), reason: Type.Optional(text(128)) },
+          closed,
+        ),
+      ),
     },
     closed,
   ),
   Type.Object({ kind: Type.Literal('lost'), message: text(2048) }, closed),
+  Type.Object(
+    { kind: Type.Literal('owner-message'), key, text: text(AGENT_OWNER_NOTE_MAX_LENGTH) },
+    closed,
+  ),
   Type.Object(
     {
       kind: Type.Literal('progress'),
@@ -174,6 +213,10 @@ export function validateDriverFact(fact: DriverFact): void {
       'SESSION_INPUT_INVALID',
       'Provider fact violates the canonical protocol.',
     );
+  }
+
+  if (fact.kind === 'text' && fact.notice && fact.channel !== 'commentary') {
+    throw new SessionError('SESSION_INPUT_INVALID', 'Only commentary can be a SpecFlow notice.');
   }
 
   if (
@@ -252,6 +295,9 @@ export function validateDriverFact(fact: DriverFact): void {
     } else {
       for (const option of i.options ?? []) {
         bounded(option.label, 512);
+        if (option.description !== undefined) {
+          bounded(option.description, 2048);
+        }
       }
 
       if (new Set(i.options?.map((o) => o.id)).size !== (i.options?.length ?? 0)) {

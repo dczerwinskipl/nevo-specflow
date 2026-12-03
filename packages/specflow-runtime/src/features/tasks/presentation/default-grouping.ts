@@ -141,14 +141,15 @@ export const DEFAULT_DASHBOARD_GROUPING: DashboardGrouping = parseDashboardGroup
       id: 'done',
       name: 'Done',
       summary: 'compact',
-      collapsed: false,
+      // Finished work is collapsed on the Tasks page as on the Overview (owner review 2026-12-01).
+      collapsed: true,
       when: { position: ['terminal'], outcome: ['completed'] },
     },
     {
       id: 'cancelled',
       name: 'Cancelled',
       summary: 'compact',
-      collapsed: true,
+      collapsed: false,
       when: { preparation: ['cancelled'] },
     },
     {
@@ -156,7 +157,7 @@ export const DEFAULT_DASHBOARD_GROUPING: DashboardGrouping = parseDashboardGroup
       id: 'ended',
       name: 'Ended',
       summary: 'compact',
-      collapsed: true,
+      collapsed: false,
       when: { position: ['terminal'], outcome: ['abandoned'] },
     },
   ],

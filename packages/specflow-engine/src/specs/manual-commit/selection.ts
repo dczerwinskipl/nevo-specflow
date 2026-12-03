@@ -202,6 +202,7 @@ export function fingerprintOfRequest(input: {
   readonly unlinkedPaths?: readonly string[] | undefined;
   readonly declared?: readonly DeclaredCommitPath[] | undefined;
   readonly authorsJudged?: boolean | undefined;
+  readonly adoptEdited?: boolean | undefined;
 }): string {
   return sha256Hex(
     JSON.stringify({
@@ -222,6 +223,7 @@ export function fingerprintOfRequest(input: {
           }
         : {}),
       ...(input.authorsJudged === true ? { authorsJudged: true } : {}),
+      ...(input.adoptEdited === true ? { adoptEdited: true } : {}),
     }),
   );
 }

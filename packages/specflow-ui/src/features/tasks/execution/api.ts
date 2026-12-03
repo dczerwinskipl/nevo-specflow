@@ -69,6 +69,11 @@ export interface WorkflowExecutionApi {
     signal?: AbortSignal,
   ): Promise<AgentStepExecutionCheck>;
   /** Run the step the owner was shown with an agent (`POST .../workflow/agent-execution`). */
+  /**
+   * The live stages of the start sent under `requestId` (SSE, display only). Absent: a backend
+   * without the stream; the dialog then says only that it is starting.
+   */
+  agentExecutionEventsUrl?(subject: WorkflowSubjectRef, requestId: string): string;
   startAgentExecution(
     subject: WorkflowSubjectRef,
     input: AgentStepExecutionRequest,
@@ -144,6 +149,8 @@ export function createRuntimeWorkflowExecutionApi(transport: ApiTransport): Work
       transport.post(`${workflowBase(subject)}/agent-execution`, input, {
         operation: 'workflow.agent-execution',
       }),
+    agentExecutionEventsUrl: (subject, requestId) =>
+      `${workflowBase(subject)}/agent-execution/${encodeURIComponent(requestId)}/events`,
     stopAgentExecution: (subject, input) =>
       transport.post(`${workflowBase(subject)}/agent-execution/stop`, input, {
         operation: 'workflow.agent-execution-stop',

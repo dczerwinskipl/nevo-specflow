@@ -33,7 +33,7 @@ export const documentChangeClaims: ClaimSource<DocumentChangeJournal> = {
  * The refusal of a document write whose claim check found a conflicting holder. A document write
  * claims `checkout-scoped:<workspaceId>`, which coexists with other document changes and manual
  * commits, so the holder is a Close or a Create into this checkout, or an agent Session Turn that
- * holds the project-wide write claim (named by the claim source's message, with its Session).
+ * holds the write claim of the checkout (named by the claim source's message; its Session is in the details).
  */
 export function claimConflictOf(error: SharedResourceError): {
   readonly cause:

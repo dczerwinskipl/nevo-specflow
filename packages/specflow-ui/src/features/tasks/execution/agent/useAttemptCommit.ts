@@ -39,8 +39,8 @@ export function useFinishedAttemptCommit(
     handoff?.kind === 'transition' && handoff.from.actor?.class === 'agent'
       ? handoff.from
       : undefined;
-  const enabled =
-    from !== undefined && position.kind !== 'active' && position.kind !== 'awaiting-confirmation';
+  // Also while the next step runs: its Last hand-off keeps the commit line (dogfood 4b).
+  const enabled = from !== undefined && position.kind !== 'awaiting-confirmation';
   const history = useQuery({
     queryKey: workflowHistoryKey(subject.specId, subject.taskId),
     queryFn: ({ signal }) => workflowExecutionApi.history(subject, signal),

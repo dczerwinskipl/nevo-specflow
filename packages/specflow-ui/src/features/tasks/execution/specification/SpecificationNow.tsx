@@ -1,21 +1,14 @@
-import { useId, type CSSProperties, type MouseEvent, type ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Button,
-  InlineNote,
-  Link,
-  Progress,
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-  Typography,
-} from '@nevo/ui';
+import { Alert, Button, InlineNote, Link, Typography } from '@nevo/ui';
 import type { GateStatus } from '@nevo/specflow-contracts/workflow';
-import type { TaskOverview } from '@nevo/specflow-contracts/specs/workspace';
+import type { ActiveWork, TaskOverview } from '@nevo/specflow-contracts/specs/workspace';
 import type { TaskProgressData } from '../../../specs/read-model';
-import { tasksProgressText, terminalSummary } from '../../overview/progress';
+import { terminalSummary } from '../../overview/progress';
+import { TaskProgress } from '../progress/TaskProgress';
 import { WorkflowNow } from '../WorkflowNow';
+import { NowActiveWorks } from './NowActiveWorks';
+import type { FeedbackRef } from '../feedback/feedbackRef';
 import { documentGateFix, stepPurpose } from '../presentation';
 import {
   SPECIFICATION_NOW_HEADING,
@@ -24,12 +17,6 @@ import {
 } from './SpecificationWorkflow';
 
 type StuckTask = NonNullable<TaskOverview['stuck']>[number];
-
-/**
- * The Tasks bar fills in the success tone: done work, told apart from the step track's info-toned
- * current step above it.
- */
-const doneFill = { '--color-progress-fill': 'var(--color-status-success)' } as CSSProperties;
 
 /**
  * The Specification's Now block on its Overview, in the preparation block's place: with a workflow
@@ -41,11 +28,15 @@ export function SpecificationNow({
   documents,
   fallback,
   progress,
+  ready,
+  inProgress,
   stuck,
+  activeWorks,
   fullTaskHref,
   onOpenTask,
   onOpenDocument,
   onOpenHistory,
+  onOpenFeedback,
   documentName,
 }: {
   /** The Specification's documents, offered as finish artifacts. */
@@ -54,15 +45,22 @@ export function SpecificationNow({
   readonly documentName: (documentId: string) => string | undefined;
   readonly fallback: ReactNode;
   readonly progress?: TaskProgressData;
+  /** The Tasks that can start now (the Runtime's "Ready to start" group count), when known. */
+  readonly ready?: number;
+  /** Tasks being worked on (the Runtime's "In progress" group), when known. */
+  readonly inProgress?: number | undefined;
   /** Why the wait cannot continue (the Runtime's `tasks-stuck` Tasks). */
   readonly stuck?: TaskOverview['stuck'];
+  /** The Tasks' open agent attempts and results waiting for the owner (the Runtime's order). */
+  readonly activeWorks?: readonly ActiveWork[] | undefined;
   readonly fullTaskHref: (taskId: string) => string;
   readonly onOpenTask: (taskId: string) => void;
   readonly onOpenDocument: (documentId: string) => void;
   readonly onOpenHistory: () => void;
+  /** Opens the Activity history at an attempt, its feedback open. */
+  readonly onOpenFeedback: (ref: FeedbackRef) => void;
 }) {
   const { t } = useTranslation();
-  const progressId = useId();
   const workflow = useSpecificationWorkflow();
   const visible = useSpecificationNowVisible();
   const projection = workflow?.projection;
@@ -70,9 +68,25 @@ export function SpecificationNow({
     return fallback;
   }
 
+  const readFailure = workflow.readFailed ? (
+    <Alert
+      tone="attention"
+      role={projection ? 'status' : 'alert'}
+      title={t(projection ? 'workflowExecution.now.readStale' : 'workflowExecution.now.readFailed')}
+    >
+      <Button
+        variant="secondary"
+        size="sm"
+        disabled={workflow.retrying}
+        onClick={workflow.retryRead}
+      >
+        {t('workflowExecution.now.readRetry')}
+      </Button>
+    </Alert>
+  ) : null;
   if (!projection) {
-    // Loading or unavailable: the block appears once the projection is read.
-    return null;
+    // Loading: the block appears once the projection is read. A failed read says so, with Retry.
+    return readFailure;
   }
 
   const { position } = projection;
@@ -87,51 +101,24 @@ export function SpecificationNow({
         onOpenTask(task.taskId);
       }}
     >
-      {task.taskId}
+      {task.title ?? task.taskId}
     </Link>
   );
+  // "Active in Tasks": directly under the Task progress at the wait step, else after the position.
+  const activeList =
+    activeWorks && activeWorks.length > 0 ? (
+      <NowActiveWorks works={activeWorks} taskHref={fullTaskHref} onOpenTask={onOpenTask} />
+    ) : null;
   const waitingContent = (
     <>
       {progress && progress.total > 0 ? (
-        // One continuous bar with its label to the right, like the step track: never a second
-        // segmented track. What it counts is the label's tooltip.
-        <div
-          className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 @max-[40rem]/app-content:flex-col @max-[40rem]/app-content:items-start"
-          data-now-tasks-progress=""
-        >
-          {/* A bounded bar (the step track's width), so its label stays beside it. */}
-          <div className="w-40 max-w-full shrink-0">
-            <Progress
-              value={progress.completed}
-              max={progress.total}
-              style={doneFill}
-              aria-labelledby={progressId}
-            />
-          </div>
-          <TooltipProvider delayDuration={300}>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Typography
-                  as="p"
-                  variant="body-sm"
-                  id={progressId}
-                  tabIndex={0}
-                  className="min-w-0 cursor-default text-content-secondary underline decoration-dotted decoration-content-muted underline-offset-4"
-                >
-                  {tasksProgressText(progress, t)}
-                </Typography>
-              </TooltipTrigger>
-              <TooltipContent>
-                {t(
-                  progress.ended
-                    ? 'taskOverview.progress.barNoteEnded'
-                    : 'taskOverview.progress.barNote',
-                )}
-              </TooltipContent>
-            </Tooltip>
-          </TooltipProvider>
-        </div>
+        <TaskProgress
+          progress={progress}
+          {...(ready ? { ready } : {})}
+          {...(inProgress ? { inProgress } : {})}
+        />
       ) : null}
+      {activeList}
       {stuck && stuck.length > 0 ? (
         <InlineNote tone="attention" icon="circle-alert" data-now-stuck="">
           {t('taskOverview.stuck.before')}{' '}
@@ -155,7 +142,8 @@ export function SpecificationNow({
       {terminalText}
     </Typography>
   ) : purpose ? (
-    <Typography as="p" variant="body-md" className="text-content-primary" data-now-purpose="">
+    // The step's purpose is progress commentary (interaction-model.md "Visual conventions").
+    <Typography as="p" variant="body-md" className="text-content-secondary" data-now-purpose="">
       {purpose}
     </Typography>
   ) : undefined;
@@ -172,12 +160,16 @@ export function SpecificationNow({
     };
   };
 
-  return (
+  const block = (
     <WorkflowNow
       subject={{ specId: workflow.specId }}
       projection={projection}
       headingId={SPECIFICATION_NOW_HEADING}
-      links={{ tasks: () => workflow.openTasks(), attempt: onOpenHistory }}
+      links={{
+        tasks: () => workflow.openTasks(),
+        attempt: onOpenHistory,
+        feedback: onOpenFeedback,
+      }}
       primaryAction={
         terminal && projection.specification?.exit ? (
           projection.specification.exit.close.kind === 'unavailable' ? (
@@ -204,6 +196,7 @@ export function SpecificationNow({
         specId: workflow.specId,
         ...(workflow.openNewTask ? { onNewTask: workflow.openNewTask } : {}),
         waitingContent,
+        ...(activeList ? { activeWorks: activeList } : {}),
         ...(abandonment
           ? {
               // One archive icon, on the title; the reason under it, said once.
@@ -216,5 +209,15 @@ export function SpecificationNow({
           : {}),
       }}
     />
+  );
+
+  // A failed refresh keeps the last projection, so Stop, Take over and Return stay reachable.
+  return readFailure ? (
+    <div className="grid gap-3">
+      {readFailure}
+      {block}
+    </div>
+  ) : (
+    block
   );
 }

@@ -3,17 +3,23 @@ export {
   closeInProgress,
   openArchetypeEditing,
   inspectActionsForRead,
+  loadExecutionCatalogue,
   openWorkflow,
   readExecutionForRead,
-  readTaskProgressForRead,
+  readExecutionSnapshotForRead,
+  readSpecificationListingForRead,
+  readSpecificationListingsForRead,
   type OpenWorkflowOptions,
   type ProjectDocumentHit,
   type SpecificationCheckout,
 } from './composition';
+export { readArchetypeCatalogue, readArchetypeFirstStep } from './archetype-catalogue';
 export {
+  archetypeFirstStep,
   createExecutionCatalogue,
   resolveExecutionCatalogue,
   resolveSpecificationExecution,
+  type ArchetypeFirstStepInfo,
   type ExecutionCatalogue,
   type ExecutionEntities,
   type SpecificationExecutionResolution,
@@ -83,7 +89,8 @@ export {
   RUNTIME_AGENT_UNAVAILABLE_REASONS,
   ATTEMPT_COMMIT_AGENT_UNAVAILABLE_REASONS,
   type AgentAttemptView,
-  type ProjectHold,
+  type CheckoutHold,
+  type AgentWorkLeftBy,
   type AgentOption,
   type AgentUnavailableReason,
   type Availability,
@@ -137,8 +144,15 @@ export {
 export { inspectExecution, type ExecutionInspection } from './operations/inspect';
 export {
   readExecution,
-  readTaskProgress,
+  readSpecificationListing,
+  readSpecificationListings,
   type ExecutionReading,
+  listingFailureOf,
+  type SpecificationListing,
+  type SpecificationListingFailure,
+  type SpecificationListingRead,
+  type SpecificationListingTasks,
+  type SpecificationStanding,
   type ReadExecutionOptions,
   taskFactsOf,
   type BrokenTaskFacts,
@@ -171,6 +185,7 @@ export {
   proposeAgentFinish,
   readAgentAttempt,
   recoverAgentAttempts,
+  recoverOwnerCommits,
   retryAgentAttemptCommit,
   retryAgentPostActions,
   runAgentPostActions,
@@ -183,6 +198,8 @@ export {
   readAgentAttemptHistory,
   readAgentAttemptWork,
   readWorkflowHistory,
+  readAgentSessionOrigins,
+  type AgentSessionOrigin,
   returnDuringAgentAttempt,
   assertAgentTurnAdmissible,
   settleAbandonedAgentTurn,
@@ -216,6 +233,12 @@ export {
   type ProposeAgentFinishResult,
   type StartAgentAttemptInput,
   type StartAgentAttemptResult,
+  markAgentOwnerMessage,
+  recordAgentContinueRefusal,
+  pendingAgentOwnerMessages,
+  recordAgentOwnerMessage,
+  type AgentOwnerMessage,
+  type RecordAgentOwnerMessageResult,
 } from './agent';
 export {
   startSpecificationExecution,
@@ -228,6 +251,7 @@ export {
 export {
   engineAgentContextSource,
   gatherAgentContext,
+  agentProfileProblem,
   readAgentSessionContext,
   readStepContext,
   type AgentContextSource,
@@ -235,6 +259,7 @@ export {
   type ContextArchetype,
   type ContextDocument,
   type ContextDocumentType,
+  type ContextProfile,
   type ContextEntry,
   type ContextInstructions,
   type ContextReference,
@@ -258,6 +283,7 @@ export type {
   TransitionDescription,
 } from './operations/step-context';
 export {
+  assertAgentDraftTask,
   createTask,
   editTask,
   removeTask,
@@ -288,7 +314,7 @@ export {
   type SetTaskStatusResult,
 } from './operations/task-status';
 export type { FinishInput } from './input-schema';
-export { TASK_STATUSES } from './state/model';
+export { TASK_STATUSES, agentAttemptBindingOf } from './state/model';
 export type {
   AgentActor,
   AgentAttemptBinding,
@@ -327,3 +353,4 @@ export type {
   TransitionTarget,
   WorkflowPin,
 } from '@nevo/workflow';
+export * from './checkout-git';

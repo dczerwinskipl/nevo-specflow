@@ -1,4 +1,4 @@
-import type { ExecutorIdentity } from '../durable/executor-identity';
+import type { ExecutorIdentity } from '../../project/process/executor-identity';
 import { manualCommitError } from './errors';
 import {
   canTransitionManualCommit,
@@ -51,6 +51,7 @@ export function transitionManualCommit(
     workspaceRoot: journal.workspaceRoot,
     scope: journal.scope,
     ...(journal.specId !== undefined ? { specId: journal.specId } : {}),
+    ...(journal.principal !== undefined ? { principal: journal.principal } : {}),
     owners: journal.owners,
     inputFingerprint: journal.inputFingerprint,
     stage: to,

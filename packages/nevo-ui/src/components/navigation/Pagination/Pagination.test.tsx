@@ -15,6 +15,8 @@ describe('Pagination', () => {
     );
     expect(html).toContain('aria-current="page"');
     expect(html).toContain('Page 3');
+    // The variant's own border is a plain utility; the selected border must come later in the CSS.
+    expect(html).toContain('aria-[current=page]:border-border-strong');
   });
 
   it('supports simple previous/next navigation for known totals', () => {

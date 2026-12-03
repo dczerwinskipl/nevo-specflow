@@ -1,5 +1,6 @@
 import { findStep, historyOf, isReturnRecord, type AttemptOutcome } from '@nevo/workflow';
 
+import { runReadRequest } from '../../../project/request-verification-memo';
 import {
   loadSubject,
   loadTask,
@@ -26,6 +27,10 @@ export type WorkflowHistoryItem =
       /** Who worked on it; absent for a wait step. */
       readonly actor?: WorkflowActor;
       readonly outcome?: AttemptOutcome;
+      /** The label the workflow gives the transition the attempt took ("Breakdown approved"). */
+      readonly transitionLabel?: string;
+      /** The owner's decision on a result held for confirmation: who decided it, when, and why. */
+      readonly confirmation?: WorkflowHistoryConfirmation;
       /** An agent attempt's own history: its step events and the work it left. */
       readonly agent?: AgentAttemptHistory;
     }
@@ -37,6 +42,15 @@ export type WorkflowHistoryItem =
       readonly to: string;
       readonly feedback?: string;
     };
+
+/** A decided confirmation of an attempt's result, as the run records it (a pending one is not). */
+export interface WorkflowHistoryConfirmation {
+  readonly state: 'confirmed' | 'rejected';
+  readonly at: string;
+  readonly actor: WorkflowActor;
+  /** The feedback of a Reject. */
+  readonly feedback?: string;
+}
 
 export interface WorkflowHistory {
   readonly subject: WorkflowSubject;
@@ -52,12 +66,21 @@ export const WORKFLOW_HISTORY_LIMIT = 200;
 /**
  * The Workflow history of a subject: every attempt and return of its run, newest first, an agent
  * attempt with its step events and the work it left (`agent`, when `agent` sources are given; the
- * demo Runtime has none). Read-only and lock-free; bounded by the run record.
+ * demo Runtime has none). Read-only and lock-free; bounded by the run record. An Engine read request:
+ * its reads verify the Project Home and checkouts from on-disk evidence and spawn no Git process.
  */
-export async function readWorkflowHistory(
+export function readWorkflowHistory(
   workflow: Pick<WorkflowDependencies, 'catalogue' | 'store'>,
   subject: WorkflowSubject,
   agent?: AgentHistorySources,
+): Promise<WorkflowHistory> {
+  return runReadRequest(() => historyOfSubject(workflow, subject, agent));
+}
+
+async function historyOfSubject(
+  workflow: Pick<WorkflowDependencies, 'catalogue' | 'store'>,
+  subject: WorkflowSubject,
+  agent: AgentHistorySources | undefined,
 ): Promise<WorkflowHistory> {
   const snapshot = await workflow.store.read(subject.specId);
   const started =
@@ -90,17 +113,32 @@ export async function readWorkflowHistory(
     }
 
     const detail = details.get(`${record.step}#${String(record.attempt)}`);
+    const step = findStep(definition, record.step);
+    const outcome = record.outcome;
+    const decided = record.confirmation;
+    const confirmation: WorkflowHistoryConfirmation | undefined =
+      decided?.state === 'confirmed'
+        ? { state: 'confirmed', at: decided.at, actor: decided.actor }
+        : decided?.state === 'rejected'
+          ? { state: 'rejected', at: decided.at, actor: decided.actor, feedback: decided.feedback }
+          : undefined;
+    const label =
+      step?.kind === 'work' && outcome?.kind === 'transition'
+        ? step.transitions.find((transition) => transition.id === outcome.transition)?.label
+        : undefined;
 
     return {
       kind: 'attempt',
       sequence: record.sequence,
       step: record.step,
-      stepTitle: findStep(definition, record.step)?.title ?? record.step,
+      stepTitle: step?.title ?? record.step,
       attempt: record.attempt,
       startedAt: record.startedAt,
       ...(record.endedAt !== undefined ? { endedAt: record.endedAt } : {}),
       ...(record.actor !== undefined ? { actor: record.actor } : {}),
       ...(record.outcome !== undefined ? { outcome: record.outcome } : {}),
+      ...(label !== undefined ? { transitionLabel: label } : {}),
+      ...(confirmation ? { confirmation } : {}),
       ...(detail ? { agent: detail } : {}),
     };
   });

@@ -12,7 +12,7 @@ export const agentArchetypeFile = (): AgentArchetypeDefinitionFile => ({
   id: 'reviewer',
   title: 'Reviewer',
   description: 'Independent, evidence-based review of a scoped change.',
-  profile: 'nevo-agents:reviewer',
+  profile: '.agents/skills/reviewer/SKILL.md',
   independent: true,
   preferredProvider: 'codex',
   providers: [

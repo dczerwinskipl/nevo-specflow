@@ -174,6 +174,7 @@ describe('agent context of a step', () => {
       }),
     documentFile: () => Promise.resolve(file(document.path)),
     checkoutFile: () => Promise.resolve(undefined),
+    singleFile: () => Promise.resolve(undefined),
   };
 
   it('reads the context of the active attempt, read-only', async () => {

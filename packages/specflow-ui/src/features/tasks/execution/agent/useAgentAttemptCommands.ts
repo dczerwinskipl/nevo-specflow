@@ -4,6 +4,7 @@ import { useAppServices } from '../../../../app/useAppServices';
 import { invalidateAfterTaskChange } from '../../authoring/queries';
 import type { WorkflowSubjectRef } from '../api';
 import { workflowRefusalOf } from '../refusal';
+import { newId } from '../../../../shared/ids/newId';
 
 /**
  * One idempotency key per request, tied to its payload. A request whose answer was lost is sent
@@ -20,9 +21,7 @@ export function useRequestKey() {
       const shape = JSON.stringify(payload);
       const earlier = sent.current;
       sent.current =
-        lost.current && earlier?.payload === shape
-          ? earlier
-          : { key: crypto.randomUUID(), payload: shape };
+        lost.current && earlier?.payload === shape ? earlier : { key: newId(), payload: shape };
 
       return sent.current.key;
     },
@@ -85,11 +84,20 @@ export function useAgentAttemptCommands(subject: WorkflowSubjectRef, headingId?:
       return settle();
     },
   });
+  // A Continue, with the owner's note for the agent when they wrote one (same Turn of the attempt).
   const continueAttempt = useMutation({
-    mutationFn: (expected: { readonly step: string; readonly attempt: number }) =>
+    mutationFn: ({
+      note,
+      ...expected
+    }: {
+      readonly step: string;
+      readonly attempt: number;
+      readonly note?: string;
+    }) =>
       workflowExecutionApi.startAgentExecution(target, {
-        requestId: continueKey.next(expected),
+        requestId: continueKey.next({ expected, note }),
         expected,
+        ...(note !== undefined ? { message: note } : {}),
       }),
     onSettled: (_result, error) => {
       continueKey.settled(error ?? undefined);

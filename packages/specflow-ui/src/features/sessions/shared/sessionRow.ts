@@ -18,6 +18,8 @@ export interface SessionRowAgent {
   readonly providerTitle?: string;
   readonly modelId?: string;
   readonly modelTitle?: string;
+  /** The model's effort the Session runs with ("high"): it follows the model, as the picker shows it. */
+  readonly effort?: string;
 }
 
 /** Effective Session readiness (the Runtime's provider projection). */
@@ -33,11 +35,13 @@ const AGENT_FACT_MAX_WIDTH = '16rem';
 
 /**
  * The agent fact (specification-sessions.md "Rows"): the model's title, else its raw id, else the
- * provider. Assistive technology reads the provider too, since the mark showing it is decorative.
+ * provider, with the model's effort ("Opus 5.5 · high") as the shared agent name puts it.
+ * Assistive technology reads the provider too, since the mark showing it is decorative.
  */
 export function sessionAgentFact(agent: SessionRowAgent, t: TFunction): CompactFactItem {
   const provider = sessionProviderName(agent);
-  const model = agent.modelTitle ?? agent.modelId;
+  const modelName = agent.modelTitle ?? agent.modelId;
+  const model = modelName && agent.effort ? `${modelName} · ${agent.effort}` : modelName;
 
   return model
     ? {
@@ -50,19 +54,34 @@ export function sessionAgentFact(agent: SessionRowAgent, t: TFunction): CompactF
 
 /**
  * A Session row's inline facts, in order and each omitted when absent: the relative update, the
- * agent, the associated Task count (only above zero).
+ * agent, the associated Task count (only above zero). An agent step Session reads "Attempt 1 ·
+ * Opus 5.5 · 10 hours ago": its step and Task are the title line already.
  */
 export function sessionRowFacts(
   row: {
     readonly updatedAt?: string;
     readonly agent: SessionRowAgent | undefined;
     readonly taskCount: number;
+    /** The agent step attempt the Session was made for (`agentStep.attempt`). */
+    readonly attempt?: number;
   },
   t: TFunction,
   now: number,
   locale: string,
 ): InlineFacts {
   const age = row.updatedAt ? formatRelativeTime(row.updatedAt, now, locale) : undefined;
+  if (row.attempt !== undefined) {
+    const rest: CompactFacts = row.agent
+      ? age
+        ? [sessionAgentFact(row.agent, t), age]
+        : [sessionAgentFact(row.agent, t)]
+      : age
+        ? [age]
+        : [];
+
+    return prepend(t('sessions.list.attempt', { attempt: row.attempt }), rest);
+  }
+
   const tasks: readonly [] | readonly [CompactFactItem] =
     row.taskCount > 0
       ? [
@@ -125,7 +144,11 @@ export function sessionRowStatus(
         textClassName: 'text-content-muted',
       };
     case 'unavailable':
-      return { text: t('sessions.list.statusUnknown'), textClassName: 'text-content-muted' };
+      // Unconfirmed provider (not checked yet, or not running): says so and the way on.
+      return {
+        text: t('sessions.list.statusUnknown', { provider: sessionProviderName(agent) }),
+        textClassName: 'text-content-muted',
+      };
     default: {
       const unhandled: never = readiness;
 

@@ -62,8 +62,19 @@ export const NewSession: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
     await expect(within(dialog).getByText('Run with agent: Implementation')).toBeVisible();
+    // The Task by its title, never its key (dogfood 4b).
+    await expect(
+      within(dialog).getByText(
+        /this step of Token exchange endpoint and session cookie on its own/,
+      ),
+    ).toBeVisible();
+    await expect(within(dialog).queryByText(/this step of t-04/)).toBeNull();
     await expect(await within(dialog).findByRole('radio', { name: /Claude/ }, wait)).toBeChecked();
     await expect(within(dialog).getByText('nevo-1/single-sign-on')).toBeVisible();
+    // The work mode the Runtime names for this launch.
+    await expect(
+      within(dialog).getByText('The agent works in the Accept edits mode.'),
+    ).toBeVisible();
     await expectFooter(dialog, true);
   },
 };
@@ -138,12 +149,104 @@ export const ProviderNotReady: Story = {
   },
 };
 
+/**
+ * The role's settings name a model the agent does not offer: the model is not chosen ("Choose a
+ * model", the configured id never shown) and Start waits until one of the agent's models is picked.
+ */
+export const ModelNotOffered: Story = {
+  args: { scenario: 'agent-model-not-offered' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDialog(canvasElement);
+    const trigger = await within(dialog).findByRole('button', { name: /Choose a model/ }, wait);
+    await expect(within(dialog).getByText(/No model Claude offers is set/)).toBeVisible();
+    await expect(within(dialog).queryByText(/\bsonnet\b/)).toBeNull();
+    await expectFooter(dialog, false);
+    await userEvent.click(trigger);
+    await userEvent.click(
+      await within(document.body).findByRole('menuitemradio', { name: /Claude Sonnet/ }, wait),
+    );
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expectFooter(dialog, true), wait);
+  },
+};
+
 /** The Session to continue no longer exists; SpecFlow does not start another in its place. */
 export const SessionUnavailable: Story = {
   args: { scenario: 'agent-session-gone' },
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
     await expect(within(dialog).getByText('This session no longer exists.')).toBeVisible();
+    await expectFooter(dialog, false);
+  },
+};
+
+/** Another Task's agent works in this Specification's worktree: a second one waits for it. */
+export const CheckoutBusy: Story = {
+  args: { scenario: 'agent-checkout-busy' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDialog(canvasElement);
+    await expect(within(dialog).getByText('Another agent works in this checkout')).toBeVisible();
+    // Named by the Task it works on and its Session (the step), never by a Session id (D8).
+    await expect(
+      within(dialog).getByRole('link', { name: 'Rate-limit session refresh' }),
+    ).toBeVisible();
+    await expect(
+      within(dialog).getByRole('link', { name: 'Implement session refresh limits' }),
+    ).toBeVisible();
+    await expect(within(dialog).queryByText(/Session s-/)).toBeNull();
+    await expectFooter(dialog, false);
+  },
+};
+
+/** The uncommitted files are what the agent left in a step the owner took over, not outside edits. */
+export const DirtyTakenOver: Story = {
+  args: { scenario: 'agent-dirty-taken-over' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDialog(canvasElement);
+    await expect(within(dialog).getByText('Commit or undo these changes first')).toBeVisible();
+    await expect(within(dialog).getByText(/before you took its step over/)).toBeVisible();
+    await expect(within(dialog).queryByText(/changed outside SpecFlow/)).toBeNull();
+    await expect(
+      within(dialog).getByRole('link', { name: 'Rate-limit session refresh' }),
+    ).toBeVisible();
+    await expectFooter(dialog, false);
+  },
+};
+
+/** Agents of other Specifications work in their worktrees, as many as the project runs at once. */
+export const AgentLimit: Story = {
+  args: { scenario: 'agent-agent-limit' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDialog(canvasElement);
+    await expect(
+      within(dialog).getByText('As many agents as the project allows are working'),
+    ).toBeVisible();
+    // The reason in the UI's own words, never the Runtime's English sentence; the setting an
+    // admin needs is a secondary line, not part of the sentence.
+    await expect(within(dialog).getByText(/as many as this project runs at once/)).toBeVisible();
+    await expect(within(dialog).queryByText(/maxConcurrentAgents: 3/)).toBeNull();
+    await expect(
+      within(dialog).getByText('A project maintainer can raise the limit.', { exact: false }),
+    ).toBeVisible();
+    await expect(within(dialog).getByText(/^Setting:/)).toHaveTextContent(
+      'Setting: sessions.maxConcurrentAgents in .nevo/config.yaml',
+    );
+    await expectFooter(dialog, false);
+  },
+};
+
+/** The archetype names an agent profile file the checkout does not have: the Engine says what to fix. */
+export const ProfileMissing: Story = {
+  args: { scenario: 'agent-profile-missing' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDialog(canvasElement);
+    await expect(
+      within(dialog).getByText('The agent cannot read its profile in this checkout'),
+    ).toBeVisible();
+    await expect(
+      within(dialog).getByText(/update the branch from the integration branch/),
+    ).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: 'Check again' })).toBeVisible();
     await expectFooter(dialog, false);
   },
 };

@@ -98,6 +98,7 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
     documentFile: (_scope, documentId) =>
       Promise.resolve({ path: `${documentId}.md`, bytes: 10, sha256: state.documentSha }),
     checkoutFile: () => Promise.resolve(undefined),
+    singleFile: () => Promise.resolve(undefined),
   };
   const serialize = workflow.serialize;
   const lockedWorkflow = {
@@ -202,6 +203,7 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
     newId: () => attemptId,
     boundary: { facts: () => Promise.resolve(state.attribution) },
     ledger: () => Promise.resolve([...state.ledger]),
+    specification: () => Promise.resolve(undefined),
     ownerWorkflowState: () => Promise.resolve([...state.ownerWorkflowState]),
     finalize: {
       store: () => finalizeStore,

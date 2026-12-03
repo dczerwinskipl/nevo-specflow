@@ -1,3 +1,4 @@
+import { AGENT_GIT_ENVIRONMENT } from './agent-git-environment';
 import { randomUUID } from 'node:crypto';
 import { expect, it, vi } from 'vitest';
 import { createManagedInvocation } from './managed-invocation';
@@ -15,14 +16,18 @@ async function launched(invocation: Invocation) {
 }
 
 function fixture(
-  source: 'native-result' | 'forced-stop' = 'native-result',
+  source: 'native-result' | 'forced-stop' | 'host-stopped' = 'native-result',
   claimed = '/verified/workspace',
 ) {
   const order: string[] = [];
-  const result: Result = {
-    kind: 'outcome',
-    outcome: source === 'forced-stop' ? 'cancelled' : 'completed',
-  };
+  const result: Result =
+    source === 'host-stopped'
+      ? {
+          kind: 'outcome',
+          outcome: 'interrupted',
+          error: { code: 'INTERRUPTED', message: 'SpecFlow stopped the process.' },
+        }
+      : { kind: 'outcome', outcome: source === 'forced-stop' ? 'cancelled' : 'completed' };
   let phase = 'admitted';
   const claim = {
     workspace: claimed,
@@ -149,6 +154,14 @@ it('retains an unknown claim after a forced stop without an authoritative native
   expect(f.finalize).not.toHaveBeenCalled();
   expect(f.phase()).toBe('unknown');
   expect(f.persist).toHaveBeenCalledWith(expect.objectContaining({ kind: 'lost' }));
+});
+it('settles the claim as interrupted when SpecFlow itself stopped the process and proved it ended', async () => {
+  const f = fixture('host-stopped');
+  await createManagedInvocation(f.options).done;
+  expect(f.claim.settle).toHaveBeenCalledWith({ process: 'stopped', outcome: 'interrupted' });
+  expect(f.claim.unknown).not.toHaveBeenCalled();
+  expect(f.finalize).toHaveBeenCalledWith(f.result, 'native-result', false);
+  expect(f.persist).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'lost' }));
 });
 it('preserves the Engine receipt when canonical persistence fails, without redispatch', async () => {
   const f = fixture();
@@ -293,7 +306,7 @@ it('gives a Specification Turn its capability: active once dispatched, revoked b
   f.start.mockImplementation((invocation, emit) => ({
     done: (async () => {
       expect(invocation.runtimeEnvironment).toEqual({
-        values: grant.environment,
+        values: { ...AGENT_GIT_ENVIRONMENT, ...grant.environment },
         secrets: [secret],
       });
       await launched(invocation);

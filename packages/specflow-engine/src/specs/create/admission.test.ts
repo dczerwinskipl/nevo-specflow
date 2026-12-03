@@ -1,4 +1,3 @@
-import { createExecutionCatalogue } from '../../workflow/definitions/catalogue';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,7 +16,6 @@ import { normalizeCreateClientIntent, type CreateClientIntentInput } from './int
 const catalogue = await seedCatalogueForTesting();
 const project: ProjectCatalogue = {
   catalogue,
-  execution: createExecutionCatalogue({ workflows: [], archetypes: [], taskTypes: [], specificationArchetypes: [] }),
   problems: [],
   problemsTruncated: false,
   rootPresent: true,

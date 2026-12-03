@@ -4,7 +4,12 @@ import { join } from 'node:path';
 
 import { PROBE_TEXT, inspectFileStoreWriter } from '@nevo/ai-semantic-search';
 import { createFakeEmbeddingProvider } from '@nevo/ai-semantic-search/testing';
-import { seedIndexIfMissing, type CreateEmbeddingProvider } from '@nevo/specflow-docs';
+import {
+  openDocsSearch,
+  seedIndexIfMissing,
+  type CreateEmbeddingProvider,
+  type DocsConfiguration,
+} from '@nevo/specflow-docs';
 import type { FastifyBaseLogger } from 'fastify';
 import { afterAll, describe, expect, it, vi } from 'vitest';
 
@@ -26,6 +31,7 @@ vi.mock('@nevo/specflow-docs', async (importOriginal) => {
 
   return {
     ...original,
+    openDocsSearch: vi.fn(original.openDocsSearch),
     seedIndexIfMissing: vi.fn(() => Promise.resolve({ status: 'not-seeded', reason: 'no-source' })),
     buildDocsIndex: ((index, configuration, environment, ...rest) => {
       if (environment.signal !== undefined) {
@@ -78,7 +84,11 @@ const tick = () => new Promise<void>((resolve) => setImmediate(resolve));
 const silent = { warn: vi.fn(), debug: vi.fn() } as unknown as FastifyBaseLogger;
 
 /** Workspaces by id; the background refresh's document requests wait for `gate`. */
-function harness(workspaces: Map<string, WorkspaceResolution>, home: string) {
+function harness(
+  workspaces: Map<string, WorkspaceResolution>,
+  home: string,
+  trustedReranking?: DocsConfiguration['reranking'],
+) {
   const baseUrls: string[] = [];
   const searchEmbeds: string[] = [];
   const gate = deferred();
@@ -120,6 +130,7 @@ function harness(workspaces: Map<string, WorkspaceResolution>, home: string) {
     },
     projectHome: () => home,
     trustedEmbeddings: { protocol: 'openai-compatible', baseUrl: TRUSTED, model: 'm' },
+    ...(trustedReranking === undefined ? {} : { trustedReranking }),
     env: {},
     createProvider,
     log: silent,
@@ -163,7 +174,7 @@ describe('workspace documentation instances', () => {
     const home = checkout('home');
     const a = checkout('a', {
       config:
-        'ai:\n  embeddings:\n    protocol: openai-compatible\n    baseUrl: http://worktree.test/v1\n    model: evil\n',
+        'ai:\n  embeddings:\n    protocol: openai-compatible\n    baseUrl: http://worktree.test/v1\n    model: evil\n  reranking:\n    baseUrl: http://untrusted.test\n    minScore: nonsense\n',
     });
     const b = checkout('b');
     const workspaces = new Map([
@@ -171,7 +182,12 @@ describe('workspace documentation instances', () => {
       ['a', linked(a)],
       ['b', linked(b)],
     ]);
-    const h = harness(workspaces, home);
+    const trustedReranking = {
+      baseUrl: 'http://trusted-reranker.test',
+      minScore: 0.2,
+      apiKeyEnv: 'UNSET_RERANK_KEY',
+    };
+    const h = harness(workspaces, home, trustedReranking);
     try {
       const ids = async (id: string) => {
         const tree = await h.docs.tree(id);
@@ -189,6 +205,12 @@ describe('workspace documentation instances', () => {
       }
 
       expect(await ids('b')).toEqual(['b-doc']);
+      expect(
+        vi
+          .mocked(openDocsSearch)
+          .mock.calls.slice(-2)
+          .map(([options]) => options.configuration.reranking),
+      ).toEqual([trustedReranking, trustedReranking]);
       const search = await h.docs.search('home', {
         query: 'widget',
         limit: 5,

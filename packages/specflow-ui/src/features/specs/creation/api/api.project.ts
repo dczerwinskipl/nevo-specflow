@@ -1,4 +1,5 @@
 import type { ArchetypeCatalogue } from '@nevo/specflow-contracts/documents';
+import type { AgentAdmissionCheck } from '@nevo/specflow-contracts/workflow';
 import type {
   CreateOperationAccepted,
   CreateOperationInspection,
@@ -50,6 +51,12 @@ export interface ProjectCreationApi {
   inspectOperation(operationId: string, signal?: AbortSignal): Promise<CreateOperationInspection>;
   /** URL of the live progress stream (SSE) of one Create operation, next to its inspection route. */
   operationEventsUrl(operationId: string): string;
+  /**
+   * Whether a new agent could start in this project now (`GET /api/agent-execution/check`): Create
+   * with an agent explains a `blocker` (the project's limit of agents at once) before submit, with
+   * the explanation Run with agent shows. Absent: a backend that runs no agent.
+   */
+  readonly agentAdmission?: (signal?: AbortSignal) => Promise<AgentAdmissionCheck>;
 }
 
 const operationPath = (operationId: string) =>
@@ -61,6 +68,7 @@ export const createOperationEventsUrl = (operationId: string) =>
 
 export const projectCreationKeys = {
   createOptions: ['specs', 'create', 'options'] as const,
+  agentAdmission: ['specs', 'create', 'agent-admission'] as const,
 };
 
 const isObject = (data: unknown): data is Record<string, unknown> =>
@@ -100,5 +108,11 @@ export function createProjectCreationApi(api: ApiTransport): ProjectCreationApi 
         isValid: (data) => isObject(data) && typeof data.status === 'string',
       }),
     operationEventsUrl: createOperationEventsUrl,
+    agentAdmission: (signal) =>
+      api.get<AgentAdmissionCheck>('/api/agent-execution/check', {
+        operation: 'agent-execution.admission',
+        signal,
+        isValid: isObject,
+      }),
   };
 }

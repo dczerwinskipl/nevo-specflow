@@ -34,10 +34,10 @@ describe('start Specification execution', () => {
       executors: ['agent', 'human'],
       interaction: 'interactive',
     });
-    expect(started.context.archetype).toMatchObject({
-      id: 'spec-writer',
-      profile: 'nevo-agents:spec-writer',
-    });
+    // The shipped archetypes are portable: inline instructions, no profile file of this repository.
+    expect(started.context.archetype).toMatchObject({ id: 'spec-writer' });
+    expect(started.context.archetype?.instructions).toContain('decision-complete Specification');
+    expect(started.context.archetype?.profile).toBeUndefined();
     const inspection = await inspectExecution(dependencies, SPEC);
     expect(inspection.specification?.record).toMatchObject({
       archetype: 'feature',

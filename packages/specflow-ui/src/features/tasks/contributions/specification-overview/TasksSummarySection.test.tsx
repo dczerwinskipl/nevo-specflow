@@ -10,6 +10,12 @@ import { specificationWorkflowProjection } from '../../execution/projections.sto
 import { emptyTasksLine, TasksSummarySection } from './TasksSummarySection';
 import { tasksPreviewFixtures } from './tasksPreview.stories-support';
 
+// An open compact group (Cancelled starts open) reads its rows with the Tasks page's list query;
+// here it stays loading, so the summary renders without the application's services.
+vi.mock('../../list/useTaskListState', () => ({
+  useTaskListState: () => ({ status: 'loading' }),
+}));
+
 afterEach(cleanup);
 
 async function renderSummary(overview?: TaskOverview) {
@@ -29,7 +35,7 @@ const rows = (container: HTMLElement) =>
   [...container.querySelectorAll<HTMLElement>('[data-row-task]')].map((row) => row.dataset.rowTask);
 
 describe('Overview Tasks summary', () => {
-  it('shows every row group as Task rows, without a column header or group headers', async () => {
+  it('shows every row group under its name and count, its rows not repeating the state', async () => {
     const { container } = await renderSummary(tasksPreviewFixtures.three);
 
     expect(rows(container)).toEqual(['oidc-callback', 'session-refresh', 'sign-in-screen']);
@@ -39,7 +45,10 @@ describe('Overview Tasks summary', () => {
     expect(
       container.querySelector('[data-row-task="sign-in-screen"] [data-task-status-cell]')
         ?.textContent,
-    ).toBe('On holdWaiting for the identity provider sandbox account from IT.');
+    ).toBe('Waiting for the identity provider sandbox account from IT.');
+    expect(screen.getByRole('heading', { name: 'On hold' })).not.toBeNull();
+    // The Task's key is left to the Tasks page.
+    expect(container.querySelector('[data-row-task="sign-in-screen"] .font-mono')).toBeNull();
     expect(container.querySelector('[data-summary-more]')).toBeNull();
   });
 
@@ -49,17 +58,29 @@ describe('Overview Tasks summary', () => {
     expect(rows(container)).toHaveLength(8);
     const held = container.querySelector<HTMLElement>('[data-row-task="T-07"]')!;
     expect(held.dataset.taskAttention).toBe('true');
-    expect(held.textContent).toContain('Requires attention · holds up T-12, T-13');
+    expect(held.textContent).toContain(
+      'Requires attention · holds up Sign-in button and provider redirect, Return users to where they were',
+    );
     expect(
       [...container.querySelectorAll('[data-summary-more]')].map((link) => link.textContent),
-    ).toEqual(['2 more in In progress', '1 more in Ready to start', '3 more in Waiting']);
-    expect(screen.getByRole('link', { name: 'Done 10' })).not.toBeNull();
-    expect(screen.getByRole('link', { name: 'Cancelled 1' })).not.toBeNull();
+    ).toEqual(['Show 2 more', 'Show 1 more', 'Show 3 more']);
+    // Done and Cancelled are groups (the banded header and its count), not links; only Done starts
+    // collapsed (owner, 2026-12-02).
+    expect(
+      screen.getByRole('button', { name: 'Expand Done section' }).getAttribute('aria-expanded'),
+    ).toBe('false');
+    expect(
+      screen
+        .getByRole('button', { name: 'Collapse Cancelled section' })
+        .getAttribute('aria-expanded'),
+    ).toBe('true');
+
+    expect(screen.queryByRole('link', { name: 'Done 10' })).toBeNull();
   });
 
   it('opens the Tasks page filtered to a group, the Full Task from a row', async () => {
     const { actions } = await renderSummary(tasksPreviewFixtures.seven);
-    const more = screen.getByRole('link', { name: '2 more in Waiting' });
+    const more = screen.getByRole('link', { name: 'Show 2 more tasks: Waiting' });
 
     expect(more.getAttribute('href')).toBe('/specs/fake/tasks');
     fireEvent.click(more);
@@ -71,16 +92,20 @@ describe('Overview Tasks summary', () => {
     expect(actions.openTasks).toHaveBeenNthCalledWith(2);
   });
 
-  it('renders the Runtime preview of a workspace read, compact groups as links', async () => {
-    const { container, actions } = await renderSummary();
+  it('renders the Runtime preview of a workspace read, only Done collapsed', async () => {
+    const { container } = await renderSummary();
 
     // Needs approval, In progress, Cannot start, Waiting, On hold: one row each.
     expect(rows(container)).toEqual(['T-04', 'T-02', 'T-07', 'T-03', 'T-05']);
     expect(container.querySelector('[data-row-task="T-07"]')?.textContent).toContain(
       'Requires attention · Cannot start: its context entry',
     );
-    fireEvent.click(screen.getByRole('link', { name: 'Cancelled 1' }));
-    expect(actions.openTasks).toHaveBeenCalledWith({ group: 'cancelled' });
+    expect(screen.getByRole('heading', { name: 'Cancelled' })).not.toBeNull();
+    expect(
+      screen
+        .getByRole('button', { name: 'Collapse Cancelled section' })
+        .getAttribute('aria-expanded'),
+    ).toBe('true');
   });
 
   it('keeps its place without Tasks', async () => {

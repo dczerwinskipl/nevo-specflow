@@ -91,6 +91,7 @@ export function createDemoManagedSessionReads(options: {
           ...(summary.providerTitle ? { providerTitle: summary.providerTitle } : {}),
           ...(summary.modelId ? { modelId: summary.modelId } : {}),
           ...(summary.modelTitle ? { modelTitle: summary.modelTitle } : {}),
+          ...(summary.effort ? { effort: summary.effort } : {}),
           mode: 'read-only',
           // The list row's readiness, so the header says what the Sessions navigator says.
           readiness: summary.readiness,

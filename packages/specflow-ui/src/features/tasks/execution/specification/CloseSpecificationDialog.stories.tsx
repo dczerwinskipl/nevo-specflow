@@ -324,8 +324,11 @@ export const BlockedByAgentWorkWhoseCommitFailed: Story = {
     await expect(
       await dialog.findByRole('heading', { name: 'Agent work whose commit failed · 7' }),
     ).toBeVisible();
+    // The Task by its title (the workspace read), as every Task dialog names it.
     await expect(
-      dialog.getByText(/Implementation of t-04, attempt 2: the commit failed/),
+      await dialog.findByText(
+        /Implementation of Return users to where they were, attempt 2: the commit failed/,
+      ),
     ).toBeVisible();
     await expect(dialog.getByText('src/auth/refresh.test.ts')).toBeVisible();
     await expect(dialog.getByText('and 2 more')).toBeVisible();

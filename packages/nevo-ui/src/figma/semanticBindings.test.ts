@@ -16,7 +16,7 @@ describe('semantic Tailwind color bindings', () => {
       border: {
         property: 'variant',
         values: {
-          secondary: 'Color/border-default',
+          secondary: 'Color/control-edge',
           destructive: 'Color/action-danger',
         },
       },

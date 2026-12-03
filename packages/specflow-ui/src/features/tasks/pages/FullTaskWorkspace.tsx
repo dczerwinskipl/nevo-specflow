@@ -22,6 +22,7 @@ import { TaskHistoryHeader, TaskResourceHeader } from '../detail/history/TaskRef
 import { taskDocumentStack } from '../../documents';
 import { ProjectTaskWorkspace } from './ProjectTaskWorkspace';
 import { TaskViewStateProvider } from '../detail/TaskViewState';
+import { feedbackStack } from '../execution/feedback/feedbackStack';
 
 interface TaskContextData {
   task: FullTaskData;
@@ -41,7 +42,10 @@ function useTaskContext(params: RootParams): SecondaryData<TaskContextData> {
   const data = useContext(Context);
 
   return data
-    ? { status: 'ready', data: { ...data, historyResource: params.historyResource } }
+    ? {
+        status: 'ready',
+        data: { ...data, historyResource: params.historyResource },
+      }
     : { status: 'loading' };
 }
 
@@ -89,6 +93,10 @@ function HistoryScreen({ data }: SecondaryScreenProps<TaskContextData, Record<ne
           taskId={data.task.id}
           snapshot={data.task.snapshot}
           onOpenDocument={openDocument}
+          // A feedback opened from the history is pushed: Back returns to the history.
+          onOpenFeedback={(ref) =>
+            void nav.navTo(feedbackStack, { specId: data.specId, taskId: data.task.id, ref })
+          }
           onOpenResource={(params) => {
             void nav.navTo('historyResource', params);
           }}
@@ -152,6 +160,9 @@ function FullTaskWithHistory(props: Parameters<typeof FullTaskWorkspace>[0]) {
       {...props}
       resource={props.task.resource}
       onOpenHistory={() => void navigation.open(historyStack, { taskId: props.task.id })}
+      onOpenFeedback={(ref) =>
+        void navigation.open(feedbackStack, { specId: props.specId, taskId: props.task.id, ref })
+      }
     />
   );
 }

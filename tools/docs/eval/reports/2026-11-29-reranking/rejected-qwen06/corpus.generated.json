@@ -1,0 +1,21 @@
+{
+  "documents": 285,
+  "chunks": 2773,
+  "nonProposalChunks": 1744,
+  "matchedVectors": 2773,
+  "corpusChunkHashesSha256": "b97f1c5bc544f08704c77f3bd5f5b09090ca26178f76af55427f5f97decf249c",
+  "identity": {
+    "chunkerVersion": 1,
+    "protocol": "openai-compatible",
+    "model": "qwen3-embedding:0.6b",
+    "space": "fp-f0677f1c6344f121",
+    "dimensions": 1024
+  },
+  "embeddingModel": "ac6da0dfba84a81fdbfbaf330198c33cd77c4cdfc53e8bc50eb581914a15621d",
+  "profile": {
+    "minSimilarity": 0.37,
+    "minScore": 0.05
+  },
+  "implementation": "5b4f3f6ed",
+  "rerankerRevision": "e61197ed45024b0ed8a2d74b80b4d909f1255473"
+}

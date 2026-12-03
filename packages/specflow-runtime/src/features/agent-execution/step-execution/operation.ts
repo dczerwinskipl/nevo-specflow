@@ -18,21 +18,38 @@ import {
   type AgentOption,
   type ExpectedPosition,
   type WorkflowSubject,
+  type AgentAttemptJournal,
+  pendingAgentOwnerMessages,
 } from '@nevo/specflow-engine';
 
+import type { AgentStepExecutionStep } from '@nevo/specflow-contracts/operations';
 import { defaultAgentAllowlist } from '@nevo/specflow-contracts/runtime';
 
 import { SessionError, type SessionCoordinator } from '../../sessions';
 import { AgentUnavailableError } from '../../workflow';
-import { untrusted } from '../brief/render';
-import { chosenLaunch, withRuntimeReasons, type AgentRuntimeFacts } from './availability';
+import { renderOwnerAnswers, renderOwnerMessages, type OwnerAnswer } from '../brief/owner-messages';
+import {
+  agentLimitDetail,
+  chosenLaunch,
+  sessionWorkMode,
+  withOfferedModel,
+  withRuntimeReasons,
+  type AgentRuntimeFacts,
+} from './availability';
 import type { ActiveAgentAttempt, AgentBrief, AgentStepEngine } from './engine-port';
+import {
+  workModeFor,
+  type RequestOrigin,
+  type SessionInfo,
+  type WorkSummary,
+} from '@nevo/specflow-contracts/sessions';
 
 /** The Session operations agent step execution uses. */
 export type AgentStepSessions = Pick<
   SessionCoordinator,
   | 'available'
   | 'provider'
+  | 'validate'
   | 'create'
   | 'start'
   | 'cancel'
@@ -40,12 +57,39 @@ export type AgentStepSessions = Pick<
   | 'associateTasks'
   | 'hasSession'
   | 'hasTurn'
+  | 'undeliveredAnswers'
+  | 'acceptsTurnInput'
+  | 'deliver'
+  | 'turnEnded'
+  | 'hasEntry'
+  | 'homeSpecOf'
+  | 'runsInvocation'
 >;
+
+/** What the owner's message to an open attempt became (`ownerMessage`). */
+export interface AttemptMessageResult {
+  /**
+   * `delivered`: written into the agent's running Turn, read at its next step; `queued`: recorded,
+   * given to the agent when its current step ends (or with the next Continue); `continued`: it
+   * started the attempt's continuation Turn.
+   */
+  readonly delivery: 'delivered' | 'queued' | 'continued';
+  /** The Turn that carries it (the running one, or the continuation). */
+  readonly turnId: string;
+}
+
+/** The Composer's view of an open attempt in its Session (`SessionInfo.agentAttempt`). */
+export type AttemptMessaging = NonNullable<SessionInfo['agentAttempt']>;
 
 export interface AgentStepExecutionDependencies {
   readonly engine: AgentStepEngine;
   /** The managed Sessions; absent while managed Sessions are disabled. */
   readonly sessions: () => AgentStepSessions | undefined;
+  /**
+   * The project's limit of agents writing at once (`sessions.maxConcurrentAgents`), explained before
+   * action; the Session's claim admission enforces it. Absent: not judged here.
+   */
+  readonly maxConcurrentAgents?: number;
 }
 
 export interface AgentStepExecutionRequest {
@@ -61,6 +105,9 @@ export interface AgentStepExecutionRequest {
 }
 
 const RUNTIME_ACTOR = 'runtime-agent-execution';
+
+/** An agent option an agent can start with. */
+type AvailableOption = Extract<AgentOption, { kind: 'available' }>;
 
 /**
  * A UUID derived from the request: a repeated request names the same Session, Turn and invocation,
@@ -83,6 +130,7 @@ export function requestDigestOf(request: AgentStepExecutionRequest): string {
     subject.kind === 'task' ? subject.taskId : null,
     expected.step,
     expected.attempt ?? null,
+    expected.handOver ?? null,
     request.provider ?? null,
     request.model ?? null,
     request.effort ?? null,
@@ -92,9 +140,66 @@ export function requestDigestOf(request: AgentStepExecutionRequest): string {
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
 }
 
+/** A Turn ended without the acknowledgement of a message written into it. */
+function staleSent(journal: AgentAttemptJournal) {
+  const current = journal.turns.at(-1);
+
+  return (journal.ownerMessages ?? []).filter(
+    (message) =>
+      message.state === 'sent' &&
+      (message.invocationId !== current?.invocationId || current?.finalizedAt !== undefined),
+  );
+}
+
+/** Why a continuation with queued messages was refused, as the Composer says it. */
+function continueRefusalOf(error: unknown): { reason: string; message: string } {
+  if (error instanceof AgentUnavailableError) {
+    return { reason: error.option.reason, message: error.option.detail ?? error.message };
+  }
+
+  // A refusal at the Turn's claim (the project's agent limit reached meanwhile): its own reason.
+  if (error instanceof SessionError && error.details?.reason) {
+    return { reason: error.details.reason, message: error.message };
+  }
+
+  const code =
+    typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
+      ? error.code
+      : 'refused';
+
+  return {
+    reason: code,
+    message: error instanceof Error ? error.message : 'The attempt cannot continue now.',
+  };
+}
+
+/**
+ * The owner's answer to the agent's question: the agent's question, the labels of the options the
+ * owner chose (the agent's own words) and what the owner typed (the only instruction text).
+ */
+function ownerAnswerOf(question: NonNullable<WorkSummary['question']>): OwnerAnswer {
+  return {
+    question: question.text,
+    chosen: question.answer.optionIds.map(
+      (id) => question.options?.find((option) => option.id === id)?.label ?? id,
+    ),
+    ...(question.answer.text ? { text: question.answer.text } : {}),
+  };
+}
+
+/** A section after the brief: an empty line before it, when it has lines. */
+const prefixed = (lines: readonly string[]): string[] => (lines.length > 0 ? ['', ...lines] : []);
+
 function invalid(message: string): never {
   throw new WorkflowError('WORKFLOW_INPUT_INVALID', message);
 }
+
+/**
+ * Hears the stages of an agent start as each begins (`AgentStepExecutionStep`): the checks, the
+ * attempt the workflow records, the fresh Session, the agent's Turn. A stage it never hears did not
+ * happen (a continued Session opens none).
+ */
+export type AgentStartProgress = (stage: AgentStepExecutionStep) => void;
 
 function unavailable(
   option: Extract<AgentOption, { kind: 'unavailable' }>,
@@ -112,6 +217,30 @@ function nextOf(projection: ActionProjection) {
     : position.kind === 'blocked'
       ? position.next
       : undefined;
+}
+
+/**
+ * What a new attempt would work on: the next step, or (`handOver`) the owner's active attempt the
+ * agent is handed (`actions.handToAgent`), with the agent option the projection gives it.
+ */
+function newAttemptOf(
+  projection: ActionProjection,
+  handOver: boolean,
+): { readonly expected: ExpectedPosition; readonly agent: AgentOption } | undefined {
+  if (handOver) {
+    const hand = projection.actions.handToAgent;
+
+    return (
+      hand && {
+        expected: { step: hand.step, attempt: hand.attempt, handOver: true },
+        agent: hand.agent,
+      }
+    );
+  }
+
+  const next = nextOf(projection);
+
+  return next && { expected: { step: next.step.id }, agent: next.agent };
 }
 
 /** How a Continue launches: the attempt's own agent in its own Session. */
@@ -138,6 +267,71 @@ function isSameSubject(
 }
 
 /**
+ * The title of a fresh Session made for an agent attempt: the step and attempt it works on, and the
+ * Task's title for a Task subject ("Break the solution down · attempt 2").
+ */
+export function sessionTitleOf(brief: Pick<AgentBrief, 'step' | 'attempt' | 'task'>): string {
+  const title = `${brief.step.title} · attempt ${String(brief.attempt)}${
+    brief.task ? ` · ${brief.task.title}` : ''
+  }`;
+
+  return title.length > 256 ? `${title.slice(0, 255)}…` : title;
+}
+
+/**
+ * The title of a fresh agent Session when no step title was at hand, and the one Sessions were
+ * created with before they were named by their step and attempt: a Session still carrying it (or
+ * none) is named at read time instead (`session-titles.ts`).
+ */
+export const GENERIC_AGENT_SESSION_TITLE = 'Agent step execution';
+
+const titled = (title: string | undefined) => (title !== undefined ? { title } : {});
+
+/**
+ * The marker of a Turn's request that is SpecFlow's brief of the step (sessions `RequestOrigin`);
+ * `continuation` when the Turn continues the attempt instead of starting it.
+ */
+export function requestOriginOf(
+  subject: WorkflowSubject,
+  brief: AgentBrief,
+  continuation = false,
+  ownerNote?: string,
+): RequestOrigin {
+  const handoff = brief.handoff;
+  const names = brief.handoffNames;
+
+  return {
+    kind: 'specflow-step-brief',
+    specId: subject.specId,
+    ...(brief.task ? { task: brief.task } : {}),
+    step: brief.step,
+    attempt: brief.attempt,
+    ...(brief.archetype ? { archetype: brief.archetype } : {}),
+    ...(continuation ? { continuation: true as const } : {}),
+    ...(ownerNote !== undefined ? { ownerNote } : {}),
+    ...(handoff
+      ? {
+          handoff:
+            handoff.kind === 'transition'
+              ? {
+                  kind: 'transition' as const,
+                  from: names ? { ...handoff.from, title: names.fromTitle } : handoff.from,
+                  transition: handoff.transition,
+                  ...(names?.label !== undefined ? { label: names.label } : {}),
+                  ...(handoff.result !== undefined ? { result: handoff.result } : {}),
+                  ...(handoff.feedback !== undefined ? { feedback: handoff.feedback } : {}),
+                  artifacts: [...handoff.artifacts],
+                }
+              : {
+                  kind: 'return' as const,
+                  ...(handoff.feedback !== undefined ? { feedback: handoff.feedback } : {}),
+                },
+        }
+      : {}),
+  };
+}
+
+/**
  * Agent step execution (D12, D18, D19): the Runtime side of one agent attempt. Every refusal that
  * can be known comes before anything exists (the Runtime's reasons, the Engine's start checks); the
  * Engine starts the attempt with the trusted agent actor and binds the Turn; only then is a fresh
@@ -147,6 +341,23 @@ function isSameSubject(
  */
 export function createAgentStepExecution(dependencies: AgentStepExecutionDependencies) {
   const { engine } = dependencies;
+  /** One owner message or continuation of a Session at a time, in the order asked. */
+  const chains = new Map<string, Promise<unknown>>();
+  /** Turns whose end this process waits for to continue with the messages they did not take. */
+  const watched = new Set<string>();
+
+  function serialized<T>(key: string, work: () => Promise<T>): Promise<T> {
+    const run = (chains.get(key) ?? Promise.resolve()).then(work, work);
+    const tail = run.catch(() => undefined);
+    chains.set(key, tail);
+    void tail.then(() => {
+      if (chains.get(key) === tail) {
+        chains.delete(key);
+      }
+    });
+
+    return run;
+  }
 
   function providerFacts(provider: string): AgentRuntimeFacts['provider'] {
     const sessions = dependencies.sessions();
@@ -159,13 +370,65 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     }
 
     const described = sessions.provider(provider);
+    // Not checked yet (the Runtime checks every provider as it starts): it passes by itself, so it
+    // is not said as a fault the owner has to look for (dogfood round 5, D6).
+    if (described?.readiness === 'unknown' && described.reason === undefined) {
+      return {
+        ready: false,
+        checking: true,
+        detail: `SpecFlow is still checking the provider ${provider}; the Runtime has just started.`,
+      };
+    }
+
+    return described
+      ? { ready: false, detail: described.reason ?? `The provider ${provider} is not ready.` }
+      : {
+          ready: false,
+          detail: `The provider ${provider} is not enabled in this Runtime.`,
+          cause: 'provider-not-enabled' as const,
+        };
+  }
+
+  /**
+   * A continued Session runs its own model, effort and work mode, not the agent settings': the
+   * launch names them, so the dialog and the attempt's actor (its commit, its hand-off) say what
+   * really runs.
+   */
+  async function asContinued(option: AvailableOption): Promise<AvailableOption> {
+    const sessions = dependencies.sessions();
+    const session = option.launch.session;
+    if (session.mode !== 'reuse' || !sessions || !(await sessions.hasSession(session.sessionId))) {
+      return option;
+    }
+
+    const own = (await sessions.snapshot(session.sessionId, RUNTIME_ACTOR)).session;
+    const workMode = sessionWorkMode(sessions.provider(own.providerId), own.providerModeId);
+    const continued = workMode ? { ...option, workMode } : option;
+    if (own.modelId === undefined) {
+      return continued;
+    }
+
+    const { effort: _configured, ...launch } = option.launch;
 
     return {
-      ready: false,
-      detail: described
-        ? (described.reason ?? `The provider ${provider} is not ready.`)
-        : `The provider ${provider} is not enabled in this Runtime.`,
+      ...continued,
+      launch: {
+        ...launch,
+        model: own.modelId,
+        ...(own.effort !== undefined ? { effort: own.effort } : {}),
+      },
     };
+  }
+
+  /** The slots of the project's limit taken now, and how many by a crashed attempt's claim. */
+  async function agentSlots(max: number): Promise<NonNullable<AgentRuntimeFacts['agents']>> {
+    const claims = await engine.runningAgents();
+    const sessions = dependencies.sessions();
+    const awaitingRecovery = sessions
+      ? claims.filter((invocationId) => !sessions.runsInvocation(invocationId)).length
+      : 0;
+
+    return { running: claims.length, max, ...(awaitingRecovery > 0 ? { awaitingRecovery } : {}) };
   }
 
   /**
@@ -173,19 +436,31 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
    * explicit check and the start; the projection never does and says `baseline: unchecked`.
    */
   async function judged(
-    option: AgentOption,
+    given: AgentOption,
     subject: WorkflowSubject,
     expected: ExpectedPosition,
     checkout: boolean,
   ): Promise<AgentOption> {
-    if (option.kind === 'unavailable') {
-      return option;
+    if (given.kind === 'unavailable') {
+      return given;
     }
 
+    // A configured model the provider does not offer is no model: the owner chooses one, and the
+    // unknown id is never shown.
+    const described = dependencies.sessions()?.provider(given.launch.provider);
+    const offered = withOfferedModel(await asContinued(given), described?.models);
+    const mode =
+      offered.launch.session.mode === 'fresh' && offered.launch.model
+        ? workModeFor(described, offered.launch.model)
+        : undefined;
+    const option = mode ? { ...offered, workMode: mode } : offered;
+    const workspaceId = await engine.workspaceIdOf(subject.specId);
+    const max = dependencies.maxConcurrentAgents;
     const facts: AgentRuntimeFacts = {
       sessions: dependencies.sessions() !== undefined,
       provider: providerFacts(option.launch.provider),
-      busy: await engine.busyWriter(),
+      ...(workspaceId !== undefined ? { busy: await engine.busyWriter(workspaceId) } : {}),
+      ...(max !== undefined ? { agents: await agentSlots(max) } : {}),
     };
     const first = withRuntimeReasons(option, facts);
     if (first.kind === 'unavailable') {
@@ -197,14 +472,20 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     }
 
     const { baseline: _unchecked, ...checked } = option;
-    const workspaceId = await engine.workspaceIdOf(subject.specId);
 
-    return workspaceId === undefined
-      ? checked
-      : withRuntimeReasons(checked, {
-          ...facts,
-          baseline: await engine.baseline(subject, workspaceId, expected),
-        });
+    if (workspaceId === undefined) {
+      return checked;
+    }
+
+    // Read with the baseline, so the owner learns before the start that the agent could not read
+    // its profile (the start refuses it the same way).
+    const profile = await engine.profileProblem(subject.specId, checked.launch.archetype);
+
+    return withRuntimeReasons(checked, {
+      ...facts,
+      ...(profile !== undefined ? { profile: { detail: profile } } : {}),
+      baseline: await engine.baseline(subject, workspaceId, expected),
+    });
   }
 
   /** Where the attempt's current Turn is: its Session, then its execution claim. */
@@ -240,6 +521,27 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     return phase !== undefined && phase !== 'settled' ? 'working' : 'ended';
   }
 
+  /** The pending question or permission of the attempt's working Turn, if its Session has one. */
+  async function ownerWait(
+    active: ActiveAgentAttempt,
+    state: AgentAttemptView['turn']['state'],
+  ): Promise<AgentAttemptView['turn']['waitingForOwner']> {
+    const sessions = dependencies.sessions();
+    if (!sessions || state !== 'working') {
+      return undefined;
+    }
+
+    const turn = active.journal.turns.at(-1)!;
+    const { interaction } = await sessions.snapshot(
+      active.journal.actor.details.sessionId ?? '',
+      RUNTIME_ACTOR,
+    );
+
+    return interaction?.turnId === turn.turnId
+      ? { kind: interaction.kind, interactionId: interaction.interactionId }
+      : undefined;
+  }
+
   /** Whether Continue can start now: only once the Turn ended. */
   async function continueOption(
     active: ActiveAgentAttempt,
@@ -260,11 +562,12 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     if (state !== 'ended' && state !== 'session-missing') {
       return {
         kind: 'unavailable',
-        reason: 'project-busy',
+        reason: 'checkout-busy',
         detail:
           state === 'unknown'
-            ? "SpecFlow cannot tell whether the agent's process is still running."
+            ? "SpecFlow cannot tell whether the agent's process is still running; check its outcome before continuing."
             : 'The agent is still working on this attempt.',
+        cause: state === 'unknown' ? 'attempt-outcome-unknown' : 'attempt-working',
         launch,
       };
     }
@@ -285,6 +588,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const turn = journal.turns.at(-1)!;
     const actor = journal.actor;
     const state = await turnState(active);
+    const waitingForOwner = await ownerWait(active, state);
     const proposal = journal.proposal;
 
     return {
@@ -299,6 +603,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         state,
         boundAt: turn.boundAt,
         ...(turn.finalizedAt !== undefined ? { endedAt: turn.finalizedAt } : {}),
+        ...(waitingForOwner ? { waitingForOwner } : {}),
       },
       turns: journal.turns.length,
       ...(proposal
@@ -352,6 +657,40 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   }
 
   /**
+   * Where the subject's open agent attempt's current Turn is (the Specification Now's active works):
+   * its state as the attempt view reads it (`turnState`), whether its proposed result is being
+   * applied, and when the Turn started and ended. Git-free; `undefined` when no agent attempt is
+   * open.
+   */
+  async function turnActivity(subject: WorkflowSubject): Promise<
+    | {
+        readonly step: string;
+        readonly attempt: number;
+        readonly turn: AgentAttemptView['turn']['state'];
+        readonly applying?: boolean;
+        readonly startedAt: string;
+        readonly endedAt?: string;
+      }
+    | undefined
+  > {
+    const active = await engine.activeAttempt(subject);
+    if (!active) {
+      return undefined;
+    }
+
+    const turn = active.journal.turns.at(-1)!;
+
+    return {
+      step: active.step,
+      attempt: active.attempt,
+      turn: await turnState(active),
+      ...(active.journal.proposal?.state === 'pending' ? { applying: true } : {}),
+      startedAt: turn.boundAt,
+      ...(turn.finalizedAt !== undefined ? { endedAt: turn.finalizedAt } : {}),
+    };
+  }
+
+  /**
    * Whether Take over can run now: only once the agent's process is proven ended (its last Turn's
    * claim settled, or never admitted) and no return of the attempt waits to apply. A bound Turn
    * whose Session is still starting it (no claim yet) is `agent-working` too: Take over waits until
@@ -392,10 +731,15 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     subject: WorkflowSubject,
     projection: ActionProjection,
   ): Promise<ActionProjection> {
-    const [own, hold] = await Promise.all([decorateOwn(subject, projection), engine.projectHold()]);
+    const workspaceId = await engine.workspaceIdOf(subject.specId);
+    const [own, hold] = await Promise.all([
+      decorateOwn(subject, projection),
+      workspaceId === undefined ? undefined : engine.checkoutHold(workspaceId),
+    ]);
 
-    // The subject's own agent is its `agentAttempt`; the hold names only another subject's.
-    return hold && !isSameSubject(hold.subject, subject) ? { ...own, projectHold: hold } : own;
+    // The subject's own agent is its `agentAttempt`; the hold names only another subject's in the
+    // same checkout (another Task of it, or a Specification sharing the checkout).
+    return hold && !isSameSubject(hold.subject, subject) ? { ...own, checkoutHold: hold } : own;
   }
 
   /** The projection with the Runtime's agent reasons and the subject's own agent attempt. */
@@ -411,6 +755,19 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       return { ...projection, position: { ...position, next: { ...next, agent } } };
     }
 
+    const hand = projection.actions.handToAgent;
+    if (position.kind === 'active' && hand) {
+      // The owner's attempt: Hand to agent says which agent would run, or why none can.
+      const agent = await judged(
+        hand.agent,
+        subject,
+        { step: hand.step, attempt: hand.attempt, handOver: true },
+        false,
+      );
+
+      return { ...projection, actions: { ...projection.actions, handToAgent: { ...hand, agent } } };
+    }
+
     if (position.kind === 'active' && position.attempt.actor.class === 'agent') {
       const active = await engine.activeAttempt(subject);
 
@@ -419,7 +776,30 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         : projection;
     }
 
+    if (position.kind === 'awaiting-confirmation') {
+      // What the owner told the agent that it never got: listed before the owner decides.
+      const notDelivered = await notDeliveredOf(await engine.lastAttemptJournal(subject));
+
+      return notDelivered.length > 0
+        ? { ...projection, position: { ...position, notDelivered } }
+        : projection;
+    }
+
     return projection;
+  }
+
+  /** The ended attempt's owner messages never delivered (a recorded delivery excluded). */
+  async function notDeliveredOf(journal: AgentAttemptJournal | undefined): Promise<string[]> {
+    const sessions = dependencies.sessions();
+    const sessionId = journal?.actor.details.sessionId ?? '';
+    const texts: string[] = [];
+    for (const message of journal ? pendingAgentOwnerMessages(journal) : []) {
+      if (!(message.state === 'sent' && (await sessions?.hasEntry(sessionId, message.messageId)))) {
+        texts.push(message.text);
+      }
+    }
+
+    return texts;
   }
 
   /**
@@ -435,10 +815,19 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     if (position.kind === 'active') {
       const active = await engine.activeAttempt(subject);
       if (!active) {
-        throw new WorkflowError(
-          'WORKFLOW_POSITION_INVALID',
-          'A person works on the active step; an agent cannot continue it.',
-        );
+        // The owner's attempt: what Hand to agent would start, the owner's own work included.
+        const hand = newAttemptOf(projection, true);
+        if (!hand) {
+          throw new WorkflowError(
+            'WORKFLOW_POSITION_INVALID',
+            'A person works on the active step, and an agent cannot do it.',
+          );
+        }
+
+        return {
+          position: hand.expected,
+          agent: await judged(hand.agent, subject, hand.expected, true),
+        };
       }
 
       return {
@@ -458,6 +847,22 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     };
   }
 
+  /**
+   * Whether a new agent could start in this project now, before anything exists for it (Create with
+   * an agent, explain before action): the project's limit of agents at once, judged as every start
+   * judges it. The provider, the checkout and the step are the start's own checks.
+   */
+  async function admission(): Promise<{
+    readonly blocker?: Extract<AgentOption, { kind: 'unavailable' }>;
+  }> {
+    const max = dependencies.maxConcurrentAgents;
+    const detail = max === undefined ? undefined : agentLimitDetail(await agentSlots(max));
+
+    return detail === undefined
+      ? {}
+      : { blocker: { kind: 'unavailable', reason: 'agent-limit', detail } };
+  }
+
   async function allowlistOf(actor: AgentActor): Promise<readonly string[]> {
     const own = await engine.archetypeAllowlist(
       actor.details.archetype ?? '',
@@ -469,6 +874,330 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       : defaultAgentAllowlist(actor.details.provider);
   }
 
+  /** The provider mode a fresh Session of `actor` is created in (`workModeFor`), as a selection field. */
+  function freshWorkMode(
+    sessions: AgentStepSessions,
+    actor: AgentActor,
+  ): { readonly providerModeId?: string } {
+    const mode = workModeFor(sessions.provider(actor.details.provider), actor.details.model ?? '');
+
+    return mode ? { providerModeId: mode.providerModeId } : {};
+  }
+
+  /** A Session title from the projection, when no brief is at hand (a create a failure left out). */
+  async function stepTitleOf(
+    subject: WorkflowSubject,
+    step: string,
+    attempt: number,
+  ): Promise<string | undefined> {
+    const position = (await engine.actions(subject)).position;
+
+    return position.kind === 'active' && position.step.id === step
+      ? sessionTitleOf({ step: { id: step, title: position.step.title }, attempt })
+      : undefined;
+  }
+
+  /**
+   * The attempt with every `sent` message whose Turn ended reconciled against the Session's
+   * transcript: one the conversation recorded (its entry is the message's id) was delivered, even
+   * when a restart came between that record and the journal's, so no Turn sends it again.
+   */
+  async function reconciled(
+    subject: WorkflowSubject,
+    active: ActiveAgentAttempt,
+  ): Promise<ActiveAgentAttempt> {
+    const sessions = dependencies.sessions();
+    const sessionId = active.journal.actor.details.sessionId ?? '';
+    const stale = staleSent(active.journal);
+    if (!sessions || stale.length === 0) {
+      return active;
+    }
+
+    let changed = false;
+    for (const message of stale) {
+      if (await sessions.hasEntry(sessionId, message.messageId)) {
+        await engine.markOwnerMessage({
+          attemptId: active.attemptId,
+          messageId: message.messageId,
+          state: 'delivered',
+        });
+        changed = true;
+      }
+    }
+
+    return changed ? ((await engine.activeAttempt(subject)) ?? active) : active;
+  }
+
+  /** The open agent attempt whose Session `sessionId` is, if any, reconciled (`reconciled`). */
+  async function attemptOf(
+    subject: WorkflowSubject,
+    sessionId: string,
+  ): Promise<ActiveAgentAttempt | undefined> {
+    const active = await engine.activeAttempt(subject);
+
+    return active?.journal.actor.details.sessionId === sessionId
+      ? reconciled(subject, active)
+      : undefined;
+  }
+
+  /**
+   * How the Session's Composer reaches the agent of its open attempt (`SessionInfo.agentAttempt`):
+   * `undefined` when the Session is not the one an open attempt works in.
+   */
+  async function attemptMessaging(
+    subject: WorkflowSubject,
+    sessionId: string,
+    latestAttemptId?: string,
+  ): Promise<AttemptMessaging | undefined> {
+    const sessions = dependencies.sessions();
+    const inputOf = (provider: string) =>
+      sessions?.acceptsTurnInput(provider) ? ('live' as const) : ('after-step' as const);
+    const active = await attemptOf(subject, sessionId);
+    if (active) {
+      const { journal } = active;
+
+      return {
+        attemptId: active.attemptId,
+        open: true,
+        input: inputOf(journal.actor.details.provider),
+        // Every message not delivered yet: queued, or written into the running Turn and not yet
+        // acknowledged by the provider.
+        messages: (journal.ownerMessages ?? [])
+          .filter((message) => message.state !== 'delivered')
+          .map(({ messageId, text, sentAt }) => ({ messageId, text, sentAt, state: 'queued' })),
+        ...(journal.continueRefusal
+          ? {
+              continueRefusal: {
+                reason: journal.continueRefusal.reason,
+                message: journal.continueRefusal.message,
+              },
+            }
+          : {}),
+      };
+    }
+
+    // The attempt that last worked here ended: the messages it never delivered, said as such.
+    const ended =
+      latestAttemptId === undefined ? undefined : await engine.journalOf(latestAttemptId);
+    if (ended?.actor.details.sessionId !== sessionId) {
+      return undefined;
+    }
+
+    const undelivered = [];
+    for (const message of pendingAgentOwnerMessages(ended)) {
+      if (!(message.state === 'sent' && (await sessions?.hasEntry(sessionId, message.messageId)))) {
+        undelivered.push(message);
+      }
+    }
+
+    return undelivered.length === 0
+      ? undefined
+      : {
+          attemptId: ended.operationId,
+          open: false,
+          input: inputOf(ended.actor.details.provider),
+          messages: undelivered.map(({ messageId, text, sentAt }) => ({
+            messageId,
+            text,
+            sentAt,
+            state: 'not-delivered',
+          })),
+        };
+  }
+
+  /**
+   * Once the running Turn `turnId` ended in this process, the attempt continues with the owner
+   * messages it did not take, unless the owner stopped it (a Stop, a Return) or the Runtime shut
+   * down: those wait for the next Continue. Watched once per Turn.
+   */
+  function continueAfter(
+    subject: WorkflowSubject,
+    principal: string,
+    sessionId: string,
+    turnId: string,
+  ): void {
+    if (watched.has(turnId)) {
+      return;
+    }
+
+    const ended = dependencies.sessions()?.turnEnded(turnId);
+    if (!ended) {
+      return;
+    }
+
+    watched.add(turnId);
+    void ended
+      .then(({ stopped }) =>
+        stopped
+          ? undefined
+          : serialized(sessionId, async () => {
+              const active = await attemptOf(subject, sessionId);
+              const first = active && pendingAgentOwnerMessages(active.journal)[0];
+              if (!active || !first || (await turnState(active)) !== 'ended') {
+                return;
+              }
+
+              // Derived from the first message it carries: a repeat finds the same Continue.
+              await startAgentStepExecution({
+                subject,
+                principal,
+                requestId: derivedId(first.messageId, 'continue'),
+                expected: { step: active.step, attempt: active.attempt },
+              });
+            }),
+      )
+      // Not continued (the attempt cannot continue now): the messages stay queued for the owner's
+      // next Continue, and the Composer says why beside them.
+      .catch(async (error: unknown) => {
+        const active = await attemptOf(subject, sessionId).catch(() => undefined);
+        if (active && pendingAgentOwnerMessages(active.journal).length > 0) {
+          await engine
+            .recordContinueRefusal({ attemptId: active.attemptId, ...continueRefusalOf(error) })
+            .catch(() => undefined);
+        }
+      })
+      .finally(() => watched.delete(turnId));
+  }
+
+  /**
+   * The owner's message in the Session of an open agent attempt: it always belongs to that attempt,
+   * never to a separate chat (owner decision 2026-11-27). Recorded on the attempt first, then
+   * written into the agent's running Turn (`delivered`), or kept until the current step ended
+   * (`queued`); with no Turn running it starts the continuation Turn with the message as its note
+   * (`continued`, the Continue-with-note path). `undefined`: the Session is not the one an open
+   * attempt works in and the caller expected none, so the message is an ordinary Turn.
+   * `expectedAttempt`: the attempt the owner wrote to; one that ended meanwhile refuses the message
+   * (`TURN_CONFLICT`, reason `agent-attempt-closed`) and nothing is sent. While the Turn's outcome is
+   * `unknown` the message is refused too (`TURN_CONFLICT`, reason `agent-outcome-unknown`), never
+   * recorded or queued: the owner checks the outcome first (ADR 0026 D23).
+   */
+  function ownerMessage(request: {
+    readonly subject: WorkflowSubject;
+    readonly sessionId: string;
+    readonly principal: string;
+    readonly requestId: string;
+    readonly message: string;
+    readonly expectedAttempt?: string;
+  }): Promise<AttemptMessageResult | undefined> {
+    const { subject, sessionId, principal } = request;
+
+    return serialized(sessionId, async () => {
+      const active = await attemptOf(subject, sessionId);
+      if (
+        !active ||
+        (request.expectedAttempt !== undefined && active.attemptId !== request.expectedAttempt)
+      ) {
+        if (request.expectedAttempt === undefined) {
+          return undefined;
+        }
+
+        throw new SessionError(
+          'TURN_CONFLICT',
+          "The agent's attempt ended before your message reached it; nothing was sent.",
+          { reason: 'agent-attempt-closed' },
+        );
+      }
+
+      const sessions = dependencies.sessions();
+      if (!sessions) {
+        throw new SessionError('PROVIDER_UNAVAILABLE', 'Managed Sessions are not enabled.');
+      }
+
+      const messageId = derivedId(request.requestId, 'owner-message');
+      const known = active.journal.ownerMessages?.find((entry) => entry.messageId === messageId);
+      const continued = active.journal.turns.find(
+        (turn) => turn.invocationId === derivedId(request.requestId, 'invocation'),
+      );
+      const state = await turnState(active);
+      if (!known && (continued || state === 'ended' || state === 'session-missing')) {
+        // No Turn runs: the message is Continue's note, with the same request, journal and
+        // baseline rules; the messages still pending go with it. A retry finds the same Continue.
+        const result = await startAgentStepExecution({
+          subject,
+          principal,
+          requestId: request.requestId,
+          expected: { step: active.step, attempt: active.attempt },
+          message: request.message,
+        });
+
+        return { delivery: 'continued', turnId: result.turnId };
+      }
+
+      if (!known && state === 'unknown') {
+        // Not a waiting Turn: SpecFlow cannot tell whether the agent still runs, so a message
+        // could neither be delivered nor safely queued (owner decision 2026-12-02). Refused before
+        // anything is recorded; the owner checks the outcome first and keeps the draft.
+        throw new SessionError(
+          'TURN_CONFLICT',
+          "SpecFlow cannot tell whether the agent's last Turn is still running. Check its outcome " +
+            "first (Check outcome, in this Session or in the specification's Now), then send the " +
+            'message again; nothing was sent.',
+          { reason: 'agent-outcome-unknown' },
+        );
+      }
+
+      const current = active.journal.turns.at(-1)!;
+      const live =
+        state === 'working' && sessions.acceptsTurnInput(active.journal.actor.details.provider);
+      const recorded = known
+        ? { message: known, created: false }
+        : await engine.recordOwnerMessage({
+            subject,
+            attemptId: active.attemptId,
+            messageId,
+            text: request.message,
+            ...(live ? { live: { invocationId: current.invocationId } } : {}),
+          });
+      if (recorded.message.text !== request.message) {
+        throw new WorkflowError(
+          'WORKFLOW_STATE_CONFLICT',
+          'This request id was used for another message.',
+        );
+      }
+
+      if (!recorded.created) {
+        const turnId =
+          active.journal.turns.find((turn) => turn.invocationId === recorded.message.invocationId)
+            ?.turnId ?? current.turnId;
+
+        return { delivery: recorded.message.state === 'queued' ? 'queued' : 'delivered', turnId };
+      }
+
+      if (recorded.message.state === 'sent') {
+        try {
+          await sessions.deliver(
+            sessionId,
+            current.turnId,
+            { messageId, text: request.message },
+            () =>
+              engine.markOwnerMessage({
+                attemptId: active.attemptId,
+                messageId,
+                state: 'delivered',
+              }),
+          );
+
+          return { delivery: 'delivered', turnId: current.turnId };
+        } catch (error) {
+          if (!(error instanceof SessionError)) {
+            throw error;
+          }
+
+          // The Turn is ending: the message waits for the step's end.
+          await engine.markOwnerMessage({
+            attemptId: active.attemptId,
+            messageId,
+            state: 'queued',
+          });
+        }
+      }
+
+      continueAfter(subject, principal, sessionId, current.turnId);
+
+      return { delivery: 'queued', turnId: current.turnId };
+    });
+  }
+
   /**
    * The fresh Session of an attempt, created by whichever request comes first (the start, its retry,
    * or a Continue after a create that failed): keyed on the attempt and created with the id its
@@ -477,7 +1206,13 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   async function ensureFreshSession(
     sessions: AgentStepSessions,
     request: Pick<AgentStepExecutionRequest, 'principal' | 'subject'>,
-    attempt: { readonly attemptId: string; readonly actor: AgentActor; readonly effort?: string },
+    attempt: {
+      readonly attemptId: string;
+      readonly actor: AgentActor;
+      readonly effort?: string;
+      /** The Session's title: the step and attempt it was made for (`sessionTitleOf`). */
+      readonly title?: string;
+    },
   ): Promise<void> {
     const sessionId = attempt.actor.details.sessionId!;
     if (await sessions.hasSession(sessionId)) {
@@ -495,7 +1230,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           : {}),
         ...(attempt.effort !== undefined ? { effort: attempt.effort } : {}),
         mode: 'workspace-write',
-        title: 'Agent step execution',
+        ...freshWorkMode(sessions, attempt.actor),
+        title: attempt.title ?? GENERIC_AGENT_SESSION_TITLE,
       },
       {
         specId: subject.specId,
@@ -506,10 +1242,65 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     );
   }
 
+  /**
+   * Prevent at the boundary: the provider refuses the Turn's provider, mode and model before the
+   * Engine starts an attempt, so a refusal leaves no attempt without a Session. A fresh Session is
+   * checked with what it would be created with; a reused one with its own selection.
+   */
+  async function refuseUnrunnable(
+    sessions: AgentStepSessions,
+    turn: {
+      readonly launch: AgentLaunch;
+      readonly actor: AgentActor;
+      readonly subject: WorkflowSubject;
+      readonly fresh: boolean;
+    },
+  ): Promise<void> {
+    const { launch, actor, subject, fresh } = turn;
+    const sessionId = actor.details.sessionId ?? '';
+    let selection: Parameters<AgentStepSessions['validate']>[0] | undefined;
+    if (fresh) {
+      selection = {
+        providerId: launch.provider,
+        mode: 'workspace-write',
+        ...freshWorkMode(sessions, actor),
+        ...(launch.model ? { modelId: launch.model } : {}),
+        ...(launch.effort !== undefined ? { effort: launch.effort } : {}),
+      };
+    } else if (sessionId && (await sessions.hasSession(sessionId))) {
+      const { session } = await sessions.snapshot(sessionId, RUNTIME_ACTOR);
+      selection = {
+        providerId: session.providerId,
+        mode: 'workspace-write',
+        ...(session.providerModeId ? { providerModeId: session.providerModeId } : {}),
+        ...(session.modelId ? { modelId: session.modelId } : {}),
+        ...(session.effort ? { effort: session.effort } : {}),
+      };
+    }
+
+    if (!selection) {
+      return;
+    }
+
+    try {
+      await sessions.validate(selection, { specId: subject.specId });
+    } catch (error) {
+      if (!(error instanceof SessionError)) {
+        throw error;
+      }
+
+      unavailable(
+        { kind: 'unavailable', reason: 'provider-not-ready', launch, detail: error.message },
+        error.message,
+      );
+    }
+  }
+
   /** Creates the fresh Session, joins a Task, and dispatches the Turn unless it exists already. */
   async function dispatch(
     sessions: AgentStepSessions,
     request: AgentStepExecutionRequest,
+    progress: AgentStartProgress | undefined,
     bound: {
       readonly attemptId: string;
       readonly actor: AgentActor;
@@ -521,32 +1312,67 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       readonly attempt: number;
       /** The brief the start rendered from the context it recorded; absent for a retry. */
       readonly brief?: AgentBrief;
+      /** The owner's pending messages the Turn's request carries, in the order sent. */
+      readonly carried?: readonly { readonly messageId: string; readonly text: string }[];
+      /**
+       * A continuation: the attempt's Turn before this one, whose answers the owner gave but the
+       * agent never received (that Turn ended first) this Turn's request carries.
+       */
+      readonly previousTurnId?: string;
     },
   ): Promise<AgentStepExecutionResult> {
     const { subject } = request;
     const sessionId = bound.actor.details.sessionId!;
     const turnId = derivedId(request.requestId, 'turn');
     const invocationId = derivedId(request.requestId, 'invocation');
+    progress?.(bound.fresh ? 'opening-session' : 'starting-agent');
     if (bound.fresh) {
       await ensureFreshSession(sessions, request, {
         attemptId: bound.attemptId,
         actor: bound.actor,
         ...(bound.effort !== undefined ? { effort: bound.effort } : {}),
+        ...titled(
+          bound.brief
+            ? sessionTitleOf(bound.brief)
+            : await stepTitleOf(subject, bound.step, bound.attempt),
+        ),
       });
     } else if (subject.kind === 'task') {
       // A Session that continues into a Task's step belongs to that Task too.
       await sessions.associateTasks(sessionId, subject.specId, [subject.taskId]);
     }
 
+    // Prevented at the boundary: an attempt works only in a Session of its own Specification, so an
+    // owner message in it is always routed to the attempt (the Session routes need its home).
+    if ((await sessions.homeSpecOf(sessionId)) !== subject.specId) {
+      throw new WorkflowError(
+        'WORKFLOW_STATE_CORRUPT',
+        "The agent attempt's Session does not belong to its Specification; it cannot take a Turn.",
+      );
+    }
+
+    progress?.('starting-agent');
     // A Turn that was dispatched already is the recorded result: it is never briefed again, so a
     // resend while its agent changes files stays idempotent.
     if (!(await sessions.hasTurn(sessionId, turnId))) {
       const brief = bound.brief ?? (await engine.brief(subject, bound.attemptId, invocationId));
+      const carried = bound.carried ?? [];
+      const answers = bound.previousTurnId
+        ? await sessions.undeliveredAnswers(sessionId, bound.previousTurnId)
+        : [];
       const message = [
         brief.text,
-        ...(request.message !== undefined
-          ? ['', '## Note from the owner', untrusted('owner', request.message)]
-          : []),
+        // Answers the owner gave that never reached the agent: it is not asked them again. Only
+        // what the owner answered; a question not listed stays unanswered.
+        ...prefixed(renderOwnerAnswers(answers.map(ownerAnswerOf))),
+        // The owner's messages the agent had not read yet, then the note sent with this request:
+        // instructions, in the order sent (D23), like a message written into a running Turn.
+        ...prefixed(
+          renderOwnerMessages({
+            queued: carried.map((entry) => entry.text),
+            ...(request.message !== undefined ? { note: request.message } : {}),
+          }),
+        ),
       ].join('\n');
       await sessions.start(
         request.principal,
@@ -562,6 +1388,15 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           // The archetype's allowlist for this provider, else the default (D20): only for this
           // Turn. An absent or empty allow means no list of its own.
           agentPermissions: { allow: await allowlistOf(bound.actor) },
+          // The request is SpecFlow's brief, marked so a client shows it as such (the agent's
+          // message is unchanged).
+          origin: requestOriginOf(subject, brief, bound.kind === 'continued', request.message),
+          // Shown as the owner's own messages after the brief.
+          ...(carried.length > 0
+            ? {
+                ownerMessages: carried.map(({ messageId, text }) => ({ messageId, text })),
+              }
+            : {}),
         },
       );
     }
@@ -578,15 +1413,22 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     };
   }
 
+  /**
+   * Starts (or continues) an agent attempt. `progress` hears each stage as it begins (the owner's
+   * routes stream them while the request runs); it never decides anything.
+   */
   async function startAgentStepExecution(
     request: AgentStepExecutionRequest,
+    progress?: AgentStartProgress,
   ): Promise<AgentStepExecutionResult> {
     const { subject, expected } = request;
+    progress?.('checking');
     const sessions = dependencies.sessions();
     const invocationId = derivedId(request.requestId, 'invocation');
     const turnId = derivedId(request.requestId, 'turn');
     const requestDigest = requestDigestOf(request);
-    const continuing = expected.attempt !== undefined;
+    const handOver = expected.handOver === true;
+    const continuing = expected.attempt !== undefined && !handOver;
     const active = await engine.activeAttempt(subject);
     const bound = active?.journal.turns.find((turn) => turn.invocationId === invocationId);
     if (active && bound) {
@@ -606,8 +1448,20 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         );
       }
 
-      // The Engine bound this request's Turn already: complete what a failure left out.
-      return dispatch(sessions, request, {
+      // The Engine bound this request's Turn already: complete what a failure left out, with the
+      // messages its binding recorded read in it (no Turn of it ran yet, so only those it carries).
+      const carried = (active.journal.ownerMessages ?? []).filter(
+        (entry) =>
+          entry.state === 'delivered' &&
+          entry.invocationId === invocationId &&
+          entry.deliveredAt === bound.boundAt,
+      );
+
+      const previous = active.journal.turns[active.journal.turns.indexOf(bound) - 1];
+
+      return dispatch(sessions, request, progress, {
+        carried,
+        ...(continuing && previous ? { previousTurnId: previous.turnId } : {}),
         attemptId: active.attemptId,
         step: active.step,
         attempt: active.attempt,
@@ -620,6 +1474,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
     let launch: AgentLaunch;
     let actor: AgentActor;
+    let carried: readonly { readonly messageId: string; readonly text: string }[] = [];
+    let previousTurnId: string | undefined;
     if (continuing) {
       if (active?.step !== expected.step || active.attempt !== expected.attempt) {
         throw new WorkflowError(
@@ -639,20 +1495,28 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
       launch = option.launch;
       actor = active.journal.actor;
+      previousTurnId = active.journal.turns.at(-1)?.turnId;
+      carried = pendingAgentOwnerMessages((await reconciled(subject, active)).journal);
       if (sessions && active.launch?.session === 'fresh') {
         // A fresh Session a failed create left missing is made now, before another Turn is bound.
         await ensureFreshSession(sessions, request, {
           attemptId: active.attemptId,
           actor,
           ...(active.launch.effort !== undefined ? { effort: active.launch.effort } : {}),
+          ...titled(await stepTitleOf(subject, active.step, active.attempt)),
         });
       }
     } else {
-      const next = nextOf(await engine.actions(subject));
-      if (next?.step.id !== expected.step) {
+      const next = newAttemptOf(await engine.actions(subject), handOver);
+      if (
+        next?.expected.step !== expected.step ||
+        (handOver && next.expected.attempt !== expected.attempt)
+      ) {
         throw new WorkflowError(
           'WORKFLOW_ATTEMPT_MISMATCH',
-          `The run is not ready to start ${expected.step}.`,
+          handOver
+            ? `You do not hold attempt ${String(expected.attempt)} of ${expected.step} any more; it cannot be handed to an agent.`
+            : `The run is not ready to start ${expected.step}.`,
         );
       }
 
@@ -672,23 +1536,38 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       }
 
       // Judged with the agent the owner chose, the checkout's baseline included.
-      const option = await judged(
-        { ...next.agent, launch: chosen },
-        subject,
-        { step: next.step.id },
-        true,
-      );
+      const option = await judged({ ...next.agent, launch: chosen }, subject, next.expected, true);
       if (option.kind === 'unavailable') {
         unavailable(option, 'An agent cannot do this step now.');
       }
 
-      launch = chosen;
+      // Only the configured model counts as not assigned: the owner's own choice is judged by the
+      // provider (`refuseUnrunnable`), with its own reason.
+      if (option.modelRequired && request.model === undefined) {
+        invalid(
+          `Choose one of the models ${chosen.provider} offers; this agent has none assigned.`,
+        );
+      }
+
+      // The configured model as judged (one the provider offers under an alias runs as it); the
+      // owner's own model as chosen, judged by the provider below (`refuseUnrunnable`).
+      launch = request.model === undefined ? option.launch : chosen;
+      // Recorded only as the attempt records can hold it (1 to 200 characters).
+      const recordable = (title: string | undefined) =>
+        title && Array.from(title).length <= 200 ? title : undefined;
+      const listedProvider = sessions?.provider(launch.provider);
+      const providerTitle = recordable(listedProvider?.title.trim());
+      const modelTitle = recordable(
+        listedProvider?.models.find((model) => model.modelId === launch.model)?.title.trim(),
+      );
       actor = {
         class: 'agent',
         details: {
           archetype: launch.archetype,
           provider: launch.provider,
+          ...(providerTitle !== undefined ? { providerTitle } : {}),
           model: launch.model,
+          ...(modelTitle !== undefined ? { modelTitle } : {}),
           sessionId:
             launch.session.mode === 'reuse'
               ? launch.session.sessionId
@@ -704,19 +1583,27 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       );
     }
 
+    const fresh = launch.session.mode === 'fresh' && !continuing;
+    await refuseUnrunnable(sessions, { launch, actor, subject, fresh });
     const workspaceId = await engine.workspaceIdOf(subject.specId);
     if (workspaceId === undefined) {
       throw new WorkflowError('WORKFLOW_SUBJECT_NOT_FOUND', 'The Specification is not available.');
     }
 
-    const fresh = launch.session.mode === 'fresh' && !continuing;
     // Nothing exists yet: a refusal here leaves no attempt, no Session and no Turn.
+    progress?.('recording');
     const { attemptId, brief } = await engine.start({
       subject,
       actor,
       expected,
       workspaceId,
-      turn: { invocationId, turnId, requestDigest },
+      turn: {
+        invocationId,
+        turnId,
+        requestDigest,
+        ...(request.message !== undefined ? { ownerNote: request.message } : {}),
+        ...(carried.length > 0 ? { ownerMessages: carried.map((entry) => entry.messageId) } : {}),
+      },
       ...(continuing
         ? {}
         : {
@@ -727,9 +1614,11 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           }),
     });
 
-    return dispatch(sessions, request, {
+    return dispatch(sessions, request, progress, {
       attemptId,
       brief,
+      carried,
+      ...(previousTurnId !== undefined ? { previousTurnId } : {}),
       step: brief.step.id,
       attempt: brief.attempt,
       actor,
@@ -814,7 +1703,18 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     return engine.takeOver(input);
   }
 
-  return { decorate, check, startAgentStepExecution, stopAgentStepExecution, returnStep, takeOver };
+  return {
+    decorate,
+    check,
+    admission,
+    turnActivity,
+    startAgentStepExecution,
+    stopAgentStepExecution,
+    returnStep,
+    takeOver,
+    attemptMessaging,
+    ownerMessage,
+  };
 }
 
 export type AgentStepExecution = ReturnType<typeof createAgentStepExecution>;

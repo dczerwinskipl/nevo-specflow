@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { WorkflowHistory } from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowQueryClient } from '../../../../app/queryClient';
@@ -10,7 +10,6 @@ import { TestServicesRouterContext } from '../../../../../test-support/app/TestS
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
 import type { WorkflowExecutionApi } from '../api';
 import { AgentAttemptHistory, agentAttemptOf } from './AgentAttemptHistory';
-import { SpecificationAgentAttempts } from './SpecificationAgentAttempts';
 import { finishedAttemptHistory, takenOverAttemptHistory } from './agentAttempt.stories-support';
 
 afterEach(cleanup);
@@ -57,35 +56,87 @@ function renderAttempt(
 }
 
 describe('the agent attempt in the history', () => {
-  it('says how a taken-over attempt ended and what it kept, with its documents linked', () => {
+  it('says how a taken-over attempt ended and what it kept, by group, collapsed', () => {
     const openDocument = vi.fn(() => true);
     renderAttempt(takenOverAttemptHistory(), 'implement', 2, { openDocument });
 
     expect(screen.getByText(/^Taken over by /)).toBeTruthy();
-    expect(screen.getByText(/The agent stopped without a result at/)).toBeTruthy();
-    expect(screen.getByText(/Its work, kept and not committed:/)).toBeTruthy();
+    expect(screen.getByText(/The agent stopped without a result ·/)).toBeTruthy();
+    expect(screen.getByText('Kept in the checkout, not committed')).toBeTruthy();
+    // Empty groups have no row: no Tasks.
+    expect(screen.queryByRole('button', { name: /tasks?$/ })).toBeNull();
+    // One row of changed files, collapsed: its registered documents first, then the other files.
+    const files = screen.getByRole('button', { name: '5 changed files' });
+    expect(files.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(files);
     fireEvent.click(screen.getByRole('button', { name: 'task.md' }));
     expect(openDocument).toHaveBeenCalledWith('specs/active/single-sign-on/tasks/t-04/task.md');
-    expect(screen.getByText('src/auth/refresh.ts')).toBeTruthy();
-    expect(screen.getByText(/Tasks:/).textContent).toBe('Tasks: none');
+    // A document by name and its folder relative to the Specification, never the full path.
+    expect(screen.getAllByText('tasks/t-04').length).toBe(2);
+    expect(screen.getByText('refresh.ts')).toBeTruthy();
+    expect(screen.queryByText(/specs\/active\/single-sign-on\//)).toBeNull();
     // Nothing was committed: no commit note.
     expect(document.querySelector('[data-now-attempt-commit]')).toBeNull();
+    expect(document.querySelector('[data-attempt-committed]')).toBeNull();
   });
 
-  it('shows the events only on request, in plain words', () => {
+  it('shows what was achieved, not the lifecycle events or SpecFlow records', () => {
     renderAttempt(takenOverAttemptHistory());
 
     expect(screen.queryByText('The agent stopped')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Show what happened' }));
+    expect(screen.queryByText('The agent started working')).toBeNull();
+    expect(screen.queryByText(/t-04\.yaml/)).toBeNull();
+    expect(screen.queryByRole('button', { name: /Technical details|what happened/ })).toBeNull();
+  });
 
-    const events = within(document.querySelector<HTMLElement>('[data-agent-events]')!);
-    expect(events.getAllByRole('listitem').map((item) => item.textContent)).toEqual([
-      expect.stringContaining('Started'),
-      expect.stringContaining('The agent started working'),
-      expect.stringContaining('The agent stopped'),
-      expect.stringContaining('Taken over'),
-    ]);
-    expect(screen.getByRole('button', { name: 'Hide what happened' })).toBeTruthy();
+  it('says a result the Engine did not accept, the one exception of the lifecycle', () => {
+    const history = takenOverAttemptHistory();
+    const agent = history.items[1]!.agent!;
+    (agent as { events: unknown[] }).events = [
+      ...agent.events,
+      { kind: 'proposal-refused', at: '2026-11-13T12:09:00Z', code: 'WORKFLOW_GATE_UNMET' },
+    ];
+    renderAttempt(history);
+
+    expect(document.querySelector('[data-agent-exceptions]')?.textContent).toMatch(
+      /^Result not accepted · /,
+    );
+  });
+
+  it("keeps the owner's note for the agent of a Continue, and nothing for a Turn without one", () => {
+    const history = takenOverAttemptHistory();
+    const agent = history.items[1]!.agent!;
+    (agent as { events: unknown[] }).events = [
+      ...agent.events,
+      { kind: 'turn-started', at: '2026-11-13T12:10:00Z', turn: 2 },
+      {
+        kind: 'turn-started',
+        at: '2026-11-13T12:20:00Z',
+        turn: 3,
+        note: 'Run the tests one file at a time.',
+      },
+    ];
+    renderAttempt(history);
+
+    const notes = document.querySelectorAll('[data-agent-owner-notes] li');
+    expect(notes).toHaveLength(1);
+    expect(notes[0]!.textContent).toMatch(
+      /^Your note for the agent: Run the tests one file at a time\. · /,
+    );
+  });
+
+  it('names a committed attempt in one row with its short commit id', () => {
+    renderAttempt(finishedAttemptHistory({ state: 'committed', sha: '05f9d80' + '0'.repeat(33) }));
+
+    expect(document.querySelector('[data-attempt-committed]')?.textContent).toBe(
+      'Committed · 05f9d80',
+    );
+    // Who worked on it, by presentation names, with Open session on the same line.
+    // The attempt recorded no model: its actor's names it, as the Now block does.
+    expect(
+      document.querySelector('[data-attempt-actor] [data-agent-name]')?.getAttribute('aria-label'),
+    ).toBe('Claude · Sonnet 5');
+    expect(screen.getByRole('link', { name: 'Open session' })).toBeTruthy();
   });
 
   it('retries a failed commit from the history, as the Now block does', async () => {
@@ -108,40 +159,6 @@ describe('the agent attempt in the history', () => {
         { step: 'implement', attempt: 2 },
       ),
     );
-  });
-
-  it('lists the agent attempts of a Specification and nothing when it has none', async () => {
-    stubLayoutApis();
-    const render2 = (history: WorkflowHistory) => {
-      const defaults = createSpecFlowAppServices();
-      const services = createSpecFlowAppServices({
-        workflowExecutionApi: {
-          ...defaults.workflowExecutionApi,
-          history: () => Promise.resolve(history),
-        },
-      });
-
-      return render(
-        <QueryClientProvider client={createSpecFlowQueryClient()}>
-          <TestServicesRouterContext services={services}>
-            <LocalizationProvider instance={createSpecFlowI18n('en')}>
-              <SpecificationAgentAttempts specId="sso" />
-            </LocalizationProvider>
-          </TestServicesRouterContext>
-        </QueryClientProvider>,
-      );
-    };
-
-    const withAgent = render2(takenOverAttemptHistory());
-    expect(await screen.findByRole('heading', { name: 'Agent attempts' })).toBeTruthy();
-    expect(screen.getByText(/^Taken over by /)).toBeTruthy();
-    withAgent.unmount();
-
-    const empty = render2({
-      subject: { kind: 'specification', specId: 'sso' },
-      items: [],
-    } as never);
-    await waitFor(() => expect(empty.container.textContent).toBe(''));
   });
 
   it('finds the agent attempt by step and attempt, and no other', () => {

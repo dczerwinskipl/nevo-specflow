@@ -179,6 +179,10 @@ Ubuntu and macOS, the eight Windows shards (two hot, six rest) (`tools/ci-engine
 CLI suites on Windows, on `main`, nightly and with the `ci:full-platform` label. A test that was
 only verified on Linux therefore breaks `main`: every platform-dependent test is gated explicitly.
 
+On Unix, the jobs use an OS × suite matrix: Ubuntu/macOS × Engine/Runtime/CLI. Each suite runs
+independently and builds its required workspace dependencies, so a slow suite does not serialize
+the other two. The existing commands and platform gates are unchanged.
+
 **One helper.** `packages/specflow-engine/test/support/platform.ts` is the only place that reads
 the platform for gating (`packages/specflow/test/support/platform.ts` repeats the two constants the
 CLI needs). Tests write `describe.skipIf(!onLinux)` or `it.skipIf(!symlinksAvailable)` and do not

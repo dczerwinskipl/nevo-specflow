@@ -1,7 +1,8 @@
 import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
+import type { AgentStepOrigins } from './http/agent-step';
 
 import type { RuntimeFeature } from '../runtime-feature';
-import type { SessionsFeatureConfig } from './configuration';
+import { DEFAULT_MAX_CONCURRENT_AGENTS, type SessionsFeatureConfig } from './configuration';
 import { openSessionStore } from './persistence/store';
 import { createSessionCoordinator } from './lifecycle/coordinator';
 import { createMockDriver } from './providers/mock';
@@ -58,6 +59,8 @@ export function createSessionsFeature(
     settleAgentAttempt?: AgentAttemptSettlement;
     /** The admission and abandon judgement of agent attempt Turns (the agent-execution feature). */
     agentTurns?: AgentTurnAdmission;
+    /** The step and attempt of agent step execution Sessions (the agent-execution feature). */
+    agentStepOrigins?: AgentStepOrigins;
   } = {},
 ): RuntimeFeature & { readonly runtime: SessionsRuntime } {
   let registered: SessionCoordinator | undefined;
@@ -105,6 +108,8 @@ export function createSessionsFeature(
                 ? { settleAgentAttempt: options.settleAgentAttempt }
                 : {}),
               ...(options.agentTurns ? { agentTurns: options.agentTurns } : {}),
+              maxConcurrentAgents:
+                options.config?.maxConcurrentAgents ?? DEFAULT_MAX_CONCURRENT_AGENTS,
             })
           : undefined;
       if (options.config?.providers.mock.enabled) {
@@ -118,6 +123,12 @@ export function createSessionsFeature(
             temporaryRoot: join(options.storage!.directory, 'provider-temporary'),
             executable: claude.executable,
             managedWrites: effects !== undefined,
+            logRejection: (reason) => app.log.warn({ provider: 'claude' }, reason),
+            logIgnored: (kind) =>
+              app.log.warn(
+                { provider: 'claude', frame: kind },
+                'Claude sent a frame SpecFlow does not know; it was ignored.',
+              ),
           }),
         );
       }
@@ -190,6 +201,7 @@ export function createSessionsFeature(
               : undefined,
             options.workspaceOccupancy,
             options.invocationCapabilities,
+            app.log,
           )
         : undefined;
       if (coordinator) {
@@ -202,8 +214,10 @@ export function createSessionsFeature(
         await coordinator.recoverEffects();
       }
 
+      // The first probe of each provider starts now, in the background: startup does not wait for
+      // it, and the first catalogue read waits only for what is still running of it.
       if (coordinator && (claude?.enabled || codex?.enabled || antigravity?.enabled)) {
-        await coordinator.providers();
+        void coordinator.providers().catch(() => undefined);
       }
 
       registerSessionRoutes(app, {
@@ -214,6 +228,13 @@ export function createSessionsFeature(
           : {}),
         ...(options.demoList ? { demoList: options.demoList } : {}),
         ...(options.demoReads ? { demoReads: options.demoReads } : {}),
+        ...(options.agentStepOrigins ? { agentStepOrigins: options.agentStepOrigins } : {}),
+        ...(options.agentTurns?.attemptMessaging && options.agentTurns.ownerMessage
+          ? {
+              attemptMessaging: options.agentTurns.attemptMessaging.bind(options.agentTurns),
+              ownerMessage: options.agentTurns.ownerMessage.bind(options.agentTurns),
+            }
+          : {}),
       });
     },
   };

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { QueryClientProvider } from '@tanstack/react-query';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { POLL_MS } from './usePolling';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentOption, AgentStepExecutionCheck } from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowQueryClient } from '../../../../app/queryClient';
@@ -14,7 +15,7 @@ import type { WorkflowExecutionApi } from '../api';
 import { SPEC, TASK, taskWorkflowProjection } from '../projections.stories-support';
 import { refusal } from '../ProjectWorkflowExecution.stories-support';
 import { ApiError } from '../../../../api';
-import { agentOptions } from './agentStart.stories-support';
+import { agentOptions, ownerWorkOption } from './agentStart.stories-support';
 import { WorkflowNow } from '../WorkflowNow';
 
 afterEach(cleanup);
@@ -29,6 +30,7 @@ function renderNow(
   projected: AgentOption,
   api: Pick<WorkflowExecutionApi, 'checkAgentExecution' | 'startAgentExecution'>,
   claudeReady = true,
+  scenario: 'ready-agent' | 'hand-agent' = 'ready-agent',
 ) {
   stubLayoutApis();
   const defaults = createSpecFlowAppServices();
@@ -72,7 +74,7 @@ function renderNow(
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
           <WorkflowNow
             subject={{ specId: SPEC, taskId: TASK }}
-            projection={taskWorkflowProjection('ready-agent', { agent: projected })}
+            projection={taskWorkflowProjection(scenario, { agent: projected })}
             headingId="now"
             links={{}}
             artifactOptions={[]}
@@ -174,15 +176,20 @@ describe('Run with agent dialog', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
-  it('continues the earlier Session: no picker, nothing but the step is sent', async () => {
+  it('continues the earlier Session in its own work mode: no picker, nothing but the step is sent', async () => {
     const startAgent = vi.fn(never);
-    renderNow(agentOptions.reuse, {
-      checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.reuse)),
+    const reuse = {
+      ...agentOptions.reuse,
+      workMode: { providerModeId: 'manual', title: 'Manual' },
+    };
+    renderNow(reuse, {
+      checkAgentExecution: () => Promise.resolve(checkOf(reuse)),
       startAgentExecution: startAgent,
     });
 
     const dialog = await openDialog();
     expect(within(dialog).getByText('Continues')).toBeTruthy();
+    expect(within(dialog).getByText('The agent works in the Manual mode.')).toBeTruthy();
     expect(within(dialog).queryByRole('radio')).toBeNull();
     fireEvent.click(footerOf(dialog)[1]!);
     await waitFor(() => expect(startAgent).toHaveBeenCalledTimes(1));
@@ -310,6 +317,106 @@ describe('Run with agent dialog', () => {
     );
   });
 
+  it('treats a model the agent does not offer as not chosen, never naming its id', async () => {
+    const startAgent = vi.fn(never);
+    renderNow(agentOptions['model-not-offered'], {
+      checkAgentExecution: () => Promise.resolve(checkOf(agentOptions['model-not-offered'])),
+      startAgentExecution: startAgent,
+    });
+
+    const dialog = await openDialog();
+    const trigger = await within(dialog).findByRole('button', { name: /Choose a model/ });
+    expect(within(dialog).getByText(/No model Claude offers is set/)).toBeTruthy();
+    expect(within(dialog).queryByText(/\bsonnet\b/)).toBeNull();
+    expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Claude Sonnet/ }));
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
+    // The owner chose the model: nothing in the dialog calls it preselected from the settings.
+    expect(within(dialog).queryByText(/Preselected from/)).toBeNull();
+    fireEvent.click(footerOf(dialog)[1]!);
+    await waitFor(() =>
+      expect(startAgent).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        // The agent settings' effort stays for the picked model, never the list's first (low).
+        expect.objectContaining({ provider: 'claude', model: 'claude-sonnet', effort: 'high' }),
+      ),
+    );
+  });
+
+  it('says a refused start even when another agent could be picked', async () => {
+    renderNow(agentOptions.fresh, {
+      checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.fresh)),
+      startAgentExecution: () =>
+        Promise.reject(
+          refusal('WORKFLOW_AGENT_UNAVAILABLE', {
+            details: {
+              agent: {
+                kind: 'unavailable',
+                reason: 'provider-not-ready',
+                launch: agentOptions.fresh.launch,
+              },
+            },
+          }),
+        ),
+    });
+
+    const dialog = await openDialog();
+    await within(dialog).findByRole('radio', { name: /Claude/ });
+    fireEvent.click(footerOf(dialog)[1]!);
+    const alert = await within(dialog).findByRole('alert');
+    expect(within(alert).getByText('The agent is not ready')).toBeTruthy();
+    expect(within(alert).getByText(/SpecFlow did not start the agent/)).toBeTruthy();
+    expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
+    // Another choice is a new start: the refusal of the earlier one no longer blocks it.
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Codex/ }));
+    await waitFor(() => expect(within(dialog).queryByRole('alert')).toBeNull());
+    expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false);
+  });
+
+  it('checks again by itself after a start refused while the provider was being checked', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    try {
+      const check = vi.fn(() => Promise.resolve(checkOf(agentOptions.fresh)));
+      renderNow(agentOptions.fresh, {
+        checkAgentExecution: check,
+        startAgentExecution: () =>
+          Promise.reject(
+            refusal('WORKFLOW_AGENT_UNAVAILABLE', {
+              details: {
+                agent: {
+                  kind: 'unavailable',
+                  reason: 'provider-not-ready',
+                  checking: true,
+                  launch: agentOptions.fresh.launch,
+                },
+              },
+            }),
+          ),
+      });
+
+      const dialog = await openDialog();
+      await within(dialog).findByRole('radio', { name: /Claude/ });
+      fireEvent.click(footerOf(dialog)[1]!);
+      const alert = await within(dialog).findByRole('alert');
+      expect(within(alert).getByText('SpecFlow is still checking the agent')).toBeTruthy();
+      const reads = check.mock.calls.length;
+
+      // The page keeps its word: it reads again, and the check now says the agent can start.
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(POLL_MS);
+      });
+      expect(check.mock.calls.length).toBeGreaterThan(reads);
+      await waitFor(() => expect(within(dialog).queryByRole('alert')).toBeNull());
+      expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('retries a lost answer with the same request, and resolves it before another choice', async () => {
     const lostAnswer = new ApiError({
       kind: 'network',
@@ -390,5 +497,69 @@ describe('Run with agent dialog', () => {
     expect(within(alert).getByText('SpecFlow could not check the agent')).toBeTruthy();
     expect(within(alert).getByRole('button', { name: 'Check again' })).toBeTruthy();
     expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
+  });
+});
+
+describe('Hand to agent', () => {
+  const handCheck = (agent: AgentOption): AgentStepExecutionCheck => ({
+    position: { step: 'implement', attempt: 2, handOver: true },
+    agent,
+  });
+  const renderHand = (
+    projected: AgentOption,
+    api: Pick<WorkflowExecutionApi, 'checkAgentExecution' | 'startAgentExecution'>,
+  ) => renderNow(projected, api, true, 'hand-agent');
+
+  it("is the secondary beside Finish step on the owner's attempt, and the who-acts line says so", () => {
+    renderHand(agentOptions.fresh, { checkAgentExecution: never, startAgentExecution: never });
+
+    const actions = screen
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+      .filter((label) => label === 'Finish step' || label === 'Hand to agent');
+    expect(actions).toEqual(['Finish step', 'Hand to agent']);
+    expect(screen.getByText(/or hand it to the agent to go on/)).toBeTruthy();
+  });
+
+  it("ends the owner's attempt it was opened for and starts the agent's", async () => {
+    const startAgent = vi.fn(never);
+    renderHand(agentOptions.fresh, {
+      checkAgentExecution: () => Promise.resolve(handCheck(agentOptions.fresh)),
+      startAgentExecution: startAgent,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hand to agent' }));
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect(within(dialog).queryByText(/Checking whether/)).toBeNull());
+    expect(within(dialog).getByText('Hand to agent: Implementation')).toBeTruthy();
+    expect(within(dialog).getByText(/Your attempt 2 of this step/)).toBeTruthy();
+    expect(footerOf(dialog).map((button) => button.textContent)).toEqual([
+      'Cancel',
+      'Hand to agent',
+    ]);
+    await within(dialog).findByRole('radio', { name: /Claude/ });
+
+    fireEvent.click(footerOf(dialog)[1]!);
+    await waitFor(() => expect(startAgent).toHaveBeenCalledTimes(1));
+    const body = (startAgent.mock.calls[0] as unknown as [unknown, Record<string, unknown>])[1];
+    expect(body).toMatchObject({
+      expected: { step: 'implement', attempt: 2, handOver: true },
+      provider: 'claude',
+    });
+  });
+
+  it("names the owner's uncommitted work before anything is sent", async () => {
+    const startAgent = vi.fn(never);
+    renderHand(agentOptions.fresh, {
+      checkAgentExecution: () => Promise.resolve(handCheck(ownerWorkOption)),
+      startAgentExecution: startAgent,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hand to agent' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText('Commit or undo your changes first')).toBeTruthy();
+    expect(within(dialog).getByText('src/auth/refresh.ts')).toBeTruthy();
+    expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
+    expect(startAgent).not.toHaveBeenCalled();
   });
 });

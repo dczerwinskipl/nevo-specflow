@@ -29,12 +29,12 @@ related:
 The `Workflow` group in [OpenAPI](openapi.md) contains action projections and
 commands for Specification-level and Task-level workflows.
 
-| Scope                | Operations                                                                                                                                                          |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Specification        | `GET /api/specs/{specId}/workflow/actions`, `.../history`; `POST .../start`, `.../finish`, `.../return`, `.../reevaluate-wait`, `.../abandon`                       |
-| Task                 | `GET /api/specs/{specId}/tasks/{taskId}/workflow/actions`, `.../history`; `POST .../start`, `.../finish`, `.../return`                                              |
-| Agent step execution | Specification and Task: `POST .../workflow/agent-execution`, `GET .../agent-execution/check`, `POST .../agent-execution/stop`, `POST .../agent-execution/take-over` |
-| Agent results        | Specification and Task: `POST .../workflow/confirmation/confirm`, `.../confirmation/reject`, `.../attempt-commit/retry`                                             |
+| Scope                | Operations                                                                                                                                                                                                                                                                                                                            |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Specification        | `GET /api/specs/{specId}/workflow/actions`, `.../history`; `POST .../start`, `.../finish`, `.../return`, `.../reevaluate-wait`, `.../abandon`                                                                                                                                                                                         |
+| Task                 | `GET /api/specs/{specId}/tasks/{taskId}/workflow/actions`, `.../history`; `POST .../start`, `.../finish`, `.../return`                                                                                                                                                                                                                |
+| Agent step execution | Specification and Task: `POST .../workflow/agent-execution`, `GET .../agent-execution/check`, `POST .../agent-execution/stop`, `POST .../agent-execution/take-over`; project: `GET /api/agent-execution/check` (whether a new agent could start now, before Create with an agent; project-wide `spec.create`, as Create's own routes) |
+| Agent results        | Specification and Task: `POST .../workflow/confirmation/confirm`, `.../confirmation/reject`, `.../attempt-commit/retry`                                                                                                                                                                                                               |
 
 The action projection reports what the caller can do, with current blockers and transition
 requirements. Clients must not infer available actions from raw Task state or the workflow

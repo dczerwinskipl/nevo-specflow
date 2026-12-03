@@ -1,4 +1,5 @@
 import { AGENT_COMMANDS } from './agent-commands';
+import { parseAgentShellCommand } from './agent-shell-command';
 
 /**
  * The provider permission allowlist of an agent step execution Turn (D20). The rules an archetype lists per
@@ -28,11 +29,11 @@ const REFUSED_TOOLS: ReadonlySet<string> = new Set(
     'PowerShell',
   ].map((name) => name.toLowerCase()),
 );
-/** Characters that let a command do more than the one command, or expand to something else. */
-const SHELL_UNSAFE = /[;&|<>$`()\\\n\r*?[\]{}]/;
 const RETARGETING_OPTIONS = /^--(?:project-root|worktree|workspace-id|to-root)(?:=|$)/;
 const RULE = /^([A-Za-z0-9_.*-]+)(?:\(([^]*)\))?$/;
 const ABSOLUTE_PATH = /^(?:[/\\~]|[A-Za-z]:)/;
+/** An absolute folder in POSIX (`/x`), Windows (`C:\x`, `C:/x`) or Git Bash (`/c/x`) form. */
+const ABSOLUTE_FOLDER = /^(?:\/|[A-Za-z]:[\\/])/;
 
 export type AgentPermissionRuleCheck =
   | { readonly kind: 'ok' }
@@ -148,18 +149,39 @@ export function partitionAgentPermissionRules(rules: readonly string[]): AgentPe
 }
 
 /**
- * Whether a shell command is exactly one allowlisted product CLI call: it starts with the bare
- * `nevo-specflow` (no path, no `VAR=` prefix), names an allowed `AGENT_COMMANDS` key with a word
- * boundary and carries no shell control, expansion or glob character. The host answers the provider's
- * permission prompt with this; anything else goes to the owner.
+ * The paths an allowlisted command touches, all literal words for the host to check against the
+ * Turn's worktree (the parser knows no file system):
+ *
+ * - `cd`: the folder of the leading `cd`, which must be absolute (a relative `cd` is resolved through
+ *   `CDPATH` and the shell's current folder, neither of which the host knows);
+ * - `outputs`: output redirection targets, allowed only into the scratch folder;
+ * - `inputs`: input redirection targets and the values of every `--…-file` option, read by the shell
+ *   or the CLI, allowed anywhere inside the worktree.
+ *
+ * A relative path is relative to the shell's current folder, which the host knows only after the
+ * leading absolute `cd`: without one, the host refuses it. `/dev/null` is no file and not listed.
  */
-export function isAllowlistedCliCommand(command: string, rules: readonly string[]): boolean {
-  if (SHELL_UNSAFE.test(command)) {
+export interface AllowlistedCliPaths {
+  readonly cd?: string;
+  readonly outputs: readonly string[];
+  readonly inputs: readonly string[];
+}
+
+export type AgentCliCommandJudgement =
+  | { readonly kind: 'allowlisted'; readonly paths: AllowlistedCliPaths }
+  | { readonly kind: 'not-allowlisted'; readonly reason: string };
+
+/** A file-valued option (`--content-file`, `--tasks-file`, `--context-file`, …): its value is read. */
+const FILE_OPTION = /^--[a-z][a-z-]*-file$/;
+
+/** Whether one parsed simple command is an allowlisted product CLI call (its argv only). */
+function allowlistedInvocation(argv: readonly string[], rules: readonly string[]): boolean {
+  if (argv[0] !== PRODUCT_CLI) {
     return false;
   }
 
   // Options that point the CLI at another project, worktree or workspace than the Turn's own.
-  if (command.split(/\s+/).some((word) => RETARGETING_OPTIONS.test(word.replace(/["']/g, '')))) {
+  if (argv.some((word) => RETARGETING_OPTIONS.test(word))) {
     return false;
   }
 
@@ -170,8 +192,108 @@ export function isAllowlistedCliCommand(command: string, rules: readonly string[
       return false;
     }
 
-    const base = `${PRODUCT_CLI} ${entry.key}`;
+    const words = entry.key.split(' ');
+    const named = words.every((word, index) => argv[index + 1] === word);
 
-    return command === base || (entry.anyArguments && command.startsWith(`${base} `));
+    return named && (entry.anyArguments || argv.length === words.length + 1);
   });
+}
+
+/** The values of the file-valued options of a product CLI call; undefined when one has no value. */
+function fileOptionValues(argv: readonly string[]): string[] | undefined {
+  const values: string[] = [];
+  for (let index = 1; index < argv.length; index++) {
+    const word = argv[index]!;
+    const equals = word.indexOf('=');
+    const name = equals === -1 ? word : word.slice(0, equals);
+    if (!FILE_OPTION.test(name)) {
+      continue;
+    }
+
+    const value = equals === -1 ? argv[++index] : word.slice(equals + 1);
+    if (value === undefined || value === '') {
+      return undefined;
+    }
+
+    values.push(value);
+  }
+
+  return values;
+}
+
+/**
+ * Whether a shell command consists only of allowlisted product CLI calls (D20). The command is parsed
+ * the way the shell splits it (`parseAgentShellCommand`), never matched as text, and judged
+ * fail-closed: every simple command is a bare `nevo-specflow` with an allowlisted command path, joined
+ * by `&&`, `;`, `|` or new lines; the list may start with one `cd <absolute folder>` (no option, no
+ * relative folder: `cd -P`, `cd --` and friends go home, and a relative one follows `CDPATH`);
+ * words are literal (quotes allowed, no expansion, variable, substitution, glob, tilde or
+ * environment assignment); redirections are files, `/dev/null`, a descriptor duplicate (`2>&1`) or
+ * a here-document with a quoted delimiter. The paths it returns (`AllowlistedCliPaths`) are judged
+ * by the host against the worktree. Anything else goes to the owner, with the reason.
+ */
+export function judgeAgentCliCommand(
+  command: string,
+  rules: readonly string[],
+): AgentCliCommandJudgement {
+  const parsed = parseAgentShellCommand(command);
+  if (parsed.kind === 'refused') {
+    return { kind: 'not-allowlisted', reason: parsed.reason };
+  }
+
+  let cd: string | undefined;
+  const outputs: string[] = [];
+  const inputs: string[] = [];
+  for (const [index, simple] of parsed.commands.entries()) {
+    if (simple.argv[0] === 'cd') {
+      const target = simple.argv[1];
+      if (
+        index !== 0 ||
+        simple.argv.length !== 2 ||
+        simple.redirections.length > 0 ||
+        simple.next === '|' ||
+        simple.next === undefined ||
+        target === undefined ||
+        target.startsWith('-') ||
+        !ABSOLUTE_FOLDER.test(target)
+      ) {
+        return {
+          kind: 'not-allowlisted',
+          reason:
+            'Only a single leading "cd <absolute folder>" (no option, no relative folder) followed by product CLI calls is allowed.',
+        };
+      }
+
+      cd = target;
+      continue;
+    }
+
+    if (!allowlistedInvocation(simple.argv, rules)) {
+      return {
+        kind: 'not-allowlisted',
+        reason: `"${simple.argv.join(' ').slice(0, 120)}" is not an allowlisted ${PRODUCT_CLI} call.`,
+      };
+    }
+
+    const files = fileOptionValues(simple.argv);
+    if (files === undefined) {
+      return { kind: 'not-allowlisted', reason: 'A file option has no file.' };
+    }
+
+    inputs.push(...files);
+    for (const redirection of simple.redirections) {
+      if (redirection.kind === 'file' && redirection.target !== '/dev/null') {
+        if (redirection.target === '') {
+          return { kind: 'not-allowlisted', reason: 'A redirection has no target.' };
+        }
+
+        (redirection.operator === '<' ? inputs : outputs).push(redirection.target);
+      }
+    }
+  }
+
+  return {
+    kind: 'allowlisted',
+    paths: { ...(cd !== undefined ? { cd } : {}), outputs, inputs },
+  };
 }

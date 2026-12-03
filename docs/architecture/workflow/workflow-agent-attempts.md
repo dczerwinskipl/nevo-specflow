@@ -84,7 +84,7 @@ Specification root) and the Engine's namespace (from the Project Home), never ha
 **Finalize** (`finalize/finalize.ts`). Once a Turn ended and its process is proven stopped, the
 Runtime calls `finalizeAgentAttempt(attemptId, intent, receipt)`. It takes the control lock once
 and, admitted under the `finalize` form of the Turn's own claim
-([workspace execution claims](../runtime/workspace-execution-claims.md#the-project-wide-resource)):
+([workspace execution claims](../runtime/workspace-execution-claims.md#the-checkout-is-the-claim)):
 
 1. publishes the step state: the owner's recorded return request applies as `returned`; else the
    pending proposal is re-validated with exactly its recorded actor and input (attribution
@@ -125,8 +125,9 @@ paths whose content still has the hash recorded at publication. With automatic c
 Specification's document queue drains first.
 
 - Subject `spec(<task id | specification>): <step title> (attempt n) by agent in <slug>` (a shorter
-  form is taken whole when it does not fit), trailers `Nevo-Action: attempt-commit`, `Nevo-Attempt`,
-  `Nevo-Step` and, for a Task, `Nevo-Task`.
+  form is taken whole when it does not fit), a body naming the agent's provider and model by the
+  model's catalogue title recorded at the start, trailers `Nevo-Action: attempt-commit`,
+  `Nevo-Attempt`, `Nevo-Step`, `Nevo-Model` (the model id) and, for a Task, `Nevo-Task`.
 - An entry the attempt changed together with someone else (`ATTEMPT_COMMIT_MIXED_AUTHORS`), a
   declared path that could not be hashed (`ATTEMPT_COMMIT_UNATTRIBUTABLE`) or a path changed since
   (`MANUAL_COMMIT_CONFLICT`, a genuine foreign edit: restore it or commit it by hand) refuses the
@@ -264,14 +265,34 @@ written; nothing else applies. The attempt commit runs now, as for a finished at
   code changes stay uncommitted until the owner commits them, and Close lists them.
 - A Take over or Return that lands after a Turn was bound but before its claim was admitted refuses
   that Turn's admission (`WORKFLOW_ATTEMPT_MISMATCH`): it never runs.
+- **Hand to agent** (ADR 0026 D19): the owner's active attempt of a step whose executors include
+  `agent` exposes `actions.handToAgent` (`step`, `attempt`, and the agent option as for a start; the
+  projection never reads the checkout). `startAgentAttempt` with `expected: { step, attempt,
+handOver: true }` (Runtime: `POST .../workflow/agent-execution`; `GET .../agent-execution/check`
+  answers its position with `handOver`) is a new agent attempt: the core `take-over` ends the owner's
+  attempt `taken-over` and activates attempt n+1 for the agent with its binding, in one change
+  (summary `hand step <step> to an agent (attempt n → n+1)`); the Task's readiness, context and entry
+  gates are not judged again. Its checks are a start's (`WORKFLOW_ATTEMPT_COMMIT_REQUIRED`, the
+  project hold, the provider's validation) plus `admitAgentTurn`'s owner-work check, run in the
+  start's probe before the owner's commit: every dirty path but the owner's workflow state
+  (`ownerWorkflowState`) refuses `WORKFLOW_OWNER_WORK_UNCOMMITTED` (attribution paths; Runtime
+  reason `owner-work-uncommitted`), so a refused hand commits and writes nothing. The new attempt's
+  position carries `handedOverFrom`; its history detail `handedOverFrom` and its first event
+  `handed-over` instead of `started`. The CLI has no command: an agent attempt needs the Runtime's
+  Sessions.
 
 ### History
 
 `readWorkflowHistory` (route `GET .../workflow/history`) lists every attempt and return of the
 subject's run, newest first (at most 200), and for an agent attempt its provider, Session, Turns,
-how it ended, the proposal and return request, its step events (`started`, `turn-started`,
+how it ended, the proposal and return request, its step events (`started` or `handed-over`, `turn-started`,
 `turn-ended`, `proposal-refused`, `return-requested`, `returned`, `finished`, `committed`,
 `commit-failed`, `taken-over`, `abandoned`, `awaiting-confirmation`, `confirmed`, `rejected`) and
 the work it left (`readAgentAttemptWork`: uncommitted SpecFlow files only it wrote and those mixed
 with another author, its Task drafts, its declared paths, the last dirty set, and the commit state).
+An attempt whose result was held for confirmation carries the owner's decision once made
+(`confirmation`: `confirmed` or `rejected`, when, by whom, a Reject's feedback), read from the run
+record. What a committed attempt changed comes only from the paths its commit recorded; a commit without
+recorded paths lists none (the dirty set holds every uncommitted path of the checkout, so it is
+never taken for the commit), and the read never asks Git.
 Partial work is never rolled back by the product.

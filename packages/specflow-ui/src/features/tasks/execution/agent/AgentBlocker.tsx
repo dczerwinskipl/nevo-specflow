@@ -1,9 +1,12 @@
 import type { ReactNode } from 'react';
-import { useTranslation } from 'react-i18next';
-import { Alert, Button } from '@nevo/ui';
+import { Trans, useTranslation } from 'react-i18next';
+import { Alert, Button, Typography } from '@nevo/ui';
 import { useWorkspaces } from '../../../workspaces/read-model';
 import { CopyAction } from '../specification/CopyAction';
 import { NO_AGENT_REASONS, type UnavailableAgent } from './agentOption';
+import { providerCheckResult } from './agentBlockerKey';
+import type { CheckoutHold } from '@nevo/specflow-contracts/workflow';
+import { AttemptSessionLine, SubjectLink } from './CheckoutHoldNote';
 
 const MONO = 'font-mono text-content-primary [overflow-wrap:anywhere]';
 /** At most this many changed files are named, as the Close dialog lists them; the rest are counted. */
@@ -51,8 +54,11 @@ export function Paths({ option }: { readonly option: UnavailableAgent }) {
 
 /**
  * What blocks the start, as one attention Alert: what, why and what to do, with the action that
- * resolves it (Check again) inside the alert, never in the dialog footer. The Runtime's plain
- * `detail` (which provider is not ready and why, who holds the project) is shown as it is.
+ * resolves it (Check again) inside the alert, never in the dialog footer. A reason the UI has its
+ * own words for is said in them (the agent limit, a `cause` the Runtime names), never the
+ * Runtime's English `detail`; only the provider's own check result (why it is not ready) and the
+ * Engine's sentence about a missing agent profile (which file, what to fix) are shown as they are. A configuration key an admin needs is not part of the sentence: it is a secondary
+ * line under the hint.
  * `urgent` is a refusal of a start just sent (`role="alert"`); before that the explanation is a status.
  */
 export function AgentBlocker({
@@ -65,12 +71,14 @@ export function AgentBlocker({
   urgent = false,
 }: {
   readonly option: UnavailableAgent;
-  readonly specId: string;
+  /** The Specification whose checkout is meant; absent before one exists (Create with an agent). */
+  readonly specId?: string;
   readonly step: string;
   /** The agent role's name ("Implementer agent"); absent when the Runtime names none. */
   readonly role: string | undefined;
   readonly checking: boolean;
-  readonly onCheckAgain: () => void;
+  /** Absent where another action checks again (Create's progress page: Run with agent). */
+  readonly onCheckAgain?: (() => void) | undefined;
   readonly urgent?: boolean;
 }) {
   const { t } = useTranslation();
@@ -78,26 +86,89 @@ export function AgentBlocker({
   const unnamed = role === undefined;
   let key: string;
   let extra: ReactNode = null;
-  let detail = false;
+  // The provider's own check result, shown as it is; never the Runtime's own English sentence.
+  let detail: string | undefined;
+  // A body of the blocker's own for a fact the Runtime names (`cause`).
+  let body: string | undefined;
   let needsCheck = true;
-  if (option.reason === 'dirty-baseline') {
-    key = 'dirty';
+  // The agent attempt the blocker is about, named by what it works on (a link) and its Session.
+  let attempt:
+    | {
+        readonly body: string;
+        readonly subject: CheckoutHold['subject'];
+        readonly sessionId: string;
+      }
+    | undefined;
+  let hint: string | undefined;
+  // The project setting that governs the blocker, for whoever maintains the project.
+  let setting: string | undefined;
+  if (option.reason === 'dirty-baseline' || option.reason === 'owner-work-uncommitted') {
+    key = option.reason === 'dirty-baseline' ? 'dirty' : 'ownerWork';
+    if (option.reason === 'dirty-baseline' && option.leftBy) {
+      // The files are what a stopped or taken-over agent attempt left, not changes from outside.
+      attempt = {
+        body: option.leftBy.ended === 'taken-over' ? 'bodyTakenOver' : 'bodyStopped',
+        subject: option.leftBy.subject,
+        sessionId: option.leftBy.sessionId,
+      };
+    }
+
     extra = (
       <>
         <Paths option={option} />
-        <CheckoutPath specId={specId} />
+        {specId !== undefined ? <CheckoutPath specId={specId} /> : null}
       </>
     );
   } else if ((NO_AGENT_REASONS as readonly string[]).includes(option.reason)) {
     key = 'noAgent';
+  } else if (option.reason === 'provider-not-ready' && option.checking) {
+    // Only the Runtime's first check of the provider is pending (it just started): nothing to fix,
+    // and the page checks again by itself (dogfood round 5, D6).
+    key = 'providerChecking';
   } else if (option.reason === 'provider-not-ready') {
     key = 'providerNotReady';
-    detail = true;
+    detail = providerCheckResult(option);
+    body =
+      option.cause === 'sessions-disabled'
+        ? 'bodySessionsDisabled'
+        : option.cause === 'provider-not-enabled'
+          ? 'bodyNotEnabled'
+          : undefined;
+    if (option.cause === 'sessions-disabled') {
+      hint = 'hintSessionsDisabled';
+      setting = 'settingSessionsDisabled';
+    }
   } else if (option.reason === 'session-unavailable') {
     key = 'sessionUnavailable';
-  } else if (option.reason === 'project-busy') {
-    key = 'projectBusy';
-    detail = true;
+  } else if (option.reason === 'checkout-busy') {
+    key = 'checkoutBusy';
+    if (option.cause === 'attempt-working') {
+      body = 'bodyOwnAttempt';
+    } else if (option.cause === 'attempt-outcome-unknown') {
+      body = 'bodyUnknown';
+      hint = 'hintUnknown';
+    } else if (option.cause === 'holder-outcome-unknown') {
+      // No subject and no Session to open: nothing to check but the checkout itself.
+      body = 'bodyHolderUnknown';
+      hint = 'hintHolderUnknown';
+    }
+
+    if (option.holder) {
+      const unknown = option.holder.kind === 'agent-outcome-unknown';
+      attempt = {
+        body: unknown ? 'bodyHeldUnknown' : 'bodyHeld',
+        subject: option.holder.subject,
+        sessionId: option.holder.sessionId,
+      };
+      hint = unknown ? 'hintUnknown' : undefined;
+    }
+  } else if (option.reason === 'agent-limit') {
+    key = 'agentLimit';
+    setting = 'setting';
+  } else if (option.reason === 'profile-missing') {
+    // The Engine's sentence names the archetype, the file and what to fix.
+    key = 'profileMissing';
+    detail = option.detail;
   } else if (option.reason === 'demo') {
     key = 'demo';
     needsCheck = false;
@@ -115,21 +186,43 @@ export function AgentBlocker({
     >
       <div className="grid gap-2">
         <p>
-          {detail && option.detail
-            ? option.detail
-            : t(
-                `${base}.body${key === 'noAgent' && unnamed ? 'Unnamed' : ''}` as 'workflowExecution.agent.blocker.dirty.body',
-                values,
-              )}
+          {attempt ? (
+            <Trans
+              i18nKey={`${base}.${attempt.body}` as 'workflowExecution.agent.blocker.dirty.body'}
+              values={{ title: attempt.subject.title }}
+              components={{ subject: <SubjectLink subject={attempt.subject} /> }}
+            />
+          ) : body ? (
+            t(`${base}.${body}` as 'workflowExecution.agent.blocker.dirty.body', values)
+          ) : urgent && key === 'providerNotReady' && !detail ? (
+            t('workflowExecution.agent.blocker.providerNotReady.bodyRefused', values)
+          ) : (
+            (detail ??
+            t(
+              `${base}.body${key === 'noAgent' && unnamed ? 'Unnamed' : ''}` as 'workflowExecution.agent.blocker.dirty.body',
+              values,
+            ))
+          )}
         </p>
         {extra}
+        {attempt && attempt.sessionId !== '' ? (
+          <AttemptSessionLine specId={attempt.subject.specId} sessionId={attempt.sessionId} />
+        ) : null}
         <p>
           {t(
-            `${base}.hint${key === 'noAgent' && unnamed ? 'Unnamed' : ''}` as 'workflowExecution.agent.blocker.dirty.hint',
+            `${base}.${hint ?? `hint${key === 'noAgent' && unnamed ? 'Unnamed' : ''}`}` as 'workflowExecution.agent.blocker.dirty.hint',
             values,
           )}
         </p>
-        {needsCheck ? (
+        {setting ? (
+          <Typography as="p" variant="body-sm" className="text-content-secondary">
+            <Trans
+              i18nKey={`${base}.${setting}` as 'workflowExecution.agent.blocker.agentLimit.setting'}
+              components={{ code: <span className="font-mono [overflow-wrap:anywhere]" /> }}
+            />
+          </Typography>
+        ) : null}
+        {needsCheck && onCheckAgain ? (
           <div className="flex flex-wrap gap-2 pt-1">
             <Button
               size="sm"

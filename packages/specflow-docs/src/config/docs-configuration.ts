@@ -1,8 +1,14 @@
 // The one validation entry for the configuration this package owns: the project-only `docs`
-// namespace and `ai.embeddings` (project and local, local wins per key). The `docs` command and
+// namespace plus `ai.embeddings` and optional `ai.reranking` (project and local, local wins per key).
+// The `docs` command and
 // Runtime config loading both call it with the parsed top level of each file, so both entry points
 // apply identical ownership rules. It reads no files and no environment.
 
+import {
+  mergeRerankingLayers,
+  parseRerankingLayer,
+  type RerankingSettings,
+} from '../search/reranking-settings';
 import { DocsConfigError } from '../errors';
 import { parseDocsConfig, type DocsSettings } from './docs-settings';
 import {
@@ -17,6 +23,7 @@ export interface DocsConfiguration {
   readonly docs: DocsSettings;
   /** `undefined`: no embedding endpoint is configured. */
   readonly embeddings: EmbeddingsSettings | undefined;
+  readonly reranking?: RerankingSettings;
 }
 
 /** The parsed top level of each configuration file; an absent file is `undefined`. */
@@ -41,7 +48,7 @@ function inFile<T>(label: string, parse: () => T): T {
 }
 
 /**
- * Validate `docs` and `ai.embeddings` and resolve the effective settings. Other namespaces are not
+ * Validate `docs`, `ai.embeddings` and `ai.reranking` and resolve the effective settings. Other namespaces are not
  * read. Throws `DocsConfigError` naming the file and key of the first problem: a local `docs`
  * section, an unknown or invalid key, a secret-like key or value, or an incomplete endpoint.
  */
@@ -65,5 +72,11 @@ export function parseDocsConfiguration(sources: DocsConfigurationSources): DocsC
     mergeEmbeddingsLayers(projectEmbeddings, localEmbeddings),
   );
 
-  return { docs, embeddings };
+  const projectReranking = inFile(projectLabel, () => parseRerankingLayer(project));
+  const localReranking = inFile(localLabel, () => parseRerankingLayer(local));
+  const reranking = inFile(`${projectLabel} + ${localLabel}`, () =>
+    mergeRerankingLayers(projectReranking, localReranking),
+  );
+
+  return { docs, embeddings, ...(reranking === undefined ? {} : { reranking }) };
 }

@@ -147,7 +147,10 @@ export const RUNTIME_AGENT_UNAVAILABLE_REASONS = [
   'provider-not-ready',
   'dirty-baseline',
   'baseline-changed',
-  'project-busy',
+  'owner-work-uncommitted',
+  'checkout-busy',
+  'agent-limit',
+  'profile-missing',
   'demo',
 ] as const;
 /**
@@ -179,15 +182,42 @@ export type AgentOption =
        * Git); its explicit check and the start judge the baseline.
        */
       readonly baseline?: 'unchecked';
+      /**
+       * The provider does not offer the model the definitions configure, so no model is assigned
+       * (`launch.model` is empty): the owner chooses one of the provider's models before the start.
+       * Only the Runtime sets it.
+       */
+      readonly modelRequired?: true;
+      /**
+       * The provider work mode a fresh Session would run in (Claude: `auto` when the model has
+       * it, else `acceptEdits`), with its title. Only the Runtime sets it.
+       */
+      readonly workMode?: { readonly providerModeId: string; readonly title: string };
     }
   | {
       readonly kind: 'unavailable';
       readonly reason: AgentUnavailableReason;
       /** Runtime reasons: what precisely blocks it (the provider's readiness, the holder). */
       readonly detail?: string;
-      /** `dirty-baseline`, `baseline-changed`: the first paths of `count`. */
+      /**
+       * Runtime reasons: what blocks it when the Runtime knows it as a fact, so a client says it
+       * in its own words (the contracts' `AGENT_UNAVAILABLE_CAUSES` documents each).
+       */
+      readonly cause?:
+        | 'sessions-disabled'
+        | 'provider-not-enabled'
+        | 'attempt-working'
+        | 'attempt-outcome-unknown'
+        | 'holder-outcome-unknown';
+      /** `provider-not-ready`: the Runtime is still checking the provider (it passes by itself). */
+      readonly checking?: true;
+      /** `dirty-baseline`, `baseline-changed`, `owner-work-uncommitted`: the first paths of `count`. */
       readonly paths?: readonly string[];
       readonly count?: number;
+      /** `checkout-busy` (Runtime): the agent attempt holding the checkout, when one does. */
+      readonly holder?: CheckoutHold;
+      /** `dirty-baseline` (Runtime): the ended agent attempt these paths are the work of. */
+      readonly leftBy?: AgentWorkLeftBy;
       /** The launch once the blocker is resolved (a Runtime reason over a resolved launch). */
       readonly launch?: AgentLaunch;
       readonly independent?: true;
@@ -205,7 +235,9 @@ export type AgentOption =
  * - `declared`: the changed files outside SpecFlow's folders its proposal declared;
  * - `changed`: what was uncommitted in the checkout when its last Turn's claim settled;
  * - `commit`: its attempt commit (D15): `none` (it did not finish with its own result: returned,
- *   taken over or still active), `pending`, `committed` or `failed` (with the code, retry possible).
+ *   taken over or still active), `pending`, `committed` or `failed` (with the code, retry possible);
+ * - `changes`: everything the attempt itself changed, committed or not, by what it is
+ *   ({@link AgentAttemptChanges}); absent where the Specification's registry was not read.
  */
 export interface AgentAttemptWork {
   readonly documents: readonly string[];
@@ -225,7 +257,33 @@ export interface AgentAttemptWork {
     readonly sha?: string;
     readonly documents?: number;
     readonly files?: number;
+    /** The owner committed the work in place of the attempt's failed commit (ADR 0029). */
+    readonly by?: 'owner';
   };
+  readonly changes?: AgentAttemptChanges;
+}
+
+/**
+ * What one agent attempt changed, committed or still uncommitted: the files SpecFlow wrote for its
+ * Turns (the ledger, else what its commit held) and the files its proposal declared, never the rest
+ * of the checkout. Each path is in one group, checkout-relative and sorted:
+ *
+ * - `documents`: registered documents of the Specification (and, for a Task, of that Task);
+ * - `tasks`: the Task drafts the attempt produced, with their titles (their files are `state`);
+ * - `files`: any other file: the agent's declared files, an unregistered file of the Specification;
+ * - `state`: SpecFlow's own records: execution state (`.execution/**`), Task resources (`tasks/**`
+ *   but a Task's registered documents) and the Specification manifest.
+ *
+ * `directory`: the Specification's folder, checkout-relative (paths read relative to it);
+ * `truncated`: the commit held more paths than its journal names.
+ */
+export interface AgentAttemptChanges {
+  readonly directory?: string;
+  readonly documents: readonly string[];
+  readonly tasks: readonly { readonly id: string; readonly title: string }[];
+  readonly files: readonly string[];
+  readonly state: readonly string[];
+  readonly truncated?: true;
 }
 
 /**
@@ -244,6 +302,14 @@ export interface AgentAttemptView {
     readonly state: 'working' | 'stopping' | 'unknown' | 'ended' | 'session-missing';
     readonly boundAt: string;
     readonly endedAt?: string;
+    /**
+     * The working Turn waits for the owner: a question or a permission of its Session is pending
+     * (the Session's `interaction`), so nothing moves until the owner answers it.
+     */
+    readonly waitingForOwner?: {
+      readonly kind: 'question' | 'permission';
+      readonly interactionId: string;
+    };
   };
   readonly turns: number;
   readonly proposal?: {
@@ -314,8 +380,10 @@ export type ActionPosition =
         readonly number: number;
         readonly startedAt: string;
         readonly actor: WorkflowActor;
-        /** The attempt started by taking over the step's previous attempt (Take over, F17). */
+        /** The owner's attempt started by taking over the step's previous agent attempt (Take over, F17). */
         readonly takenOverFrom?: { readonly attempt: number };
+        /** The agent's attempt started by the owner handing their attempt to it (Hand to agent). */
+        readonly handedOverFrom?: { readonly attempt: number };
       };
       /**
        * What finishes the step, read for everyone whoever runs the attempt: each result with where
@@ -368,6 +436,11 @@ export type ActionPosition =
        * refused (`WORKFLOW_CONFIRMATION_CHANGED`) when what it would apply changed since.
        */
       readonly confirmsDigest: string;
+      /**
+       * The owner's messages the attempt never delivered before it finished (ADR 0026, D23); the
+       * Runtime adds them from the attempt's journal.
+       */
+      readonly notDelivered?: readonly string[];
     }
   /** The subject has not started or is ready, but its next step cannot start. */
   | {
@@ -485,6 +558,18 @@ export interface WorkflowActions {
     readonly attempt: number;
     readonly unavailable?: AttemptCommitWait;
   };
+  /**
+   * Hand to agent: the active attempt is the owner's and the step's executors include an agent. It
+   * ends the owner's attempt and starts the agent's next attempt of the step (agent step execution,
+   * `expected.handOver`). `agent` is the agent that would run, or why none can, as for a start; the
+   * projection never reads the checkout (`baseline: unchecked`), so the owner's uncommitted work
+   * (`owner-work-uncommitted`) is known from the explicit check and the hand itself.
+   */
+  readonly handToAgent?: {
+    readonly step: string;
+    readonly attempt: number;
+    readonly agent: AgentOption;
+  };
   /** Declared returns to steps the run reached. */
   readonly return?: {
     readonly targets: readonly {
@@ -537,9 +622,22 @@ export interface SpecificationLevelActions {
   readonly exit?: SpecificationExitActions;
 }
 
-/** The agent holding the whole project, working on another subject (`ActionProjection.projectHold`). */
-export interface ProjectHold {
+/**
+ * The agent holding the checkout the subject works in, working on another subject
+ * (`ActionProjection.checkoutHold`).
+ */
+export interface CheckoutHold {
   readonly kind: 'agent-working' | 'agent-outcome-unknown';
+  readonly subject: { readonly specId: string; readonly taskId?: string; readonly title: string };
+  readonly sessionId: string;
+}
+
+/**
+ * The ended agent attempt whose work a dirty checkout's paths are, by its journal's dirty set:
+ * `stopped` (still open, its Turn ended without a result) or `taken-over` by the owner.
+ */
+export interface AgentWorkLeftBy {
+  readonly ended: 'stopped' | 'taken-over';
   readonly subject: { readonly specId: string; readonly taskId?: string; readonly title: string };
   readonly sessionId: string;
 }
@@ -577,10 +675,11 @@ export interface ActionProjection {
    */
   readonly attemptCommit?: SpecificationAttemptCommitWait;
   /**
-   * An agent working on another subject holds the project (its Turn runs, or SpecFlow cannot tell
-   * whether its process still runs); only the Runtime adds it.
+   * An agent working on another subject holds the checkout this subject works in (its Turn runs, or
+   * SpecFlow cannot tell whether its process still runs); only the Runtime adds it. Agents in other
+   * checkouts never hold it.
    */
-  readonly projectHold?: ProjectHold;
+  readonly checkoutHold?: CheckoutHold;
   /**
    * For a Task subject that is not broken, in the projection of that one Task (`inspectActions`):
    * its effective context and dependency candidates. A read of several Tasks (`readExecution`,
@@ -626,26 +725,31 @@ export function withAttemptCommitWait<P extends ActionProjection>(
   };
   const { actions, position } = projection;
   const held = <T extends object>(action: T): T => ({ ...action, unavailable: waiting });
+  // An available agent waits for the commit too: a start and a hand to the agent are refused.
+  const heldOption = (agent: AgentOption): AgentOption =>
+    agent.kind === 'available'
+      ? {
+          kind: 'unavailable',
+          reason: waiting.reason,
+          ...(waiting.code !== undefined ? { detail: waiting.code } : {}),
+          launch: agent.launch,
+          ...(agent.independent ? { independent: true as const } : {}),
+        }
+      : agent;
   const heldActions: WorkflowActions = {
     ...(actions.start ? { start: held(actions.start) } : {}),
     ...(actions.finish ? { finish: held(actions.finish) } : {}),
     ...(actions.confirm ? { confirm: held(actions.confirm) } : {}),
     ...(actions.reject ? { reject: held(actions.reject) } : {}),
     ...(actions.return ? { return: held(actions.return) } : {}),
+    ...(actions.handToAgent
+      ? { handToAgent: { ...actions.handToAgent, agent: heldOption(actions.handToAgent.agent) } }
+      : {}),
   };
-  const heldAgent = (next: StartableStep): StartableStep =>
-    next.agent.kind === 'available'
-      ? {
-          ...next,
-          agent: {
-            kind: 'unavailable',
-            reason: wait.reason,
-            ...(wait.code !== undefined ? { detail: wait.code } : {}),
-            launch: next.agent.launch,
-            ...(next.agent.independent ? { independent: true as const } : {}),
-          },
-        }
-      : next;
+  const heldAgent = (next: StartableStep): StartableStep => ({
+    ...next,
+    agent: heldOption(next.agent),
+  });
   const heldPosition: ActionPosition =
     position.kind === 'not-started' || position.kind === 'ready'
       ? { ...position, next: heldAgent(position.next) }
@@ -773,7 +877,7 @@ function ownedDrafts(tasks: ExecutionTasks, stepId: string): TaskProposal[] {
     }));
 }
 
-function presentHandoff(
+export function presentHandoff(
   definition: WorkflowDefinition,
   run: WorkflowRun,
   handoff: Handoff | undefined,
@@ -1215,6 +1319,10 @@ async function runProjection(
   }
 
   const exits = await stepExits(input, step);
+  // The attempt this one followed, when it was taken over (Take over, or Hand to agent).
+  const previous = run.attempts.find(
+    (record) => record.step === attempt.step && record.attempt === attempt.attempt - 1,
+  );
 
   return {
     ...common,
@@ -1225,18 +1333,31 @@ async function runProjection(
         number: attempt.attempt,
         startedAt: attempt.startedAt,
         actor: attempt.actor,
-        ...(run.attempts.some(
-          (record) =>
-            record.step === attempt.step &&
-            record.attempt === attempt.attempt - 1 &&
-            record.outcome?.kind === 'taken-over',
-        )
-          ? { takenOverFrom: { attempt: attempt.attempt - 1 } }
+        ...(previous?.outcome?.kind === 'taken-over'
+          ? attempt.actor.class === 'human'
+            ? { takenOverFrom: { attempt: previous.attempt } }
+            : { handedOverFrom: { attempt: previous.attempt } }
           : {}),
       },
       exits,
     },
     actions: {
+      // Hand to agent: only from the owner's attempt of a step an agent may do.
+      ...(attempt.actor.class === 'human' && step.executors.includes('agent')
+        ? {
+            handToAgent: {
+              step: step.id,
+              attempt: attempt.attempt,
+              agent: agentOptionOf(
+                resolveContinuation({
+                  next: step,
+                  archetypes: (id) => input.catalogue.archetype(id),
+                }),
+                input.catalogue,
+              ),
+            },
+          }
+        : {}),
       // A person never finishes an agent's attempt (the core refuses it).
       ...(attempt.actor.class === 'human'
         ? {
@@ -1554,50 +1675,11 @@ export async function taskProjection(
   const { task } = loaded;
   const { lifecycle, pending } = await taskLifecycleOf(dependencies, snapshot, loaded, read.detail);
   const readinessBlockers = () => taskReadinessBlockers(task, tasks.tasks);
-  const contextBlockers = async (): Promise<StartBlocker[]> => {
-    const issues = (await unresolvedContext(dependencies, subject.specId, task)).filter(
-      (issue) => issue.entry.required,
-    );
-    const stale = issues.filter((issue) => !isAwaited(issue));
-    const awaited = issues.flatMap((issue) =>
-      isAwaited(issue) && issue.entry.kind !== 'instructions'
-        ? [{ index: issue.index, kind: issue.entry.kind }]
-        : [],
-    );
-
-    return [
-      ...(stale.length > 0
-        ? [
-            {
-              kind: 'context-unresolved' as const,
-              entries: stale.map((issue) => ({
-                index: issue.index,
-                kind: issue.entry.kind,
-                reason: issue.reason,
-              })),
-            },
-          ]
-        : []),
-      ...(awaited.length > 0 ? [{ kind: 'context-awaited' as const, entries: awaited }] : []),
-    ];
-  };
-
+  const contextBlockers = () => contextBlockersOf(dependencies, task);
   const gates: GateReading = { subject, documents: dependencies.references };
   const run = task.run;
   if (!run) {
-    let workflow: WorkflowDefinition | undefined;
-    const typeBlockers: StartBlocker[] = [];
-    try {
-      workflow = resolveTaskType({
-        type: task.type,
-        allowed: await read.allowedTypes(),
-        taskType: (id) => catalogue.taskType(id),
-        workflow: (id) => catalogue.workflow(id),
-      }).workflow;
-    } catch (error) {
-      typeBlockers.push(typeBlockerOf(error));
-    }
-
+    const { workflow, blockers: typeBlockers } = await taskWorkflowOf(catalogue, read, task);
     const blockers = [...readinessBlockers(), ...typeBlockers, ...(await contextBlockers())];
     // A Task on hold has no start-blocker item: the item of its hold, if any, is derived
     // (`heldTaskAttention`), as for a Task with a run.
@@ -1659,6 +1741,116 @@ export async function taskProjection(
     task: lifecycle,
     ...ownAttention(derived, subject),
   };
+}
+
+/** The workflow a Task's first start would follow, or why its type cannot start one. */
+async function taskWorkflowOf(
+  catalogue: ExecutionCatalogue,
+  read: TaskProjectionRead,
+  task: ExecutionTask,
+): Promise<{ readonly workflow?: WorkflowDefinition; readonly blockers: StartBlocker[] }> {
+  try {
+    return {
+      workflow: resolveTaskType({
+        type: task.type,
+        allowed: await read.allowedTypes(),
+        taskType: (id) => catalogue.taskType(id),
+        workflow: (id) => catalogue.workflow(id),
+      }).workflow,
+      blockers: [],
+    };
+  } catch (error) {
+    return { blockers: [typeBlockerOf(error)] };
+  }
+}
+
+/** The required context of a Task that does not resolve: stale (a person fixes it) or awaited. */
+async function contextBlockersOf(
+  dependencies: ActionDependencies,
+  task: ExecutionTask,
+): Promise<StartBlocker[]> {
+  const issues = (await unresolvedContext(dependencies, task.specId, task)).filter(
+    (issue) => issue.entry.required,
+  );
+  const stale = issues.filter((issue) => !isAwaited(issue));
+  const awaited = issues.flatMap((issue) =>
+    isAwaited(issue) && issue.entry.kind !== 'instructions'
+      ? [{ index: issue.index, kind: issue.entry.kind }]
+      : [],
+  );
+
+  return [
+    ...(stale.length > 0
+      ? [
+          {
+            kind: 'context-unresolved' as const,
+            entries: stale.map((issue) => ({
+              index: issue.index,
+              kind: issue.entry.kind,
+              reason: issue.reason,
+            })),
+          },
+        ]
+      : []),
+    ...(awaited.length > 0 ? [{ kind: 'context-awaited' as const, entries: awaited }] : []),
+  ];
+}
+
+/** What a list row needs of an approved Task that has not started. */
+export interface UnstartedTaskStanding {
+  /** It can start now: the action projection would find no start blocker. */
+  readonly startable: boolean;
+  /** Its start-blocker attention item, if a person has to fix something before it can start. */
+  readonly attention?: AttentionItem;
+}
+
+/**
+ * {@link taskProjection}'s start rule for an approved Task that has not started, reduced to what a
+ * list row needs (whether it can start, and its start-blocker attention), with the same blockers in
+ * the same precedence (`startBlockerAttention`). It stops reading as soon as the answer is decided:
+ * a type or an unsatisfiable dependency decides without any lookup, context is looked up only when
+ * neither does, and the entry gates of the first step (which read the Task's documents) are
+ * evaluated only for a Task no dependency still keeps waiting. No preview, actions, lifecycle or
+ * document relations are built. An item it returns names the step only when the gates decided it.
+ */
+export async function unstartedTaskStanding(
+  dependencies: ActionDependencies,
+  read: TaskProjectionRead,
+  task: ExecutionTask,
+): Promise<UnstartedTaskStanding> {
+  const subject = { kind: 'task', specId: task.specId, taskId: task.taskId } as const;
+  const { broken } = read.tasks;
+  const { workflow, blockers: typeBlockers } = await taskWorkflowOf(
+    dependencies.catalogue,
+    read,
+    task,
+  );
+  const early = [...taskReadinessBlockers(task, read.tasks.tasks), ...typeBlockers];
+  const decided = startBlockerAttention(subject, early, undefined, broken);
+  if (decided || !workflow) {
+    return { startable: false, ...(decided ? { attention: decided } : {}) };
+  }
+
+  const known = [...early, ...(await contextBlockersOf(dependencies, task))];
+  if (known.some((blocker) => blocker.kind === 'context-unresolved')) {
+    const attention = startBlockerAttention(subject, known, undefined, broken);
+
+    return { startable: false, ...(attention ? { attention } : {}) };
+  }
+
+  // A dependency that can still complete may deliver what the gates ask: they decide nothing yet.
+  if (known.some((blocker) => blocker.kind === 'dependencies')) {
+    return { startable: false };
+  }
+
+  const next = await firstStepOf(workflow, dependencies.catalogue, {
+    subject,
+    documents: dependencies.references,
+  });
+  const blockers = [...known, ...entryGateBlockers(next)];
+  const attention = startBlockerAttention(subject, blockers, next, broken);
+
+  return { startable: blockers.length === 0, ...(attention ? { attention } : {}) };
 }
 
 function typeBlockerOf(error: unknown): StartBlocker {

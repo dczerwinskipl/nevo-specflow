@@ -1,3 +1,4 @@
+import { baseUrl, ENV_VAR_NAME, nonEmptyString, SECRET_KEY } from '../config/ai-endpoint';
 // The `ai.embeddings` configuration namespace (ADR 0020, architecture.runtime.configuration). It may
 // appear in the project and in the local file; the local value wins per key. Secrets are never read
 // from configuration: `apiKeyEnv` names the environment variable that holds the key, and a key that
@@ -55,44 +56,7 @@ const EMBEDDINGS_KEYS = new Set([
   'timeoutMs',
 ]);
 
-/** Keys that would hold a secret value; named explicitly so the error says what to do instead. */
-const SECRET_KEY =
-  /^(?:api[-_]?key|key|token|access[-_]?token|secret|password|authorization|bearer)$/i;
-
-/** Upper-case environment variable names; a literal key (mixed case, `-`, `.`) never matches. */
-const ENV_VAR_NAME = /^[A-Z_][A-Z0-9_]*$/;
-
 const POSITIVE_INTEGER_KEYS = new Set(['dimensions', 'batchSize', 'timeoutMs']);
-
-function nonEmptyString(value: unknown, path: string): string {
-  if (typeof value !== 'string' || value.trim() === '' || value !== value.trim()) {
-    throw new DocsConfigError(`${path} must be a non-empty string without surrounding spaces.`);
-  }
-
-  return value;
-}
-
-function baseUrl(value: unknown, path: string): string {
-  const text = nonEmptyString(value, path);
-  let url: URL;
-  try {
-    url = new URL(text);
-  } catch {
-    throw new DocsConfigError(`${path} must be an absolute http or https URL (got '${text}').`);
-  }
-
-  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-    throw new DocsConfigError(`${path} must be an absolute http or https URL (got '${text}').`);
-  }
-
-  if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '') {
-    throw new DocsConfigError(
-      `${path} must not contain credentials, a query or a fragment; name the API key's environment variable in ai.embeddings.apiKeyEnv.`,
-    );
-  }
-
-  return text;
-}
 
 /** Validate one file's `ai.embeddings` keys; the merged result is checked for completeness later. */
 function embeddingsLayer(value: unknown): ConfigRecord {

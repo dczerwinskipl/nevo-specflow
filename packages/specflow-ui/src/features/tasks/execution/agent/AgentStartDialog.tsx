@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Bot, GitCommitHorizontal } from 'lucide-react';
 import {
   Alert,
   Button,
@@ -17,7 +16,7 @@ import {
 import type { AgentOption } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
-import { startCatalogueFromProviders } from '../../../sessions';
+import { agentCanStart, startCatalogueFromProviders } from '../../../sessions';
 import { focusInitial } from '../focusInitial';
 import type { WorkflowSubjectRef } from '../api';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
@@ -29,7 +28,14 @@ import {
   type SessionMode,
 } from './AgentSession';
 import { NO_AGENT_REASONS, archetypeTitle, optionOfRefusal } from './agentOption';
-import { useAgentStart } from './useAgentStart';
+import { useAgentStart, type AgentStartOutcome } from './useAgentStart';
+import { agentStartProgressLabel, agentStartProgressSteps } from './agentStartProgress';
+import { OperationProgress } from '../../../../shared/operations/progress/OperationProgress';
+import { useOperationProgress } from '../../../../shared/operations/progress/useOperationProgress';
+import { carriedEffort } from './carriedEffort';
+import { providerChecking } from './agentAttempt';
+import { usePolling } from './usePolling';
+import { productIcons } from '../../../../shared/product-icons';
 
 const CODE = <span className="font-mono whitespace-nowrap text-content-primary" />;
 
@@ -39,8 +45,20 @@ export interface AgentStartDialogProps {
   readonly step: { readonly id: string; readonly title: string };
   /** The agent role the projection names, when it does (an unavailable option may not). */
   readonly archetype?: string | undefined;
+  /**
+   * Hand to agent (`actions.handToAgent`): the owner's attempt that ends; the agent goes on with
+   * the step in the next attempt. Absent: Run with agent starts a new attempt of the ready step.
+   */
+  readonly handOver?: { readonly attempt: number } | undefined;
   readonly open: boolean;
   readonly onOpenChange: (open: boolean) => void;
+  /**
+   * The agent a new Session starts with before the owner picks another (Create's chosen agent when
+   * its first-step start was refused); absent: the agent role's settings.
+   */
+  readonly initialChoice?: FreshChoice | undefined;
+  /** The attempt started (after the dialog closed). */
+  readonly onStarted?: ((result: AgentStartOutcome) => void) | undefined;
 }
 
 /** The Session section's mode: the workflow decides it, from the option and its launch. */
@@ -59,7 +77,7 @@ function sessionModeOf(option: AgentOption): SessionMode {
 }
 
 /**
- * Run with agent: what happens, what blocks the start (read from the Runtime when the dialog opens,
+ * Run with agent (or Hand to agent, from the owner's own attempt): what happens, what blocks the start (read from the Runtime when the dialog opens,
  * before anything is sent), the Session the attempt runs in and the commit disclosure. The footer is
  * Cancel and the one primary action, disabled while anything blocks; Check again is inside the
  * blocker's alert. A refusal of the start that names the agent (or the dirty checkout) shows the same
@@ -69,14 +87,56 @@ export function AgentStartDialog({
   subject,
   step,
   archetype,
+  handOver,
   open,
   onOpenChange,
+  initialChoice,
+  onStarted,
 }: AgentStartDialogProps) {
   const { t } = useTranslation();
-  const { managedSessionsApi, specificationApi } = useAppServices();
-  const { check, start } = useAgentStart(subject, step.id, open);
+  const { managedSessionsApi, specificationApi, operationsApi } = useAppServices();
+  const { check, start, progressUrl } = useAgentStart(subject, step.id, open, handOver);
+  // What the start is doing while it runs: the Runtime's stages, not a bare "Starting…".
+  const startProgress = useOperationProgress({
+    api: operationsApi,
+    streamUrl: progressUrl,
+    enabled: start.isPending,
+  });
+  const startStages = start.isPending ? agentStartProgressSteps(startProgress.steps) : [];
   const workspace = useSpecificationWorkspace(subject.specId, specificationApi).data;
-  const [chosen, setChosen] = useState<FreshChoice>();
+  // A Task is named by its title, as everywhere else (dogfood 4b: the dialog named its key).
+  const task =
+    subject.taskId === undefined
+      ? undefined
+      : (workspace?.taskGroups
+          .flatMap((group) => group.tasks)
+          .find((candidate) => candidate.id === subject.taskId)?.title ?? subject.taskId);
+  // Literal keys (not a prefix) so the catalogue check sees every key the dialog uses.
+  const copy = handOver
+    ? {
+        title: t('workflowExecution.agent.hand.title', { step: step.title || step.id }),
+        description:
+          subject.taskId === undefined
+            ? t('workflowExecution.agent.hand.descriptionSpecification', {
+                attempt: handOver.attempt,
+              })
+            : t('workflowExecution.agent.hand.descriptionTask', {
+                task,
+                attempt: handOver.attempt,
+              }),
+        submit: t('workflowExecution.agent.hand.submit'),
+        submitting: t('workflowExecution.agent.hand.submitting'),
+      }
+    : {
+        title: t('workflowExecution.agent.title', { step: step.title || step.id }),
+        description:
+          subject.taskId === undefined
+            ? t('workflowExecution.agent.descriptionSpecification')
+            : t('workflowExecution.agent.descriptionTask', { task }),
+        submit: t('workflowExecution.agent.submit'),
+        submitting: t('workflowExecution.agent.submitting'),
+      };
+  const [chosen, setChosen] = useState<FreshChoice | undefined>(initialChoice);
 
   const refusedOption = start.isError ? optionOfRefusal(start.error) : undefined;
   const option: AgentOption | undefined = refusedOption ?? check.data?.agent;
@@ -105,34 +165,87 @@ export function AgentStartDialog({
     : providers.isError
       ? { status: 'error' }
       : { status: 'loading' };
+  // The effort the owner last ran this work with on the same model (Create's choice included) is
+  // carried into this start; else the agent settings' effort.
+  const carried =
+    launch && catalogue.status === 'ready'
+      ? carriedEffort(
+          workspace?.sessions,
+          subject,
+          { providerId: launch.provider, modelId: launch.model },
+          catalogue.providers
+            .find((provider) => provider.providerId === launch.provider)
+            ?.models.find((model) => model.modelId === launch.model)?.efforts,
+        )
+      : undefined;
+  const launchEffort = carried ?? launch?.effort;
   const choice: FreshChoice =
     chosen ??
     (launch
       ? {
           providerId: launch.provider,
           modelId: launch.model,
-          ...(launch.effort ? { effort: launch.effort } : {}),
+          ...(launchEffort ? { effort: launchEffort } : {}),
         }
       : { providerId: '', modelId: '' });
   const chosenReady =
-    catalogue.status !== 'ready' ||
-    catalogue.catalogue.providers.some(
-      (provider) => provider.id === choice.providerId && provider.available,
-    );
+    catalogue.status !== 'ready' || agentCanStart(catalogue.catalogue, choice.providerId);
+  // A new Session's model the chosen provider does not offer (the role's settings name an id the
+  // catalogue does not list, or the check says a model must be chosen) is not assigned: the picker
+  // asks for one of the provider's models and Start waits for it. The unknown id is never shown
+  // (owner, 2026-11-25).
+  const chosenProvider =
+    catalogue.status === 'ready'
+      ? catalogue.providers.find((provider) => provider.providerId === choice.providerId)
+      : undefined;
+  const modelRequired =
+    chosen === undefined && option?.kind === 'available' && option.modelRequired === true;
+  const modelUnassigned =
+    fresh &&
+    chosenProvider !== undefined &&
+    // A provider that lists no models runs its own default: nothing to choose.
+    chosenProvider.models.length > 0 &&
+    (modelRequired || !chosenProvider.models.some((model) => model.modelId === choice.modelId));
+  // No model yet, but the agent settings' effort stays the suggestion for the one the owner picks.
+  const pickerChoice: FreshChoice = modelUnassigned
+    ? {
+        providerId: choice.providerId,
+        modelId: '',
+        ...(choice.effort ? { effort: choice.effort } : {}),
+      }
+    : choice;
+  const choose = (next: FreshChoice) => {
+    // A refusal was for the earlier choice: another one is checked again by its own start.
+    start.reset();
+    setChosen(next);
+  };
 
-  // A provider that is not ready only blocks the agent the workflow preselected: for a new Session the
-  // owner may pick a ready one (D18), and the start checks it again. A continued Session has no picker.
+  // A provider that is not ready only blocks the agent the workflow
+  // preselected: for a new Session the owner may pick a ready one (D18), and the start checks it
+  // again. A continued Session has no picker.
   const pickable =
     option?.kind === 'unavailable' &&
     option.reason === 'provider-not-ready' &&
     fresh &&
     launch !== undefined &&
     catalogue.status === 'ready';
-  const blocked = option?.kind === 'unavailable' && !(pickable && chosenReady);
+  // A refused start is always said, even when the owner could pick another agent (dogfood #189: a
+  // refusal of the preselected model left the dialog silent). A model that is not offered is the
+  // picker's empty choice, not a blocker.
+  const blocked =
+    option?.kind === 'unavailable' && (refusedOption !== undefined || !(pickable && chosenReady));
   const canStart =
     !start.isPending &&
+    !modelUnassigned &&
+    refusedOption === undefined &&
     ((option?.kind === 'available' && (!fresh || chosenReady)) || (pickable && chosenReady));
   const otherRefusal = start.isError && !refusedOption;
+  // The Runtime names the work mode for the launch it resolved; another choice may run in another
+  // mode, so it is shown only for that one. A continued Session keeps its own mode.
+  const sameAsLaunch =
+    launch?.session.mode === 'reuse' ||
+    (!modelUnassigned && choice.providerId === launch?.provider && choice.modelId === launch.model);
+  const workModeTitle = option?.kind === 'available' ? option.workMode?.title : undefined;
   const reused = launch?.session.mode === 'reuse' ? launch.session.sessionId : undefined;
   const sessionTitle =
     reused !== undefined
@@ -154,6 +267,15 @@ export function AgentStartDialog({
     void check.refetch();
   };
 
+  // A start refused only because the Runtime was still checking the provider passes by itself: the
+  // dialog checks again, and the refusal gives way once a check no longer says it is checking.
+  usePolling(providerChecking(refusedOption), async () => {
+    const read = await check.refetch();
+    if (read.data && !providerChecking(read.data.agent)) {
+      start.reset();
+    }
+  });
+
   const submit = () => {
     start.mutate(
       fresh && catalogue.status === 'ready'
@@ -163,7 +285,12 @@ export function AgentStartDialog({
             ...(choice.effort ? { effort: choice.effort } : {}),
           }
         : {},
-      { onSuccess: () => onOpenChange(false) },
+      {
+        onSuccess: (result) => {
+          onOpenChange(false);
+          onStarted?.(result);
+        },
+      },
     );
   };
 
@@ -171,14 +298,8 @@ export function AgentStartDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent closeLabel={t('common.close')} onOpenAutoFocus={focusInitial}>
         <DialogHeader>
-          <DialogTitle>
-            {t('workflowExecution.agent.title', { step: step.title || step.id })}
-          </DialogTitle>
-          <DialogDescription>
-            {subject.taskId === undefined
-              ? t('workflowExecution.agent.descriptionSpecification')
-              : t('workflowExecution.agent.descriptionTask', { task: subject.taskId })}
-          </DialogDescription>
+          <DialogTitle>{copy.title}</DialogTitle>
+          <DialogDescription>{copy.description}</DialogDescription>
         </DialogHeader>
         <DialogBody>
           <div className="grid gap-6" aria-busy={check.isPending}>
@@ -223,9 +344,12 @@ export function AgentStartDialog({
               </div>
             ) : null}
             {otherRefusal ? <WorkflowRefusalAlert error={start.error} /> : null}
+            {startStages.length > 0 ? (
+              <OperationProgress steps={startStages} label={agentStartProgressLabel} />
+            ) : null}
             {option ? (
               <>
-                <InlineNote tone="info" icon={GitCommitHorizontal}>
+                <InlineNote tone="info" icon={productIcons.commit}>
                   {branch ? (
                     <Trans
                       i18nKey="workflowExecution.agent.commit"
@@ -244,8 +368,10 @@ export function AgentStartDialog({
                   launch={launch}
                   {...(sessionTitle ? { sessionTitle } : {})}
                   catalogue={catalogue}
-                  choice={choice}
-                  onChoice={setChosen}
+                  choice={pickerChoice}
+                  modelUnassigned={modelUnassigned}
+                  workMode={sameAsLaunch ? workModeTitle : undefined}
+                  onChoice={choose}
                 />
               </>
             ) : null}
@@ -256,14 +382,12 @@ export function AgentStartDialog({
             {t('common.cancel')}
           </Button>
           <Button
-            leadingIcon={Bot}
+            leadingIcon={productIcons.agent}
             onClick={submit}
             disabled={!canStart}
             aria-busy={start.isPending}
           >
-            {start.isPending
-              ? t('workflowExecution.agent.submitting')
-              : t('workflowExecution.agent.submit')}
+            {start.isPending ? copy.submitting : copy.submit}
           </Button>
         </DialogFooter>
       </DialogContent>

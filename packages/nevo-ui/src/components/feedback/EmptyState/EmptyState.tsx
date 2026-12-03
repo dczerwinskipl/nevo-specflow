@@ -39,6 +39,9 @@ const slots = {
     // A 20 px glyph centred on the first 24 px line of the title.
     icon: 'mt-0.5 flex shrink-0 text-content-muted',
     title: 'text-body-md font-medium text-content-primary',
+    // A one-line empty section body ("This specification has no sessions yet."): a quiet note under
+    // the section title, never primary text (owner review 2026-12-01).
+    note: 'text-body-sm text-content-muted',
     description: 'text-body-sm text-content-secondary',
     actions: 'mt-3 flex max-w-full flex-wrap gap-3',
   },
@@ -67,7 +70,8 @@ export interface EmptyStateProps extends Omit<HTMLAttributes<HTMLDivElement>, 't
    * `default`: an empty block inside a page (bordered). `pane`: the whole area is empty
    * (borderless, fills the free height of its host and centres the content). `inline`: the body of
    * a page section that has no rows (borderless, row-sized, aligned to the start, a control-sized
-   * glyph beside the text).
+   * glyph beside the text); without a `description` its one line is a quiet note (`body-sm`, muted),
+   * with one the title leads the explanation.
    */
   variant?: EmptyStateVariant;
 }
@@ -82,7 +86,10 @@ export const EmptyState = forwardRef<HTMLDivElement, EmptyStateProps>(function E
   const glyphSize = inline ? 'md' : (iconSize ?? (variant === 'pane' ? 'xl' : 'lg'));
   const text = (
     <>
-      <div className={slot.title} {...designSlot('EmptyState', 'title')}>
+      <div
+        className={inline && !description ? slots.inline.note : slot.title}
+        {...designSlot('EmptyState', 'title')}
+      >
         {title}
       </div>
       {description ? (

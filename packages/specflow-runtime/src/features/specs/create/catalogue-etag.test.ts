@@ -32,30 +32,20 @@ describe('catalogueEtag', () => {
     ).not.toBe(plain);
     expect(catalogueEtag({ ...base, unstableRead: true })).not.toBe('"abc"');
   });
-});
 
-describe('catalogueEtag first steps', () => {
-  const withStep = (title: string, agent = true): ArchetypeCatalogue => ({
-    ...base,
-    archetypes: [
-      {
-        id: 'feature',
-        version: 1,
-        title: 'Feature',
-        description: 'd',
-        useWhen: 'u',
-        requirements: [],
-        documents: [],
-        firstStep: { id: 'first', title, agent },
-      },
-    ],
-  });
-
-  it('changes with the first step although the revision does not', () => {
-    const tag = catalogueEtag(withStep('One'));
-    expect(tag).not.toBe('"abc"');
-    expect(catalogueEtag(withStep('One'))).toBe(tag);
-    expect(catalogueEtag(withStep('Other'))).not.toBe(tag);
-    expect(catalogueEtag(withStep('One', false))).not.toBe(tag);
+  it('changes with the first step of an archetype although the revision does not', () => {
+    const archetype = (agent: boolean): ArchetypeCatalogue['archetypes'][number] => ({
+      id: 'feature',
+      version: 1,
+      title: 'Feature',
+      description: 'A feature.',
+      useWhen: 'Always.',
+      requirements: [],
+      documents: [],
+      firstStep: { id: 'gather', title: 'Gather requirements', agent },
+    });
+    const agentStep = catalogueEtag({ ...base, archetypes: [archetype(true)] });
+    expect(agentStep).not.toBe('"abc"');
+    expect(catalogueEtag({ ...base, archetypes: [archetype(false)] })).not.toBe(agentStep);
   });
 });

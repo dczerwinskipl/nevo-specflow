@@ -5,10 +5,6 @@ import {
   type DocumentTypeDefinition,
 } from '@nevo/specflow-contracts/documents';
 
-import {
-  resolveExecutionCatalogue,
-  type ExecutionCatalogue,
-} from '../../workflow/definitions/catalogue';
 import { DOCUMENT_TYPE_KIND } from './kinds/document-type';
 import { SPECIFICATION_ARCHETYPE_KIND } from './kinds/specification-archetype';
 import { compareProblems, type LoadResult } from './loader';
@@ -22,8 +18,6 @@ import { resolveCatalogue, type ResolvedCatalogue } from './resolved-catalogue';
  */
 export interface ProjectCatalogue {
   readonly catalogue: ResolvedCatalogue;
-  /** The execution definitions (workflows, task types) of the same load, for the archetype bindings. */
-  readonly execution: ExecutionCatalogue;
   /** At most {@link DEFINITION_PROBLEMS_MAX}: errors first, then by source. */
   readonly problems: readonly DefinitionProblem[];
   readonly problemsTruncated: boolean;
@@ -62,7 +56,6 @@ export function resolveProjectCatalogue(result: LoadResult): ProjectCatalogue {
 
   return {
     catalogue,
-    execution: resolveExecutionCatalogue(result),
     problems: capped.problems,
     problemsTruncated: capped.problemsTruncated,
     rootPresent: result.rootPresent,

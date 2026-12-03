@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createSpecFlowI18n } from '../../../../i18n';
+import type { ActivityEvent } from '../../read-model/model';
 import { formatActivityTime, presentActivityEvent } from './presentActivity';
 
 const now = Date.parse('2026-11-08T12:00:00.000Z');
@@ -75,5 +76,69 @@ describe('presentActivityEvent', () => {
         'pl',
       ),
     ).toEqual({ id: 'other', kind: 'info', time: 'Teraz', title: 'Własny', description: 'Opis' });
+  });
+});
+
+describe('a refused first-step start in the Activity history', () => {
+  it('names the step in the title and keeps the Runtime reason as the description', () => {
+    const i18n = createSpecFlowI18n('en');
+    expect(
+      presentActivityEvent(
+        {
+          id: 'first-step-not-started',
+          event: 'first_step_not_started',
+          kind: 'info',
+          time: '2026-11-08T11:55:00.000Z',
+          title: 'Gather requirements',
+          description: 'Claude Code is not ready.',
+        },
+        i18n.t,
+        now,
+        'en',
+      ),
+    ).toMatchObject({
+      title: 'The agent did not start Gather requirements',
+      description: 'Claude Code is not ready.',
+      time: '5 minutes ago',
+    });
+  });
+
+  it("says why the first step did not start in the UI's words when the refusal names an agent reason", () => {
+    const pl = createSpecFlowI18n('pl');
+    const refused = (
+      agentReason: NonNullable<ActivityEvent['agentReason']>,
+      description: string,
+      agentCause?: ActivityEvent['agentCause'],
+    ) =>
+      presentActivityEvent(
+        {
+          id: 'first-step-not-started',
+          event: 'first_step_not_started',
+          kind: 'info',
+          time: '2026-11-08T11:55:00.000Z',
+          title: 'Zbieranie wymagań',
+          description,
+          agentReason,
+          ...(agentCause ? { agentCause } : {}),
+        },
+        pl.t,
+        now,
+        'pl',
+      ).description;
+
+    expect(
+      refused('agent-limit', '3 agents are already working (sessions.maxConcurrentAgents: 3).'),
+    ).toBe('Pracuje tylu agentów, ilu pozwala projekt');
+    expect(
+      refused(
+        'provider-not-ready',
+        'Managed agent Sessions are not enabled in this Runtime.',
+        'sessions-disabled',
+      ),
+    ).toBe('Agent nie jest gotowy');
+    // The provider's own check result is all there is to say: as given.
+    expect(refused('provider-not-ready', 'Claude Code is not signed in.')).toBe(
+      'Claude Code is not signed in.',
+    );
   });
 });

@@ -87,3 +87,9 @@ export {
   nearestNeighbours,
   type VectorCandidate,
 } from './indexing/vector-store/vector-math';
+
+export {
+  createTeiRerankingProvider,
+  type RerankingProvider,
+  type RerankingResult,
+} from './reranking/reranking-provider';

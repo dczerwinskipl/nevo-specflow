@@ -8,8 +8,9 @@ import {
 const Context = createContext<KeyedStore<boolean> | null>(null);
 
 /**
- * Visit-scoped (in-memory, never persisted) choices of the Full Task's supporting sections: the
- * user's open or collapsed toggle, by Task and section. Leaving a Task and coming back keeps it.
+ * Visit-scoped (in-memory, never persisted) open or collapsed choices of the Tasks feature's
+ * disclosures: the Full Task's supporting sections (by Task and section) and the Overview's Tasks
+ * groups (by Specification and group). Leaving the page and coming back keeps them.
  */
 export function SupportSectionStateProvider({ children }: { children: ReactNode }) {
   const [store] = useState(createKeyedStore<boolean>);

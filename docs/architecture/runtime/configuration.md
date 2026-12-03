@@ -79,9 +79,9 @@ specs:
     current:
       sections:
         - requires-attention
-        - active
-        - ready
-        - draft
+        - in-progress
+        - not-started
+        - ended
 
 sessions:
   enabled: false # managed Sessions feature; default false
@@ -90,6 +90,8 @@ sessions:
     claude: { allowed: false }
     codex: { allowed: false }
     antigravity: { allowed: false }
+  maxConcurrentAgents: 3 # agents writing at once in different checkouts; 1 to 16, default 3
+  agentInstructions: .nevo/agent-instructions.md # optional; default: AGENTS.md when present
 
 git:
   enabled: true
@@ -114,14 +116,14 @@ version-control capability owns `git`, whose keys and defaults are in
 [SpecFlow Git/worktree configuration](../../reference/configuration/specflow-git-worktrees.md). The documentation
 capability (`@nevo/specflow-docs`,
 [ADR 0020](../decisions/0020-documentation-discovery-is-a-product-capability.md)) owns the `docs`
-namespace and, while it is the only consumer, `ai.embeddings`. Runtime config loading invokes that
+namespace and, while it is the only consumer, `ai.embeddings` and optional `ai.reranking`. Runtime config loading invokes that
 package's parsers for these namespaces like any other feature parser. The `nevo-specflow docs`
 command uses the same parsers but is not Runtime config loading: it works without either config
-file (using the defaults in ADR 0020), reads and validates only `docs` and `ai.embeddings`, and does
+file (using the defaults in ADR 0020), reads and validates only `docs`, `ai.embeddings` and `ai.reranking`, and does
 not require the `runtime` section.
 
 **Documentation-only configuration.** A `.nevo/config.yaml` with only a `docs` section (and
-optionally `ai.embeddings`) is a valid configuration for the `docs` commands; using documentation
+optionally `ai.embeddings` and `ai.reranking`) is a valid configuration for the `docs` commands; using documentation
 does not require initializing the project. It is not an initialized project: the `runtime` section
 is the initialization marker. Runtime config loading and `nevo-specflow project bootstrap` refuse a
 project configuration without `runtime` and name `nevo-specflow init`, which completes the file (see
@@ -185,11 +187,17 @@ Current ownership is explicit:
 - `specs.overview.current.sections`: project-owned ordered Current Overview sections; local Specs
   configuration is rejected.
 - `sessions`: the project owns policy, the workstation owns enablement. Project config holds
-  `enabled` (the managed Sessions feature) and `providers.{mock,claude,codex,antigravity}.allowed`;
+  `enabled` (the managed Sessions feature), `providers.{mock,claude,codex,antigravity}.allowed` and
+  `maxConcurrentAgents` (how many agents may write at once in different checkouts, a whole number
+  from 1 to 16, default 3; see
+  [Workspace execution claims](workspace-execution-claims.md#the-checkout-is-the-claim)) and
+  `agentInstructions` (the repository's rules for agents, a file named by its path from the
+  repository root with `/` separators; every agent brief tells the agent to read it first, and
+  without it the brief points to `AGENTS.md` when there is one);
   local config holds only `providers.<provider>.enabled` and, for real providers, an optional
   absolute `executable`. A provider runs only when the project enables the feature and allows it,
   the workstation does not turn it off, and its CLI is ready. Local config cannot widen policy: a
-  local `sessions.enabled`, a local `allowed`, or a local `enabled: true` or `executable` for a provider the project
+  local `sessions.enabled`, a local `maxConcurrentAgents`, a local `allowed`, or a local `enabled: true` or `executable` for a provider the project
   does not allow are refused, as are `executable` in project config and the former project
   `providers.<provider>.enabled` (the refusal says to replace it with `allowed`). Unknown keys are
   refused in both files. See
@@ -206,6 +214,11 @@ Current ownership is explicit:
   config overrides it, the local value winning per key. The embedding API key is never stored in
   either file: configuration holds only the name of the environment variable that contains it.
   Either file may be absent; the local file alone may configure the endpoint.
+
+- `ai.reranking`: optional result-verification endpoint, allowed in both files and merged per key
+  like embeddings; API keys are named through environment variables. It changes neither index
+  identity nor embedding configuration. Runtime workspace searches use only the Runtime's trusted
+  settings, including for this endpoint.
 
 A local file that attempts to set project-owned policy is rejected before composition. Likewise,
 project config cannot contain local-owned credentials or workstation-specific TLS paths.

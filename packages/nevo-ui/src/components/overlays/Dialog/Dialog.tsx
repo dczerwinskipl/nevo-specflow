@@ -51,11 +51,11 @@ export const DialogContent = forwardRef<
 
   return (
     <DialogPrimitive.Portal container={container}>
-      <DialogPrimitive.Overlay className="fixed inset-0 z-40 bg-overlay" />
+      <DialogPrimitive.Overlay className="material-scrim fixed inset-0 z-40 bg-overlay" />
       <DialogPrimitive.Content
         ref={keyboard.ref}
         className={cn(
-          'fixed left-1/2 top-1/2 z-50 flex flex-col max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 gap-5 overflow-hidden rounded-surface border border-border-default bg-surface-raised p-5 text-content-primary shadow-2xl outline-none',
+          'material-dense fixed left-1/2 top-1/2 z-50 flex flex-col max-h-[calc(100dvh-2rem)] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 gap-5 overflow-hidden rounded-surface border border-border-default p-5 text-content-primary outline-none',
           className,
         )}
         style={{ ...style, ...keyboard.style }}

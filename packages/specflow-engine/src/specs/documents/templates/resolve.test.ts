@@ -1,4 +1,3 @@
-import { createExecutionCatalogue } from '../../../workflow/definitions/catalogue';
 import { describe, expect, it } from 'vitest';
 
 import { resolveCatalogue } from '../../definitions/resolved-catalogue';
@@ -15,7 +14,6 @@ const seed = await seedCatalogueForTesting();
 function projectOf(catalogue = seed, invalid: string[] = []): ProjectCatalogue {
   return {
     catalogue,
-    execution: createExecutionCatalogue({ workflows: [], archetypes: [], taskTypes: [], specificationArchetypes: [] }),
     problems: [],
     problemsTruncated: false,
     rootPresent: true,

@@ -72,11 +72,11 @@ and `getWorkspacesByWorkspaceIdDocsSearch`.
 
 ## Semantic refresh and concurrency policy
 
-Only Runtime's trusted `ai.embeddings` config supplies the endpoint; checkout `docs.search.semantic` opts in. Index lives in that checkout at `.nevo/local/cache/docs-index/`, shared with its CLI.
+Only Runtime's trusted `ai.embeddings` config supplies the embedding endpoint; checkout `docs.search.semantic` opts in. Optional candidate verification likewise uses only Runtime-owned `ai.reranking`, never a checkout's endpoint or credentials. Index lives in that checkout at `.nevo/local/cache/docs-index/`, shared with its CLI.
 
 ### Refresh deadlines and fallback
 
-- On each HTTP search, check changed chunks; embed at most 16 within a 7000 ms post-corpus answer budget. Probe/embedding deadline: 4000 ms; remaining query embedding: at most 3000 ms. UI timeout: 12000 ms. CLI has no answer budget.
+- On each HTTP search, check changed chunks; embed at most 16 within a 7000 ms post-corpus answer budget. Probe/embedding deadline: 4000 ms; remaining query embedding: at most 3000 ms. Optional verification shares the remaining answer budget (at most its configured 3000 ms); it adds no time to the budget and failure falls back to words with `endpoint-unreachable`. UI timeout: 12000 ms. CLI has no answer budget.
 - Abort unfinished batches **without partial writes**. Return lexical `index-building`, schedule background catch-up after successful probe; an abort is not `endpoint-unreachable`.
 - Large corpus changes return lexical immediately. Never await full re-embedding or race a CLI index owner. Retry failed background updates only after 60 seconds.
 
@@ -94,7 +94,7 @@ Only Runtime's trusted `ai.embeddings` config supplies the endpoint; checkout `d
 
 - Primary semantic checkout begins background refresh without delaying readiness; others refresh on search.
 - A slow endpoint during a running job reports `index-building`, not `endpoint-unreachable`.
-- Invalid Runtime-owned embedding/docs config fails startup; invalid checkout settings fail that workspace's request with 503. Disabled semantics or absent trusted endpoint causes no embedding writes/noisy diagnostics.
+- Invalid Runtime-owned embedding, verification or docs config fails startup; invalid checkout settings fail that workspace's request with 503. Disabled semantics or absent trusted endpoint causes no embedding writes/noisy diagnostics.
 
 Every read uses `Cache-Control: no-store` and the shared endpoint rate limiter. The
 [product reader](../../product/specflow/ui/documentation-reader.md) owns the UI's

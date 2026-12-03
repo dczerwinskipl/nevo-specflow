@@ -17,8 +17,15 @@ import {
   startSpecification,
   work,
 } from '../operations/operations.test-support';
+import {
+  assertAgentDraftTask,
+  createTask,
+  editTask,
+  removeTask,
+} from '../operations/task-resource';
+import { setTaskStatus } from '../operations/task-status';
+import { loadTask } from '../operations/loaded-execution';
 import { inspectExecution } from '../operations/inspect';
-import { createTask, editTask } from '../operations/task-resource';
 import type { WorkflowDependencies } from '../operations/loaded-execution';
 import type { AgentActor } from '../state/model';
 import { memoryAgentDependencies } from './memory.test-support';
@@ -187,6 +194,33 @@ describe('agent attempt start', () => {
         turn: { invocationId: INVOCATION_1, turnId: 'turn-1' },
       }),
     ).rejects.toMatchObject({ code: 'WORKFLOW_ATTEMPT_MISMATCH' });
+  });
+
+  it("records the owner's note of a Continue on its Turn, bounded", async () => {
+    const { dependencies } = agentDependencies();
+    await startAgentAttempt(dependencies, startInput());
+    const next = startInput({
+      expected: { step: 'requirements', attempt: 1 },
+      turn: {
+        invocationId: INVOCATION_2,
+        turnId: 'turn-2',
+        ownerNote: 'Write one file at a time.',
+      },
+    });
+    await expect(
+      startAgentAttempt(dependencies, {
+        ...next,
+        turn: { ...next.turn, ownerNote: 'x'.repeat(4001) },
+      }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+
+    await startAgentAttempt(dependencies, next);
+    const turns = (await readAgentAttempt(dependencies, ATTEMPT_ID))?.turns;
+    expect(turns?.[0]?.ownerNote).toBeUndefined();
+    expect(turns?.[1]).toMatchObject({
+      invocationId: INVOCATION_2,
+      ownerNote: 'Write one file at a time.',
+    });
   });
 
   it('refuses a retried Turn whose request digest is not the one it was bound with', async () => {
@@ -557,6 +591,59 @@ describe('Task drafts of an agent attempt (D11 point 7)', () => {
       createTask(workflow, { ...draft, actor: writer, agentAttempt: { attemptId: ATTEMPT_ID } }),
     ).rejects.toMatchObject({ code: 'WORKFLOW_EXECUTOR_NOT_ALLOWED' });
   });
+
+  it('reworks the drafts of an earlier attempt after a review: edit, delete, their documents; never an approved Task', async () => {
+    const { dependencies, workflow } = agentDependencies();
+    await specificationWithDrafts(workflow);
+    await work(workflow, specification, { result: 'fail', feedback: 'Split the API.' });
+    await startAgentAttempt(
+      dependencies,
+      startInput({ actor: planner, expected: { step: 'breakdown' } }),
+    );
+    const turn = { actor: planner, agentAttempt: { attemptId: ATTEMPT_ID } };
+    const revision = async (taskId: string) =>
+      loadTask(workflow.catalogue, await workflow.store.read(SPEC), taskId).manifest.revision;
+
+    // Attempt 2 reworks the attempt-1 drafts of its step.
+    await expect(
+      assertAgentDraftTask(workflow, { specId: SPEC, taskId: 'screen', ...turn }),
+    ).resolves.toBeUndefined();
+    await expect(
+      editTask(workflow, {
+        specId: SPEC,
+        taskId: 'api',
+        expectedRevision: await revision('api'),
+        title: 'API, split',
+        ...turn,
+      }),
+    ).resolves.toMatchObject({ task: { title: 'API, split' } });
+    await expect(
+      removeTask(workflow, {
+        specId: SPEC,
+        taskId: 'screen',
+        expectedRevision: await revision('screen'),
+        ...turn,
+      }),
+    ).resolves.toMatchObject({ subject: { taskId: 'screen' } });
+
+    // An approved Task is not a draft any more: it is closed through the finish, never edited.
+    await setTaskStatus(workflow, { specId: SPEC, taskId: 'api', status: 'ready', actor: owner });
+    for (const write of [
+      () => assertAgentDraftTask(workflow, { specId: SPEC, taskId: 'api', ...turn }),
+      async () =>
+        removeTask(workflow, {
+          specId: SPEC,
+          taskId: 'api',
+          expectedRevision: await revision('api'),
+          ...turn,
+        }),
+    ]) {
+      await expect(write()).rejects.toMatchObject({
+        code: 'WORKFLOW_EXECUTOR_NOT_ALLOWED',
+        message: expect.stringMatching(/is ready, so leave it as it is.*task decision/) as unknown,
+      });
+    }
+  });
 });
 
 describe('E6 confirmation (A9, A10, A11)', () => {
@@ -670,7 +757,7 @@ describe('E6 confirmation (A9, A10, A11)', () => {
     expect(mine).toMatchObject({ status: 'draft', origin: { kind: 'manual' } });
   });
 
-  it('A11: a reviewer attempt keeps the reviewer archetype and profile in its context for every Turn, while the drafts it reviews are implementation Tasks', async () => {
+  it('A11: a reviewer attempt keeps the reviewer archetype and its instructions in its context for every Turn, while the drafts it reviews are implementation Tasks', async () => {
     const { dependencies, workflow } = agentDependencies();
     await specificationWithDrafts(workflow);
     const reviewer: AgentActor = {
@@ -693,7 +780,8 @@ describe('E6 confirmation (A9, A10, A11)', () => {
 
     for (const context of [started.context, continued.context]) {
       expect(context.step.id).toBe('breakdown-review');
-      expect(context.archetype).toMatchObject({ id: 'reviewer', profile: 'nevo-agents:reviewer' });
+      expect(context.archetype?.id).toBe('reviewer');
+      expect(context.archetype?.instructions).toContain('Review the change independently');
     }
 
     expect(

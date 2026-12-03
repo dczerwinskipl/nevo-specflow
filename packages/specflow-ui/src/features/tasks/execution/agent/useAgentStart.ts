@@ -1,4 +1,4 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type {
   AgentStepExecutionRequest,
@@ -8,6 +8,9 @@ import { useAppServices } from '../../../../app/useAppServices';
 import { invalidateAfterTaskChange } from '../../authoring/queries';
 import type { WorkflowSubjectRef } from '../api';
 import { workflowRefusalOf } from '../refusal';
+import { newId } from '../../../../shared/ids/newId';
+import { providerChecking } from './agentAttempt';
+import { POLL_MS } from './usePolling';
 
 /** What the owner chose for a fresh Session; a continued Session names nothing. */
 export type AgentChoice = Pick<AgentStepExecutionRequest, 'provider' | 'model' | 'effort'>;
@@ -29,15 +32,23 @@ function sameChoice(request: AgentStepExecutionRequest, choice: AgentChoice): bo
 /**
  * Run with agent for one subject: the check the dialog reads when it opens (the Runtime's answer
  * about the checkout and the agent, never cached) and the start. A refusal refreshes the subject too:
- * it usually means the position moved.
+ * it usually means the position moved. `handOver` (Hand to agent): the owner's attempt the start
+ * ends; the agent's next attempt of the step starts.
  */
-export function useAgentStart(subject: WorkflowSubjectRef, stepId: string, open: boolean) {
+export function useAgentStart(
+  subject: WorkflowSubjectRef,
+  stepId: string,
+  open: boolean,
+  handOver?: { readonly attempt: number },
+) {
   const { workflowExecutionApi } = useAppServices();
   const queryClient = useQueryClient();
   const { specId, taskId } = subject;
   const target: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
   // The request whose answer was lost: its retry resends exactly it, under the same idempotency key.
   const lost = useRef<AgentStepExecutionRequest>(undefined);
+  // The request in flight, so its live stages can be watched while it runs.
+  const [sending, setSending] = useState<string>();
 
   const check = useQuery({
     queryKey: ['workflow', 'agent-check', specId, taskId ?? null],
@@ -47,10 +58,14 @@ export function useAgentStart(subject: WorkflowSubjectRef, stepId: string, open:
     staleTime: 0,
     retry: false,
     refetchOnWindowFocus: false,
+    // A provider the Runtime is still checking (it just started) passes by itself: read again.
+    refetchInterval: (query) => (providerChecking(query.state.data?.agent) ? POLL_MS : false),
+    refetchIntervalInBackground: false,
   });
 
   // A refusal was not applied, so the next request is a new one; a lost answer keeps the request.
   const send = async (request: AgentStepExecutionRequest) => {
+    setSending(request.requestId);
     try {
       const result = await workflowExecutionApi.startAgentExecution(target, request);
       lost.current = undefined;
@@ -77,22 +92,27 @@ export function useAgentStart(subject: WorkflowSubjectRef, stepId: string, open:
         const reread = await check.refetch({ throwOnError: true });
         lost.current = undefined;
         position = reread.data?.position;
+        // A new attempt (a start, or a hand to the agent) that was made shows as the agent's attempt.
         if (
-          earlier.expected.attempt === undefined &&
+          (earlier.expected.attempt === undefined || earlier.expected.handOver === true) &&
           position?.step === stepId &&
-          position.attempt !== undefined
+          position.attempt !== undefined &&
+          position.handOver !== true
         ) {
           return { kind: 'earlier-attempt' };
         }
       }
 
       const request: AgentStepExecutionRequest = {
-        requestId: crypto.randomUUID(),
+        requestId: newId(),
         expected: {
           step: stepId,
-          ...(position?.step === stepId && position.attempt !== undefined
-            ? { attempt: position.attempt }
-            : {}),
+          // Hand to agent names the owner's attempt it was opened for; a moved run is refused.
+          ...(handOver
+            ? { attempt: handOver.attempt, handOver: true as const }
+            : position?.step === stepId && position.attempt !== undefined
+              ? { attempt: position.attempt }
+              : {}),
         },
         ...choice,
       };
@@ -102,5 +122,13 @@ export function useAgentStart(subject: WorkflowSubjectRef, stepId: string, open:
     onSettled: () => invalidateAfterTaskChange(queryClient, specId),
   });
 
-  return { check, start };
+  return {
+    check,
+    start,
+    /** The live stages of the start in flight (the Runtime's stream), when the backend has one. */
+    progressUrl:
+      start.isPending && sending !== undefined
+        ? workflowExecutionApi.agentExecutionEventsUrl?.(target, sending)
+        : undefined,
+  };
 }

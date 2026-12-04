@@ -65,7 +65,9 @@ policy:
   once; the login fingerprint is derived off the event loop). The CLI probes run again, in the
   background, only when that identity changed (a new or updated binary, another login or policy),
   when the last probe is older than 15 minutes, or when the descriptor was invalidated (a Turn's
-  launch found the login rejected, the installation changed or the protocol unsupported).
+  launch found the login rejected, the installation changed or the protocol unsupported). A Turn
+  whose process was lost or failed is no such evidence: the descriptor keeps its readiness and
+  models, and the next read probes again in the background.
 - **Check again** (`?recheck=true`, the owner's explicit recheck) probes now and is awaited.
 - **A Turn never runs on a stale answer**: validation and launch read the installation again and
   probe again first when its identity differs from the one probed.

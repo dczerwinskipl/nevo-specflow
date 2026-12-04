@@ -52,7 +52,7 @@ For healthy attached workspaces and regular configuration files this is
 Registry-only, canonical overview, workspace and document reads still start no Git processes,
 and Git-disabled reads never run these inherent fact queries either.
 
-A workflow mutation (a step start, an agent start with its owner commit and brief, finish, return or abandon, a Task change, together with the
+A workflow mutation (a step start, a whole agent start or Continue request from its first check to its Turn, finish, return or abandon, a Task change, together with the
 post actions of a finish) proves the Project Home **once per operation**: its first control-lock
 admission resolves it with Git, and the rest of the operation reuses those answers instead of
 resolving the Project Home again for every Specification lookup. A later lock section of the same
@@ -62,6 +62,15 @@ difference, including the stale proof of a lock retry, discards everything the o
 and proves the home with Git again. A checkout's verification (membership, linked identity marker
 and its ignore rules) is reused only within one lock section: it is discarded when a section ends
 and at every admission, because a checkout can change without changing the pinned home evidence.
+Nothing an operation verified outlives it: a continuation it started that runs after the operation
+settled (a timer, a stream handler) verifies in full, and a mutation it starts has its own scope.
+
+Outside an operation (Create's reservation and planning, a mutation preflight), each Specification
+lookup is one verification scope of its own: the registry read, every workspace inspection and the
+final registry re-read prove each checkout once and share the Project Home answers, so another linked
+checkout costs its own `rev-parse` pair and identity-marker ignore check, not a full resolution. The
+registry file is read afresh each time, so a binding changed during the scan is still refused, and
+the next lookup or admission verifies everything again.
 
 A stale open-time identity can only cause the following on a read, never a write: a deleted or
 moved workspace is reported `workspace_unavailable` by the filesystem check; a replaced or

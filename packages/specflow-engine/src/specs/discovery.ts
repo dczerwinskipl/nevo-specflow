@@ -8,6 +8,7 @@ import {
   isReadRequest,
   memoizeVerification,
   runReadRequest,
+  runVerifiedMutation,
 } from '../project/request-verification-memo';
 import { READ_GIT_CONCURRENCY, mapBounded } from '../concurrency';
 import { isValidSpecificationId, SpecificationError } from './model';
@@ -83,7 +84,21 @@ function listedInRequest(
   return memoizeVerification('specifications:' + root, () => listWorkspaceSpecifications(root));
 }
 
-async function discoverWithAdmission(
+/**
+ * One lookup verifies each checkout once: the registry read, the workspace inspections and the final
+ * registry re-read share the Git answers of this lookup (or of the operation or read request it runs
+ * in). The registry file itself is read afresh each time, so a binding changed during the scan is
+ * still refused.
+ */
+function discoverWithAdmission(
+  engine: SpecFlowEngine,
+  isIncluded?: (specId: string) => boolean,
+  writingSlugsByWorkspace?: ReadonlyMap<string, ReadonlySet<string>>,
+): Promise<readonly DiscoveredSpecification[]> {
+  return runVerifiedMutation(() => discoverInScope(engine, isIncluded, writingSlugsByWorkspace));
+}
+
+async function discoverInScope(
   engine: SpecFlowEngine,
   isIncluded?: (specId: string) => boolean,
   writingSlugsByWorkspace?: ReadonlyMap<string, ReadonlySet<string>>,

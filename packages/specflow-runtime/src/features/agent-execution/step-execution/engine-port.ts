@@ -60,6 +60,11 @@ export interface ActiveAgentAttempt {
  * check and the start.
  */
 export interface AgentStepEngine {
+  /**
+   * Runs `work` as one workflow operation: its Specification lookups and lock sections share one
+   * Git proof of the Project Home (each lock admission still proves it again). Absent: no sharing.
+   */
+  operation?<T>(work: () => Promise<T>): Promise<T>;
   actions(subject: WorkflowSubject): Promise<ActionProjection>;
   activeAttempt(subject: WorkflowSubject): Promise<ActiveAgentAttempt | undefined>;
   /** The phase of an execution claim, `undefined` when none exists. */
@@ -384,6 +389,7 @@ export function createAgentStepEngine(dependencies: {
         throw error;
       }
     },
+    operation: async (work) => inOperation(await dependencies.openAttempts(), work),
     async start(input) {
       const workflow = await dependencies.openWorkflow();
       const attempts = await dependencies.openAttempts();

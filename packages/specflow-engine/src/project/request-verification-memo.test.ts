@@ -1,0 +1,69 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import {
+  memoizeVerification,
+  provenInOperation,
+  rememberProvenInOperation,
+  runVerifiedMutation,
+} from './request-verification-memo';
+
+describe('verified mutation scope', () => {
+  it('shares a verification within the operation', async () => {
+    const compute = vi.fn(() => Promise.resolve('proved'));
+
+    await runVerifiedMutation(async () => {
+      await memoizeVerification('checkout:a', compute);
+      await memoizeVerification('checkout:a', compute);
+    });
+
+    expect(compute).toHaveBeenCalledTimes(1);
+  });
+
+  it('verifies in full in a continuation that outlives the operation', async () => {
+    const compute = vi.fn(() => Promise.resolve('proved'));
+    let release!: () => void;
+    const outlived = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let late: Promise<unknown> | undefined;
+
+    await runVerifiedMutation(async () => {
+      await memoizeVerification('checkout:a', compute);
+      rememberProvenInOperation('home', 'evidence');
+      // A handler the operation started, which runs after the operation settled.
+      late = outlived.then(async () => {
+        await memoizeVerification('checkout:a', compute);
+
+        return provenInOperation('home');
+      });
+    });
+    release();
+
+    await expect(late).resolves.toBeUndefined();
+    expect(compute).toHaveBeenCalledTimes(2);
+  });
+
+  it('starts its own operation from a continuation of an ended one', async () => {
+    const compute = vi.fn(() => Promise.resolve('proved'));
+    let release!: () => void;
+    const outlived = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let late: Promise<void> | undefined;
+
+    await runVerifiedMutation(() => {
+      late = outlived.then(() =>
+        runVerifiedMutation(async () => {
+          await memoizeVerification('checkout:a', compute);
+          await memoizeVerification('checkout:a', compute);
+        }),
+      );
+
+      return Promise.resolve();
+    });
+    release();
+    await late;
+
+    expect(compute).toHaveBeenCalledTimes(1);
+  });
+});

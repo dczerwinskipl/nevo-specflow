@@ -34,6 +34,11 @@ interface VerificationScope {
   readonly gitBacked?: true;
   /** Evidence a workflow mutation proved with Git, by kind (the control-lock home proof). */
   readonly proven?: Map<string, unknown>;
+  /**
+   * The workflow mutation's work settled. A continuation that outlives it (a timer or a stream
+   * handler it started) still sees this scope, but remembers nothing and verifies in full.
+   */
+  ended?: true;
 }
 const scope = new AsyncLocalStorage<VerificationScope>();
 
@@ -68,11 +73,22 @@ export function runGitFreeMutation<T>(work: () => Promise<T>): Promise<T> {
  * existing scope (a read, or the same mutation) the work keeps that scope.
  */
 export function runVerifiedMutation<T>(work: () => Promise<T>): Promise<T> {
-  if (scope.getStore()) {
+  const current = scope.getStore();
+  if (current && current.ended === undefined) {
     return work();
   }
 
-  return scope.run({ memo: new Map(), gitBacked: true, proven: new Map() }, work);
+  const operation: VerificationScope = { memo: new Map(), gitBacked: true, proven: new Map() };
+
+  return scope.run(operation, async () => {
+    try {
+      return await work();
+    } finally {
+      operation.ended = true;
+      operation.memo?.clear();
+      operation.proven?.clear();
+    }
+  });
 }
 
 /** True while verification must not use Git (read request or Git-free mutation). */
@@ -91,7 +107,8 @@ export function memoizeVerification<T>(
   compute: () => Promise<T>,
   options: { readonly refresh?: boolean } = {},
 ): Promise<T> {
-  const memo = scope.getStore()?.memo;
+  const current = scope.getStore();
+  const memo = current?.ended ? undefined : current?.memo;
   if (!memo) {
     return compute();
   }
@@ -112,7 +129,9 @@ export function memoizeVerification<T>(
  * The caller decides whether that proof still applies (it compares fresh on-disk evidence with it).
  */
 export function provenInOperation<T>(key: string): T | undefined {
-  return scope.getStore()?.proven?.get(key) as T | undefined;
+  const current = scope.getStore();
+
+  return current?.ended ? undefined : (current?.proven?.get(key) as T | undefined);
 }
 
 /** Record evidence just proved with Git for the rest of the workflow mutation (no-op outside one). */

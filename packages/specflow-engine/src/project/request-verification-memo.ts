@@ -61,7 +61,8 @@ export function runReadRequest<T>(work: () => Promise<T>): Promise<T> {
  * memoised: each admission step re-checks the disk.
  */
 export function runGitFreeMutation<T>(work: () => Promise<T>): Promise<T> {
-  if (scope.getStore()) {
+  const current = scope.getStore();
+  if (current && current.ended === undefined) {
     return work();
   }
 
@@ -136,7 +137,10 @@ export function provenInOperation<T>(key: string): T | undefined {
 
 /** Record evidence just proved with Git for the rest of the workflow mutation (no-op outside one). */
 export function rememberProvenInOperation(key: string, value: unknown): void {
-  scope.getStore()?.proven?.set(key, value);
+  const current = scope.getStore();
+  if (current?.ended === undefined) {
+    current?.proven?.set(key, value);
+  }
 }
 
 /**

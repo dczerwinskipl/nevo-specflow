@@ -63,7 +63,11 @@ and proves the home with Git again. A checkout's verification (membership, linke
 and its ignore rules) is reused only within one lock section: it is discarded when a section ends
 and at every admission, because a checkout can change without changing the pinned home evidence.
 Nothing an operation verified outlives it: a continuation it started that runs after the operation
-settled (a timer, a stream handler) verifies in full, and a mutation it starts has its own scope.
+settled (a timer, a stream handler) verifies in full, and a mutation it starts then has its own
+scope. While the operation is still running, such work (an agent's claim admitted while its Turn
+starts) joins the operation; every lock admission still compares the pinned evidence and verifies
+the checkouts again. Work after an agent request's last lock section, such as rendering the brief,
+reuses the request's Project Home answers and decides nothing under the lock.
 
 Outside an operation (Create's reservation and planning, a mutation preflight), each Specification
 lookup is one verification scope of its own: the registry read, every workspace inspection and the

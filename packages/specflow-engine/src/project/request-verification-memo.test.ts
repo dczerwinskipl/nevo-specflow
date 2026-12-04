@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  isReadRequest,
   memoizeVerification,
   provenInOperation,
   rememberProvenInOperation,
+  runGitFreeMutation,
+  runReadRequest,
   runVerifiedMutation,
 } from './request-verification-memo';
 
@@ -65,5 +68,25 @@ describe('verified mutation scope', () => {
     await late;
 
     expect(compute).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps a Git-free mutation and a read disk-only in a continuation of an ended operation', async () => {
+    let release!: () => void;
+    const outlived = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let late: Promise<boolean[]> | undefined;
+
+    await runVerifiedMutation(() => {
+      late = outlived.then(async () => [
+        await runGitFreeMutation(() => Promise.resolve(isReadRequest())),
+        await runReadRequest(() => Promise.resolve(isReadRequest())),
+      ]);
+
+      return Promise.resolve();
+    });
+    release();
+
+    await expect(late).resolves.toEqual([true, true]);
   });
 });

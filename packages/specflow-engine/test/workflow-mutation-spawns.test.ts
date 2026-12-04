@@ -261,7 +261,8 @@ describe('verification reused within one lookup or operation', () => {
         }),
       ).rejects.toThrow(/ignore rules/u);
     });
-    // Nothing of the operation is remembered after it: a later lookup refuses too.
+    // The checkout stays refused by a later lookup (a continuation that outlives the operation is
+    // covered by request-verification-memo.test.ts).
     await expect(resolveSpecification(engine, spec.specId)).rejects.toThrow(/ignore rules/u);
   }, 240_000);
 });

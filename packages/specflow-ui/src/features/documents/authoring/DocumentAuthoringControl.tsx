@@ -48,12 +48,15 @@ export function DocumentAuthoringControl({
   const document = tree.data?.documents.find((entry) => entry.id === session.document.id);
   const authoring = document?.authoring;
   const action = document?.actions.authoring;
-  const label =
-    authoring?.state === 'draft'
-      ? t('documents.authoring.draft')
-      : authoring?.state === 'ready'
-        ? t('documents.authoring.ready')
-        : t('documents.authoring.unspecified');
+  const label = tree.isError
+    ? t('documents.authoring.unavailable')
+    : tree.isPending
+      ? t('common.loading')
+      : authoring?.state === 'draft'
+        ? t('documents.authoring.draft')
+        : authoring?.state === 'ready'
+          ? t('documents.authoring.ready')
+          : t('documents.authoring.unspecified');
   const owned = operation?.documentId === session.document.id;
   const error = owned ? operation?.error : undefined;
   const reason = action?.reason
@@ -82,11 +85,7 @@ export function DocumentAuthoringControl({
               aria-label={t('documents.authoring.accessible', { state: label })}
               title={action?.available === false ? reason : t('documents.authoring.savedScope')}
             >
-              {tree.isError
-                ? t('documents.authoring.unavailable')
-                : tree.isPending
-                  ? t('common.loading')
-                  : label}
+              {label}
             </Button>
           </MenuTrigger>
           <MenuContent align="end" aria-describedby={noteId}>

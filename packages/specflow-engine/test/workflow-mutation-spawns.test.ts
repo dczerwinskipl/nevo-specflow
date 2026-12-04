@@ -6,6 +6,7 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  bindSpecToWorkspace,
   bootstrapProjectHome,
   createSpecificationForTesting,
   createTask,
@@ -15,6 +16,8 @@ import {
   openWorkflow,
   resolveSpecification,
   startSpecificationExecution,
+  updateWorkspaceRegistry,
+  type SpecFlowEngine,
 } from '../src/testing';
 import type { WorkflowPostActions } from '../src/workflow/operations/post-actions';
 import { commitStaged, createGitTestProject, git } from './support/git-project';
@@ -209,4 +212,56 @@ describe('workflow mutation Git process budget (per operation)', () => {
     },
     240_000,
   );
+});
+
+describe('verification reused within one lookup or operation', () => {
+  it('refuses a lookup whose registry binding changed during its own scan', async () => {
+    const { engine, spec } = await linkedSpecification();
+    const workspaceId = (await engine.readRegistry()).workspaces.find(
+      (workspace) => workspace.root === spec.workspaceRoot,
+    )!.workspaceId;
+    let reads = 0;
+    const racing: SpecFlowEngine = {
+      ...engine,
+      async readRegistry() {
+        const snapshot = await engine.readRegistry();
+        reads++;
+        if (reads === 1) {
+          // Another writer changes the bindings while this lookup scans the checkouts.
+          await updateWorkspaceRegistry(engine.context, (registry) =>
+            bindSpecToWorkspace(registry, randomUUID(), workspaceId),
+          );
+        }
+
+        return snapshot;
+      },
+    };
+
+    await expect(resolveSpecification(racing, spec.specId)).rejects.toMatchObject({
+      code: 'SPEC_CONFLICT',
+    });
+  }, 240_000);
+
+  it('re-verifies a checkout changed outside the operation at its next lock admission', async () => {
+    const { engine, spec } = await linkedSpecification();
+    const workflow = await openWorkflow(engine);
+
+    await workflow.operation!(async () => {
+      // A lookup before the lock proves the checkout for this operation.
+      await resolveSpecification(engine, spec.specId);
+      // Its identity marker is no longer ignored (an external change to the checkout).
+      await writeFile(join(spec.workspaceRoot, '.gitignore'), '');
+
+      // The lock admission verifies every checkout again: the start refuses.
+      await expect(
+        startSpecificationExecution(workflow, {
+          specId: spec.specId,
+          archetype: 'feature',
+          actor: owner,
+        }),
+      ).rejects.toThrow(/ignore rules/u);
+    });
+    // Nothing of the operation is remembered after it: a later lookup refuses too.
+    await expect(resolveSpecification(engine, spec.specId)).rejects.toThrow(/ignore rules/u);
+  }, 240_000);
 });

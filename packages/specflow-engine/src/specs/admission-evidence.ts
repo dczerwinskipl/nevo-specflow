@@ -58,10 +58,15 @@ export class PinnedCheckoutsStaleError extends Error {
 /**
  * Prove every bound linked checkout with Git (outside any lock) and pin its evidence. A checkout
  * that cannot be proved is left unpinned: the admission verifies it with Git and refuses as before.
+ * `undefined` when no linked checkout is bound: there is nothing to move out of the lock.
  */
-export function pinBoundCheckouts(engine: SpecFlowEngine): Promise<PinnedCheckouts> {
+export function pinBoundCheckouts(engine: SpecFlowEngine): Promise<PinnedCheckouts | undefined> {
   return runVerifiedMutation(async () => {
     const registry = await engine.readRegistry();
+    if (boundLinked(registry).length === 0) {
+      return undefined;
+    }
+
     const homeRoot = engine.context.project.homeRoot;
     const configListing = await configListingOf(homeRoot);
     const shared = await sharedEvidence(engine, homeRoot, configListing);

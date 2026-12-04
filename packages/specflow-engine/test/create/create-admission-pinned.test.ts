@@ -79,13 +79,15 @@ async function gitDuring<T>(work: () => Promise<T>): Promise<{ result: T; spawns
   }
 }
 
-const admit = (engine: SpecFlowEngine, pinned: Awaited<ReturnType<typeof pinBoundCheckouts>>) =>
-  runVerifiedMutation(() => admitPinnedCheckouts(engine, pinned));
+const admit = (
+  engine: SpecFlowEngine,
+  pinned: NonNullable<Awaited<ReturnType<typeof pinBoundCheckouts>>>,
+) => runVerifiedMutation(() => admitPinnedCheckouts(engine, pinned));
 
 describe('Create admission with checkouts pinned before the lock (real Git)', () => {
   it('confirms every pinned checkout with one Git process, whatever their count', async () => {
     const { engine } = await projectWithLinked(3);
-    const pinned = await pinBoundCheckouts(engine);
+    const pinned = (await pinBoundCheckouts(engine))!;
     expect(pinned.checkouts.size).toBe(3);
 
     const { spawns } = await gitDuring(() => admit(engine, pinned));
@@ -206,7 +208,7 @@ describe('Create admission with checkouts pinned before the lock (real Git)', ()
     'refuses the pin when %s changed after the proof',
     async (_, change) => {
       const project = await projectWithLinked(1);
-      const pinned = await pinBoundCheckouts(project.engine);
+      const pinned = (await pinBoundCheckouts(project.engine))!;
 
       await change(project);
 

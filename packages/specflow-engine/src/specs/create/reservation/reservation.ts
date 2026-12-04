@@ -381,6 +381,12 @@ async function reserveWithPinnedCheckouts<T>(
   engine: SpecFlowEngine,
   reserve: (pinned: PinnedCheckouts | undefined) => Promise<T>,
 ): Promise<T> {
+  // With Git off the admission runs no Git at all: nothing to pin.
+  const git = await readProjectGitPolicy(engine.context).catch(() => undefined);
+  if (git?.policy.enabled !== true) {
+    return reserve(undefined);
+  }
+
   for (let attempt = 1; attempt <= PINNED_ADMISSION_ATTEMPTS; attempt++) {
     const pinned = await pinBoundCheckouts(engine).catch(() => undefined);
     if (!pinned) {

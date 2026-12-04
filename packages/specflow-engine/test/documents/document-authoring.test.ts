@@ -1,3 +1,5 @@
+import { flushDocumentCommits } from '../../src/specs/documents/queue/flush';
+import { git } from '../support/git-project';
 import { randomUUID } from 'node:crypto';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -52,6 +54,41 @@ describe('durable authoring declarations', () => {
       applyDocumentChange(project.engine, project.specId, randomUUID(), request),
     ).rejects.toMatchObject({ code: 'DOCUMENT_REVISION_CONFLICT' });
     expect(await text(project, 'notes-1.md')).toBe('# External edit');
+  });
+
+  it('commits only registry metadata and a repeated current declaration creates no empty commit', async () => {
+    const project = await writableProject({ git: true });
+    const checkout = { workspaceId: project.workspaceId, root: project.root };
+    const before = git(project.root, 'rev-parse', 'HEAD');
+    const tree = await readSpecificationDocumentTree(project.engine, project.specId);
+    const document = tree.documents.find((entry) => entry.id === 'notes-1')!;
+    await applyDocumentChange(project.engine, project.specId, randomUUID(), {
+      action: 'authoring',
+      documentId: document.id,
+      state: 'ready',
+      expectedRevision: document.revision,
+      expectedAuthoringRevision: document.authoring!.revision,
+    });
+    await flushDocumentCommits(project.engine, checkout);
+    expect(git(project.root, 'rev-list', '--count', `${before}..HEAD`)).toBe('1');
+    expect(git(project.root, 'show', '--name-only', '--format=', 'HEAD')).toBe(
+      'specs/active/hand/specification.yaml',
+    );
+    const head = git(project.root, 'rev-parse', 'HEAD');
+    const current = (
+      await readSpecificationDocumentTree(project.engine, project.specId)
+    ).documents.find((entry) => entry.id === document.id)!;
+    const result = await applyDocumentChange(project.engine, project.specId, randomUUID(), {
+      action: 'authoring',
+      documentId: document.id,
+      state: 'ready',
+      expectedRevision: current.revision,
+      expectedAuthoringRevision: current.authoring!.revision,
+    });
+    await flushDocumentCommits(project.engine, checkout);
+    expect(result.commit.state).toBe('not-applicable');
+    expect(git(project.root, 'rev-parse', 'HEAD')).toBe(head);
+    expect(git(project.root, 'status', '--porcelain')).toBe('');
   });
 
   it('rechecks saved content during reservation and refuses without publishing metadata if it changes', async () => {

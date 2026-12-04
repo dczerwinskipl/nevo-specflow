@@ -16,6 +16,7 @@ import {
   type WorkspaceRegistry,
 } from '../project/workspace/registry/registry';
 import type { WorkspaceRegistration } from '../project/workspace/registry/types';
+import { READ_GIT_CONCURRENCY, mapBounded } from '../concurrency';
 import { isValidSpecificationId } from './model';
 
 /**
@@ -74,12 +75,18 @@ export function pinBoundCheckouts(engine: SpecFlowEngine): Promise<PinnedCheckou
       string,
       { readonly root: string; readonly evidence: readonly PhysicalEntry[] }
     >();
-    for (const registration of boundLinked(registry)) {
-      const pinned = await pinCheckout(engine, registration).catch(() => undefined);
+    // Checkouts are independent: proved concurrently, like discovery inspects them.
+    const known = new Set(shared.map((entry) => entry.path));
+    const linked = boundLinked(registry);
+    const proofs = await mapBounded(linked, READ_GIT_CONCURRENCY, (registration) =>
+      pinCheckout(engine, registration, known).catch(() => undefined),
+    );
+    linked.forEach((registration, index) => {
+      const pinned = proofs[index];
       if (pinned) {
         checkouts.set(workspaceVerificationKey(registration.root, registration), pinned);
       }
-    }
+    });
 
     // The listing and the shared evidence held for the whole verification.
     if (
@@ -131,19 +138,21 @@ async function confirmPinned(engine: SpecFlowEngine, pinned: PinnedCheckouts): P
     throw new PinnedCheckoutsStaleError('repository configuration or ignore files changed');
   }
 
-  for (const registration of boundLinked(registry)) {
+  const linked = boundLinked(registry).flatMap((registration) => {
     const key = workspaceVerificationKey(registration.root, registration);
     const proof = pinned.checkouts.get(key);
-    if (!proof) {
-      continue;
-    }
 
-    if (!isDeepStrictEqual(await reread(proof.evidence), proof.evidence)) {
+    return proof ? [{ registration, key, proof }] : [];
+  });
+  // Filesystem reads only: every checkout's evidence is read concurrently.
+  const current = await Promise.all(linked.map(({ proof }) => reread(proof.evidence)));
+  linked.forEach(({ registration, key, proof }, index) => {
+    if (!isDeepStrictEqual(current[index], proof.evidence)) {
       throw new PinnedCheckoutsStaleError(`the checkout ${registration.workspaceId} changed`);
     }
 
     seedVerification(key, proof.root);
-  }
+  });
 }
 
 /** The linked checkouts discovery scans: those a valid binding names (see `discoverWithAdmission`). */
@@ -169,8 +178,12 @@ function boundLinked(registry: WorkspaceRegistry): WorkspaceRegistration[] {
 async function pinCheckout(
   engine: SpecFlowEngine,
   registration: WorkspaceRegistration,
+  /** Paths the shared evidence pins already (the repository and global configuration). */
+  shared: ReadonlySet<string>,
 ): Promise<{ readonly root: string; readonly evidence: readonly PhysicalEntry[] }> {
-  const paths = await checkoutEvidencePaths(registration.root);
+  const paths = (await checkoutEvidencePaths(registration.root)).filter(
+    (path) => !shared.has(path),
+  );
   const before = await reread(paths.map((path) => ({ path, kind: 'missing' as const })));
   const root = await verifyWorkspaceRoot(engine.context, registration.root, registration);
   const after = await reread(before);

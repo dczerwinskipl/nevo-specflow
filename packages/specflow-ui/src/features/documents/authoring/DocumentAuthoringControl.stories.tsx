@@ -146,7 +146,7 @@ export const ExplicitSavedContentChoice: Story = {
     await waitFor(() => expect(trigger).toBeEnabled());
     await userEvent.click(trigger);
     const menu = await within(document.body).findByRole('menu');
-    await expect(within(menu).getByText('Dotyczy zapisanej treści.')).toBeVisible();
+    await waitFor(() => expect(within(menu).getByText('Dotyczy zapisanej treści.')).toBeVisible());
     await expect(within(menu).getByRole('menuitemradio', { name: 'Draft' })).toHaveAttribute(
       'aria-checked',
       'true',
@@ -155,7 +155,9 @@ export const ExplicitSavedContentChoice: Story = {
     await waitFor(() =>
       expect(canvas.getByRole('button', { name: 'Stan autora: Ready' })).toBeEnabled(),
     );
-    await expect(canvas.getByRole('button', { name: 'Stan autora: Ready' })).toHaveFocus();
+    await waitFor(() =>
+      expect(canvas.getByRole('button', { name: 'Stan autora: Ready' })).toHaveFocus(),
+    );
   },
 };
 export const PreviewOnlyText: Story = {

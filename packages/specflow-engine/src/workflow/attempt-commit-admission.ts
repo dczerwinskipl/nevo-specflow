@@ -132,7 +132,7 @@ export function guardAttemptCommits(
         await assertNoAttemptCommitWait(holds, specId);
       }
 
-      await store.apply(specId, change);
+      return store.apply(specId, change);
     },
   };
 }

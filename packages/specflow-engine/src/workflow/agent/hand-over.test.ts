@@ -113,7 +113,10 @@ describe('Hand to agent', () => {
       step: 'requirements',
       attempt: 2,
     });
-    expect(fixture.state.ownerChanges).toHaveLength(1);
+    // Only the subject's own workflow state, by its operations: no sweep of the Specification.
+    expect(fixture.state.ownerChanges.map((event) => event.operationIds)).toEqual([
+      ['owner-operation'],
+    ]);
     expect(fixture.journal.journals.get(ATTEMPT_ID)).toMatchObject({
       step: 'requirements',
       attempt: 2,
@@ -160,6 +163,29 @@ describe('Hand to agent', () => {
     await expect(hand(fixture)).rejects.toMatchObject({
       code: 'WORKFLOW_OWNER_WORK_UNCOMMITTED',
       attribution: { paths: ['specs/active/a/plan.md', 'src/a.ts'], count: 2 },
+    });
+    expect(fixture.state.ownerChanges).toHaveLength(0);
+    expect(fixture.journal.journals.size).toBe(0);
+    expect((await fixture.workflow.store.read(SPEC)).specification?.revision).toBe(
+      before.specification?.revision,
+    );
+  });
+
+  it("refuses the owner's other uncommitted workflow state before anything is committed", async () => {
+    const fixture = await ownerHolds();
+    const other = 'specs/active/a/.execution/tasks/b.yaml';
+    fixture.state.ownerWorkflowState = [STATE, other];
+    // The hand commits only the owner's own workflow state of the subject.
+    fixture.state.ownerStartCommit = { operationIds: ['own-operation'], paths: [STATE] };
+    fixture.state.attribution = {
+      paths: [engineWritten(STATE), engineWritten(other)],
+      incomplete: false,
+    };
+    const before = await fixture.workflow.store.read(SPEC);
+
+    await expect(hand(fixture)).rejects.toMatchObject({
+      code: 'WORKFLOW_OWNER_STATE_UNCOMMITTED',
+      attribution: { paths: [other], count: 1 },
     });
     expect(fixture.state.ownerChanges).toHaveLength(0);
     expect(fixture.journal.journals.size).toBe(0);

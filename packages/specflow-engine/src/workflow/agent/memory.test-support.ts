@@ -77,6 +77,12 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
     ownerChanges: [] as OwnerChangeEvent[],
     /** The owner's execution state still uncommitted (`ownerWorkflowState`). */
     ownerWorkflowState: [] as string[],
+    /**
+     * What a new attempt's start commits (`ownerStartCommit`); absent: all of `ownerWorkflowState`,
+     * as one owner operation.
+     */
+    ownerStartCommit: undefined as
+      { operationIds: readonly string[]; paths: readonly string[] } | undefined,
   };
   /** The agent context: one overview, no document types; every document file hashes `documentSha`. */
   const context: AgentContextSource = {
@@ -177,7 +183,8 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
       }
 
       events.push('store');
-      await workflow.store.apply(specId, change);
+
+      return workflow.store.apply(specId, change);
     },
   };
   const dependencies: AgentAttemptDependencies = {
@@ -205,6 +212,13 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
     ledger: () => Promise.resolve([...state.ledger]),
     specification: () => Promise.resolve(undefined),
     ownerWorkflowState: () => Promise.resolve([...state.ownerWorkflowState]),
+    ownerStartCommit: () =>
+      Promise.resolve(
+        state.ownerStartCommit ?? {
+          operationIds: state.ownerWorkflowState.length > 0 ? ['owner-operation'] : [],
+          paths: [...state.ownerWorkflowState],
+        },
+      ),
     finalize: {
       store: () => finalizeStore,
       settleClaim(intent, receipt) {

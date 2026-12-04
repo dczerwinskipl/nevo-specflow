@@ -9,6 +9,7 @@ import {
   type ReturnToStepResult,
 } from '../../operations/return';
 import { agentAttemptBindingOf, type WorkflowSubject } from '../../state/model';
+import { ownOperationIds } from '../../state/store';
 import type { AgentAttemptDependencies } from '../dependencies';
 import {
   isAttemptJournalSettled,
@@ -66,17 +67,20 @@ export function returnDuringAgentAttempt(
   const operation = workflow.operation ?? ((work) => work());
 
   return operation(async () => {
-    const result = await returnInSection(dependencies, request);
+    const { result, operationIds } = await returnInSection(dependencies, request);
 
     // A return that applied now is the owner's change: committed by the owner's commit.
-    return result.kind === 'returned' ? withReturnCommitted(workflow, request, result) : result;
+    return result.kind === 'returned'
+      ? withReturnCommitted(workflow, request, result, operationIds)
+      : result;
   });
 }
 
+/** The result, with the commit operation id of the return's own change when it applied now. */
 function returnInSection(
   dependencies: AgentAttemptDependencies,
   request: ReturnToStepInput,
-): Promise<OwnerReturnResult> {
+): Promise<{ readonly result: OwnerReturnResult; readonly operationIds: readonly string[] }> {
   const { workflow } = dependencies;
 
   return workflow.serialize(async () => {
@@ -111,27 +115,33 @@ function returnInSection(
     });
 
     if (!journal || !claim || !isUnsettled(claim.phase)) {
-      await workflow.store.apply(request.subject.specId, plan.change);
+      const applied = await workflow.store.apply(request.subject.specId, plan.change);
       if (journal) {
         await recordApplied(dependencies, { ...journal, returnRequest: returnRequest('applied') });
       }
 
-      return { kind: 'returned', ...plan.result };
+      return {
+        result: { kind: 'returned', ...plan.result },
+        operationIds: ownOperationIds(applied),
+      };
     }
 
     await admitUnderOwnTurn(dependencies, request.subject.specId, claim.turn.invocationId);
     await dependencies.journal.publish({ ...journal, returnRequest: returnRequest('requested') });
 
     return {
-      kind: 'return-requested',
-      subject: request.subject,
-      to: request.step,
-      attemptId: journal.operationId,
-      step: journal.step,
-      attempt: journal.attempt,
-      sessionId: journal.actor.details.sessionId ?? '',
-      turnId: claim.turn.turnId,
-      requestedAt: at,
+      result: {
+        kind: 'return-requested',
+        subject: request.subject,
+        to: request.step,
+        attemptId: journal.operationId,
+        step: journal.step,
+        attempt: journal.attempt,
+        sessionId: journal.actor.details.sessionId ?? '',
+        turnId: claim.turn.turnId,
+        requestedAt: at,
+      },
+      operationIds: [],
     };
   });
 }

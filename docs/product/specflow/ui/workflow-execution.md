@@ -157,6 +157,23 @@ opened by the header's history toggle.
   document). A step that produces Tasks lists the drafts it proposed earlier, ticked: ticked drafts stay
   drafts, unticked ones are cancelled, Tasks created by hand are not affected; keeping a draft that
   depends on an unticked one is refused in the dialog.
+- **What the commit did.** With automatic commits off, a Finish, a Return, a Confirm, a Reject and a
+  Retry commit commit only their own workflow changes. When that commit left something behind, the
+  Now block says so beside the subject's position (the latest such change of the subject; until its
+  next attempt is active), keeping the change ("The step is finished.", "The run is back at the
+  earlier step.", "The result is confirmed.", "The result is rejected.", "The commit was tried
+  again.") apart from its commit: a file edited outside SpecFlow ("… stay uncommitted …. Commit those
+  files in Repository → Commit; otherwise Close includes them."), shared workflow files that also
+  hold other uncommitted workflow changes ("The shared workflow files stay uncommitted because they
+  also hold other uncommitted workflow changes, … (<paths>). Commit them in Repository → Commit."),
+  earlier changes that cannot be separated from it ("The workflow files of this change also hold
+  earlier changes that cannot be separated from it, so SpecFlow made no commit (files: <paths>).
+  Commit them together in Repository → Commit."), a change already recorded earlier, so no commit was
+  made now ("SpecFlow made no commit now, because this change was already recorded earlier. …"), a
+  Retry commit with nothing left to commit ("Nothing was left to commit, so no new commit was
+  made."), and a commit that failed ("Its workflow state
+  was not committed (<code>): it stays uncommitted. Commit it in Repository → Commit …"). A commit
+  that took everything says nothing more.
 - **Exit gates.** The selected result lists the gates it needs (met ones as satisfied checks, unmet
   ones with what is missing, in the attention tone, and an action such as opening or creating the
   document): here the gate refuses the action the person is about to take. While one is unmet Finish
@@ -484,6 +501,12 @@ started.") with **Check again** inside the alert. Then, in order:
      block it. The paths as the Close dialog lists them (five, then "and N more"), the checkout's
      folder with **Copy path** where the workspace is registered, "Commit them, or undo the ones you
      do not need, then check again." There is no discard action.
+   - **Commit the other workflow changes first** (`owner-state-uncommitted`): SpecFlow's workflow
+     files of the specification hold changes that are not committed yet and are not this step's own
+     (another task's take-over or edit, a change a commit held back). Before an agent starts, SpecFlow
+     commits only the workflow state of this step, and the agent must not start on top of other
+     uncommitted changes. The paths as above, then "Commit these files in Repository → Commit, then
+     check again." Hand to agent shows the same blocker.
    - **No agent is chosen for <step>**: which agent role does the step and that the project names
      no agent and model for it yet; the fix is the project's agent settings (there is no link). The
      Session section then shows "Agent and model not chosen", never a preselected picker.

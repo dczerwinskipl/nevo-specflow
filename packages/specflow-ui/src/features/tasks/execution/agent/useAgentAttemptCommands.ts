@@ -3,6 +3,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useAppServices } from '../../../../app/useAppServices';
 import { invalidateAfterTaskChange } from '../../authoring/queries';
 import type { WorkflowSubjectRef } from '../api';
+import { commitResultKey } from '../commitResult';
 import { workflowRefusalOf } from '../refusal';
 import { newId } from '../../../../shared/ids/newId';
 
@@ -115,11 +116,13 @@ export function useAgentAttemptCommands(subject: WorkflowSubjectRef, headingId?:
     },
   });
   const retryCommit = useMutation({
+    mutationKey: commitResultKey(target, 'retry'),
     mutationFn: (attempt: { readonly step: string; readonly attempt: number }) =>
       workflowExecutionApi.retryAttemptCommit(target, attempt),
     onSettled: settle,
   });
   const confirm = useMutation({
+    mutationKey: commitResultKey(target, 'confirm'),
     mutationFn: (request: ConfirmRequest) =>
       workflowExecutionApi.confirmResult(target, {
         requestId: confirmKey.next(request),
@@ -132,6 +135,7 @@ export function useAgentAttemptCommands(subject: WorkflowSubjectRef, headingId?:
     },
   });
   const reject = useMutation({
+    mutationKey: commitResultKey(target, 'reject'),
     mutationFn: (request: RejectRequest) =>
       workflowExecutionApi.rejectResult(target, { requestId: rejectKey.next(request), ...request }),
     onSettled: (_result, error) => {

@@ -174,6 +174,7 @@ const BASELINE_REASONS: Partial<
   WORKFLOW_DIRTY_BASELINE: 'dirty-baseline',
   WORKFLOW_BASELINE_CHANGED: 'baseline-changed',
   WORKFLOW_OWNER_WORK_UNCOMMITTED: 'owner-work-uncommitted',
+  WORKFLOW_OWNER_STATE_UNCOMMITTED: 'owner-state-uncommitted',
 };
 
 /** Runs `work` as one workflow operation of `attempts` (one Git proof of the Project Home). */

@@ -43,7 +43,7 @@ import {
 import { ledgerOwnerKey } from '../durable/ledger/model';
 import { SharedResourceError } from '../durable/claims';
 import { resourcesForManualCommit } from './claims';
-import { gitRefusal, manualCommitError } from './errors';
+import { closureUnprovableError, gitRefusal, manualCommitError } from './errors';
 import {
   findManualCommitJournal,
   listManualCommitJournals,
@@ -68,6 +68,7 @@ import type { ManualCommitPorts, ManualCommitRuntime, ManualCommitTarget } from 
 import {
   declaredEdited,
   editedSince,
+  operationsRevisionOf,
   revisionOfScope,
   scopeEntriesOf,
   selectEntries,
@@ -102,6 +103,12 @@ export interface ManualCommitRequestFields {
   readonly declared?: readonly DeclaredCommitPath[];
   /** `paths` were selected by the entries' durable authors (see `closureOf`); internal only. */
   readonly authorsJudged?: boolean;
+  /**
+   * `operationsRevisionOf` the scope's entries the caller planned on (`commitExecutionState`): any
+   * operation recorded since refuses (`MANUAL_COMMIT_STALE`, cause `operations-changed`). Never set
+   * by a transport.
+   */
+  readonly operationsRevision?: string;
   /** Declared paths may be edited ledger paths (see the module comment); internal only. */
   readonly adoptEdited?: boolean;
   /** Who asks (the owner's commit of checkout files), recorded in the journal; internal only. */
@@ -183,6 +190,18 @@ export async function admitManualCommit(
     throw manualCommitError('stale', 'The uncommitted changes changed; reload them.');
   }
 
+  // The operations the caller planned on (who wrote each path), not only the content.
+  if (
+    request.operationsRevision !== undefined &&
+    request.operationsRevision !== operationsRevisionOf(entries)
+  ) {
+    throw manualCommitError(
+      'stale',
+      'The workflow changes this commit was planned on changed; it is planned again.',
+      { cause: 'operations-changed' },
+    );
+  }
+
   // 5. The subset. Adopted (edited) ledger paths are checked for closure with the selection.
   const ledgerPaths = new Set(entries.map((entry) => entry.path));
   const adopted =
@@ -206,6 +225,10 @@ export async function admitManualCommit(
     new Set(request.unlinkedPaths ?? []),
     request.authorsJudged === true,
   );
+  if (!check.ok && check.kind === 'closure-unprovable') {
+    throw closureUnprovableError(check.paths, target.scope);
+  }
+
   if (!check.ok) {
     throw manualCommitError(
       'subset-invalid',

@@ -80,6 +80,7 @@ type AttributionCode = Extract<
   | 'WORKFLOW_UNDECLARED_CHANGES'
   | 'WORKFLOW_NESTED_REPOSITORY'
   | 'WORKFLOW_OWNER_WORK_UNCOMMITTED'
+  | 'WORKFLOW_OWNER_STATE_UNCOMMITTED'
 >;
 
 /** An attribution refusal: what it refuses is in `code`, the paths in `attribution`. */
@@ -183,16 +184,19 @@ export function assertNoOwnerWork(facts: AttributionFacts, ownerState: readonly 
 }
 
 /**
- * The refusal of a new agent attempt while SpecFlow's own workflow state of the Specification is
- * uncommitted after the start's owner commit (it held or failed): the agent's start and finish would
- * write into those files, and its attempt commit would refuse them as mixed.
+ * The refusal of a new agent attempt while SpecFlow's workflow state of the Specification holds
+ * uncommitted changes the start does not commit (#259): it commits only the owner's own workflow
+ * state of the subject, and the agent's start and finish would write into the rest, whose changes its
+ * attempt commit would then take or refuse as mixed. Explained before action (the start form's
+ * blocker) and refused again after the start's commit, naming the files.
  */
 export function ownerStateUncommitted(paths: readonly string[]): AttributionRefusalError {
   return new AttributionRefusalError(
-    'WORKFLOW_DIRTY_BASELINE',
-    `SpecFlow could not commit its own workflow state of this Specification: ${listed(paths)}. ` +
-      'The agent must not start on top of uncommitted workflow changes. Commit these files with ' +
-      'Git (or undo the edits made to them by hand), then ask the agent again.',
+    'WORKFLOW_OWNER_STATE_UNCOMMITTED',
+    `SpecFlow's workflow files of this Specification hold changes that are not committed yet: ${listed(paths)}. ` +
+      'Before an agent starts, SpecFlow commits only the workflow state of this step, and the agent ' +
+      'must not start on top of other uncommitted changes. Commit these files from Repository ' +
+      '(Repository → Commit), then ask the agent again.',
     details(paths),
   );
 }

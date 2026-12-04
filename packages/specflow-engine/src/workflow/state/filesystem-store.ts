@@ -2,7 +2,11 @@ import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
 import { sha256Hex } from '../../hash';
-import { EXECUTION_DIRECTORY } from '../../specs/execution-paths';
+import {
+  EXECUTION_DIRECTORY,
+  EXECUTION_RUNS_DIRECTORY,
+  EXECUTION_SPECIFICATION_FILE,
+} from '../../specs/execution-paths';
 import { foldPathKey } from '../../specs/document-rules/document-paths';
 import { TEXT_CONTENT_MAX_BYTES } from '../../specs/documents/limits';
 import { isValidSpecificationId } from '../../specs/model';
@@ -59,6 +63,7 @@ import {
 import {
   NO_EXECUTION_STATE_COMMITS,
   TASK_FOLDER_FILES_LISTED,
+  type AppliedExecutionChange,
   type ExecutionChange,
   type ExecutionFileState,
   type ExecutionFileWrite,
@@ -122,12 +127,12 @@ import {
  */
 
 export { EXECUTION_DIRECTORY };
-const SPECIFICATION_FILE = 'specification.yaml';
+const SPECIFICATION_FILE = EXECUTION_SPECIFICATION_FILE;
 /** The commit subject of a change a crash left pending, which the next change finishes publishing. */
 const INTERRUPTED_CHANGE_SUMMARY = 'finish an interrupted workflow change';
 /** The commit subject of a change that names none. */
 const DEFAULT_CHANGE_SUMMARY = 'update the workflow state';
-const RUNS_DIRECTORY = 'tasks';
+const RUNS_DIRECTORY = EXECUTION_RUNS_DIRECTORY;
 const RUN_FILE_SUFFIX = '.yaml';
 
 export interface FilesystemWorkflowStoreOptions {
@@ -483,7 +488,7 @@ function createStore(
     folders: Folders,
     journal: Journal,
     writeFirst?: () => Promise<void>,
-  ): Promise<void> {
+  ): Promise<string> {
     const commit = journal.commit ?? {
       operationId: randomUUID(),
       summary: INTERRUPTED_CHANGE_SUMMARY,
@@ -499,6 +504,8 @@ function createStore(
     await admitted.record(commit.summary, published);
     await afterRecord();
     await removeRecordFile(folders.journal, stateFileName(specId));
+
+    return commit.operationId;
   }
 
   /** Remove the stage files of the folders the change touches. */
@@ -518,15 +525,20 @@ function createStore(
     }
   }
 
-  async function apply(specId: string, change: ExecutionChange): Promise<void> {
+  async function apply(specId: string, change: ExecutionChange): Promise<AppliedExecutionChange> {
     assertChangeIdentity(change);
     const current = await load(specId);
     change.verifySnapshot?.(current.snapshot);
     const { folders, texts } = current;
     await removeStaleStageFiles(folders, change);
-    if (current.journal) {
-      await publishCommitted(specId, folders, current.journal);
-    }
+    const recovered = current.journal
+      ? {
+          recovered: await publishCommitted(specId, folders, current.journal),
+          ...(current.journal.commit !== undefined
+            ? { recoveredSummary: current.journal.commit.summary }
+            : {}),
+        }
+      : {};
 
     // After the pending journal is published, a target's file holds its current state; texts that
     // were not read on load (a manifest of an unregistered folder, documents) are read now.
@@ -611,16 +623,18 @@ function createStore(
       validateExecutionState(specId, nextExecutionState(stateOfSnapshot(current.snapshot), change)),
     );
     if (writes.length === 0) {
-      return;
+      return recovered;
     }
 
     const journal = pendingJournal(specId, writes, {
       operationId: randomUUID(),
       summary: change.summary ?? DEFAULT_CHANGE_SUMMARY,
     });
-    await publishCommitted(specId, folders, journal, () =>
+    const operationId = await publishCommitted(specId, folders, journal, () =>
       writeRecordFile(folders.journal, stateFileName(specId), serializeJournal(journal)),
     );
+
+    return { ...recovered, operationId };
   }
 
   return {
@@ -630,10 +644,10 @@ function createStore(
       return (await load(specId)).snapshot;
     },
 
-    async apply(specId, change): Promise<void> {
+    async apply(specId, change): Promise<AppliedExecutionChange> {
       assertSpecId(specId);
 
-      await apply(specId, change);
+      return apply(specId, change);
     },
 
     async taskFolderExists(specId, taskId): Promise<boolean> {

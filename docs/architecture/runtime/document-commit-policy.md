@@ -85,7 +85,7 @@ the sha256 of the sorted `path:postSha256` list.
 
 Manual commit shares the queued commit port, checkout-scoped claim, lease and durable journal. It commits **only** uncommitted ledger paths, never arbitrary worktree changes (`git commit -a` is not equivalent).
 
-- **Scope:** `specification`, `definitions` or `all`, optionally narrowed to a subset **closed under operation IDs**.
+- **Scope:** `specification`, `definitions` or `all`, optionally narrowed to a subset **closed under operation IDs**. When an entry has forgotten its oldest operation IDs, closure cannot be proven: only the whole scope commits, and any smaller subset (an automatic owner commit of workflow state included) is refused `MANUAL_COMMIT_SUBSET_INVALID`, cause `closure-unprovable`, never widened to the scope. The message names the files that forgot operations and how to commit all uncommitted files of that scope together (the Specification's, the definitions', or both for `all`).
 - **Effective paths:** selected ledger entries differing from `HEAD`. A changed branch, modified post-image or mismatched ledger revision refuses the whole request (`MANUAL_COMMIT_CONFLICT`).
 - **Message:** validated/sanitized user text plus Engine trailers; author follows ADR 0013.
 
@@ -210,46 +210,89 @@ published change is ONE document operation of action `workflow` (contract
   document change; the store's own D03 guard still refuses while a Task document change is not final,
   and a Task document change still refuses while the store's local journal is pending.
 - **Auto-commit off, "Next".** A step's finish runs the post action `commit-execution-state`
-  (`commitExecutionState`): a manual commit of the Specification's ledger entries below `.execution/`
-  and `tasks/`, closed under shared operation ids, subject `spec(workflow): finish "<step title>"[ of task <id>] in <slug>`
-  and the step id and attempt in the body (`Step solution, attempt 1.`). A path edited since the Engine
-  wrote it (an agent writing `tasks/<id>/task.md` directly) would refuse the manual commit, and every
-  later one, since each takes all the execution state.
-  - So before the commit the post action prunes the
-    ledger once (an edit already committed with Git is no edit), then leaves out the edited paths with
-    every path of their operations (`held` in the result) and commits the rest.
-  - The Task index
-    (`tasks/index.yaml`) joins no operations here: every Task create, edit and removal rewrites it, so
-    it would tie all Tasks into one and hold them all.
-  - Only the edited Task's own files are held; the
-    other Tasks commit. The index commits with them unless it would register a held Task that HEAD does
-    not have (its creation is held) or drop one HEAD still has (its removal is held); then the index is
-    held too.
-  - While the index waits, every Task of the commit whose `task.yaml` exists in only one of
-    the working tree and HEAD (created or removed since) waits with it, with all paths of its
-    operations, so HEAD never holds a Task folder or run record its index does not list, nor an index
-    entry without its Task (no `unregistered`, `broken` or `dangling` Task read from HEAD). Edits of
-    Tasks HEAD already registers still commit.
-  - The next finish after the held Task is committed takes
-    the index and the waiting Tasks.
-  - The held paths stay uncommitted
-    until a person commits them with Git or a Close archives them.
+  (`commitExecutionState`), and so do the owner's changes that finish no step (Confirm, Reject,
+  Return, the Retry of a confirmed attempt): a manual commit of only the ledger entries the
+  triggering change's **own operations** wrote (#259), subject `spec(workflow): finish "<step title>"[ of task <id>] in <slug>`
+  and the step id and attempt in the body (`Step solution, attempt 1.`).
+  - **Seed and closure.** The post action names the operation ids of the store changes it applied
+    (`operationIds` of `StepFinishedEvent` and `OwnerChangeEvent`). Their ledger entries seed the
+    commit, closed under shared operation ids over **every** entry of the Specification, documents
+    included: an operation is never split, so its own document writes go with it. Another subject's
+    records, another operation's documents and the owner's drafts are never taken. No operation ids
+    (a replayed change whose change was published before): nothing is committed and nothing is swept
+    in its name (`skipped`, reason `no-operation`; the UI and the CLI say the change is recorded, no
+    commit was made, and the files are the owner's to commit from Repository).
+  - **Earlier operations.** An earlier uncommitted operation the closure reaches (through a file it
+    shares with the trigger) travels with the commit only when every path it wrote is one of the
+    trigger's own paths: its non-shared paths and the subject's run record (an owner's Take over of
+    Task T before the owner's Finish of T). One that also wrote another path (a document, another
+    Task's state) cannot be separated from the trigger's change: nothing of the closure is committed,
+    it is all held (`held.inseparable` names the other paths, "commit them together from
+    Repository"), rather than committing that earlier operation under the trigger's name.
+  - **Shared files.** The Task index (`tasks/index.yaml`) and the Specification run record
+    (`.execution/specification.yaml`) join no operations: every Task create, edit and removal and every
+    run rewrites them, so they would tie all subjects into one. One goes only when an operation of the
+    commit wrote it, every uncommitted operation on it is one of the commit's own (the trigger's, or
+    an earlier one admitted above: an operation of another subject that wrote only that file is
+    not), none of them wrote a path this commit does not take, and it forgot no older operations;
+    otherwise it is held (`held.shared`, "kept uncommitted because it holds changes that are not this
+    change's own, or whose other files are not committed yet; commit it from Repository"). A Task's
+    own run record still commits when only the shared run record is held (shared files join no
+    operations). So a finish whose drafted Tasks wait with a held index,
+    or whose edited file is held, keeps its run record back too: HEAD never shows the run past a step
+    without that step's files.
+  - **Edited paths.** A path edited since the Engine wrote it (an agent writing `tasks/<id>/task.md`
+    directly) would refuse the manual commit. So before the commit the post action prunes the ledger
+    once (an edit already committed with Git is no edit), then leaves out the edited paths with every
+    path of their operations (`held` in the result) and commits the rest.
+  - **HEAD consistency.** While the index is held, every Task of the commit whose `task.yaml` exists
+    in only one of the working tree and HEAD (created or removed since) waits with it, with all paths
+    of its operations, so HEAD never holds a Task folder or run record its index does not list, nor an
+    index entry without its Task (no `unregistered`, `broken` or `dangling` Task read from HEAD).
+    Edits of Tasks HEAD already registers still commit. No automatic commit is preferred to a commit
+    with inconsistent state or foreign work.
+  - **Plan and admission.** The plan judges who wrote each path from the ledger; the manual commit is
+    admitted only on the operations it was planned on (`operationsRevision`: the entries with their
+    operation counts and ids, not only their content), so an operation that lands in between (on a
+    shared file, even with the same bytes) refuses it (`MANUAL_COMMIT_STALE`, cause
+    `operations-changed`), and the commit is planned again (at most three times).
+  - **What stays uncommitted.** The changes of other operations (Task create, edit, remove and status
+    changes, a Take over) and the held paths stay uncommitted until the owner commits them (from
+    Repository, `nevo-specflow commit` or Git) or a Close archives them. A later automatic commit
+    takes them only when its own operations reach them.
+  - **Unprovable closure (limitation).** The ledger keeps the newest 50 operation ids per path
+    (`LEDGER_MAX_OPERATION_IDS`). Once any entry of the Specification forgot older ones, the closure of
+    a subset cannot be proven: operation ids are random, and the ledger records no order between
+    operations of different paths that would prove the forgotten ones apart. The automatic commit then
+    commits nothing and fails `MANUAL_COMMIT_SUBSET_INVALID`, cause `closure-unprovable`, naming the
+    files and the remedy (commit all of the Specification's uncommitted files together from Repository
+    or `nevo-specflow commit --spec <slug>`). The Git state stays readable (every saved file is then
+    one group), and the owner's deliberate commit of the whole scope is admitted with every other
+    safeguard.
 - **Agent attempts.** A finished agent attempt does not run `commit-execution-state`: its post action
   `attempt-commit` commits the attempt's own ledger entries (documents, Tasks and execution state its
   Turns made, the attempt's start included) with its declared code paths, as one commit
   ([agent attempts](../workflow/workflow-agent-attempts.md#attempt-commit)). The owner's
   Confirm of a result that waited for them, a Reject and a Return that applies now are owner writes
-  and commit through `commit-execution-state` as after an owner's finish (`afterOwnerChange`); a
-  new agent attempt runs it first, so it starts with SpecFlow's own workflow state committed. While
-  an attempt's commit waits, no workflow write of its Specification is admitted
-  (`WORKFLOW_ATTEMPT_COMMIT_REQUIRED`, [agent attempts](../workflow/workflow-agent-attempts.md#while-an-attempt-commit-waits)),
-  so no owner change joins the agent's entries. `commit-execution-state` is never `completed` while
-  it left an owner change uncommitted because of agent work: `failed`
-  `WORKFLOW_ATTEMPT_COMMIT_REQUIRED` or `WORKFLOW_STATE_CORRUPT` (an attempt journal cannot be
-  read), with `held`. Paths a person edited by hand stay `held` on a `completed` result. Which
-  entries are the agents' comes from the attempt holds of the Specification's own checkout
-  (`attemptCommitHolds`, see [Agent writes](#agent-writes)), resolved with the Specification, so an
-  Engine opened on the primary checkout leaves out the entries of an attempt in a linked worktree.
+  and commit through `commit-execution-state` as after an owner's finish (`afterOwnerChange`).
+  - **Start of a new attempt** (Run with agent, Hand to agent): the start commits only the owner's own
+    workflow state of the subject, seeded by the owner's operations on the subject's run record
+    (`.execution/specification.yaml` or `.execution/tasks/<id>.yaml`), with the same closure and
+    shared-file rules; it takes nothing when that would reach another subject's records, an agent's
+    entries or an unprovable closure. Any other uncommitted workflow state is explained before action
+    (the start form's blocker `owner-state-uncommitted`) and refused
+    `WORKFLOW_OWNER_STATE_UNCOMMITTED`, naming the files, before anything is committed; the owner commits
+    it from Repository. The clean-baseline and attribution rules stay as strict as before.
+  - While an attempt's commit waits, no workflow write of its Specification is admitted
+    (`WORKFLOW_ATTEMPT_COMMIT_REQUIRED`, [agent attempts](../workflow/workflow-agent-attempts.md#while-an-attempt-commit-waits)),
+    so no owner change joins the agent's entries. `commit-execution-state` is never `completed` while
+    it left an owner change uncommitted because of agent work: `failed`
+    `WORKFLOW_ATTEMPT_COMMIT_REQUIRED` or `WORKFLOW_STATE_CORRUPT` (an attempt journal cannot be
+    read), with `held`. Paths a person edited by hand and held shared files stay `held` on a
+    `completed` result. Which entries are the agents' comes from the attempt holds of the
+    Specification's own checkout (`attemptCommitHolds`, see [Agent writes](#agent-writes)), resolved
+    with the Specification, so an Engine opened on the primary checkout leaves out the entries of an
+    attempt in a linked worktree.
 - **Workflow subjects** follow the same rule as document subjects: at most 72 characters and never cut. When
   `<summary> in <slug>` does not fit, the summary goes alone, then `change the workflow state`; the body then holds the
   summary and `Specification: <slug>`.

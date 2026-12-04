@@ -148,6 +148,7 @@ export const RUNTIME_AGENT_UNAVAILABLE_REASONS = [
   'dirty-baseline',
   'baseline-changed',
   'owner-work-uncommitted',
+  'owner-state-uncommitted',
   'checkout-busy',
   'agent-limit',
   'profile-missing',
@@ -211,7 +212,10 @@ export type AgentOption =
         | 'holder-outcome-unknown';
       /** `provider-not-ready`: the Runtime is still checking the provider (it passes by itself). */
       readonly checking?: true;
-      /** `dirty-baseline`, `baseline-changed`, `owner-work-uncommitted`: the first paths of `count`. */
+      /**
+       * `dirty-baseline`, `baseline-changed`, `owner-work-uncommitted`, `owner-state-uncommitted`:
+       * the first paths of `count`.
+       */
       readonly paths?: readonly string[];
       readonly count?: number;
       /** `checkout-busy` (Runtime): the agent attempt holding the checkout, when one does. */

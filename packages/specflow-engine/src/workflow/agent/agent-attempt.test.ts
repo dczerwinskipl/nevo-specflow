@@ -75,6 +75,45 @@ const startInput = (overrides: Partial<StartAgentAttemptInput> = {}): StartAgent
   ...overrides,
 });
 
+const OWN_RUN = 'specs/active/a/.execution/specification.yaml';
+const OTHER_RUN = 'specs/active/a/.execution/tasks/other.yaml';
+
+/** A dirty path the Engine wrote (its post-image is the path's bytes now). */
+const engineWritten = (path: string) => ({
+  path,
+  sha256: 'a'.repeat(64),
+  added: false,
+  area: { kind: 'specification' as const, registered: true },
+  engine: [
+    {
+      sha256: 'a'.repeat(64),
+      source: 'ledger' as const,
+      operationIds: ['op'],
+      operationCount: 1,
+      executions: [],
+      latest: true,
+    },
+  ],
+});
+
+/** The owner's commit before a start takes the owner's workflow state: it is committed then. */
+function committedByOwnerChange(
+  dependencies: ReturnType<typeof agentDependencies>['dependencies'],
+  state: ReturnType<typeof agentDependencies>['state'],
+): void {
+  const postActions = dependencies.workflow.postActions!;
+  const commit = postActions.afterOwnerChange!.bind(postActions);
+  Object.assign(postActions, {
+    afterOwnerChange: (event: Parameters<typeof commit>[0]) => {
+      state.ownerWorkflowState = [];
+      state.ownerStartCommit = { operationIds: [], paths: [] };
+      state.attribution = { paths: [], incomplete: false };
+
+      return commit(event);
+    },
+  });
+}
+
 const turnOf = (overrides: Partial<AgentTurnIdentity> = {}): AgentTurnIdentity => ({
   attemptId: ATTEMPT_ID,
   invocationId: INVOCATION_1,
@@ -87,8 +126,10 @@ const turnOf = (overrides: Partial<AgentTurnIdentity> = {}): AgentTurnIdentity =
 
 describe('agent attempt start', () => {
   it('records the binding on the attempt and the Turn in the journal', async () => {
-    const { dependencies, workflow } = agentDependencies();
+    const { dependencies, workflow, state } = agentDependencies();
     const started = await startAgentAttempt(dependencies, startInput());
+    // The commit before the start names no change: the start applied none before it.
+    expect(state.ownerChanges.map((event) => event.operationIds)).toEqual([[]]);
 
     expect(started).toMatchObject({
       kind: 'started',
@@ -105,6 +146,62 @@ describe('agent attempt start', () => {
       workspaceId: WORKSPACE,
       turns: [{ invocationId: INVOCATION_1, turnId: 'turn-1' }],
     });
+  });
+
+  it("commits only the owner's own workflow state of the subject before the agent starts", async () => {
+    const { dependencies, state } = agentDependencies();
+    state.ownerWorkflowState = [OWN_RUN];
+    state.ownerStartCommit = { operationIds: ['own-operation'], paths: [OWN_RUN] };
+    state.attribution = { paths: [engineWritten(OWN_RUN)], incomplete: false };
+    committedByOwnerChange(dependencies, state);
+
+    await startAgentAttempt(dependencies, startInput());
+
+    expect(state.ownerChanges.map((event) => event.operationIds)).toEqual([['own-operation']]);
+  });
+
+  it('explains and refuses other uncommitted workflow state before anything is committed', async () => {
+    const { dependencies, workflow, journal, state } = agentDependencies();
+    state.ownerWorkflowState = [OWN_RUN, OTHER_RUN];
+    state.ownerStartCommit = { operationIds: ['own-operation'], paths: [OWN_RUN] };
+    state.attribution = {
+      paths: [engineWritten(OWN_RUN), engineWritten(OTHER_RUN)],
+      incomplete: false,
+    };
+
+    await expect(startAgentAttempt(dependencies, startInput())).rejects.toMatchObject({
+      code: 'WORKFLOW_OWNER_STATE_UNCOMMITTED',
+      message: expect.stringContaining('Commit these files from Repository') as string,
+      attribution: { paths: [OTHER_RUN], count: 1 },
+    });
+    expect(state.ownerChanges).toHaveLength(0);
+    expect(journal.journals.size).toBe(0);
+    expect(await positionOf(workflow, specification)).toBeUndefined();
+  });
+
+  it("refuses when the start's own commit left its workflow state uncommitted", async () => {
+    const { dependencies, journal, state } = agentDependencies();
+    state.ownerWorkflowState = [OWN_RUN];
+    state.ownerStartCommit = { operationIds: ['own-operation'], paths: [OWN_RUN] };
+    state.attribution = { paths: [engineWritten(OWN_RUN)], incomplete: false };
+    // The commit holds it (edited, a shared file): nothing changes, and the start's ledger plan
+    // after it names it no more.
+    const postActions = dependencies.workflow.postActions!;
+    const commit = postActions.afterOwnerChange!.bind(postActions);
+    Object.assign(postActions, {
+      afterOwnerChange: (event: Parameters<typeof commit>[0]) => {
+        state.ownerStartCommit = { operationIds: [], paths: [] };
+
+        return commit(event);
+      },
+    });
+
+    await expect(startAgentAttempt(dependencies, startInput())).rejects.toMatchObject({
+      code: 'WORKFLOW_OWNER_STATE_UNCOMMITTED',
+      attribution: { paths: [OWN_RUN] },
+    });
+    expect(state.ownerChanges).toHaveLength(1);
+    expect(journal.journals.size).toBe(0);
   });
 
   it.each<[string, Partial<StartAgentAttemptInput>, boolean, string]>([

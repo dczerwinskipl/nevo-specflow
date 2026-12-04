@@ -15,6 +15,7 @@ import { resolveExecutionCatalogue, type ExecutionCatalogue } from './definition
 import { WorkflowError as CoreWorkflowError } from '@nevo/workflow';
 import { WorkflowError } from './errors';
 import type { ExecutionHolds, WorkflowDependencies } from './operations/loaded-execution';
+import type { WorkflowSubject } from './state/model';
 import { exitStateOf, readSpecificationExitState } from './operations/specification-exit';
 import {
   closeBlockers,
@@ -48,7 +49,10 @@ import { readRegisteredDocumentsOfType } from '../specs/documents/document-reade
 import { DocumentError } from '../specs/document-rules/errors';
 import { SpecificationError } from '../specs/model';
 import { admitExecutionStateChange } from '../specs/documents/api';
-import { commitExecutionState } from '../specs/documents/execution-state-commit';
+import {
+  commitExecutionState,
+  type ExecutionStateCommitChange,
+} from '../specs/documents/execution-state-commit';
 import { ofSubject } from './operations/loaded-execution';
 import type { PostActionResult, WorkflowPostActions } from './operations/post-actions';
 import { hasPendingExecutionChange } from './state/pending-task-change';
@@ -358,14 +362,22 @@ function enginePostActions(engine: SpecFlowEngine): WorkflowPostActions {
       commitOwnerState(engine, event.subject.specId, {
         phrase: `finish "${event.stepTitle}"${ofSubject(event.subject)}`,
         details: [`Step ${event.step}, attempt ${event.attempt}.`],
+        operationIds: event.operationIds,
+        subject: commitSubjectOf(event.subject),
       }),
     afterOwnerChange: (event) =>
       commitOwnerState(engine, event.subject.specId, {
         phrase: event.phrase,
         ...(event.details !== undefined ? { details: event.details } : {}),
+        operationIds: event.operationIds,
+        subject: commitSubjectOf(event.subject),
       }),
   };
 }
+
+/** The workflow subject as the owner's commit names it (`ExecutionStateCommitChange.subject`). */
+const commitSubjectOf = (subject: WorkflowSubject): { readonly taskId?: string } =>
+  subject.kind === 'task' ? { taskId: subject.taskId } : {};
 
 const listed = (paths: readonly string[]): string =>
   paths.slice(0, 10).join(', ') +
@@ -377,19 +389,33 @@ const listed = (paths: readonly string[]): string =>
  * work: an owner's change tied to an attempt whose commit waits is `failed`
  * `WORKFLOW_ATTEMPT_COMMIT_REQUIRED`, execution state no journal can attribute `failed`
  * `WORKFLOW_STATE_CORRUPT`, both with the paths held. Only paths a person edited by hand are held
- * on a `completed` result (they stay theirs to commit).
+ * on a `completed` result (they stay theirs to commit), and shared files that also hold another
+ * uncommitted operation's change (`held.shared`, the owner's to commit from Repository), or the whole
+ * change when an earlier operation cannot be separated from it (`held.inseparable`). A change
+ * that names no operation commits nothing: `skipped` `no-operation`.
  */
 async function commitOwnerState(
   engine: SpecFlowEngine,
   specId: string,
-  change: { readonly phrase: string; readonly details?: readonly string[] },
+  change: ExecutionStateCommitChange,
 ): Promise<readonly PostActionResult[]> {
   const action = 'commit-execution-state';
   try {
     const outcome = await commitExecutionState(engine, specId, change);
     const held =
       'held' in outcome && outcome.held
-        ? { held: { edited: outcome.held.edited, paths: outcome.held.paths } }
+        ? {
+            held: {
+              edited: outcome.held.edited,
+              paths: outcome.held.paths,
+              ...(outcome.held.shared && outcome.held.shared.length > 0
+                ? { shared: outcome.held.shared }
+                : {}),
+              ...(outcome.held.inseparable && outcome.held.inseparable.length > 0
+                ? { inseparable: outcome.held.inseparable }
+                : {}),
+            },
+          }
         : {};
     if ('held' in outcome && outcome.held?.unattributable) {
       return [
@@ -431,6 +457,10 @@ async function commitOwnerState(
         ];
       case 'nothing-to-commit':
         return [{ action, status: 'completed', ...held }];
+      case 'no-operation':
+        // A replayed finish whose change was published before: no operation to commit, so nothing
+        // is (the files it left, if any, are the owner's to commit from Repository).
+        return [{ action, status: 'skipped', reason: 'no-operation' }];
       case 'not-applicable':
         return [{ action, status: 'skipped', reason: outcome.reason }];
     }

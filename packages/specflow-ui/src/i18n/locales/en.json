@@ -2649,6 +2649,11 @@
           "body": "These files have changes that are not committed. If the agent took the step over now, its attempt would count them as its own work and commit them as the agent’s.",
           "hint": "Commit your work, or undo what you do not need, then check again. The agent then goes on from what you committed. Repository may count more files: SpecFlow commits the step’s own workflow files itself when it hands the step over."
         },
+        "ownerState": {
+          "title": "Commit the other workflow changes first",
+          "body": "SpecFlow’s workflow files of this specification hold changes that are not committed yet and are not this step’s own. Before an agent starts, SpecFlow commits only the workflow state of this step; the agent must not start on top of other uncommitted changes.",
+          "hint": "Commit these files in Repository → Commit, then check again."
+        },
         "noAgent": {
           "title": "No agent is chosen for {{step}}",
           "body": "{{step}} is done by the {{role}}, and the project names no agent and model for it yet, so SpecFlow cannot tell which one to start.",
@@ -2798,9 +2803,20 @@
       "finish": "Finish step",
       "return": "Return to earlier step",
       "finishKept": "Your finish is kept: result, feedback and artifacts stay as you left them. Finish step continues it.",
-      "postActionFailed": "The step is finished. Its workflow state was not committed ({{code}}): it stays uncommitted, and Close includes it.",
+      "postActionFailed": "{{done}} Its workflow state was not committed ({{code}}): it stays uncommitted. Commit it in Repository → Commit; otherwise Close includes it.",
       "postActionAttemptCommit": "The change is saved, but its commit waits for the agent’s work in this specification to be committed first. Retry that commit; the next commit then takes this change too.",
-      "postActionHeld": "The step is finished. {{edited}} changed outside SpecFlow after SpecFlow wrote it, so the files of its Task, and of Tasks added or removed since, stay uncommitted; the rest of the workflow state is committed. Commit those files with Git; otherwise Close includes them.",
+      "postActionHeld": "{{done}} {{edited}} changed outside SpecFlow after SpecFlow wrote it, so the files of its Task, and of Tasks added or removed since, stay uncommitted; the rest of the workflow state is committed. Commit those files in Repository → Commit; otherwise Close includes them.",
+      "postActionHeldShared": "{{done}} The shared workflow files stay uncommitted because they also hold other uncommitted workflow changes, and so do the files of any Task this change adds or removes ({{paths}}). Commit them in Repository → Commit.",
+      "postActionNoOperation": "{{done}} SpecFlow made no commit now, because this change was already recorded earlier. If its files are still uncommitted, commit them in Repository → Commit.",
+      "postActionInseparable": "{{done}} The workflow files of this change also hold earlier changes that cannot be separated from it, so SpecFlow made no commit (files: {{paths}}). Commit them together in Repository → Commit.",
+      "postActionNothingCommitted": "{{done}} Nothing was left to commit, so no new commit was made.",
+      "postActionDone": {
+        "finish": "The step is finished.",
+        "return": "The run is back at the earlier step.",
+        "confirm": "The result is confirmed.",
+        "reject": "The result is rejected.",
+        "retry": "The commit was tried again."
+      },
       "alreadyFinished": "This step was already finished. What you can do now is shown below.",
       "firstStepNotStarted": "The agent did not start {{step}} after the specification was created.",
       "firstStepNotStartedWhy": "{{why}}.",

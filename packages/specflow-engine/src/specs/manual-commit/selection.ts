@@ -48,12 +48,32 @@ export function revisionOfScope(
 }
 
 /**
+ * The revision of a scope's operations: sha256 of the sorted entries with their post-images, operation
+ * counts and kept operation ids. Unlike `ledgerRevision` (content only), it changes with any operation
+ * recorded since, even one that left the same content: what a plan that judged who wrote each path
+ * (`commitExecutionState`) passes as `operationsRevision`, so the commit is admitted only on the
+ * operations it was planned on.
+ */
+export function operationsRevisionOf(
+  entries: readonly Pick<ScopeEntry, 'path' | 'postSha256' | 'operationIds' | 'operationCount'>[],
+): string {
+  const lines = entries.map(
+    (entry) =>
+      `${entry.path}:${entry.postSha256 ?? 'absent'}:${String(entry.operationCount)}:${entry.operationIds.join(',')}`,
+  );
+  lines.sort((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+
+  return sha256Hex(lines.join('\n'));
+}
+
+/**
  * The paths that must travel together with `seed`: an operation's file and its registry change are
  * never split, so every path that shares an operation id with a selected path is selected too, and
- * so on transitively. Sorted. Entries keep at most their newest 50 operation ids, so an entry whose
- * `operationCount` exceeds its ids has forgotten operations that may have touched other paths. When
- * any entry of the scope is truncated that way, closure cannot be proven for a partial selection and
- * the whole scope is returned (committing everything never splits an operation).
+ * so on transitively. Sorted. Entries keep at most their newest `LEDGER_MAX_OPERATION_IDS`
+ * operation ids, so an entry whose `operationCount` exceeds its ids has forgotten operations that may
+ * have touched other paths. When any entry of the scope is truncated that way, closure cannot be
+ * proven: the answer is `unprovable` with the truncated paths, and the caller refuses (only a
+ * selection of every entry of the scope can never split an operation, see {@link selectEntries}).
  *
  * `unlinked` paths join no operations: one is selected only when asked for (in `seed`) and pulls
  * nothing in, and no other path pulls it in. It is for a shared registry that every operation of a
@@ -65,19 +85,19 @@ export function revisionOfScope(
  * truncated entry then splits nothing and is judged by its known ids like any other.
  */
 export function closureOf(
-  entries: readonly ScopeEntry[],
+  entries: readonly ClosureEntry[],
   seed: Iterable<string>,
   unlinked: ReadonlySet<string> = new Set(),
   authorsJudged = false,
-): string[] {
+): Closure {
   const selected = new Set(seed);
   const linked = entries.filter((entry) => !unlinked.has(entry.path));
-  if (
-    !authorsJudged &&
-    selected.size > 0 &&
-    linked.some((entry) => entry.operationCount > entry.operationIds.length)
-  ) {
-    return entries.map((entry) => entry.path).sort();
+  const truncated = linked
+    .filter((entry) => entry.operationCount > entry.operationIds.length)
+    .map((entry) => entry.path)
+    .sort();
+  if (!authorsJudged && selected.size > 0 && truncated.length > 0) {
+    return { ok: false, kind: 'unprovable', truncated };
   }
 
   const byOperation = new Map<string, string[]>();
@@ -101,19 +121,33 @@ export function closureOf(
     }
   }
 
-  return [...selected].sort();
+  return { ok: true, paths: [...selected].sort() };
 }
+
+/** What {@link closureOf} reads of an entry (a {@link ScopeEntry}, or a ledger entry itself). */
+export type ClosureEntry = Pick<ScopeEntry, 'path' | 'operationIds' | 'operationCount'>;
+
+/**
+ * What {@link closureOf} proves: the paths that travel with the seed, or `unprovable` when an entry
+ * forgot some of its operations (`truncated`: those entries' paths, sorted).
+ */
+export type Closure =
+  | { readonly ok: true; readonly paths: string[] }
+  | { readonly ok: false; readonly kind: 'unprovable'; readonly truncated: string[] };
 
 export type SubsetCheck =
   | { readonly ok: true; readonly selected: readonly ScopeEntry[] }
   /** Paths that are not ledger paths of the scope. */
   | { readonly ok: false; readonly kind: 'unknown-path'; readonly paths: readonly string[] }
   /** The subset splits an operation: `paths` is the closure it needs. */
-  | { readonly ok: false; readonly kind: 'not-closed'; readonly paths: readonly string[] };
+  | { readonly ok: false; readonly kind: 'not-closed'; readonly paths: readonly string[] }
+  /** Closure cannot be proven (see {@link closureOf}): `paths` are the truncated entries. */
+  | { readonly ok: false; readonly kind: 'closure-unprovable'; readonly paths: readonly string[] };
 
 /**
  * Checks the optional subset against the entries of the scope; without one, every entry is selected.
- * `unlinked` as in {@link closureOf}.
+ * `unlinked` as in {@link closureOf}. A subset that names every entry of the scope splits nothing, so
+ * it is selected even when closure cannot be proven; any other subset is then `closure-unprovable`.
  */
 export function selectEntries(
   entries: readonly ScopeEntry[],
@@ -133,8 +167,12 @@ export function selectEntries(
   }
 
   const closure = closureOf(entries, wanted, unlinked, authorsJudged);
-  if (closure.length !== wanted.length) {
-    return { ok: false, kind: 'not-closed', paths: closure };
+  if (!closure.ok) {
+    if (wanted.length !== known.size) {
+      return { ok: false, kind: 'closure-unprovable', paths: closure.truncated };
+    }
+  } else if (closure.paths.length !== wanted.length) {
+    return { ok: false, kind: 'not-closed', paths: closure.paths };
   }
 
   const chosen = new Set(wanted);
@@ -203,6 +241,7 @@ export function fingerprintOfRequest(input: {
   readonly declared?: readonly DeclaredCommitPath[] | undefined;
   readonly authorsJudged?: boolean | undefined;
   readonly adoptEdited?: boolean | undefined;
+  readonly operationsRevision?: string | undefined;
 }): string {
   return sha256Hex(
     JSON.stringify({
@@ -224,6 +263,9 @@ export function fingerprintOfRequest(input: {
         : {}),
       ...(input.authorsJudged === true ? { authorsJudged: true } : {}),
       ...(input.adoptEdited === true ? { adoptEdited: true } : {}),
+      ...(input.operationsRevision !== undefined
+        ? { operationsRevision: input.operationsRevision }
+        : {}),
     }),
   );
 }

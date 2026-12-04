@@ -243,6 +243,10 @@ describe('an agent result that waits for the owner (D17)', () => {
     );
     expect(fixture.events).not.toContain('owner-post-action-in-lock');
     expect(fixture.journal.settled.get(ATTEMPT_ID)?.confirmation?.state).toBe('confirmed');
+    // The owner's commit names the Confirm's own change, which the journal records with it.
+    const confirmIds = fixture.journal.settled.get(ATTEMPT_ID)?.confirmation?.operationIds;
+    expect(confirmIds).toEqual([expect.any(String)]);
+    expect(fixture.state.ownerPostActions[0]?.operationIds).toEqual(confirmIds);
     // The history says who confirmed it and when: the owner's action, beside the agent's attempt.
     const history = await readWorkflowHistory(fixture.workflow, specification);
     expect(
@@ -259,7 +263,10 @@ describe('an agent result that waits for the owner (D17)', () => {
       postActions: [{ action: 'commit-execution-state' }],
     });
     expect(fixture.state.postActionRuns).toHaveLength(1);
-    expect(fixture.state.ownerPostActions.at(-1)).toMatchObject({ replayed: true });
+    expect(fixture.state.ownerPostActions.at(-1)).toMatchObject({
+      replayed: true,
+      operationIds: confirmIds,
+    });
     // The request id alone names the request: what was shown is judged only when it applies.
     expect(
       await confirmAgentResult(fixture.dependencies, {
@@ -282,6 +289,7 @@ describe('an agent result that waits for the owner (D17)', () => {
     expect(retried.postActions).toEqual([
       { action: 'commit-execution-state', status: 'completed' },
     ]);
+    expect(fixture.state.ownerPostActions.at(-1)?.operationIds).toEqual(confirmIds);
   });
 
   it('is neither confirmed nor rejected, with Git on, until the attempt commit ran', async () => {
@@ -576,7 +584,12 @@ describe('an agent result that waits for the owner (D17)', () => {
       at: expect.any(String) as unknown,
       feedback: 'Split the screen Task.',
     });
+    // The owner's commit names the Reject's own change, a replay the one the journal recorded.
+    const rejectIds = fixture.journal.settled.get(ATTEMPT_ID)?.confirmation?.operationIds;
+    expect(rejectIds).toEqual([expect.any(String)]);
+    expect(fixture.state.ownerChanges.at(-1)?.operationIds).toEqual(rejectIds);
     expect((await rejectAgentResult(fixture.dependencies, reject)).replayed).toBe(true);
+    expect(fixture.state.ownerChanges.at(-1)?.operationIds).toEqual(rejectIds);
 
     // A new agent attempt of the step starts.
     fixture.claims.set(INVOCATION_2, { phase: 'dispatched' });

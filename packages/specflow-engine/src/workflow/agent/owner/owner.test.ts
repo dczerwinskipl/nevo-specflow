@@ -147,6 +147,8 @@ describe("the owner's Return during an agent attempt (D19, A2)", () => {
     expect(fixture.journal.settled.get(ATTEMPT_ID)?.returnRequest).toMatchObject({
       state: 'applied',
     });
+    // The owner's commit of the Return names the Return's own change.
+    expect(fixture.state.ownerChanges.at(-1)?.operationIds).toEqual([expect.any(String)]);
   });
 });
 

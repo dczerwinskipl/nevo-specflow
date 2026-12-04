@@ -13,6 +13,7 @@ import { DocumentError } from '../../src/specs/document-rules/errors';
 import {
   markLeaseActive,
   markLeaseIdle,
+  readLedgerRecord,
   recordLedgerEntries,
   withLedgerLock,
   writeCheckoutLease,
@@ -29,7 +30,11 @@ import {
 } from '../../src/specs/documents/reading';
 import { manualCommit, readUncommittedScope } from '../../src/specs/documents/manual-commit';
 import { previewCloseOperation, reserveCloseOperation } from '../../src/testing';
-import { listManualCommitJournals } from '../../src/specs/manual-commit';
+import {
+  listManualCommitJournals,
+  operationsRevisionOf,
+  scopeEntriesOf,
+} from '../../src/specs/manual-commit';
 import { sha256Hex } from '../../src/hash';
 import { GIT_OFF, failure, removeTrackedRoots } from '../support/documents-fixture';
 import { GIT_ON, ledgerOf, ledgerPaths, setLocalAutoCommit } from '../support/document-writes';
@@ -69,9 +74,9 @@ const HUMAN = ['-c', 'user.name=Human', '-c', 'user.email=human@example.invalid'
 async function refusal(promise: Promise<unknown>) {
   const error = await failure(promise);
   expect(error).toBeInstanceOf(DocumentError);
-  const { code, details } = error as DocumentError;
+  const { code, details, message } = error as DocumentError;
 
-  return { code, details };
+  return { code, details, message };
 }
 
 describe('a manual commit with auto-commit off', () => {
@@ -266,7 +271,7 @@ describe('the subset of a manual commit', () => {
     expect(await ledgerPaths(project)).toEqual([specPath(3)]);
   });
 
-  it('refuses a partial subset once a path forgot older operation ids, and takes the whole scope', async () => {
+  it('refuses a partial subset once a path forgot older operation ids, naming it, and takes the whole scope', async () => {
     const project = await manualModeProject();
     await saveAllUncommitted(
       project,
@@ -285,7 +290,12 @@ describe('the subset of a manual commit', () => {
     const refused = await refusal(commitUncommitted(project, { paths: [specPath(1)] }));
 
     expect(refused.code).toBe('MANUAL_COMMIT_SUBSET_INVALID');
-    expect(refused.details).toMatchObject({ paths: [specPath(1), specPath(2)] });
+    expect(refused.details).toEqual({ cause: 'closure-unprovable', paths: [specPath(2)] });
+    // The cause and the remedy, for this scope.
+    expect(refused.message).toContain('kept only the last 50 changes of ' + specPath(2));
+    expect(refused.message).toContain(
+      "Commit all of the Specification's uncommitted files together",
+    );
     expect(headCount(project)).toBe(before);
 
     const all = await commitUncommitted(project, { paths: [specPath(1), specPath(2)] });
@@ -418,6 +428,29 @@ describe('what refuses a manual commit', () => {
     expect(current).not.toBe(seen);
     const ok = await commitUncommitted(project, { ledgerRevision: current });
     expect(ok.paths).toHaveLength(2);
+  });
+
+  it('refuses a commit planned on operations that changed since, even with the same content', async () => {
+    const project = await manualModeProject();
+    await saveUncommitted(project, 1, 'one\n');
+    const planned = await operationsRevision(project);
+    const seen = await ledgerRevisionOf(project);
+    // Two more operations land on the path and leave its content as it was planned.
+    await saveUncommitted(project, 1, 'other\n');
+    await saveUncommitted(project, 1, 'one\n');
+    expect(await ledgerRevisionOf(project)).toBe(seen);
+    const before = headCount(project);
+
+    expect(
+      await refusal(
+        commitUncommitted(project, { ledgerRevision: seen, operationsRevision: planned }),
+      ),
+    ).toMatchObject({ code: 'MANUAL_COMMIT_STALE', details: { cause: 'operations-changed' } });
+    expect(headCount(project)).toBe(before);
+    const ok = await commitUncommitted(project, {
+      operationsRevision: await operationsRevision(project),
+    });
+    expect(ok.paths).toEqual([specPath(1)]);
   });
 
   it('refuses a protected branch with nothing reserved, though the saves were allowed on it', async () => {
@@ -860,3 +893,17 @@ describe('the scopes', () => {
     expect(all.entries.map((entry) => entry.path)).toEqual([specPath(1)]);
   });
 });
+
+/** The operations revision of the Specification's ledger entries now (`operationsRevisionOf`). */
+async function operationsRevision(project: Awaited<ReturnType<typeof manualModeProject>>) {
+  const record = await readLedgerRecord(
+    project.engine.context,
+    project.engine.workspace.workspaceId,
+    {
+      kind: 'specification',
+      id: project.specId,
+    },
+  );
+
+  return operationsRevisionOf(scopeEntriesOf(record === undefined ? [] : [record]));
+}

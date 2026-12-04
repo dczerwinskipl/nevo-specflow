@@ -382,7 +382,16 @@ nevo-specflow commit --scope all --spec payments --json
   `Nevo-Action: manual-commit`, `Nevo-Scope`, and `Nevo-Spec` / `Nevo-Documents` where they apply).
 - **Subset.** `--path` commits only the listed paths; the subset must be closed under shared operations (a file and the
   registry change of the operation that wrote it travel together) or the command refuses with the closure it needs.
-  `--ledger-revision` refuses unless the list is still the one you read (`commit status` prints it).
+  Once a path forgot its oldest operations (the ledger keeps the newest 50 per path), only the whole scope commits: a
+  subset is refused `MANUAL_COMMIT_SUBSET_INVALID` (cause `closure-unprovable`), naming the paths and the command that
+  commits the whole scope. `--ledger-revision` refuses unless the list is still the one you read (`commit status` prints it).
+- **Workflow commits.** With automatic commits off, `workflow finish`, `return`, `confirm`, `reject` and `retry-commit`
+  of a confirmed attempt commit only their own workflow changes; the changes of other operations (Task create, edit,
+  remove and status changes, a take-over) stay for this command. Their output says what stayed behind: a line
+  starting `Kept uncommitted:` names a shared file (the Task index, the Specification run record) that holds changes
+  that are not this change's own or whose other files are not committed yet, a line starting `Nothing of this change
+committed:` earlier changes that cannot be separated from it, and a line starting `No commit made now:` a change
+  that was already recorded earlier (a repeated request); all point to Repository or this command.
 - **Safety.** A listed path that was edited after the Engine wrote it, or a checkout on another branch than the one
   the changes were made on, refuses the whole request (`MANUAL_COMMIT_CONFLICT`); a protected branch is
   `BRANCH_PROTECTED`; while document commits of the scope are pending, failed or need recovery the command is

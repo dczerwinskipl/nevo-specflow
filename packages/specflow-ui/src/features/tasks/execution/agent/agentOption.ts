@@ -36,6 +36,7 @@ export const NO_AGENT_REASONS = [
 const ATTRIBUTION_REASONS = {
   WORKFLOW_DIRTY_BASELINE: 'dirty-baseline',
   WORKFLOW_OWNER_WORK_UNCOMMITTED: 'owner-work-uncommitted',
+  WORKFLOW_OWNER_STATE_UNCOMMITTED: 'owner-state-uncommitted',
 } as const satisfies Record<string, UnavailableAgent['reason']>;
 
 /**

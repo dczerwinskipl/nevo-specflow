@@ -12,6 +12,7 @@ export type { ManualCommitRequest } from './commit';
 export {
   MANUAL_COMMIT_CAUSES,
   MANUAL_COMMIT_ERROR_MAP,
+  closureUnprovableError,
   manualCommitError,
   type ManualCommitCause,
 } from './errors';
@@ -57,6 +58,9 @@ export { readWorkingContents, readWorkingContent } from './working';
 export {
   closureOf,
   editedSince,
+  operationsRevisionOf,
+  type Closure,
+  type ClosureEntry,
   revisionOfScope,
   scopeEntriesOf,
   type DeclaredCommitPath,

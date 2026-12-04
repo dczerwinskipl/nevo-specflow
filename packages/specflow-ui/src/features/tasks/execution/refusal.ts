@@ -36,7 +36,8 @@ export interface WorkflowRefusal {
   readonly agent?: AgentOption;
   /**
    * `WORKFLOW_DIRTY_BASELINE`: the changes SpecFlow cannot attribute; `WORKFLOW_OWNER_WORK_UNCOMMITTED`:
-   * the owner's uncommitted work a hand to the agent would give away (`details.attribution`).
+   * the owner's uncommitted work a hand to the agent would give away; `WORKFLOW_OWNER_STATE_UNCOMMITTED`:
+   * workflow state the start does not commit (`details.attribution`).
    */
   readonly attribution?: NonNullable<Details['attribution']>;
   /** The answer was lost: the request may have been applied. */
@@ -107,6 +108,7 @@ export function workflowRefusalKey(refusal: WorkflowRefusal) {
     case 'WORKFLOW_AGENT_UNAVAILABLE':
     case 'WORKFLOW_BASELINE_CHANGED':
     case 'WORKFLOW_OWNER_WORK_UNCOMMITTED':
+    case 'WORKFLOW_OWNER_STATE_UNCOMMITTED':
       return 'workflowExecution.refusal.agentUnavailable';
     case 'WORKFLOW_GATE_UNSATISFIED':
       return 'workflowExecution.refusal.gateUnsatisfied';

@@ -3,7 +3,7 @@ import { decide, type RunPosition } from '@nevo/workflow';
 import { WorkflowError } from '../errors';
 import { assertFeedback } from '../input-schema';
 import type { OwnerActor, WorkflowSubject } from '../state/model';
-import type { ExecutionChange, ExecutionSnapshot } from '../state/store';
+import { ownOperationIds, type ExecutionChange, type ExecutionSnapshot } from '../state/store';
 import { assertOwner } from './actors';
 import { advance, applyEffects, type AdvanceContext } from './advance';
 import {
@@ -45,9 +45,11 @@ export async function withReturnCommitted<R extends ReturnToStepResult>(
   dependencies: Pick<WorkflowDependencies, 'postActions'>,
   request: ReturnToStepInput,
   result: R,
+  operationIds: readonly string[],
 ): Promise<R> {
   const postActions = await dependencies.postActions?.afterOwnerChange?.({
     subject: request.subject,
+    operationIds,
     phrase: `return to step ${request.step}${ofSubject(request.subject)}`,
   });
 
@@ -75,19 +77,19 @@ export function returnToStep(
   const operation = dependencies.operation ?? ((work) => work());
 
   return operation(async () => {
-    const result = await dependencies.serialize(async () => {
+    const { result, operationIds } = await dependencies.serialize(async () => {
       assertOwner(request.actor, 'returns a run to an earlier step');
       const plan = planReturn(
         dependencies,
         await dependencies.store.read(request.subject.specId),
         request,
       );
-      await dependencies.store.apply(request.subject.specId, plan.change);
+      const applied = await dependencies.store.apply(request.subject.specId, plan.change);
 
-      return plan.result;
+      return { result: plan.result, operationIds: ownOperationIds(applied) };
     });
 
-    return withReturnCommitted(dependencies, request, result);
+    return withReturnCommitted(dependencies, request, result, operationIds);
   });
 }
 

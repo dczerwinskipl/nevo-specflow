@@ -105,7 +105,7 @@ CLI's `nevo-specflow commit`) is unchanged.
   owner's commit is the UI's way to commit anything uncommitted in a Specification's checkout.
 - Discarding an agent's work is not part of this decision (a follow-up with its own safety rules).
 - A taken-over or open attempt holds nothing, so its history gains no commit line; its files are
-  grouped under it in the Git state only. An open attempt's files are `attempt`, not `saved`, so an
-  owner's commit takes such a file as a declared path even while its save still waits in the queue
-  (the `saved` queue refusal applies to `saved` files only), as it already did for a taken-over
-  attempt.
+  grouped under it in the Git state only, and the owner commits them once their saves settled. A
+  file whose save still waits in the queue is refused (`MANUAL_COMMIT_UNAVAILABLE`,
+  `queue-not-empty`) whatever its kind, `saved`, `attempt` or `outside` (amended for issue #259:
+  an `attempt` file used to be taken as a declared path while its save still waited).

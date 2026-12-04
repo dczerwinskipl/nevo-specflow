@@ -119,8 +119,12 @@ extends decision 8: the owner's commit of checkout files takes chosen paths, not
      ledger paths of the scope; because an operation's file and registry change MUST NOT be split, the subset MUST be
      closed under shared operation ids, otherwise the request is refused `MANUAL_COMMIT_SUBSET_INVALID` naming the
      required closure. An entry keeps only its newest 50 operation ids; when any entry of the scope has forgotten
-     some (`operationCount` above its ids) closure cannot be proven, so every partial subset is refused and the closure
-     named is the whole scope. `ledgerRevision`, when given, is a precondition (`MANUAL_COMMIT_STALE`).
+     some (`operationCount` above its ids) closure cannot be proven, so every subset short of the whole scope is
+     refused `MANUAL_COMMIT_SUBSET_INVALID`, cause `closure-unprovable`, naming the truncated entries and saying that
+     nothing was committed and that all of the scope's files commit together (or with Git). No commit widens itself to
+     the whole scope instead (amended for issue #259: an automatic owner commit of workflow state used to take every
+     entry of the Specification then, documents included). `ledgerRevision`, when given, is a precondition
+     (`MANUAL_COMMIT_STALE`).
    - **Availability:** with the policy OFF for the capability, always (after a bounded flush of any queued work of
      the scope; if that work cannot drain, `MANUAL_COMMIT_UNAVAILABLE`, cause `queue-not-empty`). With the policy ON, only
      when the queue for the scope is empty after a flush; it then **adopts** the ledger entries left by `abandon`.

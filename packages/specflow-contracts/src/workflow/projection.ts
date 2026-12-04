@@ -136,6 +136,10 @@ export const PinPreviewSchema = Type.Object({
  * - `owner-work-uncommitted`: Hand to agent only: the checkout has uncommitted changes besides the
  *   owner's workflow state (`paths`, `count`); the agent's attempt would take them as its own, so the
  *   owner commits or undoes them first;
+ * - `owner-state-uncommitted`: a new attempt (Run with agent, Hand to agent): SpecFlow's workflow
+ *   files of the Specification hold uncommitted changes the start does not commit (`paths`,
+ *   `count`): it commits only the owner's own workflow state of the step's subject, so the owner
+ *   commits the rest from Repository first;
  * - `checkout-busy`: another writer (an agent Turn, a Create or Close) holds the checkout this
  *   subject works in (`detail`): another Task of the Specification, or another Specification that
  *   shares the checkout. Agents in other checkouts (a Specification's own worktree) do not block;
@@ -159,6 +163,7 @@ export const AGENT_UNAVAILABLE_REASONS = [
   'dirty-baseline',
   'baseline-changed',
   'owner-work-uncommitted',
+  'owner-state-uncommitted',
   'checkout-busy',
   'agent-limit',
   'profile-missing',
@@ -252,8 +257,8 @@ export const AgentUnavailableOptionSchema = Type.Object({
    */
   checking: Type.Optional(Type.Literal(true)),
   /**
-   * `dirty-baseline`, `baseline-changed`, `owner-work-uncommitted`: the paths (the first of
-   * `count`), checkout-relative.
+   * `dirty-baseline`, `baseline-changed`, `owner-work-uncommitted`, `owner-state-uncommitted`: the
+   * paths (the first of `count`), checkout-relative.
    */
   paths: Type.Optional(array(Type.String())),
   count: Type.Optional(Type.Integer({ minimum: 0 })),

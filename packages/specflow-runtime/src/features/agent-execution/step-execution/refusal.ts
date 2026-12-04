@@ -88,7 +88,9 @@ export function firstStepRefusal(
       ? ('dirty-baseline' as const)
       : code === 'WORKFLOW_OWNER_WORK_UNCOMMITTED'
         ? ('owner-work-uncommitted' as const)
-        : undefined;
+        : code === 'WORKFLOW_OWNER_STATE_UNCOMMITTED'
+          ? ('owner-state-uncommitted' as const)
+          : undefined;
   // The reason in words: what precisely blocks the agent, else the refusal's own message.
   const agentDetail = agent?.kind === 'unavailable' ? agent.detail : undefined;
   const detail = agentDetail ?? (message?.trim() ? message : undefined);

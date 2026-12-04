@@ -1,4 +1,5 @@
 import { Type, type Static } from 'typebox';
+import { DocumentAuthoringStateSchema } from '../documents/authoring';
 
 import {
   CreateDocumentEntrySchema,
@@ -70,6 +71,7 @@ export const AGENT_BROKER_OPERATIONS = [
   'documents.create',
   'documents.save',
   'documents.classify',
+  'documents.authoring',
   'tasks.create',
   'tasks.edit',
   'tasks.remove',
@@ -123,6 +125,17 @@ export const AgentBrokerOperationSchema = Type.Union([
       documentId: IdSchema,
       type: CatalogueIdSchema,
       expectedRevision: Type.String({ minLength: 1 }),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      name: Type.Literal('documents.authoring'),
+      specId: SpecIdSchema,
+      documentId: IdSchema,
+      state: DocumentAuthoringStateSchema,
+      expectedRevision: Type.String({ minLength: 1 }),
+      expectedAuthoringRevision: Type.String({ pattern: '^[a-f0-9]{64}$' }),
     },
     { additionalProperties: false },
   ),
@@ -212,6 +225,7 @@ export const AgentBrokerScopeSchema = Type.Object(
         Type.Literal('documents.create'),
         Type.Literal('documents.save'),
         Type.Literal('documents.classify'),
+        Type.Literal('documents.authoring'),
         Type.Literal('tasks.create'),
         Type.Literal('tasks.edit'),
         Type.Literal('tasks.remove'),
@@ -267,7 +281,11 @@ export const AgentBrokerResultSchema = Type.Union([
   ),
   Type.Object(
     {
-      operation: Type.Union([Type.Literal('documents.create'), Type.Literal('documents.classify')]),
+      operation: Type.Union([
+        Type.Literal('documents.create'),
+        Type.Literal('documents.classify'),
+        Type.Literal('documents.authoring'),
+      ]),
       result: DocumentOperationResultSchema,
     },
     { additionalProperties: false },

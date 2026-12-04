@@ -9,12 +9,17 @@ describe('agent write scope', () => {
     expect(scope).toEqual({
       kind: 'ad-hoc',
       specId: 'S1',
-      operations: ['documents.create', 'documents.save', 'documents.classify'],
+      operations: [
+        'documents.create',
+        'documents.save',
+        'documents.classify',
+        'documents.authoring',
+      ],
     });
     expect(deriveAgentScope({ kind: 'ad-hoc', specId: 'S1' })).toEqual(scope);
   });
 
-  it.each(['documents.create', 'documents.save', 'documents.classify'])(
+  it.each(['documents.create', 'documents.save', 'documents.classify', 'documents.authoring'])(
     'admits %s of the home Specification',
     (operation) => {
       expect(admitAgentOperation(scope, { operation, specId: 'S1' })).toEqual({
@@ -51,12 +56,19 @@ describe('agent write scope', () => {
       kind: 'attempt',
       specId: 'S1',
       attempt: { attemptId: '00000000-0000-4000-8000-000000000001', step: 'breakdown', attempt: 2 },
-      operations: ['documents.create', 'documents.save', 'documents.classify', 'workflow.finish'],
+      operations: [
+        'documents.create',
+        'documents.save',
+        'documents.classify',
+        'documents.authoring',
+        'workflow.finish',
+      ],
     });
     expect(attempt({ producesTasks: true }).operations).toEqual([
       'documents.create',
       'documents.save',
       'documents.classify',
+      'documents.authoring',
       'tasks.create',
       'tasks.edit',
       'tasks.remove',

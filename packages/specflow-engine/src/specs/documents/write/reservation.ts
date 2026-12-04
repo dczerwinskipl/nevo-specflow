@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+import { observePath } from './file-effects';
 import { readBoundedBytes } from '../../bounded-read';
 import { sha256Hex } from '../../../hash';
 import { foldPathKey } from '../../document-rules/document-paths';
@@ -99,6 +101,27 @@ export async function reserveOnce(
       return { kind: 'replan' };
     }
 
+    if (plan.action === 'authoring') {
+      for (const document of plan.documents) {
+        const observed = await observePath(
+          rt.files,
+          join(loaded.workspaceRoot, ...plan.directory.split('/')),
+          document.path,
+        );
+        if (
+          observed === null ||
+          typeof observed === 'string' ||
+          observed.sha256 !== document.sha256 ||
+          observed.bytes !== document.bytes
+        ) {
+          throw documentChangeError(
+            'revision-conflict',
+            'The saved document changed before the declaration.',
+          );
+        }
+      }
+    }
+
     // D03: a Task's files are written by its documents or by the Specification execution store,
     // never by both at once. A pending store change of this Task waits for that store to finish it.
     if (loaded.container.kind === 'task') {
@@ -164,7 +187,12 @@ export async function reserveOnce(
       holds !== undefined
         ? attemptCommitHeld(
             holds,
-            plan.paths.map((path) => path.path),
+            [
+              ...plan.paths.map((path) => path.path),
+              ...(plan.action === 'authoring'
+                ? plan.documents.map((document) => plan.directory + '/' + document.path)
+                : []),
+            ],
             'change',
             (hold) => owned !== undefined && hold.invocations.has(owned.operationId),
           )

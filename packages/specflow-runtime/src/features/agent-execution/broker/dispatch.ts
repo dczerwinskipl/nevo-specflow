@@ -332,6 +332,24 @@ export function createBrokerDispatcher(options: {
           ),
         };
         break;
+      case 'documents.authoring':
+        value = {
+          operation: operation.name,
+          result: await documents.operate(
+            operation.specId,
+            {
+              operationId,
+              action: 'authoring',
+              kind: 'document',
+              documentId: operation.documentId,
+              state: operation.state,
+              expectedRevision: operation.expectedRevision,
+              expectedAuthoringRevision: operation.expectedAuthoringRevision,
+            },
+            owned,
+          ),
+        };
+        break;
       case 'tasks.create': {
         const { name: _name, ...input } = operation;
         value = {

@@ -1,3 +1,5 @@
+import { kindForExtension, extensionOf } from '../../content-kinds';
+import { initialDocumentAuthoring } from '../../../document-authoring';
 import { CATALOGUE_ID_PATTERN } from '@nevo/specflow-contracts/documents';
 
 import {
@@ -50,7 +52,7 @@ export function planStructural(
   assertWritable(snapshot);
   switch (request.action) {
     case 'classify':
-      return planClassify(snapshot, request);
+      return planClassify(snapshot, request, options);
     case 'rename':
     case 'move':
     case 'delete':
@@ -183,7 +185,11 @@ function planDocumentOperation(
   return finishPlan(snapshot, request.action, draft);
 }
 
-function planClassify(snapshot: PlanningSnapshot, request: ClassifyRequest): PlanResult {
+function planClassify(
+  snapshot: PlanningSnapshot,
+  request: ClassifyRequest,
+  options: PlanningOptions,
+): PlanResult {
   const document = requireDocument(snapshot, request.documentId);
   if (document.kind === 'registered') {
     throw documentChangeError('already-classified', 'The document is already classified.');
@@ -226,7 +232,22 @@ function planClassify(snapshot: PlanningSnapshot, request: ClassifyRequest): Pla
     bytes: document.file.bytes,
   });
   draft.registry = {
-    documents: [...registry, { id, path: document.file.path, type: request.type }],
+    documents: [
+      ...registry,
+      {
+        id,
+        path: document.file.path,
+        type: request.type,
+        ...(snapshot.container.kind === 'specification' &&
+        (document.file.kind ?? kindForExtension(extensionOf(document.file.path))) === 'text'
+          ? {
+              authoring: initialDocumentAuthoring(
+                (options.operationId ?? snapshot.manifestText) + ':' + id,
+              ),
+            }
+          : {}),
+      },
+    ],
     folders: [...snapshot.manifest.folders],
   };
 

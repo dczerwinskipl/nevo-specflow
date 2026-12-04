@@ -1,4 +1,5 @@
 import { Type, type Static } from 'typebox';
+import { DocumentAuthoringSchema } from './authoring';
 
 import { SpecIdSchema } from '../identifiers';
 import { OperationIdSchema } from '../operations/progress';
@@ -62,6 +63,7 @@ export const DocumentTreeDocumentSchema = Type.Object(
     id: IdSchema,
     path: Type.String({ minLength: 1 }),
     classification: ClassificationSchema,
+    authoring: Type.Optional(DocumentAuthoringSchema),
     /** Set for registered documents and absent for unclassified ones (guaranteed by the Engine, not by this schema). */
     type: Type.Optional(CatalogueIdSchema),
     kind: ContentKindSchema,
@@ -105,6 +107,7 @@ export const DocumentTreeDocumentSchema = Type.Object(
       {
         /** Save the text of the document; unavailable for `not-editable` kinds and wherever a write is refused. */
         save: Type.Optional(ActionSchema),
+        authoring: Type.Optional(ActionSchema),
         rename: ActionSchema,
         move: ActionSchema,
         delete: ActionSchema,
@@ -252,6 +255,7 @@ export const DocumentContentSchema = Type.Object(
     /** Derived: first H1 of a markdown text, else the file stem. */
     title: Type.String(),
     classification: ClassificationSchema,
+    authoring: Type.Optional(DocumentAuthoringSchema),
     type: Type.Optional(CatalogueIdSchema),
     kind: ContentKindSchema,
     mediaType: Type.String({ minLength: 1 }),

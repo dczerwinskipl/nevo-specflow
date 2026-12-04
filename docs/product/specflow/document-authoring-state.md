@@ -1,0 +1,65 @@
+---
+id: product.specflow.document-authoring-state
+type: product
+title: Explicit document authoring state
+status: current
+scope: specflow
+areas: [ui, workflow]
+tags: [documents, authoring, draft, ready]
+summary: >-
+  Owner-approved advisory Draft/Ready declarations, creation defaults, sticky saved-content
+  semantics, discreet tree glyph and compact document metadata dropdown.
+read_when:
+  - changing document authoring state or its presentation
+related:
+  - architecture.runtime.document-manifest-and-registry
+  - product.specflow.ui.documents-tree
+  - product.specflow.ui.documents-editor-mode
+---
+
+# Explicit document authoring state
+
+Owner decisions for #232, accepted through #255 and the 2026-12-03 implementation instruction.
+
+Draft means the author considers the document in progress. Ready is an explicit author declaration
+about saved content, not review, completeness, workflow approval or a Git commit. Authorized humans
+and agents may explicitly change it; editing alone is no declaration. New registered Specification
+text starts Draft; existing absent declarations remain **Not specified / Nie określono**. Tasks,
+unclassified files, images and binaries are outside this capability. A text preview such as JSON
+may permit authoring changes without permitting content editing.
+
+The state is sticky: saving modified Ready content keeps Ready. External edits and returning to
+initial bytes also retain it. Only explicitly selecting Draft retracts Ready. The feature adds
+no hard Save, workflow, admission or Specification Close gate.
+
+## First scan and discovery
+
+The tree answers which file to open. Filename has priority: no permanent state text column.
+Draft alone uses the neutral document-with-pencil glyph in the existing icon slot, at the same
+size, contrast and position as ordinary document glyphs. A tooltip on hover/focus and accessible
+row description identify **Draft — author declaration: in progress**. This glyph MUST NOT indicate
+unsaved content or an active editing session. Ready and absence deliberately add no cue: an
+unmarked file does not imply Ready. Initial-content dots and actual workflow warnings retain
+their distinct meanings. The file ellipsis remains for file operations.
+
+Opening the file reveals the full state beside its type in one compact metadata row, wrapping
+only when the available width requires it. The state value opens the existing small Menu radio
+group directly, with **Draft**, **Ready**, the checked current value and one saved-content note.
+No separate Change button, dialog, badge or extra colour. Unknown legacy state is not a third
+selectable option. Selecting the current value is a no-op; Escape/outside dismissal changes nothing.
+
+Dirty editor content shows a conditional **Unsaved changes** line separately from the dropdown.
+The menu says **Applies to saved content** before selection. Changing authoring state never saves,
+discards or marks the editor buffer saved. Save retains its existing primary header position.
+
+## Refusals and recovery
+
+Show loading/unavailable state truthfully; never substitute Draft/Ready. Read-only and permission
+refusals preserve readable state and explain the unavailable action. A stale content or metadata
+revision refuses the declaration, preserves the editor buffer and requires inspection and a fresh
+explicit choice. An unknown outcome retains the exact request and operation ID, blocks another
+declaration, and reconciles that same operation rather than starting a competing request.
+Switching tabs cannot transfer an error or mutation to a different file. Existing tree/metadata
+surfaces refresh from authoritative results; there is no second persisted UI state cache.
+
+No new state filter, bulk action, history view or automatic agent completion policy is included.

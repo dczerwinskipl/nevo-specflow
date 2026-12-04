@@ -1,4 +1,5 @@
 import { Type } from 'typebox';
+import { createHash } from 'node:crypto';
 import type { FastifyPluginCallback } from 'fastify';
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import {
@@ -73,7 +74,7 @@ export const documentContentEndpoint: FastifyPluginCallback<DocumentReadEndpoint
           'Read one registered or unclassified Specification document by id. Requires spec.view. Optional revision requests exactly that version; unavailable revision is 409 DOCUMENT_REVISION_UNAVAILABLE, never a fallback to latest. Text is returned as JSON; image/binary content has metadata only and is read through the raw route. Response ETag covers the revision; If-None-Match may answer 304. Client selection follows the returned id after classifying an unregistered file.',
         params: SpecificationDocumentParamsSchema,
         querystring: DocumentQuerySchema,
-        response: { 200: DocumentContentSchema, ...documentReadErrorResponses },
+        response: { 200: DocumentContentSchema, 304: Type.Null(), ...documentReadErrorResponses },
       },
     },
     documentRoute(async (request, reply) => {
@@ -86,6 +87,12 @@ export const documentContentEndpoint: FastifyPluginCallback<DocumentReadEndpoint
       // An adapter must answer for the document that was asked for; anything else is a defect.
       if (content.id !== documentId) {
         return replyWithDocumentFailure(unavailable(), reply);
+      }
+
+      const etag = '"' + createHash('sha256').update(JSON.stringify(content)).digest('hex') + '"';
+      reply.header('ETag', etag);
+      if (matchesEtag(request.headers['if-none-match'], etag)) {
+        return sendNotModified(reply);
       }
 
       return reply.code(200).send(content);

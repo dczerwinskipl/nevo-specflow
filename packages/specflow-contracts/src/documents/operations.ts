@@ -1,4 +1,5 @@
 import { Type, type Static } from 'typebox';
+import { DocumentAuthoringStateSchema } from './authoring';
 
 import { SpecIdSchema } from '../identifiers';
 import { OperationIdSchema } from '../operations/progress';
@@ -154,7 +155,13 @@ export const BatchSaveResultSchema = Type.Object(
 );
 export type BatchSaveResult = Static<typeof BatchSaveResultSchema>;
 
-export const DOCUMENT_OPERATION_ACTIONS = ['rename', 'move', 'delete', 'classify'] as const;
+export const DOCUMENT_OPERATION_ACTIONS = [
+  'rename',
+  'move',
+  'delete',
+  'classify',
+  'authoring',
+] as const;
 export const DocumentOperationActionSchema = closedUnion(DOCUMENT_OPERATION_ACTIONS);
 export const DOCUMENT_OPERATION_TARGET_KINDS = ['document', 'folder'] as const;
 export const DocumentOperationTargetKindSchema = closedUnion(DOCUMENT_OPERATION_TARGET_KINDS);
@@ -164,6 +171,8 @@ export const DocumentOperationInputSchema = Type.Object(
   {
     operationId: OperationIdSchema,
     action: DocumentOperationActionSchema,
+    state: Type.Optional(DocumentAuthoringStateSchema),
+    expectedAuthoringRevision: Type.Optional(Type.String({ pattern: '^[a-f0-9]{64}$' })),
     kind: DocumentOperationTargetKindSchema,
     /** Document target, by id. */
     documentId: Type.Optional(IdSchema),
@@ -207,6 +216,7 @@ export const DOCUMENT_OPERATION_STATUS_ACTIONS = [
   'move',
   'delete',
   'classify',
+  'authoring',
   /** The commit of writes of the Specification execution store (`.execution/**`, `tasks/**`). */
   'workflow',
   'manual-commit',

@@ -1,3 +1,4 @@
+import { DocumentAuthoringControl } from '../authoring/DocumentAuthoringControl';
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, InlineNote, MarkdownDocument, ScrollArea, Typography } from '@nevo/ui';
@@ -266,7 +267,15 @@ function DocumentContentView({
   const documentLead =
     typeLine || contentFact ? (
       <div className="grid gap-2">
-        {typeLine}
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          {typeLine}
+          <DocumentAuthoringControl session={session} />
+        </div>
+        {session.dirty && document.authoring && (
+          <Typography as="p" variant="body-sm" className="text-content-muted">
+            {t('documents.authoring.unsaved')}
+          </Typography>
+        )}
         {contentFact}
       </div>
     ) : undefined;

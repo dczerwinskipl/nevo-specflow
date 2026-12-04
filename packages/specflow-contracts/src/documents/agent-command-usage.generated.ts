@@ -566,6 +566,78 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
       }
     ]
   },
+  "specs documents authoring": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      },
+      {
+        "name": "document-id",
+        "required": true,
+        "variadic": false,
+        "description": "Document id"
+      }
+    ],
+    "options": [
+      {
+        "flags": "--state <state>",
+        "long": "--state",
+        "required": true,
+        "description": "draft or ready"
+      },
+      {
+        "flags": "--expected-revision <revision>",
+        "long": "--expected-revision",
+        "required": true,
+        "description": "Saved document revision you read"
+      },
+      {
+        "flags": "--expected-authoring-revision <revision>",
+        "long": "--expected-authoring-revision",
+        "required": true,
+        "description": "Authoring metadata revision you read"
+      },
+      {
+        "flags": "--project-root <path>",
+        "long": "--project-root",
+        "required": false,
+        "description": "Require this verified Project Home root"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the result as JSON"
+      },
+      {
+        "flags": "--task <task-id>",
+        "long": "--task",
+        "required": false,
+        "description": "Act on the documents of this Task of the Specification (its main document is \"task\")"
+      },
+      {
+        "flags": "--operation-id <uuid>",
+        "long": "--operation-id",
+        "required": false,
+        "description": "Stable operation UUID; reuse it to retry safely"
+      },
+      {
+        "flags": "--wait",
+        "long": "--wait",
+        "required": false,
+        "description": "Drain the commit queue and report the settled commit"
+      },
+      {
+        "flags": "--wait-ms <ms>",
+        "long": "--wait-ms",
+        "required": false,
+        "description": "Longest wait of --wait (default 30000)"
+      }
+    ]
+  },
   "tasks create": {
     "arguments": [
       {

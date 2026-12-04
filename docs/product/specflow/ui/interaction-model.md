@@ -499,3 +499,10 @@ the Composer's height under its last entry, and scroll-to-latest floats above th
 | Who works on the step           | `NowExecutor`                   | `features/tasks/execution` |
 | Actionable readiness count      | `ReadinessLine`                 | `features/tasks/execution` |
 | Status tone                     | `StatusIndicator`, `statusTone` | `@nevo/ui`                 |
+
+### Document authoring glyph (#232)
+
+`productIcons.documentDraft` (`FilePenLine`) means only an explicit Draft author declaration.
+It replaces the ordinary document glyph in its existing slot and never denotes unsaved changes
+or an active editor. Tooltip and accessible description explain the declaration. Ready and
+absence have no extra tree cue. See [Document authoring state](../document-authoring-state.md).

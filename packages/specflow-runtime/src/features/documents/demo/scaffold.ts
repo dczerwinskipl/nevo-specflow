@@ -1,3 +1,4 @@
+import { initialDocumentAuthoring } from '@nevo/specflow-engine';
 import type { AddedDocument } from '@nevo/specflow-contracts/documents';
 import {
   ScaffoldValidationError,
@@ -7,6 +8,7 @@ import {
 } from '@nevo/specflow-engine';
 import { sha256, textFile, type DemoFile, type DemoSpecDocuments } from './model';
 import { archetypeSnapshot } from './seed';
+import { observe } from './projection';
 
 export interface DemoScaffoldInput {
   /** Demo Specification id; the canonical UUID the Engine allocates ids from is derived from it. */
@@ -94,7 +96,17 @@ export function scaffoldDocuments(
   return {
     documents: {
       ...archetypeSnapshot(catalogue, input.archetypeId),
-      registry: registered.map((entry, index) => ({ ...entry, id: scaffold.documentIds[index]! })),
+      registry: registered.map((entry, index) => ({
+        ...entry,
+        id: scaffold.documentIds[index]!,
+        ...(observe(entry.path, files.get(entry.path)!).kind === 'text'
+          ? {
+              authoring: initialDocumentAuthoring(
+                allocationId + ':' + scaffold.documentIds[index]!,
+              ),
+            }
+          : {}),
+      })),
       folders: [...new Set(input.folders ?? [])],
       files,
       location: 'active',

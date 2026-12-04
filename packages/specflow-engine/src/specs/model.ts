@@ -1,5 +1,7 @@
 import { CATALOGUE_ID_PATTERN } from '@nevo/specflow-contracts/documents';
 import { parse } from 'yaml';
+import type { DocumentAuthoringRecord } from '@nevo/specflow-contracts/documents';
+import { isDocumentAuthoringRecord } from './document-authoring';
 
 import {
   MANIFEST_MAX_BYTES,
@@ -45,6 +47,7 @@ export interface ManifestArchetype {
 
 /** One registry entry: stable id, path relative to the Specification directory and document type id. */
 export interface ManifestDocument {
+  readonly authoring?: DocumentAuthoringRecord;
   readonly id: string;
   readonly path: string;
   readonly type: string;
@@ -138,7 +141,7 @@ export function specificationSlugFromTitle(title: string, specId: string): strin
 /** Keys of each strict manifest object. Unknown top-level keys are tolerated; these are not. */
 const ARCHETYPE_KEYS: readonly string[] = ['id', 'version', 'requirements'];
 const REQUIREMENT_KEYS: readonly string[] = ['documentType', 'minCount'];
-const DOCUMENT_KEYS: readonly string[] = ['id', 'path', 'type', 'baselineRevision'];
+const DOCUMENT_KEYS: readonly string[] = ['id', 'path', 'type', 'baselineRevision', 'authoring'];
 const BASELINE_REVISION = /^[0-9a-f]{64}$/u;
 
 /**
@@ -339,7 +342,12 @@ function parseDocuments(value: unknown, slug: string): ManifestDocument[] {
       throw sourceInvalid(slug, `${field}.baselineRevision`, 'must be a sha256 hex digest');
     }
 
+    if (entry.authoring !== undefined && !isDocumentAuthoringRecord(entry.authoring)) {
+      throw sourceInvalid(slug, `${field}.authoring`, 'must be a valid authoring declaration');
+    }
+
     return {
+      ...(entry.authoring !== undefined ? { authoring: entry.authoring } : {}),
       id: entry.id,
       path: entry.path,
       type: entry.type,

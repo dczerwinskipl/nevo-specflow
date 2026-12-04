@@ -1,3 +1,5 @@
+import { classifyContent, extensionOf } from '../../content-kinds';
+import { initialDocumentAuthoring } from '../../../document-authoring';
 import { CATALOGUE_ID_PATTERN } from '@nevo/specflow-contracts/documents';
 
 import {
@@ -146,6 +148,14 @@ export function planCreate(
       id,
       path: entry.path,
       type: entry.type,
+      ...(snapshot.container.kind === 'specification' &&
+      classifyContent(extensionOf(entry.path), Buffer.from(entry.content)).kind === 'text'
+        ? {
+            authoring: initialDocumentAuthoring(
+              (options.operationId ?? snapshot.manifestText) + ':' + id,
+            ),
+          }
+        : {}),
       ...(entry.templateId !== undefined ? { baselineRevision: post.sha256 } : {}),
     });
     draft.allocatedIds.push(id);

@@ -195,7 +195,7 @@ export const documentWriteEndpoint: FastifyPluginCallback<DocumentWriteRoutesOpt
         tags: ['Documents'],
         summary: 'Start a document operation',
         description:
-          'Rename, move, delete or classify a registered/unclassified document or folder under spec.manage. OperationId is idempotency key; expectedRevision and path constraints are rechecked. A classified u- document receives a new registered id; clients follow the returned identity. Commit state is independent of whether disk write succeeded.',
+          'Rename, move, delete or classify a document/folder, or explicitly declare saved registered Specification text Draft/Ready with action authoring, under spec.manage. Authoring requires state plus saved-content and authoring metadata revisions; it changes no content or workflow state. OperationId is idempotency key; expectedRevision and path constraints are rechecked. A classified u- document receives a new registered id; clients follow the returned identity. Commit state is independent of whether disk write succeeded.',
         params: SpecParamsSchema,
         body: DocumentOperationInputSchema,
         response: {

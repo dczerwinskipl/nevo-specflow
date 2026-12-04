@@ -106,8 +106,11 @@ evolve this later (project-defined archetypes, template overrides) without redef
 - **Keeping `type` and adding fields beside it.** Two fields with overlapping meaning, one read by nothing.
 - **Frontmatter as the registry.** A second source of truth that drifts from the manifest and is invisible to
   non-markdown files.
-- **A "status" per document (draft, accepted, ...).** Readiness is a validation result; storing it creates
-  states nobody can enforce.
+- **An inferred validation/approval "status" per document.** Validation remains a computed result.
+  The owner explicitly revised this bounded decision for #232 (2026-12-03): a manual advisory
+  Draft/Ready authoring declaration is a separate fact allowed in the registry, not a readiness
+  check or approval. Its exact record, concurrency and no-gate contract are owned by
+  [Document manifest and registry](../runtime/document-manifest-and-registry.md#explicit-authoring-declaration-232).
 - **Requirements-protected files.** Protection by archetype rule would make deletion depend on a catalogue
   version; requirements instead yield an explicit, recoverable validation result.
 - **Reading requirements live from the catalogue.** A catalogue change would silently change the completeness

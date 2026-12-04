@@ -208,14 +208,15 @@ export function guardAgentCommand(
 
 /** The result of a brokered document write, in the shape the local write prints. */
 function resultOf(
-  action: 'create' | 'save' | 'classify',
+  action: 'create' | 'save' | 'classify' | 'authoring',
   value: Extract<Awaited<ReturnType<AgentBrokerTransport['send']>>, { ok: true }>['value'],
   specId: string,
 ) {
   if (
     value.operation !== 'documents.create' &&
     value.operation !== 'documents.save' &&
-    value.operation !== 'documents.classify'
+    value.operation !== 'documents.classify' &&
+    value.operation !== 'documents.authoring'
   ) {
     throw new ReportedFailure('The broker answered another operation.', 1);
   }
@@ -243,7 +244,7 @@ export async function runBrokeredDocumentWrite(
   context: RefusalOutput,
   transport: AgentBrokerTransport,
   options: { readonly json?: boolean; readonly operationId?: string },
-  action: 'create' | 'save' | 'classify',
+  action: 'create' | 'save' | 'classify' | 'authoring',
   operation: BrokerOperation & { readonly specId: string },
 ): Promise<void> {
   let response;

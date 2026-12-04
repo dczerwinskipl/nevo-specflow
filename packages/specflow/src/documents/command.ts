@@ -147,7 +147,7 @@ export function createDocumentsCommand(context: DocumentsCommandContext): Comman
   const viaBroker = async (
     options: WriteOptions,
     unsupported: readonly (string | undefined)[],
-    action: 'create' | 'save' | 'classify',
+    action: 'create' | 'save' | 'classify' | 'authoring',
     operation: Parameters<typeof runBrokeredDocumentWrite>[4],
   ): Promise<void> => {
     const found = unsupported.find((reason) => reason !== undefined);
@@ -569,6 +569,63 @@ export function createDocumentsCommand(context: DocumentsCommandContext): Comman
           documentId,
           type: options.type,
           expectedRevision: options.expectedRevision,
+        }),
+      );
+    },
+  );
+
+  writing(
+    documents
+      .command('authoring')
+      .description('Declare saved Specification text Draft or Ready; Save retains the declaration')
+      .argument('<spec-id>', 'Specification UUID')
+      .argument('<document-id>', 'Document id')
+      .requiredOption('--state <state>', 'draft or ready', (value: string) => {
+        if (value !== 'draft' && value !== 'ready') {
+          throw new InvalidArgumentError('Must be draft or ready.');
+        }
+
+        return value;
+      })
+      .requiredOption('--expected-revision <revision>', 'Saved document revision you read')
+      .requiredOption(
+        '--expected-authoring-revision <revision>',
+        'Authoring metadata revision you read',
+      ),
+  ).action(
+    async (
+      specId: string,
+      documentId: string,
+      options: WriteOptions & {
+        state: 'draft' | 'ready';
+        expectedRevision: string;
+        expectedAuthoringRevision: string;
+      },
+    ) => {
+      if (options.task !== undefined) {
+        throw new InvalidArgumentError('Task documents have no authoring declarations.');
+      }
+
+      if (context.broker) {
+        await viaBroker(options, noWait(options), 'authoring', {
+          name: 'documents.authoring',
+          specId,
+          documentId,
+          state: options.state,
+          expectedRevision: options.expectedRevision,
+          expectedAuthoringRevision: options.expectedAuthoringRevision,
+        });
+
+        return;
+      }
+
+      await run(options, (session) =>
+        write(session, options, specId, {
+          action: 'authoring',
+          documentId,
+          state: options.state,
+          expectedRevision: options.expectedRevision,
+          expectedAuthoringRevision: options.expectedAuthoringRevision,
         }),
       );
     },

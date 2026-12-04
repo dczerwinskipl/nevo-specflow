@@ -1539,6 +1539,25 @@
       "pending": "SpecFlow is committing it; if that does not finish, Retry commit makes it now.",
       "failed": "Its commit failed (<code>{{code}}</code>): fix the cause, then Retry commit.",
       "retryFailed": "The commit did not run; see why in the workflow of the specification."
+    },
+    "authoring": {
+      "label": "Author state",
+      "unspecified": "Not specified",
+      "accessible": "Author state: {{state}}",
+      "savedScope": "Applies to saved content.",
+      "unsaved": "Unsaved changes",
+      "draftDescription": "Draft — the author considers this document in progress",
+      "changing": "Changing author state…",
+      "unknown": "The outcome is unknown. Reconcile this request before another declaration; your editor text is kept.",
+      "conflict": "The saved content or author state changed. Inspect the current version and choose again; your editor text is kept.",
+      "refused": "The author state was not changed. Your editor text is kept.",
+      "unavailable": "Author state unavailable",
+      "reconcile": "Check outcome",
+      "draft": "Draft",
+      "ready": "Ready",
+      "pendingElsewhere": "Another authoring declaration is awaiting its outcome.",
+      "returnToOperation": "Return to that document",
+      "permission": "You do not have permission to change the author state. Your editor text is kept."
     }
   },
   "sessions": {

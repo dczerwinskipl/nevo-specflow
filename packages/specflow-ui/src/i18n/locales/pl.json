@@ -1539,6 +1539,25 @@
       "pending": "SpecFlow ją zatwierdza; jeśli to się nie zakończy, „Ponów commit” zrobi to teraz.",
       "failed": "Jej commit się nie udał (<code>{{code}}</code>): usuń przyczynę, a potem użyj „Ponów commit”.",
       "retryFailed": "Commit się nie wykonał; przyczynę pokazuje przebieg pracy specyfikacji."
+    },
+    "authoring": {
+      "label": "Stan autora",
+      "unspecified": "Nie określono",
+      "accessible": "Stan autora: {{state}}",
+      "savedScope": "Dotyczy zapisanej treści.",
+      "unsaved": "Niezapisane zmiany",
+      "draftDescription": "Draft — deklaracja autora: w opracowaniu",
+      "changing": "Zmiana stanu autora…",
+      "unknown": "Wynik zmiany jest nieznany. Sprawdź tę operację przed kolejną deklaracją; tekst w edytorze pozostaje.",
+      "conflict": "Zapisana treść lub stan autora się zmieniły. Sprawdź aktualną wersję i wybierz ponownie; tekst w edytorze pozostaje.",
+      "refused": "Stan autora nie został zmieniony. Tekst w edytorze pozostaje.",
+      "unavailable": "Stan autora niedostępny",
+      "reconcile": "Sprawdź wynik",
+      "draft": "Draft",
+      "ready": "Ready",
+      "pendingElsewhere": "Inna deklaracja autora czeka na wyjaśnienie wyniku.",
+      "returnToOperation": "Wróć do tego dokumentu",
+      "permission": "Nie masz uprawnienia do zmiany stanu autora. Tekst w edytorze pozostaje."
     }
   },
   "sessions": {

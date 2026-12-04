@@ -540,7 +540,7 @@ describe('errors of the write routes', () => {
 });
 
 describe('the manual commit request', () => {
-  const route = ROUTES[ROUTES.length - 1]!;
+  const route = ROUTES.find((entry) => entry.name === 'manual commit')!;
 
   it.each([
     ['an operationId that is not a UUID', { operationId: 'abc' }],

@@ -366,16 +366,15 @@ export function createAntigravityDriver(
       return createAntigravityOperation(
         invocation,
         async (fact) => {
-          if (
-            fact.kind === 'lost' ||
-            (fact.kind === 'outcome' && fact.error?.code === 'PROVIDER_AUTH_REQUIRED')
-          ) {
+          if (fact.kind === 'outcome' && fact.error?.code === 'PROVIDER_AUTH_REQUIRED') {
             invalidate(
-              fact.kind === 'outcome'
-                ? new SessionError('PROVIDER_AUTH_REQUIRED', 'Native authentication is required.')
-                : undefined,
+              new SessionError('PROVIDER_AUTH_REQUIRED', 'Native authentication is required.'),
               dispatchAuthentication ?? installation?.authenticationFingerprint,
             );
+          } else if (fact.kind === 'lost') {
+            // One Turn's lost process is no evidence about Antigravity itself: the last answer
+            // stays readable and the next Turn start or catalogue read probes again.
+            checkedAt = 0;
           }
 
           await emit(fact);

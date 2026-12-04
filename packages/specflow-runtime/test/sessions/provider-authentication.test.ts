@@ -4,6 +4,7 @@ import type { EmitFact, Invocation } from '../../src/features/sessions/providers
 import { createClaudeDriver } from '../../src/features/sessions/providers/claude/driver';
 import { createCodexDriver } from '../../src/features/sessions/providers/codex/driver';
 import { SessionError } from '../../src/features/sessions/errors';
+import type { DriverFact } from '../../src/features/sessions/persistence/protocol';
 
 // Exercise real discovery/admission and late native facts without launching a CLI.
 const native = vi.hoisted(() => ({
@@ -40,83 +41,91 @@ function operation(
   return { done: Promise.resolve(), respond: () => Promise.resolve({ deliveredKeys: [] }) };
 }
 
-vi.mock('../../src/features/sessions/providers/claude/operation', () => ({
+vi.mock('../../src/features/sessions/providers/claude/operation', async (original) => ({
+  ...(await original<typeof import('../../src/features/sessions/providers/claude/operation')>()),
   createClaudeOperation: (...args: Parameters<typeof operation>) => operation(...args),
 }));
 vi.mock('../../src/features/sessions/providers/codex/operation', () => ({
   createCodexOperation: (...args: Parameters<typeof operation>) => operation(...args),
 }));
 
+/** A real driver whose installation, probe and native process are controlled by the test. */
+function controlledDriver(providerId: 'claude' | 'codex') {
+  native.operations.length = 0;
+  const login = { current: 'login-a' };
+  const workspace = resolve('controlled-workspace');
+  const inspect = vi.fn(() =>
+    Promise.resolve({
+      executable: resolve('controlled.exe'),
+      home: resolve('private-home'),
+      sha256: 'a'.repeat(64),
+      fingerprint: login.current,
+      authenticationFingerprint: login.current,
+      version: '9.0.0',
+      platform: 'win32' as const,
+      architecture: 'x64' as const,
+      accountScope: 'stable-account',
+      secrets: [],
+      environment: { values: {}, sources: {} },
+    }),
+  );
+  const probe = vi.fn(() =>
+    Promise.resolve({
+      models: [] as { modelId: string; title: string; efforts: string[] }[],
+      version: '9.0.0',
+      modes: ['default', 'plan'],
+      boundary: { readOnly: true, write: true },
+    }),
+  );
+  const options = {
+    workspace,
+    temporaryRoot: resolve('temporary'),
+    homeRoot: resolve('private-home'),
+  };
+  const driver =
+    providerId === 'claude'
+      ? createClaudeDriver(
+          { ...options, environment: { values: {}, sources: {} } },
+          { inspect, probe },
+        )
+      : createCodexDriver(options, { inspect, probe });
+  const signal = new AbortController().signal;
+  const selection = { providerId, mode: 'read-only' as const, providerModeId: 'plan' };
+  async function launch(dispatch = true) {
+    driver.start(
+      {
+        sessionId: 'session',
+        turnId: 'turn',
+        invocationId: 'invocation',
+        selection,
+        request: { requestId: 'request', message: 'Controlled request' },
+        executionContext: { kind: 'read-only', workspace, temporaryRoot: options.temporaryRoot },
+        providerContext: { nativeSessionId: 'native', resume: true, scope: 'stable-account' },
+        beforeDispatch: () => Promise.resolve(),
+      },
+      () => Promise.resolve(),
+      signal,
+    );
+    const entry = native.operations.at(-1)!;
+    await entry.launch(signal);
+    if (dispatch) {
+      await entry.dispatch!();
+    }
+
+    return entry;
+  }
+
+  return { driver, inspect, probe, login, signal, selection, launch };
+}
+
 it.each(['claude', 'codex'] as const)(
   '%s rejects the launched login, preserves a newer login, and only recovers after external renewal',
   async (providerId) => {
-    native.operations.length = 0;
-    let login = 'login-a';
-    const workspace = resolve('controlled-workspace');
-    const inspect = vi.fn(() =>
-      Promise.resolve({
-        executable: resolve('controlled.exe'),
-        home: resolve('private-home'),
-        sha256: 'a'.repeat(64),
-        fingerprint: login,
-        authenticationFingerprint: login,
-        version: '9.0.0',
-        platform: 'win32' as const,
-        architecture: 'x64' as const,
-        accountScope: 'stable-account',
-        secrets: [],
-        environment: { values: {}, sources: {} },
-      }),
-    );
-    const probe = vi.fn(() =>
-      Promise.resolve({
-        models: [],
-        version: '9.0.0',
-        modes: ['default', 'plan'],
-        boundary: { readOnly: true, write: true },
-      }),
-    );
-    const options = {
-      workspace,
-      temporaryRoot: resolve('temporary'),
-      homeRoot: resolve('private-home'),
-    };
-    const driver =
-      providerId === 'claude'
-        ? createClaudeDriver(
-            { ...options, environment: { values: {}, sources: {} } },
-            { inspect, probe },
-          )
-        : createCodexDriver(options, { inspect, probe });
-    const signal = new AbortController().signal;
-    const selection = { providerId, mode: 'read-only' as const, providerModeId: 'plan' };
+    const { driver, inspect, probe, login, signal, selection, launch } =
+      controlledDriver(providerId);
     await driver.validate(selection, signal);
-    async function launch(dispatch = true) {
-      driver.start(
-        {
-          sessionId: 'session',
-          turnId: 'turn',
-          invocationId: 'invocation',
-          selection,
-          request: { requestId: 'request', message: 'Controlled request' },
-          executionContext: { kind: 'read-only', workspace, temporaryRoot: options.temporaryRoot },
-          providerContext: { nativeSessionId: 'native', resume: true, scope: 'stable-account' },
-          beforeDispatch: () => Promise.resolve(),
-        },
-        () => Promise.resolve(),
-        signal,
-      );
-      const entry = native.operations.at(-1)!;
-      await entry.launch(signal);
-      if (dispatch) {
-        await entry.dispatch!();
-      }
-
-      return entry;
-    }
-
     const old = await launch();
-    login = 'login-b';
+    login.current = 'login-b';
     expect((await driver.refresh!(signal, { recheck: true })).readiness).toBe('ready');
     const rejection = {
       kind: 'outcome' as const,
@@ -135,7 +144,7 @@ it.each(['claude', 'codex'] as const)(
       code: 'PROVIDER_AUTH_REQUIRED',
     });
     expect(native.operations).toHaveLength(2);
-    login = 'login-c';
+    login.current = 'login-c';
     // A catalogue read serves the last answer; the owner's Check again reads the new login now.
     expect((await driver.refresh!(signal, { recheck: true })).readiness).toBe('ready');
     expect(driver.contextScope!()).toBe('stable-account');
@@ -148,7 +157,7 @@ it.each(['claude', 'codex'] as const)(
     expect((await driver.refresh!(signal, { recheck: true })).readiness).toBe('ready');
     expect(driver.contextScope!()).toBe('stable-account');
     expect(native.operations).toHaveLength(3); // Rechecking never starts another Turn.
-    login = 'login-d';
+    login.current = 'login-d';
     probe.mockRejectedValueOnce(new SessionError('PROVIDER_AUTH_REQUIRED', 'New login rejected'));
     expect((await driver.refresh!(signal, { recheck: true })).readiness).toBe(
       'authenticationRequired',
@@ -156,10 +165,10 @@ it.each(['claude', 'codex'] as const)(
     expect((await driver.refresh!(signal, { recheck: true })).readiness).toBe(
       'authenticationRequired',
     );
-    login = 'login-e';
+    login.current = 'login-e';
     expect((await driver.refresh!(signal, { recheck: true })).readiness).toBe('ready');
     expect(native.operations).toHaveLength(3);
-    login = 'login-f';
+    login.current = 'login-f';
     const stillValid = await inspect();
     inspect
       .mockResolvedValueOnce(stillValid)
@@ -171,5 +180,49 @@ it.each(['claude', 'codex'] as const)(
     );
     expect((await driver.refresh!(signal, { recheck: true })).readiness).toBe('ready');
     expect(driver.contextScope!()).toBe('stable-account');
+  },
+);
+
+const turnFailures: [providerId: 'claude' | 'codex', failure: string, fact: DriverFact][] = [
+  [
+    'claude',
+    'lost process',
+    { kind: 'lost', message: 'SpecFlow lost its connection to the Claude process.' },
+  ],
+  [
+    'claude',
+    'failed process',
+    { kind: 'outcome', outcome: 'failed', error: { code: 'PROCESS_FAILED', message: 'Exit 1.' } },
+  ],
+  ['codex', 'lost process', { kind: 'lost', message: 'Codex app-server connection closed.' }],
+  [
+    'codex',
+    'timed-out process',
+    { kind: 'outcome', outcome: 'failed', error: { code: 'TIMEOUT', message: 'Late.' } },
+  ],
+];
+
+it.each(turnFailures)(
+  "%s keeps its readiness and models after one Turn's %s, and probes again before the next Turn",
+  async (providerId, _failure, fact) => {
+    const { driver, probe, signal, selection, launch } = controlledDriver(providerId);
+    const models = [{ modelId: 'native-model', title: 'Native model', efforts: [] }];
+    probe.mockResolvedValue({
+      models,
+      version: '9.0.0',
+      modes: ['default', 'plan'],
+      boundary: { readOnly: true, write: true },
+    });
+    await driver.validate(selection, signal);
+    const turn = await launch();
+    const probes = probe.mock.calls.length;
+
+    await turn.emit(fact);
+
+    // Every Session read projects this descriptor: no "not confirmed" and no raw model alias.
+    expect(driver.describe()).toMatchObject({ readiness: 'ready', models });
+    expect(driver.describe().reasonCode).toBeUndefined();
+    await launch();
+    expect(probe.mock.calls.length).toBeGreaterThan(probes);
   },
 );

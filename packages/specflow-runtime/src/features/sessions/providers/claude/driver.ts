@@ -579,22 +579,26 @@ export function createClaudeDriver(
         },
         async (fact) => {
           if (
-            // A frame this adapter refused says nothing about Claude's availability, nor does one
-            // launch that ran out of time (a slow start fails that Turn; the next one starts anew).
-            (fact.kind === 'lost' && !fact.message.startsWith(claudeLoss.rejected)) ||
-            (fact.kind === 'outcome' &&
-              fact.error &&
-              ['PROVIDER_UNAVAILABLE', 'PROVIDER_AUTH_REQUIRED', 'PROCESS_FAILED'].includes(
-                fact.error.code,
-              ))
+            fact.kind === 'outcome' &&
+            fact.error &&
+            ['PROVIDER_UNAVAILABLE', 'PROVIDER_AUTH_REQUIRED'].includes(fact.error.code)
           ) {
             invalidate(
-              fact.kind === 'outcome' && fact.error?.code === 'PROVIDER_AUTH_REQUIRED'
+              fact.error.code === 'PROVIDER_AUTH_REQUIRED'
                 ? new SessionError('PROVIDER_AUTH_REQUIRED', fact.error.message)
                 : undefined,
               dispatched ? launchAuthentication : undefined,
               dispatched ? 'operation' : 'discovery',
             );
+          } else if (
+            // A frame this adapter refused says nothing about Claude's availability, nor does one
+            // launch that ran out of time (a slow start fails that Turn; the next one starts anew).
+            (fact.kind === 'lost' && !fact.message.startsWith(claudeLoss.rejected)) ||
+            (fact.kind === 'outcome' && fact.error?.code === 'PROCESS_FAILED')
+          ) {
+            // One Turn's lost or failed process is no evidence about Claude itself: the last answer
+            // stays readable and the next Turn start or catalogue read probes again.
+            checkedAt = 0;
           }
 
           await emit(fact);

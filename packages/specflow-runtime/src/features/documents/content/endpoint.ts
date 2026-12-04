@@ -71,7 +71,7 @@ export const documentContentEndpoint: FastifyPluginCallback<DocumentReadEndpoint
         tags: ['Documents'],
         summary: 'Read a document',
         description:
-          'Read one registered or unclassified Specification document by id. Requires spec.view. Optional revision requests exactly that version; unavailable revision is 409 DOCUMENT_REVISION_UNAVAILABLE, never a fallback to latest. Text is returned as JSON; image/binary content has metadata only and is read through the raw route. Response ETag covers the revision; If-None-Match may answer 304. Client selection follows the returned id after classifying an unregistered file.',
+          'Read one registered or unclassified Specification document by id. Requires spec.view. Optional revision requests exactly that version; unavailable revision is 409 DOCUMENT_REVISION_UNAVAILABLE, never a fallback to latest. Text is returned as JSON; image/binary content has metadata only and is read through the raw route. Response ETag covers the full JSON representation, including authoring metadata; If-None-Match may answer 304. Client selection follows the returned id after classifying an unregistered file.',
         params: SpecificationDocumentParamsSchema,
         querystring: DocumentQuerySchema,
         response: { 200: DocumentContentSchema, 304: Type.Null(), ...documentReadErrorResponses },

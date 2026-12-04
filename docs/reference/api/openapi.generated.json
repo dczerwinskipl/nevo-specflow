@@ -39223,7 +39223,7 @@
         "tags": [
           "Documents"
         ],
-        "description": "Read one registered or unclassified Specification document by id. Requires spec.view. Optional revision requests exactly that version; unavailable revision is 409 DOCUMENT_REVISION_UNAVAILABLE, never a fallback to latest. Text is returned as JSON; image/binary content has metadata only and is read through the raw route. Response ETag covers the revision; If-None-Match may answer 304. Client selection follows the returned id after classifying an unregistered file.",
+        "description": "Read one registered or unclassified Specification document by id. Requires spec.view. Optional revision requests exactly that version; unavailable revision is 409 DOCUMENT_REVISION_UNAVAILABLE, never a fallback to latest. Text is returned as JSON; image/binary content has metadata only and is read through the raw route. Response ETag covers the full JSON representation, including authoring metadata; If-None-Match may answer 304. Client selection follows the returned id after classifying an unregistered file.",
         "parameters": [
           {
             "schema": {

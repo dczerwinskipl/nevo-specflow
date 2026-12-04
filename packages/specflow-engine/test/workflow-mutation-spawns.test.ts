@@ -9,9 +9,11 @@ import {
   bootstrapProjectHome,
   createSpecificationForTesting,
   createTask,
+  discoverSpecifications,
   finishStep,
   installProjectDefinitions,
   openWorkflow,
+  resolveSpecification,
   startSpecificationExecution,
 } from '../src/testing';
 import type { WorkflowPostActions } from '../src/workflow/operations/post-actions';
@@ -116,6 +118,31 @@ describe('workflow mutation Git process budget (per operation)', () => {
     expect(task.spawns.length).toBeLessThanOrEqual(10);
     // The manual commit of the execution state is ~30 of these (preflight, commit, evidence).
     expect(finish.spawns.length).toBeLessThanOrEqual(42);
+  }, 240_000);
+
+  it('proves each checkout once per Specification lookup, also outside an operation', async () => {
+    const { engine, spec } = await linkedSpecification();
+
+    const lookup = await countGit(() => resolveSpecification(engine, spec.specId));
+    // Before: the registry read, the workspace inspection and the final registry re-read each
+    // proved the Project Home again.
+    expect(worktreeLists(lookup.spawns)).toBe(1);
+
+    const oneLinked = await countGit(() => discoverSpecifications(engine));
+    const other = await createSpecificationForTesting(engine, {
+      operationId: randomUUID(),
+      title: 'Second',
+      created: '2026-11-15',
+      archetype: { id: 'feature', version: 1 },
+      target: { kind: 'new-worktree', baseRef: 'HEAD' },
+    });
+    roots.push(dirname(other.workspaceRoot));
+    const twoLinked = await countGit(() => discoverSpecifications(engine));
+
+    expect(worktreeLists(twoLinked.spawns)).toBe(1);
+    // One more linked checkout: its own top level, common dir and identity marker ignore rule
+    // (before: a full Project Home resolution of its own).
+    expect(twoLinked.spawns.length - oneLinked.spawns.length).toBeLessThanOrEqual(3);
   }, 240_000);
 
   // A checkout that changes between the finish's lock section and its commit's lock sections is

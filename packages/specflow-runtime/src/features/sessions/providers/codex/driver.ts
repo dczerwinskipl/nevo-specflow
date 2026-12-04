@@ -425,20 +425,24 @@ export function createCodexDriver(
         },
         async (fact) => {
           if (
-            fact.kind === 'lost' ||
-            (fact.kind === 'outcome' &&
-              fact.error &&
-              ['PROVIDER_UNAVAILABLE', 'PROVIDER_AUTH_REQUIRED', 'TIMEOUT'].includes(
-                fact.error.code,
-              ))
+            fact.kind === 'outcome' &&
+            fact.error &&
+            ['PROVIDER_UNAVAILABLE', 'PROVIDER_AUTH_REQUIRED'].includes(fact.error.code)
           ) {
             invalidate(
-              fact.kind === 'outcome' && fact.error?.code === 'PROVIDER_AUTH_REQUIRED'
+              fact.error.code === 'PROVIDER_AUTH_REQUIRED'
                 ? new SessionError('PROVIDER_AUTH_REQUIRED', fact.error.message)
                 : undefined,
               dispatched ? launchAuthentication : undefined,
               dispatched ? 'operation' : 'discovery',
             );
+          } else if (
+            fact.kind === 'lost' ||
+            (fact.kind === 'outcome' && fact.error?.code === 'TIMEOUT')
+          ) {
+            // One Turn's lost or timed-out process is no evidence about Codex itself: the last
+            // answer stays readable and the next Turn start or catalogue read probes again.
+            checkedAt = 0;
           }
 
           await emit(fact);

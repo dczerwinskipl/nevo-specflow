@@ -1541,23 +1541,21 @@
       "retryFailed": "Commit się nie wykonał; przyczynę pokazuje przebieg pracy specyfikacji."
     },
     "authoring": {
-      "label": "Stan autora",
       "unspecified": "Nie określono",
-      "accessible": "Stan autora: {{state}}",
+      "accessible": "Status dokumentu: {{state}}",
       "savedScope": "Dotyczy zapisanej treści.",
-      "unsaved": "Niezapisane zmiany",
       "draftDescription": "Draft — deklaracja autora: w opracowaniu",
-      "changing": "Zmiana stanu autora…",
+      "changing": "Zmiana statusu dokumentu…",
       "unknown": "Wynik zmiany jest nieznany. Sprawdź tę operację przed kolejną deklaracją; tekst w edytorze pozostaje.",
-      "conflict": "Zapisana treść lub stan autora się zmieniły. Sprawdź aktualną wersję i wybierz ponownie; tekst w edytorze pozostaje.",
-      "refused": "Stan autora nie został zmieniony. Tekst w edytorze pozostaje.",
-      "unavailable": "Stan autora niedostępny",
+      "conflict": "Zapisana treść lub status dokumentu się zmieniły. Sprawdź aktualną wersję i wybierz ponownie; tekst w edytorze pozostaje.",
+      "refused": "Status dokumentu nie został zmieniony. Tekst w edytorze pozostaje.",
+      "unavailable": "Niedostępny",
       "reconcile": "Sprawdź wynik",
       "draft": "Draft",
       "ready": "Ready",
       "pendingElsewhere": "Inna deklaracja autora czeka na wyjaśnienie wyniku.",
       "returnToOperation": "Wróć do tego dokumentu",
-      "permission": "Nie masz uprawnienia do zmiany stanu autora. Tekst w edytorze pozostaje."
+      "permission": "Nie masz uprawnienia do zmiany statusu dokumentu. Tekst w edytorze pozostaje."
     }
   },
   "sessions": {

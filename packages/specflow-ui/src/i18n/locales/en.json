@@ -1541,23 +1541,21 @@
       "retryFailed": "The commit did not run; see why in the workflow of the specification."
     },
     "authoring": {
-      "label": "Author state",
       "unspecified": "Not specified",
-      "accessible": "Author state: {{state}}",
+      "accessible": "Document status: {{state}}",
       "savedScope": "Applies to saved content.",
-      "unsaved": "Unsaved changes",
       "draftDescription": "Draft — the author considers this document in progress",
-      "changing": "Changing author state…",
+      "changing": "Changing document status…",
       "unknown": "The outcome is unknown. Reconcile this request before another declaration; your editor text is kept.",
-      "conflict": "The saved content or author state changed. Inspect the current version and choose again; your editor text is kept.",
-      "refused": "The author state was not changed. Your editor text is kept.",
-      "unavailable": "Author state unavailable",
+      "conflict": "The saved content or document status changed. Inspect the current version and choose again; your editor text is kept.",
+      "refused": "The document status was not changed. Your editor text is kept.",
+      "unavailable": "Unavailable",
       "reconcile": "Check outcome",
       "draft": "Draft",
       "ready": "Ready",
       "pendingElsewhere": "Another authoring declaration is awaiting its outcome.",
       "returnToOperation": "Return to that document",
-      "permission": "You do not have permission to change the author state. Your editor text is kept."
+      "permission": "You do not have permission to change the document status. Your editor text is kept."
     }
   },
   "sessions": {

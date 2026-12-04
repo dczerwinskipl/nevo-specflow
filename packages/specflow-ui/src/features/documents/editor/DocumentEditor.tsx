@@ -245,7 +245,7 @@ function DocumentContentView({
         as="p"
         variant="body-sm"
         data-document-type=""
-        className="m-0 truncate text-content-muted"
+        className="m-0 min-w-0 truncate text-content-muted"
       >
         {t('documents.tree.typeOf', { type: typeTitle(catalogue.data, document.type) })}
       </Typography>
@@ -267,15 +267,10 @@ function DocumentContentView({
   const documentLead =
     typeLine || contentFact ? (
       <div className="grid gap-2">
-        <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-1">
+        <div className="flex min-w-0 items-center gap-2">
           {typeLine}
           <DocumentAuthoringControl session={session} />
         </div>
-        {session.dirty && document.authoring && (
-          <Typography as="p" variant="body-sm" className="text-content-muted">
-            {t('documents.authoring.unsaved')}
-          </Typography>
-        )}
         {contentFact}
       </div>
     ) : undefined;

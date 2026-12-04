@@ -42,13 +42,18 @@ unsaved content or an active editing session. Ready and absence deliberately add
 unmarked file does not imply Ready. Initial-content dots and actual workflow warnings retain
 their distinct meanings. The file ellipsis remains for file operations.
 
-Opening the file reveals the full state beside its type in one compact metadata row, wrapping
-only when the available width requires it. The state value opens the existing small Menu radio
-group directly, with **Draft**, **Ready**, the checked current value and one saved-content note.
+Opening the file reveals the full state beside its type in one compact, left-aligned metadata
+row with a small gap. Reader and editor use the same layout on desktop and mobile. Do not use
+space-between alignment or a visible Author state label. The selector uses the existing compact
+secondary Button with its chevron and, for Draft, the same document-with-pencil glyph as the tree.
+Where the existing header shows a type icon, it remains a type icon rather than a status cue.
+Type remains explicit in metadata and the tree tooltip. The state value opens the existing small
+Menu radio group directly, with **Draft**, **Ready**, the checked current value and one saved-content note.
 No separate Change button, dialog, badge or extra colour. Unknown legacy state is not a third
 selectable option. Selecting the current value is a no-op; Escape/outside dismissal changes nothing.
 
-Dirty editor content shows a conditional **Unsaved changes** line separately from the dropdown.
+The existing document header/tab dirty indicator communicates unsaved content, with its
+localized accessible name and tooltip. Do not repeat it as a separate line above the editor.
 The menu says **Applies to saved content** before selection. Changing authoring state never saves,
 discards or marks the editor buffer saved. Save retains its existing primary header position.
 

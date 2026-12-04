@@ -10,8 +10,8 @@ import {
   MenuRadioGroup,
   MenuRadioItem,
   MenuTrigger,
-  Typography,
 } from '@nevo/ui';
+import { productIcons } from '../../../shared/product-icons';
 import { DocumentAuthoringContext } from './useDocumentAuthoring';
 import { useDocumentsApi } from '../useDocumentsApi';
 import { documentTreeKeys } from '../read-model/queries';
@@ -70,55 +70,53 @@ export function DocumentAuthoringControl({
     !operation.locked;
 
   return (
-    <div className="min-w-0">
-      <div className="flex items-center gap-2" aria-live="polite">
-        <Typography as="span" variant="body-sm" className="text-content-muted">
-          {t('documents.authoring.label')}
-        </Typography>
-        <Menu>
-          <MenuTrigger asChild>
-            <Button
-              size="sm"
-              variant="ghost"
-              trailingIcon="chevron-down"
-              disabled={!available}
-              aria-label={t('documents.authoring.accessible', { state: label })}
-              title={action?.available === false ? reason : t('documents.authoring.savedScope')}
-            >
-              {label}
-            </Button>
-          </MenuTrigger>
-          <MenuContent align="end" aria-describedby={noteId}>
-            <MenuNote id={noteId}>{t('documents.authoring.savedScope')}</MenuNote>
-            <MenuRadioGroup
-              value={authoring?.state ?? ''}
-              onValueChange={(state) => {
-                if (
-                  !available ||
-                  !authoring ||
-                  !operation ||
-                  state === authoring.state ||
-                  (state !== 'draft' && state !== 'ready')
-                ) {
-                  return;
-                }
+    <div className="min-w-0" aria-live="polite">
+      <Menu>
+        <MenuTrigger asChild>
+          <Button
+            size="sm"
+            variant="secondary"
+            leadingIcon={
+              !tree.isError && authoring?.state === 'draft' ? productIcons.documentDraft : undefined
+            }
+            trailingIcon="chevron-down"
+            disabled={!available}
+            aria-label={t('documents.authoring.accessible', { state: label })}
+            title={action?.available === false ? reason : t('documents.authoring.savedScope')}
+          >
+            {label}
+          </Button>
+        </MenuTrigger>
+        <MenuContent align="end" aria-describedby={noteId}>
+          <MenuNote id={noteId}>{t('documents.authoring.savedScope')}</MenuNote>
+          <MenuRadioGroup
+            value={authoring?.state ?? ''}
+            onValueChange={(state) => {
+              if (
+                !available ||
+                !authoring ||
+                !operation ||
+                state === authoring.state ||
+                (state !== 'draft' && state !== 'ready')
+              ) {
+                return;
+              }
 
-                void operation.run({
-                  action: 'authoring',
-                  kind: 'document',
-                  documentId: session.document.id,
-                  state,
-                  expectedRevision: session.document.revision,
-                  expectedAuthoringRevision: authoring.revision,
-                });
-              }}
-            >
-              <MenuRadioItem value="draft">{t('documents.authoring.draft')}</MenuRadioItem>
-              <MenuRadioItem value="ready">{t('documents.authoring.ready')}</MenuRadioItem>
-            </MenuRadioGroup>
-          </MenuContent>
-        </Menu>
-      </div>
+              void operation.run({
+                action: 'authoring',
+                kind: 'document',
+                documentId: session.document.id,
+                state,
+                expectedRevision: session.document.revision,
+                expectedAuthoringRevision: authoring.revision,
+              });
+            }}
+          >
+            <MenuRadioItem value="draft">{t('documents.authoring.draft')}</MenuRadioItem>
+            <MenuRadioItem value="ready">{t('documents.authoring.ready')}</MenuRadioItem>
+          </MenuRadioGroup>
+        </MenuContent>
+      </Menu>
       {owned && operation?.running && <InlineNote>{t('documents.authoring.changing')}</InlineNote>}
       {!owned && operation?.request && (
         <InlineNote>

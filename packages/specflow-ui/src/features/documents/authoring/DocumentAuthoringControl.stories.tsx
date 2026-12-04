@@ -100,7 +100,7 @@ function Fixture({ state, readOnly, previewOnly }: Scenario) {
       <TestServicesRouterContext services={services}>
         <DocumentAuthoringContext.Provider value={controller}>
           <div className="p-6">
-            <div className="flex max-w-content-narrow flex-wrap items-center justify-between gap-4">
+            <div className="flex max-w-content-narrow items-center gap-2">
               <Typography as="p" variant="body-sm" className="text-content-muted">
                 Typ: Zachowanie
               </Typography>
@@ -142,8 +142,13 @@ export const Default: Story = {};
 export const ExplicitSavedContentChoice: Story = {
   tags: ['contract'],
   play: async ({ canvas, userEvent }) => {
-    const trigger = await canvas.findByRole('button', { name: 'Stan autora: Draft' });
+    const trigger = await canvas.findByRole('button', { name: 'Status dokumentu: Draft' });
     await waitFor(() => expect(trigger).toBeEnabled());
+    const type = canvas.getByText('Typ: Zachowanie');
+    const gap = trigger.getBoundingClientRect().left - type.getBoundingClientRect().right;
+    await expect(gap).toBeGreaterThanOrEqual(4);
+    await expect(gap).toBeLessThan(20);
+    await expect(canvas.queryByText('Stan autora', { exact: true })).not.toBeInTheDocument();
     await userEvent.click(trigger);
     const menu = await within(document.body).findByRole('menu');
     await waitFor(() => expect(within(menu).getByText('Dotyczy zapisanej treści.')).toBeVisible());
@@ -153,10 +158,10 @@ export const ExplicitSavedContentChoice: Story = {
     );
     await userEvent.click(within(menu).getByRole('menuitemradio', { name: 'Ready' }));
     await waitFor(() =>
-      expect(canvas.getByRole('button', { name: 'Stan autora: Ready' })).toBeEnabled(),
+      expect(canvas.getByRole('button', { name: 'Status dokumentu: Ready' })).toBeEnabled(),
     );
     await waitFor(() =>
-      expect(canvas.getByRole('button', { name: 'Stan autora: Ready' })).toHaveFocus(),
+      expect(canvas.getByRole('button', { name: 'Status dokumentu: Ready' })).toHaveFocus(),
     );
   },
 };
@@ -169,7 +174,7 @@ export const ReadOnlyDeclaration: Story = {
   args: { readOnly: true, state: 'ready' },
   play: async ({ canvas }) => {
     await waitFor(() =>
-      expect(canvas.getByRole('button', { name: 'Stan autora: Ready' })).toBeDisabled(),
+      expect(canvas.getByRole('button', { name: 'Status dokumentu: Ready' })).toBeDisabled(),
     );
     await expect(canvas.getByText(/zarchiwizowana/i)).toBeVisible();
   },

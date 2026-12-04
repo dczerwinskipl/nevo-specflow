@@ -76,6 +76,21 @@ checkout costs its own `rev-parse` pair and identity-marker ignore check, not a 
 registry file is read afresh each time, so a binding changed during the scan is still refused, and
 the next lookup or admission verifies everything again.
 
+Create's admission scans every bound linked checkout (slug and key uniqueness, an unavailable
+source refuses). Its Git verification runs **before** the control lock, with the physical evidence
+every answer depends on pinned (`specs/admission-evidence.ts`): the checkout's `.git` file and
+worktree admin files (`gitdir`, `commondir`, `config.worktree`, `HEAD`), its `.nevo` directories,
+identity marker and every `.gitignore` on the marker's path, the absence of a Project Home marker,
+the repository `config` and `info/exclude`, every configuration file Git reports as a source,
+include targets (absent ones too) and the global excludes file. Under the lock the evidence is read
+again with filesystem calls and one `git config --list --show-origin` of the Project Home, which also
+catches a system or global configuration file created meanwhile; the manifests are listed and the
+uniqueness rules applied under the lock as before. Any difference refuses the pin before the
+admission decides anything: it pins again, and after two stale attempts verifies every checkout with
+Git under the lock. The lock is therefore held for a number of Git processes independent of the
+number of Specifications. Not covered by the evidence, as for the Project Home proof: a replaced
+Git executable and the Runtime process's own environment.
+
 A stale open-time identity can only cause the following on a read, never a write: a deleted or
 moved workspace is reported `workspace_unavailable` by the filesystem check; a replaced or
 foreign checkout fails the `.git` link or identity-marker check and the read is refused; a repository

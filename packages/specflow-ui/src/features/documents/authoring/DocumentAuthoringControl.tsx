@@ -130,7 +130,7 @@ export function DocumentAuthoringControl({
       )}
       {error !== undefined && (
         <div role="alert" className="text-body-sm text-content-secondary">
-          {apiErrorCode(error) === 'AUTHORIZATION_FORBIDDEN'
+          {apiErrorCode(error) === 'forbidden'
             ? t('documents.authoring.permission')
             : operation?.request
               ? t('documents.authoring.unknown')

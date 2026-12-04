@@ -13,6 +13,7 @@ import {
 import { READ_GIT_CONCURRENCY, mapBounded } from '../concurrency';
 import { isValidSpecificationId, SpecificationError } from './model';
 import { listWorkspaceSpecifications, type WorkspaceSpecification } from './repository';
+import { admitPinnedCheckouts, type PinnedCheckouts } from './admission-evidence';
 
 /**
  * The workstation-local registry selects WHERE a spec is authoritative.
@@ -63,8 +64,13 @@ export async function discoverSpecifications(
 export async function discoverSpecificationsForCreateAdmission(
   engine: SpecFlowEngine,
   writingSlugsByWorkspace: ReadonlyMap<string, ReadonlySet<string>>,
+  /**
+   * Checkouts proved with Git before the lock (`pinBoundCheckouts`): confirmed by their evidence
+   * instead of Git; refused with `PinnedCheckoutsStaleError` when any of it changed.
+   */
+  pinned?: PinnedCheckouts,
 ): Promise<readonly DiscoveredSpecification[]> {
-  return discoverWithAdmission(engine, undefined, writingSlugsByWorkspace);
+  return discoverWithAdmission(engine, undefined, writingSlugsByWorkspace, pinned);
 }
 
 /**
@@ -94,8 +100,15 @@ function discoverWithAdmission(
   engine: SpecFlowEngine,
   isIncluded?: (specId: string) => boolean,
   writingSlugsByWorkspace?: ReadonlyMap<string, ReadonlySet<string>>,
+  pinned?: PinnedCheckouts,
 ): Promise<readonly DiscoveredSpecification[]> {
-  return runVerifiedMutation(() => discoverInScope(engine, isIncluded, writingSlugsByWorkspace));
+  return runVerifiedMutation(async () => {
+    if (pinned) {
+      await admitPinnedCheckouts(engine, pinned);
+    }
+
+    return discoverInScope(engine, isIncluded, writingSlugsByWorkspace);
+  });
 }
 
 async function discoverInScope(

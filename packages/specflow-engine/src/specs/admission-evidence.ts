@@ -1,0 +1,285 @@
+import { homedir } from 'node:os';
+import { readFile } from 'node:fs/promises';
+import { dirname, isAbsolute, join, resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+
+import type { SpecFlowEngine } from '../application';
+import { runGit } from '../project/git-checkout';
+import { PROJECT_HOME_MARKER_RELATIVE_PATH } from '../project/home/home';
+import { readPhysicalEntry, type PhysicalEntry } from '../project/home/lock-proof';
+import { runVerifiedMutation, seedVerification } from '../project/request-verification-memo';
+import { WORKSPACE_IDENTITY_RELATIVE_PATH } from '../project/workspace/identity';
+import {
+  readWorkspaceRegistry,
+  verifyWorkspaceRoot,
+  workspaceVerificationKey,
+  type WorkspaceRegistry,
+} from '../project/workspace/registry/registry';
+import type { WorkspaceRegistration } from '../project/workspace/registry/types';
+import { isValidSpecificationId } from './model';
+
+/**
+ * Git verification of the linked checkouts an admission scans, proved OUTSIDE the project control
+ * lock, with the physical evidence every one of its answers depends on. Under the lock the evidence
+ * is read again with filesystem calls and a single `git config` listing, so the lock is held for a
+ * time independent of how many checkouts are bound; any difference refuses the pin (stale) and the
+ * caller proves again.
+ *
+ * What a linked checkout's Git verification depends on, and is pinned here:
+ * - membership: the checkout root, its `.git` file, its worktree admin directory (`gitdir`,
+ *   `commondir`, `config.worktree`, `HEAD`, which `includeIf` conditions read), the repository's
+ *   `config` and `info/exclude`, and that the checkout carries no Project Home marker;
+ * - identity marker: the `.nevo/local/state` directories, the marker bytes and every `.gitignore`
+ *   on its path;
+ * - Git configuration: every file the effective configuration of the checkout was read from, every
+ *   `include.path` / `includeIf.*.path` target (also when absent) and the global excludes file. A
+ *   configuration file created later (system or global) is caught by the Project Home's listing,
+ *   which is taken again under the lock and must be identical.
+ */
+export interface PinnedCheckouts {
+  readonly registryRevision: number;
+  readonly configListing: string;
+  readonly shared: readonly PhysicalEntry[];
+  /** By `workspaceVerificationKey`: the canonical root and the evidence of its proof. */
+  readonly checkouts: ReadonlyMap<
+    string,
+    { readonly root: string; readonly evidence: readonly PhysicalEntry[] }
+  >;
+}
+
+/** The pinned evidence no longer holds: prove again (outside the lock) before admitting. */
+export class PinnedCheckoutsStaleError extends Error {
+  constructor(reason: string) {
+    super(`Checkout evidence changed after its Git verification: ${reason}.`);
+    this.name = 'PinnedCheckoutsStaleError';
+  }
+}
+
+/**
+ * Prove every bound linked checkout with Git (outside any lock) and pin its evidence. A checkout
+ * that cannot be proved is left unpinned: the admission verifies it with Git and refuses as before.
+ */
+export function pinBoundCheckouts(engine: SpecFlowEngine): Promise<PinnedCheckouts> {
+  return runVerifiedMutation(async () => {
+    const registry = await engine.readRegistry();
+    const homeRoot = engine.context.project.homeRoot;
+    const configListing = await configListingOf(homeRoot);
+    const shared = await sharedEvidence(engine, homeRoot, configListing);
+    const checkouts = new Map<
+      string,
+      { readonly root: string; readonly evidence: readonly PhysicalEntry[] }
+    >();
+    for (const registration of boundLinked(registry)) {
+      const pinned = await pinCheckout(engine, registration).catch(() => undefined);
+      if (pinned) {
+        checkouts.set(workspaceVerificationKey(registration.root, registration), pinned);
+      }
+    }
+
+    // The listing and the shared evidence held for the whole verification.
+    if (
+      (await configListingOf(homeRoot)) !== configListing ||
+      !isDeepStrictEqual(await sharedEvidence(engine, homeRoot, configListing), shared)
+    ) {
+      throw new PinnedCheckoutsStaleError('Git configuration changed during verification');
+    }
+
+    if ((await readWorkspaceRegistry(engine.context)).revision !== registry.revision) {
+      throw new PinnedCheckoutsStaleError('the workspace registry changed during verification');
+    }
+
+    return { registryRevision: registry.revision, configListing, shared, checkouts };
+  });
+}
+
+/**
+ * Under the lock, inside the admission's verified scope: confirm the pinned evidence and record each
+ * pinned checkout as verified, so the admission's lookup proves only the Project Home and the
+ * checkouts it could not pin. One Git process (the configuration listing) whatever the count.
+ */
+export async function admitPinnedCheckouts(
+  engine: SpecFlowEngine,
+  pinned: PinnedCheckouts,
+): Promise<void> {
+  try {
+    await confirmPinned(engine, pinned);
+  } catch (error) {
+    // Evidence that cannot even be read again is evidence that changed.
+    throw error instanceof PinnedCheckoutsStaleError
+      ? error
+      : new PinnedCheckoutsStaleError('its evidence could not be read again');
+  }
+}
+
+async function confirmPinned(engine: SpecFlowEngine, pinned: PinnedCheckouts): Promise<void> {
+  const registry = await readWorkspaceRegistry(engine.context);
+  if (registry.revision !== pinned.registryRevision) {
+    throw new PinnedCheckoutsStaleError('the workspace registry changed');
+  }
+
+  const homeRoot = engine.context.project.homeRoot;
+  if ((await configListingOf(homeRoot)) !== pinned.configListing) {
+    throw new PinnedCheckoutsStaleError('the Git configuration changed');
+  }
+
+  if (!isDeepStrictEqual(await reread(pinned.shared), pinned.shared)) {
+    throw new PinnedCheckoutsStaleError('repository configuration or ignore files changed');
+  }
+
+  for (const registration of boundLinked(registry)) {
+    const key = workspaceVerificationKey(registration.root, registration);
+    const proof = pinned.checkouts.get(key);
+    if (!proof) {
+      continue;
+    }
+
+    if (!isDeepStrictEqual(await reread(proof.evidence), proof.evidence)) {
+      throw new PinnedCheckoutsStaleError(`the checkout ${registration.workspaceId} changed`);
+    }
+
+    seedVerification(key, proof.root);
+  }
+}
+
+/** The linked checkouts discovery scans: those a valid binding names (see `discoverWithAdmission`). */
+function boundLinked(registry: WorkspaceRegistry): WorkspaceRegistration[] {
+  const ids: string[] = [];
+  for (const binding of registry.specBindings) {
+    if (!isValidSpecificationId(binding.specId)) {
+      break;
+    }
+
+    if (binding.workspaceId !== registry.primaryWorkspaceId && !ids.includes(binding.workspaceId)) {
+      ids.push(binding.workspaceId);
+    }
+  }
+
+  return ids.flatMap((id) => {
+    const workspace = registry.workspaces.find((item) => item.workspaceId === id);
+
+    return workspace?.kind === 'linked' ? [workspace] : [];
+  });
+}
+
+async function pinCheckout(
+  engine: SpecFlowEngine,
+  registration: WorkspaceRegistration,
+): Promise<{ readonly root: string; readonly evidence: readonly PhysicalEntry[] }> {
+  const paths = await checkoutEvidencePaths(registration.root);
+  const before = await reread(paths.map((path) => ({ path, kind: 'missing' as const })));
+  const root = await verifyWorkspaceRoot(engine.context, registration.root, registration);
+  const after = await reread(before);
+  if (!isDeepStrictEqual(after, before)) {
+    throw new PinnedCheckoutsStaleError(`the checkout ${registration.workspaceId} changed`);
+  }
+
+  return { root, evidence: after };
+}
+
+/** The physical inputs of one linked checkout's membership and identity-marker verification. */
+async function checkoutEvidencePaths(root: string): Promise<string[]> {
+  const paths = [root, join(root, '.git'), join(root, PROJECT_HOME_MARKER_RELATIVE_PATH)];
+  const marker = join(root, WORKSPACE_IDENTITY_RELATIVE_PATH);
+  for (const relative of ['', '.nevo', '.nevo/local', '.nevo/local/state']) {
+    paths.push(join(root, relative), join(root, relative, '.gitignore'));
+  }
+
+  paths.push(marker);
+  const admin = await adminDirectoryOf(root);
+  if (admin) {
+    paths.push(
+      admin,
+      join(admin, 'gitdir'),
+      join(admin, 'commondir'),
+      join(admin, 'config.worktree'),
+      join(admin, 'HEAD'),
+    );
+  }
+
+  paths.push(...configFilesOf(await configListingOf(root), root));
+
+  return [...new Set(paths)].sort();
+}
+
+async function sharedEvidence(
+  engine: SpecFlowEngine,
+  homeRoot: string,
+  configListing: string,
+): Promise<readonly PhysicalEntry[]> {
+  const common = engine.context.project.gitCommonDir;
+  const paths = [
+    common,
+    join(common, 'config'),
+    join(common, 'info', 'exclude'),
+    ...configFilesOf(configListing, homeRoot),
+  ];
+
+  return reread([...new Set(paths)].sort().map((path) => ({ path, kind: 'missing' as const })));
+}
+
+/** A linked checkout's `.git` file names its worktree admin directory (`gitdir: <path>`). */
+async function adminDirectoryOf(root: string): Promise<string | undefined> {
+  try {
+    const pointer = /^gitdir:\s*(.+?)\s*$/mu.exec(await readFile(join(root, '.git'), 'utf8'))?.[1];
+
+    return pointer === undefined ? undefined : resolve(root, pointer);
+  } catch {
+    return undefined;
+  }
+}
+
+function reread(entries: readonly PhysicalEntry[]): Promise<PhysicalEntry[]> {
+  return Promise.all(entries.map((entry) => readPhysicalEntry(entry.path)));
+}
+
+/** `git config --list --show-origin -z` in `root`: the effective configuration and its sources. */
+async function configListingOf(root: string): Promise<string> {
+  const result = await runGit(root, ['config', '--list', '--show-origin', '-z']);
+  if (result.code !== 0) {
+    throw new PinnedCheckoutsStaleError('the Git configuration could not be listed');
+  }
+
+  return result.stdout;
+}
+
+/**
+ * The files a configuration listing depends on: every origin file, every include target (relative
+ * to the file that names it; an absent target is pinned as absent) and the global excludes file.
+ */
+function configFilesOf(listing: string, root: string): string[] {
+  const files: string[] = [];
+  let excludes: string | undefined;
+  const fields = listing.split('\0');
+  for (let index = 0; index + 1 < fields.length; index += 2) {
+    const origin = fields[index]!;
+    const entry = fields[index + 1]!;
+    const file = origin.startsWith('file:')
+      ? resolve(root, origin.slice('file:'.length))
+      : undefined;
+    if (file) {
+      files.push(file);
+    }
+
+    const newline = entry.indexOf('\n');
+    const key = (newline < 0 ? entry : entry.slice(0, newline)).toLowerCase();
+    const value = newline < 0 ? '' : entry.slice(newline + 1);
+    if (key === 'include.path' || (key.startsWith('includeif.') && key.endsWith('.path'))) {
+      files.push(pathOf(value, file ? dirname(file) : root));
+    } else if (key === 'core.excludesfile') {
+      excludes = pathOf(value, root);
+    }
+  }
+
+  // Git's default global excludes file: $XDG_CONFIG_HOME/git/ignore, an empty variable counting as unset.
+  const xdg = process.env.XDG_CONFIG_HOME;
+  const configHome = xdg !== undefined && xdg !== '' ? xdg : join(homedir(), '.config');
+  files.push(excludes ?? join(configHome, 'git', 'ignore'));
+
+  return files;
+}
+
+function pathOf(value: string, base: string): string {
+  const expanded = value.startsWith('~/') ? join(homedir(), value.slice(2)) : value;
+
+  return isAbsolute(expanded) ? resolve(expanded) : resolve(base, expanded);
+}

@@ -126,6 +126,18 @@ export function memoizeVerification<T>(
 }
 
 /**
+ * Record `value` as what `key` verifies for the rest of the current verified operation, without
+ * running its check: the caller proved it another way (evidence pinned when the check ran with Git).
+ * No-op outside a running verified operation.
+ */
+export function seedVerification<T>(key: string, value: T): void {
+  const current = scope.getStore();
+  if (current?.gitBacked && current.ended === undefined) {
+    current.memo?.set(key, Promise.resolve(value));
+  }
+}
+
+/**
  * What the current workflow mutation last proved with Git under `key` (`undefined` outside one).
  * The caller decides whether that proof still applies (it compares fresh on-disk evidence with it).
  */

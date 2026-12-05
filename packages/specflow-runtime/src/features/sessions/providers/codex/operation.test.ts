@@ -228,6 +228,53 @@ it('durably correlates the assigned context before dispatch and passes native wr
   });
 });
 
+it('publishes native rolling rate-limit updates as window updates of the account limits', async () => {
+  const f = fixture();
+  await f.ready();
+  // Fixture shaped as AccountRateLimitsUpdatedNotification (codex-cli 0.167 app-server schema).
+  f.push({
+    method: 'account/rateLimits/updated',
+    params: {
+      rateLimits: {
+        limitId: 'codex',
+        limitName: null,
+        primary: { usedPercent: 94, windowDurationMins: 300, resetsAt: 1796474576 },
+        secondary: null,
+        credits: { hasCredits: false, unlimited: false, balance: '0' },
+        planType: 'plus',
+      },
+    },
+  });
+  // Without a bucket identity the update cannot be attributed to a window.
+  f.push({
+    method: 'account/rateLimits/updated',
+    params: { rateLimits: { limitId: null, primary: { usedPercent: 1 } } },
+  });
+  f.finish();
+  await f.operation.done;
+  const limits = f.facts.filter((fact) => fact.kind === 'measurement' && fact.metric === 'limits');
+  expect(limits).toEqual([
+    {
+      kind: 'measurement',
+      metric: 'limits',
+      sampleId: 'codex-rate-limits:1',
+      windowUpdate: true,
+      value: {
+        windows: [
+          {
+            windowId: expect.any(String) as string,
+            scope: 'account',
+            unit: 'percent',
+            used: '94',
+            windowSeconds: 18000,
+            resetsAt: '2026-12-05T12:42:56.000Z',
+          },
+        ],
+      },
+    },
+  ]);
+});
+
 it('retains independent native result evidence if canonical persistence fails', async () => {
   const f = fixture({ persistFails: true });
   await f.ready();

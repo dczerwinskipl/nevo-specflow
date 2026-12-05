@@ -133,7 +133,7 @@ describe('Session management store', () => {
         .filter(([, owned]) => owned === null)
         .map(([table]) => table)
         .sort(),
-    ).toEqual(['meta', 'owner']);
+    ).toEqual(['meta', 'owner', 'provider_limit_expiries', 'provider_limits']);
   });
 
   it('renames idempotently with a trimmed nonblank title and one session event', async () => {

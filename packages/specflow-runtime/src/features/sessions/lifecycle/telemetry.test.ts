@@ -390,7 +390,14 @@ describe('Session telemetry refresh lifecycle', () => {
         2,
       ),
     );
-    await expect(f.request()).rejects.toBeInstanceOf(TelemetryRateLimited);
+    // Within the account cooldown a request joins the completed read: no new native read.
+    const third = await f.request();
+    expect(third.state).toBe('queued');
+    await vi.waitFor(() =>
+      expect(f.commands.filter((command) => command.op === 'telemetry-observations')).toHaveLength(
+        3,
+      ),
+    );
     expect(f.refresh).toHaveBeenCalledTimes(1);
   });
 
@@ -457,7 +464,7 @@ describe('Session telemetry refresh lifecycle', () => {
     expect(f.commands.some((command) => command.op === 'telemetry-observations')).toBe(false);
   });
 
-  it('keeps the account cooldown when credentials rotate', async () => {
+  it('keeps the account cooldown when credentials rotate and accepts the request without a read', async () => {
     const f = fixture();
     let now = Date.now();
     vi.spyOn(Date, 'now').mockImplementation(() => now);
@@ -471,7 +478,15 @@ describe('Session telemetry refresh lifecycle', () => {
       accountScope: 'account',
       credentialGeneration: 'renewed',
     });
-    await expect(f.request()).rejects.toMatchObject({ retryAfterSeconds: 30 });
+    f.refreshState.mockClear();
+    // The Session sees the account's shared limits as they are: admitted, settled, never failed.
+    await expect(f.request()).resolves.toMatchObject({ state: 'queued' });
+    await vi.waitFor(() =>
+      expect(f.refreshState.mock.calls.map(([command]) => command)).toEqual([
+        expect.objectContaining({ state: 'idle', expectedGeneration: 'renewed' }),
+      ]),
+    );
+    expect(f.refreshState.mock.calls[0]![0].failed).toBeUndefined();
     expect(f.refresh).toHaveBeenCalledOnce();
     now += 30_000;
     await f.request();

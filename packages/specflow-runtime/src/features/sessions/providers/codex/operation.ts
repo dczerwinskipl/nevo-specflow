@@ -19,6 +19,7 @@ import {
 } from './connection';
 import { codexMode, codexSandbox } from './modes';
 import { createCodexProtocol } from './protocol';
+import { codexLimitUpdate } from './telemetry';
 import { prepareCodexQuestions } from './questions';
 import { prepareCodexPermission } from './permissions';
 import { createHash } from 'node:crypto';
@@ -50,6 +51,7 @@ export function createCodexOperation(
   let closed = false;
   let dispatched = false;
   let sequence = 0;
+  let limitOrdinal = 0;
   let pendingOutcome: Extract<DriverFact, { kind: 'outcome' }> | undefined;
   let lost = false;
   const settlement = Promise.withResolvers<Awaited<NonNullable<ProviderOperation['settlement']>>>();
@@ -264,6 +266,21 @@ export function createCodexOperation(
             (invocation.selection.effort && settings.effort !== invocation.selection.effort)
           ) {
             throw new CodexRpcError('protocol');
+          }
+
+          return;
+        }
+
+        if (message.method === 'account/rateLimits/updated' && message.id === undefined) {
+          const windows = codexLimitUpdate(message.params);
+          if (windows.length) {
+            await emit({
+              kind: 'measurement',
+              metric: 'limits',
+              sampleId: 'codex-rate-limits:' + ++limitOrdinal,
+              windowUpdate: true,
+              value: { windows },
+            });
           }
 
           return;

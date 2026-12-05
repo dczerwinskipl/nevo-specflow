@@ -139,7 +139,10 @@ describe('Session schema v3', () => {
           )
           .all(),
       ]),
-    ).toEqual([{ n: 0 }, [{ name: 'sessions_archived' }, { name: 'sessions_created' }]]);
+    ).toEqual([
+      { n: 0 },
+      [{ name: 'sessions_archived' }, { name: 'sessions_created' }, { name: 'sessions_provider' }],
+    ]);
 
     // Existing Sessions are standalone; a new Session continues the creation counter.
     const created = await store.call<{ sessionId: string }>({

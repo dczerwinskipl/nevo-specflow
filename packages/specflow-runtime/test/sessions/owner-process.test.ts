@@ -178,8 +178,14 @@ it.each(['mock', 'undispatched', 'confirmed', 'uncertain', 'telemetry'] as const
             });
             const publications = replay.events.filter((event) => event.kind === 'telemetry');
             expect(publications).toHaveLength(1);
+            // The recovered publication is the Session's next telemetry revision.
+            const published = await store!.call<TelemetrySnapshot>({
+              op: 'telemetry',
+              sessionId: ready.sessionId,
+            });
+            expect(published.revision).toBeGreaterThan(telemetry.revision);
             expect(publications.at(-1)).toMatchObject({
-              changes: { telemetryRevision: telemetry.revision },
+              changes: { telemetryRevision: published.revision },
             });
           },
           { timeout: 3000 },

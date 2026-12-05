@@ -178,7 +178,7 @@ describe('Session telemetry HTTP', () => {
     expect(snapshot.context).toMatchObject({ status: 'unavailable', reason: 'NOT_OBSERVED' });
     expect(snapshot.usage.turn?.turnId).toBe(result.json<{ turnId: string }>().turnId);
   });
-  it('durably replays refresh receipts and throttles a fresh request after completion', async () => {
+  it('durably replays refresh receipts and serves a request within the account cooldown from the shared limits', async () => {
     const { refresh } = await setup();
     const id = await create();
     const payload = { requestId: randomUUID(), groups: ['limits'] };
@@ -193,13 +193,23 @@ describe('Session telemetry HTTP', () => {
     });
     expect((await post()).json()).toEqual(first.json());
     expect(refresh).toHaveBeenCalledTimes(1);
-    const throttled = await app!.inject({
+    // Another Session of the account, within the cooldown: accepted, no new native read, and it
+    // sees the account limits the first Session's refresh observed.
+    const other = await create();
+    const shared = await app!.inject({
       method: 'POST',
-      url: `/api/sessions/${id}/telemetry/refresh`,
+      url: `/api/sessions/${other}/telemetry/refresh`,
       payload: { ...payload, requestId: randomUUID() },
     });
-    expect(throttled.statusCode).toBe(429);
-    expect(Number(throttled.headers['retry-after'])).toBeGreaterThan(0);
+    expect(shared.statusCode).toBe(202);
+    await vi.waitFor(async () => {
+      const value = (
+        await app!.inject(`/api/sessions/${other}/telemetry`)
+      ).json<TelemetrySnapshot>();
+      expect(value.refresh.state).toBe('idle');
+      expect(observed(value.limits).windows[0]?.remaining).toBe('75');
+    });
+    expect(refresh).toHaveBeenCalledTimes(1);
     const conflict = await app!.inject({
       method: 'POST',
       url: `/api/sessions/${id}/telemetry/refresh`,

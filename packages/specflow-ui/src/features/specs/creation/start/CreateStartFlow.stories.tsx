@@ -452,3 +452,46 @@ export const CompactFormAcrossViewports: Story = {
     await settleViewport();
   },
 };
+
+/** Parallel method tiles share their content row, including when a reason sits below one tile. */
+export const EqualMethodTileHeights: Story = {
+  play: async ({ canvas }) => {
+    await canvas.findByRole('button', { name: /^Ręcznie/ });
+    for (const width of [1440, 1024, 768, 375, 320]) {
+      await settleViewport(width, 900);
+      await waitFor(
+        async () => {
+          const bounds = [/^Ręcznie/, /^Z agentem/].map((name) =>
+            canvas.getByRole('button', { name }).getBoundingClientRect(),
+          );
+          await expect(Math.max(...bounds.map((rect) => rect.right))).toBeLessThanOrEqual(width);
+        },
+        { timeout: 5000 },
+      );
+      const manual = canvas.getByRole('button', { name: /^Ręcznie/ }).getBoundingClientRect();
+      const agent = canvas.getByRole('button', { name: /^Z agentem/ }).getBoundingClientRect();
+      if (agent.left > manual.right) {
+        await expect(Math.abs(manual.height - agent.height)).toBeLessThan(1);
+        await expect(Math.abs(manual.top - agent.top)).toBeLessThan(1);
+      }
+
+      await expect(Math.max(manual.right, agent.right)).toBeLessThanOrEqual(width);
+    }
+
+    await settleViewport();
+  },
+};
+
+export const EqualMethodTileHeightsWithUnavailableAgent: Story = {
+  args: { providers: unavailableProviders },
+  play: async ({ canvas }) => {
+    await settleViewport(1440, 900);
+    const agent = await canvas.findByRole('button', { name: /^Z agentem/ });
+    await waitFor(() => expect(agent).toHaveAttribute('aria-disabled', 'true'));
+    const manual = canvas.getByRole('button', { name: /^Ręcznie/ });
+    await expect(
+      Math.abs(manual.getBoundingClientRect().height - agent.getBoundingClientRect().height),
+    ).toBeLessThan(1);
+    await expect(canvas.getByRole('button', { name: 'Jak naprawić' })).toBeVisible();
+  },
+};

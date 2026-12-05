@@ -80,7 +80,8 @@ form's order (the name, the archetype, then the workspace and Git fields: the ti
 workspace, Start from, Merge into, the slug, the branch name), brought into view with its message.
 The pinned footer sits under the scrolling form, never over it, so a field in view is never
 covered.
-The footer hint has a quiet **Go to the field** action that does the same. With several problems at
+The footer shows the blocking reason once as a quiet action that leads to the field; it does not
+repeat a separate **Go to the field** or **Enter the name** instruction. With several problems at
 once it always leads to the first one in that order. Fields validate inline with `aria-invalid` and
 a message tied to them by `aria-describedby`; a missing value (the empty name, an empty picker) is
 flagged only once the owner typed and left the field empty, or tried Create, never before. A reason

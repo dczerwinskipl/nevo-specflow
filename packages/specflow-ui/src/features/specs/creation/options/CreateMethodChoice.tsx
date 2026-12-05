@@ -40,7 +40,10 @@ export function CreateMethodChoice({
           const describedBy = disabled ? `${reasonId}-${entry.id}` : undefined;
 
           return (
-            <li key={entry.id} className="grid content-start gap-2">
+            <li
+              key={entry.id}
+              className="grid content-start gap-2 @2xl:row-span-2 @2xl:grid-rows-subgrid"
+            >
               <button
                 type="button"
                 aria-disabled={disabled || undefined}

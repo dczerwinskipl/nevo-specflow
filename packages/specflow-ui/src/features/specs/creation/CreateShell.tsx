@@ -17,7 +17,7 @@ import { applicationLocationHeader } from '../../../app/navigation/ApplicationLo
  * its progress page alike). It uses the Focused frame (`fit="bounded"`), the same frame as the
  * Specifications list, so moving between them changes nothing. Inside it every state keeps one
  * reading column (`content-form`), left-aligned, so submitting the form never makes the page jump.
- * Only the two forms (`columns`) may use the frame's width: from a 992 px form column they lay out
+ * Only the two forms (`columns`) may use the frame's width: from a 832 px form column they lay out
  * two columns (`createFormColumns`); below it they keep the same reading column.
  */
 export function CreateShell({
@@ -72,7 +72,7 @@ export function CreateShell({
         padding="none"
         className="[&>.scroll-area-viewport]:[scrollbar-gutter:stable]"
       >
-        <div className={cn(column, 'py-4 sm:py-6')}>
+        <div className={cn(column, columns ? 'py-4' : 'py-4 sm:py-6')}>
           <AppContentContainer {...container} className={containerClassName}>
             {children}
           </AppContentContainer>

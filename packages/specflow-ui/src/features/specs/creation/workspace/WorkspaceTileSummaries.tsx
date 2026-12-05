@@ -1,8 +1,7 @@
-import { Layers } from 'lucide-react';
 import { type Dispatch, type MutableRefObject, type ReactNode, type SetStateAction } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { useMessage } from '../../../../i18n/message';
-import { Badge, DescriptionList, Field, Icon, InlineNote, Typography } from '@nevo/ui';
+import { Badge, DescriptionList, Field, InlineNote, Typography } from '@nevo/ui';
 import { LocalizedOptionPicker } from '../../../../shared/controls/LocalizedOptionPicker';
 import type { CreateOptionsView, CreateWorkspace } from './model/createOptionsView';
 import { BranchRef } from './BranchRef';
@@ -21,20 +20,14 @@ import type { revalidate } from './model/workspaceValidation';
 import type { WorkspaceChoice } from './model/workspaceChoice';
 import type { WorkspaceConflicts } from './model/workspaceConflicts';
 
-/** What the chosen workspace tile means: facts, notes and the settings summary below the tiles. */
-const note = (children: ReactNode, tone: 'info' | 'attention' = 'info') => (
-  <InlineNote tone={tone} className="col-start-2">
-    {children}
-  </InlineNote>
-);
-
-/** Quiet statement of where the Engine commits the specification files (Git enabled only). */
-const commitNote = (branch: string) =>
-  note(
-    <Trans
-      i18nKey="create.workspace.commit.willCommit"
-      components={{ branch: <BranchRef name={branch} /> }}
-    />,
+/** Neutral facts stay quiet; only consequential caveats carry a warning marker. */
+const note = (children: ReactNode, tone: 'info' | 'attention' = 'info') =>
+  tone === 'attention' ? (
+    <InlineNote tone="attention">{children}</InlineNote>
+  ) : (
+    <Typography as="p" variant="body-sm" className="min-w-0 text-content-secondary">
+      {children}
+    </Typography>
   );
 
 /**
@@ -98,7 +91,7 @@ export function NewSummary({
       aria-label={t('create.workspace.summaryLabel')}
       className="grid min-w-0 gap-3"
     >
-      <Typography as="p" variant="section-label" className="text-content-secondary">
+      <Typography as="p" variant="body-sm" className="text-content-muted">
         {text(settingsSummary(choice, options, title))}
       </Typography>
       <NewWorkspaceSettings
@@ -123,19 +116,9 @@ export function MainSummary({ options }: { options: CreateOptionsView }) {
 
   return (
     <>
-      <Icon name="folder" className="text-status-info" />
-      <Typography as="p" variant="body-md" className="min-w-0 text-content-primary">
-        {primary?.branch ? (
-          <Trans
-            i18nKey="create.workspace.main.onBranch"
-            components={{ branch: <BranchRef name={primary.branch} /> }}
-          />
-        ) : (
-          t('create.workspace.main.noBranch')
-        )}
-      </Typography>
-      {options.commits && primary?.branch && commitNote(primary.branch)}
-      {primary?.state === 'dirty' && note(t('create.workspace.dirtyNote'))}
+      {note(t('create.workspace.main.noBranch'))}
+      {options.commits && primary?.branch && note(t('create.workspace.rows.commit'))}
+      {primary?.state === 'dirty' && note(t('create.workspace.dirtyNote'), 'attention')}
       {primary && primary.specCount > 0 && note(text(sharedUseNote(primary.specCount, 'folder')))}
     </>
   );
@@ -206,7 +189,7 @@ export function ExistingSummary({
 
   return (
     <>
-      <div className="col-span-2 max-w-content-narrow">
+      <div className="min-w-0 max-w-content-narrow">
         <Field invalid={Boolean(errors.existing)}>
           <Field.Label>{t('create.workspace.existing.label')}</Field.Label>
           <LocalizedOptionPicker
@@ -247,22 +230,11 @@ export function ExistingSummary({
       </div>
       {selected && !errors.existing && (
         <>
-          <Icon name={Layers} className="text-status-info" />
-          <Typography as="p" variant="body-md" className="min-w-0 text-content-primary">
-            {selected.branch ? (
-              <Trans
-                i18nKey="create.workspace.existing.joins"
-                components={{ branch: <BranchRef name={selected.branch} /> }}
-              />
-            ) : (
-              t('create.workspace.existing.joinsNoBranch')
-            )}
-          </Typography>
-          {options.commits && selected.branch && commitNote(selected.branch)}
+          {options.commits && selected.branch && note(t('create.workspace.rows.commit'))}
           {selected.specCount > 0 && note(text(sharedUseNote(selected.specCount, 'workspace')))}
           <InheritedTargetNote options={options} workspace={selected} />
           {!selected.managed && note(t('create.workspace.existing.unmanagedNote'))}
-          {selected.state === 'dirty' && note(t('create.workspace.dirtyNote'))}
+          {selected.state === 'dirty' && note(t('create.workspace.dirtyNote'), 'attention')}
         </>
       )}
     </>

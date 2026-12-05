@@ -842,7 +842,7 @@
       },
       "main": {
         "onBranch": "Specyfikacja powstanie na gałęzi <branch/>. Nie tworzymy nowej gałęzi ani worktree i nie przełączamy aktualnej gałęzi.",
-        "noBranch": "Specyfikacja powstanie w bieżącym katalogu. Nie tworzymy nowej gałęzi ani worktree."
+        "noBranch": "Specyfikacja powstanie w bieżącym katalogu, bez nowej gałęzi, worktree ani przełączania gałęzi."
       },
       "inherited": {
         "pinned": "Scala do środowiska na <branch/>, ustalone przy tworzeniu tego środowiska.",

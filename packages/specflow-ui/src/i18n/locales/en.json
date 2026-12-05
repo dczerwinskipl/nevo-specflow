@@ -842,7 +842,7 @@
       },
       "main": {
         "onBranch": "The specification will be created on branch <branch/>. We do not create a new branch or worktree and do not switch the current branch.",
-        "noBranch": "The specification will be created in the current folder. We do not create a new branch or worktree."
+        "noBranch": "The specification will be created in the current folder, without a new branch, worktree or branch switch."
       },
       "inherited": {
         "pinned": "Merges into the workspace on <branch/>, set when this workspace was created.",

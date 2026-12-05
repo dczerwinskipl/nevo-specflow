@@ -26,6 +26,16 @@ export function claudeFrameName(frame: Record<string, unknown>): string {
   return shown(frame.type) + (frame.subtype === undefined ? '' : '/' + shown(frame.subtype));
 }
 
+/**
+ * The opaque identity of a Claude plan window (`five_hour`, `seven_day`), shared by the native
+ * `rate_limit_event` and the read-only usage read so both update the same account window.
+ */
+export function claudeLimitWindowId(windowType: 'five_hour' | 'seven_day'): string {
+  return createHash('sha256')
+    .update('claude:' + windowType)
+    .digest('hex');
+}
+
 export class ClaudeProtocolError extends Error {
   /**
    * What was refused, as a sentence naming only identifiers (frame type, subtype, field, tool),
@@ -369,9 +379,7 @@ export function createClaudeProtocol(
         value: {
           windows: [
             {
-              windowId: createHash('sha256')
-                .update('claude:' + String(info.rateLimitType))
-                .digest('hex'),
+              windowId: claudeLimitWindowId(windowSeconds === 18000 ? 'five_hour' : 'seven_day'),
               scope: 'account',
               unit: 'percent',
               used,

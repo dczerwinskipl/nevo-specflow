@@ -100,6 +100,8 @@ reasoning text. Conflicting tool identities or arguments and unsupported frames 
 failed tool stays failed even if the Turn reports success. Bare numeric cost has no proven currency
 and stays unavailable. Usage is conversation-cumulative: native input excludes cache reads, output
 includes thinking tokens (`total_tokens` = input + output) and no cache-write counter exists.
+Account limits are unsupported: Antigravity reports none and offers no read-only limits request, so
+its Sessions show none and no refresh runs.
 
 ## Permissions
 

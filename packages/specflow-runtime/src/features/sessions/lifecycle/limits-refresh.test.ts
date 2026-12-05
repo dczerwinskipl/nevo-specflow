@@ -1,0 +1,187 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  createLimitsRefreshScheduler,
+  LIMITS_REFRESH_INTERVAL_MS,
+  LIMITS_REFRESH_START_DELAY_MS,
+  nextLimitsRefreshAt,
+  type LimitsReadOutcome,
+  type LimitsRefreshPlan,
+} from './limits-refresh';
+
+const at = (time: string) => Date.parse(`2026-12-05T${time}Z`);
+const iso = (time: string) => new Date(at(time)).toISOString();
+
+describe('automatic account limits refresh policy', () => {
+  it('is due without a reading, and an interval after the oldest window otherwise', () => {
+    expect(nextLimitsRefreshAt({ eligible: true, windows: [] }, { failures: 0 })).toBeLessThan(
+      at('12:00:00'),
+    );
+    expect(
+      nextLimitsRefreshAt(
+        {
+          eligible: true,
+          windows: [{ observedAt: iso('12:00:00') }, { observedAt: iso('12:03:00') }],
+        },
+        { failures: 0 },
+      ),
+    ).toBe(at('12:05:00'));
+    // A fresh native observation of every window moves the periodic read on.
+    expect(
+      nextLimitsRefreshAt(
+        { eligible: true, windows: [{ observedAt: iso('12:04:00') }] },
+        {
+          failures: 0,
+        },
+      ),
+    ).toBe(at('12:09:00'));
+  });
+
+  it('never reads an account no Session could show', () => {
+    expect(nextLimitsRefreshAt({ eligible: false, windows: [] }, { failures: 0 })).toBeUndefined();
+  });
+
+  it('reads after a known reset and retries while the window was not observed after it', () => {
+    const plan = (observedAt: string, resetsAt = iso('12:01:00')): LimitsRefreshPlan => ({
+      eligible: true,
+      windows: [{ observedAt: iso(observedAt), resetsAt }],
+    });
+    expect(nextLimitsRefreshAt(plan('12:00:00'), { failures: 0 })).toBe(at('12:01:10'));
+    // Read at the reset, still reporting the old reset time: the provider had not updated yet.
+    expect(nextLimitsRefreshAt(plan('12:01:10'), { failures: 0 })).toBe(at('12:01:40'));
+    expect(nextLimitsRefreshAt(plan('12:01:40'), { failures: 0 })).toBe(at('12:02:40'));
+    expect(nextLimitsRefreshAt(plan('12:02:40'), { failures: 0 })).toBe(at('12:04:40'));
+    // Bounded: then only the periodic read.
+    expect(nextLimitsRefreshAt(plan('12:04:40'), { failures: 0 })).toBe(
+      at('12:04:40') + LIMITS_REFRESH_INTERVAL_MS,
+    );
+    // The provider reported the next window: its reset is the next one.
+    expect(nextLimitsRefreshAt(plan('12:01:10', iso('17:00:00')), { failures: 0 })).toBe(
+      at('12:06:10'),
+    );
+  });
+
+  it('keeps the cooldown between reads and backs off after failures', () => {
+    const plan: LimitsRefreshPlan = { eligible: true, windows: [] };
+    expect(nextLimitsRefreshAt(plan, { failures: 0, lastAttemptAt: at('12:00:00') })).toBe(
+      at('12:00:30'),
+    );
+    expect(nextLimitsRefreshAt(plan, { failures: 1, lastAttemptAt: at('12:00:00') })).toBe(
+      at('12:01:00'),
+    );
+    expect(nextLimitsRefreshAt(plan, { failures: 3, lastAttemptAt: at('12:00:00') })).toBe(
+      at('12:04:00'),
+    );
+    expect(nextLimitsRefreshAt(plan, { failures: 20, lastAttemptAt: at('12:00:00') })).toBe(
+      at('12:30:00'),
+    );
+  });
+});
+
+describe('automatic account limits refresh scheduler', () => {
+  const schedulers: ReturnType<typeof createLimitsRefreshScheduler>[] = [];
+  const unsettled: ((outcome: LimitsReadOutcome) => void)[] = [];
+  afterEach(async () => {
+    for (const settle of unsettled.splice(0)) {
+      settle('skipped');
+    }
+
+    for (const scheduler of schedulers.splice(0)) {
+      await scheduler.stop();
+    }
+
+    vi.useRealTimers();
+  });
+
+  function fixture(plan: () => LimitsRefreshPlan) {
+    vi.useFakeTimers({ now: at('12:00:00') });
+    const reads: {
+      providerId: string;
+      account: string;
+      settle(outcome: LimitsReadOutcome): void;
+    }[] = [];
+    const read = vi.fn(
+      (providerId: string, account: string) =>
+        new Promise<LimitsReadOutcome>((settle) => {
+          reads.push({ providerId, account, settle });
+          unsettled.push(settle);
+        }),
+    );
+    const planned = vi.fn((_providerId: string, _account: string) => Promise.resolve(plan()));
+    const scheduler = createLimitsRefreshScheduler({
+      accounts: () => [{ providerId: 'claude', account: 'a' }],
+      plan: planned,
+      read,
+    });
+    schedulers.push(scheduler);
+    scheduler.start();
+
+    return { scheduler, reads, read, planned };
+  }
+
+  it('starts after the Runtime start delay and reads one account once while it runs', async () => {
+    const f = fixture(() => ({ eligible: true, windows: [] }));
+    await vi.advanceTimersByTimeAsync(LIMITS_REFRESH_START_DELAY_MS - 1);
+    expect(f.planned).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(f.read).toHaveBeenCalledOnce();
+    // Further plans while it runs start no second read of the account.
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(f.read).toHaveBeenCalledOnce();
+    f.reads[0]!.settle('observed');
+    // Without a stored reading (this plan) it is due again at once, the cooldown being over.
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(f.read).toHaveBeenCalledTimes(2);
+    // Reads of one account start at least the cooldown apart.
+    f.reads[1]!.settle('observed');
+    await vi.advanceTimersByTimeAsync(28_000);
+    expect(f.read).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(f.read).toHaveBeenCalledTimes(3);
+  });
+
+  it('reads nothing for an account no Session could show', async () => {
+    const f = fixture(() => ({ eligible: false, windows: [] }));
+    await vi.advanceTimersByTimeAsync(LIMITS_REFRESH_START_DELAY_MS + 10 * 60_000);
+    expect(f.planned).toHaveBeenCalled();
+    expect(f.read).not.toHaveBeenCalled();
+  });
+
+  it('lets a fresh native observation suppress the periodic read', async () => {
+    const f = fixture(() => ({
+      eligible: true,
+      windows: [{ observedAt: new Date(Date.now() - 1000).toISOString() }],
+    }));
+    await vi.advanceTimersByTimeAsync(LIMITS_REFRESH_START_DELAY_MS + 30 * 60_000);
+    expect(f.planned.mock.calls.length).toBeGreaterThan(10);
+    expect(f.read).not.toHaveBeenCalled();
+  });
+
+  it('backs off after a failed read', async () => {
+    const f = fixture(() => ({ eligible: true, windows: [] }));
+    await vi.advanceTimersByTimeAsync(LIMITS_REFRESH_START_DELAY_MS);
+    f.reads[0]!.settle('failed');
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(f.read).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(2_000);
+    f.reads[1]!.settle('failed');
+    await vi.advanceTimersByTimeAsync(118_000);
+    expect(f.read).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(f.read).toHaveBeenCalledTimes(3);
+  });
+
+  it('stops planning at Runtime stop and waits for the read it started', async () => {
+    const f = fixture(() => ({ eligible: true, windows: [] }));
+    await vi.advanceTimersByTimeAsync(LIMITS_REFRESH_START_DELAY_MS);
+    let stopped = false;
+    const stopping = f.scheduler.stop().then(() => {
+      stopped = true;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(stopped).toBe(false);
+    f.reads[0]!.settle('skipped');
+    await stopping;
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(f.read).toHaveBeenCalledOnce();
+  });
+});

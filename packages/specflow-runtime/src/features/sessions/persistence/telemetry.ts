@@ -746,14 +746,19 @@ export function createSessionTelemetry(
     }
 
     const shared = sharedLimits.read(s.snapshot.session.providerId, expectedScope);
-    const failedAt = data.limitsRefreshFailedAt;
+    // This Session's explicit refresh, or the account's automatic one, whichever failed last.
+    const failures = [
+      data.limitsRefreshFailedAt,
+      sharedLimits.failedAt(s.snapshot.session.providerId, expectedScope),
+    ].filter((value): value is string => value !== undefined);
+    const failedAt = failures.sort().at(-1);
     if (!shared) {
       return failedAt ? unavailable('REFRESH_FAILED') : unavailable('NOT_OBSERVED');
     }
 
     const { latestAt, ...reading } = shared;
 
-    // A failed refresh of this Session explains a stale reading only: a fresh shared reading stays
+    // A failed refresh explains a stale reading only: a fresh shared reading stays
     // fresh, and any later account observation supersedes the failure.
     return reading.freshness === 'stale' && failedAt && latestAt <= failedAt
       ? { ...reading, reason: 'REFRESH_FAILED' }
@@ -1027,6 +1032,62 @@ export function createSessionTelemetry(
     }
   }
 
+  /**
+   * The Sessions that may project an account's limits: the fan-out set of {@link invalidateLimits}.
+   * An automatic refresh runs only for an account that has one.
+   */
+  function limitsViewed(provider: string, account: string): boolean {
+    return (
+      get(
+        'SELECT 1 AS viewed FROM sessions s LEFT JOIN provider_contexts c ON c.session=s.id WHERE s.provider=? AND s.archived_at IS NULL AND (c.scope IS NULL OR c.scope=?) LIMIT 1',
+        provider,
+        account,
+      ) !== undefined
+    );
+  }
+
+  /** What an automatic refresh of the account is planned from; nothing is written. */
+  function limitsRefreshPlan(provider: string, account: string) {
+    return {
+      eligible: limitsViewed(provider, account),
+      windows: sharedLimits.windows(provider, account),
+    };
+  }
+
+  /** An automatic, account-scoped read: a full snapshot of the account's windows. */
+  function accountObservations(
+    provider: string,
+    account: string,
+    measurements: readonly Measurement[],
+    observedAt: string,
+  ) {
+    if (
+      !account ||
+      account.length > 1024 ||
+      !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(observedAt) ||
+      !Number.isFinite(Date.parse(observedAt)) ||
+      Date.parse(observedAt) > Date.parse(now())
+    ) {
+      fail('SESSION_INPUT_INVALID', 'Invalid account limits observation.');
+    }
+
+    for (const f of measurements) {
+      if (f.metric !== 'limits' || f.windowUpdate) {
+        fail('SESSION_INPUT_INVALID', 'An account refresh reports full account limits only.');
+      }
+
+      if (sharedLimits.observe(provider, account, f.value.windows, observedAt, true)) {
+        invalidateLimits(provider, account);
+      }
+    }
+  }
+
+  function accountRefreshFailed(provider: string, account: string) {
+    if (sharedLimits.fail(provider, account)) {
+      invalidateLimits(provider, account);
+    }
+  }
+
   function observationFence(s: StoredSession, scope: string, generation: string) {
     if (!scope || !generation || scope.length > 1024 || generation.length > 1024) {
       fail('SESSION_INPUT_INVALID', 'Invalid telemetry binding.');
@@ -1104,6 +1165,9 @@ export function createSessionTelemetry(
     observations,
     observationFence,
     observationBinding,
+    limitsRefreshPlan,
+    accountObservations,
+    accountRefreshFailed,
     retireObservations,
     expire,
     expiryDeadline,

@@ -210,6 +210,27 @@ Such an end is SpecFlow's own stop: once the process tree is proven stopped the 
 claim settles with it ([ADR 0027](../../architecture/decisions/0027-locks-released-only-on-positive-evidence.md):
 the stop is positive evidence). Only a tree that cannot be proven stopped keeps it unknown.
 
+## Telemetry
+
+Per-invocation Turn tokens and cache counters, session-cumulative cost and plan limit windows; see
+[Session telemetry](../api/session-telemetry.md). During a Turn, a native `rate_limit_event` updates
+the window it reports (`five_hour` or `seven_day`) of the account's shared limits.
+
+Account limits are also read without a Turn, by an explicit refresh or the Runtime's automatic
+refresh ([cadence and bounds](../../architecture/ai/session-telemetry-observations.md#automatic-account-limits-refresh)):
+a separate process with the launch profile above, initialized without a prompt, asks Claude Code's
+experimental `get_usage` control request once with `skip_behaviors` (no scan of local transcripts)
+and is disposed. It sends no prompt, consumes no model tokens and writes no transcript; the CLI
+fetches the plan usage itself. Only the `five_hour` and `seven_day` rows are read (`utilization`,
+0-100, and `resets_at`, truncated to whole seconds), with the window identities of
+`rate_limit_event`. The read runs only for the checked installation and its current login. The
+request is experimental (the Agent SDK names it
+`usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`): availability is probed by asking, with
+no version gate and no forced upgrade. An error answer (an older CLI, or a context that refuses it)
+or an answer of another shape makes the read unavailable for that installation until it changes;
+`rate_limits: null` (no reading yet) is a failed read. Either way the last observation stays,
+turning stale, and Claude stays ready.
+
 ## Limits
 
 - Restricted adapter profile, not an OS sandbox or every Claude CLI feature: detached/background

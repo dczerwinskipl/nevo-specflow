@@ -8,6 +8,11 @@ import { stable } from './encoding';
 
 /** An account observation is a gauge: it is fresh for one minute after it was observed. */
 const LIMITS_FRESH_MS = 60_000;
+/**
+ * A renewed reading of unchanged values is republished at most this often per account, so an open
+ * view's observation time lags by at most this much and never reaches the reading's stale time.
+ */
+export const LIMITS_RENEWAL_PUBLISH_MS = 30_000;
 const MAX_WINDOWS = 16;
 
 /**
@@ -19,6 +24,12 @@ const MAX_WINDOWS = 16;
  */
 export function createProviderLimits(deps: StoreDatabase & { now(this: void): string }) {
   const { get, all, run, now } = deps;
+  /**
+   * The observation time readers were last told of, per account (`provider`, `account`). Kept in
+   * memory: after a restart the first renewal of an account is published once.
+   */
+  const published = new Map<string, string>();
+  const key = (provider: string, account: string) => JSON.stringify([provider, account]);
 
   /** What readers see of the account: its window values and whether the reading is fresh. */
   function visible(provider: string, account: string) {
@@ -29,8 +40,10 @@ export function createProviderLimits(deps: StoreDatabase & { now(this: void): st
 
   /**
    * Upserts the windows; a full snapshot also drops older windows it no longer reports. Returns
-   * whether readers see a change: a window value, or a stale (or absent) reading turning fresh. A
-   * newer observation of the same values only renews the reading's freshness and its expiry.
+   * whether readers are to be told: a window value changed, a stale (or absent) reading turned
+   * fresh, or a renewal of the same values moved the reading's observation time by at least
+   * {@link LIMITS_RENEWAL_PUBLISH_MS} since readers were last told. Other renewals only move the
+   * reading's freshness and its expiry.
    */
   function observe(
     provider: string,
@@ -143,7 +156,72 @@ export function createProviderLimits(deps: StoreDatabase & { now(this: void): st
       run('DELETE FROM provider_limit_expiries WHERE provider=? AND account=?', provider, account);
     }
 
-    return visible(provider, account) !== before;
+    const readingAt = read(provider, account)?.observedAt;
+    const told = published.get(key(provider, account));
+    if (
+      visible(provider, account) === before &&
+      (readingAt === undefined ||
+        (told !== undefined &&
+          Date.parse(readingAt) - Date.parse(told) < LIMITS_RENEWAL_PUBLISH_MS))
+    ) {
+      return false;
+    }
+
+    if (readingAt === undefined) {
+      published.delete(key(provider, account));
+    } else {
+      published.set(key(provider, account), readingAt);
+    }
+
+    return true;
+  }
+
+  /**
+   * An automatic refresh of the account failed. Its readers are told when that explains their
+   * reading: a stale or absent one, not already explained by an earlier failure. A later
+   * observation of the account supersedes the failure.
+   */
+  function fail(provider: string, account: string): boolean {
+    const failedAt = now();
+    const reading = read(provider, account);
+    const previous = failureOf(provider, account);
+    run(
+      'INSERT OR REPLACE INTO provider_limit_failures VALUES(?,?,?)',
+      provider,
+      account,
+      failedAt,
+    );
+    if (reading?.freshness === 'fresh') {
+      return false;
+    }
+
+    return previous === undefined || (reading !== undefined && previous < reading.latestAt);
+  }
+
+  function failureOf(provider: string, account: string): string | undefined {
+    const value = get(
+      'SELECT failed_at FROM provider_limit_failures WHERE provider=? AND account=?',
+      provider,
+      account,
+    )?.failed_at;
+
+    return typeof value === 'string' ? value : undefined;
+  }
+
+  /** Each window's observation and native reset time: what an automatic refresh is planned from. */
+  function windows(provider: string, account: string) {
+    return all(
+      'SELECT observed_at,data FROM provider_limits WHERE provider=? AND account=?',
+      provider,
+      account,
+    ).map((row) => {
+      const window = JSON.parse(String(row.data)) as TelemetryLimitWindow;
+
+      return {
+        observedAt: String(row.observed_at),
+        ...(window.resetsAt ? { resetsAt: window.resetsAt } : {}),
+      };
+    });
   }
 
   function staleAtOf(provider: string, account: string): number | undefined {
@@ -211,5 +289,13 @@ export function createProviderLimits(deps: StoreDatabase & { now(this: void): st
     return rows.map((row) => ({ provider: String(row.provider), account: String(row.account) }));
   }
 
-  return { observe, read, nextExpiry, takeExpired };
+  return {
+    observe,
+    fail,
+    failedAt: failureOf,
+    windows,
+    read,
+    nextExpiry,
+    takeExpired,
+  };
 }

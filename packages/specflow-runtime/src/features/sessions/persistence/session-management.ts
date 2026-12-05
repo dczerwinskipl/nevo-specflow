@@ -18,6 +18,7 @@ export const SESSION_TABLE_OWNERSHIP: Readonly<Record<string, string | null>> = 
   provider_limits: null,
   provider_limit_expiries: null,
   provider_limit_snapshots: null,
+  provider_limit_failures: null,
   chunks: 'content IN (SELECT id FROM contents WHERE session=?1)',
   content_revisions: 'content IN (SELECT id FROM contents WHERE session=?1)',
   text_keys: 'turn IN (SELECT id FROM turns WHERE session=?1)',

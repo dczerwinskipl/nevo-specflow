@@ -1,0 +1,189 @@
+/**
+ * Automatic refresh of provider account limits: one read per provider account, never per Session.
+ * The due time is derived from the stored account reading (restart-safe); only the failure backoff
+ * and the last attempt are kept in memory.
+ */
+
+/** An account reading whose oldest window is older than this is read again. */
+export const LIMITS_REFRESH_INTERVAL_MS = 5 * 60_000;
+/**
+ * After a window's native reset time, a read is due at each of these offsets until one observes
+ * the window after it: the first a few seconds after the reset, the others when the provider has
+ * not updated the window yet. Gaps respect the account cooldown.
+ */
+export const LIMITS_RESET_READ_OFFSETS_MS = [10_000, 40_000, 100_000, 220_000] as const;
+/** At least this long between two reads of one account (the explicit refresh cooldown). */
+export const LIMITS_REFRESH_COOLDOWN_MS = 30_000;
+/** After a failed read: 1, 2, 4, ... minutes before the next attempt, at most 30. */
+export const LIMITS_REFRESH_BACKOFF_MS = 60_000;
+export const LIMITS_REFRESH_MAX_BACKOFF_MS = 30 * 60_000;
+/** The plan is evaluated again at least this often (new Sessions, account switches, events). */
+export const LIMITS_REFRESH_PLAN_MS = 60_000;
+/** The first plan waits for the Runtime's start (provider discovery runs its probes then). */
+export const LIMITS_REFRESH_START_DELAY_MS = 30_000;
+
+export interface LimitsRefreshPlan {
+  /** A non-archived Session of the provider may project the account (bound to it, or not bound). */
+  eligible: boolean;
+  windows: readonly { observedAt: string; resetsAt?: string }[];
+}
+
+export interface LimitsRefreshAttempts {
+  /** When the scheduler last asked for a read of the account. */
+  lastAttemptAt?: number;
+  /** Consecutive failed reads. */
+  failures: number;
+}
+
+/**
+ * When the account's next automatic read is due, or `undefined` when none is (no Session could
+ * show it). Due: no reading yet; the oldest window older than {@link LIMITS_REFRESH_INTERVAL_MS}; or
+ * a window's reset time plus the next {@link LIMITS_RESET_READ_OFFSETS_MS} offset the window was
+ * not observed after. Never earlier than the cooldown or the failure backoff allows.
+ */
+export function nextLimitsRefreshAt(
+  plan: LimitsRefreshPlan,
+  attempts: LimitsRefreshAttempts,
+): number | undefined {
+  if (!plan.eligible) {
+    return undefined;
+  }
+
+  let due = Number.NEGATIVE_INFINITY;
+  if (plan.windows.length) {
+    const observed = plan.windows.map((window) => Date.parse(window.observedAt));
+    due = Math.min(...observed) + LIMITS_REFRESH_INTERVAL_MS;
+    plan.windows.forEach((window, index) => {
+      if (!window.resetsAt) {
+        return;
+      }
+
+      const reset = Date.parse(window.resetsAt);
+      const offset = LIMITS_RESET_READ_OFFSETS_MS.find((value) => reset + value > observed[index]!);
+      if (offset !== undefined) {
+        due = Math.min(due, reset + offset);
+      }
+    });
+  }
+
+  if (attempts.lastAttemptAt !== undefined) {
+    due = Math.max(due, attempts.lastAttemptAt + LIMITS_REFRESH_COOLDOWN_MS);
+    if (attempts.failures > 0) {
+      due = Math.max(
+        due,
+        attempts.lastAttemptAt +
+          Math.min(
+            LIMITS_REFRESH_BACKOFF_MS * 2 ** (attempts.failures - 1),
+            LIMITS_REFRESH_MAX_BACKOFF_MS,
+          ),
+      );
+    }
+  }
+
+  return due;
+}
+
+export type LimitsReadOutcome = 'observed' | 'failed' | 'skipped';
+
+/**
+ * Plans and starts the automatic reads. `accounts` names each provider whose driver can read its
+ * limits now, with its current account; `read` performs one coalesced read of it. One read per
+ * account at a time; `stop` ends the schedule and waits for the reads it started.
+ */
+export function createLimitsRefreshScheduler(deps: {
+  accounts(): readonly { providerId: string; account: string }[];
+  plan(providerId: string, account: string): Promise<LimitsRefreshPlan>;
+  read(providerId: string, account: string): Promise<LimitsReadOutcome>;
+  now?: () => number;
+}) {
+  const now = deps.now ?? Date.now;
+  const attempts = new Map<string, LimitsRefreshAttempts>();
+  const reading = new Map<string, Promise<void>>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let planning: Promise<void> | undefined;
+  let stopped = false;
+
+  function schedule(delayMs: number) {
+    if (stopped) {
+      return;
+    }
+
+    clearTimeout(timer);
+    timer = setTimeout(
+      () => {
+        timer = undefined;
+        planning = evaluate().finally(() => {
+          planning = undefined;
+        });
+      },
+      Math.max(1000, Math.min(delayMs, LIMITS_REFRESH_PLAN_MS)),
+    );
+    timer.unref?.();
+  }
+
+  async function evaluate() {
+    let next = Number.POSITIVE_INFINITY;
+    for (const { providerId, account } of deps.accounts()) {
+      if (stopped) {
+        return;
+      }
+
+      const key = JSON.stringify([providerId, account]);
+      if (reading.has(key)) {
+        continue; // Planned again when the read settles.
+      }
+
+      let due: number | undefined;
+      try {
+        due = nextLimitsRefreshAt(
+          await deps.plan(providerId, account),
+          attempts.get(key) ?? { failures: 0 },
+        );
+      } catch {
+        continue; // A busy or closing store: the next plan asks again.
+      }
+
+      if (due === undefined || stopped || reading.has(key)) {
+        continue;
+      }
+
+      if (due > now()) {
+        next = Math.min(next, due);
+        continue;
+      }
+
+      const state = attempts.get(key) ?? { failures: 0 };
+      state.lastAttemptAt = now();
+      attempts.set(key, state);
+      const read = deps
+        .read(providerId, account)
+        .catch((): LimitsReadOutcome => 'failed')
+        .then((outcome) => {
+          if (outcome === 'failed') {
+            state.failures++;
+          } else if (outcome === 'observed') {
+            state.failures = 0;
+          }
+        })
+        .finally(() => {
+          reading.delete(key);
+          schedule(0);
+        });
+      reading.set(key, read);
+    }
+
+    schedule(next - now());
+  }
+
+  return {
+    start() {
+      schedule(LIMITS_REFRESH_START_DELAY_MS);
+    },
+    async stop() {
+      stopped = true;
+      clearTimeout(timer);
+      await planning;
+      await Promise.allSettled(reading.values());
+    },
+  };
+}

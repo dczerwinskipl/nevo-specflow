@@ -8,6 +8,7 @@ import { bundledClaudeBuild } from '../compatibility/catalogue';
 import type { inspectClaudeInstallation } from './installation';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
+import { ClaudeUsageUnsupported, type readClaudeLimits } from './telemetry';
 
 const boundary = vi.hoisted(() => ({
   allocate: vi.fn(() => Promise.reject(new Error('Unexpected invocation allocation'))),
@@ -19,7 +20,7 @@ vi.mock('../process', async (original) => ({
 
 type Installation = Awaited<ReturnType<typeof inspectClaudeInstallation>>;
 const models = [{ modelId: 'default', title: 'Native default', efforts: ['low'] }];
-function fixture(managedWrites = false, now?: () => number) {
+function fixture(managedWrites = false, now?: () => number, readLimits?: typeof readClaudeLimits) {
   let installation: Installation = {
     executable: resolve('claude.exe'),
     sha256: bundledClaudeBuild.sha256,
@@ -39,7 +40,7 @@ function fixture(managedWrites = false, now?: () => number) {
       environment: { values: {}, sources: {} },
       managedWrites,
     },
-    { inspect, probe, ...(now ? { now } : {}) },
+    { inspect, probe, ...(now ? { now } : {}), ...(readLimits ? { readLimits } : {}) },
   );
 
   return {
@@ -339,4 +340,47 @@ it('aborts an in-flight probe at close and resolves only once it settled', async
   // After close a read starts no probe.
   await f.driver.refresh!(new AbortController().signal);
   expect(f.probe).toHaveBeenCalledTimes(1);
+});
+
+it('reads account limits only from the checked installation and stops asking a CLI that refuses', async () => {
+  const windows = [
+    { windowId: 'five', scope: 'account' as const, unit: 'percent' as const, used: '20' },
+  ];
+  const readLimits = vi.fn<typeof readClaudeLimits>(() => Promise.resolve(windows));
+  const f = fixture(false, undefined, readLimits);
+  f.probe.mockResolvedValue({ models, version: '2.1.312' });
+  const telemetry = f.driver.telemetry!;
+  const signal = AbortSignal.timeout(5000);
+  // Before its check, Claude is not asked.
+  await expect(telemetry.binding(signal)).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+  await f.driver.refresh!(signal);
+  const binding = await telemetry.binding(signal);
+  expect(binding).toEqual({ accountScope: 'account', credentialGeneration: 'synthetic-login' });
+  await expect(telemetry.refresh({ groups: ['limits'], binding }, signal)).resolves.toEqual([
+    {
+      kind: 'measurement',
+      metric: 'limits',
+      sampleId: 'claude-account-limits',
+      value: { windows },
+    },
+  ]);
+  // Another account's binding is never read.
+  await expect(
+    telemetry.refresh(
+      { groups: ['limits'], binding: { ...binding, accountScope: 'other' } },
+      signal,
+    ),
+  ).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+  expect(readLimits).toHaveBeenCalledOnce();
+  // A CLI that refuses the experimental request: no Claude failure, the read is no longer offered.
+  readLimits.mockRejectedValueOnce(new ClaudeUsageUnsupported());
+  await expect(telemetry.refresh({ groups: ['limits'], binding }, signal)).rejects.toMatchObject({
+    code: 'CAPABILITY_UNSUPPORTED',
+  });
+  expect(telemetry.refreshableGroups).toEqual([]);
+  expect(f.driver.describe().readiness).toBe('ready');
+  // A changed installation is asked again.
+  f.change({ fingerprint: 'upgraded' });
+  await f.driver.refresh!(signal, { recheck: true });
+  expect(telemetry.refreshableGroups).toEqual(['limits']);
 });

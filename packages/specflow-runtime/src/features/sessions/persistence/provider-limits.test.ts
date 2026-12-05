@@ -136,4 +136,20 @@ describe('shared provider account limits', () => {
     ]);
     expect(limits.nextExpiry()).toBeUndefined();
   });
+
+  it('tells readers of a failed refresh only when it newly explains a stale or absent reading', () => {
+    const { limits, setTime } = fixture();
+    // Absent: the first failure is news, the next is not.
+    expect(limits.fail('codex', 'a')).toBe(true);
+    expect(limits.fail('codex', 'a')).toBe(false);
+    // Fresh: nothing readers see changes.
+    limits.observe('claude', 'a', [window('five', '20')], '2026-10-31T12:00:05.000Z', false);
+    expect(limits.fail('claude', 'a')).toBe(false);
+    // Stale after a newer observation than the last failure: news again.
+    setTime('2026-10-31T12:00:20.000Z');
+    limits.observe('claude', 'a', [window('five', '21')], '2026-10-31T12:00:20.000Z', false);
+    setTime('2026-10-31T12:02:00.000Z');
+    expect(limits.fail('claude', 'a')).toBe(true);
+    expect(limits.failedAt('claude', 'a')).toBe('2026-10-31T12:02:00.000Z');
+  });
 });

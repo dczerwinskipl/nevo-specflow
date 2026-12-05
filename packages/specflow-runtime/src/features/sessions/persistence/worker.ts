@@ -605,6 +605,20 @@ export async function runSessionWorker(): Promise<void> {
       return transaction(() => telemetry.migrate());
     }
 
+    if (c.op === 'provider-limits-plan') {
+      return telemetry.limitsRefreshPlan(c.providerId, c.account);
+    }
+
+    if (c.op === 'provider-limits-observe') {
+      return transaction(() =>
+        telemetry.accountObservations(c.providerId, c.account, c.measurements, c.observedAt),
+      );
+    }
+
+    if (c.op === 'provider-limits-failed') {
+      return transaction(() => telemetry.accountRefreshFailed(c.providerId, c.account));
+    }
+
     if (c.op === 'telemetry-expiry-deadline') {
       return telemetry.expiryDeadline(session(c.sessionId));
     }

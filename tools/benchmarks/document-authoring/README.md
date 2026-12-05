@@ -87,7 +87,8 @@ Before the fix, the 8 MiB target was streamed and hashed in full under the Proje
 Afterwards its full comparison occurs **outside** that lock, with a read budget of the planned
 byte count plus one (growth cannot extend the loop indefinitely). The verified observation's
 device, inode, size, mtime and ctime must still match under the lock. Replacement, disappearance,
-changed bytes and a same-size rewrite with restored mtime are covered by regression tests.
+changed bytes and changed ctime with an unchanged mtime are covered by regression tests.
+Small hash revisions also have an integration case for a same-size rewrite with restored mtime.
 
 Small SHA-256 revisions retain an exact content comparison under the lock, bounded by the existing
 **1 MiB + one overflow byte** budget, so coarse filesystem timestamps cannot silently weaken their

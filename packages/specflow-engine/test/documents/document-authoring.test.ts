@@ -3,7 +3,7 @@ import { nodeDocumentFileOps } from '../../src/specs/documents/write/file-effect
 import { flushDocumentCommits } from '../../src/specs/documents/queue/flush';
 import { git } from '../support/git-project';
 import { randomUUID } from 'node:crypto';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, writeFile, stat, utimes } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { writableProject, text } from '../support/document-writes';
@@ -138,6 +138,8 @@ describe('durable authoring declarations', () => {
     const tree = await readSpecificationDocumentTree(project.engine, project.specId);
     const document = tree.documents.find((entry) => entry.id === 'notes-1')!;
     const before = await text(project, 'specification.yaml');
+    const originalContent = await text(project, 'notes-1.md');
+    const originalStat = await stat(join(project.dir, 'notes-1.md'));
     await expect(
       applyDocumentChange(
         project.engine,
@@ -153,7 +155,11 @@ describe('durable authoring declarations', () => {
         {
           hooks: {
             afterAdmission: async () => {
-              await writeFile(join(project.dir, 'notes-1.md'), 'changed before reservation');
+              await writeFile(
+                join(project.dir, 'notes-1.md'),
+                'x'.repeat(Buffer.byteLength(originalContent)),
+              );
+              await utimes(join(project.dir, 'notes-1.md'), originalStat.atime, originalStat.mtime);
             },
           },
         },

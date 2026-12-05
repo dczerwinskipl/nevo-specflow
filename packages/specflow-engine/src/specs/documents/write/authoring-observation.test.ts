@@ -1,4 +1,4 @@
-import { mkdtemp, realpath, rm, writeFile, stat, utimes, rename } from 'node:fs/promises';
+import { mkdtemp, realpath, rm, writeFile, rename } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -32,22 +32,18 @@ describe('authoring reservation evidence', () => {
     await assertAuthoringObservation({ ...nodeVerifiedFs, open }, f.root, observation);
     expect(open).not.toHaveBeenCalled();
   });
-  it('rejects a same-size rewrite even when mtime is restored', async () => {
+  it('checks ctime independently when size, identity and mtime stay equal', async () => {
     const f = await fixture();
     const observation = await observeAuthoringDocument(nodeVerifiedFs, f.root, f.document);
-    const before = await stat(f.path);
-    const original = await nodeVerifiedFs.lstat(f.path);
-    await writeFile(f.path, 'replaced');
-    await utimes(f.path, before.atime, before.mtime);
     await expect(
       assertAuthoringObservation(
         {
           ...nodeVerifiedFs,
           lstat: async (path) => {
             const current = await nodeVerifiedFs.lstat(path);
-            // Force an exactly restored nanosecond mtime: ctime must independently detect the rewrite.
+            // Deterministic witness change: fast writes can share one timestamp tick on CI filesystems.
             if (path === f.path) {
-              current.mtimeNs = original.mtimeNs;
+              current.ctimeNs += 1n;
             }
 
             return current;

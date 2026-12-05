@@ -82,7 +82,10 @@ every answer depends on pinned (`specs/admission-evidence.ts`): the checkout's `
 worktree admin files (`gitdir`, `commondir`, `config.worktree`, `HEAD`), its `.nevo` directories,
 identity marker and every `.gitignore` on the marker's path, the absence of a Project Home marker,
 the repository `config` and `info/exclude`, every configuration file Git reports as a source,
-include targets (absent ones too) and the global excludes file. Under the lock the evidence is read
+include targets (absent ones too) and the global excludes file. Each checkout's own configuration is
+listed and pinned unless the Project Home's listing proves it is every checkout's: no `includeIf`
+(also from included files), no `extensions.worktreeConfig` or `core.worktree`, and a global excludes
+file that is absent, absolute or home-relative. Under the lock the evidence is read
 again with filesystem calls and one `git config --list --show-origin` of the Project Home, which also
 catches a system or global configuration file created meanwhile; the manifests are listed and the
 uniqueness rules applied under the lock as before. Any difference refuses the pin before the

@@ -56,8 +56,8 @@ function spokenWindow(entry: ShownLimitWindow, reset: string | undefined, t: TFu
  *
  * The visible parts are hidden from screen readers; `descriptionId` is one sentence per window
  * saying the same (with the group, the reset time and staleness), which describes the tile's radio.
- * A stale value carries the plain stale mark: once for the tile when every shown window is stale,
- * else on each stale window.
+ * A stale value carries the plain stale mark: once for the tile when every shown window is stale
+ * (inline on the first window's label row), else on each stale window.
  */
 export function AgentTileLimits({
   selection,
@@ -76,17 +76,12 @@ export function AgentTileLimits({
   const allStale = shown.every((entry) => entry.stale);
 
   return (
-    <span className="grid min-w-0 gap-2">
-      {allStale && (
-        <span aria-hidden="true" className="flex">
-          <StaleMark plain />
-        </span>
-      )}
+    <span className="grid min-w-0">
       <span
         aria-hidden="true"
         className={cn('grid min-w-0 gap-x-4 gap-y-2.5', barsGrid[stackAt ?? 'none'])}
       >
-        {shown.map((entry) => {
+        {shown.map((entry, index) => {
           const reset = tileResetTime(entry, i18n.language, now);
 
           return (
@@ -98,7 +93,18 @@ export function AgentTileLimits({
               <span className="flex min-h-5 min-w-0 flex-wrap items-center justify-between gap-x-2 text-body-sm">
                 <span className="flex min-w-0 items-center gap-1.5 text-content-secondary">
                   <span className="min-w-0">{limitWindowName(entry.window, 'short', t)}</span>
-                  {!allStale && entry.stale && <StaleMark plain />}
+                  {/* All stale: one mark for the tile, inline on the first window's label row
+                      (no row of its own, so the bars stay aligned with the other tiles). */}
+                  {allStale && index === 0 && (
+                    <span data-stale-scope="tile" className="flex">
+                      <StaleMark plain />
+                    </span>
+                  )}
+                  {!allStale && entry.stale && (
+                    <span data-stale-scope="window" className="flex">
+                      <StaleMark plain />
+                    </span>
+                  )}
                 </span>
                 <span className="ml-auto flex flex-wrap items-center justify-end gap-x-2">
                   {reset && <LimitResetTime time={reset} />}

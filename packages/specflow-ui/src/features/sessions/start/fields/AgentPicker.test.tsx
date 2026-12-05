@@ -128,10 +128,13 @@ describe('AgentPicker limits', () => {
   it('marks a tile whose every shown window is stale once, else the stale window only', async () => {
     await renderScenario('staleAll');
     expect(within(tile('Claude')).getAllByText('Stale')).toHaveLength(1);
-    // The one mark is the tile's, not a window's.
-    for (const window of tile('Claude').querySelectorAll('[data-limit-window]')) {
-      expect(window.textContent).not.toContain('Stale');
-    }
+    // The one mark is the tile's, inline on the first window's label row (no row of its own).
+    const tileMark = tile('Claude').querySelectorAll('[data-stale-scope="tile"]');
+    expect(tileMark).toHaveLength(1);
+    expect(tileMark[0]?.closest('[data-limit-window]')?.getAttribute('data-limit-window')).toBe(
+      'claude-5h',
+    );
+    expect(tile('Claude').querySelector('[data-stale-scope="window"]')).toBeNull();
 
     expect(description('Claude')).toContain('Limit 5 hours: 48% used, out of date.');
     expect(within(tile('Codex')).queryByText('Stale')).toBeNull();
@@ -141,7 +144,7 @@ describe('AgentPicker limits', () => {
     const codexFive = tile('Codex').querySelector<HTMLElement>('[data-limit-window="codex-5h"]')!;
     const codexWeek = tile('Codex').querySelector<HTMLElement>('[data-limit-window="codex-7d"]')!;
     expect(within(tile('Codex')).getAllByText('Stale')).toHaveLength(1);
-    expect(within(codexFive).getByText('Stale')).toBeTruthy();
+    expect(codexFive.querySelector('[data-stale-scope="window"]')?.textContent).toBe('Stale');
     expect(within(codexWeek).queryByText('Stale')).toBeNull();
     // A reset time that has passed is not shown as when the window resets.
     expect(codexFive.textContent).not.toMatch(/\d{2}:\d{2}/);

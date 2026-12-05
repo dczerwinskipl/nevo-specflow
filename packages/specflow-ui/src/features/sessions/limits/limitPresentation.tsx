@@ -101,15 +101,27 @@ export function limitWindowName(
     : duration;
 }
 
-/** "14:30" for a reset later today, "Niedz. 09:00" / "Sun 09:00" for another day. */
+/**
+ * "14:30" for a reset later today, "Niedz. 09:00" / "Sun 09:00" for another day this week. A reset
+ * six or more calendar days ahead, or on today's weekday, also names the date ("Pon., 14.12 09:00"), so it
+ * cannot be read as today's or this week's.
+ */
 export function formatResetTime(resetsAt: string, locale: string, now: number): string {
   const at = new Date(resetsAt);
+  const today = new Date(now);
   const time = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit' }).format(at);
-  if (at.toDateString() === new Date(now).toDateString()) {
+  if (at.toDateString() === today.toDateString()) {
     return time;
   }
 
-  const day = new Intl.DateTimeFormat(locale, { weekday: 'short' }).format(at);
+  const startOfDay = (date: Date) =>
+    new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const days = Math.round((startOfDay(at) - startOfDay(today)) / (24 * 3600_000));
+  const dated = days >= 6 || at.getDay() === today.getDay();
+  const day = new Intl.DateTimeFormat(
+    locale,
+    dated ? { weekday: 'short', day: 'numeric', month: 'numeric' } : { weekday: 'short' },
+  ).format(at);
 
   return `${day.charAt(0).toLocaleUpperCase(locale)}${day.slice(1)} ${time}`;
 }

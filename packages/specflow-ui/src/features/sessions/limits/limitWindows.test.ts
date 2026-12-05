@@ -113,22 +113,25 @@ describe('selectLimitWindows', () => {
     expect(selection?.hidden).toBe(0);
   });
 
-  it('steps the tier at 70% and 90% exactly and marks the near limit from 90%', () => {
+  it('takes the tier and the near limit from the shown percent', () => {
     const tiers = selectLimitWindows(
       reading([
-        percent('a', '69.999999999999', 1 * hour),
-        percent('b', '70', 2 * hour),
-        percent('c', '89.999999999999', 3 * hour),
-        percent('d', '90', 4 * hour),
+        percent('a', '69.4', 1 * hour),
+        percent('b', '69.5', 2 * hour),
+        percent('c', '89.4', 3 * hour),
+        percent('d', '89.5', 4 * hour),
+        percent('e', '99.9', 5 * hour),
       ]),
       now,
-    )?.shown.map((entry) => [entry.tone, entry.nearLimit]);
+    )?.shown.map((entry) => [entry.percentage, entry.tone, entry.nearLimit]);
 
     expect(tiers).toEqual([
-      ['default', false],
-      ['attention', false],
-      ['attention', false],
-      ['danger', true],
+      [69, 'default', false],
+      [70, 'attention', false],
+      [89, 'attention', false],
+      [90, 'danger', true],
+      // Not reached: never shown as 100%.
+      [99, 'danger', true],
     ]);
   });
 

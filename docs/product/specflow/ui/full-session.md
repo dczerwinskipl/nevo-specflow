@@ -424,11 +424,14 @@ Every UI start is from a Specification: **New session** opens `/specs/:specId/se
   model chosen below; a model window without a group name is not shown. Each window is a short
   label ("5 h", "7 d"), its percent coloured by tier (from 70% attention, from 90% danger, like the
   bar) and a compact bar; from 90% the reset time joins the percent line when known ("Sun 09:00
-  93%"). In a row card the bars sit side by side, in a column card they stack across its width. A
-  stale reading carries one **Stale** mark for the card; a window whose reset time has passed (not
-  read again yet) carries the mark itself. The marks have no tooltip on a card (a tap selects the
-  card): the radio's description says it instead, one sentence per window ("Limit 7 days: 93% used,
-  resets Sun 09:00, out of date."). Limits are information only: an exhausted limit never disables
+  93%"; a reset six or more days ahead, or on today's weekday, also names the date). The tier and
+  the reset time follow the shown whole percent. In a row card the bars sit side by side, in a
+  column card they stack across its width. A shown window is stale when the account reading is
+  stale or its reset time has passed (it was not read again yet). When every shown window is stale
+  the card carries one **Stale** mark, inline at the end of the first window's label (no row of its
+  own, so the bars stay aligned with the other cards); otherwise each stale window carries its own.
+  The marks have no tooltip on a card (a tap selects the card): the radio's description says it
+  instead, one sentence per window ("Limit 7 days: 93% used, resets Sun 09:00, out of date."). Limits are information only: an exhausted limit never disables
   a card or changes its status. No permission (`NOT_AUTHORIZED`), no data, an unsupported provider,
   an unavailable agent or a failed read show nothing. Run with agent and Create with an agent show
   the same cards with the limits of their own start.
@@ -581,7 +584,8 @@ Limits unavailable with `NOT_AUTHORIZED` render no limits section at all. The li
 agent picker's rule: for each window length the most used window, shortest first, a model group's
 window named with its group ("Gemini Models · 5 hours", a model window without a group name is not
 shown), the rest counted as **+N more**. Each row has the full length label, "**N% used**" in its
-bar's tier colour, the bar, and the reset time under it whenever it is known and still ahead. A
+bar's tier colour (the context window's occupancy keeps a plain value; only its bar steps), the
+bar, and the reset time under it whenever it is known and still ahead. A
 stale reading marks every row **Stale** (with its explanation on hover); a window whose reset time
 has passed is marked on its own and shows no reset time.
 

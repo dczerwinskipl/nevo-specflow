@@ -202,6 +202,8 @@ export function SessionTelemetrySection({
               label={t('sessions.context.sessionDetails.contextWindowTitle')}
               percentage={contextStat.percentage}
               tone={limitToneOfPercentage(contextStat.percentage)}
+              // Occupancy is not a quota: only its bar steps by tier, its value stays plain.
+              valueTone={false}
               valueText={t('sessions.context.sessionDetails.contextOccupancyValue', {
                 value: new Intl.NumberFormat(i18n.language).format(contextStat.percentage),
               })}
@@ -423,6 +425,7 @@ function LimitRow({
   label,
   percentage,
   tone,
+  valueTone = true,
   valueText,
   stale,
   scopeCaption,
@@ -430,8 +433,10 @@ function LimitRow({
 }: {
   label: string;
   percentage: number;
-  /** The usage tier: the bar's fill and the value's colour. */
+  /** The usage tier: the bar's fill and, with `valueTone`, the value's colour. */
   tone: LimitTone;
+  /** The value takes the tier colour (a provider limit, as on the agent picker). */
+  valueTone?: boolean;
   valueText: string;
   stale: boolean;
   scopeCaption?: string;
@@ -452,7 +457,10 @@ function LimitRow({
         </span>
         <Typography
           variant="body-sm"
-          className={cn('ml-auto tabular-nums', limitValueClassName[tone])}
+          className={cn(
+            'ml-auto tabular-nums',
+            valueTone ? limitValueClassName[tone] : 'text-content-primary',
+          )}
         >
           {valueText}
         </Typography>

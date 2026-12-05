@@ -65,11 +65,6 @@ function usedMore(a: Share, b: Share): boolean {
   return a.used * b.of > b.used * a.of;
 }
 
-/** Whether a share reaches `percent`. */
-function reaches(share: Share, percent: bigint): boolean {
-  return share.used * 100n >= percent * share.of;
-}
-
 /** The whole percent shown for a share; never 100 before the limit is reached. */
 function displayPercentage(share: Share): number {
   const rounded = Math.round(Number((share.used * 10_000n) / share.of) / 100);
@@ -77,21 +72,16 @@ function displayPercentage(share: Share): number {
   return share.used < share.of && rounded === 100 ? 99 : rounded;
 }
 
-/** The tier of a percentage that is not an exact decimal (the context window's occupancy). */
+/**
+ * The tier of a shown whole percent. Limits derive their tier (and the near limit) from the percent
+ * they show, so "90%" is never shown without the danger tier and its reset time.
+ */
 export function limitToneOfPercentage(percentage: number): LimitTone {
   if (percentage >= 90) {
     return 'danger';
   }
 
   return percentage >= 70 ? 'attention' : 'default';
-}
-
-function toneOf(share: Share): LimitTone {
-  if (reaches(share, 90n)) {
-    return 'danger';
-  }
-
-  return reaches(share, 70n) ? 'attention' : 'default';
 }
 
 /** A window chosen for display, with everything its presentation decides on. */
@@ -162,11 +152,13 @@ export function selectLimitWindows(
       const resetAt = window.resetsAt === undefined ? undefined : Date.parse(window.resetsAt);
       const resetPassed = resetAt !== undefined && resetAt <= now;
 
+      const percentage = displayPercentage(share);
+
       return {
         window,
-        percentage: displayPercentage(share),
-        tone: toneOf(share),
-        nearLimit: reaches(share, 90n),
+        percentage,
+        tone: limitToneOfPercentage(percentage),
+        nearLimit: percentage >= 90,
         stale: readingStale || resetPassed,
         ...(window.resetsAt !== undefined && !resetPassed ? { resetsAt: window.resetsAt } : {}),
       };

@@ -26,6 +26,11 @@ export const LIMITS_REFRESH_MAX_BACKOFF_MS = 30 * 60_000;
 export const LIMITS_REFRESH_PLAN_MS = 60_000;
 /** The first plan waits for the Runtime's start (provider discovery runs its probes then). */
 export const LIMITS_REFRESH_START_DELAY_MS = 30_000;
+/**
+ * An open agent picker reads the providers' limits at least this often; each authorized read is a
+ * viewer lease of this length, so a closed picker stops counting on its own.
+ */
+export const LIMITS_PICKER_LEASE_MS = 2 * 60_000;
 
 export interface LimitsRefreshPlan {
   /** A non-archived Session of the provider may project the account (bound to it, or not bound). */
@@ -138,6 +143,8 @@ export function createLimitsRefreshScheduler(deps: {
   const planning = new Set<Promise<void>>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let stopped = false;
+  /** The first plan ran: earlier, a wake-up must not shorten the start delay. */
+  let started = false;
 
   function schedule(delayMs: number) {
     if (stopped) {
@@ -158,6 +165,7 @@ export function createLimitsRefreshScheduler(deps: {
 
   /** One plan of every account; never rejects, and always arms the next one. */
   async function evaluate() {
+    started = true;
     let next = Number.POSITIVE_INFINITY;
     try {
       for (const { providerId, account } of deps.accounts()) {
@@ -227,6 +235,15 @@ export function createLimitsRefreshScheduler(deps: {
   return {
     start() {
       schedule(LIMITS_REFRESH_START_DELAY_MS);
+    },
+    /**
+     * Plans again soon (a new viewer may make an account due now); never before the first plan,
+     * never a read by itself: the plan decides, under the same cooldown, backoff and capacity.
+     */
+    wake() {
+      if (started) {
+        schedule(0);
+      }
     },
     async stop() {
       stopped = true;

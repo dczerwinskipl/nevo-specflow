@@ -1,5 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { TelemetryLimitWindow } from '@nevo/specflow-contracts/sessions';
+import {
+  TELEMETRY_MODEL_GROUP_PATTERN,
+  type TelemetryLimitWindow,
+} from '@nevo/specflow-contracts/sessions';
 import { createInvocationScope, launchOwnedProcess } from '../process';
 import { validateDriverFact } from '../facts';
 import { nativeDecimal } from '../decimal';
@@ -15,6 +18,7 @@ const MAX_ANSWER_BYTES = 256 * 1024;
 const MAX_GROUPS = 8;
 const MAX_BUCKETS = 8;
 const WINDOWS: Readonly<Record<string, number>> = { '5h': 18000, weekly: 604800 };
+const MODEL_GROUP = new RegExp(TELEMETRY_MODEL_GROUP_PATTERN);
 
 /**
  * The installed Antigravity CLI does not answer `agy usage --json` as this adapter expects: the
@@ -122,15 +126,14 @@ export function antigravityUsageWindows(payload: unknown): TelemetryLimitWindow[
     const group = record(rawGroup);
     const name = group.name;
     const buckets = group.buckets;
-    if (
-      typeof name !== 'string' ||
-      !/^[^\p{Cc}]{1,128}$/u.test(name) ||
-      name.trim() !== name ||
-      !Array.isArray(buckets) ||
-      buckets.length > MAX_BUCKETS
-    ) {
+    if (typeof name !== 'string' || !Array.isArray(buckets) || buckets.length > MAX_BUCKETS) {
       throw new AntigravityUsageUnsupported();
     }
+
+    // A label the contract cannot carry (too long, control or invisible formatting characters) is
+    // dropped: the windows stay readable without it.
+    const label = name.trim();
+    const modelGroup = MODEL_GROUP.test(label) ? label : undefined;
 
     for (const rawBucket of buckets) {
       const bucket = record(rawBucket);
@@ -165,7 +168,7 @@ export function antigravityUsageWindows(payload: unknown): TelemetryLimitWindow[
       windows.push({
         windowId: antigravityLimitWindowId(id),
         scope: 'model',
-        modelGroup: name,
+        ...(modelGroup ? { modelGroup } : {}),
         unit: 'percent',
         used: usedPercent(fraction),
         windowSeconds,
@@ -229,7 +232,8 @@ export async function readAntigravityLimits(
       let text = '';
       for await (const line of owner.lines()) {
         if (Buffer.byteLength(text) + Buffer.byteLength(line) + 1 > MAX_ANSWER_BYTES) {
-          throw new AntigravityUsageUnsupported();
+          // Too large, as a single line over the frame bound: a failed read, retried with backoff.
+          throw new SessionError('PROVIDER_UNAVAILABLE', 'Antigravity usage answer is too large.');
         }
 
         text += line + '\n';

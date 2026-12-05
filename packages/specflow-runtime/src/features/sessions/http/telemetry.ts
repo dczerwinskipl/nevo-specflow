@@ -74,7 +74,8 @@ export function projectTelemetry(
 export function registerProviderLimitsRoute(
   feature: FastifyInstance,
   projectId: () => string,
-  read: () => Promise<ProviderLimits['items']>,
+  /** `viewer`: the caller sees the values, so an open picker counts as a viewer of them. */
+  read: (viewer: boolean) => Promise<ProviderLimits['items']>,
   identity: Parameters<typeof authorizeProviderCatalogue>[2],
 ) {
   feature.get(
@@ -97,7 +98,7 @@ export function registerProviderLimitsRoute(
         capability: SessionCapabilities.capabilities.ViewProviderLimits,
         scope: specId !== undefined ? { projectId: project, specId } : { projectId: project },
       });
-      const items = await read();
+      const items = await read(visible);
       reply.header('Cache-Control', 'no-store');
 
       return {

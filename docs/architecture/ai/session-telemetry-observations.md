@@ -73,10 +73,9 @@ A telemetry GET projects stored Session/Turn observations without starting provi
   or of a Specification created with an agent) projects the same shared reading of each enabled
   provider's current account (the account of the provider's last check, no inspection), with the same
   freshness, `REFRESH_FAILED` and `NOT_SUPPORTED` rules, never refreshable from there. It reads the
-  store only and is no viewer of the automatic refresh: an open picker neither starts a read nor
-  selects the active cadence, so its reading may be up to 15 minutes old (shown as stale after 5)
-  when no Session of the account is open. The automatic refresh still runs only for an account a
-  non-archived Session could show; a provider no Session ever used has no reading in the picker.
+  store only and never asks a provider itself. A read by a caller who sees the values is an **open
+  picker**: it makes the current account of every enabled provider eligible for the automatic
+  refresh at the active cadence, also without any Session (see Automatic account limits refresh).
   Authorization is the catalogue read's for the same start, and the values require
   `session.view-provider-limits` at that start's scope (`{projectId}`, or `{projectId, specId}`),
   else every reading is `NOT_AUTHORIZED` without values, times or window IDs.
@@ -143,8 +142,8 @@ A telemetry GET projects stored Session/Turn observations without starting provi
 
 The Runtime refreshes account limits itself, once per provider account, never per Session (`lifecycle/limits-refresh.ts`, run by the telemetry service of the Session coordinator). Each Runtime does this for its own Session store: separate Runtimes (one per workspace store) using the same provider account each read it on their own schedule.
 
-- **Eligibility.** Only the provider's current account (the driver's `contextScope`), of a driver that is `ready` and offers an automatic limits read, and only while a non-archived Session of the provider could show it: one bound to that account or not bound yet (the fan-out set above). An account no Session could show, a switched-away account and a provider without a read are never read.
-- **Cadence.** An account with an **active viewer** (such a Session is open in a telemetry view, that is has a live telemetry subscriber, or runs a Turn) is read **5 minutes** after its reading's oldest window was observed and after its last completed read (`LIMITS_REFRESH_ACTIVE_INTERVAL_MS`); one whose eligible Sessions are all idle every **15 minutes** (`LIMITS_REFRESH_IDLE_INTERVAL_MS`). Counting from the last completed read (one that observed the account or found no reading now; kept in memory) holds the cadence when a read never updates some window, for example a Claude answer that keeps omitting `seven_day`: that window keeps its real, stale observation time and is not read again at every cooldown. Native events that keep every window fresh suppress the periodic read. An open view only selects the shorter interval: it never starts a read by itself, and the read it makes due runs at the next plan (within a minute).
+- **Eligibility.** Only the provider's current account (the driver's `contextScope`), of a driver that is `ready` and offers an automatic limits read, and only while a non-archived Session of the provider could show it (one bound to that account or not bound yet, the fan-out set above) or an agent picker is open. An open picker is a lease of **2 minutes** (`LIMITS_PICKER_LEASE_MS`) per enabled provider, renewed by every limits read of a caller who sees the values (kept in memory, at most one per provider); a picker open in the UI reads the limits at least every minute, and a closed one stops counting on its own when its lease ends. A newly open picker plans again within a second, so an account without a reading is read promptly, under the same cooldown, backoff and capacity; the picker read itself never starts a provider process. An account no Session or open picker could show, a switched-away account and a provider without a read are never read.
+- **Cadence.** An account with an **active viewer** (such a Session is open in a telemetry view, that is has a live telemetry subscriber, or runs a Turn, or an agent picker is open) is read **5 minutes** after its reading's oldest window was observed and after its last completed read (`LIMITS_REFRESH_ACTIVE_INTERVAL_MS`); one whose eligible Sessions are all idle every **15 minutes** (`LIMITS_REFRESH_IDLE_INTERVAL_MS`). Counting from the last completed read (one that observed the account or found no reading now; kept in memory) holds the cadence when a read never updates some window, for example a Claude answer that keeps omitting `seven_day`: that window keeps its real, stale observation time and is not read again at every cooldown. Native events that keep every window fresh suppress the periodic read. An open view only selects the shorter interval: it never starts a read by itself, and the read it makes due runs at the next plan (within a minute).
 - **Claude windows during a Turn.** A Claude `rate_limit_event` renews only the window it reports (usually `five_hour`); the reading is as old as its oldest window, so while `seven_day` is not reported, `get_usage` still runs every 5 minutes during active use. This is intended: it keeps `seven_day` fresh.
 - **Reset.** After a window's native reset time a read is due at **+10 s, +40 s, +100 s and +220 s** (`LIMITS_RESET_READ_OFFSETS_MS`), each only while neither the window's observation nor the last attempt is after that offset, whatever the cadence: a reset read that found no reading (or failed, after its backoff) moves on to the next retry rather than waiting a cadence interval. Windows or Sessions due together make one read. A provider that has not updated the window yet still reports the old reset time, which keeps the next offset due; after the last offset only the periodic read remains. A reset never sets usage to zero: only what the provider reports is stored.
 - **Restart-safe.** Due times derive from the stored account reading. The failure backoff and deferrals are kept in memory, so a restart may read an account once sooner.
@@ -204,14 +203,17 @@ The Runtime refreshes account limits itself, once per provider account, never pe
   Antigravity, which has no native limit event, runs its CLI's own
   `agy usage --json` in a disposable private profile from an empty folder
   ([Antigravity provider](../../reference/providers/antigravity-provider.md#account-limits)):
-  only a checked executable of version 1.5.22 or later is asked (an older or
-  unknown one has no `limits` group). Each bucket of the structured answer is
+  only a checked executable of version 1.5.22 or later is asked (one last
+  checked as older has no `limits` group; an unchecked Antigravity keeps it,
+  `NOT_OBSERVED`). Each bucket of the structured answer is
   a model-group window (`scope: 'model'`, `modelGroup`) of used percentage
   (100 minus the remaining fraction, exact decimal); an epoch reset time means no reset known. The answer is a
   window update like `get_usage` (an omitted bucket is unknown, not gone). A
-  non-zero exit or a status other than `SUCCESS` is a failed read; an
-  answer that is not JSON, has another shape or reports a conversation or a
-  Turn makes the read unavailable for that executable until it changes.
+  non-zero exit, a status other than `SUCCESS` or an answer over 256 KiB is
+  a failed read; an answer that is not JSON, has another shape or reports a
+  conversation or a Turn makes the read unavailable for that executable until
+  it changes or the Runtime restarts. Stored windows stay visible, stale, in
+  a Session and in the agent picker alike: both reads share one projection.
 - **Measured cost on Windows** (one read, the process included): Claude Code
   2.1.312 answered initialize after about 0.4 s and `get_usage` 0.1-0.3 s
   later, and exited after 1.1-1.4 s; no transcript or history was written and

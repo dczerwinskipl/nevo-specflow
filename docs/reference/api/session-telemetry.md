@@ -45,7 +45,10 @@ The same shared reading of each enabled provider's current account is readable w
 for choosing an agent: `GET /api/session-providers/limits` (OpenAPI tag `Session Providers`). It is
 authorized like the provider catalogue read for the same start, redacts the values to
 `NOT_AUTHORIZED` without `session.view-provider-limits` at that start's scope, reads stored state
-only and never makes the Runtime refresh more often.
+only. A read by a caller who sees the values counts as an open picker for 2 minutes: the Runtime
+then refreshes those providers' current accounts at the active cadence (5 minutes), also without a
+Session, and reads an account without a reading promptly. A picker reads at least every minute
+while open.
 
 The request and response schemas, bounds, ETags, errors and authorization requirements
 are in [OpenAPI](openapi.md), tag `Session Telemetry`.

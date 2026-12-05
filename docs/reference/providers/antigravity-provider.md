@@ -115,16 +115,25 @@ each read.
 
 - **When it runs.** Only for a checked installation whose executable reported version 1.5.22 or later
   (`agy --version` of discovery); an older CLI or one of unknown version is never asked, because an
-  older CLI could read `usage` as something else. Such an installation has no `limits` group
-  (`NOT_SUPPORTED`) and is never refreshed.
+  older CLI could read `usage` as something else. An installation whose last checked executable is
+  older has no `limits` group (`NOT_SUPPORTED` when nothing is stored) and is never refreshed. While
+  Antigravity is unchecked (before the first check, after a Runtime restart, a login expiry or a failed
+  check) the group stays, as for Claude and Codex: `NOT_OBSERVED`, never `NOT_SUPPORTED`. Stored
+  windows of the account stay visible (stale) whatever the provider can read now, in a Session and in
+  the agent picker alike; only the read stops.
 - **How.** One process `agy usage --json`, in a disposable private profile under the Runtime's
   Antigravity home (prepared as for discovery: Nevo's settings, no hooks or MCP servers, updater off),
   from an empty folder of its own, bounded by 10 seconds, read to its end and disposed with its
-  process tree (Windows job); the profile is removed afterwards. It runs with the installation of the
-  provider's last successful check.
+  process tree (Windows job); the profile is removed afterwards. When the process settlement is
+  unknown (its tree could not be proven ended) the read fails and its profile folder
+  (`invocation-*` under the Antigravity home) is kept for diagnosis and never reused; it is not swept
+  automatically, because a process of unknown settlement may still use it. It runs with the
+  installation of the provider's last successful check.
 - **What is read.** The structured `command.data.groups[].buckets[]`, never the tab-separated
   `response` text. Each bucket is one window: `windowId` is an opaque hash of the provider and the
-  bucket `id`, `scope: 'model'` with the group's name in `modelGroup`, `unit: 'percent'` with
+  bucket `id`, `scope: 'model'` with the group's name in `modelGroup` (trimmed; a name the contract
+  cannot carry, over 128 UTF-16 code units or with control or invisible formatting characters, is
+  dropped and the window kept without a label), `unit: 'percent'` with
   `used` = 100 minus `remaining_fraction` as a percentage (exact decimal arithmetic on the native
   number's text, the fraction truncated at its 12th fractional digit so the used share is never
   understated; `used`, as Claude and Codex report, so readers need no provider logic), `windowSeconds` 18000 for `5h` and 604800 for `weekly`. A
@@ -134,11 +143,12 @@ each read.
 - **Window update, not a snapshot.** The answer updates only the windows it reports; a bucket it
   omits keeps its last observation and turns stale, exactly as a Claude `get_usage` read (a missing
   bucket is unknown, not gone).
-- **Degradation.** A non-zero exit or a `status` other than `SUCCESS` is a failed read (backoff,
-  `REFRESH_FAILED` on a stale reading). An answer that is not JSON, has another shape, or reports a
-  conversation or a Turn (`conversation_id` not empty, `num_turns` not 0) makes the read unavailable
-  for that executable (`limits.refreshable: false`, the group no longer offered) until the
-  installation changes; the last observation is kept and turns stale. Neither is ever a provider or
+- **Degradation.** A non-zero exit, a `status` other than `SUCCESS` or an answer over 256 KiB (in
+  all, or in one line) is a failed read (backoff, `REFRESH_FAILED` on a stale reading). An answer that
+  is not JSON, has another shape, or reports a conversation or a Turn (`conversation_id` not empty,
+  `num_turns` not 0) makes the read unavailable for that executable (`limits.refreshable: false`,
+  no further read) until the executable changes or the Runtime restarts (the mark is kept in memory
+  by the executable's hash); the last observation is kept and turns stale. Neither is ever a provider or
   Session failure. An answer without any window is no reading now.
 - **Binding.** A renewed access token of the same account and installation (the CLI renews it itself)
   renews the checked binding at the read's verification, as the cached check of a Turn start accepts

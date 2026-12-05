@@ -26,10 +26,10 @@ afterEach(async () => {
 async function fixture(
   managedWrites = true,
   launch?: typeof launchOwnedProcess,
-  extra: Pick<
-    NonNullable<Parameters<typeof createAntigravityDriver>[1]>,
-    'readLimits' | 'version'
-  > = {},
+  extra: Pick<NonNullable<Parameters<typeof createAntigravityDriver>[1]>, 'readLimits'> & {
+    /** The version the executable reports at each inspection. */
+    version?: () => string | undefined;
+  } = {},
 ) {
   // Model Engine admission with a physical workspace, including aliased OS temp paths.
   const root = await realpath(await mkdtemp(join(tmpdir(), 'agy-')));
@@ -53,8 +53,14 @@ async function fixture(
       return Promise.reject(new SessionError('PROVIDER_AUTH_REQUIRED', 'Synthetic login expired.'));
     }
 
+    const version = extra.version?.();
+
     return inspectAntigravityInstallation(
-      { ...options, signal: new AbortController().signal },
+      {
+        ...options,
+        ...(version !== undefined ? { version } : {}),
+        signal: new AbortController().signal,
+      },
       {
         platform: 'win32',
         architecture: 'x64',
@@ -86,7 +92,7 @@ async function fixture(
     probe,
     launch,
     helper: join(root, 'synthetic-hook.js'),
-    ...extra,
+    ...(extra.readLimits ? { readLimits: extra.readLimits } : {}),
   });
 
   return {
@@ -617,7 +623,9 @@ describe('Antigravity account limits read', () => {
     const test = await fixture(true, undefined, { readLimits, version: () => version });
     const telemetry = test.driver.telemetry!;
     const signal = AbortSignal.timeout(5000);
-    // Before its check, nothing is offered and nothing is read.
+    // Before its check, nothing is offered and nothing is read; limits are a group of the provider
+    // (unobserved, not unsupported) as for Claude and Codex.
+    expect(test.driver.telemetryGroups).toEqual(['usage', 'limits']);
     expect(telemetry.refreshableGroups).toEqual([]);
     expect(telemetry.checkedBinding!()).toBeUndefined();
     await expect(telemetry.binding(signal)).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
@@ -689,10 +697,17 @@ describe('Antigravity account limits read', () => {
     );
     expect(telemetry.refreshableGroups).toEqual([]);
     expect(test.driver.describe().readiness).toBe('ready');
+    // The stored readings stay visible: only the read stops.
+    expect(test.driver.telemetryGroups).toEqual(['usage', 'limits']);
     // Also after a login renewal (the executable is the same).
     test.rotateToken();
     await telemetry.binding(signal);
     expect(telemetry.refreshableGroups).toEqual([]);
     expect(readLimits).toHaveBeenCalledOnce();
+    // A login that expires leaves Antigravity unchecked: limits stay unobserved, not unsupported.
+    test.expireLogin();
+    await test.driver.refresh!(signal, { recheck: true });
+    expect(test.driver.describe().readiness).toBe('authenticationRequired');
+    expect(test.driver.telemetryGroups).toEqual(['usage', 'limits']);
   });
 });

@@ -54,8 +54,6 @@ export function createAntigravityDriver(
     launch?: typeof launchOwnedProcess;
     helper?: string;
     readLimits?: typeof readAntigravityLimits;
-    /** The version of the executable the last inspection ran (tests inject the inspection). */
-    version?: () => string | undefined;
   } = {},
 ): SessionDriver {
   const locator = createExecutableLocator(antigravityExecutable, {
@@ -77,9 +75,12 @@ export function createAntigravityDriver(
       const found = await locator.resolve(signal);
       resolution = found;
 
-      return inspectAntigravityInstallation({ ...options, executable: found.path, signal }).catch(
-        installationUnavailable,
-      );
+      return inspectAntigravityInstallation({
+        ...options,
+        executable: found.path,
+        version: found.version,
+        signal,
+      }).catch(installationUnavailable);
     });
   const probe = dependencies.probe ?? probeAntigravity;
   const launch = dependencies.launch ?? launchOwnedProcess;
@@ -103,12 +104,15 @@ export function createAntigravityDriver(
   let checkedFingerprint = '';
   let checkedAt = 0;
   let discovery: Promise<ProviderDescriptor> | undefined;
-  /** The installation of the last successful check, and the version its executable reported. */
+  /** The installation of the last successful check. */
   let checkedInstallation: AntigravityInstallation | undefined;
+  /**
+   * The version of the last checked executable; kept when a later check fails, so the limits group
+   * follows only what the installation is known to be.
+   */
   let checkedVersion: string | undefined;
   /** The executable (sha256) that answered the usage command outside this adapter's contract. */
   let usageUnsupported: string | undefined;
-  const executableVersion = dependencies.version ?? (() => resolution?.version);
 
   function invalidate(error?: unknown, fingerprint?: string) {
     const authRequired = error instanceof SessionError && error.code === 'PROVIDER_AUTH_REQUIRED';
@@ -270,7 +274,7 @@ export function createAntigravityDriver(
         checkedAt = Date.now();
         scope = current.accountScope;
         checkedInstallation = current;
-        checkedVersion = executableVersion();
+        checkedVersion = current.version;
       } catch (error) {
         invalidate(error, authenticationFingerprint);
       }
@@ -419,9 +423,15 @@ export function createAntigravityDriver(
   });
 
   return {
-    /** Account limits only while the installation reads them (no native limit events). */
+    /**
+     * Limits are a group of every Antigravity whose last checked executable is not known to lack
+     * the usage command (independent of readiness and of an answer outside the contract, which
+     * only stop the read): stored readings stay visible, as for Claude and Codex.
+     */
     get telemetryGroups() {
-      return usageSupported() ? (['usage', 'limits'] as const) : (['usage'] as const);
+      return checkedVersion !== undefined && !antigravityUsageSupported(checkedVersion)
+        ? (['usage'] as const)
+        : (['usage', 'limits'] as const);
     },
     telemetry: {
       get refreshableGroups() {

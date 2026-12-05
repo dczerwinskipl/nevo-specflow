@@ -138,6 +138,24 @@ describe('Antigravity usage limits', () => {
     ]);
   });
 
+  it('drops a group label the contract cannot carry and keeps its windows', () => {
+    const labelled = (name: string) => {
+      const answer = structuredClone(captured);
+      answer.command.data.groups[0]!.name = name;
+
+      return antigravityUsageWindows(answer)[0]!;
+    };
+
+    expect(labelled('  Gemini Models ').modelGroup).toBe('Gemini Models');
+    for (const name of ['x'.repeat(129), 'Gemini\u202EModels', 'Gemini\u200BModels', 'a\nb', '']) {
+      expect(labelled(name)).not.toHaveProperty('modelGroup');
+      expect(labelled(name).used).toBe('0.0944197178');
+    }
+
+    // 128 UTF-16 code units, as the contract counts.
+    expect(labelled('ż'.repeat(128)).modelGroup).toHaveLength(128);
+  });
+
   it('skips windows of unknown length or without a value, never as zero', () => {
     const windows = antigravityUsageWindows(
       withBuckets((buckets) => [
@@ -263,6 +281,13 @@ describe('Antigravity read-only usage process', () => {
       SessionError,
     ],
     ['an answer that is not JSON', ['Usage: agy [command]'], 0, AntigravityUsageUnsupported],
+    // Size is no schema change: too large is a failed read, as a line over the frame bound.
+    [
+      'an answer that is too large',
+      ['x'.repeat(200 * 1024), 'x'.repeat(100 * 1024)],
+      0,
+      SessionError,
+    ],
     [
       'no reading now',
       [JSON.stringify({ ...captured, command: { name: 'usage', data: { groups: [] } } })],

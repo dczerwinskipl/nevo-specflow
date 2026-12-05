@@ -214,7 +214,7 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
       registerProviderLimitsRoute(
         feature,
         () => options.projectId!,
-        () => coordinator().telemetry.providerLimits(),
+        (viewer) => coordinator().telemetry.providerLimits({ viewer }),
         (sessionId) => sessionIdentity(coordinator(), sessionId),
       );
       feature.get(

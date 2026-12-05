@@ -19440,7 +19440,7 @@
         "tags": [
           "Session Providers"
         ],
-        "description": "Read the shared account limits (quota windows) of each enabled provider's current account without a Session, for choosing an agent: the same reading a Session of that account shows, with its availability, freshness, observation and stale times. Authorized like the provider catalogue read for the same start (session.create project-wide, or spec.start-session plus session.create for a Specification); limit values additionally require session.view-provider-limits at that start's scope, and without it every reading is unavailable NOT_AUTHORIZED with no values, timestamps or window IDs. A provider without account limits reads NOT_SUPPORTED; no reading of the current account yet reads NOT_OBSERVED. Reads stored state only: it never asks a provider, never refreshes and does not make the Runtime refresh more often. Cache-Control: no-store.",
+        "description": "Read the shared account limits (quota windows) of each enabled provider's current account without a Session, for choosing an agent: the same reading a Session of that account shows, with its availability, freshness, observation and stale times. Authorized like the provider catalogue read for the same start (session.create project-wide, or spec.start-session plus session.create for a Specification); limit values additionally require session.view-provider-limits at that start's scope, and without it every reading is unavailable NOT_AUTHORIZED with no values, timestamps or window IDs. A provider without account limits reads NOT_SUPPORTED; no reading of the current account yet reads NOT_OBSERVED. Reads stored state only and never asks a provider itself. A read whose caller sees the values counts as an open agent picker for 2 minutes: the Runtime's automatic refresh then reads those providers' current accounts at the active 5-minute cadence, also without a Session (an account without a reading promptly); read at least every minute while the picker is open. Cache-Control: no-store.",
         "parameters": [
           {
             "schema": {
@@ -19777,6 +19777,7 @@
                                                       "type": "string",
                                                       "minLength": 1,
                                                       "maxLength": 128,
+                                                      "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
                                                       "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
                                                     },
                                                     "used": {
@@ -19866,6 +19867,7 @@
                                                       "type": "string",
                                                       "minLength": 1,
                                                       "maxLength": 128,
+                                                      "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
                                                       "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
                                                     },
                                                     "used": {
@@ -19955,6 +19957,7 @@
                                                       "type": "string",
                                                       "minLength": 1,
                                                       "maxLength": 128,
+                                                      "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
                                                       "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
                                                     },
                                                     "used": {
@@ -20048,6 +20051,7 @@
                                                       "type": "string",
                                                       "minLength": 1,
                                                       "maxLength": 128,
+                                                      "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
                                                       "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
                                                     },
                                                     "used": {
@@ -20118,6 +20122,7 @@
                                                       "type": "string",
                                                       "minLength": 1,
                                                       "maxLength": 128,
+                                                      "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
                                                       "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
                                                     },
                                                     "used": {
@@ -20188,6 +20193,7 @@
                                                       "type": "string",
                                                       "minLength": 1,
                                                       "maxLength": 128,
+                                                      "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
                                                       "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
                                                     },
                                                     "used": {
@@ -26289,6 +26295,7 @@
                                                 "type": "string",
                                                 "minLength": 1,
                                                 "maxLength": 128,
+                                                "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
                                                 "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
                                               },
                                               "used": {
@@ -26378,6 +26385,7 @@
                                                 "type": "string",
                                                 "minLength": 1,
                                                 "maxLength": 128,
+                                                "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
                                                 "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
                                               },
                                               "used": {
@@ -26467,6 +26475,7 @@
                                                 "type": "string",
                                                 "minLength": 1,
                                                 "maxLength": 128,
+                                                "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
                                                 "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
                                               },
                                               "used": {
@@ -26560,6 +26569,7 @@
                                                 "type": "string",
                                                 "minLength": 1,
                                                 "maxLength": 128,
+                                                "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
                                                 "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
                                               },
                                               "used": {
@@ -26630,6 +26640,7 @@
                                                 "type": "string",
                                                 "minLength": 1,
                                                 "maxLength": 128,
+                                                "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
                                                 "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
                                               },
                                               "used": {
@@ -26700,6 +26711,7 @@
                                                 "type": "string",
                                                 "minLength": 1,
                                                 "maxLength": 128,
+                                                "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
                                                 "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
                                               },
                                               "used": {

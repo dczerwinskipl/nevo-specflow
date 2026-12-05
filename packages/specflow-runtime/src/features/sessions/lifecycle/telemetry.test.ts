@@ -76,6 +76,10 @@ function fixture(
         result = plan?.();
       }
 
+      if (command.op === 'provider-limits-read') {
+        result = command.accounts.map(() => undefined);
+      }
+
       if (command.op === 'provider-limits-observe' && failObserve.value) {
         return Promise.reject(new Error('Controlled write failure.'));
       }
@@ -688,6 +692,32 @@ describe('automatic account limits refresh', () => {
     unwatch();
   });
 
+  it('makes the account of an open agent picker eligible at the active cadence until it closes', async () => {
+    // No Session could show the account: only the picker makes it eligible.
+    const f = await started(() => ({ eligible: false, active: false, windows: [] }));
+    // A caller who cannot see the values is no viewer.
+    await f.service.providerLimits({ viewer: false });
+    await vi.advanceTimersByTimeAsync(5 * 60_000);
+    expect(f.readLimits).not.toHaveBeenCalled();
+
+    // Opening the picker plans again at once; the read itself is never synchronous.
+    await f.service.providerLimits({ viewer: true });
+    expect(f.readLimits).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(f.readLimits).toHaveBeenCalledOnce();
+    // While it stays open (renewed reads, also within the cooldown) the active cadence holds: one
+    // read per 5 minutes, never one per picker read.
+    for (let minute = 0; minute < 5; minute++) {
+      await f.service.providerLimits({ viewer: true });
+      await vi.advanceTimersByTimeAsync(60_000);
+    }
+
+    expect(f.readLimits).toHaveBeenCalledTimes(2);
+    // Closed: its lease ends on its own and the store's rules apply again (not eligible).
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(f.readLimits).toHaveBeenCalledTimes(2);
+  });
+
   it('reads nothing when no Session could show the account', async () => {
     const f = await started(() => ({ eligible: false, active: false, windows: [] }));
     await vi.advanceTimersByTimeAsync(60 * 60_000);
@@ -896,7 +926,8 @@ describe('account limits without a Session', () => {
         accounts: [
           { providerId: 'claude', account: 'account-a' },
           { providerId: 'codex', account: undefined },
-          { providerId: 'antigravity', account: undefined },
+          // Read whatever the provider can read now: a stored reading stays visible.
+          { providerId: 'antigravity', account: 'account-g' },
         ],
       },
     ]);
@@ -905,5 +936,73 @@ describe('account limits without a Session', () => {
     expect(readLimits).not.toHaveBeenCalled();
     expect(refresh).not.toHaveBeenCalled();
     expect(commands.map((command) => command.op)).not.toContain('provider-limits-plan');
+  });
+
+  it.each([
+    ['an answer outside the contract stopped the read', ['usage', 'limits'] as const],
+    ['the CLI is known to lack the usage command', ['usage'] as const],
+  ])('shows a Session and the picker the same stored reading when %s', async (_name, groups) => {
+    const stale: TelemetrySnapshot['limits'] = {
+      status: 'available',
+      freshness: 'stale',
+      observedAt: '2026-12-05T12:00:00.000Z',
+      staleAt: '2026-12-05T12:05:00.000Z',
+      source: 'provider-reported',
+      refreshable: false,
+      reason: 'REFRESH_FAILED',
+      value: {
+        windows: [{ windowId: 'g5', scope: 'model', modelGroup: 'G', unit: 'percent', used: '3' }],
+      },
+    };
+    let stored: TelemetrySnapshot['limits'] = structuredClone(stale);
+    const store = {
+      call<T>(command: StoreCommand): Promise<T> {
+        const result =
+          command.op === 'telemetry-migrate'
+            ? { done: true }
+            : command.op === 'telemetry-source'
+              ? { providerId: 'antigravity' }
+              : command.op === 'provider-limits-read'
+                ? [structuredClone(stored)]
+                : command.op === 'telemetry'
+                  ? {
+                      sessionId: command.sessionId,
+                      revision: 0,
+                      eventSeq: 0,
+                      usage: { session: { ...unavailable } },
+                      cost: { session: { ...unavailable } },
+                      limits: structuredClone(stored),
+                      context: { ...unavailable },
+                      refresh: { state: 'idle', groups: [] },
+                    }
+                  : undefined;
+
+        return Promise.resolve(result as T);
+      },
+      subscribe: () => () => undefined,
+      close: () => Promise.resolve(),
+      abandon: () => Promise.resolve(),
+      readMetrics: () => ({ rows: 0, contentBytes: 0 }),
+    } satisfies SessionStore;
+    const driver = {
+      ...createMockDriver(),
+      telemetryGroups: groups,
+      // The read stopped: nothing is refreshable.
+      telemetry: { refreshableGroups: [] as const, binding: vi.fn(), refresh: vi.fn() },
+      contextScope: () => 'account-g',
+    };
+    const service = createSessionTelemetryService(
+      store,
+      () => driver,
+      () => ['antigravity'],
+    );
+    services.push(service);
+    const session = async () => (await service.snapshot('session')).limits;
+    const picker = async () => (await service.providerLimits())[0]!.limits;
+    expect(await session()).toEqual(stale);
+    expect(await picker()).toEqual(stale);
+    // Without a stored reading both explain it the same way.
+    stored = { ...unavailable };
+    expect(await picker()).toEqual(await session());
   });
 });

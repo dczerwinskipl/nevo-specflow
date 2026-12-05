@@ -1,9 +1,38 @@
 import type { Preview } from '@storybook/react-vite';
 import { ThemeProvider, type ThemeName } from '@nevo/ui';
-import { createElement } from 'react';
+import { createElement, useLayoutEffect, type ReactNode } from 'react';
 import './preview.css';
 
 const STORY_THEME_STORAGE_KEY = 'nevo-storybook.theme';
+
+// Experimental Storybook-only scene overrides. Production tokens remain untouched.
+function AmbientPreview({
+  ambient,
+  workspace,
+  children,
+}: {
+  ambient: string;
+  workspace: string;
+  children: ReactNode;
+}) {
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    if (ambient !== 'current') {
+      root.dataset.nevoAmbient = ambient;
+    } else {
+      delete root.dataset.nevoAmbient;
+    }
+
+    root.dataset.nevoWorkspace = workspace;
+
+    return () => {
+      delete root.dataset.nevoAmbient;
+      delete root.dataset.nevoWorkspace;
+    };
+  }, [ambient, workspace]);
+
+  return children;
+}
 
 // Inter is shipped by the design system with font-display: swap, so the first paint may use the
 // fallback face. Stories that measure geometry, and Chromatic snapshots, must start from the real
@@ -31,8 +60,35 @@ const preview: Preview = {
         dynamicTitle: true,
       },
     },
+    ambient: {
+      description: 'Experimental background (dark theme only)',
+      toolbar: {
+        title: 'Ambient',
+        items: [
+          { value: 'current', title: 'Current' },
+          { value: 'deep-graphite', title: 'Deep graphite' },
+          { value: 'carbon-relief', title: 'Carbon relief' },
+          { value: 'satin-fold', title: 'Satin fold' },
+          { value: 'svg-topography', title: 'SVG · Topography' },
+        ],
+        dynamicTitle: true,
+      },
+    },
+    workspace: {
+      description: 'Experimental workspace tint (with non-current dark ambient)',
+      toolbar: {
+        title: 'Workspace',
+        items: [
+          { value: 'balanced', title: 'Balanced · 55%' },
+          { value: 'clear', title: 'Clear · 30%' },
+          { value: 'dense', title: 'Dense · 75%' },
+          { value: 'solid', title: 'Solid · 100%' },
+        ],
+        dynamicTitle: true,
+      },
+    },
   },
-  initialGlobals: { theme: 'dark' },
+  initialGlobals: { theme: 'dark', ambient: 'current', workspace: 'balanced' },
   decorators: [
     (Story, { globals }) => {
       const theme: ThemeName = globals.theme === 'light' ? 'light' : 'dark';
@@ -48,7 +104,11 @@ const preview: Preview = {
         key: theme,
         storageKey: STORY_THEME_STORAGE_KEY,
         defaultPreference: theme,
-        children: createElement(Story),
+        children: createElement(AmbientPreview, {
+          ambient: String(globals.ambient ?? 'current'),
+          workspace: String(globals.workspace ?? 'balanced'),
+          children: createElement(Story),
+        }),
       });
     },
   ],

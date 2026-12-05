@@ -4,3 +4,81 @@
 @source '../../../packages/nevo-ui/src';
 @source '../../../packages/specflow-ui/src';
 @source '../../../examples';
+
+/* Storybook-only scene experiment. One ambient image, a tinted workspace over it.
+   The current mode and light theme are unchanged. Keep existing overlay materials and the rim.
+   No backdrop-filter on the workspace host: it would create a containing block for fixed
+   descendants and a backdrop root. The scene itself has deliberately soft forms. */
+html[data-nevo-theme='dark'][data-nevo-ambient] {
+  --color-workspace-material: rgba(25, 26, 29, 0.55);
+  --background-image-workspace: none;
+}
+
+html[data-nevo-theme='dark'][data-nevo-ambient='deep-graphite'] {
+  --color-canvas: #0c0d0f;
+  --background-image-app-base: radial-gradient(
+    ellipse 90% 85% at 90% 105%,
+    rgba(113, 117, 124, 0.08),
+    transparent 74%
+  );
+}
+
+/* Broad charcoal relief, with a quiet curved edge instead of a bright corner glow. */
+html[data-nevo-theme='dark'][data-nevo-ambient='carbon-relief'] {
+  --color-canvas: #0b0c0e;
+  --background-image-app-base:
+    radial-gradient(
+      ellipse 105% 145% at 106% -50%,
+      #17191c 0%,
+      #17191c 48%,
+      #202226 51%,
+      #101113 57%,
+      transparent 72%
+    ),
+    radial-gradient(ellipse 75% 65% at 6% 110%, #1c1e22 0%, transparent 76%);
+}
+
+/* Soft sculptural folds: dark neutral tones, no coloured aurora or white bloom. */
+html[data-nevo-theme='dark'][data-nevo-ambient='satin-fold'] {
+  --color-canvas: #0b0c0e;
+  --background-image-app-base:
+    radial-gradient(ellipse 125% 84% at -16% 107%, #222327 0%, #17181b 50%, transparent 69%),
+    radial-gradient(ellipse 90% 110% at 117% 20%, #212327 0%, #141518 49%, transparent 74%),
+    linear-gradient(148deg, #0d0e10 15%, #16171a 54%, #0d0e10 85%);
+}
+
+/* Independent workspace density for A/B review with the same scene. */
+html[data-nevo-theme='dark'][data-nevo-ambient][data-nevo-workspace='clear'] {
+  --color-workspace-material: rgba(25, 26, 29, 0.3);
+}
+
+html[data-nevo-theme='dark'][data-nevo-ambient][data-nevo-workspace='dense'] {
+  --color-workspace-material: rgba(25, 26, 29, 0.75);
+}
+
+html[data-nevo-theme='dark'][data-nevo-ambient][data-nevo-workspace='solid'] {
+  --color-workspace-material: #191a1d;
+}
+
+/* The underlying scene is visible only when reduced transparency is not requested. */
+@media (prefers-reduced-transparency: reduce) {
+  html[data-nevo-theme='dark'][data-nevo-ambient][data-nevo-workspace] {
+    --color-workspace-material: #191a1d;
+  }
+}
+
+/* External SVG stress scene: actual graphic geometry rather than another ambient gradient.
+   Topography by Steve Schoger / Hero Patterns, CC BY 4.0 (see SVG attribution).
+   Keep it deliberately visible for A/B review, not as an approved production wallpaper. */
+html[data-nevo-theme='dark'][data-nevo-ambient='svg-topography'] {
+  --color-canvas: #0b0c0e;
+  --background-image-app-base:
+    linear-gradient(rgba(0, 0, 0, 0.18), rgba(0, 0, 0, 0.18)),
+    url('./ambient-topography.svg');
+}
+
+html[data-nevo-theme='dark'][data-nevo-ambient='svg-topography'] .bg-app-base {
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+}

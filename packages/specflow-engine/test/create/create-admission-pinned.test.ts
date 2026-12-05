@@ -11,6 +11,7 @@ import {
   bootstrapProjectHome,
   createSpecificationForTesting,
   installProjectDefinitions,
+  openSpecFlowEngine,
   updateWorkspaceRegistry,
   type SpecFlowEngine,
 } from '../../src/testing';
@@ -256,6 +257,19 @@ describe('Create admission with checkouts pinned before the lock (real Git)', ()
       },
     ],
     [
+      "a split index (the identity marker now tracked in the linked checkout's split index)",
+      ({ root, linked }: { root: string; linked: string[] }) => {
+        git(root, 'config', 'core.splitIndex', 'true');
+        git(linked[0]!, 'update-index', '--split-index');
+
+        return () => {
+          git(linked[0]!, 'add', '-f', '--', WORKSPACE_IDENTITY_RELATIVE_PATH);
+
+          return Promise.resolve();
+        };
+      },
+    ],
+    [
       'a relative global excludes file, which names a file of each checkout',
       ({ root, linked }: { root: string; linked: string[] }) => {
         git(root, 'config', 'core.excludesFile', '.checkout-ignore');
@@ -276,4 +290,60 @@ describe('Create admission with checkouts pinned before the lock (real Git)', ()
     },
     300_000,
   );
+
+  it('pins nothing when a configuration path is one it does not resolve, and Create proves with Git', async () => {
+    const { engine, root } = await projectWithLinked(1);
+    git(root, 'config', 'core.excludesFile', '~nobody/global-ignore');
+    const outcomes: string[] = [];
+    const onAdmission = (message: unknown) => {
+      outcomes.push((message as { outcome: string }).outcome);
+    };
+
+    await expect(pinBoundCheckouts(engine)).rejects.toBeInstanceOf(PinnedCheckoutsStaleError);
+    subscribe('nevo.specflow.engine.create-admission', onAdmission);
+    try {
+      await createSpecificationForTesting(engine, {
+        operationId: randomUUID(),
+        title: 'Unpinned',
+        created: '2026-12-05',
+        archetype: { id: 'feature', version: 1 },
+        target: { kind: 'new-worktree', baseRef: 'HEAD' },
+      });
+    } finally {
+      unsubscribe('nevo.specflow.engine.create-admission', onAdmission);
+    }
+
+    expect(outcomes).toEqual(['git']);
+  }, 300_000);
+
+  it('does not pin the checkout the Engine was opened in: it was verified before its evidence', async () => {
+    const { engine, linked } = await projectWithLinked(2);
+    const fromLinked = await openSpecFlowEngine({ cwd: linked[0]! });
+
+    const pinned = (await pinBoundCheckouts(fromLinked))!;
+
+    const pinnedRoots = [...pinned.checkouts.values()].map((checkout) => checkout.root);
+    expect(pinnedRoots).toEqual([linked[1]]);
+    expect((await engine.readRegistry()).revision).toBe(pinned.registryRevision);
+  }, 300_000);
+
+  it('does not pin a checkout whose configuration changed between choosing and reading its evidence', async () => {
+    const { engine, root, linked } = await projectWithLinked(1);
+    // Per-worktree configuration: each checkout's own listing decides its evidence.
+    git(root, 'config', 'extensions.worktreeConfig', 'true');
+    const included = join(root, '..', `late-${randomUUID()}.gitconfig`);
+    roots.push(included);
+    await writeFile(included, '[core]\n\tfsyncMethod = fsync\n');
+
+    const pinned = (await pinBoundCheckouts(engine, {
+      afterEvidencePaths: () => {
+        git(linked[0]!, 'config', '--worktree', 'include.path', included);
+
+        return Promise.resolve();
+      },
+    }))!;
+
+    // Unpinned: the admission verifies it with Git under the lock.
+    expect(pinned.checkouts.size).toBe(0);
+  }, 300_000);
 });

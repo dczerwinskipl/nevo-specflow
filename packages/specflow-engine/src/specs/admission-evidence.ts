@@ -78,7 +78,11 @@ export class PinnedCheckoutsStaleError extends Error {
  * that cannot be proved is left unpinned: the admission verifies it with Git and refuses as before.
  * `undefined` when no linked checkout is bound: there is nothing to move out of the lock.
  */
-export function pinBoundCheckouts(engine: SpecFlowEngine): Promise<PinnedCheckouts | undefined> {
+export function pinBoundCheckouts(
+  engine: SpecFlowEngine,
+  /** Test seam: runs after a checkout's evidence paths are chosen, before they are first read. */
+  hooks: { readonly afterEvidencePaths?: () => Promise<void> } = {},
+): Promise<PinnedCheckouts | undefined> {
   return runVerifiedMutation(async () => {
     // Whether anything is bound is a file read; the Git proof of this checkout is the admission's.
     if (boundLinked(await readWorkspaceRegistry(engine.context)).length === 0) {
@@ -96,10 +100,14 @@ export function pinBoundCheckouts(engine: SpecFlowEngine): Promise<PinnedCheckou
     >();
     // Checkouts are independent: proved concurrently, like discovery inspects them.
     const known = new Set(shared.map((entry) => entry.path));
-    const linked = boundLinked(registry);
+    // The checkout this Engine was opened in was verified by `readRegistry` above, before any
+    // evidence was read: it is not pinned, and the admission proves it with Git.
+    const linked = boundLinked(registry).filter(
+      (registration) => registration.workspaceId !== engine.workspace.workspaceId,
+    );
     const uniform = isWorktreeIndependent(configListing);
     const proofs = await mapBounded(linked, READ_GIT_CONCURRENCY, (registration) =>
-      pinCheckout(engine, registration, known, uniform).catch(() => undefined),
+      pinCheckout(engine, registration, known, uniform, hooks).catch(() => undefined),
     );
     linked.forEach((registration, index) => {
       const pinned = proofs[index];
@@ -204,10 +212,11 @@ async function pinCheckout(
   shared: ReadonlySet<string>,
   /** The Project Home's configuration is provably every checkout's (`isWorktreeIndependent`). */
   uniform: boolean,
+  hooks: { readonly afterEvidencePaths?: () => Promise<void> },
 ): Promise<{ readonly root: string; readonly evidence: readonly Evidence[] }> {
-  const paths = (await checkoutEvidencePaths(registration.root, uniform)).filter(
-    (path) => !shared.has(path),
-  );
+  const chosen = await checkoutEvidencePaths(registration.root, uniform);
+  const paths = chosen.paths.filter((path) => !shared.has(path));
+  await hooks.afterEvidencePaths?.();
   const admin = await adminDirectoryOf(registration.root);
   const before = await reread([
     ...paths.map((path) => ({ path, kind: 'missing' as const })),
@@ -217,7 +226,11 @@ async function pinCheckout(
   ]);
   const root = await verifyWorkspaceRoot(engine.context, registration.root, registration);
   const after = await reread(before);
-  if (!isDeepStrictEqual(after, before)) {
+  // The paths were chosen from the checkout's configuration: it must be the one Git verified with.
+  if (
+    !isDeepStrictEqual(after, before) ||
+    (chosen.listing !== undefined && (await configListingOf(registration.root)) !== chosen.listing)
+  ) {
     throw new PinnedCheckoutsStaleError(`the checkout ${registration.workspaceId} changed`);
   }
 
@@ -225,7 +238,10 @@ async function pinCheckout(
 }
 
 /** The physical inputs of one linked checkout's membership and identity-marker verification. */
-async function checkoutEvidencePaths(root: string, uniform: boolean): Promise<string[]> {
+async function checkoutEvidencePaths(
+  root: string,
+  uniform: boolean,
+): Promise<{ readonly paths: string[]; readonly listing?: string }> {
   const paths = [root, join(root, '.git'), join(root, PROJECT_HOME_MARKER_RELATIVE_PATH)];
   const marker = join(root, WORKSPACE_IDENTITY_RELATIVE_PATH);
   for (const relative of ['', '.nevo', '.nevo/local', '.nevo/local/state']) {
@@ -244,12 +260,13 @@ async function checkoutEvidencePaths(root: string, uniform: boolean): Promise<st
     );
   }
 
-  if (!uniform) {
-    // The checkout may read other configuration than the Project Home: list its own.
-    paths.push(...configFilesOf(await configListingOf(root), root));
+  // The checkout may read other configuration than the Project Home: list its own.
+  const listing = uniform ? undefined : await configListingOf(root);
+  if (listing !== undefined) {
+    paths.push(...configFilesOf(listing, root));
   }
 
-  return [...new Set(paths)].sort();
+  return { paths: [...new Set(paths)].sort(), ...(listing !== undefined ? { listing } : {}) };
 }
 
 async function sharedEvidence(

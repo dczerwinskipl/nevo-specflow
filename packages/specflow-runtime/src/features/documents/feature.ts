@@ -1,6 +1,10 @@
 import type { SpecFlowEngine } from '@nevo/specflow-engine';
 
-import type { OperationListConfig, OperationProgressRegistry } from '../operations';
+import type {
+  OperationListConfig,
+  OperationListSource,
+  OperationProgressRegistry,
+} from '../operations';
 import { createOperationProgressRegistry } from '../operations';
 import type { RuntimeFeature } from '../runtime-feature';
 import type { ProjectIdSource } from '../specs';
@@ -9,7 +13,11 @@ import type { DocumentReadSource } from './content/document-read-source';
 import { createEngineDocumentReadSource } from './content/engine-source';
 import { rawDocumentEndpoint } from './content/raw-endpoint';
 import { createEngineDocumentWriteSource } from './write/engine-write-source';
-import { registerDocumentOperationList } from './write/operation-list';
+import {
+  createDocumentOperationSource,
+  createManualCommitOperationSource,
+  registerDocumentOperationList,
+} from './write/operation-list';
 import { documentWriteEndpoint } from './write/routes';
 import type { DocumentWriteSource } from './write/write-source';
 import { taskDocumentRoutes } from './task/routes';
@@ -26,14 +34,13 @@ export interface DocumentsFeatureDependencies {
    * mode, a stub in tests. Wins over the Engine.
    */
   readSource?: DocumentReadSource;
-  /**
-   * Register the write routes and the document-operations list (default). The demo Runtime turns
-   * them off: it serves the real read routes from its own data and emulates the writes under
-   * `/api/demo/...`.
-   */
-  writeRoutes?: boolean;
-  /** Explicit write source of the document write routes (tests). Wins over the Engine. */
+  /** Explicit write source of the document write routes (the demo, tests). Wins over the Engine. */
   writeSource?: DocumentWriteSource;
+  /**
+   * What the document-operations list reads (the demo's own, tests). Wins over the Engine's document
+   * and manual-commit sources.
+   */
+  operationSources?: readonly OperationListSource[];
   /** Explicit source of the Task document routes (the demo Tasks, tests). Wins over the Engine. */
   taskDocuments?: TaskDocumentSource;
   /** The Runtime's project when there is no Engine to read it from (demo); see `specScope`. */
@@ -68,11 +75,7 @@ export function createDocumentsFeature(
         ...(taskDocuments ? { source: taskDocuments } : {}),
         projectId,
       });
-      if (dependencies.writeRoutes === false) {
-        return;
-      }
-
-      // Writes and the list of document operations need the Engine; without it they are unavailable.
+      // Writes and the list of document operations need a source; without one they are unavailable.
       const writeSource =
         dependencies.writeSource ??
         (dependencies.engine ? createEngineDocumentWriteSource(dependencies.engine) : undefined);
@@ -81,7 +84,15 @@ export function createDocumentsFeature(
         projectId,
       });
       registerDocumentOperationList(app, {
-        engine: dependencies.engine,
+        sources:
+          dependencies.operationSources ??
+          (dependencies.engine
+            ? [
+                createDocumentOperationSource(dependencies.engine),
+                createManualCommitOperationSource(dependencies.engine),
+              ]
+            : undefined),
+        projectId,
         registry: dependencies.operations?.registry ?? createOperationProgressRegistry(),
         ...(dependencies.operations?.config ? { config: dependencies.operations.config } : {}),
         ...(dependencies.operations?.now ? { now: dependencies.operations.now } : {}),

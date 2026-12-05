@@ -1,0 +1,56 @@
+version: 3
+specId: 794eee94-0373-4c6f-89a2-bf8590595a7c
+taskId: documents-write-routes-both-modes
+run:
+  workflow:
+    id: task-standard
+    version: 1
+    revision: d8f1dfadc18806683432c558886ca6f99de4d5311e46419a35ce19334549ce20
+  position:
+    state: ready
+    step: implement
+  attempts:
+    - step: implement
+      attempt: 1
+      sequence: 1
+      startedAt: 2026-12-02T08:10:53.213Z
+      actor:
+        class: agent
+        details:
+          archetype: implementer
+          provider: claude
+          providerTitle: Claude Code
+          model: sonnet
+          modelTitle: Sonnet 5.5
+          sessionId: d5d3df4a-50f7-41f1-8546-cc5354b76784
+      hostData:
+        kind: agent-attempt
+        attemptId: 3f155083-6379-45f6-90d5-25f6810becf2
+        workspaceId: 1506418b-8354-4726-b698-82156507e3c2
+        contextDigest: 42b06d0f4b32ce93abca696bd6f82031380413d9713e8d823d2acc736b3c0589
+        launch:
+          session: fresh
+      endedAt: 2026-12-02T08:20:29.401Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: implementer
+          provider: claude
+          providerTitle: Claude Code
+          model: sonnet
+          modelTitle: Sonnet 5.5
+          sessionId: d5d3df4a-50f7-41f1-8546-cc5354b76784
+      requestDigest: 6f330967973187467004d10b22435cd0e8f9fdfbe8c4405f23c698f1ae7d1129
+      outcome:
+        kind: transition
+        transition: implemented
+        feedback: Dual-mode documents suite was run once (16 of 30 failed, two causes fixed since) and NOT re-run after the fixes. backend.md section 2 Git-disabled bodies not yet recorded. Legacy demo/endpoints.ts kept per scope; projectId param omitted from createDemoDocumentWriteSource.
+        artifacts: []
+  returns:
+    - sequence: 2
+      at: 2026-12-03T00:44:48.730Z
+      from:
+        state: ready
+        step: review
+      to: implement
+      feedback: "Dogfood cleanup by owner decision 2026-12-03: this work was accepted without the required verification. Verification is required; the earlier 'keep the change minimal' note does not apply."

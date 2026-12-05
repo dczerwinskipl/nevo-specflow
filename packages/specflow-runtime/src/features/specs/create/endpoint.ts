@@ -1,10 +1,6 @@
 import {
-  inspectCreateOptions,
-  inspectPublicCreateOperation,
   ownExecutorIdentity,
   proveExecutorState,
-  readArchetypeCatalogue,
-  readPublicCreateOperationRow,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
 import { join } from 'node:path';
@@ -39,6 +35,7 @@ import {
 import { matchesEtag, sendNotModified } from '../../../server/etag';
 import { catalogueEtag } from './catalogue-etag';
 import { createErrorCode, createErrorDetails, statusForCreateError } from './error-status';
+import type { SpecificationCreation } from './port';
 import { prefersRespondAsync } from './respond-async';
 import { createOperationPath, runCreate } from './run-create';
 import type { CreateFirstStep } from './first-step';
@@ -58,6 +55,12 @@ const CREATE_BODY_LIMIT_BYTES = 2 * 1024 * 1024;
 const DEFAULT_CLOSE_GRACE_MS = 30_000;
 
 export interface SpecsCreateEndpointOptions {
+  /** The Create backend; absent answers 503 `ENGINE_UNAVAILABLE`. */
+  readonly creation?: SpecificationCreation;
+  /**
+   * The project's Engine, for what only a project Runtime keeps outside the Create port: the record
+   * of accepted Creates (resumed at the next start) and the first-step intents. Absent: neither.
+   */
   readonly engine?: SpecFlowEngine;
   /** Optional live progress (SSE) for operations that carry a client `operationId`. */
   readonly progress?: OperationProgressRegistry;
@@ -143,7 +146,8 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
   // then could not reach the Runtime, and its provider is still being checked.
   const firstStep = options.firstStep;
   const resumeEngine = options.engine;
-  if (resumeEngine && (requests || firstStep)) {
+  const resumeCreation = options.creation;
+  if (resumeEngine && resumeCreation && (requests || firstStep)) {
     app.addHook('onListen', (done) => {
       const resumed = (async () => {
         if (requests) {
@@ -155,7 +159,7 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
             executorState: async (executor) =>
               proveExecutorState(executor, await ownExecutorIdentity()),
             journalExists: async (operationId) =>
-              (await inspectPublicCreateOperation(resumeEngine, operationId)) !== undefined,
+              (await resumeCreation.inspect(operationId)) !== undefined,
             authorized: (record) => {
               try {
                 const authz = options.authorizePrincipal?.(record.principal);
@@ -183,7 +187,7 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
             },
             run: (record) =>
               runCreate({
-                engine: resumeEngine,
+                creation: resumeCreation,
                 body: record.request,
                 respondAsync: false,
                 progress: options.progress,
@@ -191,7 +195,13 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
                 onDetachedFailure: () => undefined,
                 requests: { store: requests, principal: record.principal, now, resumed: true },
                 ...(firstStep
-                  ? { firstStep: { owner: firstStep, principal: record.principal } }
+                  ? {
+                      firstStep: {
+                        owner: firstStep,
+                        principal: record.principal,
+                        engine: resumeEngine,
+                      },
+                    }
                   : {}),
               }),
             onFailure: (operationId, error) => {
@@ -241,8 +251,8 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
     },
     async (request, reply) => {
       reply.header('Cache-Control', 'no-store');
-      const engine = options.engine;
-      if (!engine) {
+      const creation = options.creation;
+      if (!creation) {
         return reply.code(503).send({
           error: 'ENGINE_UNAVAILABLE',
           code: 'ENGINE_UNAVAILABLE',
@@ -250,12 +260,11 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
       }
 
       try {
-        const { commits, ...read } = await inspectCreateOptions(engine, {
-          // An invalid Git section degrades the answer (reason `git-policy-invalid`); the problem
-          // goes to the server log only, never into the response.
-          onPolicyProblem: (problem) =>
-            request.log.warn({ problem }, 'Invalid Git policy: create-options served without Git'),
-        });
+        // An invalid Git section degrades the answer (reason `git-policy-invalid`); the problem
+        // goes to the server log only, never into the response.
+        const { commits, ...read } = await creation.options((problem) =>
+          request.log.warn({ problem }, 'Invalid Git policy: create-options served without Git'),
+        );
 
         return reply.code(200).send({
           ...read,
@@ -325,12 +334,12 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
       },
     },
     async (request, reply) => {
-      const engine = options.engine;
-      if (!engine) {
+      const creation = options.creation;
+      if (!creation) {
         return reply.code(503).send({ error: 'ENGINE_UNAVAILABLE', code: 'ENGINE_UNAVAILABLE' });
       }
 
-      const catalogue = await readArchetypeCatalogue(engine);
+      const catalogue = await creation.archetypes();
       const etag = catalogueEtag(catalogue);
       reply.header('ETag', etag).header('Cache-Control', 'private, no-cache');
       if (matchesEtag(request.headers['if-none-match'], etag)) {
@@ -369,8 +378,8 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
     },
     async (request, reply) => {
       reply.header('Cache-Control', 'no-store');
-      const engine = options.engine;
-      if (!engine) {
+      const creation = options.creation;
+      if (!creation) {
         return reply.code(503).send({
           code: 'ENGINE_UNAVAILABLE',
           error: 'ENGINE_UNAVAILABLE',
@@ -378,7 +387,7 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
       }
 
       try {
-        const result = await inspectPublicCreateOperation(engine, request.params.operationId);
+        const result = await creation.inspect(request.params.operationId);
         // The Runtime's record of the request: a Create it accepted is readable before (and
         // without) an Engine journal, and keeps how its last run ended.
         const accepted = await requests?.read(request.params.operationId).catch(() => undefined);
@@ -443,7 +452,7 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
           });
         }
 
-        const row = await readPublicCreateOperationRow(engine, request.params.operationId);
+        const row = await creation.row(request.params.operationId);
         if (!row) {
           return reply.code(200).send(result);
         }
@@ -552,8 +561,8 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
     },
     async (request, reply) => {
       reply.header('Cache-Control', 'no-store').header('Vary', 'Prefer');
-      const engine = options.engine;
-      if (!engine) {
+      const creation = options.creation;
+      if (!creation) {
         return reply.code(503).send({
           error: 'ENGINE_UNAVAILABLE',
           code: 'ENGINE_UNAVAILABLE',
@@ -573,7 +582,7 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
         }
 
         const outcome = await runCreate({
-          engine,
+          creation,
           body: request.body,
           respondAsync: prefersRespondAsync(request.headers.prefer),
           progress: options.progress,
@@ -588,11 +597,12 @@ export const specsCreateEndpoint: FastifyPluginCallback<SpecsCreateEndpointOptio
                 },
               }
             : {}),
-          ...(options.firstStep
+          ...(options.firstStep && options.engine
             ? {
                 firstStep: {
                   owner: options.firstStep,
                   principal: request.authz.readContext().subject,
+                  engine: options.engine,
                 },
               }
             : {}),

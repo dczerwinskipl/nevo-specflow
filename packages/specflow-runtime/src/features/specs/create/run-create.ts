@@ -3,12 +3,7 @@ import { randomUUID } from 'node:crypto';
 import type { CreateSpecRequest, CreatedSpec } from '@nevo/specflow-contracts/specs';
 import {
   CreateOperationError,
-  createSpecificationFromRequest,
-  projectCreatedSpecification,
   ownExecutorIdentity,
-  readRegistrySnapshot,
-  willCommitCreatedScaffold,
-  type CreateSpecificationRequest,
   type CreateStageObservation,
   type SpecFlowEngine,
 } from '@nevo/specflow-engine';
@@ -16,11 +11,12 @@ import {
 import type { OperationProgressRegistry } from '../../operations';
 import { createErrorCode, statusForCreateError } from './error-status';
 import type { CreateFirstStep } from './first-step';
+import type { SpecificationCreation } from './port';
 import { isRecoveryCode, startCreateProgress, type CreateProgress } from './progress';
 import type { CreateRequestStore } from './request-store';
 
 export interface RunCreateInput {
-  readonly engine: SpecFlowEngine;
+  readonly creation: SpecificationCreation;
   readonly body: CreateSpecRequest;
   /** `Prefer: respond-async`: answer as soon as the operation is validated and past its reservation. */
   readonly respondAsync: boolean;
@@ -31,10 +27,17 @@ export interface RunCreateInput {
   /** An untyped failure of a Create that was already answered with 202 (log it). */
   readonly onDetachedFailure: (error: unknown) => void;
   /**
-   * The first-step intent owner and who asks (the principal the agent start runs as). Absent: this
+   * The first-step intent owner, who asks (the principal the agent start runs as) and the project's
+   * Engine the intents belong to (a project-only feature, outside the Create port). Absent: this
    * Runtime runs no agent, and a request with `firstStep` is refused.
    */
-  readonly firstStep?: { readonly owner: CreateFirstStep; readonly principal: string } | undefined;
+  readonly firstStep?:
+    | {
+        readonly owner: CreateFirstStep;
+        readonly principal: string;
+        readonly engine: SpecFlowEngine;
+      }
+    | undefined;
   /**
    * The Runtime's record of accepted Creates and who asked: written before the Engine reserves
    * anything, so a Runtime that dies mid-Create resumes it at its next start. Absent (tests): the
@@ -68,7 +71,7 @@ export const createOperationPath = (operationId: string) =>
  * before the answer are thrown to the caller.
  */
 export async function runCreate(input: RunCreateInput): Promise<RunCreateOutcome> {
-  const { engine, body, respondAsync } = input;
+  const { creation, body, respondAsync } = input;
   // Async mode needs an id to answer with a Location; the client may have chosen its own. A
   // first-step intent is stored under the operation, so it needs one too.
   const operationId =
@@ -85,7 +88,7 @@ export async function runCreate(input: RunCreateInput): Promise<RunCreateOutcome
   const intent =
     firstStep && operationId
       ? await firstStep.owner.admit({
-          engine,
+          engine: firstStep.engine,
           operationId,
           request: body.firstStep,
           archetypeId: body.archetypeId,
@@ -116,7 +119,7 @@ export async function runCreate(input: RunCreateInput): Promise<RunCreateOutcome
           input.progress,
           operationId,
           body.target?.kind === 'new-worktree' ? 'new-worktree' : 'existing',
-          await willCommitCreatedScaffold(engine),
+          await creation.willCommit(),
           intent !== undefined,
         )
       : undefined;
@@ -127,11 +130,8 @@ export async function runCreate(input: RunCreateInput): Promise<RunCreateOutcome
   });
   const finished = (async () => {
     try {
-      // Resolve default from the verified Project Home (not the HTTP server
-      // process cwd or a user-provided, unverified root).
-      const target = await resolveCreateTarget(engine, body.target);
-      const result = await createSpecificationFromRequest(
-        engine,
+      const target = body.target ?? (await creation.defaultTarget());
+      const created = await creation.create(
         {
           operationId,
           title: body.title,
@@ -146,16 +146,13 @@ export async function runCreate(input: RunCreateInput): Promise<RunCreateOutcome
           ...(body.addedDocuments !== undefined ? { addedDocuments: body.addedDocuments } : {}),
           ...(body.folders !== undefined ? { folders: body.folders } : {}),
         },
-        {
-          onStage: (observation) => {
-            progress?.onStage(observation);
-            if (respondAsync && isAcceptedObservation(observation)) {
-              accept();
-            }
-          },
+        (observation) => {
+          progress?.onStage(observation);
+          if (respondAsync && isAcceptedObservation(observation)) {
+            accept();
+          }
         },
       );
-      const created: CreatedSpec = projectCreatedSpecification(result);
       // The Engine journal is complete and durable: it, and the first-step intent, carry the rest.
       if (requests && operationId) {
         await requests.store.remove(operationId).catch(() => undefined);
@@ -208,7 +205,7 @@ export async function runCreate(input: RunCreateInput): Promise<RunCreateOutcome
         // A definite refusal ends the operation: its intent goes with it. An uncertain outcome
         // keeps it for the retry with the same operation id.
         await firstStep.owner
-          .forgetFailed(engine, operationId, code !== undefined && !isRecoveryCode(code))
+          .forgetFailed(firstStep.engine, operationId, code !== undefined && !isRecoveryCode(code))
           .catch(() => undefined);
       }
 
@@ -246,18 +243,4 @@ function isAcceptedObservation(observation: CreateStageObservation): boolean {
   }
 
   return observation.replayed === true || observation.stage !== 'reserved';
-}
-
-async function resolveCreateTarget(
-  engine: SpecFlowEngine,
-  target: CreateSpecRequest['target'],
-): Promise<CreateSpecificationRequest['target']> {
-  if (target === undefined) {
-    return {
-      kind: 'existing',
-      workspaceId: (await readRegistrySnapshot(engine)).primaryWorkspaceId,
-    };
-  }
-
-  return target;
 }

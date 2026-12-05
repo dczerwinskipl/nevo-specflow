@@ -1,0 +1,16 @@
+schemaVersion: 1
+id: runtime-backends-composition
+title: Compose the Runtime from one RuntimeBackends record
+summary: projectBackends and demoBackends builders; app.ts keeps only the builder choice (D8).
+type: implementation
+status: ready
+dependsOn:
+  - remove-demo-transport
+origin:
+  kind: produced
+  step: breakdown
+  attempt: 2
+documents:
+  - id: task
+    path: task.md
+    type: task

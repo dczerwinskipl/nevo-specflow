@@ -15,12 +15,18 @@ export interface SessionStore {
   readMetrics(): Readonly<StoreReadMetrics>;
 }
 
+export type SessionStorage =
+  | { kind?: 'directory'; directory: string; projectId: string; workspace?: string }
+  | { kind: 'memory'; projectId: string };
+
 /** Requests are asynchronous; DatabaseSync and all transcript data stay in the Worker. */
-export async function openSessionStore(options: {
-  directory: string;
-  projectId: string;
-}): Promise<SessionStore> {
-  if (!isAbsolute(options.directory)) {
+export async function openSessionStore(
+  options: SessionStorage & {
+    /** Providers whose driver never runs Turns: recovery leaves their active Turns as stored. */
+    inertProviders?: readonly string[];
+  },
+): Promise<SessionStore> {
+  if (options.kind !== 'memory' && !isAbsolute(options.directory)) {
     throw new SessionError('SESSION_INPUT_INVALID', 'Session storage path must be absolute.');
   }
 
@@ -29,7 +35,15 @@ export async function openSessionStore(options: {
     : new URL('./session-worker.js', import.meta.url);
   const worker = new Worker(source, {
     execArgv: process.execArgv.filter((value) => !value.startsWith('--input-type')),
-    workerData: { kind: 'session-store', ...options, runtimeId: randomUUID(), pid: process.pid },
+    workerData: {
+      kind: 'session-store',
+      storage: options.kind === 'memory' ? 'memory' : 'directory',
+      projectId: options.projectId,
+      ...(options.kind !== 'memory' ? { directory: options.directory } : {}),
+      ...(options.inertProviders ? { inertProviders: options.inertProviders } : {}),
+      runtimeId: randomUUID(),
+      pid: process.pid,
+    },
   });
   const pending = new Map<
     number,

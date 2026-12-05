@@ -124,6 +124,12 @@ export interface SessionDriver {
    * (a Specification's worktree), not only in the Runtime's own checkout.
    */
   supportsSessionWorkspaces?: boolean;
+  /**
+   * `false`: the driver lists a provider but never runs a Turn (a catalogue-only Runtime). The
+   * coordinator refuses start, respond and cancel of an active Turn with `PROVIDER_UNAVAILABLE`,
+   * and recovery leaves a stored active Turn of its Sessions as stored.
+   */
+  executesTurns?: false;
   describe(): ProviderDescriptor;
   /** `recheck`: discover the executable again from scratch and probe again (an explicit recheck). */
   refresh?(signal: AbortSignal, options?: { recheck?: boolean }): Promise<ProviderDescriptor>;

@@ -7,6 +7,7 @@ export type ProviderUnavailableCode = Exclude<
   | 'SPECIFICATION_WORKTREE_UNSUPPORTED'
   | 'NOT_ALLOWED_BY_PROJECT'
   | 'NOT_ENABLED_ON_WORKSTATION'
+  | 'PROVIDER_EXECUTION_DISABLED'
 >;
 
 /**

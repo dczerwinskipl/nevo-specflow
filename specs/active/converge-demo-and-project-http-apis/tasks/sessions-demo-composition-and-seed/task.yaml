@@ -1,0 +1,17 @@
+schemaVersion: 1
+id: sessions-demo-composition-and-seed
+title: Serve demo Sessions through the shared Sessions features
+summary: Demo composes the coordinator over the memory store with catalogue-only drivers, composed create and associations in both modes, settled seed (D7, D12), dual-mode Sessions suite.
+type: implementation
+status: ready
+dependsOn:
+  - sessions-provider-free-runtime
+  - documents-write-routes-both-modes
+origin:
+  kind: produced
+  step: breakdown
+  attempt: 2
+documents:
+  - id: task
+    path: task.md
+    type: task

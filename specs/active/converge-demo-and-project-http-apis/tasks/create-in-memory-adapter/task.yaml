@@ -1,0 +1,17 @@
+schemaVersion: 1
+id: create-in-memory-adapter
+title: Serve Create in demo over an in-memory SpecificationCreation
+summary: In-memory adapter with the Engine's rules, Create registered in both modes, faulting test port, scenario migration, dual-mode Create suite.
+type: implementation
+status: ready
+dependsOn:
+  - create-port-engine-adapter
+  - documents-write-routes-both-modes
+origin:
+  kind: produced
+  step: breakdown
+  attempt: 2
+documents:
+  - id: task
+    path: task.md
+    type: task

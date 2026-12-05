@@ -1,0 +1,15 @@
+schemaVersion: 1
+id: documents-write-routes-both-modes
+title: Serve the document write routes in both modes
+summary: Demo DocumentWriteSource, sources-based document operation list, write routes registered in both modes, dual-mode suite harness and documents suite.
+type: implementation
+status: ready
+dependsOn: []
+origin:
+  kind: produced
+  step: breakdown
+  attempt: 2
+documents:
+  - id: task
+    path: task.md
+    type: task

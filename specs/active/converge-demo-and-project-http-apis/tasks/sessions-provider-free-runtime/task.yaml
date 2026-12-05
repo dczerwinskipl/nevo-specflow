@@ -1,0 +1,15 @@
+schemaVersion: 1
+id: sessions-provider-free-runtime
+title: Let the Sessions feature run provider-free over an in-memory store
+summary: memory SessionStorage, seed time as an in-process 'at' on store commands (D12), executesTurns driver capability, catalogue-only driver, PROVIDER_EXECUTION_DISABLED.
+type: implementation
+status: ready
+dependsOn: []
+origin:
+  kind: produced
+  step: breakdown
+  attempt: 2
+documents:
+  - id: task
+    path: task.md
+    type: task

@@ -1,0 +1,287 @@
+version: 3
+specId: 794eee94-0373-4c6f-89a2-bf8590595a7c
+archetype: architecture
+taskTypes:
+  - implementation
+run:
+  workflow:
+    id: specification-standard
+    version: 1
+    revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
+  position:
+    state: active
+    step: implementation
+    attempt: 1
+  attempts:
+    - step: requirements
+      attempt: 1
+      sequence: 1
+      startedAt: 2026-11-25T11:26:29.188Z
+      actor:
+        class: agent
+        details:
+          archetype: spec-writer
+          provider: claude
+          model: opus
+          sessionId: f8a23f30-d88a-41c5-85f2-175d43b05265
+      hostData:
+        kind: agent-attempt
+        attemptId: 8c5097f2-0504-4891-a2aa-5ca88c106a24
+        workspaceId: 1506418b-8354-4726-b698-82156507e3c2
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-25T11:33:06.323Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: spec-writer
+          provider: claude
+          model: opus
+          sessionId: f8a23f30-d88a-41c5-85f2-175d43b05265
+      requestDigest: 9e90c5fd6f800c12cd132210f963e264d7b8ca4b630db31c5f9972eacd9aa943
+      outcome:
+        kind: transition
+        transition: agreed
+        feedback: "Owner confirmed: full scope A-E in this Specification; demo Sessions are provider-free records on the shared route with Turn start refused as unavailable; new-worktree is an unavailable capability in demo; fault-injection scenarios move to a test-only injected port. Overview (goal, scope, non-goals, constraints, affected areas, acceptance) and decisions D0-D3 written. architecture.md is left for the Write step."
+        artifacts: []
+    - step: specification
+      attempt: 1
+      sequence: 2
+      startedAt: 2026-11-25T11:35:31.563Z
+      actor:
+        class: agent
+        details:
+          archetype: spec-writer
+          provider: claude
+          model: claude-opus-5-5
+          sessionId: f8a23f30-d88a-41c5-85f2-175d43b05265
+      hostData:
+        kind: agent-attempt
+        attemptId: c3b305ff-b021-4a02-9183-db1ec2368224
+        workspaceId: 1506418b-8354-4726-b698-82156507e3c2
+        launch:
+          session: reuse
+      endedAt: 2026-11-25T11:40:54.851Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: spec-writer
+          provider: claude
+          model: claude-opus-5-5
+          sessionId: f8a23f30-d88a-41c5-85f2-175d43b05265
+      requestDigest: bc0f87a27c5bdfb6d1a54b6767e7dc19f692b021a44cccf162374ec7aa4044cb
+      outcome:
+        kind: transition
+        transition: written
+        feedback: "Added backend.md (route parity map, demo = Git-disabled provider-free project using existing contract values: newWorktree disabled/git-disabled, commit not-applicable/git-disabled, Session readiness unavailable + PROVIDER_UNAVAILABLE on Turn start; Create/documents/Sessions/scenario/removal requirements; dual-mode verification) and behaviour.md (demo user-visible behaviour). Overview acceptance refined; decisions D2 reason pinned to existing git-disabled. Open for Design: Create port replacing SpecFlowEngine dependency, in-memory Session store/coordinator, how shared Session create admits a provider-free Runtime without a demo branch; architecture.md still template."
+        artifacts: []
+    - step: solution
+      attempt: 1
+      sequence: 3
+      startedAt: 2026-11-25T11:41:52.223Z
+      actor:
+        class: agent
+        details:
+          archetype: solution-designer
+          provider: claude
+          model: opus
+          sessionId: 6ad1fe2a-2bf9-4c44-8301-fab0ee0d1e97
+      hostData:
+        kind: agent-attempt
+        attemptId: 905cf2f7-db5b-4295-baf9-e2725b92d521
+        workspaceId: 1506418b-8354-4726-b698-82156507e3c2
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-25T12:12:35.902Z
+      outcome:
+        kind: taken-over
+    - step: solution
+      attempt: 2
+      sequence: 4
+      startedAt: 2026-11-25T12:12:35.902Z
+      actor:
+        class: human
+        details:
+          actorId: user:dominikczerwinski
+          trust: authenticated
+      endedAt: 2026-11-25T12:13:07.460Z
+      finishedBy:
+        class: human
+        details:
+          actorId: user:dominikczerwinski
+          trust: authenticated
+      requestDigest: f733ef62fdb60b59fe47b40e8be561fcbd48a48978b1d41d60bcb4e9878a0970
+      outcome:
+        kind: transition
+        transition: designed
+        feedback: 'Owner took over after the agent process was stopped three times by SpecFlow ("output SpecFlow does not support") while editing backend.md. architecture.md and decisions.md (D4-D11) are complete and accepted. Still open for the breakdown: apply the parity-map corrections from the design source check to backend.md section 2 (rows marked corrected) and the Session answers (D5-D7, seeded Sessions settled: only finished history, no active/attention signals).'
+        artifacts: []
+    - step: breakdown
+      attempt: 1
+      sequence: 5
+      startedAt: 2026-11-25T12:15:47.144Z
+      actor:
+        class: agent
+        details:
+          archetype: task-planner
+          provider: claude
+          model: opus
+          sessionId: a96f47ab-9d3d-455b-8b0d-431f8ab5d134
+      hostData:
+        kind: agent-attempt
+        attemptId: d9c53b15-68a5-4e83-9265-e507e28b38e5
+        workspaceId: 1506418b-8354-4726-b698-82156507e3c2
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-25T12:31:46.363Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: task-planner
+          provider: claude
+          model: opus
+          sessionId: a96f47ab-9d3d-455b-8b0d-431f8ab5d134
+      requestDigest: 5fefb58e230804533bb852c1b6dc2af2902615c143abdf40f2b68ab687a7891a
+      outcome:
+        kind: transition
+        transition: proposed
+        feedback: "11 Tasks in the design's delivery order (architecture.md section 8): documents (B), Create (C), Sessions (D), then removal, composition and docs (E). Each runtime batch is followed by its UI switch; /api/demo/** routes are deleted together in remove-demo-transport, after all three UI switches, so the demo keeps working between Tasks. backend.md section 2 re-checked against source (rows marked corrected) and section 4 updated with D5-D7/D9. Owner decided D12 (injectable seed clock). The three UI Tasks use type implementation because this Specification does not allow ui-implementation. architecture.md open questions 2 and 3 are assigned to create-in-memory-adapter and documents-write-routes-both-modes."
+        artifacts: []
+    - step: breakdown-review
+      attempt: 1
+      sequence: 6
+      startedAt: 2026-11-25T12:32:36.358Z
+      actor:
+        class: agent
+        details:
+          archetype: reviewer
+          provider: claude
+          model: opus
+          sessionId: f2f58627-7ac2-4a44-8a3f-0b10150b1753
+      hostData:
+        kind: agent-attempt
+        attemptId: a81d9bb5-49f0-46c4-b59d-8c29511ceef0
+        workspaceId: 1506418b-8354-4726-b698-82156507e3c2
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-25T12:38:10.661Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: reviewer
+          provider: claude
+          model: opus
+          sessionId: f2f58627-7ac2-4a44-8a3f-0b10150b1753
+      requestDigest: c04828a404d108309b2e9535ab258171ccea1cf38f887a0b7bdc2d9372e4a4c1
+      outcome:
+        kind: transition
+        transition: changes-requested
+        result: fail
+        feedback: |-
+          The order, scope and design references are mostly right. Four problems block approval, checked against source:
+          1. ORDER: documents-ui-one-client breaks the demo catalogue. projectDocumentsApi.catalogue reads GET /api/specs/archetypes (ui features/documents/api.project.ts:43). In demo that route answers 503 ENGINE_UNAVAILABLE until create-in-memory-adapter lands, but the Task depends only on documents-write-routes-both-modes. Batch B would then end with the demo documents screen missing its catalogue (architecture.md 8: each batch leaves both modes working). Fix: make it depend on create-in-memory-adapter too. Also remove DocumentsApi.emulated and its branch in DocumentsWorkspace.tsx:232, which is a mode branch no Task names.
+          2. GAP: no Task removes the UI's imports of @nevo/specflow-contracts/demo, yet remove-demo-transport (Runtime and contracts) deletes that entry point. Shared modules still import it: features/sessions/api.ts (SessionsApi typed with DemoSessionInput/Result/Detail), sessions/recovery/sessionRecoveryStore.ts (used by SessionStateProvider), sessions/start/catalogue/fromDemoCatalogue.ts (used by startCatalogue.ts), app/contracts/ConnectedConsistency.stories.tsx. So do demo-only modules: creation/form/createReadiness.ts, operation/creationPipeline.ts, options/CreateAgentSection.tsx, new-session/*.stories-support. Fix: give the UI Tasks a Done-when 'specflow-ui imports nothing from @nevo/specflow-contracts/demo', naming these files.
+          3. CONFLICT: remove-demo-transport's Done-when needs grep /api/demo over docs/ to find nothing. Those docs are only updated in docs-and-adr, which runs after it: architecture/ai/session-admission-and-providers.md:132, engineering/shared/code-organization.md:190, product/specflow/specification-creation.md:417, reference/api/openapi.md:40 (its statement about the exclusion becomes false), reference/api/specification-documents.md. Fix: move the docs/ grep to docs-and-adr and name these files there, or move these edits into remove-demo-transport.
+          4. VERIFICATION: the Sessions dual-mode suite (sessions-demo-composition-and-seed) skips these backend.md 2 rows: standalone POST /api/sessions; rename/archive/unarchive/DELETE; telemetry refresh; respond refused with PROVIDER_UNAVAILABLE; cancel/reconcile with the store's codes. It also skips body limits and partial failure from overview acceptance criterion 4. The Create suite should name CATALOGUE_STALE (its stale revision case) and failure after acceptance.
+          Smaller points, also fix: (a) D12: the store clock is inside the Worker (persistence/worker.ts:96), so a function cannot be passed. Say how the seed time crosses the Worker boundary, and which commands seed a settled Turn (start with ids, then the outcome). (b) sessions-demo-composition-and-seed removes demoList, demoReads and the references overlay while /api/demo/specs/:specId/sessions stays. Sessions started from the old demo screen then disappear from GET /api/sessions and associations until sessions-ui-project-start. Say this or avoid it. (c) create-in-memory-adapter: archetypes() must return the demo catalogue including the demo-only owner archetype (demo/catalogue.ts:22). (d) documents-write-routes-both-modes: also remove documentCommitLatencyMs (demo/index.ts:54).
+        artifacts: []
+    - step: breakdown
+      attempt: 2
+      sequence: 7
+      startedAt: 2026-11-25T12:39:06.040Z
+      actor:
+        class: agent
+        details:
+          archetype: task-planner
+          provider: claude
+          model: opus
+          sessionId: 44bf995e-4202-48c4-860e-59178dca0913
+      hostData:
+        kind: agent-attempt
+        attemptId: 4984e7d0-db6d-4407-855f-eb10c85b5935
+        workspaceId: 1506418b-8354-4726-b698-82156507e3c2
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-25T16:03:29.450Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: task-planner
+          provider: claude
+          model: opus
+          sessionId: 44bf995e-4202-48c4-860e-59178dca0913
+      requestDigest: d6646bed744d58dd2303e91f4909d5c77176123590753ac249099098889a821e
+      outcome:
+        kind: transition
+        transition: proposed
+        feedback: |-
+          Attempt 2 addresses every point of the review:
+          1. documents-ui-one-client now also depends on create-in-memory-adapter, and it removes DocumentsApi.emulated with its DocumentsWorkspace branch (demo-scope action, demo notice) and the stories that set it.
+          2. The UI Tasks remove the UI's imports of @nevo/specflow-contracts/demo and name the files. create-ui-project-form: createReadiness, creationPipeline, CreateAgentSection, the Create stories and fixtures. sessions-ui-project-start: sessions/api.ts, sessionRecoveryStore, fromDemoCatalogue, ConnectedConsistency.stories, the new-session stories-support and test. Each Task checks its own files. remove-demo-transport checks that nothing in packages/ imports the entry point.
+          3. remove-demo-transport now makes the doc edits its removal requires: it deletes the demo reference and fixes the links in reference/README, openapi.md, specification-documents.md and specification-creation.md, and it updates openapi.md:40, code-organization.md:190, specification-creation.md:417 and session-admission-and-providers.md:132. So its docs/ grep holds. docs-and-adr keeps the ADR, the references and a wider docs grep.
+          4. The Sessions suite now covers every Session row of backend.md section 2: standalone create, rename/archive/unarchive/DELETE, telemetry refresh, respond refused with PROVIDER_UNAVAILABLE, cancel/reconcile with the store's codes, body limit and partial failure. The Create suite names CATALOGUE_STALE and failure after acceptance, done with faultingCreation over each Runtime's port.
+          (a) D12 mechanism, a refinement for the owner to note: the seed time crosses the Worker boundary as an in-process `at` field on the create, start and fact store commands, the same pattern as create.sessionId and start.ids. The seed sends create(sessionId), then start(ids), then fact(driverSeq 1, outcome completed), with no dispatch-intent.
+          (b) The transitional gap is now stated in sessions-demo-composition-and-seed. sessions-ui-project-start closes it and checks that new Sessions show in the list and associations.
+          (c) archetypes() returns the demo catalogue including cross-module.
+          (d) documentCommitLatencyMs is removed.
+        artifacts: []
+    - step: breakdown-review
+      attempt: 2
+      sequence: 8
+      startedAt: 2026-11-25T16:03:59.200Z
+      actor:
+        class: agent
+        details:
+          archetype: reviewer
+          provider: claude
+          model: opus
+          sessionId: b654a11a-9c65-4a7a-82c0-a0402c512c55
+      hostData:
+        kind: agent-attempt
+        attemptId: 383e2c0a-8564-480f-97bc-083754fefdb8
+        workspaceId: 1506418b-8354-4726-b698-82156507e3c2
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-25T16:09:03.732Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: reviewer
+          provider: claude
+          model: opus
+          sessionId: b654a11a-9c65-4a7a-82c0-a0402c512c55
+      requestDigest: b6e8028cb0ad966c932fb7837d667e851da648989cd883b1834c41f056c54de7
+      outcome:
+        kind: transition
+        transition: approved
+        result: pass
+        feedback: |-
+          Approved. Attempt 2 resolves all four blocking points and (a)-(d) from attempt 1, checked against source:
+          1. documents-ui-one-client depends on create-in-memory-adapter and removes DocumentsApi.emulated.
+          2. Every specflow-ui importer of @nevo/specflow-contracts/demo (20 files) is deleted or retyped by create-ui-project-form or sessions-ui-project-start. remove-demo-transport names all Runtime importers or grep-gates them.
+          3. The doc lines named in remove-demo-transport match source (openapi.md:40, code-organization.md:190, specification-creation.md:417, session-admission-and-providers.md:132, the README and specification-documents links).
+          4. The Sessions and Create suites cover every backend.md section 2 row and acceptance criterion 4.
+          The seed sequence works with the store: fact (facts.ts) needs no dispatch-intent, only the Turn's invocationId and driverSeq 1. The `at` field follows the existing in-process create.sessionId and start.ids. The project Create form starts no Session, so batch C has no route gap.
+          D12: the owner accepted the per-command `at` mechanism. decisions.md D12 and architecture.md open question 1 now describe it.
+          Notes for implementers, none of them blocking: remove-demo-transport's grep exclusion says docs/adr/, but the ADRs are in docs/architecture/decisions/; the packages/specflow-runtime/tsconfig.json path alias for the demo entry point also goes; buildDemoSessions (sessions/demo/contribution.ts) is still used by seeded-conversation.ts and list.ts until remove-demo-transport, so move it rather than delete it with contribution.ts.
+        artifacts: []
+      confirmation:
+        state: confirmed
+        at: 2026-11-25T16:09:41.521Z
+        actor:
+          class: human
+          details:
+            actorId: user:dominikczerwinski
+            trust: authenticated
+        requestDigest: cbcf95fd15bed0b8322fd30cac9083b0841162484c91f57e371beff0a0f78178
+    - step: implementation
+      attempt: 1
+      sequence: 9
+      startedAt: 2026-11-25T16:09:41.521Z
+  returns: []

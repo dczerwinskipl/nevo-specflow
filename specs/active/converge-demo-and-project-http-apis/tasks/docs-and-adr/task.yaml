@@ -1,0 +1,16 @@
+schemaVersion: 1
+id: docs-and-adr
+title: Record the convergence in the docs and ADR 0027
+summary: ADR 0027, superseded idea doc, shared references stating demo refusals, optional demo mode guide.
+type: implementation
+status: ready
+dependsOn:
+  - remove-demo-transport
+origin:
+  kind: produced
+  step: breakdown
+  attempt: 2
+documents:
+  - id: task
+    path: task.md
+    type: task

@@ -1,0 +1,18 @@
+schemaVersion: 1
+id: remove-demo-transport
+title: Remove the /api/demo/** transport and the demo contracts
+summary: Delete demo routes, scenario seam, StartSessionAction.path, @nevo/specflow-contracts/demo, OpenAPI exclusion, the demo API reference and the doc statements about them; add census, no-side-effects, restart and scenario gates.
+type: implementation
+status: ready
+dependsOn:
+  - documents-ui-one-client
+  - create-ui-project-form
+  - sessions-ui-project-start
+origin:
+  kind: produced
+  step: breakdown
+  attempt: 2
+documents:
+  - id: task
+    path: task.md
+    type: task

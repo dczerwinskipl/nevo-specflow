@@ -197,6 +197,8 @@ export const ProviderDescriptorSchema = Type.Object(
         Type.Literal('NOT_ALLOWED_BY_PROJECT'),
         /** The project allows the provider; this workstation's local configuration turns it off. */
         Type.Literal('NOT_ENABLED_ON_WORKSTATION'),
+        /** This Runtime does not run provider processes: the catalogue lists the provider, no Turn runs. */
+        Type.Literal('PROVIDER_EXECUTION_DISABLED'),
       ]),
     ),
     /** The executable the Runtime resolved and verified, and how it was found. */

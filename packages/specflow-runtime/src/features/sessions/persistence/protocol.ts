@@ -151,6 +151,8 @@ export type StoreCommand =
       association?: AssociationWrite;
       /** In-process only (agent step execution): the id the trusted host chose for the Session. */
       sessionId?: string;
+      /** In-process only (demo seed, D12): the ISO time the Worker clock reads for this command. */
+      at?: string;
     }
   /** `boolean`: a Session with this id exists (archived included). */
   | { op: 'has-session'; sessionId: string }
@@ -183,6 +185,8 @@ export type StoreCommand =
       origin?: RequestOrigin;
       /** In-process only: the owner's messages the brief carries, recorded after it in order. */
       ownerMessages?: { messageId: string; text: string }[];
+      /** In-process only (demo seed, D12): the ISO time the Worker clock reads for this command. */
+      at?: string;
     }
   | { op: 'dispatch-intent'; sessionId: string; turnId: string; invocationId: string }
   /** The invocation's native-stop evidence, recorded once, before the dispatch barrier. */
@@ -217,6 +221,8 @@ export type StoreCommand =
       invocationId: string;
       driverSeq: number;
       fact: DriverFact;
+      /** In-process only (demo seed, D12): the ISO time the Worker clock reads for this command. */
+      at?: string;
     }
   | { op: 'cancel'; actor: string; sessionId: string; turnId: string; requestId: string }
   | {

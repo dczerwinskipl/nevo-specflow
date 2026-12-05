@@ -7,12 +7,11 @@ import { createDemoDocumentReadSource } from './read-source';
 
 const op = (n: number) => `7f3a91c2-4b6e-4d1a-9c0e-${String(n).padStart(12, '0')}`;
 
-function setup(options: { showcase?: boolean; latency?: number } = {}) {
+function setup(options: { showcase?: boolean } = {}) {
   let id = 0;
   const env = createDemoEnvironment({
     id: () => String(++id),
     ...(options.showcase ? { showcase: true } : {}),
-    ...(options.latency ? { documentCommitLatencyMs: options.latency } : {}),
   });
   const { catalogue } = createDemoSpecsRepositories(env);
   const find = (specId: string) => catalogue.find(specId);
@@ -188,13 +187,12 @@ describe('demo document writes (D4 shapes)', () => {
     const before = await source.read('localization', 'overview');
     const input = { operationId: op(1), content: '# Saved', expectedRevision: before.revision };
     const saved = await env.documents.save('alice', 'localization', 'overview', input, find);
-    // The new SaveResult: the written document and the commit (the demo commits at once).
+    // The new SaveResult: the written document and the commit (no Git, as a Git-disabled project).
     expect(saved).toMatchObject({
       operationId: op(1),
       document: { id: 'overview', type: 'overview' },
-      commit: { state: 'committed' },
+      commit: { state: 'not-applicable', reason: 'git-disabled' },
     });
-    expect(saved.commit.sha).toMatch(/^[0-9a-f]{40}$/u);
     expect(saved.document.revision).not.toBe(before.revision);
     expect(await env.documents.save('alice', 'localization', 'overview', input, find)).toEqual(
       saved,
@@ -635,27 +633,5 @@ describe('demo document writes (D4 shapes)', () => {
     // A change outside the folder leaves its revision as it was.
     expect(folderRevision(after, 'architektura')).toBe(folderRevision(before, 'architektura'));
     expect(await code(rename(4, folderRevision(after, 'badania')))).toEqual(['resolved']);
-  });
-
-  it('reports busy and refuses other writes while a write commits with latency', async () => {
-    const { env, find, tree } = setup({ latency: 20 });
-    const save = (n: number, content: string) =>
-      env.documents.save(
-        'alice',
-        'localization',
-        'overview',
-        { operationId: op(n), content, expectedRevision: 'demo-document-1' },
-        find,
-      );
-    const first = save(1, '# One');
-    // Let the first write reach its commit (it awaits the directory before marking it busy).
-    await new Promise((resolve) => setTimeout(resolve, 5));
-    expect((await tree('localization')).capabilities.createFile).toEqual({
-      available: false,
-      reason: 'busy',
-    });
-    expect(await code(save(2, '# Two'))).toEqual(['SPEC_BUSY', 'busy']);
-    await first;
-    expect((await tree('localization')).capabilities.createFile).toEqual({ available: true });
   });
 });

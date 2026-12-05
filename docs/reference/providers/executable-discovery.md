@@ -151,3 +151,4 @@ status and, in its **How to fix** details, what to do, with the Runtime's `reaso
 | `RESTRICTION_UNSUPPORTED`       | A Claude invocation started without the required tools, permission mode or empty MCP and plugin set.        | Update or downgrade to a supported build.                            |
 | `PROCESS_SETTLEMENT_UNVERIFIED` | A probe process could not be verified as stopped.                                                           | Wait for it to exit or end it, then recheck.                         |
 | `PROBE_FAILED`                  | A verified executable failed the protocol probe for another reason (crash, timeout, account usage refused). | Check that the CLI works in a terminal, then recheck.                |
+| `PROVIDER_EXECUTION_DISABLED`   | This Runtime does not run provider processes (mode-neutral: the catalogue lists the provider, no Turn runs). | Nothing: use a Runtime that runs providers.                          |

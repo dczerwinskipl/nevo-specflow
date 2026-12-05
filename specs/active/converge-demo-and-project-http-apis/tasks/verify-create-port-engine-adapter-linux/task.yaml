@@ -1,0 +1,15 @@
+schemaVersion: 1
+id: verify-create-port-engine-adapter-linux
+title: Verify create-port-engine-adapter on Linux and fix what fails
+summary: Run the real-Git create tests (create-async.http, create.http) that the Review of the completed Task create-port-engine-adapter left unverified on Windows, on Linux, and fix any failure.
+type: implementation
+status: draft
+dependsOn: []
+origin:
+  kind: manual
+  actorId: user:dominikczerwinski
+documents:
+  - id: task
+    path: task.md
+    type: task
+    baselineRevision: acfb0123d592b07c5aa7e9d4dbf7f74e89a1579cb57e29361c8126145ece9081

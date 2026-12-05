@@ -1,0 +1,17 @@
+schemaVersion: 1
+id: documents-ui-one-client
+title: Use the project documents client in both modes
+summary: "UI: useDocumentsApi always returns projectDocumentsApi; demoDocumentsApi and DocumentsApi.emulated are deleted. Needs the shared archetype catalogue in demo."
+type: implementation
+status: ready
+dependsOn:
+  - documents-write-routes-both-modes
+  - create-in-memory-adapter
+origin:
+  kind: produced
+  step: breakdown
+  attempt: 2
+documents:
+  - id: task
+    path: task.md
+    type: task

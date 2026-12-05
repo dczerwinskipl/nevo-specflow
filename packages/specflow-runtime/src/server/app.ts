@@ -427,6 +427,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
             runningSessions: (workspaceId) => workspaceOccupancy.runningSessions(workspaceId),
           }),
         ),
+      ...(dependencies.specs?.creation ? { creation: dependencies.specs.creation } : {}),
       overviewRepository: dependencies.specs?.overviewRepository ?? demo?.overviewRepository,
       workspaceRepository: dependencies.specs?.workspaceRepository ?? demo?.workspaceRepository,
       contributions,
@@ -499,8 +500,10 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       ...(documentReadSource ? { readSource: documentReadSource } : {}),
       ...(engine ? { engine } : {}),
       projectId,
-      // The demo emulates the writes under `/api/demo/...`; the real write routes are project-only.
-      ...(demo ? { writeRoutes: false } : {}),
+      // The demo serves the same write routes over its in-memory documents.
+      ...(demo
+        ? { writeSource: demo.documentWriteSource, operationSources: [demo.documentOperationSource] }
+        : {}),
       operations: {
         registry: progressRegistry,
         ...(dependencies.operations?.now ? { now: dependencies.operations.now } : {}),

@@ -3,7 +3,7 @@ import type { AgentStepOrigins } from './http/agent-step';
 
 import type { RuntimeFeature } from '../runtime-feature';
 import { DEFAULT_MAX_CONCURRENT_AGENTS, type SessionsFeatureConfig } from './configuration';
-import { openSessionStore } from './persistence/store';
+import { openSessionStore, type SessionStorage } from './persistence/store';
 import { createSessionCoordinator } from './lifecycle/coordinator';
 import { createMockDriver } from './providers/mock';
 import type { SessionDriver } from './providers/driver';
@@ -42,7 +42,7 @@ export interface SessionsRuntime {
 export function createSessionsFeature(
   options: {
     config?: SessionsFeatureConfig;
-    storage?: { directory: string; projectId: string; workspace?: string };
+    storage?: SessionStorage;
     driver?: SessionDriver | readonly SessionDriver[];
     /** Demo mode: the catalogue's Session list, served without managed Sessions. */
     demoList?: { source: SessionListSource; projectId: string };
@@ -83,13 +83,16 @@ export function createSessionsFeature(
         );
       }
 
+      const storage = options.storage;
+      const workspaceRoot = storage?.kind === 'memory' ? undefined : storage?.workspace;
+      const storageDirectory = storage?.kind === 'memory' ? undefined : storage?.directory;
       const claude = options.config?.providers.claude;
       const codex = options.config?.providers.codex;
       const antigravity = options.config?.providers.antigravity;
       if (
         enabled &&
         (claude?.enabled || codex?.enabled || antigravity?.enabled) &&
-        !options.storage?.workspace
+        !workspaceRoot
       ) {
         throw new SessionError(
           'SESSION_STORE_UNAVAILABLE',
@@ -101,8 +104,8 @@ export function createSessionsFeature(
       const effects =
         enabled &&
         options.engine &&
-        options.storage?.workspace === options.engine.workspace.root &&
-        options.storage.projectId === options.engine.context.project.projectId
+        workspaceRoot === options.engine.workspace.root &&
+        options.storage!.projectId === options.engine.context.project.projectId
           ? createEngineSessionEffects(options.engine, {
               ...(options.settleAgentAttempt
                 ? { settleAgentAttempt: options.settleAgentAttempt }
@@ -119,8 +122,8 @@ export function createSessionsFeature(
       if (enabled && claude?.enabled) {
         drivers.push(
           createClaudeDriver({
-            workspace: options.storage!.workspace!,
-            temporaryRoot: join(options.storage!.directory, 'provider-temporary'),
+            workspace: workspaceRoot!,
+            temporaryRoot: join(storageDirectory!, 'provider-temporary'),
             executable: claude.executable,
             managedWrites: effects !== undefined,
             logRejection: (reason) => app.log.warn({ provider: 'claude' }, reason),
@@ -136,8 +139,8 @@ export function createSessionsFeature(
       if (enabled && codex?.enabled) {
         drivers.push(
           createCodexDriver({
-            workspace: options.storage!.workspace!,
-            temporaryRoot: join(options.storage!.directory, 'provider-temporary'),
+            workspace: workspaceRoot!,
+            temporaryRoot: join(storageDirectory!, 'provider-temporary'),
             // Auth and native history must never be copied into the project/worktree.
             homeRoot: join(
               homedir(),
@@ -156,8 +159,8 @@ export function createSessionsFeature(
       if (enabled && antigravity?.enabled) {
         drivers.push(
           createAntigravityDriver({
-            workspace: options.storage!.workspace!,
-            temporaryRoot: join(options.storage!.directory, 'provider-temporary'),
+            workspace: workspaceRoot!,
+            temporaryRoot: join(storageDirectory!, 'provider-temporary'),
             homeRoot: join(
               homedir(),
               '.nevo',
@@ -173,21 +176,34 @@ export function createSessionsFeature(
         );
       }
 
-      const store = enabled ? await openSessionStore(options.storage!) : undefined;
+      const composed = options.driver ?? drivers;
+      const composedList: readonly SessionDriver[] = Array.isArray(composed)
+        ? composed
+        : [composed as SessionDriver];
+      const store = enabled
+        ? await openSessionStore({
+            ...options.storage!,
+            inertProviders: composedList
+              .filter((driver) => driver.executesTurns === false)
+              .map((driver) => driver.describe().providerId),
+          })
+        : undefined;
       const coordinator = store
         ? createSessionCoordinator(
             store,
-            options.driver ?? drivers,
+            composed,
             options.storage!.projectId,
-            options.config?.providers.mock.enabled === true ||
+            // A provider is enabled, or the backend composed drivers (catalogue-only ones included).
+            (options.driver !== undefined && composedList.length > 0) ||
+              options.config?.providers.mock.enabled === true ||
               claude?.enabled === true ||
               codex?.enabled === true ||
               antigravity?.enabled === true,
-            options.storage?.workspace
+            workspaceRoot
               ? {
                   kind: 'read-only',
-                  workspace: options.storage.workspace,
-                  temporaryRoot: join(options.storage.directory, 'provider-temporary'),
+                  workspace: workspaceRoot,
+                  temporaryRoot: join(storageDirectory!, 'provider-temporary'),
                   ...(effects
                     ? { workspaceIdentity: workspaceExecutionIdentity(options.engine!) }
                     : {}),
@@ -196,7 +212,7 @@ export function createSessionsFeature(
             effects,
             // Only an Engine opened in the verified Session workspace resolves Specification
             // workspaces; without one every Session keeps the Runtime's checkout.
-            options.engine && options.storage?.workspace === options.engine.workspace.root
+            options.engine && workspaceRoot === options.engine.workspace.root
               ? createSpecificationWorkspaceResolver(options.engine)
               : undefined,
             options.workspaceOccupancy,

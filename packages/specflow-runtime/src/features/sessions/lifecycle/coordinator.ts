@@ -125,6 +125,18 @@ export function createSessionCoordinator(
     return driver;
   }
 
+  const anyInert = driverList.some((driver) => driver.executesTurns === false);
+
+  /** A driver that never runs Turns refuses every operation that needs one (D9). */
+  function refuseWithoutExecution(providerId: string) {
+    if (registry.get(providerId)?.executesTurns === false) {
+      throw new SessionError(
+        'PROVIDER_UNAVAILABLE',
+        'This Runtime does not run provider processes, so no Turn can run.',
+      );
+    }
+  }
+
   async function bounded<T>(run: (signal: AbortSignal) => Promise<T> | T): Promise<T> {
     const controller = new AbortController();
     let timer: NodeJS.Timeout | undefined;
@@ -646,6 +658,7 @@ export function createSessionCoordinator(
       }
 
       const before = await snapshot(sessionId, actor);
+      refuseWithoutExecution(before.session.providerId);
       // Early refusal only; the store re-checks archive state inside the admission transaction.
       if (before.session.archivedAt) {
         throw new SessionError('SESSION_ARCHIVED', 'Archived Sessions are read-only.');
@@ -1030,6 +1043,13 @@ export function createSessionCoordinator(
     },
     async cancel(actor: string, sessionId: string, turnId: string, requestId: string) {
       accepting();
+      if (anyInert) {
+        const current = await snapshot(sessionId, actor);
+        if (current.activeTurn?.turnId === turnId) {
+          refuseWithoutExecution(current.session.providerId);
+        }
+      }
+
       await call({ op: 'cancel', actor, sessionId, turnId, requestId });
       active.get(turnId)?.controller.abort();
 
@@ -1044,6 +1064,10 @@ export function createSessionCoordinator(
       accepting();
       if (input.kind === 'question' && utf8Bytes(input.answer.text ?? '') > 16384) {
         throw new SessionError('INTERACTION_RESPONSE_INVALID', 'Answer exceeds byte budget.');
+      }
+
+      if (anyInert) {
+        refuseWithoutExecution((await snapshot(sessionId, actor)).session.providerId);
       }
 
       const result = await call<{

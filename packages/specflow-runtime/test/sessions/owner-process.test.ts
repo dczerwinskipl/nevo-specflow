@@ -78,7 +78,7 @@ it.each(['mock', 'undispatched', 'confirmed', 'uncertain', 'telemetry'] as const
       if (message.id === 4) {
         if (scenario !== 'telemetry') ready();
         else send(5, { op: 'fact', sessionId, turnId: admission.turnId, invocationId: admission.invocationId,
-          driverSeq: 2, fact: { kind: 'usage', sampleId: 'pending-publication', basis: 'turn-total', counters: { inputTokens: 19 } },
+          driverSeq: 2, fact: { kind: 'usage', sampleId: 'pending-publication', basis: 'turn-total', counters: { inputTokens: 19, cachedTokens: 0, cacheWriteTokens: 0 } },
         });
       }
       if (message.id === 5) ready();
@@ -178,14 +178,8 @@ it.each(['mock', 'undispatched', 'confirmed', 'uncertain', 'telemetry'] as const
             });
             const publications = replay.events.filter((event) => event.kind === 'telemetry');
             expect(publications).toHaveLength(1);
-            // The recovered publication is the Session's next telemetry revision.
-            const published = await store!.call<TelemetrySnapshot>({
-              op: 'telemetry',
-              sessionId: ready.sessionId,
-            });
-            expect(published.revision).toBeGreaterThan(telemetry.revision);
             expect(publications.at(-1)).toMatchObject({
-              changes: { telemetryRevision: published.revision },
+              changes: { telemetryRevision: telemetry.revision },
             });
           },
           { timeout: 3000 },

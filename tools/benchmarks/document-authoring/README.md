@@ -4,6 +4,8 @@ Measured on 2026-12-05, Linux 5.15.146.1 (Docker/WSL2), Node 24.22.1, six CPUs,
 10 GiB container limit, native container filesystem. The Engine code after the fix is
 `7fbedc70e`; the comparison restores only `reservation.ts` from `958a4992c` in the same
 profiling checkout. Both versions use the same instrumentation and fixture construction.
+These measurements predate the common verification improvements in #277; they remain historical
+evidence for #250 and must be remeasured on an integrated revision before claiming current costs.
 The checked-in [samples](results.csv) contain all 96 acknowledgement/flush measurements.
 
 ## Method and limits
@@ -129,7 +131,8 @@ that older Engine (`SPEC_SOURCE_INVALID`). This also affects ordinary Specificat
 creation, which assigns Draft automatically; it is not limited to using the dropdown. Reading a
 legacy manifest does not migrate or rewrite it. Engine, Runtime and CLI must be deployed together;
 rolling back after new writes needs an explicit owner decision. No migration or compatibility
-subsystem is implemented. The breaking-change decision remains with the owner before merge.
+subsystem is implemented. The owner accepted this breaking change on 2026-12-05, with coordinated Engine/Runtime/CLI updates
+and the rollback limitation documented here.
 
 ## Reproduction
 
@@ -138,7 +141,7 @@ Run on Linux after installing dependencies and building prerequisites:
 ```sh
 pnpm turbo run build --filter=@nevo/specflow-engine^...
 pnpm --filter @nevo/specflow-engine exec vitest run test/documents/document-authoring.test.ts src/specs/documents/write/authoring-observation.test.ts
-NEVO_AUTHORING_COST_STDOUT=1 pnpm --filter @nevo/specflow-engine exec vitest run --config ../../tools/benchmarks/document-authoring/vitest.config.mts
+NEVO_AUTHORING_COST_STDOUT=1 pnpm --filter @nevo/specflow-engine exec vitest run --config ../../tools/benchmarks/document-authoring/vitest.config.mjs
 ```
 
 The runner writes full path-grouped JSON to `/tmp/authoring-cost.json`. Override

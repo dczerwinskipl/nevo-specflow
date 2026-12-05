@@ -76,3 +76,11 @@ view even for unsupported document kinds. Switching tabs cannot transfer an erro
 surfaces refresh from authoritative results; there is no second persisted UI state cache.
 
 No new state filter, bulk action, history view or automatic agent completion policy is included.
+
+## Deployment compatibility
+
+The owner accepted the registry format extension on 2026-12-05. Update Engine, Runtime and CLI
+together. Current readers accept older manifests without rewriting them. Older Engine versions
+reject manifests containing `authoring`, including documents that receive Draft automatically on
+creation. Rolling back after such writes requires separate handling; no compatibility or migration
+subsystem is part of this feature.

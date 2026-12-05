@@ -78,7 +78,7 @@ it.each(['mock', 'undispatched', 'confirmed', 'uncertain', 'telemetry'] as const
       if (message.id === 4) {
         if (scenario !== 'telemetry') ready();
         else send(5, { op: 'fact', sessionId, turnId: admission.turnId, invocationId: admission.invocationId,
-          driverSeq: 2, fact: { kind: 'usage', sampleId: 'pending-publication', basis: 'turn-total', counters: { inputTokens: 19 } },
+          driverSeq: 2, fact: { kind: 'usage', sampleId: 'pending-publication', basis: 'turn-total', counters: { inputTokens: 19, cachedTokens: 0, cacheWriteTokens: 0 } },
         });
       }
       if (message.id === 5) ready();

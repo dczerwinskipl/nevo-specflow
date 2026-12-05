@@ -60,7 +60,14 @@ A telemetry GET projects stored Session/Turn observations without starting provi
 ### Account limits
 
 - Each account/model window has an opaque ID, unit (tokens/requests/credits/percent), optional native reset time and measured used/remaining/limit values.
-- Do not sum unrelated windows or percentages, derive remaining/subscription balance from Session usage, or expose secret account identity. Share the provider cache internally, fenced by account/credential generation.
+- Do not sum unrelated windows or percentages, derive remaining/subscription balance from Session usage, or expose secret account identity.
+- **One account state, shared by its Sessions.** Limits belong to the provider account, not to a Session. The Session SQLite owner keeps one row per provider, opaque account scope and window (`persistence/provider-limits.ts`); the window identity already encodes the quota window and its model scope. The credential generation never keys a row: it only fences in-flight refresh results. The account scope never leaves the store (no snapshot, ETag or SSE field carries it). There is no per-Session copy, and no migration of the earlier per-Session gauges.
+- **Ordering.** Each window keeps its own observation time; a reading older than the stored window is ignored, so a late or out-of-order event never replaces fresher data. A native push (`windowUpdate`: Claude `rate_limit_event`, Codex `account/rateLimits/updated`) updates only its windows. A full snapshot (a refresh read) updates its windows and drops the windows older than itself that it no longer reports. The latest full snapshot is a per-account watermark: any observation older than it is ignored, so a late event never resurrects a window the snapshot dropped (no history of deleted windows is kept).
+- **What the observation time guarantees.** Neither provider reports when it observed a limit: Claude's `rate_limit_event` (`rate_limit_info`: status, utilization, reset time, window type; checked against the Agent SDK 0.3.337 types) and Codex's `RateLimitSnapshot` (checked against the codex-cli 0.167 app-server schema) carry no timestamp. So a native event is stamped with the Worker's clock when the Worker writes it. Within one native process this is the order the provider emitted the events (one stream, facts written in `driverSeq` order). Across processes (two Sessions, or a native event and a refresh read) it is the order the events reached the Worker, not necessarily the order the provider observed them; the difference is the delivery latency of each pipeline. A refresh read is stamped when the read is requested, not when it completes or is written, so a slow read never overwrites a native event that arrived while it was in flight; it may in turn lose to such an event even when its own values were newer. An account keeps at most 16 windows: a new one displaces the least recently observed, and a native fact never fails for it.
+- **Which Sessions see it.** A Session reads the windows of its provider and the provider's current account. A Session that never ran a native Turn (no account binding yet) shows the current account's limits; a Session bound to another account than the current one shows none (unavailable), never another account's data. An account switch therefore never shows the old account's windows under the new one.
+- **Known behaviour: never-run Sessions follow the live account.** Their projection uses the provider's current account at read time, so an account switch outside the Runtime changes what they show at their next read without a `telemetry` event of its own.
+- **Fan-out.** When readers would see a change (a window value changes, or a stale or absent reading turns fresh), the same transaction schedules a deferred telemetry publication (the 500 ms outbox below) for every non-archived Session of the provider bound to that account or not bound yet, across the whole Runtime store (active, idle or settled Sessions). A newer observation of the same values only renews freshness and the expiry; it publishes nothing. An archived Session reads the current state when it is opened. Each publication is a new telemetry `revision` and a durable `telemetry` event; it is not Session activity and never moves the Session's `updatedAt` or list position. Authorization still applies per Session at read time.
+- **Timing is visible without the limits grant.** A viewer without `session.view-provider-limits` never receives limit values, but sees the telemetry revision and `telemetry` events move when the account's limits change or expire.
 
 ### Context gauges
 
@@ -86,8 +93,8 @@ A telemetry GET projects stored Session/Turn observations without starting provi
 
 ### Expiry and account fencing
 
-- Account and context observations expire within 60 seconds, including after terminal Turn/restart. Settled usage/cost has no TTL but retains coverage status.
-- `staleAt` marks stale on GET without writes and invalidates subscribers; reads stay correct even without subscribers.
+- Account and context observations expire within 60 seconds, including after terminal Turn/restart. Settled usage/cost has no TTL but retains coverage status. An account reading is observed at, and turns stale with, its oldest window.
+- `staleAt` marks stale on GET without writes and invalidates subscribers; reads stay correct even without subscribers. The context gauge is invalidated by its Session's watcher; account limits by a durable expiry of the account reading, which publishes to every Session of the account like any other change, also after a restart.
 - An account changed outside Runtime is detected at the next identity check, not by GET. Old data ages to stale, never claims the new identity.
 - Fence native producer samples by invocation, native context, account and credential generation.
 
@@ -109,15 +116,16 @@ A telemetry GET projects stored Session/Turn observations without starting provi
 ### Scheduler and cooldown
 
 - Only **account-scoped limits refresh** currently runs. Do not advertise context refresh without native-context affinity.
-- Provider/account cooldown is 30 seconds across credential renewal; exceeding it returns `429` with `Retry-After`. At most one native read per binding runs, for up to 10 seconds. Cached GET never waits.
+- Provider/account cooldown is 30 seconds across credential renewal. A request within it starts no native read. When a successful read of the account ran within the cooldown, it is accepted (`202`): it joins the read of its binding, or settles at once after a credential renewal, and the Session shows the account's shared limits. A failed read shares nothing: within its cooldown a request gets `429` with `Retry-After`, as does a request exceeding refresh capacity. At most one native read per binding runs, for up to 10 seconds. Cached GET never waits.
+- A refresh result updates the shared account limits (and so every Session of the account); a failed refresh concerns only the requesting Session: when the shared reading is stale (or absent) it explains it with `REFRESH_FAILED`, never turning a fresh shared reading stale, until a later account observation supersedes it.
 - Refresh must not send prompts, replay/resume Turns, edit workspaces, change models or repair authentication.
 - Project visibility and refreshability independently. Permission changes re-project data and revoke SSE access; absent limits permission must not leak account windows through other groups.
 
 ## Persistence, migration and supported sources
 
-- All canonical counters, outbox and freshness are coordinated by the
-  existing SQLite Session owner. Shared provider-limit cache belongs to
-  provider integration, not a second Session lifecycle/ledger writer.
+- All canonical counters, shared account limits, outbox and freshness are
+  coordinated by the existing SQLite Session owner, the only writer; no
+  provider integration keeps a second copy.
   Reject overflows, invalid timestamps, impossible token breakdowns and
   unrepresentable native cost; a snapshot is limited to **32 KiB UTF-8**.
 
@@ -137,12 +145,14 @@ A telemetry GET projects stored Session/Turn observations without starting provi
 - Supported observations remain provider-specific and **must be verified
   against current adapters and fixtures** before promising a field:
   Claude captures native Turn tokens/cache and native limit windows;
-  Codex captures cumulative tokens/current context and explicit read-only
-  account limits; Antigravity captures cumulative/reasoning/cache-read
+  Codex captures cumulative tokens/current context, native rolling
+  account-limit updates and explicit read-only account limits; Antigravity
+  captures cumulative/reasoning/cache-read
   counters. Any unsupported money/context value remains unavailable.
   The [provider roadmap](../../ideas/specflow-runtime/provider-migration-plan.md)
   is not implemented contract coverage.
 - Verification should include partial accounting and restart, provenance,
   account change/late samples, compaction, 403 vs 304 isolation,
-  idempotent/coalesced/429 refresh, SSE replay/race and expiry, and slow
+  idempotent/coalesced/cooldown refresh, shared limits across Sessions and
+  accounts, SSE replay/race and expiry, and slow
   readers. Idle subscribers must not induce native provider calls.

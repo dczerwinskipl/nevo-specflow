@@ -31,6 +31,12 @@ Each reading reports availability, freshness, provenance and coverage independen
 Missing measurements are not zero. Refresh can report that a group is unavailable or
 unsupported; it does not grant access to provider account limits.
 
+Account limits belong to the provider account: every Session of the provider's current
+account reads the same latest windows (a Session bound to another account reads none), and a
+change publishes a `telemetry` event to each non-archived one. A refresh within the account
+cooldown starts no new native read: after a successful read it is accepted and shows the shared
+limits; after a failed one it returns `429` with `Retry-After`.
+
 The request and response schemas, bounds, ETags, errors and authorization requirements
 are in [OpenAPI](openapi.md), tag `Session Telemetry`.
 

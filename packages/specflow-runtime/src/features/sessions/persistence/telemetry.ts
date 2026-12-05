@@ -11,6 +11,7 @@ import type {
 import type { StoreDatabase } from './database';
 import type { StoredSession, StoredTurn, DriverFact } from './protocol';
 import { fail, stable } from './encoding';
+import { createProviderLimits } from './provider-limits';
 import {
   normalizeTokenUsage,
   usageSemantics,
@@ -59,10 +60,8 @@ interface Ledger {
   latest?: TurnLedger;
   context?: TelemetryReading<TelemetryContextUsage>;
   contextScope?: string;
-  limits?: TelemetryReading<TelemetryLimitsUsage>;
-  limitsScope?: string;
-  limitsGeneration?: string;
-  limitWindowTimes?: Record<string, string>;
+  /** This Session's last limits refresh failed at; a later account observation supersedes it. */
+  limitsRefreshFailedAt?: string;
   observationFence?: { scope: string; generation: string };
   refresh: TelemetrySnapshot['refresh'];
   refreshOwner?: string;
@@ -136,6 +135,7 @@ export function createSessionTelemetry(
   },
 ) {
   const { get, all, run, now, emit } = deps;
+  const sharedLimits = createProviderLimits({ get, all, run, now });
   const readJson = <T>(sql: string, ...args: string[]): T | undefined => {
     const row = get(sql, ...args);
 
@@ -183,18 +183,47 @@ export function createSessionTelemetry(
 
   function nextPublicationAt(): number | undefined {
     const row = get('SELECT due FROM telemetry_publications ORDER BY due,session LIMIT 1');
+    const due = row ? Number(row.due) : undefined;
+    const expiry = sharedLimits.nextExpiry();
 
-    return row ? Number(row.due) : undefined;
+    return due === undefined || expiry === undefined ? (due ?? expiry) : Math.min(due, expiry);
+  }
+
+  /**
+   * Account limits changed (or turned stale) for every Session that may project them: those bound
+   * to the account and those not bound to any account yet, which project the provider's current
+   * account. Archived Sessions are skipped: they show the current reading when opened. Each gets a
+   * deferred publication; authorization stays with each Session's read.
+   */
+  function invalidateLimits(provider: string, account: string) {
+    const due = Date.parse(now()) + PUBLICATION_WINDOW_MS;
+    const sessions = all(
+      'SELECT s.id FROM sessions s LEFT JOIN provider_contexts c ON c.session=s.id WHERE s.provider=? AND s.archived_at IS NULL AND (c.scope IS NULL OR c.scope=?)',
+      provider,
+      account,
+    );
+    for (const row of sessions) {
+      run('INSERT OR IGNORE INTO telemetry_publications VALUES(?,?)', String(row.id), due);
+    }
+
+    if (sessions.length) {
+      deps.schedulePublication(due);
+    }
   }
 
   function publishDue(nowMs: number) {
+    for (const { provider, account } of sharedLimits.takeExpired(nowMs)) {
+      invalidateLimits(provider, account);
+    }
+
     for (const row of all(
       'SELECT session FROM telemetry_publications WHERE due<=? ORDER BY due,session LIMIT ?',
       nowMs,
       PUBLICATION_BATCH_SIZE,
     )) {
       const sid = String(row.session);
-      publish(deps.session(sid), load(sid).revision);
+      // Every publication is a new revision: shared account limits change without a ledger write.
+      save(deps.session(sid), load(sid));
     }
   }
 
@@ -409,56 +438,19 @@ export function createSessionTelemetry(
     update(s, old, true);
   }
 
+  /** A native push updates only its windows; a full read snapshot also drops absent older ones. */
   function limitsObservation(
-    data: Ledger,
+    s: StoredSession,
     fact: Extract<Measurement, { metric: 'limits' }>,
     observedAt: string,
-    scope?: string,
-    generation?: string,
+    account: string,
   ) {
-    const windows = new Map<
-      string,
-      { window: TelemetryLimitsUsage['windows'][number]; at: string }
-    >();
-    const previous = data.limits;
+    const provider = s.snapshot.session.providerId;
     if (
-      fact.windowUpdate &&
-      scope !== undefined &&
-      data.limitsScope === scope &&
-      data.limitsGeneration === generation &&
-      previous?.value &&
-      previous.observedAt
+      sharedLimits.observe(provider, account, fact.value.windows, observedAt, !fact.windowUpdate)
     ) {
-      for (const window of previous.value.windows) {
-        windows.set(window.windowId, {
-          window,
-          at: data.limitWindowTimes?.[window.windowId] ?? previous.observedAt,
-        });
-      }
+      invalidateLimits(provider, account);
     }
-
-    for (const window of fact.value.windows) {
-      windows.set(window.windowId, { window, at: observedAt });
-    }
-
-    if (windows.size > 16) {
-      fail('SESSION_PAYLOAD_TOO_LARGE', 'Too many telemetry limit windows.');
-    }
-
-    const oldest = [...windows.values()].map((item) => item.at).sort()[0] ?? observedAt;
-    const staleAt = new Date(Date.parse(oldest) + 60_000).toISOString();
-    data.limits = {
-      status: 'available',
-      freshness: staleAt <= now() ? 'stale' : 'fresh',
-      observedAt: oldest,
-      staleAt,
-      source: 'provider-reported',
-      refreshable: false,
-      value: { windows: [...windows.values()].map((item) => item.window) },
-    };
-    data.limitWindowTimes = Object.fromEntries([...windows].map(([id, item]) => [id, item.at]));
-    data.limitsScope = scope;
-    data.limitsGeneration = generation;
   }
 
   function measurement(s: StoredSession, t: StoredTurn, f: Measurement) {
@@ -506,31 +498,28 @@ export function createSessionTelemetry(
         return;
       }
 
-      const reading = {
-        status: 'available' as const,
-        freshness: 'fresh' as const,
-        observedAt: now(),
-        source: 'provider-reported' as const,
+      if (f.metric === 'limits') {
+        // Limits belong to the account the native invocation is bound to.
+        if (typeof scope === 'string' && scope) {
+          limitsObservation(s, f, now(), scope);
+        }
+
+        return;
+      }
+
+      const observedAt = now();
+      // A native occupancy gauge is an observation, not a perpetual claim
+      // that the external context remains unchanged after EOF or Runtime exit.
+      data.context = {
+        status: 'available',
+        freshness: 'fresh',
+        observedAt,
+        staleAt: new Date(Date.parse(observedAt) + 60_000).toISOString(),
+        source: 'provider-reported',
         refreshable: false,
         value: f.value,
       };
-      if (f.metric === 'context') {
-        // A native occupancy gauge is an observation, not a perpetual claim
-        // that the external context remains unchanged after EOF or Runtime exit.
-        data.context = {
-          ...reading,
-          staleAt: new Date(Date.parse(reading.observedAt) + 60_000).toISOString(),
-        } as TelemetryReading<TelemetryContextUsage>;
-        data.contextScope = typeof scope === 'string' ? scope : undefined;
-      } else {
-        limitsObservation(
-          data,
-          f,
-          reading.observedAt,
-          typeof scope === 'string' ? scope : undefined,
-        );
-      }
-
+      data.contextScope = typeof scope === 'string' ? scope : undefined;
       save(s, data, true);
 
       return;
@@ -734,12 +723,41 @@ export function createSessionTelemetry(
         expectedScope === undefined || data.contextScope !== expectedScope
           ? unavailable('NOT_OBSERVED')
           : projectGauge(data.context),
-      limits:
-        expectedScope === undefined || data.limitsScope !== expectedScope
-          ? unavailable('NOT_OBSERVED')
-          : projectGauge(data.limits),
+      limits: limitsReading(s, data, expectedScope),
       refresh: data.refresh,
     };
+  }
+
+  /**
+   * A Session reads the shared limits of the provider's current account (`expectedScope`), unless
+   * it is bound to another account: then it has none, never the other account's windows.
+   */
+  function limitsReading(
+    s: StoredSession,
+    data: Ledger,
+    expectedScope: string | undefined,
+  ): TelemetryReading<TelemetryLimitsUsage> {
+    const bound = get(
+      'SELECT scope FROM provider_contexts WHERE session=?',
+      s.snapshot.session.sessionId,
+    )?.scope;
+    if (!expectedScope || (bound !== undefined && bound !== expectedScope)) {
+      return unavailable('NOT_OBSERVED');
+    }
+
+    const shared = sharedLimits.read(s.snapshot.session.providerId, expectedScope);
+    const failedAt = data.limitsRefreshFailedAt;
+    if (!shared) {
+      return failedAt ? unavailable('REFRESH_FAILED') : unavailable('NOT_OBSERVED');
+    }
+
+    const { latestAt, ...reading } = shared;
+
+    // A failed refresh of this Session explains a stale reading only: a fresh shared reading stays
+    // fresh, and any later account observation supersedes the failure.
+    return reading.freshness === 'stale' && failedAt && latestAt <= failedAt
+      ? { ...reading, reason: 'REFRESH_FAILED' }
+      : reading;
   }
 
   function migrate(): { done: boolean } {
@@ -937,24 +955,21 @@ export function createSessionTelemetry(
 
     data.refresh = { state, groups: state === 'idle' ? [] : groups };
     data.refreshOwner = deps.owner;
+    if (state === 'queued' && groups.includes('limits')) {
+      delete data.limitsRefreshFailedAt; // A failure describes this Session's previous refresh.
+    }
+
     if (failed) {
-      for (const group of groups) {
-        if (group === 'context' || group === 'limits') {
-          const value = data[group];
-          if (group === 'context') {
-            data.context = {
-              ...(data.context ?? unavailable()),
-              freshness: value?.value ? 'stale' : 'unknown',
-              reason: 'REFRESH_FAILED',
-            };
-          } else {
-            data.limits = {
-              ...(data.limits ?? unavailable()),
-              freshness: value?.value ? 'stale' : 'unknown',
-              reason: 'REFRESH_FAILED',
-            };
-          }
-        }
+      if (groups.includes('context')) {
+        data.context = {
+          ...(data.context ?? unavailable()),
+          freshness: data.context?.value ? 'stale' : 'unknown',
+          reason: 'REFRESH_FAILED',
+        };
+      }
+
+      if (groups.includes('limits')) {
+        data.limitsRefreshFailedAt = now();
       }
     }
 
@@ -989,22 +1004,25 @@ export function createSessionTelemetry(
         fail('CAPABILITY_UNSUPPORTED', 'Cost refresh requires a native Turn.');
       }
 
+      if (f.metric === 'limits') {
+        if (!expectedScope) {
+          fail('SESSION_INPUT_INVALID', 'Account limits require an account scope.');
+        }
+
+        limitsObservation(s, f, observedAt, expectedScope);
+        continue;
+      }
+
       const data = load(s.snapshot.session.sessionId);
-      const reading = {
-        status: 'available' as const,
-        freshness: 'fresh' as const,
+      data.context = {
+        status: 'available',
+        freshness: 'fresh',
         observedAt,
-        source: 'provider-reported' as const,
+        source: 'provider-reported',
         refreshable: false,
         value: f.value,
       };
-      if (f.metric === 'context') {
-        data.context = reading as TelemetryReading<TelemetryContextUsage>;
-        data.contextScope = expectedScope;
-      } else {
-        limitsObservation(data, f, observedAt, expectedScope, expectedGeneration);
-      }
-
+      data.contextScope = expectedScope;
       save(s, data);
     }
   }
@@ -1019,13 +1037,10 @@ export function createSessionTelemetry(
       return;
     }
 
+    // Shared account limits are keyed by account: a new binding retires nothing of them.
     data.observationFence = { scope, generation };
     if (data.contextScope !== scope) {
       data.context = unavailable('NOT_OBSERVED');
-    }
-
-    if (data.limitsScope !== scope || data.limitsGeneration !== generation) {
-      data.limits = unavailable('NOT_OBSERVED');
     }
 
     save(s, data);
@@ -1055,31 +1070,26 @@ export function createSessionTelemetry(
     return true;
   }
 
+  /** The context gauge's expiry; shared account limits expire through `publishDue`. */
   function expiryDeadline(s: StoredSession): number | undefined {
-    const { context, limits } = load(s.snapshot.session.sessionId);
-    const deadlines = [context, limits].flatMap((reading) =>
-      reading?.freshness === 'fresh' && reading.staleAt ? [Date.parse(reading.staleAt)] : [],
-    );
+    const { context } = load(s.snapshot.session.sessionId);
 
-    return deadlines.length ? Math.min(...deadlines) : undefined;
+    return context?.freshness === 'fresh' && context.staleAt
+      ? Date.parse(context.staleAt)
+      : undefined;
   }
 
   function expire(s: StoredSession) {
     const data = load(s.snapshot.session.sessionId);
-    let changed = false;
-    for (const key of ['limits', 'context'] as const) {
-      const reading = data[key];
-      if (reading?.freshness === 'fresh' && reading.staleAt && reading.staleAt <= now()) {
-        reading.freshness = 'stale';
-        changed = true;
-      }
+    const context = data.context;
+    if (context?.freshness !== 'fresh' || !context.staleAt || context.staleAt > now()) {
+      return false;
     }
 
-    if (changed) {
-      save(s, data);
-    }
+    context.freshness = 'stale';
+    save(s, data);
 
-    return changed;
+    return true;
   }
 
   return {

@@ -50,6 +50,16 @@ function fixture(providerId = 'mock') {
     },
   } as StoredSession;
   const events: unknown[] = [];
+  // Account limits reach the Sessions recorded in the store.
+  run(
+    'INSERT INTO sessions(id,project,seq,ordinal,data,provider) VALUES(?,?,?,?,?,?)',
+    s.snapshot.session.sessionId,
+    'project',
+    0,
+    0,
+    JSON.stringify(s),
+    providerId,
+  );
   const deps = {
     owner: 'test-runtime',
     get,
@@ -148,9 +158,11 @@ describe('materialized Session telemetry', () => {
     f.telemetry.publishDue(deadline - 1);
     expect(f.events).toEqual([]);
     f.telemetry.publishDue(deadline);
+    // A publication is a revision of its own: shared account limits change without a ledger write.
     expect(f.events).toEqual([
-      { kind: 'telemetry', changes: { telemetryRevision: snapshot.revision } },
+      { kind: 'telemetry', changes: { telemetryRevision: snapshot.revision + 1 } },
     ]);
+    expect(f.telemetry.read(f.s).revision).toBe(snapshot.revision + 1);
 
     f.setTime('2026-10-31T12:00:01.000Z');
     f.telemetry.measurement(f.s, t, dollars('final', '0.3', 'delta'));
@@ -475,7 +487,7 @@ describe('materialized Session telemetry', () => {
 
     f.db.exec('PRAGMA user_version=1');
     initializeSessionSchema(f.db, f.get);
-    expect(f.get('PRAGMA user_version')?.user_version).toBe(3);
+    expect(f.get('PRAGMA user_version')?.user_version).toBe(4);
     expect(f.telemetry.read(f.s).usage.session).toMatchObject({
       status: 'unavailable',
       reason: 'BASELINE_MISSING',
@@ -507,7 +519,7 @@ describe('materialized Session telemetry', () => {
     expect(f.telemetry.migrate()).toEqual({ done: true });
   });
 
-  it('persists expiry, preserves failed-refresh observations and fences account limits', () => {
+  it('publishes shared limits expiry once, preserves failed-refresh observations and fences account limits', () => {
     const f = fixture();
     f.telemetry.create(f.s);
     const sample: Extract<DriverFact, { kind: 'measurement' }> = {
@@ -521,11 +533,17 @@ describe('materialized Session telemetry', () => {
       status: 'unavailable',
       reason: 'NOT_OBSERVED',
     });
+    f.telemetry.publishDue(Date.parse('2026-10-31T12:00:00.500Z'));
+    const published = f.events.length;
+    // The stale instant is itself a change for the Session's viewers, published once.
+    expect(f.telemetry.nextPublicationAt()).toBe(Date.parse('2026-10-31T12:01:00.000Z'));
     f.setTime('2026-10-31T12:01:01.000Z');
-    expect(f.telemetry.expire(f.s)).toBe(true);
-    const revision = f.telemetry.read(f.s).revision;
-    expect(f.telemetry.expire(f.s)).toBe(false);
-    expect(f.telemetry.read(f.s).revision).toBe(revision);
+    f.telemetry.publishDue(Date.parse('2026-10-31T12:01:01.000Z'));
+    expect(f.telemetry.nextPublicationAt()).toBe(Date.parse('2026-10-31T12:01:01.500Z'));
+    f.telemetry.publishDue(Date.parse('2026-10-31T12:01:01.500Z'));
+    expect(f.events).toHaveLength(published + 1);
+    expect(f.telemetry.nextPublicationAt()).toBeUndefined();
+    expect(f.telemetry.read(f.s, 'account-a').limits.freshness).toBe('stale');
     f.telemetry.refreshState(f.s, 'idle', ['limits'], true);
     f.reopen();
     expect(f.telemetry.read(f.s, 'account-a').limits).toMatchObject({
@@ -673,7 +691,8 @@ describe('materialized Session telemetry', () => {
         'credential-one',
       ),
     ).toThrow('generation changed');
-    expect(f.telemetry.read(f.s, 'account-a').limits.status).toBe('unavailable');
+    // A renewed credential fences the old read but retires nothing of the account's limits.
+    expect(f.telemetry.read(f.s, 'account-a').limits.status).toBe('available');
     f.setTime('2026-10-31T12:01:10.000Z');
     f.telemetry.observations(
       f.s,
@@ -969,7 +988,9 @@ describe('materialized Session telemetry', () => {
       });
       await admit('login-a');
       await observe('login-a');
-      expect((await service.snapshot(sessionId)).limits.status).toBe('available');
+      const { limits: observed } = await service.snapshot(sessionId);
+      expect(observed.status).toBe('available');
+      const limitsAt = observed.observedAt;
       await expect(
         service.refresh(sessionId, 'actor', { requestId: randomUUID(), groups: ['limits'] }),
       ).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
@@ -986,7 +1007,9 @@ describe('materialized Session telemetry', () => {
         value: { contextGeneration: 'old-native-context', occupiedTokens: 50 },
       });
       const retired = await service.snapshot(sessionId);
-      expect(retired.limits.status).toBe('unavailable');
+      // Limits are keyed by account: account A's windows stay A's, and the late fact from the
+      // switched invocation is fenced out (its observation time would otherwise be renewed).
+      expect(retired.limits).toMatchObject({ status: 'available', observedAt: limitsAt });
       expect(retired.context.status).toBe('unavailable');
       expect(retired.refresh.state).toBe('idle');
       expect(retired.usage.session).toMatchObject({ value: { inputTokens: 10 } });
@@ -1553,5 +1576,323 @@ describe('cumulative provider usage in the telemetry ledger', () => {
       },
     });
     expect(validateTelemetrySnapshot({ ...snapshot, accessRevision: 'a' })).toBe(true);
+  });
+});
+
+/** Several Sessions in one in-memory store: one ledger owner, shared account limits. */
+function sharedFixture() {
+  const db = new DatabaseSync(':memory:');
+  databases.push(db);
+  let time = '2026-10-31T12:00:00.000Z';
+  const get = (sql: string, ...args: SQLInputValue[]) =>
+    db.prepare(sql).get(...args) as Row | undefined;
+  const run = (sql: string, ...args: SQLInputValue[]) => db.prepare(sql).run(...args);
+  initializeSessionSchema(db, get);
+  const sessions = new Map<string, StoredSession>();
+  const events: { sessionId: string; kind: string }[] = [];
+  const deps = {
+    owner: 'test-runtime',
+    get,
+    all: (sql: string, ...args: SQLInputValue[]) => db.prepare(sql).all(...args) as Row[],
+    run,
+    now: () => time,
+    session: (id: string) => sessions.get(id)!,
+    schedulePublication: () => undefined,
+    emit: (s: StoredSession, kind: string) => {
+      s.snapshot.eventSeq++;
+      events.push({ sessionId: s.snapshot.session.sessionId, kind });
+    },
+  };
+  let telemetry = createSessionTelemetry(deps);
+  /** A Session of the provider, bound to `account` when it has run a native Turn. */
+  function session(providerId: string, account?: string, archived = false) {
+    const sessionId = randomUUID();
+    const s = {
+      ordinal: 0,
+      snapshot: { revision: 0, eventSeq: 0, session: { sessionId, providerId } },
+    } as StoredSession;
+    sessions.set(sessionId, s);
+    run(
+      'INSERT INTO sessions(id,project,seq,ordinal,data,provider,archived_at) VALUES(?,?,?,?,?,?,?)',
+      sessionId,
+      'project',
+      0,
+      0,
+      JSON.stringify(s),
+      providerId,
+      archived ? time : null,
+    );
+    telemetry.create(s);
+    if (account) {
+      run(
+        'INSERT INTO provider_contexts VALUES(?,?,?,?,?,?)',
+        sessionId,
+        randomUUID(),
+        'workspace',
+        1,
+        1,
+        account,
+      );
+    }
+
+    return s;
+  }
+
+  function turn(s: StoredSession) {
+    const t = {
+      invocationId: randomUUID(),
+      cancelRequested: false,
+      summary: { turnId: randomUUID(), state: 'active', createdAt: time },
+    } as StoredTurn;
+    run(
+      'INSERT INTO turns VALUES(?,?,?,?)',
+      t.summary.turnId,
+      s.snapshot.session.sessionId,
+      'active',
+      JSON.stringify(t),
+    );
+
+    return t;
+  }
+
+  return {
+    session,
+    turn,
+    events,
+    get telemetry() {
+      return telemetry;
+    },
+    setTime: (next: string) => {
+      time = next;
+    },
+    reopen: () => {
+      telemetry = createSessionTelemetry(deps);
+    },
+  };
+}
+
+const claudeWindow = (
+  sampleId: string,
+  windowId: string,
+  used: string,
+  windowUpdate = true,
+): Extract<DriverFact, { kind: 'measurement'; metric: 'limits' }> => ({
+  kind: 'measurement',
+  metric: 'limits',
+  sampleId,
+  ...(windowUpdate ? { windowUpdate: true as const } : {}),
+  value: { windows: [{ windowId, scope: 'account', unit: 'percent', used }] },
+});
+const windowsOf = (reading: Snapshot['limits']) =>
+  reading.status === 'unavailable'
+    ? undefined
+    : Object.fromEntries(reading.value.windows.map((window) => [window.windowId, window.used]));
+
+describe('account limits shared by the Sessions of a provider account', () => {
+  it('shows every Session of the account the latest windows and invalidates idle ones too', () => {
+    const f = sharedFixture();
+    const active = f.session('claude', 'account-a');
+    const idle = f.session('claude', 'account-a');
+    const neverRun = f.session('claude');
+    const otherAccount = f.session('claude', 'account-b');
+    const otherProvider = f.session('codex');
+    const archived = f.session('claude', 'account-a', true);
+    const t = f.turn(active);
+    f.telemetry.measurement(active, t, claudeWindow('five', 'five_hour', '20'));
+    const idleRevision = f.telemetry.read(idle, 'account-a').revision;
+
+    for (const s of [active, idle, neverRun]) {
+      expect(windowsOf(f.telemetry.read(s, 'account-a').limits)).toEqual({ five_hour: '20' });
+    }
+
+    // Another account never sees these windows, nor does another provider.
+    expect(f.telemetry.read(otherAccount, 'account-b').limits).toMatchObject({
+      status: 'unavailable',
+      reason: 'NOT_OBSERVED',
+    });
+    expect(f.telemetry.read(otherProvider, 'account-a').limits.status).toBe('unavailable');
+    // A Session bound to account A shows nothing while the provider account is B.
+    expect(f.telemetry.read(active, 'account-b').limits.status).toBe('unavailable');
+    expect(f.telemetry.read(neverRun, 'account-b').limits.status).toBe('unavailable');
+
+    // One deferred, durable publication per affected Session, each a new revision; an archived
+    // Session reads the current state when it is opened.
+    f.telemetry.publishDue(Date.parse('2026-10-31T12:00:00.500Z'));
+    expect(f.events.map((event) => event.sessionId).sort()).toEqual(
+      [active, idle, neverRun].map((s) => s.snapshot.session.sessionId).sort(),
+    );
+    expect(f.events.every((event) => event.kind === 'telemetry')).toBe(true);
+    expect(f.telemetry.read(idle, 'account-a').revision).toBeGreaterThan(idleRevision);
+
+    // A newer observation from the idle Session (its refresh) updates the active one too.
+    f.setTime('2026-10-31T12:00:20.000Z');
+    f.telemetry.observations(
+      idle,
+      [claudeWindow('refresh', 'five_hour', '30', false)],
+      'account-a',
+      '2026-10-31T12:00:15.000Z',
+    );
+    expect(windowsOf(f.telemetry.read(active, 'account-a').limits)).toEqual({ five_hour: '30' });
+    expect(windowsOf(f.telemetry.read(archived, 'account-a').limits)).toEqual({ five_hour: '30' });
+
+    // A late reading older than the stored window never replaces it.
+    f.setTime('2026-10-31T12:00:10.000Z');
+    f.telemetry.measurement(active, t, claudeWindow('late', 'five_hour', '25'));
+    expect(windowsOf(f.telemetry.read(idle, 'account-a').limits)).toEqual({ five_hour: '30' });
+
+    // The shared state outlives the module instance that wrote it.
+    f.reopen();
+    expect(f.telemetry.read(neverRun, 'account-a').limits).toMatchObject({
+      observedAt: '2026-10-31T12:00:15.000Z',
+      value: { windows: [{ windowId: 'five_hour', used: '30' }] },
+    });
+  });
+
+  it('publishes a renewed reading only when its values change or it turns fresh again', () => {
+    const f = sharedFixture();
+    const s = f.session('claude', 'account-a');
+    const t = f.turn(s);
+    const pending = () =>
+      f.telemetry.nextPublicationAt() !== undefined &&
+      f.telemetry.nextPublicationAt()! < Date.parse('2026-10-31T12:01:00.000Z');
+    f.telemetry.measurement(s, t, claudeWindow('one', 'five_hour', '20'));
+    expect(pending()).toBe(true);
+    f.telemetry.publishDue(Date.parse('2026-10-31T12:00:00.500Z'));
+    // The same value observed again only renews freshness (and moves the expiry).
+    f.setTime('2026-10-31T12:00:10.000Z');
+    f.telemetry.measurement(s, t, claudeWindow('two', 'five_hour', '20'));
+    expect(pending()).toBe(false);
+    expect(f.telemetry.nextPublicationAt()).toBe(Date.parse('2026-10-31T12:01:10.000Z'));
+    expect(f.telemetry.read(s, 'account-a').limits.observedAt).toBe('2026-10-31T12:00:10.000Z');
+    // A new value is published.
+    f.setTime('2026-10-31T12:00:20.000Z');
+    f.telemetry.measurement(s, t, claudeWindow('three', 'five_hour', '21'));
+    expect(f.telemetry.nextPublicationAt()).toBe(Date.parse('2026-10-31T12:00:20.500Z'));
+    f.telemetry.publishDue(Date.parse('2026-10-31T12:00:20.500Z'));
+    // Expiry is published, and so is the same value turning fresh again.
+    f.setTime('2026-10-31T12:01:20.000Z');
+    f.telemetry.publishDue(Date.parse('2026-10-31T12:01:20.000Z'));
+    expect(f.telemetry.nextPublicationAt()).toBe(Date.parse('2026-10-31T12:01:20.500Z'));
+    f.telemetry.publishDue(Date.parse('2026-10-31T12:01:20.500Z'));
+    expect(f.telemetry.nextPublicationAt()).toBeUndefined();
+    const before = f.events.length;
+    f.setTime('2026-10-31T12:01:30.000Z');
+    f.telemetry.measurement(s, t, claudeWindow('four', 'five_hour', '21'));
+    f.telemetry.publishDue(Date.parse('2026-10-31T12:01:30.500Z'));
+    expect(f.events).toHaveLength(before + 1);
+  });
+
+  it('never lets a slow refresh read overwrite a native event that arrived while it was in flight', () => {
+    const f = sharedFixture();
+    const s = f.session('codex', 'account-a');
+    const t = f.turn(s);
+    // The read is requested at 12:00:05 (its observation time); a native event lands at 12:00:10.
+    f.setTime('2026-10-31T12:00:10.000Z');
+    f.telemetry.measurement(s, t, claudeWindow('native', 'primary', '50'));
+    f.setTime('2026-10-31T12:00:12.000Z');
+    f.telemetry.observations(
+      s,
+      [claudeWindow('read', 'primary', '40', false)],
+      'account-a',
+      '2026-10-31T12:00:05.000Z',
+    );
+    expect(f.telemetry.read(s, 'account-a').limits).toMatchObject({
+      observedAt: '2026-10-31T12:00:10.000Z',
+      value: { windows: [{ windowId: 'primary', used: '50' }] },
+    });
+  });
+
+  it('keeps native windows when a refresh is admitted and merges them with the refresh read', () => {
+    const f = sharedFixture();
+    const s = f.session('claude', 'account-a');
+    const t = f.turn(s);
+    f.telemetry.measurement(s, t, claudeWindow('five', 'five_hour', '20'));
+    // Admission of a refresh binds the credential generation: native windows stay.
+    f.telemetry.observationFence(s, 'account-a', 'credential-one');
+    f.telemetry.refreshState(s, 'queued', ['limits']);
+    expect(windowsOf(f.telemetry.read(s, 'account-a').limits)).toEqual({ five_hour: '20' });
+    f.setTime('2026-10-31T12:00:05.000Z');
+    f.telemetry.observations(
+      s,
+      [claudeWindow('read', 'seven_day', '3', false)],
+      'account-a',
+      '2026-10-31T12:00:05.000Z',
+      'credential-one',
+    );
+    // A full read drops only windows older than itself that it no longer reports.
+    expect(windowsOf(f.telemetry.read(s, 'account-a').limits)).toEqual({ seven_day: '3' });
+    f.telemetry.refreshState(s, 'idle', ['limits'], true, 'credential-one');
+    // A failed refresh never turns the fresh shared reading stale; it explains a stale one.
+    expect(f.telemetry.read(s, 'account-a').limits).toMatchObject({ freshness: 'fresh' });
+    expect(f.telemetry.read(s, 'account-a').limits.reason).toBeUndefined();
+    f.setTime('2026-10-31T12:01:05.000Z');
+    expect(f.telemetry.read(s, 'account-a').limits).toMatchObject({
+      freshness: 'stale',
+      reason: 'REFRESH_FAILED',
+    });
+    // A later account observation from any Session supersedes the failed refresh.
+    f.setTime('2026-10-31T12:01:06.000Z');
+    f.telemetry.measurement(s, t, claudeWindow('newer', 'five_hour', '21'));
+    // Still stale (its oldest window is), but no longer explained by the failed refresh.
+    expect(f.telemetry.read(s, 'account-a').limits).toMatchObject({ freshness: 'stale' });
+    expect(f.telemetry.read(s, 'account-a').limits.reason).toBeUndefined();
+  });
+
+  it('shares native limits with an idle Session through the Worker, durably and across restart', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'nevo-shared-limits-'));
+    let store = await openSessionStore({ directory, projectId: 'shared-limits' });
+    try {
+      const create = () =>
+        store.call<{ sessionId: string }>({
+          op: 'create',
+          actor: 'actor',
+          input: { requestId: randomUUID(), providerId: 'claude', mode: 'read-only' },
+        });
+      const { sessionId: active } = await create();
+      const { sessionId: idle } = await create();
+      const telemetryEvents = async (sessionId: string) =>
+        (
+          await store.call<{ events: { kind: string }[] }>({ op: 'events', sessionId, after: 0 })
+        ).events.filter((event) => event.kind === 'telemetry').length;
+      const before = await telemetryEvents(idle);
+      const updatedAt = async (sessionId: string) =>
+        (
+          await store.call<{ snapshot: { session: { updatedAt: string } } }>({
+            op: 'snapshot',
+            sessionId,
+            actor: 'actor',
+          })
+        ).snapshot.session.updatedAt;
+      const idleUpdatedAt = await updatedAt(idle);
+      const admitted = await store.call<StartAdmission>({
+        op: 'start',
+        sessionId: active,
+        actor: 'actor',
+        nativeScope: 'account-a',
+        nativeWorkspace: directory,
+        input: { requestId: randomUUID(), message: 'limits' },
+      });
+      await store.call({
+        op: 'fact',
+        sessionId: active,
+        turnId: admitted.turnId,
+        invocationId: admitted.invocationId,
+        driverSeq: 1,
+        fact: claudeWindow('native', 'five_hour', '42'),
+      });
+      await vi.waitFor(async () => expect(await telemetryEvents(idle)).toBe(before + 1));
+      // A telemetry publication is not Session activity: the idle Session keeps its place.
+      expect(await updatedAt(idle)).toBe(idleUpdatedAt);
+      const read = (sessionId: string) =>
+        store.call<Snapshot>({ op: 'telemetry', sessionId, expectedScope: 'account-a' });
+      expect(windowsOf((await read(idle)).limits)).toEqual({ five_hour: '42' });
+      await store.close();
+      store = await openSessionStore({ directory, projectId: 'shared-limits' });
+      expect(windowsOf((await read(idle)).limits)).toEqual({ five_hour: '42' });
+      expect(windowsOf((await read(active)).limits)).toEqual({ five_hour: '42' });
+    } finally {
+      await store.close();
+      await rm(directory, { recursive: true, force: true });
+    }
   });
 });

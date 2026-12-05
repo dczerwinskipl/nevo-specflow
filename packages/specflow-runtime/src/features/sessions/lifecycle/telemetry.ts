@@ -5,7 +5,7 @@ import type {
   TelemetrySnapshot,
 } from '@nevo/specflow-contracts/sessions';
 import type { SessionStore } from '../persistence/store';
-import type { SessionDriver } from '../providers/driver';
+import type { ProviderTelemetry, SessionDriver } from '../providers/driver';
 import { validateDriverFact } from '../providers/facts';
 import { SessionError } from '../errors';
 import type { MeasurementFact } from '../persistence/protocol';
@@ -42,6 +42,8 @@ export function createSessionTelemetryService(
     promise: Promise<MeasurementFact[]>;
     controller: AbortController;
     running: boolean;
+    /** The read settled without an observation: there is nothing to share from it. */
+    failed?: boolean;
     observedAt?: string;
     accountKey: string;
     generation: string;
@@ -282,6 +284,8 @@ export function createSessionTelemetryService(
 
         const now = Date.now();
         let cooldownUntil = now;
+        // A successful read of the account within the cooldown: its observation is shared state.
+        let sharedRead = false;
         for (const [cachedKey, previous] of jobs) {
           const expiresAt = previous.at + REFRESH_INTERVAL_MS;
           if (!previous.running && expiresAt <= now) {
@@ -293,25 +297,30 @@ export function createSessionTelemetryService(
             previous.accountKey === accountKey &&
             previous.generation !== binding.credentialGeneration
           ) {
+            sharedRead ||= !previous.running && !previous.failed;
             previous.controller.abort();
             cooldownUntil = Math.max(cooldownUntil, expiresAt);
           }
         }
 
-        // Credential changes fence reads and results, but the rate budget belongs to the account.
-        if (cooldownUntil > now) {
-          throw new TelemetryRateLimited(Math.ceil((cooldownUntil - now) / 1000));
-        }
-
+        // Within the account cooldown no new native read starts: the request joins the read of
+        // this binding, or, after a credential renewal, sees the account's shared limits as they are.
+        // A failed read shares nothing: the request gets the cooldown signal instead.
         let job = jobs.get(key);
-        if (job && !job.running) {
+        if (job && !job.running && job.failed) {
           throw new TelemetryRateLimited(
-            Math.max(1, Math.ceil((REFRESH_INTERVAL_MS - Date.now() + job.at) / 1000)),
+            Math.max(1, Math.ceil((REFRESH_INTERVAL_MS - now + job.at) / 1000)),
           );
         }
 
+        if (!job && cooldownUntil > now && !sharedRead) {
+          throw new TelemetryRateLimited(Math.ceil((cooldownUntil - now) / 1000));
+        }
+
+        const shared = !job && cooldownUntil > now;
         if (
           !job &&
+          !shared &&
           (jobs.size >= MAX_BINDINGS ||
             [...jobs.values()].filter((value) => value.running).length >= 8)
         ) {
@@ -329,7 +338,7 @@ export function createSessionTelemetryService(
           return admitted.receipt;
         }
 
-        if (!job) {
+        if (!job && !shared) {
           const created: Job = {
             at: Date.now(),
             controller,
@@ -339,6 +348,10 @@ export function createSessionTelemetryService(
             generation: binding.credentialGeneration,
           };
           created.promise = within(async () => {
+            // Stamped when the read is requested, never when it completes or is written: providers
+            // report no observation time, and a slow read must not overwrite a native event that
+            // arrived while it was in flight.
+            const requestedAt = new Date().toISOString();
             const measurements = await provider.refresh({ groups: input.groups, binding }, signal);
             signal.throwIfAborted();
             for (const measurement of measurements) {
@@ -370,60 +383,30 @@ export function createSessionTelemetryService(
               );
             }
 
-            created.observedAt = new Date().toISOString();
+            created.observedAt = requestedAt;
 
             return measurements;
-          }, signal).finally(() => {
-            created.running = false;
-          });
+          }, signal)
+            .catch((error: unknown) => {
+              created.failed = true;
+
+              throw error;
+            })
+            .finally(() => {
+              created.running = false;
+            });
           void created.promise.catch(() => undefined);
           jobs.set(key, created);
           job = created;
         }
 
+        const read = job;
         const promise = (async () => {
           try {
-            await retryStoreBusy(
-              () =>
-                store.call({
-                  op: 'telemetry-refresh-state',
-                  sessionId,
-                  state: 'running',
-                  groups: input.groups,
-                  expectedGeneration: binding.credentialGeneration,
-                }),
-              () => !stopped,
-            );
-            const measurements = await job.promise;
-            if (stopped) {
-              return;
+            if (read) {
+              await publish(read, provider);
             }
 
-            await serialize(async () => {
-              if (stopped) {
-                return;
-              }
-
-              const finalBinding = await within(() => provider.binding(signal), signal);
-              if (
-                finalBinding.accountScope !== binding.accountScope ||
-                finalBinding.credentialGeneration !== binding.credentialGeneration
-              ) {
-                throw new SessionError(
-                  'PROVIDER_UNAVAILABLE',
-                  'Telemetry credential generation changed before publication.',
-                );
-              }
-
-              await store.call({
-                op: 'telemetry-observations',
-                sessionId,
-                measurements,
-                expectedScope: binding.accountScope,
-                expectedGeneration: binding.credentialGeneration,
-                observedAt: job.observedAt,
-              });
-            });
             await retryStoreBusy(
               () =>
                 store.call({
@@ -456,6 +439,51 @@ export function createSessionTelemetryService(
         void promise.finally(() => completions.delete(promise)).catch(() => undefined);
 
         return admitted.receipt;
+
+        /** Publishes the read's observations to the shared account limits. */
+        async function publish(read: Job, source: ProviderTelemetry) {
+          await retryStoreBusy(
+            () =>
+              store.call({
+                op: 'telemetry-refresh-state',
+                sessionId,
+                state: 'running',
+                groups: input.groups,
+                expectedGeneration: binding.credentialGeneration,
+              }),
+            () => !stopped,
+          );
+          const measurements = await read.promise;
+          if (stopped) {
+            return;
+          }
+
+          await serialize(async () => {
+            if (stopped) {
+              return;
+            }
+
+            const finalBinding = await within(() => source.binding(signal), signal);
+            if (
+              finalBinding.accountScope !== binding.accountScope ||
+              finalBinding.credentialGeneration !== binding.credentialGeneration
+            ) {
+              throw new SessionError(
+                'PROVIDER_UNAVAILABLE',
+                'Telemetry credential generation changed before publication.',
+              );
+            }
+
+            await store.call({
+              op: 'telemetry-observations',
+              sessionId,
+              measurements,
+              expectedScope: binding.accountScope,
+              expectedGeneration: binding.credentialGeneration,
+              observedAt: read.observedAt,
+            });
+          });
+        }
       });
     } catch (error) {
       if (error instanceof SessionError || error instanceof TelemetryRateLimited) {

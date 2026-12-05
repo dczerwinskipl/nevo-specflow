@@ -123,6 +123,27 @@ describe('workflow mutation Git process budget (per operation)', () => {
     expect(finish.spawns.length).toBeLessThanOrEqual(42);
   }, 240_000);
 
+  it('proves the repository once per Create journal step, not once per check', async () => {
+    const { engine } = await linkedSpecification();
+
+    const create = await countGit(() =>
+      createSpecificationForTesting(engine, {
+        operationId: randomUUID(),
+        title: 'Second',
+        created: '2026-11-15',
+        archetype: { id: 'feature', version: 1 },
+        target: { kind: 'new-worktree', baseRef: 'HEAD' },
+      }),
+    );
+    roots.push(dirname(create.result.workspaceRoot));
+
+    // Before: each check of a step proved the Project Home again (349 processes, 56 resolutions).
+    // Now 281 / 46 on Linux: what remains is one proof per step and per lock admission, and the
+    // repository reads the steps need.
+    expect(create.spawns.length).toBeLessThanOrEqual(290);
+    expect(worktreeLists(create.spawns)).toBeLessThanOrEqual(46);
+  }, 240_000);
+
   it('proves each checkout once per Specification lookup, also outside an operation', async () => {
     const { engine, spec } = await linkedSpecification();
 

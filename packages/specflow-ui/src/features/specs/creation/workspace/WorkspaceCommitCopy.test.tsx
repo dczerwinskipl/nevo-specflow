@@ -73,9 +73,11 @@ describe('Commit summary (only when the options carry `commits`)', () => {
     expect(markup).not.toContain('protected');
   });
 
-  it('the current folder and an existing workspace name their branch', () => {
+  it('the current folder and an existing workspace refer to the branch already selected', () => {
     const options = createOptionsFixture('commits');
-    expect(text(html(<MainSummary options={options} />))).toContain('committed to branch develop.');
+    expect(text(html(<MainSummary options={options} />))).toContain(
+      'The specification files will be committed to this branch.',
+    );
     const existing = text(
       html(
         <ExistingSummary
@@ -87,15 +89,16 @@ describe('Commit summary (only when the options carry `commits`)', () => {
         />,
       ),
     );
-    expect(existing).toContain('committed to branch feature/platform.');
+    expect(existing).toContain('The specification files will be committed to this branch.');
+    expect(existing.match(/feature\/platform/g)).toHaveLength(1);
     expect(text(html(<MainSummary options={createOptionsFixture()} />))).not.toContain(
-      'committed to branch',
+      'committed to',
     );
   });
 
   it('is said in Polish too', () => {
     expect(text(html(<MainSummary options={createOptionsFixture('commits')} />, 'pl'))).toContain(
-      'zostaną zapisane w commicie na gałęzi develop.',
+      'Pliki specyfikacji trafią w commicie na tę gałąź.',
     );
   });
 
@@ -103,6 +106,51 @@ describe('Commit summary (only when the options carry `commits`)', () => {
     const markup = text(newSummary('new-branch-protected'));
     expect(markup).toContain('The generated branch release/payments is protected');
     expect(markup).toContain('Use your own branch name');
+  });
+});
+
+describe('compact workspace facts', () => {
+  it('keeps the selected long branch once and neutral facts without info icons', () => {
+    const options = createOptionsFixture('commits');
+    const branch = 'feature/platform/' + 'long-branch-name-'.repeat(12);
+    const workspace = options.workspaces.find((w) => w.workspaceId === ids.platform)!;
+    workspace.branch = branch;
+    const markup = html(
+      <ExistingSummary
+        options={options}
+        choice={choice({ tile: 'existing', existingWorkspaceId: ids.platform })}
+        update={vi.fn()}
+        errors={{}}
+        controlRef={{ current: null }}
+      />,
+    );
+    expect(text(markup).split(branch)).toHaveLength(2);
+    expect(text(markup)).toContain('Project target:');
+    expect(text(markup)).toContain('Changes and Git history will be shared.');
+    expect(markup).not.toContain('lucide-info');
+    expect(text(markup)).not.toContain(branch + '.');
+  });
+
+  it('keeps a warning for dirty current and existing checkouts and for a drifted target', () => {
+    const current = html(<MainSummary options={createOptionsFixture('primary-dirty')} />);
+    expect(text(current)).toContain('uncommitted Git changes');
+    expect(current).toContain('lucide-triangle-alert');
+    for (const [variant, workspaceId, consequence] of [
+      ['platform-dirty', ids.platform, 'uncommitted Git changes'],
+      ['pin-drift', ids.payments, 'changed its branch'],
+    ] as const) {
+      const markup = html(
+        <ExistingSummary
+          options={createOptionsFixture(variant)}
+          choice={choice({ tile: 'existing', existingWorkspaceId: workspaceId })}
+          update={vi.fn()}
+          errors={{}}
+          controlRef={{ current: null }}
+        />,
+      );
+      expect(text(markup)).toContain(consequence);
+      expect(markup).toContain('lucide-triangle-alert');
+    }
   });
 });
 

@@ -26,9 +26,8 @@ The Archetype section presents each work type with its `useWhen` guidance. Selec
 
 ### Layout
 
-Placed after Name and Goal and before **Where do you want to work?**, separated by the form's existing
-`Separator`s (project form: between the name/goal group and the workspace section; demo form:
-`ArchetypeSection` after `CreateBasicsSection`). Below a 992 px form
+Placed after Name and Goal and before **Where do you want to work?**, separated by whitespace.
+Below a 832 px form
 column the form keeps its reading width (`content-form`, left-aligned in the Focused frame); from it the
 section is the last one of the left column, beside the workspace section (see
 [Specification creation](../specification-creation.md#user-choices)).

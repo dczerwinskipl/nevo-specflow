@@ -434,28 +434,25 @@ export function WorkspacePlaceSection({
             onRequestFocus={(field) => requestFocus({ field })}
           />
         ) : active ? (
-          <AccentBlock role="group" aria-label={t('create.workspace.summaryLabel')}>
-            <div className="grid max-w-content-narrow grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-2">
-              {!available[active].ok ? (
-                <>
-                  <Icon name="triangle-alert" className="text-status-attention" />
-                  <Typography as="p" variant="body-md" className="min-w-0 text-content-primary">
-                    {text(staleMessages.tile)}
-                  </Typography>
-                </>
-              ) : active === 'main' ? (
-                <MainSummary options={ready} />
-              ) : (
-                <ExistingSummary
-                  options={ready}
-                  choice={choice}
-                  update={update}
-                  errors={errors}
-                  controlRef={existingControl}
-                />
-              )}
-            </div>
-          </AccentBlock>
+          <div
+            role="group"
+            aria-label={t('create.workspace.summaryLabel')}
+            className="grid min-w-0 gap-2"
+          >
+            {!available[active].ok ? (
+              <InlineNote tone="attention">{text(staleMessages.tile)}</InlineNote>
+            ) : active === 'main' ? (
+              <MainSummary options={ready} />
+            ) : (
+              <ExistingSummary
+                options={ready}
+                choice={choice}
+                update={update}
+                errors={errors}
+                controlRef={existingControl}
+              />
+            )}
+          </div>
         ) : null}
       </>
     );
@@ -467,9 +464,6 @@ export function WorkspacePlaceSection({
         <div className="grid gap-1">
           <Typography as="h2" variant="title-md" id={headingId}>
             {t('create.workspace.heading')}
-          </Typography>
-          <Typography as="p" variant="body-md" className="text-content-secondary">
-            {t('create.workspace.intro')}
           </Typography>
         </div>
         <TooltipProvider>

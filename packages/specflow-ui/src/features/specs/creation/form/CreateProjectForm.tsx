@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Button, Field, Separator, TextArea, TextInput, cn } from '@nevo/ui';
+import { Alert, Button, Field, TextArea, TextInput, cn } from '@nevo/ui';
 import { isApiError } from '../../../../api';
 import { FlowBack } from '../../../../app/navigation/ApplicationLocation';
 import { useAppServices } from '../../../../app/useAppServices';
@@ -446,16 +446,14 @@ export function CreateProjectForm({
         />
       }
     >
-      <div className={cn('grid gap-8', createFormWidth)}>
+      <div className={cn('grid gap-6', createFormWidth)}>
         <CreateFormHeader
           headingRef={headingRef}
           lead={
             <FlowBack label={t('create.start.backToStart')} onBack={() => onBack(currentDraft())} />
           }
           heading={t('create.heading.specification')}
-          subheading={t('create.subheading.withArchetype')}
         />
-        <Separator />
         {/* What is created (left), then where (right): DOM order is the reading and Tab order. */}
         <div className={createFormColumns}>
           <div className={createFormColumn}>
@@ -501,7 +499,6 @@ export function CreateProjectForm({
                 </Field.Description>
               </Field>
             </div>
-            <Separator />
             <div ref={archetypeRef} className="min-w-0">
               <ArchetypeSection
                 state={archetypeState}
@@ -536,27 +533,22 @@ export function CreateProjectForm({
               )}
             </div>
           </div>
-          {/* Between the stacked columns only: side by side, the gap separates them. */}
-          <Separator className="@min-[62rem]:hidden" />
           <div className={createFormColumn}>
             {agentPath && archetype && (
-              <>
-                <CreateAgentStepSection
-                  firstStep={firstStep}
-                  agents={agents}
-                  refreshing={createAgents.refreshing}
-                  onRefresh={createAgents.refresh}
-                  choice={agent}
-                  onChoice={setAgentChoice}
-                  onUseManual={() => onUseManual?.(currentDraft())}
-                  providersRef={providersRef}
-                  blocker={agentBlocker}
-                  blockerCheckFailed={admission.isError}
-                  checkingBlocker={admission.isFetching}
-                  onCheckBlocker={() => void admission.refetch()}
-                />
-                <Separator />
-              </>
+              <CreateAgentStepSection
+                firstStep={firstStep}
+                agents={agents}
+                refreshing={createAgents.refreshing}
+                onRefresh={createAgents.refresh}
+                choice={agent}
+                onChoice={setAgentChoice}
+                onUseManual={() => onUseManual?.(currentDraft())}
+                providersRef={providersRef}
+                blocker={agentBlocker}
+                blockerCheckFailed={admission.isError}
+                checkingBlocker={admission.isFetching}
+                onCheckBlocker={() => void admission.refetch()}
+              />
             )}
             <CreateWorkspaceSection
               headingId={gitHeadingId}

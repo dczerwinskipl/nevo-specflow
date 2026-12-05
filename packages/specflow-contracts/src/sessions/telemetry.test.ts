@@ -15,7 +15,7 @@ import {
 } from './telemetry';
 
 const id = '10000000-0000-4000-8000-000000000001';
-const coverage = { complete: true, observedTurns: 1, totalTurns: 1 };
+const coverage = { complete: true, observedTurns: 1, pendingTurns: 0, totalTurns: 1 };
 const unavailable = {
   status: 'unavailable',
   freshness: 'unknown',
@@ -64,12 +64,17 @@ describe('Session telemetry wire contract', () => {
       value: {
         inputTokens: 12,
         cacheWriteTokens: 12,
-        coverage: { complete: false, observedTurns: 1, totalTurns: 2 },
+        coverage: { complete: false, observedTurns: 1, pendingTurns: 0, totalTurns: 2 },
         relationships: { reasoningToOutput: 'included' },
       },
     };
     expect(validateTelemetrySnapshot(value)).toBe(true);
     value.usage.session.value.coverage.complete = true;
+    expect(validateTelemetrySnapshot(value)).toBe(false);
+    // A running Turn that has not reported yet is awaited: the reading can still be complete.
+    value.usage.session.value.coverage.pendingTurns = 1;
+    expect(validateTelemetrySnapshot(value)).toBe(true);
+    value.usage.session.value.coverage.pendingTurns = 2;
     expect(validateTelemetrySnapshot(value)).toBe(false);
     value.usage.session.value.coverage = coverage;
     value.usage.session.value.inputTokens = Number.MAX_SAFE_INTEGER + 1;

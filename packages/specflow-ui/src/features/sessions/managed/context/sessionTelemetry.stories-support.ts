@@ -12,7 +12,7 @@ export const telemetryMeasuredTurnId = '00000000-0000-4000-8000-0000000007b1';
 /** The Turn `staleTelemetrySnapshot`'s context-window reading measured. */
 export const staleTelemetryMeasuredTurnId = '00000000-0000-4000-8000-0000000007b2';
 
-const fullCoverage = { complete: true, observedTurns: 6, totalTurns: 6 };
+const fullCoverage = { complete: true, observedTurns: 6, pendingTurns: 0, totalTurns: 6 };
 
 /** State: everything observed, fresh, nothing truncated. */
 export const fullTelemetrySnapshot: TelemetrySnapshot = {
@@ -121,7 +121,7 @@ export const partialAntigravityTelemetrySnapshot: TelemetrySnapshot = {
       value: {
         inputTokens: 5600,
         outputTokens: 1150,
-        coverage: { complete: false, observedTurns: 3, totalTurns: 5 },
+        coverage: { complete: false, observedTurns: 3, pendingTurns: 0, totalTurns: 5 },
         relationships: { reasoningToOutput: 'unknown' },
       },
     },
@@ -194,7 +194,7 @@ export const staleTelemetrySnapshot: TelemetrySnapshot = {
         inputTokens: 31200,
         outputTokens: 9080,
         cacheWriteTokens: 2200,
-        coverage: { complete: true, observedTurns: 11, totalTurns: 11 },
+        coverage: { complete: true, observedTurns: 11, pendingTurns: 0, totalTurns: 11 },
         relationships: { reasoningToOutput: 'included' },
       },
     },
@@ -212,7 +212,7 @@ export const staleTelemetrySnapshot: TelemetrySnapshot = {
         amount: '1.08',
         basis: 'estimated',
         meaning: 'api-equivalent',
-        coverage: { complete: true, observedTurns: 11, totalTurns: 11 },
+        coverage: { complete: true, observedTurns: 11, pendingTurns: 0, totalTurns: 11 },
       },
     },
   },

@@ -91,10 +91,40 @@ describe('SessionTelemetrySection', () => {
     });
 
     expect(screen.getByText('454.3K / 15.8K')).toBeTruthy();
-    expect(screen.queryByText('incomplete')).toBeNull();
+    expect(screen.queryByText('Incomplete data')).toBeNull();
+    expect(screen.queryByText('Updating…')).toBeNull();
     expect(
       screen.getByText('20 uncached input · 402,819 cache read · 51,480 cache write'),
     ).toBeTruthy();
+  });
+
+  it('says a running Turn is still updating, and incomplete data wins over it', () => {
+    const session = fullTelemetrySnapshot.usage.session;
+    if (session.status === 'unavailable') {
+      throw new Error('Expected an observed usage fixture.');
+    }
+
+    const withUsage = (status: 'available' | 'partial', complete: boolean) => ({
+      ...fullTelemetrySnapshot,
+      usage: {
+        session: {
+          ...session,
+          status,
+          value: {
+            ...session.value,
+            coverage: { complete, observedTurns: 5, pendingTurns: 1, totalTurns: 6 },
+          },
+        },
+      },
+    });
+    renderSection(withUsage('available', true));
+    expect(screen.getByText('Updating…')).toBeTruthy();
+    expect(screen.queryByText('Incomplete data')).toBeNull();
+    cleanup();
+
+    renderSection(withUsage('partial', false));
+    expect(screen.getByText('Incomplete data')).toBeTruthy();
+    expect(screen.queryByText('Updating…')).toBeNull();
   });
 
   it('keeps the cache/reasoning token breakdown behind a collapsed-by-default disclosure', () => {
@@ -198,7 +228,7 @@ describe('SessionTelemetrySection', () => {
     // Tokens stat cell still renders from the partial reading.
     expect(screen.getByText('5.6K / 1.2K')).toBeTruthy();
     // A partial sum is never presented as the full usage.
-    expect(screen.getByText('incomplete')).toBeTruthy();
+    expect(screen.getByText('Incomplete data')).toBeTruthy();
     // Cost is unavailable (Antigravity: no proven currency) — never shown as $0 or any amount,
     // and the "Cost" label itself is absent along with it.
     expect(screen.queryByText('Cost')).toBeNull();

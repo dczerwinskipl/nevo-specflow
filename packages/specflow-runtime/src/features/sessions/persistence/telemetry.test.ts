@@ -13,6 +13,8 @@ import { openSessionStore } from './store';
 import type { StartAdmission } from './protocol';
 import { createSessionTelemetryService } from '../lifecycle/telemetry';
 import { createMockDriver } from '../providers/mock';
+import { createClaudeProtocol } from '../providers/claude/protocol';
+import { validateDriverFact } from '../providers/facts';
 
 const databases: DatabaseSync[] = [];
 afterEach(() => {
@@ -191,11 +193,21 @@ describe('materialized Session telemetry', () => {
       },
     });
     expect(validateTelemetrySnapshot({ ...snapshot, accessRevision: 'access-1' })).toBe(true);
-    f.telemetry.start(f.s, f.turn(2));
+    // A running Turn that has not reported usage yet is awaited, not missing.
+    const running = f.turn(2);
+    f.telemetry.start(f.s, running);
     expect(f.telemetry.read(f.s).usage.session).toMatchObject({
-      status: 'partial',
-      value: { coverage: { complete: false, observedTurns: 1, totalTurns: 2 } },
+      status: 'available',
+      value: { coverage: { complete: true, observedTurns: 1, pendingTurns: 1, totalTurns: 2 } },
     });
+    // Once it ends without usage, its usage is missing.
+    f.telemetry.terminal(f.s, running);
+    const settled = f.telemetry.read(f.s);
+    expect(settled.usage.session).toMatchObject({
+      status: 'partial',
+      value: { coverage: { complete: false, observedTurns: 1, pendingTurns: 0, totalTurns: 2 } },
+    });
+    expect(validateTelemetrySnapshot({ ...settled, accessRevision: 'access-1' })).toBe(true);
   });
 
   it('normalizes Claude Turns, a Continue and a result without cache writes without overstating the total', () => {
@@ -265,7 +277,8 @@ describe('materialized Session telemetry', () => {
       value: { inputTokens: 454_424, coverage: { complete: false } },
     });
     const latest = partial.usage.turn?.reading;
-    expect(latest).toMatchObject({ status: 'available', value: { uncachedInputTokens: 5 } });
+    // Without its total input the Turn's own reading is not the full usage either.
+    expect(latest).toMatchObject({ status: 'partial', value: { uncachedInputTokens: 5 } });
     expect(latest && 'value' in latest ? latest.value : undefined).not.toHaveProperty(
       'inputTokens',
     );
@@ -1111,5 +1124,119 @@ describe('materialized Session telemetry', () => {
       await store.close();
       await rm(directory, { recursive: true, force: true });
     }
+  });
+});
+
+describe('provider usage through the public telemetry read', () => {
+  const nativeSession = 'b6d81fa6-d1fc-4841-8241-bc1ae33cbb1f';
+  /** One Claude invocation for `turn`, its facts applied as `persistence/facts.ts` applies them. */
+  function claudeTurn(f: ReturnType<typeof fixture>, turn: StoredTurn, freshContext = false) {
+    f.telemetry.start(f.s, turn);
+    const protocol = createClaudeProtocol(
+      (fact) => {
+        validateDriverFact(fact);
+        if (fact.kind === 'usage') {
+          f.telemetry.usage(f.s, turn, fact);
+        } else if (fact.kind === 'measurement') {
+          f.telemetry.measurement(f.s, turn, fact);
+        }
+
+        return Promise.resolve();
+      },
+      nativeSession,
+      undefined,
+      freshContext,
+    );
+    const result = (usage: Record<string, number>, cost?: number) =>
+      protocol.accept(
+        JSON.stringify({
+          type: 'result',
+          session_id: nativeSession,
+          subtype: 'success',
+          is_error: false,
+          result: 'ok',
+          usage,
+          ...(cost === undefined ? {} : { total_cost_usd: cost }),
+        }),
+      );
+
+    return { protocol, result };
+  }
+
+  it('publishes the issue #261 Claude usage complete, awaits a running Turn and then marks it missing', async () => {
+    const f = fixture('claude');
+    f.telemetry.create(f.s);
+    const first = f.turn(1);
+    const claude = claudeTurn(f, first, true);
+    await claude.result(
+      {
+        input_tokens: 20,
+        cache_creation_input_tokens: 51_480,
+        cache_read_input_tokens: 402_819,
+        output_tokens: 15_800,
+      },
+      1.25,
+    );
+    f.telemetry.terminal(f.s, first);
+    const complete = f.telemetry.read(f.s);
+    expect(complete.usage.session).toMatchObject({
+      status: 'available',
+      value: {
+        inputTokens: 454_319,
+        uncachedInputTokens: 20,
+        cacheReadTokens: 402_819,
+        cacheWriteTokens: 51_480,
+        outputTokens: 15_800,
+        coverage: { complete: true, observedTurns: 1, pendingTurns: 0, totalTurns: 1 },
+      },
+    });
+    expect(validateTelemetrySnapshot({ ...complete, accessRevision: 'access-1' })).toBe(true);
+
+    // A running Turn without usage yet: awaited, the reading stays complete.
+    const running = f.turn(2);
+    claudeTurn(f, running);
+    expect(f.telemetry.read(f.s).usage.session).toMatchObject({
+      status: 'available',
+      value: { inputTokens: 454_319, coverage: { complete: true, pendingTurns: 1 } },
+    });
+
+    // It ended without usage: missing, so the Session total is incomplete.
+    f.telemetry.terminal(f.s, running);
+    const missing = f.telemetry.read(f.s);
+    expect(missing.usage.session).toMatchObject({
+      status: 'partial',
+      value: { coverage: { complete: false, observedTurns: 1, pendingTurns: 0, totalTurns: 2 } },
+    });
+    expect(validateTelemetrySnapshot({ ...missing, accessRevision: 'access-1' })).toBe(true);
+  });
+
+  it('never publishes a reopened Claude Turn total from a counter one result omitted', async () => {
+    const f = fixture('claude');
+    f.telemetry.create(f.s);
+    const turn = f.turn(1);
+    const claude = claudeTurn(f, turn, true);
+    await claude.result({
+      input_tokens: 12,
+      cache_read_input_tokens: 300,
+      cache_creation_input_tokens: 10,
+      output_tokens: 7,
+    });
+    claude.protocol.reopen();
+    await claude.result({ input_tokens: 8, cache_creation_input_tokens: 40, output_tokens: 3 });
+    f.telemetry.terminal(f.s, turn);
+
+    expect(turn.summary.usage).toEqual({ inputTokens: 20, outputTokens: 10, cacheWriteTokens: 50 });
+    const snapshot = f.telemetry.read(f.s);
+    for (const reading of [snapshot.usage.session, snapshot.usage.turn?.reading]) {
+      expect(reading).toMatchObject({
+        status: 'partial',
+        value: { uncachedInputTokens: 20, cacheWriteTokens: 50, outputTokens: 10 },
+      });
+      const value = reading && 'value' in reading ? reading.value : undefined;
+      expect(value).not.toHaveProperty('inputTokens');
+      expect(value).not.toHaveProperty('cacheReadTokens');
+    }
+
+    expect(validateTelemetrySnapshot({ ...snapshot, accessRevision: 'access-1' })).toBe(true);
   });
 });

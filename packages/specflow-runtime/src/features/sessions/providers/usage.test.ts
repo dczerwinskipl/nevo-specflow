@@ -76,6 +76,11 @@ describe('provider token usage normalization', () => {
     const omitted = normalize('claude', { inputTokens: 20, cacheReadTokens: 402_819 });
     expect(omitted.usage.inputTokens).toBeUndefined();
     expect(omitted.usage.uncachedInputTokens).toBe(20);
+    expect(omitted.incomplete).toBe(true);
+    // A Codex reading without its input counter has no total either.
+    const codexWithoutInput = normalize('codex', { cacheReadTokens: 60, outputTokens: 7 });
+    expect(codexWithoutInput.usage.inputTokens).toBeUndefined();
+    expect(codexWithoutInput.incomplete).toBe(true);
 
     // Cache writes seen in one of two Turns: the sum is only a lower bound.
     const mixed = normalizeTokenUsage(
@@ -115,9 +120,9 @@ describe('provider token usage normalization', () => {
     // Reasoning outside the output counter has no such bound.
     expect(
       normalizeTokenUsage(
-        { outputTokens: 10, reasoningTokens: 12 },
-        { dimensions: { outputTokens: 1, reasoningTokens: 1 }, observedTurns: 1 },
-        { input: 'unknown', cacheWrite: 'not-reported', reasoningToOutput: 'excluded' },
+        { inputTokens: 5, outputTokens: 10, reasoningTokens: 12 },
+        { dimensions: { inputTokens: 1, outputTokens: 1, reasoningTokens: 1 }, observedTurns: 1 },
+        { input: 'includes-cache', cacheWrite: 'not-reported', reasoningToOutput: 'excluded' },
       ),
     ).toMatchObject({ usage: { reasoningTokens: 12 }, incomplete: false });
   });
@@ -125,11 +130,14 @@ describe('provider token usage normalization', () => {
   it('publishes no input total for a provider of unknown meaning', () => {
     for (const providerId of ['future-provider', undefined]) {
       expect(
-        normalize(providerId, { inputTokens: 20, cacheReadTokens: 5, outputTokens: 3 }).usage,
+        normalize(providerId, { inputTokens: 20, cacheReadTokens: 5, outputTokens: 3 }),
       ).toEqual({
-        cacheReadTokens: 5,
-        outputTokens: 3,
-        relationships: { reasoningToOutput: 'unknown' },
+        usage: {
+          cacheReadTokens: 5,
+          outputTokens: 3,
+          relationships: { reasoningToOutput: 'unknown' },
+        },
+        incomplete: true,
       });
     }
   });

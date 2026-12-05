@@ -530,13 +530,24 @@ function formatTokensStat(
 
   return {
     text: `${format(inputTokens)} / ${format(outputTokens)}`,
-    // A partial reading is a lower bound: some Turns or counters were not observed.
-    note:
-      reading.status === 'partial'
-        ? t('sessions.context.sessionDetails.tokensIncompleteNote')
-        : undefined,
+    note: tokensNote(reading, t),
     stale: reading.freshness === 'stale',
   };
+}
+
+/** The Runtime decides both states: a partial reading is a lower bound (some Turns or counters
+ * are missing), which wins over Turns still running and not yet reporting usage. */
+function tokensNote(
+  reading: Exclude<TokenReading, { status: 'unavailable' }>,
+  t: TFunction,
+): string | undefined {
+  if (reading.status === 'partial') {
+    return t('sessions.context.sessionDetails.tokensIncompleteNote');
+  }
+
+  return reading.value.coverage.pendingTurns > 0
+    ? t('sessions.context.sessionDetails.tokensUpdatingNote')
+    : undefined;
 }
 
 /** The detailed token breakdown (cache reads/writes, reasoning) that now lives behind the

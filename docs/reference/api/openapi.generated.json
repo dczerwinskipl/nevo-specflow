@@ -23942,16 +23942,24 @@
                                       "required": [
                                         "complete",
                                         "observedTurns",
+                                        "pendingTurns",
                                         "totalTurns"
                                       ],
                                       "properties": {
                                         "complete": {
-                                          "type": "boolean"
+                                          "type": "boolean",
+                                          "description": "Every Turn either reported the value or is still running and has not reported it yet (pendingTurns); nothing is missing."
                                         },
                                         "observedTurns": {
                                           "type": "integer",
                                           "minimum": 0,
                                           "maximum": 9007199254740991
+                                        },
+                                        "pendingTurns": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991,
+                                          "description": "Running Turns that have not reported the value yet. They are awaited, not missing; a Turn that ends without reporting becomes missing."
                                         },
                                         "totalTurns": {
                                           "type": "integer",
@@ -24305,16 +24313,24 @@
                                           "required": [
                                             "complete",
                                             "observedTurns",
+                                            "pendingTurns",
                                             "totalTurns"
                                           ],
                                           "properties": {
                                             "complete": {
-                                              "type": "boolean"
+                                              "type": "boolean",
+                                              "description": "Every Turn either reported the value or is still running and has not reported it yet (pendingTurns); nothing is missing."
                                             },
                                             "observedTurns": {
                                               "type": "integer",
                                               "minimum": 0,
                                               "maximum": 9007199254740991
+                                            },
+                                            "pendingTurns": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991,
+                                              "description": "Running Turns that have not reported the value yet. They are awaited, not missing; a Turn that ends without reporting becomes missing."
                                             },
                                             "totalTurns": {
                                               "type": "integer",
@@ -24686,16 +24702,24 @@
                                       "required": [
                                         "complete",
                                         "observedTurns",
+                                        "pendingTurns",
                                         "totalTurns"
                                       ],
                                       "properties": {
                                         "complete": {
-                                          "type": "boolean"
+                                          "type": "boolean",
+                                          "description": "Every Turn either reported the value or is still running and has not reported it yet (pendingTurns); nothing is missing."
                                         },
                                         "observedTurns": {
                                           "type": "integer",
                                           "minimum": 0,
                                           "maximum": 9007199254740991
+                                        },
+                                        "pendingTurns": {
+                                          "type": "integer",
+                                          "minimum": 0,
+                                          "maximum": 9007199254740991,
+                                          "description": "Running Turns that have not reported the value yet. They are awaited, not missing; a Turn that ends without reporting becomes missing."
                                         },
                                         "totalTurns": {
                                           "type": "integer",
@@ -25033,16 +25057,24 @@
                                           "required": [
                                             "complete",
                                             "observedTurns",
+                                            "pendingTurns",
                                             "totalTurns"
                                           ],
                                           "properties": {
                                             "complete": {
-                                              "type": "boolean"
+                                              "type": "boolean",
+                                              "description": "Every Turn either reported the value or is still running and has not reported it yet (pendingTurns); nothing is missing."
                                             },
                                             "observedTurns": {
                                               "type": "integer",
                                               "minimum": 0,
                                               "maximum": 9007199254740991
+                                            },
+                                            "pendingTurns": {
+                                              "type": "integer",
+                                              "minimum": 0,
+                                              "maximum": 9007199254740991,
+                                              "description": "Running Turns that have not reported the value yet. They are awaited, not missing; a Turn that ends without reporting becomes missing."
                                             },
                                             "totalTurns": {
                                               "type": "integer",

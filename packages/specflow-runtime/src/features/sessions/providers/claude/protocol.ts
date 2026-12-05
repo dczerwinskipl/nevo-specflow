@@ -184,8 +184,13 @@ export function createClaudeProtocol(
    * result runs on in the same process, as one more result of the same Turn.
    */
   let round = 0;
-  /** This Turn's usage so far: every result of a reopened Turn reports only its own part. */
+  /**
+   * This Turn's usage so far: every result of a reopened Turn reports only its own part. A
+   * counter one result omitted is unknown for the Turn (missing is not zero): it is dropped.
+   */
   const turnUsage: Extract<DriverFact, { kind: 'usage' }>['counters'] = {};
+  /** Results of this Turn so far, with or without usage. */
+  let usageResults = 0;
   const suffix = () => (round === 0 ? '' : ':' + String(round + 1));
   let busy = false;
   let ordinal = 0;
@@ -611,29 +616,40 @@ export function createClaudeProtocol(
     // be used either: it is cumulative across `--resume` and includes subagent models, while
     // `usage` restarts with every invocation. Counters keep Claude's meaning (input excludes
     // cache reads and writes); `providers/usage.ts` owns that and the normalized total.
-    if (frame.usage !== undefined) {
-      const native = object(frame.usage);
-      for (const [key, target] of [
-        ['input_tokens', 'inputTokens'],
-        ['output_tokens', 'outputTokens'],
-        ['cache_read_input_tokens', 'cachedTokens'],
-        ['cache_creation_input_tokens', 'cacheWriteTokens'],
-      ] as const) {
-        const value = native[key];
-        if (value !== undefined) {
-          if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
-            throw new ClaudeProtocolError();
-          }
+    const native = frame.usage === undefined ? undefined : object(frame.usage);
+    const reported = new Set<keyof typeof turnUsage>();
+    for (const [key, target] of [
+      ['input_tokens', 'inputTokens'],
+      ['output_tokens', 'outputTokens'],
+      ['cache_read_input_tokens', 'cachedTokens'],
+      ['cache_creation_input_tokens', 'cacheWriteTokens'],
+    ] as const) {
+      const value = native?.[key];
+      if (value !== undefined) {
+        if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+          throw new ClaudeProtocolError();
+        }
 
+        reported.add(target);
+        if (usageResults === 0 || turnUsage[target] !== undefined) {
           turnUsage[target] = (turnUsage[target] ?? 0) + value;
           if (!Number.isSafeInteger(turnUsage[target])) {
             throw new ClaudeProtocolError();
           }
         }
       }
+    }
 
-      // A later result of the same Turn (`reopen`) reports its own part: added to the earlier
-      // ones and published as the Turn's total, which supersedes the earlier total.
+    for (const key of Object.keys(turnUsage) as (keyof typeof turnUsage)[]) {
+      if (!reported.has(key)) {
+        delete turnUsage[key];
+      }
+    }
+
+    // A later result of the same Turn (`reopen`) reports its own part: added to the earlier
+    // ones and published as the Turn's total, which supersedes the earlier total. A later
+    // result without usage still supersedes it, leaving only what every result reported.
+    if (native !== undefined || usageResults > 0) {
       await emit({
         kind: 'usage',
         sampleId: 'claude-result' + suffix(),
@@ -641,6 +657,8 @@ export function createClaudeProtocol(
         counters: { ...turnUsage },
       });
     }
+
+    usageResults++;
 
     if (frame.total_cost_usd !== undefined) {
       // Native result cost restores earlier spend on resume. It is an API cost

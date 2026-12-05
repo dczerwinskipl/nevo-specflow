@@ -33,6 +33,8 @@ interface TurnLedger {
   costIncomplete?: boolean;
   costAt?: string;
   costBasis?: 'delta' | 'turn-total' | 'session-cumulative';
+  /** Started and not yet terminal: missing usage or cost is still awaited, not missing. */
+  running?: boolean;
 }
 interface Ledger {
   baselineReady?: boolean;
@@ -42,6 +44,9 @@ interface Ledger {
   observedCost: number;
   incompleteUsage: number;
   incompleteCost: number;
+  /** Running Turns that have not reported usage (cost) yet; absent in older ledgers. */
+  pendingUsage?: number;
+  pendingCost?: number;
   usage: Tokens;
   usageDimensions: Partial<Record<keyof Tokens, number>>;
   cost?: Money;
@@ -212,6 +217,10 @@ export function createSessionTelemetry(
       data.totalTurns = safe(data.totalTurns + 1);
     }
 
+    const pending = (turn: TurnLedger | undefined, metric: 'usage' | 'cost') =>
+      Number(!!turn?.running && !turn[metric]);
+    data.pendingUsage = (data.pendingUsage ?? 0) + pending(next, 'usage') - pending(old, 'usage');
+    data.pendingCost = (data.pendingCost ?? 0) + pending(next, 'cost') - pending(old, 'cost');
     data.observedUsage += Number(!!next.usage) - Number(!!old?.usage);
     data.incompleteUsage += Number(!!next.usageIncomplete) - Number(!!old?.usageIncomplete);
     data.usageDimensions ??= {};
@@ -266,7 +275,7 @@ export function createSessionTelemetry(
   }
 
   function start(s: StoredSession, t: StoredTurn) {
-    update(s, ledger(t));
+    update(s, { ...ledger(t), running: true });
     const data = load(s.snapshot.session.sessionId);
     if (data.context?.value) {
       data.context = unavailable('NOT_OBSERVED');
@@ -298,7 +307,8 @@ export function createSessionTelemetry(
         t.invocationId,
         name,
       ) ?? {};
-    const aggregate = basis(f.basis);
+    // A Turn total is the Turn's complete current state: a counter it omits is no longer known.
+    const aggregate = f.basis === 'turn-total' ? {} : basis(f.basis);
     const sid = s.snapshot.session.sessionId;
     const baseline =
       f.basis === 'session-cumulative'
@@ -372,6 +382,7 @@ export function createSessionTelemetry(
       old.usageAt = now();
     } else {
       delete t.summary.usage;
+      delete old.usage;
     }
 
     update(s, old, true);
@@ -574,9 +585,11 @@ export function createSessionTelemetry(
   ): Omit<TelemetrySnapshot, 'accessRevision'> {
     const data = load(s.snapshot.session.sessionId);
     const ready = data.baselineReady === true;
-    const coverage = (observed: number, incomplete: number) => ({
-      complete: ready && !incomplete && observed === data.totalTurns,
+    // Running Turns that have not reported yet are awaited, not missing.
+    const coverage = (observed: number, pending: number, incomplete: number) => ({
+      complete: ready && !incomplete && observed + pending === data.totalTurns,
       observedTurns: observed,
+      pendingTurns: pending,
       totalTurns: data.totalTurns,
     });
     const reading = <T>(
@@ -597,7 +610,7 @@ export function createSessionTelemetry(
             ...(!complete ? { reason: 'BASELINE_MISSING' as const } : {}),
           };
     const missingDimensions = Object.values(data.usageDimensions).some(
-      (count) => count > 0 && count !== data.totalTurns,
+      (count) => count > 0 && count !== data.observedUsage,
     );
     const semantics = usageSemantics(s.snapshot.session.providerId);
     const sessionUsage = normalizeTokenUsage(
@@ -607,10 +620,12 @@ export function createSessionTelemetry(
     );
     const usageCoverage = coverage(
       data.observedUsage,
+      data.pendingUsage ?? 0,
       data.incompleteUsage + Number(missingDimensions) + Number(sessionUsage.incomplete),
     );
     const costCoverage = coverage(
       data.observedCost,
+      data.pendingCost ?? 0,
       data.incompleteCost + Number(data.incompatibleCost),
     );
     const latest = data.latest;
@@ -648,6 +663,7 @@ export function createSessionTelemetry(
                         coverage: {
                           complete: latestUsageComplete,
                           observedTurns: 1,
+                          pendingTurns: 0,
                           totalTurns: 1,
                         },
                       }
@@ -678,6 +694,7 @@ export function createSessionTelemetry(
                         coverage: {
                           complete: !latest.costIncomplete,
                           observedTurns: 1,
+                          pendingTurns: 0,
                           totalTurns: 1,
                         },
                       }
@@ -824,6 +841,16 @@ export function createSessionTelemetry(
           metric + '-turn',
         );
       }
+    }
+
+    // A terminal Turn awaits nothing: usage or cost it never reported is missing from now on.
+    const settled = readJson<TurnLedger>(
+      'SELECT data FROM telemetry_turns WHERE turn=?',
+      t.summary.turnId,
+    );
+    if (settled?.running) {
+      delete settled.running;
+      update(s, settled, true); // published once, below
     }
 
     // Measurements are already durable before terminal publication, in this transaction path.

@@ -27,8 +27,17 @@ const groups = (minItems = 0) =>
   Type.Array(TelemetryGroupSchema, { minItems, maxItems: 4, uniqueItems: true });
 export const TelemetryCoverageSchema = Type.Object(
   {
-    complete: Type.Boolean(),
+    complete: Type.Boolean({
+      description:
+        'Every Turn either reported the value or is still running and has not reported it yet (pendingTurns); nothing is missing.',
+    }),
     observedTurns: SessionSequenceSchema,
+    pendingTurns: Type.Integer({
+      minimum: 0,
+      maximum: Number.MAX_SAFE_INTEGER,
+      description:
+        'Running Turns that have not reported the value yet. They are awaited, not missing; a Turn that ends without reporting becomes missing.',
+    }),
     totalTurns: SessionSequenceSchema,
   },
   closed,
@@ -341,9 +350,10 @@ export function validateTelemetrySnapshot(value: unknown): value is TelemetrySna
     }
 
     const coverage = reading.value.coverage;
+    const accounted = coverage.observedTurns + coverage.pendingTurns;
     if (
-      coverage.observedTurns > coverage.totalTurns ||
-      (coverage.complete && coverage.observedTurns !== coverage.totalTurns)
+      accounted > coverage.totalTurns ||
+      (coverage.complete && accounted !== coverage.totalTurns)
     ) {
       return false;
     }

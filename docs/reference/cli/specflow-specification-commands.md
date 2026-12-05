@@ -410,3 +410,12 @@ committed:` earlier changes that cannot be separated from it, and a line startin
 Exit codes: `0` committed, or nothing to commit, or a listing; `1` a refusal or any other failure (including
 `MANUAL_COMMIT_RECOVERY_REQUIRED`); `2` a usage error (no scope, `--scope specification` without `--spec`, `--spec`
 with `--scope definitions`, an unknown scope, a malformed `--operation-id`).
+
+## Explicit document authoring state (#232)
+
+`specs documents authoring <spec-id> <document-id> --state draft|ready --expected-revision <content-revision> --expected-authoring-revision <metadata-revision> [--operation-id <uuid>] [--json]`
+
+Declares the saved content of registered Specification text only; Tasks are refused. Read both
+validators from the current document/tree JSON. Save retains the declaration. An agent Turn
+uses the Runtime broker, its trusted actor and derived operation identity; this never opens a
+parallel writer around the claim. An uncertain retry repeats the exact body and operation ID.

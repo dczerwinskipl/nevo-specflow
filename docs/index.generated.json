@@ -5992,6 +5992,33 @@
       ]
     },
     {
+      "id": "product.specflow.document-authoring-state",
+      "type": "product",
+      "title": "Explicit document authoring state",
+      "status": "current",
+      "file": "docs/product/specflow/document-authoring-state.md",
+      "read_when": [
+        "changing document authoring state or its presentation"
+      ],
+      "summary": "Owner-approved advisory Draft/Ready declarations, creation defaults, sticky saved-content semantics, discreet tree glyph and compact document metadata dropdown.",
+      "related": [
+        "architecture.runtime.document-manifest-and-registry",
+        "product.specflow.ui.documents-tree",
+        "product.specflow.ui.documents-editor-mode"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "documents",
+        "authoring",
+        "draft",
+        "ready"
+      ]
+    },
+    {
       "id": "product.specflow.overview",
       "type": "product",
       "title": "Product overview",

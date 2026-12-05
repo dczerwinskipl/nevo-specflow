@@ -34,6 +34,7 @@ import {
 } from './template-port';
 
 export interface DocumentAdmissionOptions {
+  readonly operationId?: string;
   /** Filesystem, memo and clock seams of the readers. */
   readonly read?: DocumentReadOptions;
   readonly windows?: WindowsPathBoundOptions;
@@ -116,6 +117,7 @@ export async function admitDocumentChange(
   }
 
   const result = planDocumentChange(snapshot, planned, {
+    ...(options.operationId ? { operationId: options.operationId } : {}),
     folderRevision: (folder) => folderRevisionOf(folder, snapshot.files, snapshot.manifest),
     ...(catalogueRevision !== undefined ? { currentCatalogueRevision: catalogueRevision } : {}),
   });
@@ -137,14 +139,17 @@ export async function admitDocumentChange(
   const changesManifest = result.plan.paths.some((path) => path.path === manifestPath);
   const paths = result.plan.paths.map((path) => path.path);
 
-  const git = await admitGitCommit(
-    engine,
-    commits,
-    loaded.workspaceRoot,
-    paths,
-    options.git,
-    await isAgentAttemptExecution(engine.context, options.ownedExecution?.operationId),
-  );
+  const git =
+    result.plan.paths.length === 0
+      ? ({ enabled: false } as const)
+      : await admitGitCommit(
+          engine,
+          commits,
+          loaded.workspaceRoot,
+          paths,
+          options.git,
+          await isAgentAttemptExecution(engine.context, options.ownedExecution?.operationId),
+        );
   // A Task's `task.yaml` is also written by the Specification execution store, whose writes are
   // committed as `workflow` operations (`./execution-state.ts`) and may be uncommitted (auto-commit
   // off, or a stop before they were recorded): it is not judged dirty. The whole-file revision checked
@@ -201,6 +206,7 @@ function pathsNeedingContentHash(
   switch (request.action) {
     case 'save':
     case 'classify':
+    case 'authoring':
       return document(request.documentId);
     case 'save-all':
       return request.documents.flatMap((entry) => document(entry.documentId));

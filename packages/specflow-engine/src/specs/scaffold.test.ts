@@ -140,6 +140,10 @@ describe('createSpecificationScaffold', () => {
           path: 'overview.md',
           type: 'overview',
           baselineRevision: overviewSha(scaffold),
+          authoring: {
+            state: 'draft',
+            generation: expect.stringMatching(/^[a-f0-9]{64}$/u) as unknown,
+          },
         },
       ]);
       expect(scaffold.files).toHaveLength(2);
@@ -247,8 +251,20 @@ describe('createSpecificationScaffold', () => {
           path: 'overview.md',
           type: 'overview',
           baselineRevision: overviewSha(scaffold),
+          authoring: {
+            state: 'draft',
+            generation: expect.stringMatching(/^[a-f0-9]{64}$/u) as unknown,
+          },
         },
-        { id: 'research', path: 'research/findings.md', type: 'research' },
+        {
+          id: 'research',
+          path: 'research/findings.md',
+          type: 'research',
+          authoring: {
+            state: 'draft',
+            generation: expect.stringMatching(/^[a-f0-9]{64}$/u) as unknown,
+          },
+        },
       ]);
       expect(scaffold.files.map((file) => file.relativePath)).toContain(
         'specs/active/my-feature/raw/data.csv',

@@ -70,7 +70,7 @@ export async function readContainerSnapshot(
     }
 
     const { path, revision, size } = observation.file;
-    files.push({ path, revision, bytes: size, sha256: revision });
+    files.push({ path, revision, bytes: size, sha256: revision, kind: observation.file.kind });
   }
 
   const snapshot: PlanningSnapshot = {

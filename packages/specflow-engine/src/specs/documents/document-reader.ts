@@ -1,3 +1,4 @@
+import { authoringOf } from '../document-authoring';
 import type { DocumentContent } from '@nevo/specflow-contracts/documents';
 
 import type { SpecFlowEngine } from '../../application';
@@ -155,6 +156,15 @@ async function readDocumentOfLoaded(
       path: located.path,
       title: deriveDocumentTitle(located.path, content),
       classification: located.classification,
+      ...(loaded.container.kind === 'specification' &&
+      located.classification === 'registered' &&
+      analysis.kind === 'text'
+        ? {
+            authoring: authoringOf(
+              loaded.manifest.documents.find((entry) => entry.id === located.id)?.authoring,
+            ),
+          }
+        : {}),
       ...(located.type !== undefined ? { type: located.type } : {}),
       kind: analysis.kind,
       mediaType: analysis.mediaType,

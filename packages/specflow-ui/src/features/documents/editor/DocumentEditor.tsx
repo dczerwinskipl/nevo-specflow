@@ -1,10 +1,21 @@
+import { DocumentAuthoringControl } from '../authoring/DocumentAuthoringControl';
 import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Alert, Button, InlineNote, MarkdownDocument, ScrollArea, Typography } from '@nevo/ui';
+import {
+  Alert,
+  Button,
+  Icon,
+  InlineNote,
+  MarkdownDocument,
+  ScrollArea,
+  Typography,
+} from '@nevo/ui';
 import { useMessage } from '../../../i18n/message';
 import type { DocumentStateLabel } from '../workflow/documentState';
 import { apiErrorCode } from '../../../shared/http/apiErrorCode';
 import {
+  declaredTypeIcon,
+  documentRowGlyph,
   readOnlyLine,
   reasonFragment,
   reasonRemedy,
@@ -242,11 +253,20 @@ function DocumentContentView({
     document.classification === 'registered' && document.type ? (
       <Typography
         as="p"
-        variant="body-sm"
+        variant="label-sm"
         data-document-type=""
-        className="m-0 truncate text-content-muted"
+        title={t('documents.tree.typeOf', { type: typeTitle(catalogue.data, document.type) })}
+        className="m-0 flex min-w-0 items-center gap-1.5 text-content-muted"
       >
-        {t('documents.tree.typeOf', { type: typeTitle(catalogue.data, document.type) })}
+        <Icon
+          name={documentRowGlyph(
+            { kind: document.kind },
+            declaredTypeIcon(catalogue.data, document.type),
+          )}
+          size="sm"
+          className="shrink-0"
+        />
+        <span className="truncate">{typeTitle(catalogue.data, document.type)}</span>
       </Typography>
     ) : undefined;
   // The preview carries the type line in its reading column, on the document's one text edge; the
@@ -266,7 +286,10 @@ function DocumentContentView({
   const documentLead =
     typeLine || contentFact ? (
       <div className="grid gap-2">
-        {typeLine}
+        <div className="flex min-w-0 items-center gap-2">
+          {typeLine}
+          <DocumentAuthoringControl session={session} />
+        </div>
         {contentFact}
       </div>
     ) : undefined;

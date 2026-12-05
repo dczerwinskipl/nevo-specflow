@@ -9,6 +9,7 @@ import {
   Diff,
   FileSearch,
   FileText,
+  FilePenLine,
   Files,
   FileDiff,
   GitBranch,
@@ -72,6 +73,8 @@ export const productIcons = {
   startConversation: MessageSquarePlus,
   /** The repository's documentation (the reader). */
   documentation: BookMarked,
+  /** Explicit Draft author declaration; never active editing or unsaved content. */
+  documentDraft: FilePenLine,
   /** A step of the workflow (Design, Implement, Review...), and nothing else. */
   workflowStep: Workflow,
   /** An agent before a provider is chosen, and an unknown provider (a known one shows its mark). */

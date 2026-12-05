@@ -10,6 +10,7 @@
     "Container",
     "Diff",
     "FileDiff",
+    "FilePenLine",
     "FileSearch",
     "FileText",
     "Files",

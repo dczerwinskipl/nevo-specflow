@@ -374,6 +374,7 @@ describe('archived Specifications', () => {
     const overview = tree.documents[0]!;
     expect(overview.editable).toBe(false);
     expect(overview.actions).toEqual({
+      authoring: archived,
       save: archived,
       rename: archived,
       move: archived,

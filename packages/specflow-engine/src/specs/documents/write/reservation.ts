@@ -1,3 +1,5 @@
+import { join } from 'node:path';
+import { assertAuthoringObservation, observeAuthoringDocument } from './authoring-observation';
 import { readBoundedBytes } from '../../bounded-read';
 import { sha256Hex } from '../../../hash';
 import { foldPathKey } from '../../document-rules/document-paths';
@@ -22,7 +24,7 @@ import type { DocumentChangeJournal } from '../changes/journal/model';
 import { isBarrierStage, isWriterStage } from '../changes/journal/stages';
 import { queueCapacityOf } from '../changes/queue-capacity';
 import { decodePlanWithEvidence, encodePlan } from '../changes/plan/codec';
-import { MANIFEST_MAX_BYTES } from '../limits';
+import { CONTENT_HASH_MAX_BYTES, MANIFEST_MAX_BYTES } from '../limits';
 import { WorkflowError } from '../../../workflow/errors';
 import type { LoadedDocumentContainer } from '../loaded-specification';
 import type { AdmittedDocumentChange } from './admission';
@@ -82,6 +84,17 @@ export async function reserveOnce(
 ): Promise<ReservationOutcome> {
   const { loaded, plan } = admitted;
   const encoded = encodePlan(plan);
+  const directory = join(loaded.workspaceRoot, ...plan.directory.split('/'));
+  // Large-file hashes belong outside the control lock. Small hash revisions retain an exact
+  // bounded content comparison inside it, including on filesystems with coarse timestamps.
+  const authoring =
+    plan.action === 'authoring'
+      ? await Promise.all(
+          plan.documents
+            .filter((document) => document.bytes > CONTENT_HASH_MAX_BYTES)
+            .map((document) => observeAuthoringDocument(rt.files.verified, directory, document)),
+        )
+      : [];
 
   return withJournalLock(rt.context, DOCUMENT_CHANGE_JOURNAL_KIND, async () => {
     const existing = await findDocumentChangeJournal(rt.context, operationId);
@@ -97,6 +110,18 @@ export async function reserveOnce(
 
     if ((await readManifestSha256(rt, loaded)) !== admitted.manifestSha256) {
       return { kind: 'replan' };
+    }
+
+    if (plan.action === 'authoring') {
+      for (const document of plan.documents) {
+        if (document.bytes <= CONTENT_HASH_MAX_BYTES) {
+          await observeAuthoringDocument(rt.files.verified, directory, document);
+        }
+      }
+    }
+
+    for (const observation of authoring) {
+      await assertAuthoringObservation(rt.files.verified, directory, observation);
     }
 
     // D03: a Task's files are written by its documents or by the Specification execution store,
@@ -164,7 +189,12 @@ export async function reserveOnce(
       holds !== undefined
         ? attemptCommitHeld(
             holds,
-            plan.paths.map((path) => path.path),
+            [
+              ...plan.paths.map((path) => path.path),
+              ...(plan.action === 'authoring'
+                ? plan.documents.map((document) => plan.directory + '/' + document.path)
+                : []),
+            ],
             'change',
             (hold) => owned !== undefined && hold.invocations.has(owned.operationId),
           )

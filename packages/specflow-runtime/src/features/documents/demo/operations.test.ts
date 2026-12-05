@@ -56,6 +56,35 @@ const node = (tree: DocumentTree, path: string) => {
 };
 
 describe('seeded document directories', () => {
+  it('keeps explicit authoring declarations separate from Save and detects stale metadata', async () => {
+    const { env, find, tree, source } = setup();
+    const before = node(await tree('localization'), 'overview.md');
+    const input = {
+      operationId: op(900),
+      action: 'authoring',
+      kind: 'document',
+      documentId: before.id,
+      state: 'ready',
+      expectedRevision: before.revision,
+      expectedAuthoringRevision: before.authoring!.revision,
+    } as const;
+    await env.documents.operate('alice', 'localization', input, find);
+    await env.documents.operate('alice', 'localization', input, find);
+    const declared = await source.read('localization', before.id);
+    expect(declared.authoring?.state).toBe('ready');
+    await env.documents.save(
+      'alice',
+      'localization',
+      before.id,
+      { operationId: op(901), expectedRevision: before.revision, content: '# Changed content' },
+      find,
+    );
+    expect((await source.read('localization', before.id)).authoring).toEqual(declared.authoring);
+    await expect(
+      env.documents.operate('alice', 'localization', { ...input, operationId: op(902) }, find),
+    ).rejects.toMatchObject({ code: 'DOCUMENT_REVISION_CONFLICT' });
+  });
+
   it('give every seeded Specification a protected, registered overview', async () => {
     const { tree } = setup();
     expect(node(await tree('localization'), 'overview.md')).toMatchObject({

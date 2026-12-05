@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { DocumentAuthoringContext, useDocumentAuthoring } from '../authoring/useDocumentAuthoring';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useRouter, useRouterState } from '@tanstack/react-router';
@@ -164,6 +165,7 @@ function Workspace({ specId, documentId }: { specId: string; documentId?: string
   const commitRef = useRef<(() => void) | null>(null);
   const takeDiscardedRef = useRef<(() => string[]) | null>(null);
   const operations = useDocumentTreeOperations({ specId });
+  const authoring = useDocumentAuthoring(operations);
   const opening = useDocumentOpening({ specId, documentId, requestRef, commitRef });
   const documentHeader = documentHeaderModel(editor, t, {
     onCloseTab: documentId ? () => void tabs.requestClose(documentId) : undefined,
@@ -236,120 +238,122 @@ function Workspace({ specId, documentId }: { specId: string; documentId?: string
   );
 
   return (
-    <DocumentsTreeActionsContext.Provider value={treeActions}>
-      <DocumentRouteGuard
-        specId={specId}
-        requestRef={requestRef}
-        commitRef={commitRef}
-        takeDiscardedRef={takeDiscardedRef}
-        fallbackFocusRef={treeHeadingRef}
-      />
-      <AppWorkspace
-        scroll="content"
-        fit="available"
-        // The tree stops growing at 360 px; the document gets the rest on wide screens.
-        primaryMaxPx={360}
-        split="secondary"
-        stackedRootBack={
-          backParent === 'overview'
-            ? backToOverview
-            : () => {
-                void secondary.close().then((closed) => {
-                  if (closed) {
-                    setTreeReturn({ specId, documentId });
-                  }
-                });
-              }
-        }
-        labels={{
-          ...workspaceLabels,
-          backToPrimary: t('navigation.backTo', { parent: t(backParentTitleKey[backParent]) }),
-          closeSecondary: t('documents.closeDocument'),
-        }}
-      >
-        <AppWorkspace.Primary
-          header={applicationLocationHeader({
-            title: t('specification.viewDocuments'),
-            view: 'documents',
-            specId,
-            actions: [
-              ...rootActions,
-              // What the demo emulates; a project Runtime has nothing to explain here.
-              ...(documentsApi.emulated
-                ? [
-                    {
-                      id: 'demo-scope',
-                      label: t('documents.demo.title'),
-                      icon: 'info' as const,
-                      onPress: () => setDemoNotice(true),
-                    },
-                  ]
-                : []),
-            ],
-          })}
-        >
-          <DocumentsTreePanel
-            headingRef={treeHeadingRef}
-            specId={specId}
-            documentId={documentId}
-            controllerRef={treeController}
-            operations={operations}
-            requestRef={requestRef}
-            takeDiscardedRef={takeDiscardedRef}
-            onSelect={opening.select}
-          />
-        </AppWorkspace.Primary>
-        {documentId || tabs.tabs.length > 0 ? (
-          <AppWorkspace.Secondary
-            open
-            // The region's close closes every tab, asking once about the unsaved documents.
-            onOpenChange={(next) => {
-              if (!next) {
-                opening.closeAll();
-              }
-            }}
-            // The Session's editor-tab rail; the stacked document keeps its own 56px header.
-            headerVariant="tab-rail"
-            header={
-              <WorkspaceHeader
-                actions={documentHeader.actions}
-                menu="complete"
-                labels={{
-                  moreActions: t('common.moreActions'),
-                  menuActions: t('documents.menuActions'),
-                  menuDisplay: t('documents.menuDisplay'),
-                }}
-                headingLevel={2}
-                // The tab label: the file name, also for a missing (dangling) document.
-                title={
-                  tabs.tabs.find((tab) => tab.id === documentId)?.label ??
-                  t('specification.documentPreviewTitle')
+    <DocumentAuthoringContext.Provider value={authoring}>
+      <DocumentsTreeActionsContext.Provider value={treeActions}>
+        <DocumentRouteGuard
+          specId={specId}
+          requestRef={requestRef}
+          commitRef={commitRef}
+          takeDiscardedRef={takeDiscardedRef}
+          fallbackFocusRef={treeHeadingRef}
+        />
+        <AppWorkspace
+          scroll="content"
+          fit="available"
+          // The tree stops growing at 360 px; the document gets the rest on wide screens.
+          primaryMaxPx={360}
+          split="secondary"
+          stackedRootBack={
+            backParent === 'overview'
+              ? backToOverview
+              : () => {
+                  void secondary.close().then((closed) => {
+                    if (closed) {
+                      setTreeReturn({ specId, documentId });
+                    }
+                  });
                 }
-                identityContent={<DocumentTabStrip density="rail" />}
-                tabRail
-              />
-            }
+          }
+          labels={{
+            ...workspaceLabels,
+            backToPrimary: t('navigation.backTo', { parent: t(backParentTitleKey[backParent]) }),
+            closeSecondary: t('documents.closeDocument'),
+          }}
+        >
+          <AppWorkspace.Primary
+            header={applicationLocationHeader({
+              title: t('specification.viewDocuments'),
+              view: 'documents',
+              specId,
+              actions: [
+                ...rootActions,
+                // What the demo emulates; a project Runtime has nothing to explain here.
+                ...(documentsApi.emulated
+                  ? [
+                      {
+                        id: 'demo-scope',
+                        label: t('documents.demo.title'),
+                        icon: 'info' as const,
+                        onPress: () => setDemoNotice(true),
+                      },
+                    ]
+                  : []),
+              ],
+            })}
           >
-            {pane}
-          </AppWorkspace.Secondary>
-        ) : supportsSplit ? (
-          // Idle placeholder: not dismissible, so closing it cannot bring back a full-width list.
-          <AppWorkspace.Secondary
-            headerVariant="tab-rail"
-            header={<DocumentsIdleRailHeader title={t('specification.documentPreviewTitle')} />}
-          >
-            {pane}
-          </AppWorkspace.Secondary>
-        ) : null}
-      </AppWorkspace>
-      <Dialog open={demoNotice} onOpenChange={setDemoNotice}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('documents.demo.title')}</DialogTitle>
-          </DialogHeader>
-          <DialogBody>{t('documents.demo.body')}</DialogBody>
-        </DialogContent>
-      </Dialog>
-    </DocumentsTreeActionsContext.Provider>
+            <DocumentsTreePanel
+              headingRef={treeHeadingRef}
+              specId={specId}
+              documentId={documentId}
+              controllerRef={treeController}
+              operations={operations}
+              requestRef={requestRef}
+              takeDiscardedRef={takeDiscardedRef}
+              onSelect={opening.select}
+            />
+          </AppWorkspace.Primary>
+          {documentId || tabs.tabs.length > 0 ? (
+            <AppWorkspace.Secondary
+              open
+              // The region's close closes every tab, asking once about the unsaved documents.
+              onOpenChange={(next) => {
+                if (!next) {
+                  opening.closeAll();
+                }
+              }}
+              // The Session's editor-tab rail; the stacked document keeps its own 56px header.
+              headerVariant="tab-rail"
+              header={
+                <WorkspaceHeader
+                  actions={documentHeader.actions}
+                  menu="complete"
+                  labels={{
+                    moreActions: t('common.moreActions'),
+                    menuActions: t('documents.menuActions'),
+                    menuDisplay: t('documents.menuDisplay'),
+                  }}
+                  headingLevel={2}
+                  // The tab label: the file name, also for a missing (dangling) document.
+                  title={
+                    tabs.tabs.find((tab) => tab.id === documentId)?.label ??
+                    t('specification.documentPreviewTitle')
+                  }
+                  identityContent={<DocumentTabStrip density="rail" />}
+                  tabRail
+                />
+              }
+            >
+              {pane}
+            </AppWorkspace.Secondary>
+          ) : supportsSplit ? (
+            // Idle placeholder: not dismissible, so closing it cannot bring back a full-width list.
+            <AppWorkspace.Secondary
+              headerVariant="tab-rail"
+              header={<DocumentsIdleRailHeader title={t('specification.documentPreviewTitle')} />}
+            >
+              {pane}
+            </AppWorkspace.Secondary>
+          ) : null}
+        </AppWorkspace>
+        <Dialog open={demoNotice} onOpenChange={setDemoNotice}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>{t('documents.demo.title')}</DialogTitle>
+            </DialogHeader>
+            <DialogBody>{t('documents.demo.body')}</DialogBody>
+          </DialogContent>
+        </Dialog>
+      </DocumentsTreeActionsContext.Provider>
+    </DocumentAuthoringContext.Provider>
   );
 }

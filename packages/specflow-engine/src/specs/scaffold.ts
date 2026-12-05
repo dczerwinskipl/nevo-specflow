@@ -1,3 +1,4 @@
+import { initialDocumentAuthoring } from './document-authoring';
 import { CATALOGUE_ID_PATTERN, type DocumentErrorCode } from '@nevo/specflow-contracts/documents';
 
 import type { ResolvedCatalogue } from './definitions/resolved-catalogue';
@@ -9,6 +10,8 @@ import {
   TEMPLATE_TEXT_MAX_BYTES,
   TEXT_CONTENT_MAX_BYTES,
   allocateDocumentId,
+  classifyContent,
+  extensionOf,
   ancestorFolders,
   foldPathKey,
   validateDocumentPath,
@@ -153,7 +156,7 @@ class DocumentRegistry {
     this.specId = specId;
   }
 
-  register(path: string, type: string, baselineRevision?: string): void {
+  register(path: string, type: string, content: string, baselineRevision?: string): void {
     let id: string;
     try {
       id = allocateDocumentId({
@@ -175,7 +178,15 @@ class DocumentRegistry {
     }
 
     this.usedIds.add(id);
-    this.documents.push({ id, path, type, ...(baselineRevision ? { baselineRevision } : {}) });
+    this.documents.push({
+      id,
+      path,
+      type,
+      ...(classifyContent(extensionOf(path), Buffer.from(content)).kind === 'text'
+        ? { authoring: initialDocumentAuthoring(this.specId + ':' + id) }
+        : {}),
+      ...(baselineRevision ? { baselineRevision } : {}),
+    });
   }
 }
 
@@ -295,7 +306,7 @@ function renderArchetypeFiles(
     }
 
     // Its revision is the hash of exactly these bytes (`fingerprint`), as the reads compute it.
-    registry.register(path, template.documentType, sha256Hex(content));
+    registry.register(path, template.documentType, content, sha256Hex(content));
     files.push({ path, content });
   }
 
@@ -337,7 +348,7 @@ function admitAddedDocuments(
         });
       }
 
-      registry.register(path, document.type);
+      registry.register(path, document.type, document.content);
     }
 
     files.push({ path, content: document.content });

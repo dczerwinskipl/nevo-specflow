@@ -259,6 +259,10 @@ describe('Specification-owned demo location', () => {
       id: 'overview',
       path: 'overview.md',
       type: 'overview',
+      authoring: {
+        state: 'draft',
+        generation: expect.stringMatching(/^[a-f0-9]{64}$/u) as unknown,
+      },
     });
   });
 });

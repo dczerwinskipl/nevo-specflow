@@ -22,6 +22,7 @@ export const AGENT_WRITE_OPERATIONS = [
   'documents.create',
   'documents.save',
   'documents.classify',
+  'documents.authoring',
   'tasks.create',
   'tasks.edit',
   'tasks.remove',
@@ -71,11 +72,16 @@ export interface AgentWriteScope {
 /** The scope of a binding. Pure: the same binding always yields the same scope. */
 export function deriveAgentScope(binding: AgentScopeBinding): AgentWriteScope {
   if (binding.kind === 'ad-hoc') {
-    return { kind: 'ad-hoc', specId: binding.specId, operations: [...DOCUMENT_OPERATIONS] };
+    return {
+      kind: 'ad-hoc',
+      specId: binding.specId,
+      operations: [...DOCUMENT_OPERATIONS, 'documents.authoring'],
+    };
   }
 
   const operations: AgentWriteOperation[] = [
     ...DOCUMENT_OPERATIONS,
+    ...(binding.taskId === undefined ? ['documents.authoring' as const] : []),
     ...(binding.producesTasks ? (['tasks.create', 'tasks.edit', 'tasks.remove'] as const) : []),
     'workflow.finish',
   ];

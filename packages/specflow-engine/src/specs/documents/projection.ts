@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { authoringOf } from '../document-authoring';
 
 import type {
   ArchetypeDefined,
@@ -311,8 +312,20 @@ function projectDocumentNodes(
         editable,
         satisfiesRequirement: entry !== undefined && minCount > 0,
         ...(entry ? { contentState: contentStateOf(entry, file.revision) } : {}),
+        ...(entry && file.kind === 'text' ? { authoring: authoringOf(entry.authoring) } : {}),
         ...(marker !== undefined ? { commit: marker } : {}),
         actions: {
+          ...(entry && file.kind === 'text'
+            ? {
+                authoring: (() => {
+                  const fileAction = availabilityOf(context, target);
+
+                  return fileAction.available
+                    ? availabilityOf(context, { kind: 'file', path: 'specification.yaml' })
+                    : fileAction;
+                })(),
+              }
+            : {}),
           save: availabilityOf(
             context,
             target,

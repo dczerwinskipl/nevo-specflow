@@ -171,6 +171,13 @@ describe('fingerprint', () => {
     },
     { action: 'delete', target: { kind: 'document', documentId: 'a' }, expectedRevision: 'r' },
     { action: 'classify', documentId: 'u-1', type: 'notes', expectedRevision: 'r' },
+    {
+      action: 'authoring',
+      documentId: 'a',
+      state: 'ready',
+      expectedRevision: 'r',
+      expectedAuthoringRevision: 'm',
+    },
   ];
 
   it('is a stable sha256 and differs between actions', () => {
@@ -232,6 +239,25 @@ describe('fingerprint', () => {
     }
 
     expect(seen.size).toBe(variants.length + 1);
+  });
+
+  it('distinguishes authoring target, choice and both read revisions', () => {
+    const base = {
+      action: 'authoring',
+      documentId: 'a',
+      state: 'draft',
+      expectedRevision: 'r',
+      expectedAuthoringRevision: 'm',
+    } as const;
+    const variants: DocumentChangeRequest[] = [
+      { ...base, documentId: 'b' },
+      { ...base, state: 'ready' },
+      { ...base, expectedRevision: 's' },
+      { ...base, expectedAuthoringRevision: 'n' },
+    ];
+    expect(
+      new Set([base, ...variants].map((request) => fingerprintDocumentChange(request))).size,
+    ).toBe(5);
   });
 
   it('ignores the order of a batch save and the catalogue revision, keeps the order of a create', () => {

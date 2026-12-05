@@ -134,6 +134,12 @@ function changesOf(plan: DocumentChangePlan): Change[] {
         path: document.path,
         ...(document.type !== undefined ? { type: document.type } : {}),
       }));
+    case 'authoring':
+      return plan.documents.map((document) => ({
+        verb: 'update',
+        folder: false,
+        path: document.path + ' authoring state',
+      }));
     case 'workflow':
       // Worded from its summary (`workflowCommitMessage`), never as document changes.
       return [];

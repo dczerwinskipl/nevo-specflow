@@ -543,7 +543,12 @@ slot, passive (no live region), with no retry. Context always keeps the facts it
 whole-panel "not available" state. Copy keys live in `sessions.context.availability.*`.
 
 **Session details.** The [telemetry](../../../reference/api/session-telemetry.md) snapshot; a reading
-that is absent, unavailable or masked is not shown as zero or "unknown". Only provider limits can be
+that is absent, unavailable or masked is not shown as zero or "unknown". Tokens show total input
+(including cache reads and writes) over output. Under the token and cost values a partial reading
+carries the note **Incomplete data** and, otherwise, a Turn still running carries **Updating…** (both
+decided by the Runtime coverage; for cost before its provenance notes). While the first Turn runs
+and no usage was observed yet, the token cell reads **— / —** with **Updating…**; with no usage and
+no running Turn it is hidden. The collapsed token stats list uncached input, cache read, cache write and reasoning. Only provider limits can be
 refreshed: one ghost **Refresh** in the "Provider limits" heading (accessible name **Refresh provider
 limits**), offered only when the limits are refreshable and the user may manage the Session
 (omitted otherwise, never disabled; kept on an archived Session). While pending the button reads

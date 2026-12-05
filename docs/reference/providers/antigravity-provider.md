@@ -98,7 +98,8 @@ The stream adapter handles `step_update` and `result` frames: message text, comm
 reasoning text, tool Work/Actions and session-cumulative usage. Numeric thinking-token usage is not
 reasoning text. Conflicting tool identities or arguments and unsupported frames fail closed. A
 failed tool stays failed even if the Turn reports success. Bare numeric cost has no proven currency
-and stays unavailable.
+and stays unavailable. Usage is conversation-cumulative: native input excludes cache reads, output
+includes thinking tokens (`total_tokens` = input + output) and no cache-write counter exists.
 
 ## Permissions
 

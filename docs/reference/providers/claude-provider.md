@@ -194,6 +194,9 @@ reasoning content; numeric `system/thinking_tokens` frames, foreground `tool_pro
 (including the 30-second heartbeat whose parent is the open tool call itself) and
 `system/permission_denied` for an open tool call (its error tool result follows) and the
 `system/post_turn_summary` Claude sends before its result (2.1.312) are validated and ignored, and final native usage remains authoritative.
+Result `usage` is per invocation (a resume reports only its own tokens; the cumulative `modelUsage`
+is not used) and its `input_tokens` excludes cache reads and cache writes; `total_cost_usd` is
+cumulative.
 
 A frame type or `system` subtype the adapter does not know is ignored, never interpreted, at any
 point of the Turn (before `system/init` too): the Turn shows one warning per kind ("Claude sent

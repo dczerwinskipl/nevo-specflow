@@ -102,14 +102,30 @@ export function SessionTelemetrySection({
     };
   }, []);
   const canRefresh = !!limitsRefresh && !limitsRefresh.refused;
+  // The first Turn is running and no usage was observed yet: its tokens are on the way.
+  const awaitingFirstUsage =
+    !!runningTurnId &&
+    telemetry?.usage.session.status === 'unavailable' &&
+    telemetry.usage.session.reason === 'NOT_OBSERVED';
 
-  if (!telemetry || (!isTelemetryVisible(telemetry, canRefresh) && !limitsRefresh?.refusedNote)) {
+  if (
+    !telemetry ||
+    (!isTelemetryVisible(telemetry, canRefresh) &&
+      !awaitingFirstUsage &&
+      !limitsRefresh?.refusedNote)
+  ) {
     return null;
   }
 
   const snapshot = telemetry;
   const costStat = formatCostStat(snapshot.cost.session, t, i18n.language);
-  const tokensStat = formatTokensStat(snapshot.usage.session, i18n.language);
+  const tokensStat = awaitingFirstUsage
+    ? {
+        text: '— / —',
+        note: t('sessions.context.sessionDetails.updatingNote'),
+        stale: false,
+      }
+    : formatTokensStat(snapshot.usage.session, t, i18n.language);
   const tokenBreakdown = formatTokenBreakdown(snapshot.usage.session, t, i18n.language);
   const contextStat = formatContextOccupancy(snapshot.context);
   const limits = formatLimitWindows(snapshot.limits, t, i18n.language);
@@ -170,6 +186,7 @@ export function SessionTelemetrySection({
                 <StatCell
                   value={tokensStat.text}
                   caption={t('sessions.context.sessionDetails.tokensStatLabel')}
+                  note={tokensStat.note}
                   stale={tokensStat.stale}
                 />
               )}
@@ -498,10 +515,19 @@ interface FormattedLine {
   stale: boolean;
 }
 
+/** A `StatCell` value with its optional qualifying note. */
+interface StatLine extends FormattedLine {
+  note?: string;
+}
+
 /** Big-number stat cell for input/output tokens — locale-compact notation (`12.4K`/`12,4 tys.`),
  * never the full joined breakdown sentence (that moved to `formatTokenBreakdown`, behind the
  * collapsed disclosure). `undefined` when neither figure was observed at all. */
-function formatTokensStat(reading: TokenReading, locale: string): FormattedLine | undefined {
+function formatTokensStat(
+  reading: TokenReading,
+  t: TFunction,
+  locale: string,
+): StatLine | undefined {
   if (reading.status === 'unavailable' || !reading.value) {
     return undefined;
   }
@@ -520,8 +546,24 @@ function formatTokensStat(reading: TokenReading, locale: string): FormattedLine 
 
   return {
     text: `${format(inputTokens)} / ${format(outputTokens)}`,
+    note: coverageNote(reading, t),
     stale: reading.freshness === 'stale',
   };
+}
+
+/** The Runtime decides both states for tokens and cost alike: a partial reading is a lower
+ * bound (some Turns or counters are missing), which wins over Turns still running. */
+function coverageNote(
+  reading: Exclude<TokenReading | MoneyReading, { status: 'unavailable' }>,
+  t: TFunction,
+): string | undefined {
+  if (reading.status === 'partial') {
+    return t('sessions.context.sessionDetails.incompleteDataNote');
+  }
+
+  return reading.value.coverage.pendingTurns > 0
+    ? t('sessions.context.sessionDetails.updatingNote')
+    : undefined;
 }
 
 /** The detailed token breakdown (cache reads/writes, reasoning) that now lives behind the
@@ -552,6 +594,7 @@ function formatTokenBreakdown(
     }
   };
 
+  push(value.uncachedInputTokens, 'sessions.context.sessionDetails.uncachedInputTokens');
   push(value.cacheReadTokens, 'sessions.context.sessionDetails.cacheReadTokens');
   push(value.cacheWriteTokens, 'sessions.context.sessionDetails.cacheWriteTokens');
   push(value.reasoningTokens, 'sessions.context.sessionDetails.reasoningTokens');
@@ -563,13 +606,7 @@ function formatTokenBreakdown(
   return { text: parts.join(' · '), stale: reading.freshness === 'stale' };
 }
 
-interface CostStat {
-  text: string;
-  note?: string;
-  stale: boolean;
-}
-
-function formatCostStat(reading: MoneyReading, t: TFunction, locale: string): CostStat | undefined {
+function formatCostStat(reading: MoneyReading, t: TFunction, locale: string): StatLine | undefined {
   if (reading.status === 'unavailable' || !reading.value) {
     return undefined;
   }
@@ -588,6 +625,11 @@ function formatCostStat(reading: MoneyReading, t: TFunction, locale: string): Co
   }).format(numericAmount);
 
   const notes: string[] = [];
+  const coverage = coverageNote(reading, t);
+  if (coverage) {
+    notes.push(coverage);
+  }
+
   if (basis === 'estimated') {
     notes.push(t('sessions.context.sessionDetails.costEstimatedSuffix'));
   }

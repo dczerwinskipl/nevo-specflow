@@ -555,7 +555,7 @@ export function createClaudeOperation(
           // in the same process, so this result is not the Turn's last (a Stop ends it anyway).
           if (inputs.size > 0 && !interruptSent && !signal.aborted) {
             pendingOutcome = undefined;
-            protocol.reopen();
+            await protocol.reopen();
             continue;
           }
 

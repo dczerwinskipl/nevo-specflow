@@ -64,6 +64,98 @@ describe('SessionTelemetrySection', () => {
     expect(screen.getByText('Input / output tokens')).toBeTruthy();
   });
 
+  it('shows the normalized total input with its uncached and cache components (issue #261)', () => {
+    // Claude counters 20 uncached, 402,819 cache read and 51,480 cache write: the Runtime
+    // publishes their 454,319 total, and the UI shows it without provider arithmetic.
+    const session = fullTelemetrySnapshot.usage.session;
+    if (session.status === 'unavailable') {
+      throw new Error('Expected an observed usage fixture.');
+    }
+
+    renderSection({
+      ...fullTelemetrySnapshot,
+      usage: {
+        session: {
+          ...session,
+          value: {
+            inputTokens: 454_319,
+            uncachedInputTokens: 20,
+            cacheReadTokens: 402_819,
+            cacheWriteTokens: 51_480,
+            outputTokens: 15_800,
+            coverage: session.value.coverage,
+            relationships: { reasoningToOutput: 'unknown' },
+          },
+        },
+      },
+    });
+
+    expect(screen.getByText('454.3K / 15.8K')).toBeTruthy();
+    expect(screen.queryByText('Incomplete data')).toBeNull();
+    expect(screen.queryByText('Updating…')).toBeNull();
+    expect(
+      screen.getByText('20 uncached input · 402,819 cache read · 51,480 cache write'),
+    ).toBeTruthy();
+  });
+
+  it('says a running Turn is still updating, and incomplete data wins over it', () => {
+    const session = fullTelemetrySnapshot.usage.session;
+    if (session.status === 'unavailable') {
+      throw new Error('Expected an observed usage fixture.');
+    }
+
+    const withUsage = (status: 'available' | 'partial', complete: boolean) => ({
+      ...fullTelemetrySnapshot,
+      usage: {
+        session: {
+          ...session,
+          status,
+          value: {
+            ...session.value,
+            coverage: { complete, observedTurns: 5, pendingTurns: 1, totalTurns: 6 },
+          },
+        },
+      },
+    });
+    renderSection(withUsage('available', true));
+    expect(screen.getByText('Updating…')).toBeTruthy();
+    expect(screen.queryByText('Incomplete data')).toBeNull();
+    cleanup();
+
+    renderSection(withUsage('partial', false));
+    expect(screen.getByText('Incomplete data')).toBeTruthy();
+    expect(screen.queryByText('Updating…')).toBeNull();
+  });
+
+  it('notes incomplete or updating cost the same way, before its provenance notes', () => {
+    const cost = fullTelemetrySnapshot.cost.session;
+    if (cost.status === 'unavailable') {
+      throw new Error('Expected an observed cost fixture.');
+    }
+
+    const withCost = (status: 'available' | 'partial', complete: boolean) => ({
+      ...fullTelemetrySnapshot,
+      usage: { session: unavailableTelemetrySnapshot.usage.session },
+      cost: {
+        session: {
+          ...cost,
+          status,
+          value: {
+            ...cost.value,
+            meaning: 'api-equivalent' as const,
+            coverage: { complete, observedTurns: 5, pendingTurns: 1, totalTurns: 6 },
+          },
+        },
+      },
+    });
+    renderSection(withCost('available', true));
+    expect(screen.getByText('Updating…, API-equivalent')).toBeTruthy();
+    cleanup();
+
+    renderSection(withCost('partial', false));
+    expect(screen.getByText('Incomplete data, API-equivalent')).toBeTruthy();
+  });
+
   it('keeps the cache/reasoning token breakdown behind a collapsed-by-default disclosure', () => {
     const { container } = renderSection(fullTelemetrySnapshot);
 
@@ -72,7 +164,9 @@ describe('SessionTelemetrySection', () => {
     // The panel starts collapsed (`hidden`), carrying the cache-read/reasoning breakdown that
     // used to always be shown inline next to the token stat cell.
     expect(container.querySelector('[hidden]')).toBeTruthy();
-    expect(screen.getByText('8,100 cache read · 640 reasoning')).toBeTruthy();
+    expect(
+      screen.getByText('4,300 uncached input · 8,100 cache read · 640 reasoning'),
+    ).toBeTruthy();
 
     const button = trigger.closest('button');
     if (!button) {
@@ -162,6 +256,8 @@ describe('SessionTelemetrySection', () => {
 
     // Tokens stat cell still renders from the partial reading.
     expect(screen.getByText('5.6K / 1.2K')).toBeTruthy();
+    // A partial sum is never presented as the full usage.
+    expect(screen.getByText('Incomplete data')).toBeTruthy();
     // Cost is unavailable (Antigravity: no proven currency) — never shown as $0 or any amount,
     // and the "Cost" label itself is absent along with it.
     expect(screen.queryByText('Cost')).toBeNull();
@@ -203,6 +299,28 @@ describe('SessionTelemetrySection', () => {
   it('renders nothing at all when every telemetry dimension is unavailable', () => {
     const { container } = renderSection(unavailableTelemetrySnapshot);
 
+    expect(container.firstChild).toBeNull();
+  });
+
+  it('shows "— / —" updating while the first Turn runs and nothing while no Turn runs', () => {
+    const notObserved = {
+      status: 'unavailable',
+      freshness: 'unknown',
+      reason: 'NOT_OBSERVED',
+      refreshable: false,
+    } as const;
+    const firstTurn = {
+      ...unavailableTelemetrySnapshot,
+      usage: { session: notObserved },
+      cost: { session: notObserved },
+    };
+    renderSection(firstTurn, telemetryMeasuredTurnId);
+    expect(screen.getByText('— / —')).toBeTruthy();
+    expect(screen.getByText('Input / output tokens')).toBeTruthy();
+    expect(screen.getByText('Updating…')).toBeTruthy();
+    cleanup();
+
+    const { container } = renderSection(firstTurn);
     expect(container.firstChild).toBeNull();
   });
 

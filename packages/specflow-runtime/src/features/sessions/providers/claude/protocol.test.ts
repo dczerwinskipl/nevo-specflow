@@ -154,6 +154,96 @@ describe('Claude full-message protocol', () => {
     ]);
   });
 
+  it('maps a real Claude Code 2.x result usage per invocation, never the cumulative modelUsage', async () => {
+    // Captured from `claude -p --output-format json` and its `--resume` (2026-12-05).
+    const usage = (input: number, cacheWrite: number, cacheRead: number) => ({
+      input_tokens: input,
+      cache_creation_input_tokens: cacheWrite,
+      cache_read_input_tokens: cacheRead,
+      output_tokens: 4,
+      output_tokens_details: { thinking_tokens: 0 },
+      server_tool_use: { web_search_requests: 0, web_fetch_requests: 0 },
+      service_tier: 'standard',
+      cache_creation: { ephemeral_1h_input_tokens: cacheWrite, ephemeral_5m_input_tokens: 0 },
+      inference_geo: 'global',
+      iterations: [
+        {
+          input_tokens: input,
+          output_tokens: 4,
+          cache_read_input_tokens: cacheRead,
+          cache_creation_input_tokens: cacheWrite,
+          cache_creation: { ephemeral_5m_input_tokens: 0, ephemeral_1h_input_tokens: cacheWrite },
+          type: 'message',
+        },
+      ],
+      speed: 'standard',
+      fallback_credit: null,
+    });
+    const modelUsage = (inputTokens: number) => ({
+      'claude-opus-5-5': { inputTokens, outputTokens: 8, cacheReadInputTokens: 3088 },
+    });
+    const first = fixture(undefined, true);
+    await first.result({
+      usage: usage(2, 2199, 649),
+      modelUsage: modelUsage(2),
+      total_cost_usd: 0.0089049,
+    });
+    const resumed = fixture();
+    await resumed.result({
+      usage: usage(4, 424, 2439),
+      modelUsage: modelUsage(6),
+      total_cost_usd: 0.0108928,
+    });
+    expect([first, resumed].map((f) => f.facts.filter((fact) => fact.kind === 'usage'))).toEqual([
+      [
+        {
+          kind: 'usage',
+          sampleId: 'claude-result',
+          basis: 'turn-total',
+          counters: { inputTokens: 2, outputTokens: 4, cachedTokens: 649, cacheWriteTokens: 2199 },
+        },
+      ],
+      [
+        {
+          kind: 'usage',
+          sampleId: 'claude-result',
+          basis: 'turn-total',
+          counters: { inputTokens: 4, outputTokens: 4, cachedTokens: 2439, cacheWriteTokens: 424 },
+        },
+      ],
+    ]);
+    // The resumed cost stays cumulative and is differenced against the persisted baseline.
+    expect(resumed.facts).toContainEqual(
+      expect.objectContaining({ metric: 'cost', basis: 'session-cumulative' }),
+    );
+  });
+
+  it('sums a reopened Turn only over counters every one of its results reported', async () => {
+    const f = fixture();
+    await f.result({ usage: { input_tokens: 12, cache_read_input_tokens: 300, output_tokens: 7 } });
+    await f.protocol.reopen();
+    await f.result({
+      usage: { input_tokens: 8, cache_creation_input_tokens: 40, output_tokens: 3 },
+    });
+    await f.protocol.reopen();
+    await f.result({ usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 9 } });
+    await f.protocol.reopen();
+    await f.result({ result: 'no usage reported' });
+    const usage = f.facts.flatMap((fact) => (fact.kind === 'usage' ? [fact] : []));
+    expect(usage.map((fact) => [fact.sampleId, fact.basis, fact.counters])).toEqual([
+      ['claude-result', 'turn-total', { inputTokens: 12, outputTokens: 7, cachedTokens: 300 }],
+      // Each reopened round makes the Turn's usage unknown until its result reports.
+      ['claude-reopen:2', 'turn-total', {}],
+      // Missing is not zero: cache reads and writes are each unknown for the Turn.
+      ['claude-result:2', 'turn-total', { inputTokens: 20, outputTokens: 10 }],
+      ['claude-reopen:3', 'turn-total', {}],
+      ['claude-result:3', 'turn-total', { inputTokens: 21, outputTokens: 11 }],
+      ['claude-reopen:4', 'turn-total', {}],
+      // A result without usage leaves every counter of the Turn unknown.
+      ['claude-result:4', 'turn-total', {}],
+    ]);
+  });
+
   it.each([-1, Infinity, '0.1', 1e-13, 0.1234567890123])(
     'omits invalid or unrepresentable optional money without losing the result: %s',
     async (total_cost_usd) => {

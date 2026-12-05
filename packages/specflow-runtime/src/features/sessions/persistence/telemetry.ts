@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import type {
   SessionChange,
   TelemetrySnapshot,
-  TelemetryTokenUsage,
   TelemetryMoneyUsage,
   TelemetryReading,
   TelemetryContextUsage,
@@ -12,8 +11,15 @@ import type {
 import type { StoreDatabase } from './database';
 import type { StoredSession, StoredTurn, DriverFact } from './protocol';
 import { fail, stable } from './encoding';
+import {
+  normalizeTokenUsage,
+  usageSemantics,
+  type NativeTokens,
+  type UsageSemantics,
+} from '../providers/usage';
 
-type Tokens = Omit<TelemetryTokenUsage, 'coverage' | 'relationships'>;
+/** Stored counters keep the provider's native meaning; `read` normalizes them. */
+type Tokens = NativeTokens;
 type Money = Omit<TelemetryMoneyUsage, 'coverage'>;
 type Measurement = Extract<DriverFact, { kind: 'measurement' }>;
 interface TurnLedger {
@@ -27,6 +33,10 @@ interface TurnLedger {
   costIncomplete?: boolean;
   costAt?: string;
   costBasis?: 'delta' | 'turn-total' | 'session-cumulative';
+  /** Started and not yet settled (terminal or unknown): its usage and cost are still awaited. */
+  running?: boolean;
+  /** An empty Turn total (a reopened round) left the earlier cost short until a new cost sample. */
+  costAwaited?: boolean;
 }
 interface Ledger {
   baselineReady?: boolean;
@@ -36,6 +46,10 @@ interface Ledger {
   observedCost: number;
   incompleteUsage: number;
   incompleteCost: number;
+  /** Running Turns, and those of them with usage (cost) so far; absent in older ledgers. */
+  runningTurns?: number;
+  runningUsage?: number;
+  runningCost?: number;
   usage: Tokens;
   usageDimensions: Partial<Record<keyof Tokens, number>>;
   cost?: Money;
@@ -60,11 +74,6 @@ const tokenKeys = [
   'cacheWriteTokens',
   'reasoningTokens',
 ] as const;
-const relationships = {
-  cacheReadToInput: 'unknown',
-  cacheWriteToInput: 'unknown',
-  reasoningToOutput: 'unknown',
-} as const;
 const scale = 1_000_000_000_000n;
 const PUBLICATION_WINDOW_MS = 500;
 const PUBLICATION_BATCH_SIZE = 32;
@@ -99,6 +108,15 @@ function safe(value: number): number {
 
 function sameMoney(a: Money, b: Money) {
   return a.currency === b.currency && a.basis === b.basis && a.meaning === b.meaning;
+}
+
+/** One Turn's native counters: each observed counter was observed in that single Turn. */
+function turnUsage(native: Tokens, semantics: UsageSemantics) {
+  const dimensions = Object.fromEntries(
+    tokenKeys.filter((key) => native[key] !== undefined).map((key) => [key, 1]),
+  );
+
+  return normalizeTokenUsage(native, { dimensions, observedTurns: 1 }, semantics);
 }
 
 function unavailable(
@@ -202,6 +220,11 @@ export function createSessionTelemetry(
       data.totalTurns = safe(data.totalTurns + 1);
     }
 
+    const running = (turn: TurnLedger | undefined, metric?: 'usage' | 'cost') =>
+      Number(!!turn?.running && (!metric || !!turn[metric]));
+    data.runningTurns = (data.runningTurns ?? 0) + running(next) - running(old);
+    data.runningUsage = (data.runningUsage ?? 0) + running(next, 'usage') - running(old, 'usage');
+    data.runningCost = (data.runningCost ?? 0) + running(next, 'cost') - running(old, 'cost');
     data.observedUsage += Number(!!next.usage) - Number(!!old?.usage);
     data.incompleteUsage += Number(!!next.usageIncomplete) - Number(!!old?.usageIncomplete);
     data.usageDimensions ??= {};
@@ -256,7 +279,7 @@ export function createSessionTelemetry(
   }
 
   function start(s: StoredSession, t: StoredTurn) {
-    update(s, ledger(t));
+    update(s, { ...ledger(t), running: true });
     const data = load(s.snapshot.session.sessionId);
     if (data.context?.value) {
       data.context = unavailable('NOT_OBSERVED');
@@ -288,7 +311,14 @@ export function createSessionTelemetry(
         t.invocationId,
         name,
       ) ?? {};
-    const aggregate = basis(f.basis);
+    // A Turn total is the Turn's complete current state: a counter it omits is no longer known.
+    const aggregate = f.basis === 'turn-total' ? {} : basis(f.basis);
+    // An empty Turn total announces more work (a reopened round): the cost so far is short of the
+    // Turn's cost until the Turn reports cost again.
+    if (f.basis === 'turn-total' && !Object.keys(f.counters).length && old.cost) {
+      old.costAwaited = true;
+    }
+
     const sid = s.snapshot.session.sessionId;
     const baseline =
       f.basis === 'session-cumulative'
@@ -298,6 +328,17 @@ export function createSessionTelemetry(
             'usage',
           )
         : undefined;
+
+    if (f.basis === 'session-cumulative') {
+      // A counter an earlier sample reported and this one omits is unknown from here on: its
+      // earlier difference is no longer this Turn's value, and the new baseline lacks it.
+      for (const key of Object.keys({ ...baseline, ...aggregate }) as (keyof Counters)[]) {
+        if (f.counters[key] === undefined) {
+          delete aggregate[key];
+          old.usageIncomplete = true;
+        }
+      }
+    }
 
     for (const key of Object.keys(f.counters) as (keyof Counters)[]) {
       const value = f.counters[key];
@@ -362,6 +403,7 @@ export function createSessionTelemetry(
       old.usageAt = now();
     } else {
       delete t.summary.usage;
+      delete old.usage;
     }
 
     update(s, old, true);
@@ -502,6 +544,7 @@ export function createSessionTelemetry(
     }
 
     next.costBasis = f.basis;
+    delete next.costAwaited;
     if (f.basis !== 'session-cumulative') {
       // An intervening noncumulative Turn supplies no continuation baseline.
       // Reusing an older native total could count that Turn a second time.
@@ -564,9 +607,12 @@ export function createSessionTelemetry(
   ): Omit<TelemetrySnapshot, 'accessRevision'> {
     const data = load(s.snapshot.session.sessionId);
     const ready = data.baselineReady === true;
-    const coverage = (observed: number, incomplete: number) => ({
-      complete: ready && !incomplete && observed === data.totalTurns,
+    // Running Turns are awaited (pending), whatever they reported so far; settled Turns are
+    // observed when they reported and missing otherwise.
+    const coverage = (observed: number, pending: number, incomplete: number) => ({
+      complete: ready && !incomplete && observed + pending === data.totalTurns,
       observedTurns: observed,
+      pendingTurns: pending,
       totalTurns: data.totalTurns,
     });
     const reading = <T>(
@@ -587,17 +633,31 @@ export function createSessionTelemetry(
             ...(!complete ? { reason: 'BASELINE_MISSING' as const } : {}),
           };
     const missingDimensions = Object.values(data.usageDimensions).some(
-      (count) => count > 0 && count !== data.totalTurns,
+      (count) => count > 0 && count !== data.observedUsage,
+    );
+    const semantics = usageSemantics(s.snapshot.session.providerId);
+    const sessionUsage = normalizeTokenUsage(
+      data.usage,
+      { dimensions: data.usageDimensions, observedTurns: data.observedUsage },
+      semantics,
     );
     const usageCoverage = coverage(
-      data.observedUsage,
-      data.incompleteUsage + Number(missingDimensions),
+      data.observedUsage - (data.runningUsage ?? 0),
+      data.runningTurns ?? 0,
+      data.incompleteUsage + Number(missingDimensions) + Number(sessionUsage.incomplete),
     );
     const costCoverage = coverage(
-      data.observedCost,
+      data.observedCost - (data.runningCost ?? 0),
+      data.runningTurns ?? 0,
       data.incompleteCost + Number(data.incompatibleCost),
     );
     const latest = data.latest;
+    const latestUsage = latest?.usage && turnUsage(latest.usage, semantics);
+    const latestUsageComplete = !latest?.usageIncomplete && !latestUsage?.incomplete;
+    // The latest Turn may still be running: what it reported so far is awaited, not final.
+    const turnCoverage = latest?.running
+      ? { observedTurns: 0, pendingTurns: 1, totalTurns: 1 }
+      : { observedTurns: 1, pendingTurns: 0, totalTurns: 1 };
     const projectGauge = <T>(value: TelemetryReading<T> | undefined): TelemetryReading<T> => {
       if (!value) {
         return unavailable('NOT_SUPPORTED');
@@ -613,7 +673,7 @@ export function createSessionTelemetry(
       usage: {
         session: reading(
           ready && data.observedUsage
-            ? { ...data.usage, relationships, coverage: usageCoverage }
+            ? { ...sessionUsage.usage, coverage: usageCoverage }
             : undefined,
           usageCoverage.complete,
           'runtime-aggregate',
@@ -624,18 +684,16 @@ export function createSessionTelemetry(
               turn: {
                 turnId: latest.turnId,
                 reading: reading(
-                  latest.usage
+                  latestUsage
                     ? {
-                        ...latest.usage,
-                        relationships,
+                        ...latestUsage.usage,
                         coverage: {
-                          complete: !latest.usageIncomplete,
-                          observedTurns: 1,
-                          totalTurns: 1,
+                          complete: latestUsageComplete,
+                          ...turnCoverage,
                         },
                       }
                     : undefined,
-                  !latest.usageIncomplete,
+                  latestUsageComplete,
                   'provider-reported',
                   latest.usageAt,
                 ),
@@ -660,8 +718,7 @@ export function createSessionTelemetry(
                         ...latest.cost,
                         coverage: {
                           complete: !latest.costIncomplete,
-                          observedTurns: 1,
-                          totalTurns: 1,
+                          ...turnCoverage,
                         },
                       }
                     : undefined,
@@ -791,6 +848,7 @@ export function createSessionTelemetry(
     return { done: false };
   }
 
+  /** Settles a Turn's telemetry once it is terminal or unknown: nothing more is awaited. */
   function terminal(s: StoredSession, t: StoredTurn) {
     const sid = s.snapshot.session.sessionId;
     for (const metric of ['usage', 'cost']) {
@@ -807,6 +865,44 @@ export function createSessionTelemetry(
           metric + '-turn',
         );
       }
+    }
+
+    // A settled Turn awaits nothing: usage or cost it never reported is missing from now on. An
+    // unknown Turn may have consumed more than it reported: what it reported is a lower bound.
+    // So may a Turn that did not complete: a session-cumulative total is only a running sample,
+    // and without the completed Turn nothing guarantees it was the final one (a Codex Turn
+    // interrupted after an interim total, a reopened Claude round that never reached its result).
+    const settled = readJson<TurnLedger>(
+      'SELECT data FROM telemetry_turns WHERE turn=?',
+      t.summary.turnId,
+    );
+    const unknown = t.summary.state === 'unknown';
+    const unfinished =
+      unknown || (t.summary.state === 'terminal' && t.summary.outcome !== 'completed');
+    if (settled && (settled.running || unknown)) {
+      delete settled.running;
+      if (unknown) {
+        settled.usageIncomplete = true;
+        settled.costIncomplete = true;
+      } else if (unfinished) {
+        const bases = all('SELECT basis FROM usage_basis WHERE invocation=?', t.invocationId).map(
+          (row) => String(row.basis),
+        );
+        if (bases.length && bases.every((basis) => basis === 'session-cumulative')) {
+          settled.usageIncomplete = true;
+        }
+
+        if (settled.costBasis === 'session-cumulative') {
+          settled.costIncomplete = true;
+        }
+      }
+
+      if (settled.costAwaited) {
+        delete settled.costAwaited;
+        settled.costIncomplete = true;
+      }
+
+      update(s, settled, true); // published once, below
     }
 
     // Measurements are already durable before terminal publication, in this transaction path.

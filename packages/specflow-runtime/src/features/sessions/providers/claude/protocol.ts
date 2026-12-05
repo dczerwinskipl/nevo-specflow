@@ -184,6 +184,13 @@ export function createClaudeProtocol(
    * result runs on in the same process, as one more result of the same Turn.
    */
   let round = 0;
+  /**
+   * This Turn's usage so far: every result of a reopened Turn reports only its own part. A
+   * counter one result omitted is unknown for the Turn (missing is not zero): it is dropped.
+   */
+  const turnUsage: Extract<DriverFact, { kind: 'usage' }>['counters'] = {};
+  /** Results of this Turn so far, with or without usage. */
+  let usageResults = 0;
   const suffix = () => (round === 0 ? '' : ':' + String(round + 1));
   let busy = false;
   let ordinal = 0;
@@ -605,34 +612,53 @@ export function createClaudeProtocol(
     }
 
     // Result usage is invocation-total. Assistant and partial-event usage are intentionally
-    // excluded: adding those samples would count the same tokens twice.
-    if (frame.usage !== undefined) {
-      const native = object(frame.usage);
-      const counters: Extract<DriverFact, { kind: 'usage' }>['counters'] = {};
-      for (const [key, target] of [
-        ['input_tokens', 'inputTokens'],
-        ['output_tokens', 'outputTokens'],
-        ['cache_read_input_tokens', 'cachedTokens'],
-        ['cache_creation_input_tokens', 'cacheWriteTokens'],
-      ] as const) {
-        const value = native[key];
-        if (value !== undefined) {
-          if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+    // excluded: adding those samples would count the same tokens twice. `modelUsage` must not
+    // be used either: it is cumulative across `--resume` and includes subagent models, while
+    // `usage` restarts with every invocation. Counters keep Claude's meaning (input excludes
+    // cache reads and writes); `providers/usage.ts` owns that and the normalized total.
+    const native = frame.usage === undefined ? undefined : object(frame.usage);
+    const reported = new Set<keyof typeof turnUsage>();
+    for (const [key, target] of [
+      ['input_tokens', 'inputTokens'],
+      ['output_tokens', 'outputTokens'],
+      ['cache_read_input_tokens', 'cachedTokens'],
+      ['cache_creation_input_tokens', 'cacheWriteTokens'],
+    ] as const) {
+      const value = native?.[key];
+      if (value !== undefined) {
+        if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) {
+          throw new ClaudeProtocolError();
+        }
+
+        reported.add(target);
+        if (usageResults === 0 || turnUsage[target] !== undefined) {
+          turnUsage[target] = (turnUsage[target] ?? 0) + value;
+          if (!Number.isSafeInteger(turnUsage[target])) {
             throw new ClaudeProtocolError();
           }
-
-          counters[target] = value;
         }
       }
+    }
 
-      // A later result of the same Turn (`reopen`) reports its own part: added to the first.
+    for (const key of Object.keys(turnUsage) as (keyof typeof turnUsage)[]) {
+      if (!reported.has(key)) {
+        delete turnUsage[key];
+      }
+    }
+
+    // A later result of the same Turn (`reopen`) reports its own part: added to the earlier
+    // ones and published as the Turn's total, which supersedes the earlier total. A later
+    // result without usage still supersedes it, leaving only what every result reported.
+    if (native !== undefined || usageResults > 0) {
       await emit({
         kind: 'usage',
         sampleId: 'claude-result' + suffix(),
-        basis: round === 0 ? 'turn-total' : 'delta',
-        counters,
+        basis: 'turn-total',
+        counters: { ...turnUsage },
       });
     }
+
+    usageResults++;
 
     if (frame.total_cost_usd !== undefined) {
       // Native result cost restores earlier spend on resume. It is an API cost
@@ -709,11 +735,6 @@ export function createClaudeProtocol(
       return terminal;
     },
     /**
-     * The result just read is not the Turn's last: Claude took an owner message after it and runs on
-     * in the same process (`--replay-user-messages` echoes it), so its outcome is superseded by the
-     * next result's. Only right after a result.
-     */
-    /**
      * Publishes the commentary read so far, before an owner message Claude just took (it echoes the
      * message after the step it follows), so the conversation keeps their order.
      */
@@ -724,13 +745,26 @@ export function createClaudeProtocol(
 
       await flushCommentary();
     },
-    reopen() {
+    /**
+     * The result just read is not the Turn's last: Claude took an owner message after it and runs on
+     * in the same process (`--replay-user-messages` echoes it), so its outcome is superseded by the
+     * next result's. Only right after a result.
+     */
+    async reopen() {
       if (!terminal || busy) {
         throw new ClaudeProtocolError();
       }
 
       terminal = false;
       round++;
+      // The new round consumes tokens before its result reports them: until then the Turn's
+      // usage is unknown, so a Turn ending without that result never reads as complete.
+      await emit({
+        kind: 'usage',
+        sampleId: 'claude-reopen' + suffix(),
+        basis: 'turn-total',
+        counters: {},
+      });
     },
     async accept(line: string) {
       if (terminal) {

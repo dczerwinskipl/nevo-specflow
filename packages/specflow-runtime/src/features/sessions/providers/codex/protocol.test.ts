@@ -219,18 +219,46 @@ describe('Codex authoritative native item normalization', () => {
   it('records native cumulative totals from a known fresh baseline and deduplicates repeated totals', async () => {
     const f = fixture();
     await f.start();
+    // A captured native `token_count` (2026-12-05) in the app-server's camelCase: cached input
+    // is inside input and reasoning inside output (`totalTokens` = input + output).
     const tokenUsage = {
-      total: { inputTokens: 10, outputTokens: 4, cachedInputTokens: 2, reasoningOutputTokens: 1 },
-      last: { inputTokens: 10, outputTokens: 4 },
+      total: {
+        inputTokens: 1428111,
+        cachedInputTokens: 1405312,
+        outputTokens: 977,
+        reasoningOutputTokens: 259,
+        totalTokens: 1429088,
+      },
+      last: {
+        inputTokens: 166751,
+        cachedInputTokens: 166528,
+        outputTokens: 113,
+        reasoningOutputTokens: 22,
+        totalTokens: 166864,
+      },
     };
     await f.send('thread/tokenUsage/updated', { tokenUsage });
     await f.send('thread/tokenUsage/updated', { tokenUsage });
     const usage = f.facts.filter((fact) => fact.kind === 'usage');
     expect(usage).toHaveLength(2);
-    expect(usage[1]).toMatchObject({
+    expect(usage[1]).toEqual({
+      kind: 'usage',
+      sampleId: 'native-total:1',
       basis: 'session-cumulative',
-      counters: { inputTokens: 10, outputTokens: 4, cachedTokens: 2, reasoningTokens: 1 },
+      counters: {
+        inputTokens: 1428111,
+        outputTokens: 977,
+        cachedTokens: 1405312,
+        reasoningTokens: 259,
+      },
     });
+    // Occupancy is the last request's total, never the lifetime total.
+    expect(f.facts).toContainEqual(
+      expect.objectContaining({
+        metric: 'context',
+        value: expect.objectContaining({ occupiedTokens: 166864 }) as unknown,
+      }),
+    );
   });
   it('preserves provider-exposed reasoning content separately from numeric usage', async () => {
     const f = fixture();

@@ -499,7 +499,11 @@ const turnFields = {
         cacheWriteTokens: Type.Optional(SessionSequenceSchema),
         reasoningTokens: Type.Optional(SessionSequenceSchema),
       },
-      closed,
+      {
+        ...closed,
+        description:
+          "The provider's native token counters for this Turn, kept as raw provenance: inputTokens may or may not include cachedTokens and cacheWriteTokens, depending on the provider. Use the Session telemetry projection for total input and other normalized usage.",
+      },
     ),
   ),
 };

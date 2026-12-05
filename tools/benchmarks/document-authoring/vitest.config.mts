@@ -5,7 +5,11 @@ const require = createRequire(
 );
 export default {
   root: fileURLToPath(new URL('../../../', import.meta.url)),
-  resolve: { alias: { vitest: require.resolve('vitest') } },
+  resolve: {
+    alias: {
+      vitest: require.resolve('vitest/package.json').replace(/package\.json$/, 'dist/index.js'),
+    },
+  },
   test: {
     include: ['tools/benchmarks/document-authoring/benchmark.test.mjs'],
     testTimeout: 240000,

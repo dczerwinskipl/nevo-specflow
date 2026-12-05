@@ -140,6 +140,14 @@ export function useManagedStartSource(
     () => (items ? startCatalogueFromProviders(items) : undefined),
     [items],
   );
+  // The same start's account limits, read by the picker while it is shown.
+  const limits = useMemo(
+    () => ({
+      queryKey: [{ specId }],
+      read: (signal?: AbortSignal) => api.providerLimits({ specId }, signal),
+    }),
+    [api, specId],
+  );
   // Only a read the user asked for ("Check again") is shown as running; a background refetch is not.
   const [rechecks, setRechecks] = useState(0);
   const { refetch } = providers;
@@ -200,6 +208,7 @@ export function useManagedStartSource(
           configurationUnavailable: providers.isError,
           refresh,
           refreshing: rechecks > 0,
+          limits,
         }
       : providers.isPending
         ? { status: 'loading' }

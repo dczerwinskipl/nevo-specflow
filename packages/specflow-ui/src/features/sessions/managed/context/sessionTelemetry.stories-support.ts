@@ -12,6 +12,17 @@ export const telemetryMeasuredTurnId = '00000000-0000-4000-8000-0000000007b1';
 /** The Turn `staleTelemetrySnapshot`'s context-window reading measured. */
 export const staleTelemetryMeasuredTurnId = '00000000-0000-4000-8000-0000000007b2';
 
+/**
+ * A reset time ahead of now (whole minutes), so a fixture's windows stay current whenever it is
+ * rendered: a window whose reset time has passed reads as out of date (`selectLimitWindows`).
+ */
+function resetIn(minutes: number): string {
+  const at = new Date(Date.now() + minutes * 60_000);
+  at.setUTCSeconds(0, 0);
+
+  return at.toISOString().replace('.000Z', 'Z');
+}
+
 const fullCoverage = { complete: true, observedTurns: 6, pendingTurns: 0, totalTurns: 6 };
 
 /** State: everything observed, fresh, nothing truncated. */
@@ -69,7 +80,7 @@ export const fullTelemetrySnapshot: TelemetrySnapshot = {
           used: '210000',
           limit: '500000',
           windowSeconds: 18000,
-          resetsAt: '2026-10-31T13:00:00Z',
+          resetsAt: resetIn(200),
         },
         {
           windowId: 'account-weekly',
@@ -78,7 +89,7 @@ export const fullTelemetrySnapshot: TelemetrySnapshot = {
           used: '640',
           limit: '5000',
           windowSeconds: 604800,
-          resetsAt: '2026-11-03T00:00:00Z',
+          resetsAt: resetIn(3 * 24 * 60),
         },
       ],
     },
@@ -148,7 +159,7 @@ export const partialAntigravityTelemetrySnapshot: TelemetrySnapshot = {
           unit: 'percent',
           used: '42',
           windowSeconds: 18000,
-          resetsAt: '2026-10-31T12:00:00Z',
+          resetsAt: resetIn(180),
         },
       ],
     },
@@ -229,6 +240,7 @@ export const staleTelemetrySnapshot: TelemetrySnapshot = {
           windowId: 'model-gpt-5h',
           scope: 'model',
           modelId: 'gpt-5.1',
+          modelGroup: 'GPT-5.1',
           unit: 'tokens',
           used: '390000',
           limit: '400000',

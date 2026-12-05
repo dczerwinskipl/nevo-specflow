@@ -34,6 +34,7 @@ export { invalidateSpecificationSessions } from './associations/queries';
 // A step run by an agent (workflow-execution.md "Run with agent"): the start screen's agent tiles
 // and the Composer's model picker, over the Runtime's provider catalogue.
 export { AgentPicker } from './start/fields/AgentPicker';
+export type { ProviderLimitsSource } from './limits/useProviderLimits';
 export { ModelEffortPicker } from './managed/ModelEffortPicker';
 export { startCatalogueFromProviders } from './start/catalogue/fromProviderDescriptors';
 export {

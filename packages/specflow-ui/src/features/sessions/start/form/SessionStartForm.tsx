@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Typography } from '@nevo/ui';
 import { useMessage } from '../../../../i18n/message';
 import type { StartCatalogue } from '../catalogue/startCatalogue';
+import type { ProviderLimitsSource } from '../../limits/useProviderLimits';
 import { selectProvider, type AgentChoice } from '../choice/agentChoice';
 import { newSessionReadiness } from '../choice/newSessionReadiness';
 import type { SessionNameChoice } from '../choice/sessionName';
@@ -40,6 +41,7 @@ export function SessionStartForm({
   configurationUnavailable = false,
   refreshing = false,
   onRefresh,
+  limits,
   onStart,
 }: {
   catalogue: StartCatalogue;
@@ -57,6 +59,8 @@ export function SessionStartForm({
   refreshing?: boolean;
   /** Reads the catalogue again: the configuration is unreadable, or an agent may become available. */
   onRefresh?: () => void;
+  /** Where the picker reads the providers' account limits; none shows none. */
+  limits?: ProviderLimitsSource;
   onStart: () => void;
 }) {
   const { t } = useTranslation();
@@ -116,6 +120,7 @@ export function SessionStartForm({
               labelledBy={agentId}
               describedBy={anyUnavailable ? availabilityId : undefined}
               groupRef={picker}
+              limits={limits}
               onSelect={(providerId) =>
                 onAgentChange(
                   selectProvider(

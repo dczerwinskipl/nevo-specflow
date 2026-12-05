@@ -403,13 +403,35 @@ Every UI start is from a Specification: **New session** opens `/specs/:specId/se
   form's last row, inside the form; on a phone too it stays in the form, never a bar fixed to the
   screen.
 - **Agent picker.** One radio card per catalogue provider, the first available one preselected.
-  Every card has one 72 px geometry in every state and at every width: the 28 px logo on the left,
-  the name over a one-line status, and a fixed slot for the check mark. An unavailable agent is
+  Every card has one header geometry in every state: the 28 px logo, the name over a one-line
+  status, and a fixed slot for the check mark (72 px without limits). The layout switches by the
+  picker's container width, at the breakpoint where the cards go side by side (`@lg` for two or
+  four agents, `@2xl` for three): below it a card is a row (the logo beside the name and status,
+  the check centred on them); from it a card is a column (the logo and name as its header with the
+  check at its end, the status under them). The header and the check keep their place whether or
+  not the card shows limits. An unavailable agent is
   disabled, with a grey logo and a short status from a fixed vocabulary per reason code: **Sign-in
   needed**, **CLI not found**, **Needs setup**, **Turned off**, **Fails to start**, **Check
   failed**, **Incompatible version**, **Check didn't finish**, **Not in worktree**, **Not
   checked**. A check that gave no result (**Check didn't finish**, **Check failed**, **Not
   checked**) is undetermined, not an unavailability: it shows a neutral clock instead of the alert.
+- **Provider limits on the cards.** Each available agent's card shows its current account's limits
+  under the header (`GET /api/session-providers/limits` for the same start, read when the picker
+  appears and again every minute while it is shown, which keeps the Runtime refreshing those
+  accounts). The windows are chosen as in Context's Session details: for each window length the
+  most used window, shortest first. A model group's window always names its group ("Gemini Models ·
+  5 h"), so one exhausted group never reads as the whole agent's limit, and nothing ties it to the
+  model chosen below; a model window without a group name is not shown. Each window is a short
+  label ("5 h", "7 d"), its percent coloured by tier (from 70% attention, from 90% danger, like the
+  bar) and a compact bar; from 90% the reset time joins the percent line when known ("Sun 09:00
+  93%"). In a row card the bars sit side by side, in a column card they stack across its width. A
+  stale reading carries one **Stale** mark for the card; a window whose reset time has passed (not
+  read again yet) carries the mark itself. The marks have no tooltip on a card (a tap selects the
+  card): the radio's description says it instead, one sentence per window ("Limit 7 days: 93% used,
+  resets Sun 09:00, out of date."). Limits are information only: an exhausted limit never disables
+  a card or changes its status. No permission (`NOT_AUTHORIZED`), no data, an unsupported provider,
+  an unavailable agent or a failed read show nothing. Run with agent and Create with an agent show
+  the same cards with the limits of their own start.
 - **Diagnostics.** Under the picker one line names the agents that cannot start ("Codex: CLI not
   found", or "Unavailable: Codex and Antigravity") with **How to fix**; when every one is only
   undetermined, the line uses the neutral clock and offers **Check again** and **Details**. The
@@ -555,7 +577,13 @@ limits**), offered only when the limits are refreshable and the user may manage 
 **Refreshing…**, is `aria-disabled` and is the only indicator; new values replace in place without a
 toast. A rate limit disables it until the time passes; an unsupported capability removes it for the
 mount; an unconfirmed request is the only `role="alert"` and the next press reuses the request id.
-Limits unavailable with `NOT_AUTHORIZED` render no limits section at all.
+Limits unavailable with `NOT_AUTHORIZED` render no limits section at all. The limit rows follow the
+agent picker's rule: for each window length the most used window, shortest first, a model group's
+window named with its group ("Gemini Models · 5 hours", a model window without a group name is not
+shown), the rest counted as **+N more**. Each row has the full length label, "**N% used**" in its
+bar's tier colour, the bar, and the reset time under it whenever it is known and still ahead. A
+stale reading marks every row **Stale** (with its explanation on hover); a window whose reset time
+has passed is marked on its own and shows no reset time.
 
 ## Unknown Turn outcome
 

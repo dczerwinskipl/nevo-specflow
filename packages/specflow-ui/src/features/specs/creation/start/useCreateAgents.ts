@@ -28,6 +28,11 @@ export function useCreateAgents(enabled = true): {
         status: 'ready',
         catalogue: startCatalogueFromProviders(providers.data.items),
         providers: providers.data.items,
+        // A standalone start's limits (no Specification yet), read while the picker is shown.
+        limits: {
+          queryKey: [{}],
+          read: (signal) => managedSessionsApi.providerLimits({}, signal),
+        },
       }
     : providers.isError
       ? { status: 'error' }

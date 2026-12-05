@@ -4,7 +4,7 @@ import { AppShell, AppWorkspaceProvider } from '@nevo/ui';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, waitFor, within } from 'storybook/test';
 import type { DemoCatalogue } from '@nevo/specflow-contracts/demo';
-import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
+import type { ProviderDescriptor, ProviderLimits } from '@nevo/specflow-contracts/sessions';
 import type { AgentAdmissionCheck } from '@nevo/specflow-contracts/workflow';
 import { TestServicesRouterContext } from '../../../../../test-support/app/TestServicesRouterContext';
 import { createSpecFlowQueryClient } from '../../../../app/queryClient';
@@ -18,6 +18,7 @@ import {
   managedProviders,
   unavailableProviders,
 } from '../../../sessions/start/catalogue/providerDescriptors.stories-support';
+import { providerLimitsScenario } from '../../../sessions/limits/providerLimits.stories-support';
 import { CreateSpecificationScreen } from '../CreateSpecificationScreen';
 import { catalogue as storyCatalogue } from '../options/creationCatalogue.stories-support';
 import {
@@ -42,9 +43,12 @@ function Fixture({
   providers = managedProviders,
   admission = {},
   admissionFails = false,
+  limits = { items: [] },
   onProjectStarted = () => undefined,
 }: {
   providers?: ProviderDescriptor[];
+  /** The providers' account limits the agent tiles read (none by default). */
+  limits?: ProviderLimits;
   /** What the project says about starting a new agent now (its limit of agents at once). */
   admission?: AgentAdmissionCheck;
   /** The project's limit cannot be checked (the Runtime does not answer). */
@@ -69,9 +73,10 @@ function Fixture({
       managedSessionsApi: {
         ...defaults.managedSessionsApi,
         providers: () => Promise.resolve({ items: providers }),
+        providerLimits: () => Promise.resolve(limits),
       },
     });
-  }, [providers, admission, admissionFails]);
+  }, [providers, admission, admissionFails, limits]);
 
   return (
     <QueryClientProvider client={client}>
@@ -160,6 +165,58 @@ export const AgentForm: Story = {
     await expect(
       await canvas.findByText('Otworzy sesję agenta, gdy ten wystartuje.'),
     ).toBeVisible();
+  },
+};
+
+const openAgentForm = async ({ canvas, userEvent }: Parameters<NonNullable<Story['play']>>[0]) => {
+  await userEvent.click(await canvas.findByRole('button', { name: /^Z agentem/ }));
+  await canvas.findAllByText('5 h');
+};
+
+/**
+ * Provider limits on the agent tiles (issue #261): the tiles take the form's full width, each a
+ * column (the header, the status, then one bar per window length); Claude's weekly window is at
+ * 93% with its reset time, Codex's five-hour window is exhausted and still selectable, Antigravity
+ * names its model group. On a phone the tiles are rows with the bars side by side.
+ */
+export const AgentFormLimits: Story = {
+  args: { limits: providerLimitsScenario('nearAndAtLimit') },
+  play: async (context) => {
+    await openAgentForm(context);
+    const codex = context.canvas.getByRole('radio', { name: 'Codex' });
+    await expect(codex).toBeEnabled();
+    await expect(context.canvas.getAllByText('Gemini Models · 5 h')).toHaveLength(1);
+  },
+};
+
+/** Typical usage, every window well below its limit: no reset times. */
+export const AgentFormLimitsTypical: Story = {
+  args: { limits: providerLimitsScenario('typical') },
+  play: openAgentForm,
+};
+
+/** One stale reading (one mark for the tile) and one window past its reset (marked alone). */
+export const AgentFormLimitsStale: Story = {
+  args: {
+    limits: {
+      items: [
+        ...providerLimitsScenario('staleAll').items.filter((item) => item.providerId === 'claude'),
+        ...providerLimitsScenario('stalePartial').items.filter(
+          (item) => item.providerId !== 'claude',
+        ),
+      ],
+    },
+  },
+  play: openAgentForm,
+};
+
+/** No permission, no data, not supported: the tiles show no limits at all. */
+export const AgentFormLimitsHidden: Story = {
+  args: { limits: providerLimitsScenario('hidden') },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Z agentem/ }));
+    await canvas.findByRole('radio', { name: 'Claude' });
+    await expect(canvas.queryByText('5 h')).toBeNull();
   },
 };
 

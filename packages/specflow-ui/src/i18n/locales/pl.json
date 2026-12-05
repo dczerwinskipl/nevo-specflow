@@ -1634,7 +1634,6 @@
         "rateLimitWindowDays_many": "{{count}} dni",
         "rateLimitWindowDays_other": "{{count}} dni",
         "rateLimitUsedPercent": "{{value}}% wykorzystane",
-        "rateLimitUsedOfLimit": "{{used}} z {{limit}} {{unit}}",
         "moreLimitWindows": "+{{value}} więcej",
         "stale": "Nieaktualne",
         "staleExplanation": "Zaobserwowano wcześniej i jeszcze nie potwierdzono jako aktualne. Dane mogą być nieaktualne."
@@ -1702,6 +1701,17 @@
       "associatedTasks_many": "Powiązana z {{count}} zadaniami",
       "associatedTasks_other": "Powiązana z {{count}} zadaniami",
       "attempt": "Próba {{attempt}}"
+    },
+    "limits": {
+      "windowShortHours": "{{count}} h",
+      "windowShortDays": "{{count}} d",
+      "windowShortMinutes": "{{count}} min",
+      "groupWindow": "{{group}} · {{window}}",
+      "percent": "{{value}}%",
+      "spokenWindow": "Limit {{window}}: {{value}}% użyto",
+      "spokenGroupWindow": "{{group}}, {{window}}",
+      "spokenResets": ", odnowi się {{time}}",
+      "spokenStale": ", nieaktualne"
     }
   },
   "apiErrors": {

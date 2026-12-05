@@ -16,7 +16,11 @@ import {
   ReconcileTurnResultSchema,
 } from './commands';
 import { SessionCommandResultSchema } from './management';
-import { RefreshTelemetryReceiptSchema, validateTelemetrySnapshot } from './telemetry';
+import {
+  ProviderLimitsSchema,
+  RefreshTelemetryReceiptSchema,
+  validateTelemetrySnapshot,
+} from './telemetry';
 import { CreateContextSessionResultSchema, SessionAssociationReadSchema } from './associations';
 import { SessionListPageSchema } from './list';
 
@@ -30,6 +34,7 @@ export const sessionValidators = {
   content: (value: unknown) => Value.Check(ContentPageSchema, value),
   event: (value: unknown) => Value.Check(SessionChangeSchema, value),
   providers: (value: unknown) => Value.Check(ProviderCatalogueSchema, value),
+  providerLimits: (value: unknown) => Value.Check(ProviderLimitsSchema, value),
   sessionCommandResult: (value: unknown) => Value.Check(SessionCommandResultSchema, value),
   createResult: (value: unknown) => Value.Check(CreateSessionResultSchema, value),
   startResult: (value: unknown) => Value.Check(StartTurnResultSchema, value),

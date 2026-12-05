@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { SessionAssociationRead } from '@nevo/specflow-contracts/sessions';
 import type { StartCatalogue } from '../catalogue/startCatalogue';
+import type { ProviderLimitsSource } from '../../limits/useProviderLimits';
 import type { AgentChoice } from '../choice/agentChoice';
 import type { SessionNameChoice } from '../choice/sessionName';
 import type { SentStart } from '../handoff/startedSession';
@@ -18,6 +19,8 @@ export type StartCatalogueState =
       refresh: () => void;
       /** The catalogue is being read again (its discovery and sign-in checks run again). */
       refreshing?: boolean;
+      /** Where the picker reads the providers' account limits for this start; none shows none. */
+      limits?: ProviderLimitsSource;
     };
 
 /**

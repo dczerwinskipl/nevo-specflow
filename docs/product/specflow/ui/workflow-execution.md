@@ -526,7 +526,8 @@ started.") with **Check again** inside the alert. Then, in order:
    - **An agent cannot run this step now**: the step changed since it was opened, or no agent does
      it; check again to read it once more.
 2. **Session.** The workflow decides new or continued; the dialog never offers that choice:
-   - **New session**: the start screen's agent tiles and the model picker, preselected from the
+   - **New session**: the start screen's agent tiles (with each agent's account limits, full-session.md
+     "Starting a Session") and the model picker, preselected from the
      agent role's settings ("Your choice applies to this attempt only"). While the agents load it
      says so; when they cannot be listed it says the attempt starts with the preselected agent.
    - **Continues <Session title>** (a link): read-only, with its model and why ("the workflow

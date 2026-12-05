@@ -750,13 +750,21 @@ export function createClaudeProtocol(
 
       await flushCommentary();
     },
-    reopen() {
+    async reopen() {
       if (!terminal || busy) {
         throw new ClaudeProtocolError();
       }
 
       terminal = false;
       round++;
+      // The new round consumes tokens before its result reports them: until then the Turn's
+      // usage is unknown, so a Turn ending without that result never reads as complete.
+      await emit({
+        kind: 'usage',
+        sampleId: 'claude-reopen' + suffix(),
+        basis: 'turn-total',
+        counters: {},
+      });
     },
     async accept(line: string) {
       if (terminal) {

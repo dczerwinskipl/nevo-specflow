@@ -172,6 +172,8 @@ export function createProviderFacts({
         "UPDATE interactions SET state='expired' WHERE turn=? AND state IN ('pending','admitted')",
         c.turnId,
       );
+      // Nothing more is awaited from a lost invocation: what it never reported is missing.
+      telemetry.terminal(s, t);
     }
 
     if (f.kind === 'correlation') {

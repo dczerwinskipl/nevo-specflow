@@ -567,6 +567,8 @@ export async function runSessionWorker(): Promise<void> {
         };
         refreshAttention(s, t);
         saveTurn(String(row.session), t);
+        // Nothing more is awaited from the dead owner: what it never reported is missing.
+        telemetry.terminal(s, t);
         emit(s, 'turn', { turn: t.summary, projection: projection(s) });
       }
     }

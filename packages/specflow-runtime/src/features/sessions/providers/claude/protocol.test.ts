@@ -221,21 +221,26 @@ describe('Claude full-message protocol', () => {
   it('sums a reopened Turn only over counters every one of its results reported', async () => {
     const f = fixture();
     await f.result({ usage: { input_tokens: 12, cache_read_input_tokens: 300, output_tokens: 7 } });
-    f.protocol.reopen();
+    await f.protocol.reopen();
     await f.result({
       usage: { input_tokens: 8, cache_creation_input_tokens: 40, output_tokens: 3 },
     });
-    f.protocol.reopen();
+    await f.protocol.reopen();
     await f.result({ usage: { input_tokens: 1, output_tokens: 1, cache_read_input_tokens: 9 } });
-    f.protocol.reopen();
+    await f.protocol.reopen();
     await f.result({ result: 'no usage reported' });
-    expect(f.facts.filter((fact) => fact.kind === 'usage').map((fact) => fact.counters)).toEqual([
-      { inputTokens: 12, outputTokens: 7, cachedTokens: 300 },
+    const usage = f.facts.flatMap((fact) => (fact.kind === 'usage' ? [fact] : []));
+    expect(usage.map((fact) => [fact.sampleId, fact.basis, fact.counters])).toEqual([
+      ['claude-result', 'turn-total', { inputTokens: 12, outputTokens: 7, cachedTokens: 300 }],
+      // Each reopened round makes the Turn's usage unknown until its result reports.
+      ['claude-reopen:2', 'turn-total', {}],
       // Missing is not zero: cache reads and writes are each unknown for the Turn.
-      { inputTokens: 20, outputTokens: 10 },
-      { inputTokens: 21, outputTokens: 11 },
+      ['claude-result:2', 'turn-total', { inputTokens: 20, outputTokens: 10 }],
+      ['claude-reopen:3', 'turn-total', {}],
+      ['claude-result:3', 'turn-total', { inputTokens: 21, outputTokens: 11 }],
+      ['claude-reopen:4', 'turn-total', {}],
       // A result without usage leaves every counter of the Turn unknown.
-      {},
+      ['claude-result:4', 'turn-total', {}],
     ]);
   });
 

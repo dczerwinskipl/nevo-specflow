@@ -127,6 +127,35 @@ describe('SessionTelemetrySection', () => {
     expect(screen.queryByText('Updating…')).toBeNull();
   });
 
+  it('notes incomplete or updating cost the same way, before its provenance notes', () => {
+    const cost = fullTelemetrySnapshot.cost.session;
+    if (cost.status === 'unavailable') {
+      throw new Error('Expected an observed cost fixture.');
+    }
+
+    const withCost = (status: 'available' | 'partial', complete: boolean) => ({
+      ...fullTelemetrySnapshot,
+      usage: { session: unavailableTelemetrySnapshot.usage.session },
+      cost: {
+        session: {
+          ...cost,
+          status,
+          value: {
+            ...cost.value,
+            meaning: 'api-equivalent' as const,
+            coverage: { complete, observedTurns: 5, pendingTurns: 1, totalTurns: 6 },
+          },
+        },
+      },
+    });
+    renderSection(withCost('available', true));
+    expect(screen.getByText('Updating…, API-equivalent')).toBeTruthy();
+    cleanup();
+
+    renderSection(withCost('partial', false));
+    expect(screen.getByText('Incomplete data, API-equivalent')).toBeTruthy();
+  });
+
   it('keeps the cache/reasoning token breakdown behind a collapsed-by-default disclosure', () => {
     const { container } = renderSection(fullTelemetrySnapshot);
 

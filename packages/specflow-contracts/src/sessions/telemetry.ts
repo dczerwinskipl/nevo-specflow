@@ -29,14 +29,18 @@ export const TelemetryCoverageSchema = Type.Object(
   {
     complete: Type.Boolean({
       description:
-        'Every Turn either reported the value or is still running and has not reported it yet (pendingTurns); nothing is missing.',
+        'Nothing is missing: every settled Turn reported the value completely and the others are still running (pendingTurns).',
     }),
-    observedTurns: SessionSequenceSchema,
+    observedTurns: Type.Integer({
+      minimum: 0,
+      maximum: Number.MAX_SAFE_INTEGER,
+      description: 'Settled (terminal or unknown) Turns that reported the value.',
+    }),
     pendingTurns: Type.Integer({
       minimum: 0,
       maximum: Number.MAX_SAFE_INTEGER,
       description:
-        'Running Turns that have not reported the value yet. They are awaited, not missing; a Turn that ends without reporting becomes missing.',
+        'Turns still running, with or without interim values (which are included in the value). They are awaited, not missing; a Turn that settles without reporting becomes missing.',
     }),
     totalTurns: SessionSequenceSchema,
   },

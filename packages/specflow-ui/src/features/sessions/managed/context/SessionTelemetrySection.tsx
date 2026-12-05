@@ -530,23 +530,23 @@ function formatTokensStat(
 
   return {
     text: `${format(inputTokens)} / ${format(outputTokens)}`,
-    note: tokensNote(reading, t),
+    note: coverageNote(reading, t),
     stale: reading.freshness === 'stale',
   };
 }
 
-/** The Runtime decides both states: a partial reading is a lower bound (some Turns or counters
- * are missing), which wins over Turns still running and not yet reporting usage. */
-function tokensNote(
-  reading: Exclude<TokenReading, { status: 'unavailable' }>,
+/** The Runtime decides both states for tokens and cost alike: a partial reading is a lower
+ * bound (some Turns or counters are missing), which wins over Turns still running. */
+function coverageNote(
+  reading: Exclude<TokenReading | MoneyReading, { status: 'unavailable' }>,
   t: TFunction,
 ): string | undefined {
   if (reading.status === 'partial') {
-    return t('sessions.context.sessionDetails.tokensIncompleteNote');
+    return t('sessions.context.sessionDetails.incompleteDataNote');
   }
 
   return reading.value.coverage.pendingTurns > 0
-    ? t('sessions.context.sessionDetails.tokensUpdatingNote')
+    ? t('sessions.context.sessionDetails.updatingNote')
     : undefined;
 }
 
@@ -609,6 +609,11 @@ function formatCostStat(reading: MoneyReading, t: TFunction, locale: string): St
   }).format(numericAmount);
 
   const notes: string[] = [];
+  const coverage = coverageNote(reading, t);
+  if (coverage) {
+    notes.push(coverage);
+  }
+
   if (basis === 'estimated') {
     notes.push(t('sessions.context.sessionDetails.costEstimatedSuffix'));
   }

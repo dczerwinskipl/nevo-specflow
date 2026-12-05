@@ -33,7 +33,7 @@ interface TurnLedger {
   costIncomplete?: boolean;
   costAt?: string;
   costBasis?: 'delta' | 'turn-total' | 'session-cumulative';
-  /** Started and not yet terminal: missing usage or cost is still awaited, not missing. */
+  /** Started and not yet settled (terminal or unknown): its usage and cost are still awaited. */
   running?: boolean;
 }
 interface Ledger {
@@ -44,9 +44,10 @@ interface Ledger {
   observedCost: number;
   incompleteUsage: number;
   incompleteCost: number;
-  /** Running Turns that have not reported usage (cost) yet; absent in older ledgers. */
-  pendingUsage?: number;
-  pendingCost?: number;
+  /** Running Turns, and those of them with usage (cost) so far; absent in older ledgers. */
+  runningTurns?: number;
+  runningUsage?: number;
+  runningCost?: number;
   usage: Tokens;
   usageDimensions: Partial<Record<keyof Tokens, number>>;
   cost?: Money;
@@ -217,10 +218,11 @@ export function createSessionTelemetry(
       data.totalTurns = safe(data.totalTurns + 1);
     }
 
-    const pending = (turn: TurnLedger | undefined, metric: 'usage' | 'cost') =>
-      Number(!!turn?.running && !turn[metric]);
-    data.pendingUsage = (data.pendingUsage ?? 0) + pending(next, 'usage') - pending(old, 'usage');
-    data.pendingCost = (data.pendingCost ?? 0) + pending(next, 'cost') - pending(old, 'cost');
+    const running = (turn: TurnLedger | undefined, metric?: 'usage' | 'cost') =>
+      Number(!!turn?.running && (!metric || !!turn[metric]));
+    data.runningTurns = (data.runningTurns ?? 0) + running(next) - running(old);
+    data.runningUsage = (data.runningUsage ?? 0) + running(next, 'usage') - running(old, 'usage');
+    data.runningCost = (data.runningCost ?? 0) + running(next, 'cost') - running(old, 'cost');
     data.observedUsage += Number(!!next.usage) - Number(!!old?.usage);
     data.incompleteUsage += Number(!!next.usageIncomplete) - Number(!!old?.usageIncomplete);
     data.usageDimensions ??= {};
@@ -318,6 +320,17 @@ export function createSessionTelemetry(
             'usage',
           )
         : undefined;
+
+    if (f.basis === 'session-cumulative') {
+      // A counter an earlier sample reported and this one omits is unknown from here on: its
+      // earlier difference is no longer this Turn's value, and the new baseline lacks it.
+      for (const key of Object.keys({ ...baseline, ...aggregate }) as (keyof Counters)[]) {
+        if (f.counters[key] === undefined) {
+          delete aggregate[key];
+          old.usageIncomplete = true;
+        }
+      }
+    }
 
     for (const key of Object.keys(f.counters) as (keyof Counters)[]) {
       const value = f.counters[key];
@@ -585,7 +598,8 @@ export function createSessionTelemetry(
   ): Omit<TelemetrySnapshot, 'accessRevision'> {
     const data = load(s.snapshot.session.sessionId);
     const ready = data.baselineReady === true;
-    // Running Turns that have not reported yet are awaited, not missing.
+    // Running Turns are awaited (pending), whatever they reported so far; settled Turns are
+    // observed when they reported and missing otherwise.
     const coverage = (observed: number, pending: number, incomplete: number) => ({
       complete: ready && !incomplete && observed + pending === data.totalTurns,
       observedTurns: observed,
@@ -619,18 +633,22 @@ export function createSessionTelemetry(
       semantics,
     );
     const usageCoverage = coverage(
-      data.observedUsage,
-      data.pendingUsage ?? 0,
+      data.observedUsage - (data.runningUsage ?? 0),
+      data.runningTurns ?? 0,
       data.incompleteUsage + Number(missingDimensions) + Number(sessionUsage.incomplete),
     );
     const costCoverage = coverage(
-      data.observedCost,
-      data.pendingCost ?? 0,
+      data.observedCost - (data.runningCost ?? 0),
+      data.runningTurns ?? 0,
       data.incompleteCost + Number(data.incompatibleCost),
     );
     const latest = data.latest;
     const latestUsage = latest?.usage && turnUsage(latest.usage, semantics);
     const latestUsageComplete = !latest?.usageIncomplete && !latestUsage?.incomplete;
+    // The latest Turn may still be running: what it reported so far is awaited, not final.
+    const turnCoverage = latest?.running
+      ? { observedTurns: 0, pendingTurns: 1, totalTurns: 1 }
+      : { observedTurns: 1, pendingTurns: 0, totalTurns: 1 };
     const projectGauge = <T>(value: TelemetryReading<T> | undefined): TelemetryReading<T> => {
       if (!value) {
         return unavailable('NOT_SUPPORTED');
@@ -662,9 +680,7 @@ export function createSessionTelemetry(
                         ...latestUsage.usage,
                         coverage: {
                           complete: latestUsageComplete,
-                          observedTurns: 1,
-                          pendingTurns: 0,
-                          totalTurns: 1,
+                          ...turnCoverage,
                         },
                       }
                     : undefined,
@@ -693,9 +709,7 @@ export function createSessionTelemetry(
                         ...latest.cost,
                         coverage: {
                           complete: !latest.costIncomplete,
-                          observedTurns: 1,
-                          pendingTurns: 0,
-                          totalTurns: 1,
+                          ...turnCoverage,
                         },
                       }
                     : undefined,
@@ -825,6 +839,7 @@ export function createSessionTelemetry(
     return { done: false };
   }
 
+  /** Settles a Turn's telemetry once it is terminal or unknown: nothing more is awaited. */
   function terminal(s: StoredSession, t: StoredTurn) {
     const sid = s.snapshot.session.sessionId;
     for (const metric of ['usage', 'cost']) {
@@ -843,13 +858,20 @@ export function createSessionTelemetry(
       }
     }
 
-    // A terminal Turn awaits nothing: usage or cost it never reported is missing from now on.
+    // A settled Turn awaits nothing: usage or cost it never reported is missing from now on. An
+    // unknown Turn may have consumed more than it reported: what it reported is a lower bound.
     const settled = readJson<TurnLedger>(
       'SELECT data FROM telemetry_turns WHERE turn=?',
       t.summary.turnId,
     );
-    if (settled?.running) {
+    const unknown = t.summary.state === 'unknown';
+    if (settled && (settled.running || unknown)) {
       delete settled.running;
+      if (unknown) {
+        settled.usageIncomplete = true;
+        settled.costIncomplete = true;
+      }
+
       update(s, settled, true); // published once, below
     }
 

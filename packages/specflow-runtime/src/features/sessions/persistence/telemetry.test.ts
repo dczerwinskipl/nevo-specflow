@@ -14,6 +14,7 @@ import type { StartAdmission } from './protocol';
 import { createSessionTelemetryService } from '../lifecycle/telemetry';
 import { createMockDriver } from '../providers/mock';
 import { createClaudeProtocol } from '../providers/claude/protocol';
+import { createAntigravityProtocol } from '../providers/antigravity/protocol';
 import { validateDriverFact } from '../providers/facts';
 
 const databases: DatabaseSync[] = [];
@@ -183,7 +184,11 @@ describe('materialized Session telemetry', () => {
     const snapshot = f.telemetry.read(f.s);
     expect(snapshot.cost.session).toMatchObject({
       status: 'available',
-      value: { amount: '0.3', coverage: { complete: true, totalTurns: 1, observedTurns: 1 } },
+      // The Turn still runs: its cost so far is awaited, not yet observed as final.
+      value: {
+        amount: '0.3',
+        coverage: { complete: true, totalTurns: 1, observedTurns: 0, pendingTurns: 1 },
+      },
     });
     expect(snapshot.usage.session).toMatchObject({
       value: {
@@ -193,6 +198,7 @@ describe('materialized Session telemetry', () => {
       },
     });
     expect(validateTelemetrySnapshot({ ...snapshot, accessRevision: 'access-1' })).toBe(true);
+    f.telemetry.terminal(f.s, t);
     // A running Turn that has not reported usage yet is awaited, not missing.
     const running = f.turn(2);
     f.telemetry.start(f.s, running);
@@ -447,7 +453,7 @@ describe('materialized Session telemetry', () => {
       value: {
         inputTokens: 30,
         outputTokens: 5,
-        coverage: { complete: false, observedTurns: 2, totalTurns: 2 },
+        coverage: { complete: false, observedTurns: 0, pendingTurns: 2, totalTurns: 2 },
       },
     });
     f.telemetry.measurement(f.s, second, dollars('turn-two', '2'));
@@ -494,7 +500,7 @@ describe('materialized Session telemetry', () => {
       status: 'partial',
       value: {
         inputTokens: 21124,
-        coverage: { complete: false, totalTurns: 206, observedTurns: 206 },
+        coverage: { complete: false, totalTurns: 206, observedTurns: 205, pendingTurns: 1 },
       },
     });
     expect(snapshot.usage.turn?.turnId).toBe(live.summary.turnId);
@@ -633,7 +639,10 @@ describe('materialized Session telemetry', () => {
     });
     expect(f.telemetry.read(f.s).usage.session).toMatchObject({
       status: 'available',
-      value: { inputTokens: 3, coverage: { complete: true, observedTurns: 1, totalTurns: 1 } },
+      value: {
+        inputTokens: 3,
+        coverage: { complete: true, observedTurns: 0, pendingTurns: 1, totalTurns: 1 },
+      },
     });
   });
 
@@ -1127,116 +1136,345 @@ describe('materialized Session telemetry', () => {
   });
 });
 
-describe('provider usage through the public telemetry read', () => {
-  const nativeSession = 'b6d81fa6-d1fc-4841-8241-bc1ae33cbb1f';
-  /** One Claude invocation for `turn`, its facts applied as `persistence/facts.ts` applies them. */
-  function claudeTurn(f: ReturnType<typeof fixture>, turn: StoredTurn, freshContext = false) {
+type Snapshot = ReturnType<ReturnType<typeof createSessionTelemetry>['read']>;
+
+/**
+ * A real Session store: facts go through `persistence/facts.ts` (sample deduplication) and the
+ * Worker's own settlement and restart recovery, and the snapshot is the public telemetry read.
+ */
+async function sessionStore(providerId: string) {
+  const directory = await mkdtemp(join(tmpdir(), 'nevo-telemetry-path-'));
+  let store = await openSessionStore({ directory, projectId: 'telemetry' });
+  const { sessionId } = await store.call<{ sessionId: string }>({
+    op: 'create',
+    actor: 'actor',
+    input: { requestId: randomUUID(), providerId, mode: 'read-only' },
+  });
+
+  return {
+    read: () => store.call<Snapshot>({ op: 'telemetry', sessionId }),
+    async start() {
+      const admitted = await store.call<StartAdmission>({
+        op: 'start',
+        sessionId,
+        actor: 'actor',
+        input: { requestId: randomUUID(), message: 'usage' },
+      });
+      let driverSeq = 0;
+
+      return (fact: DriverFact) =>
+        store.call({ op: 'fact', sessionId, ...admitted, driverSeq: ++driverSeq, fact });
+    },
+    async restart() {
+      await store.close();
+      store = await openSessionStore({ directory, projectId: 'telemetry' });
+    },
+    async close() {
+      await store.close();
+      await rm(directory, { recursive: true, force: true });
+    },
+  };
+}
+
+const nativeSession = 'b6d81fa6-d1fc-4841-8241-bc1ae33cbb1f';
+/**
+ * Claude result frames through the real parser; its telemetry facts reach the store. Like the
+ * Claude operation, the outcome is held until the invocation ends and a reopen discards it.
+ */
+function claudeInvocation(fact: (fact: DriverFact) => Promise<unknown>, freshContext = false) {
+  let outcome: DriverFact | undefined;
+  const protocol = createClaudeProtocol(
+    async (next) => {
+      validateDriverFact(next);
+      if (next.kind === 'outcome') {
+        outcome = next;
+      } else if (next.kind === 'usage' || next.kind === 'measurement') {
+        await fact(next);
+      }
+    },
+    nativeSession,
+    undefined,
+    freshContext,
+  );
+  const result = (usage: Record<string, number>, cost?: number) =>
+    protocol.accept(
+      JSON.stringify({
+        type: 'result',
+        session_id: nativeSession,
+        subtype: 'success',
+        is_error: false,
+        result: 'ok',
+        usage,
+        ...(cost === undefined ? {} : { total_cost_usd: cost }),
+      }),
+    );
+
+  return {
+    result,
+    async reopen() {
+      outcome = undefined;
+      await protocol.reopen();
+    },
+    settle: () => fact(outcome!),
+  };
+}
+
+describe('provider usage through facts, Worker settlement and the public telemetry read', () => {
+  it('publishes the issue #261 Claude usage complete and never completes a reopened round without its result', async () => {
+    const session = await sessionStore('claude');
+    try {
+      const first = claudeInvocation(await session.start(), true);
+      await first.result(
+        {
+          input_tokens: 20,
+          cache_creation_input_tokens: 51_480,
+          cache_read_input_tokens: 402_819,
+          output_tokens: 15_800,
+        },
+        1.25,
+      );
+      await first.settle();
+      const complete = await session.read();
+      expect(complete.usage.session).toMatchObject({
+        status: 'available',
+        value: {
+          inputTokens: 454_319,
+          uncachedInputTokens: 20,
+          cacheReadTokens: 402_819,
+          cacheWriteTokens: 51_480,
+          outputTokens: 15_800,
+          coverage: { complete: true, observedTurns: 1, pendingTurns: 0, totalTurns: 1 },
+        },
+      });
+      expect(validateTelemetrySnapshot({ ...complete, accessRevision: 'access' })).toBe(true);
+
+      // A captured result, then an owner message reopens the Turn and it ends before the next
+      // result: the reported result is no longer the usage of the Turn.
+      const fact = await session.start();
+      const second = claudeInvocation(fact);
+      await second.result({
+        input_tokens: 2,
+        cache_creation_input_tokens: 2199,
+        cache_read_input_tokens: 649,
+        output_tokens: 4,
+      });
+      await second.reopen();
+      const running = await session.read();
+      expect(running.usage.session).toMatchObject({
+        status: 'available',
+        value: { inputTokens: 454_319, coverage: { complete: true, pendingTurns: 1 } },
+      });
+      await fact({ kind: 'outcome', outcome: 'interrupted' });
+      const ended = await session.read();
+      expect(ended.usage.session).toMatchObject({
+        status: 'partial',
+        value: {
+          inputTokens: 454_319,
+          coverage: { complete: false, observedTurns: 1, pendingTurns: 0, totalTurns: 2 },
+        },
+      });
+      expect(ended.usage.turn?.reading.status).toBe('unavailable');
+      expect(validateTelemetrySnapshot({ ...ended, accessRevision: 'access' })).toBe(true);
+    } finally {
+      await session.close();
+    }
+  });
+
+  it('keeps a running Turn pending with interim usage and settles a lost Turn as incomplete', async () => {
+    const session = await sessionStore('mock');
+    try {
+      const fact = await session.start();
+      const sample = { kind: 'usage', basis: 'turn-total', counters: { inputTokens: 9 } } as const;
+      await fact({ ...sample, sampleId: 'interim' });
+      // The same sample again is deduplicated by the facts owner.
+      await fact({ ...sample, sampleId: 'interim' });
+      const running = await session.read();
+      expect(running.usage.session).toMatchObject({
+        status: 'available',
+        value: {
+          inputTokens: 9,
+          coverage: { complete: true, observedTurns: 0, pendingTurns: 1, totalTurns: 1 },
+        },
+      });
+      expect(running.usage.turn?.reading).toMatchObject({
+        status: 'available',
+        value: { coverage: { complete: true, observedTurns: 0, pendingTurns: 1, totalTurns: 1 } },
+      });
+      expect(validateTelemetrySnapshot({ ...running, accessRevision: 'access' })).toBe(true);
+
+      await fact({ kind: 'lost', message: 'Execution cannot be confirmed.' });
+      const lost = await session.read();
+      expect(lost.usage.session).toMatchObject({
+        status: 'partial',
+        value: { coverage: { complete: false, pendingTurns: 0 } },
+      });
+      expect(lost.usage.turn?.reading.status).toBe('partial');
+      expect(validateTelemetrySnapshot({ ...lost, accessRevision: 'access' })).toBe(true);
+    } finally {
+      await session.close();
+    }
+  });
+
+  it('settles a Turn that restart recovery leaves unknown instead of awaiting it forever', async () => {
+    const session = await sessionStore('claude');
+    try {
+      const fact = await session.start();
+      await fact({
+        kind: 'usage',
+        sampleId: 'interim',
+        basis: 'turn-total',
+        counters: { inputTokens: 5, cachedTokens: 1, cacheWriteTokens: 2, outputTokens: 1 },
+      });
+      expect((await session.read()).usage.session).toMatchObject({
+        status: 'available',
+        value: { coverage: { pendingTurns: 1 } },
+      });
+      await session.restart();
+      const recovered = await session.read();
+      expect(recovered.usage.session).toMatchObject({
+        status: 'partial',
+        value: {
+          inputTokens: 8,
+          coverage: { complete: false, observedTurns: 1, pendingTurns: 0, totalTurns: 1 },
+        },
+      });
+      expect(validateTelemetrySnapshot({ ...recovered, accessRevision: 'access' })).toBe(true);
+    } finally {
+      await session.close();
+    }
+  });
+});
+
+describe('cumulative provider usage in the telemetry ledger', () => {
+  /** Antigravity results through the real parser, applied to the in-memory telemetry owner. */
+  function antigravityTurn(f: ReturnType<typeof fixture>, index: number, fresh = false) {
+    const turn = f.turn(index);
     f.telemetry.start(f.s, turn);
-    const protocol = createClaudeProtocol(
+    const protocol = createAntigravityProtocol(
       (fact) => {
         validateDriverFact(fact);
         if (fact.kind === 'usage') {
           f.telemetry.usage(f.s, turn, fact);
-        } else if (fact.kind === 'measurement') {
-          f.telemetry.measurement(f.s, turn, fact);
         }
 
         return Promise.resolve();
       },
-      nativeSession,
-      undefined,
-      freshContext,
+      'native-conversation-1',
+      fresh,
     );
-    const result = (usage: Record<string, number>, cost?: number) =>
-      protocol.accept(
-        JSON.stringify({
-          type: 'result',
-          session_id: nativeSession,
-          subtype: 'success',
-          is_error: false,
-          result: 'ok',
-          usage,
-          ...(cost === undefined ? {} : { total_cost_usd: cost }),
-        }),
-      );
 
-    return { protocol, result };
+    return async (usage: Record<string, number>) => {
+      await protocol.frame({
+        event: 'result',
+        result: {
+          conversation_id: 'native-conversation-1',
+          status: 'SUCCESS',
+          response: 'ok',
+          usage,
+        },
+      });
+      f.telemetry.terminal(f.s, turn);
+    };
   }
 
-  it('publishes the issue #261 Claude usage complete, awaits a running Turn and then marks it missing', async () => {
-    const f = fixture('claude');
+  it('drops a counter a later cumulative sample omits and keeps later differencing honest', async () => {
+    const f = fixture('antigravity');
     f.telemetry.create(f.s);
-    const first = f.turn(1);
-    const claude = claudeTurn(f, first, true);
-    await claude.result(
-      {
-        input_tokens: 20,
-        cache_creation_input_tokens: 51_480,
-        cache_read_input_tokens: 402_819,
-        output_tokens: 15_800,
+    await antigravityTurn(
+      f,
+      1,
+      true,
+    )({ input_tokens: 100, output_tokens: 10, cache_read_tokens: 50 });
+    await antigravityTurn(f, 2)({ input_tokens: 300, output_tokens: 20 });
+    const snapshot = f.telemetry.read(f.s);
+    expect(snapshot.usage.turn?.reading).toMatchObject({
+      status: 'partial',
+      value: { uncachedInputTokens: 200, outputTokens: 10 },
+    });
+    // The Session sum is only a lower bound, never a complete total.
+    expect(snapshot.usage.session).toMatchObject({
+      status: 'partial',
+      value: {
+        inputTokens: 350,
+        uncachedInputTokens: 300,
+        cacheReadTokens: 50,
+        outputTokens: 20,
+        coverage: { complete: false },
       },
-      1.25,
+    });
+
+    // The baseline lost the counter: a reappearing cache read cannot be differenced.
+    await antigravityTurn(f, 3)({ input_tokens: 400, output_tokens: 30, cache_read_tokens: 70 });
+    const later = f.telemetry.read(f.s);
+    expect(later.usage.turn?.reading).toMatchObject({
+      status: 'partial',
+      value: { uncachedInputTokens: 100, outputTokens: 10 },
+    });
+    expect(validateTelemetrySnapshot({ ...later, accessRevision: 'a' })).toBe(true);
+  });
+
+  it('never treats a counter going backwards as a complete difference', async () => {
+    const f = fixture('antigravity');
+    f.telemetry.create(f.s);
+    await antigravityTurn(
+      f,
+      1,
+      true,
+    )({ input_tokens: 100, output_tokens: 10, cache_read_tokens: 0 });
+    await antigravityTurn(f, 2)({ input_tokens: 90, output_tokens: 15, cache_read_tokens: 0 });
+    const snapshot = f.telemetry.read(f.s);
+    expect(snapshot.usage.turn?.reading.status).toBe('partial');
+    expect(snapshot.usage.session).toMatchObject({
+      status: 'partial',
+      value: { coverage: { complete: false } },
+    });
+    expect(validateTelemetrySnapshot({ ...snapshot, accessRevision: 'a' })).toBe(true);
+  });
+
+  it('reads a ledger persisted before running Turns were tracked', () => {
+    const f = fixture('codex');
+    f.telemetry.create(f.s);
+    const t = f.turn(1);
+    // A Session ledger and Turn ledger as written before `running`/`runningTurns` existed.
+    f.run(
+      'INSERT OR REPLACE INTO telemetry_turns VALUES(?,?,?)',
+      t.summary.turnId,
+      f.s.snapshot.session.sessionId,
+      JSON.stringify({ order: 1, turnId: t.summary.turnId, at: t.summary.createdAt }),
     );
-    f.telemetry.terminal(f.s, first);
-    const complete = f.telemetry.read(f.s);
-    expect(complete.usage.session).toMatchObject({
+    f.run(
+      'INSERT OR REPLACE INTO telemetry_sessions VALUES(?,?)',
+      f.s.snapshot.session.sessionId,
+      JSON.stringify({
+        baselineReady: true,
+        revision: 1,
+        totalTurns: 1,
+        observedUsage: 0,
+        observedCost: 0,
+        incompleteUsage: 0,
+        incompleteCost: 0,
+        usage: {},
+        usageDimensions: {},
+        incompatibleCost: false,
+        refresh: { state: 'idle', groups: [] },
+      }),
+    );
+    f.telemetry.usage(f.s, t, {
+      kind: 'usage',
+      sampleId: 'total',
+      basis: 'turn-total',
+      counters: { inputTokens: 10, cachedTokens: 4, outputTokens: 2, reasoningTokens: 1 },
+    });
+    f.telemetry.terminal(f.s, t);
+    const snapshot = f.telemetry.read(f.s);
+    expect(snapshot.usage.session).toMatchObject({
       status: 'available',
       value: {
-        inputTokens: 454_319,
-        uncachedInputTokens: 20,
-        cacheReadTokens: 402_819,
-        cacheWriteTokens: 51_480,
-        outputTokens: 15_800,
+        inputTokens: 10,
+        uncachedInputTokens: 6,
         coverage: { complete: true, observedTurns: 1, pendingTurns: 0, totalTurns: 1 },
       },
     });
-    expect(validateTelemetrySnapshot({ ...complete, accessRevision: 'access-1' })).toBe(true);
-
-    // A running Turn without usage yet: awaited, the reading stays complete.
-    const running = f.turn(2);
-    claudeTurn(f, running);
-    expect(f.telemetry.read(f.s).usage.session).toMatchObject({
-      status: 'available',
-      value: { inputTokens: 454_319, coverage: { complete: true, pendingTurns: 1 } },
-    });
-
-    // It ended without usage: missing, so the Session total is incomplete.
-    f.telemetry.terminal(f.s, running);
-    const missing = f.telemetry.read(f.s);
-    expect(missing.usage.session).toMatchObject({
-      status: 'partial',
-      value: { coverage: { complete: false, observedTurns: 1, pendingTurns: 0, totalTurns: 2 } },
-    });
-    expect(validateTelemetrySnapshot({ ...missing, accessRevision: 'access-1' })).toBe(true);
-  });
-
-  it('never publishes a reopened Claude Turn total from a counter one result omitted', async () => {
-    const f = fixture('claude');
-    f.telemetry.create(f.s);
-    const turn = f.turn(1);
-    const claude = claudeTurn(f, turn, true);
-    await claude.result({
-      input_tokens: 12,
-      cache_read_input_tokens: 300,
-      cache_creation_input_tokens: 10,
-      output_tokens: 7,
-    });
-    claude.protocol.reopen();
-    await claude.result({ input_tokens: 8, cache_creation_input_tokens: 40, output_tokens: 3 });
-    f.telemetry.terminal(f.s, turn);
-
-    expect(turn.summary.usage).toEqual({ inputTokens: 20, outputTokens: 10, cacheWriteTokens: 50 });
-    const snapshot = f.telemetry.read(f.s);
-    for (const reading of [snapshot.usage.session, snapshot.usage.turn?.reading]) {
-      expect(reading).toMatchObject({
-        status: 'partial',
-        value: { uncachedInputTokens: 20, cacheWriteTokens: 50, outputTokens: 10 },
-      });
-      const value = reading && 'value' in reading ? reading.value : undefined;
-      expect(value).not.toHaveProperty('inputTokens');
-      expect(value).not.toHaveProperty('cacheReadTokens');
-    }
-
-    expect(validateTelemetrySnapshot({ ...snapshot, accessRevision: 'access-1' })).toBe(true);
+    expect(validateTelemetrySnapshot({ ...snapshot, accessRevision: 'a' })).toBe(true);
   });
 });

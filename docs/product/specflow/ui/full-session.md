@@ -544,8 +544,9 @@ whole-panel "not available" state. Copy keys live in `sessions.context.availabil
 
 **Session details.** The [telemetry](../../../reference/api/session-telemetry.md) snapshot; a reading
 that is absent, unavailable or masked is not shown as zero or "unknown". Tokens show total input
-(including cache reads and writes) over output; under the value a partial reading carries the note **Incomplete data** and, otherwise, a Turn still
-running without its usage carries **Updating…** (both decided by the Runtime coverage), and
+(including cache reads and writes) over output. Under the token and cost values a partial reading
+carries the note **Incomplete data** and, otherwise, a Turn still running carries **Updating…** (both
+decided by the Runtime coverage; for cost before its provenance notes), and
 the collapsed token stats list uncached input, cache read, cache write and reasoning. Only provider limits can be
 refreshed: one ghost **Refresh** in the "Provider limits" heading (accessible name **Refresh provider
 limits**), offered only when the limits are refreshable and the user may manage the Session

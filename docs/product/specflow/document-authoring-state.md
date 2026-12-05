@@ -45,7 +45,11 @@ their distinct meanings. The file ellipsis remains for file operations.
 Opening the file reveals the full state beside its type in one compact, left-aligned metadata
 row with a small gap. Reader and editor use the same layout on desktop and mobile. Do not use
 space-between alignment or a visible Author state label. The selector uses the existing compact
-secondary Button with its chevron and, for Draft, the same document-with-pencil glyph as the tree.
+ghost Button with its chevron and, for Draft, the same document-with-pencil glyph as the tree.
+The trigger has no standing fill or visible border; existing hover, focus and open surface states
+communicate interaction. The type uses its own catalogue/format icon and name without a visible
+Type prefix, at the same label typography. There is no enclosing card, toolbar or capsule.
+Touch hit areas use the existing shared target-size recipe.
 Where the existing header shows a type icon, it remains a type icon rather than a status cue.
 Type remains explicit in metadata and the tree tooltip. The state value opens the existing small
 Menu radio group directly, with **Draft**, **Ready**, the checked current value and one saved-content note.

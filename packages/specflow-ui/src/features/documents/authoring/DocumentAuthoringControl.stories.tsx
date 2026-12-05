@@ -2,7 +2,8 @@ import { useCallback, useMemo, useState } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, waitFor, within } from 'storybook/test';
-import { Typography } from '@nevo/ui';
+import { Icon, Typography } from '@nevo/ui';
+import { documentTypeIcons } from '../../../shared/product-icons';
 import type { DocumentAuthoringState } from '@nevo/specflow-contracts/documents';
 import {
   documentContentFixture,
@@ -101,8 +102,13 @@ function Fixture({ state, readOnly, previewOnly }: Scenario) {
         <DocumentAuthoringContext.Provider value={controller}>
           <div className="p-6">
             <div className="flex max-w-content-narrow items-center gap-2">
-              <Typography as="p" variant="body-sm" className="text-content-muted">
-                Typ: Zachowanie
+              <Typography
+                as="p"
+                variant="label-sm"
+                className="flex items-center gap-1.5 text-content-muted"
+              >
+                <Icon name={documentTypeIcons['list-ordered']} size="sm" />
+                <span>Zachowanie</span>
               </Typography>
               <DocumentAuthoringControl
                 session={{
@@ -144,7 +150,7 @@ export const ExplicitSavedContentChoice: Story = {
   play: async ({ canvas, userEvent }) => {
     const trigger = await canvas.findByRole('button', { name: 'Status dokumentu: Draft' });
     await waitFor(() => expect(trigger).toBeEnabled());
-    const type = canvas.getByText('Typ: Zachowanie');
+    const type = canvas.getByText('Zachowanie').parentElement!;
     const gap = trigger.getBoundingClientRect().left - type.getBoundingClientRect().right;
     await expect(gap).toBeGreaterThanOrEqual(4);
     await expect(gap).toBeLessThan(20);

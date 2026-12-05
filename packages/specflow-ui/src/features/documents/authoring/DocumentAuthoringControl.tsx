@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Button,
   InlineNote,
+  hitAreaClassName,
   Menu,
   MenuContent,
   MenuNote,
@@ -75,7 +76,8 @@ export function DocumentAuthoringControl({
         <MenuTrigger asChild>
           <Button
             size="sm"
-            variant="secondary"
+            variant="ghost"
+            className={`${hitAreaClassName} focus-visible:bg-surface-hover focus-visible:text-content-primary data-[state=open]:bg-surface-hover data-[state=open]:text-content-primary`}
             leadingIcon={
               !tree.isError && authoring?.state === 'draft' ? productIcons.documentDraft : undefined
             }

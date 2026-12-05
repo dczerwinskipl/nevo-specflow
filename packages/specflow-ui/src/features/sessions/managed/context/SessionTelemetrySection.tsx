@@ -109,7 +109,7 @@ export function SessionTelemetrySection({
 
   const snapshot = telemetry;
   const costStat = formatCostStat(snapshot.cost.session, t, i18n.language);
-  const tokensStat = formatTokensStat(snapshot.usage.session, i18n.language);
+  const tokensStat = formatTokensStat(snapshot.usage.session, t, i18n.language);
   const tokenBreakdown = formatTokenBreakdown(snapshot.usage.session, t, i18n.language);
   const contextStat = formatContextOccupancy(snapshot.context);
   const limits = formatLimitWindows(snapshot.limits, t, i18n.language);
@@ -170,6 +170,7 @@ export function SessionTelemetrySection({
                 <StatCell
                   value={tokensStat.text}
                   caption={t('sessions.context.sessionDetails.tokensStatLabel')}
+                  note={tokensStat.note}
                   stale={tokensStat.stale}
                 />
               )}
@@ -498,10 +499,19 @@ interface FormattedLine {
   stale: boolean;
 }
 
+/** A `StatCell` value with its optional qualifying note. */
+interface StatLine extends FormattedLine {
+  note?: string;
+}
+
 /** Big-number stat cell for input/output tokens — locale-compact notation (`12.4K`/`12,4 tys.`),
  * never the full joined breakdown sentence (that moved to `formatTokenBreakdown`, behind the
  * collapsed disclosure). `undefined` when neither figure was observed at all. */
-function formatTokensStat(reading: TokenReading, locale: string): FormattedLine | undefined {
+function formatTokensStat(
+  reading: TokenReading,
+  t: TFunction,
+  locale: string,
+): StatLine | undefined {
   if (reading.status === 'unavailable' || !reading.value) {
     return undefined;
   }
@@ -520,6 +530,11 @@ function formatTokensStat(reading: TokenReading, locale: string): FormattedLine 
 
   return {
     text: `${format(inputTokens)} / ${format(outputTokens)}`,
+    // A partial reading is a lower bound: some Turns or counters were not observed.
+    note:
+      reading.status === 'partial'
+        ? t('sessions.context.sessionDetails.tokensIncompleteNote')
+        : undefined,
     stale: reading.freshness === 'stale',
   };
 }
@@ -552,6 +567,7 @@ function formatTokenBreakdown(
     }
   };
 
+  push(value.uncachedInputTokens, 'sessions.context.sessionDetails.uncachedInputTokens');
   push(value.cacheReadTokens, 'sessions.context.sessionDetails.cacheReadTokens');
   push(value.cacheWriteTokens, 'sessions.context.sessionDetails.cacheWriteTokens');
   push(value.reasoningTokens, 'sessions.context.sessionDetails.reasoningTokens');
@@ -563,13 +579,7 @@ function formatTokenBreakdown(
   return { text: parts.join(' · '), stale: reading.freshness === 'stale' };
 }
 
-interface CostStat {
-  text: string;
-  note?: string;
-  stale: boolean;
-}
-
-function formatCostStat(reading: MoneyReading, t: TFunction, locale: string): CostStat | undefined {
+function formatCostStat(reading: MoneyReading, t: TFunction, locale: string): StatLine | undefined {
   if (reading.status === 'unavailable' || !reading.value) {
     return undefined;
   }

@@ -2,7 +2,6 @@ import { createHash } from 'node:crypto';
 import type {
   SessionChange,
   TelemetrySnapshot,
-  TelemetryTokenUsage,
   TelemetryMoneyUsage,
   TelemetryReading,
   TelemetryContextUsage,
@@ -12,8 +11,15 @@ import type {
 import type { StoreDatabase } from './database';
 import type { StoredSession, StoredTurn, DriverFact } from './protocol';
 import { fail, stable } from './encoding';
+import {
+  normalizeTokenUsage,
+  usageSemantics,
+  type NativeTokens,
+  type UsageSemantics,
+} from '../providers/usage';
 
-type Tokens = Omit<TelemetryTokenUsage, 'coverage' | 'relationships'>;
+/** Stored counters keep the provider's native meaning; `read` normalizes them. */
+type Tokens = NativeTokens;
 type Money = Omit<TelemetryMoneyUsage, 'coverage'>;
 type Measurement = Extract<DriverFact, { kind: 'measurement' }>;
 interface TurnLedger {
@@ -60,11 +66,6 @@ const tokenKeys = [
   'cacheWriteTokens',
   'reasoningTokens',
 ] as const;
-const relationships = {
-  cacheReadToInput: 'unknown',
-  cacheWriteToInput: 'unknown',
-  reasoningToOutput: 'unknown',
-} as const;
 const scale = 1_000_000_000_000n;
 const PUBLICATION_WINDOW_MS = 500;
 const PUBLICATION_BATCH_SIZE = 32;
@@ -99,6 +100,15 @@ function safe(value: number): number {
 
 function sameMoney(a: Money, b: Money) {
   return a.currency === b.currency && a.basis === b.basis && a.meaning === b.meaning;
+}
+
+/** One Turn's native counters: each observed counter was observed in that single Turn. */
+function turnUsage(native: Tokens, semantics: UsageSemantics) {
+  const dimensions = Object.fromEntries(
+    tokenKeys.filter((key) => native[key] !== undefined).map((key) => [key, 1]),
+  );
+
+  return normalizeTokenUsage(native, { dimensions, observedTurns: 1 }, semantics);
 }
 
 function unavailable(
@@ -589,15 +599,23 @@ export function createSessionTelemetry(
     const missingDimensions = Object.values(data.usageDimensions).some(
       (count) => count > 0 && count !== data.totalTurns,
     );
+    const semantics = usageSemantics(s.snapshot.session.providerId);
+    const sessionUsage = normalizeTokenUsage(
+      data.usage,
+      { dimensions: data.usageDimensions, observedTurns: data.observedUsage },
+      semantics,
+    );
     const usageCoverage = coverage(
       data.observedUsage,
-      data.incompleteUsage + Number(missingDimensions),
+      data.incompleteUsage + Number(missingDimensions) + Number(sessionUsage.incomplete),
     );
     const costCoverage = coverage(
       data.observedCost,
       data.incompleteCost + Number(data.incompatibleCost),
     );
     const latest = data.latest;
+    const latestUsage = latest?.usage && turnUsage(latest.usage, semantics);
+    const latestUsageComplete = !latest?.usageIncomplete && !latestUsage?.incomplete;
     const projectGauge = <T>(value: TelemetryReading<T> | undefined): TelemetryReading<T> => {
       if (!value) {
         return unavailable('NOT_SUPPORTED');
@@ -613,7 +631,7 @@ export function createSessionTelemetry(
       usage: {
         session: reading(
           ready && data.observedUsage
-            ? { ...data.usage, relationships, coverage: usageCoverage }
+            ? { ...sessionUsage.usage, coverage: usageCoverage }
             : undefined,
           usageCoverage.complete,
           'runtime-aggregate',
@@ -624,18 +642,17 @@ export function createSessionTelemetry(
               turn: {
                 turnId: latest.turnId,
                 reading: reading(
-                  latest.usage
+                  latestUsage
                     ? {
-                        ...latest.usage,
-                        relationships,
+                        ...latestUsage.usage,
                         coverage: {
-                          complete: !latest.usageIncomplete,
+                          complete: latestUsageComplete,
                           observedTurns: 1,
                           totalTurns: 1,
                         },
                       }
                     : undefined,
-                  !latest.usageIncomplete,
+                  latestUsageComplete,
                   'provider-reported',
                   latest.usageAt,
                 ),

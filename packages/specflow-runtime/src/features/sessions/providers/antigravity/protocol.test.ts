@@ -334,6 +334,47 @@ describe('Antigravity native stream protocol', () => {
     }
   });
 
+  it('maps captured conversation-cumulative usage, with total_tokens and cache reads', async () => {
+    // Consecutive `agy -p --output-format json` results of one conversation (2026-12-05).
+    const samples = [
+      {
+        input_tokens: 13044,
+        output_tokens: 23,
+        thinking_tokens: 21,
+        cache_read_tokens: 0,
+        total_tokens: 13067,
+      },
+      {
+        input_tokens: 36876,
+        output_tokens: 90,
+        thinking_tokens: 82,
+        cache_read_tokens: 8850,
+        total_tokens: 36966,
+      },
+    ];
+    const counters = [];
+    for (const usage of samples) {
+      const { facts, protocol, result } = fixture();
+      await protocol.frame(result({ usage }));
+      counters.push(...facts.flatMap((fact) => (fact.kind === 'usage' ? [fact] : [])));
+    }
+
+    expect(counters).toEqual([
+      {
+        kind: 'usage',
+        sampleId: 'antigravity-result',
+        basis: 'session-cumulative',
+        counters: { inputTokens: 13044, outputTokens: 23, reasoningTokens: 21, cachedTokens: 0 },
+      },
+      {
+        kind: 'usage',
+        sampleId: 'antigravity-result',
+        basis: 'session-cumulative',
+        counters: { inputTokens: 36876, outputTokens: 90, reasoningTokens: 82, cachedTokens: 8850 },
+      },
+    ]);
+  });
+
   it('chunks Unicode content by UTF-8 budget without replacement characters', async () => {
     const { facts, protocol, result } = fixture();
     const answer = 'ą🙂'.repeat(10000);

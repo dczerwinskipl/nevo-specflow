@@ -34,10 +34,22 @@ A telemetry GET projects stored Session/Turn observations without starting provi
 - **Coverage:** `available`/`partial`/`unavailable` is independent of `fresh`/`stale`/`unknown`. Unavailable has no `value`; available/partial requires one.
 - **Failure:** preserve previous observations/timestamps and mark `REFRESH_FAILED`; public reason codes contain no native diagnostics.
 
-### Token coverage and overlap
+### Token coverage and normalized usage
 
 - Update usage and coverage transactionally in the Session SQLite owner. Each group records `observedTurns/totalTurns` and a completion flag; missing native counters mean partial coverage.
-- Cache-read/write may overlap input and reasoning may overlap output. If overlap is `unknown`, do not compute an authoritative `totalTokens`. Lifetime usage is not current context occupancy.
+- **Storage keeps native meaning.** Usage bases, baselines, Turn ledgers, the Session aggregate and `TurnSummary.usage` hold each provider's native counters, unchanged since they were first written. No migration reinterprets them.
+- **Read-time projection.** The telemetry GET normalizes `usage.session` and `usage.turn` with the Session's `providerId`. `providers/usage.ts` is the single owner of each provider's counter meaning and of the normalization; drivers, persistence and the UI never apply provider arithmetic.
+- **Public meaning.** `inputTokens` is the total input: uncached input plus cache reads plus cache writes. `uncachedInputTokens`, `cacheReadTokens` and `cacheWriteTokens` are its components, so `relationships` states only `reasoningToOutput`. `uncachedInputTokens` is input not read from the cache; cache writes are separated from it only where the provider reports them (Codex does not, so its uncached input may contain cache writes). A total is published only when every native component the provider reports was observed; a provider of unknown meaning publishes no input total. When a component is missing from some observed Turns the total is a lower bound and the reading is `partial`, never a full figure. Counters that contradict each other (a component above the total input, included reasoning above output, possible after a skipped cumulative reset) are omitted by the normalizer and the reading is `partial`; the contract validation is only a backstop.
+
+| Provider    | Native input           | Cache writes | Reasoning in output | Usage basis                                                 |
+| ----------- | ---------------------- | ------------ | ------------------- | ----------------------------------------------------------- |
+| Claude      | excludes reads, writes | reported     | unknown             | per invocation (`result.usage`); cost is session-cumulative |
+| Codex       | includes cached input  | not reported | included            | thread-cumulative, differenced against the baseline         |
+| Antigravity | excludes cache reads   | not reported | included            | conversation-cumulative, differenced against the baseline   |
+
+- **Continue and resume.** A resumed Claude invocation reports only its own usage (`modelUsage` is cumulative and includes subagents, so it is never used); a reopened Turn sums its results. Cumulative providers are differenced against the stored baseline, so a Continue never counts earlier Turns twice.
+- **Missing components and legacy data.** A Turn whose result omits a component (for example a Claude result without `cache_creation_input_tokens`) has no computable total, and a Session including it is partial. Known limitation: a reopened Claude Turn stored before this normalization (since #169) kept only its first result's counters and still reads as complete; it is not recovered.
+- **Lifetime is not occupancy.** Usage is lifetime consumption; the context gauge comes only from the provider's last-request measurement and is never derived from usage.
 
 ### Cost provenance
 

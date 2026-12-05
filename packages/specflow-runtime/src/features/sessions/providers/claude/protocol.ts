@@ -184,6 +184,8 @@ export function createClaudeProtocol(
    * result runs on in the same process, as one more result of the same Turn.
    */
   let round = 0;
+  /** This Turn's usage so far: every result of a reopened Turn reports only its own part. */
+  const turnUsage: Extract<DriverFact, { kind: 'usage' }>['counters'] = {};
   const suffix = () => (round === 0 ? '' : ':' + String(round + 1));
   let busy = false;
   let ordinal = 0;
@@ -605,10 +607,12 @@ export function createClaudeProtocol(
     }
 
     // Result usage is invocation-total. Assistant and partial-event usage are intentionally
-    // excluded: adding those samples would count the same tokens twice.
+    // excluded: adding those samples would count the same tokens twice. `modelUsage` must not
+    // be used either: it is cumulative across `--resume` and includes subagent models, while
+    // `usage` restarts with every invocation. Counters keep Claude's meaning (input excludes
+    // cache reads and writes); `providers/usage.ts` owns that and the normalized total.
     if (frame.usage !== undefined) {
       const native = object(frame.usage);
-      const counters: Extract<DriverFact, { kind: 'usage' }>['counters'] = {};
       for (const [key, target] of [
         ['input_tokens', 'inputTokens'],
         ['output_tokens', 'outputTokens'],
@@ -621,16 +625,20 @@ export function createClaudeProtocol(
             throw new ClaudeProtocolError();
           }
 
-          counters[target] = value;
+          turnUsage[target] = (turnUsage[target] ?? 0) + value;
+          if (!Number.isSafeInteger(turnUsage[target])) {
+            throw new ClaudeProtocolError();
+          }
         }
       }
 
-      // A later result of the same Turn (`reopen`) reports its own part: added to the first.
+      // A later result of the same Turn (`reopen`) reports its own part: added to the earlier
+      // ones and published as the Turn's total, which supersedes the earlier total.
       await emit({
         kind: 'usage',
         sampleId: 'claude-result' + suffix(),
-        basis: round === 0 ? 'turn-total' : 'delta',
-        counters,
+        basis: 'turn-total',
+        counters: { ...turnUsage },
       });
     }
 

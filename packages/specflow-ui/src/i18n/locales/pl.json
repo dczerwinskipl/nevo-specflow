@@ -1608,6 +1608,8 @@
         "costLabel": "Koszt",
         "tokensStatLabel": "Tokeny wej. / wyj.",
         "tokenBreakdownLabel": "Pozostałe statystyki tokenów",
+        "tokensIncompleteNote": "niepełne",
+        "uncachedInputTokens": "{{value}} wejścia bez pamięci podręcznej",
         "cacheReadTokens": "{{value}} odczyt pamięci podręcznej",
         "cacheWriteTokens": "{{value}} zapis pamięci podręcznej",
         "reasoningTokens": "{{value}} rozumowania",

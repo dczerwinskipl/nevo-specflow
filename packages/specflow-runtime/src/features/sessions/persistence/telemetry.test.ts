@@ -20,7 +20,7 @@ afterEach(() => {
     db.close();
   }
 });
-function fixture() {
+function fixture(providerId = 'mock') {
   const db = new DatabaseSync(':memory:');
   databases.push(db);
   let time = '2026-10-31T12:00:00.000Z';
@@ -43,7 +43,7 @@ function fixture() {
     snapshot: {
       revision: 0,
       eventSeq: 0,
-      session: { sessionId: '11111111-1111-4111-8111-111111111111' },
+      session: { sessionId: '11111111-1111-4111-8111-111111111111', providerId },
     },
   } as StoredSession;
   const events: unknown[] = [];
@@ -187,7 +187,7 @@ describe('materialized Session telemetry', () => {
       value: {
         inputTokens: 12,
         cacheReadTokens: 4,
-        relationships: { cacheReadToInput: 'unknown' },
+        relationships: { reasoningToOutput: 'included' },
       },
     });
     expect(validateTelemetrySnapshot({ ...snapshot, accessRevision: 'access-1' })).toBe(true);
@@ -196,6 +196,129 @@ describe('materialized Session telemetry', () => {
       status: 'partial',
       value: { coverage: { complete: false, observedTurns: 1, totalTurns: 2 } },
     });
+  });
+
+  it('normalizes Claude Turns, a Continue and a result without cache writes without overstating the total', () => {
+    const f = fixture('claude');
+    f.telemetry.create(f.s);
+    const result = (
+      turn: StoredTurn,
+      sampleId: string,
+      counters: StoredTurn['summary']['usage'],
+    ) => {
+      f.telemetry.usage(f.s, turn, {
+        kind: 'usage',
+        sampleId,
+        basis: 'turn-total',
+        counters: counters!,
+      });
+      f.telemetry.terminal(f.s, turn);
+    };
+
+    // The issue #261 counters, split over a Turn and its Continue (a resumed invocation).
+    const first = f.turn(1);
+    f.telemetry.start(f.s, first);
+    result(first, 'claude-result', {
+      inputTokens: 12,
+      outputTokens: 10_000,
+      cachedTokens: 300_000,
+      cacheWriteTokens: 50_000,
+    });
+    const resumed = f.turn(2);
+    f.telemetry.start(f.s, resumed);
+    result(resumed, 'claude-result', {
+      inputTokens: 8,
+      outputTokens: 5_800,
+      cachedTokens: 102_819,
+      cacheWriteTokens: 1_480,
+    });
+    expect(resumed.summary.usage).toEqual({
+      inputTokens: 8,
+      outputTokens: 5_800,
+      cachedTokens: 102_819,
+      cacheWriteTokens: 1_480,
+    });
+    const snapshot = f.telemetry.read(f.s);
+    expect(snapshot.usage.session).toMatchObject({
+      status: 'available',
+      value: {
+        inputTokens: 454_319,
+        uncachedInputTokens: 20,
+        cacheReadTokens: 402_819,
+        cacheWriteTokens: 51_480,
+        outputTokens: 15_800,
+        relationships: { reasoningToOutput: 'unknown' },
+      },
+    });
+    expect(snapshot.usage.turn?.reading).toMatchObject({
+      value: { inputTokens: 104_307, uncachedInputTokens: 8 },
+    });
+    expect(validateTelemetrySnapshot({ ...snapshot, accessRevision: 'access-1' })).toBe(true);
+
+    // A Turn whose result omits cache writes: the Session sum is only a lower bound.
+    const omitted = f.turn(3);
+    f.telemetry.start(f.s, omitted);
+    result(omitted, 'claude-result', { inputTokens: 5, outputTokens: 1, cachedTokens: 100 });
+    const partial = f.telemetry.read(f.s);
+    expect(partial.usage.session).toMatchObject({
+      status: 'partial',
+      value: { inputTokens: 454_424, coverage: { complete: false } },
+    });
+    const latest = partial.usage.turn?.reading;
+    expect(latest).toMatchObject({ status: 'available', value: { uncachedInputTokens: 5 } });
+    expect(latest && 'value' in latest ? latest.value : undefined).not.toHaveProperty(
+      'inputTokens',
+    );
+  });
+
+  it('sums cumulative Antigravity samples across Turns once and adds the excluded cache reads', () => {
+    const f = fixture('antigravity');
+    f.telemetry.create(f.s);
+    const samples = [
+      { inputTokens: 13_044, outputTokens: 23, reasoningTokens: 21, cachedTokens: 0 },
+      { inputTokens: 23_695, outputTokens: 55, reasoningTokens: 51, cachedTokens: 0 },
+      { inputTokens: 34_594, outputTokens: 73, reasoningTokens: 67, cachedTokens: 0 },
+      { inputTokens: 36_876, outputTokens: 90, reasoningTokens: 82, cachedTokens: 8_850 },
+    ];
+    for (const [index, counters] of samples.entries()) {
+      const turn = f.turn(index + 1);
+      f.telemetry.start(f.s, turn);
+      if (index === 0) {
+        f.telemetry.usage(f.s, turn, {
+          kind: 'usage',
+          sampleId: 'antigravity-baseline',
+          baseline: true,
+          basis: 'session-cumulative',
+          counters: { inputTokens: 0, outputTokens: 0, reasoningTokens: 0, cachedTokens: 0 },
+        });
+      }
+
+      f.telemetry.usage(f.s, turn, {
+        kind: 'usage',
+        sampleId: 'antigravity-result',
+        basis: 'session-cumulative',
+        counters,
+      });
+      f.telemetry.terminal(f.s, turn);
+    }
+
+    const snapshot = f.telemetry.read(f.s);
+    expect(snapshot.usage.session).toMatchObject({
+      status: 'available',
+      value: {
+        inputTokens: 45_726,
+        uncachedInputTokens: 36_876,
+        cacheReadTokens: 8_850,
+        outputTokens: 90,
+        reasoningTokens: 82,
+        relationships: { reasoningToOutput: 'included' },
+        coverage: { complete: true, observedTurns: 4, totalTurns: 4 },
+      },
+    });
+    expect(snapshot.usage.turn?.reading).toMatchObject({
+      value: { inputTokens: 11_132, uncachedInputTokens: 2_282, cacheReadTokens: 8_850 },
+    });
+    expect(validateTelemetrySnapshot({ ...snapshot, accessRevision: 'access-1' })).toBe(true);
   });
 
   it('uses the same proven cumulative usage for the Turn summary and telemetry across gaps and restart', () => {

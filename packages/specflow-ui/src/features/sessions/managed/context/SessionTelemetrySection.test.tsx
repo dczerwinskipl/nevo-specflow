@@ -64,6 +64,39 @@ describe('SessionTelemetrySection', () => {
     expect(screen.getByText('Input / output tokens')).toBeTruthy();
   });
 
+  it('shows the normalized total input with its uncached and cache components (issue #261)', () => {
+    // Claude counters 20 uncached, 402,819 cache read and 51,480 cache write: the Runtime
+    // publishes their 454,319 total, and the UI shows it without provider arithmetic.
+    const session = fullTelemetrySnapshot.usage.session;
+    if (session.status === 'unavailable') {
+      throw new Error('Expected an observed usage fixture.');
+    }
+
+    renderSection({
+      ...fullTelemetrySnapshot,
+      usage: {
+        session: {
+          ...session,
+          value: {
+            inputTokens: 454_319,
+            uncachedInputTokens: 20,
+            cacheReadTokens: 402_819,
+            cacheWriteTokens: 51_480,
+            outputTokens: 15_800,
+            coverage: session.value.coverage,
+            relationships: { reasoningToOutput: 'unknown' },
+          },
+        },
+      },
+    });
+
+    expect(screen.getByText('454.3K / 15.8K')).toBeTruthy();
+    expect(screen.queryByText('incomplete')).toBeNull();
+    expect(
+      screen.getByText('20 uncached input · 402,819 cache read · 51,480 cache write'),
+    ).toBeTruthy();
+  });
+
   it('keeps the cache/reasoning token breakdown behind a collapsed-by-default disclosure', () => {
     const { container } = renderSection(fullTelemetrySnapshot);
 
@@ -72,7 +105,9 @@ describe('SessionTelemetrySection', () => {
     // The panel starts collapsed (`hidden`), carrying the cache-read/reasoning breakdown that
     // used to always be shown inline next to the token stat cell.
     expect(container.querySelector('[hidden]')).toBeTruthy();
-    expect(screen.getByText('8,100 cache read · 640 reasoning')).toBeTruthy();
+    expect(
+      screen.getByText('4,300 uncached input · 8,100 cache read · 640 reasoning'),
+    ).toBeTruthy();
 
     const button = trigger.closest('button');
     if (!button) {
@@ -162,6 +197,8 @@ describe('SessionTelemetrySection', () => {
 
     // Tokens stat cell still renders from the partial reading.
     expect(screen.getByText('5.6K / 1.2K')).toBeTruthy();
+    // A partial sum is never presented as the full usage.
+    expect(screen.getByText('incomplete')).toBeTruthy();
     // Cost is unavailable (Antigravity: no proven currency) — never shown as $0 or any amount,
     // and the "Cost" label itself is absent along with it.
     expect(screen.queryByText('Cost')).toBeNull();

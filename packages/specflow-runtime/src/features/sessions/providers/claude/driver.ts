@@ -581,6 +581,9 @@ export function createClaudeDriver(
           kind: 'measurement',
           metric: 'limits',
           sampleId: 'claude-account-limits',
+          // A window the answer omits (no value now) is unknown, not gone: the answer updates
+          // only the windows it reports and is never a full snapshot of the account.
+          windowUpdate: true,
           value: { windows },
         },
       ];

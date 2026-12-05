@@ -361,6 +361,8 @@ it('reads account limits only from the checked installation and stops asking a C
       kind: 'measurement',
       metric: 'limits',
       sampleId: 'claude-account-limits',
+      // A partial answer must never drop a window: get_usage reads are window updates.
+      windowUpdate: true,
       value: { windows },
     },
   ]);

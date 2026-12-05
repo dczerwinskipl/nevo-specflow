@@ -65,28 +65,36 @@ export function nextLimitsRefreshAt(
   const interval = plan.active
     ? LIMITS_REFRESH_ACTIVE_INTERVAL_MS
     : LIMITS_REFRESH_IDLE_INTERVAL_MS;
-  let due = Number.NEGATIVE_INFINITY;
+  const attempted = attempts.lastAttemptAt ?? Number.NEGATIVE_INFINITY;
+  let periodic = Number.NEGATIVE_INFINITY;
+  let reset = Number.POSITIVE_INFINITY;
   if (plan.windows.length) {
     const observed = plan.windows.map((window) => Date.parse(window.observedAt));
-    due = Math.min(...observed) + interval;
+    periodic = Math.min(...observed) + interval;
     plan.windows.forEach((window, index) => {
       if (!window.resetsAt) {
         return;
       }
 
-      const reset = Date.parse(window.resetsAt);
-      const offset = LIMITS_RESET_READ_OFFSETS_MS.find((value) => reset + value > observed[index]!);
+      // The next offset after both the window's observation and the last attempt: a read that
+      // observed nothing (or failed) moves on to the next retry, never repeats the same one.
+      const resetAt = Date.parse(window.resetsAt);
+      const after = Math.max(observed[index]!, attempted);
+      const offset = LIMITS_RESET_READ_OFFSETS_MS.find((value) => resetAt + value > after);
       if (offset !== undefined) {
-        due = Math.min(due, reset + offset);
+        reset = Math.min(reset, resetAt + offset);
       }
     });
   }
 
+  // A read that observed nothing defers the periodic read by one interval, not the reset retries.
+  if (attempts.deferred && attempts.lastAttemptAt !== undefined) {
+    periodic = Math.max(periodic, attempts.lastAttemptAt + interval);
+  }
+
+  let due = Math.min(periodic, reset);
   if (attempts.lastAttemptAt !== undefined) {
     due = Math.max(due, attempts.lastAttemptAt + LIMITS_REFRESH_COOLDOWN_MS);
-    if (attempts.deferred) {
-      due = Math.max(due, attempts.lastAttemptAt + interval);
-    }
 
     if (attempts.failures > 0) {
       due = Math.max(

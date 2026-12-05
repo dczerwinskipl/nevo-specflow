@@ -65,6 +65,29 @@ describe('automatic account limits refresh policy', () => {
     );
   });
 
+  it('keeps the reset retries when a reset read observed nothing', () => {
+    // The window was last observed before its reset; the reads at the reset found no reading.
+    const plan: LimitsRefreshPlan = {
+      eligible: true,
+      active: false,
+      windows: [{ observedAt: iso('12:00:00'), resetsAt: iso('12:01:00') }],
+    };
+    const deferredAt = (time: string) => ({
+      failures: 0,
+      deferred: true,
+      lastAttemptAt: at(time),
+    });
+    expect(nextLimitsRefreshAt(plan, deferredAt('12:01:10'))).toBe(at('12:01:40'));
+    expect(nextLimitsRefreshAt(plan, deferredAt('12:01:40'))).toBe(at('12:02:40'));
+    expect(nextLimitsRefreshAt(plan, deferredAt('12:02:40'))).toBe(at('12:04:40'));
+    // After the last retry only the deferred periodic read remains (idle: 15 minutes).
+    expect(nextLimitsRefreshAt(plan, deferredAt('12:04:40'))).toBe(at('12:19:40'));
+    // A failed reset read moves on too, no earlier than its backoff.
+    expect(nextLimitsRefreshAt(plan, { failures: 1, lastAttemptAt: at('12:01:10') })).toBe(
+      at('12:02:10'),
+    );
+  });
+
   it('keeps the cooldown between reads and backs off after failures', () => {
     const plan: LimitsRefreshPlan = { eligible: true, active: true, windows: [] };
     expect(nextLimitsRefreshAt(plan, { failures: 0, lastAttemptAt: at('12:00:00') })).toBe(

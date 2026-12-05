@@ -223,7 +223,9 @@ experimental `get_usage` control request once with `skip_behaviors` (no scan of 
 and is disposed. It sends no prompt, consumes no model tokens and writes no transcript; the CLI
 fetches the plan usage itself. Only the `five_hour` and `seven_day` rows are read (`utilization`,
 0-100, and `resets_at`, truncated to whole seconds), with the window identities of
-`rate_limit_event`. The read runs only for the checked installation and its current login. The
+`rate_limit_event`. A read updates only the windows its answer reports: a window with no value
+(for example `seven_day: null`) keeps its last observation, which turns stale on its own. The read
+runs only for the checked installation and its current login. The
 request is experimental (the Agent SDK names it
 `usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`): availability is probed by asking, with
 no version gate and no forced upgrade. An unknown-request error (an older CLI), a "not supported

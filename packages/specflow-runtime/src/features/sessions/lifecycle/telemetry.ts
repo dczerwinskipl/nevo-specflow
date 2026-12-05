@@ -30,6 +30,14 @@ const EXPIRY_COALESCE_MS = 500;
 const STORE_BUSY_RETRY_MS = 250;
 const MAX_STORE_BUSY_ATTEMPTS = 3;
 
+/** The binding changed between a read and its publication: nothing is written. */
+class BindingChanged extends Error {
+  constructor() {
+    super('Telemetry account binding changed before publication.');
+    this.name = 'BindingChanged';
+  }
+}
+
 export class TelemetryRateLimited extends Error {
   readonly retryAfterSeconds: number;
   constructor(retryAfterSeconds: number) {
@@ -190,18 +198,22 @@ export function createSessionTelemetryService(
   }
 
   /**
-   * Starts the one native read of a binding; explicit and automatic refreshes join it. `read`
-   * performs it; `verify`, when given, fences its result by the binding before it settles.
+   * Starts the one shared refresh of a binding; explicit and automatic refreshes join it. It
+   * succeeds only once its observation is verified and persisted: `read` performs the native
+   * read, then one full inspection (`provider.binding`) confirms the binding, and the account's
+   * shared limits are written. A changed binding ({@link BindingChanged}) or a failed write fails
+   * it for every joiner and for the account cooldown.
    */
   function startRead(
     key: string,
     accountKey: string,
+    providerId: string,
     binding: ProviderTelemetryBinding,
+    provider: ProviderTelemetry,
     groups: readonly TelemetryGroup[],
     controller: AbortController,
     signal: AbortSignal,
     read: () => Promise<MeasurementFact[]>,
-    verify?: () => Promise<void>,
   ): Job {
     const created: Job = {
       at: Date.now(),
@@ -232,7 +244,23 @@ export function createSessionTelemetryService(
         );
       }
 
-      await verify?.();
+      await serialize(async () => {
+        if (stopped) {
+          throw new SessionError('SESSION_STORE_UNAVAILABLE', 'Session Runtime is stopping.');
+        }
+
+        if (!sameBinding(await within(() => provider.binding(signal), signal), binding)) {
+          throw new BindingChanged();
+        }
+
+        await store.call({
+          op: 'provider-limits-observe',
+          providerId,
+          account: binding.accountScope,
+          measurements,
+          observedAt: requestedAt,
+        });
+      });
       created.observedAt = requestedAt;
 
       return measurements;
@@ -315,8 +343,16 @@ export function createSessionTelemetryService(
         }
 
         return Promise.resolve({
-          job: startRead(key, accountKey, binding, ['limits'], controller, signal, () =>
-            readLimits(binding, signal),
+          job: startRead(
+            key,
+            accountKey,
+            providerId,
+            binding,
+            provider,
+            ['limits'],
+            controller,
+            signal,
+            () => readLimits(binding, signal),
           ),
           joined: false,
         });
@@ -330,11 +366,14 @@ export function createSessionTelemetryService(
     }
 
     const { job, joined } = read;
-    let measurements: MeasurementFact[];
     try {
-      measurements = await job.promise;
+      await job.promise;
+
+      return 'observed'; // Verified and persisted, whichever refresh started it.
     } catch (error) {
-      if (stopped) {
+      if (stopped || error instanceof BindingChanged) {
+        // A renewed login (or another account) writes nothing and fails nothing: the next plan
+        // reads with the renewed check.
         return 'skipped';
       }
 
@@ -350,36 +389,6 @@ export function createSessionTelemetryService(
       }
 
       return 'failed';
-    }
-
-    if (joined) {
-      return 'observed'; // The refresh that started it publishes it.
-    }
-
-    try {
-      return await serialize(async (): Promise<LimitsReadOutcome> => {
-        if (stopped) {
-          return 'skipped';
-        }
-
-        // The one full inspection of this read. A renewed login (or another account) writes
-        // nothing: the next plan reads with the renewed check.
-        if (!sameBinding(await within(() => provider.binding(signal), signal), binding)) {
-          return 'skipped';
-        }
-
-        await store.call({
-          op: 'provider-limits-observe',
-          providerId,
-          account: binding.accountScope,
-          measurements,
-          observedAt: job.observedAt!,
-        });
-
-        return 'observed';
-      });
-    } catch {
-      return stopped ? 'skipped' : 'failed';
     }
   }
 
@@ -579,19 +588,13 @@ export function createSessionTelemetryService(
           job = startRead(
             key,
             accountKey,
+            info.providerId,
             binding,
+            provider,
             input.groups,
             controller,
             signal,
             () => provider.refresh({ groups: input.groups, binding }, signal),
-            async () => {
-              if (!sameBinding(await provider.binding(signal), binding)) {
-                throw new SessionError(
-                  'PROVIDER_UNAVAILABLE',
-                  'Telemetry account changed during refresh.',
-                );
-              }
-            },
           );
         }
 
@@ -599,7 +602,7 @@ export function createSessionTelemetryService(
         const promise = (async () => {
           try {
             if (read) {
-              await publish(read, provider);
+              await publish(read);
             }
 
             await retryStoreBusy(
@@ -636,8 +639,8 @@ export function createSessionTelemetryService(
 
         return admitted.receipt;
 
-        /** Publishes the read's observations to the shared account limits. */
-        async function publish(read: Job, source: ProviderTelemetry) {
+        /** Shows the shared refresh as running for this Session until it settles. */
+        async function publish(read: Job) {
           await retryStoreBusy(
             () =>
               store.call({
@@ -649,36 +652,8 @@ export function createSessionTelemetryService(
               }),
             () => !stopped,
           );
-          const measurements = await read.promise;
-          if (stopped) {
-            return;
-          }
-
-          await serialize(async () => {
-            if (stopped) {
-              return;
-            }
-
-            const finalBinding = await within(() => source.binding(signal), signal);
-            if (
-              finalBinding.accountScope !== binding.accountScope ||
-              finalBinding.credentialGeneration !== binding.credentialGeneration
-            ) {
-              throw new SessionError(
-                'PROVIDER_UNAVAILABLE',
-                'Telemetry credential generation changed before publication.',
-              );
-            }
-
-            await store.call({
-              op: 'telemetry-observations',
-              sessionId,
-              measurements,
-              expectedScope: binding.accountScope,
-              expectedGeneration: binding.credentialGeneration,
-              observedAt: read.observedAt,
-            });
-          });
+          // Its observation is verified and written to the account's shared limits by the read.
+          await read.promise;
         }
       });
     } catch (error) {

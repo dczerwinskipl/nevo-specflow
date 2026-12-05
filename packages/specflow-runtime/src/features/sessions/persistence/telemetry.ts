@@ -1062,7 +1062,10 @@ export function createSessionTelemetry(
     };
   }
 
-  /** An automatic, account-scoped read: a full snapshot of the account's windows. */
+  /**
+   * An automatic, account-scoped read: a full snapshot of the account's windows, or, when the
+   * provider's read reports only some of them (`windowUpdate`), an update of those windows.
+   */
   function accountObservations(
     provider: string,
     account: string,
@@ -1080,11 +1083,11 @@ export function createSessionTelemetry(
     }
 
     for (const f of measurements) {
-      if (f.metric !== 'limits' || f.windowUpdate) {
-        fail('SESSION_INPUT_INVALID', 'An account refresh reports full account limits only.');
+      if (f.metric !== 'limits') {
+        fail('SESSION_INPUT_INVALID', 'An account refresh reports account limits only.');
       }
 
-      if (sharedLimits.observe(provider, account, f.value.windows, observedAt, true)) {
+      if (sharedLimits.observe(provider, account, f.value.windows, observedAt, !f.windowUpdate)) {
         invalidateLimits(provider, account);
       }
     }

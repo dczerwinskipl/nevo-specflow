@@ -6,8 +6,11 @@ import type {
 import type { StoreDatabase } from './database';
 import { stable } from './encoding';
 
-/** An account observation is a gauge: it is fresh for one minute after it was observed. */
-const LIMITS_FRESH_MS = 60_000;
+/**
+ * An account observation is fresh for five minutes after it was observed (the active automatic
+ * refresh interval); the reading always shows its real observation time.
+ */
+export const LIMITS_FRESH_MS = 5 * 60_000;
 /**
  * A renewed reading of unchanged values is republished at most this often per account, so an open
  * view's observation time lags by at most this much and never reaches the reading's stale time.

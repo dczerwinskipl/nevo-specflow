@@ -113,6 +113,7 @@ export function sessionBodyErrors(
 export const sessionRouteErrors = {
   /** `?sessionId=` looks the Session up; `?specId=` and `?sessionId=` together are refused. */
   providers: sessionErrors(...SESSION_ROUTE_REFUSALS, 'SESSION_NOT_FOUND'),
+  providerLimits: sessionErrors(...SESSION_ROUTE_REFUSALS),
   /** The list cursor, and an unfiltered list for a caller with only Specification grants. */
   list: sessionErrors(
     ...SESSION_ROUTE_REFUSALS,
@@ -238,6 +239,12 @@ export const sessionReadDocs = {
     summary: 'List the agent providers and models',
     description:
       "Read provider/model/mode availability for a standalone Session, a Specification or an existing Session. Query selects authorization context: session.create project-wide, spec.start-session plus session.create for a Specification, or session.manage at store-derived Session scope. A provider whose model/CLI is unsupported remains unavailable with a typed reason; catalog is advisory, not a Turn-start grant. Explicit recheck reprobes installed executables. A worktree-bound provider is unavailable when it cannot run outside Runtime's checkout. Cold discovery may take up to 30 seconds.",
+  },
+  providerLimits: {
+    tags: ['Session Providers'],
+    summary: 'Read the account limits of the agent providers',
+    description:
+      "Read the shared account limits (quota windows) of each enabled provider's current account without a Session, for choosing an agent: the same reading a Session of that account shows, with its availability, freshness, observation and stale times. Authorized like the provider catalogue read for the same start (session.create project-wide, or spec.start-session plus session.create for a Specification); limit values additionally require session.view-provider-limits at that start's scope, and without it every reading is unavailable NOT_AUTHORIZED with no values, timestamps or window IDs. A provider without account limits reads NOT_SUPPORTED; no reading of the current account yet reads NOT_OBSERVED. Reads stored state only: it never asks a provider, never refreshes and does not make the Runtime refresh more often. Cache-Control: no-store.",
   },
   snapshot: {
     tags: ['Sessions'],

@@ -1,8 +1,11 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type {
+  ProviderLimits,
   RefreshTelemetry,
   RefreshTelemetryReceipt,
   TelemetryGroup,
+  TelemetryLimitsUsage,
+  TelemetryReading,
   TelemetrySnapshot,
 } from '@nevo/specflow-contracts/sessions';
 import type { SessionStore } from '../persistence/store';
@@ -151,6 +154,42 @@ export function createSessionTelemetryService(
     result.context.refreshable = false;
 
     return { ...result, migration: { status: migrationStatus } };
+  }
+
+  /**
+   * The shared account limits of each enabled provider's current account, without a Session (the
+   * agent picker): the reading a Session of that account shows, under the same freshness and
+   * failure rules, never refreshable from here. It reads the store only: no provider is asked
+   * (the current account is the one of the provider's last check), and reading is no viewer of
+   * the automatic refresh. Authorization is the caller's.
+   */
+  async function providerLimits(): Promise<ProviderLimits['items']> {
+    const entries = providers().map((providerId) => {
+      const driver = driverFor(providerId);
+      // As the Session read: a driver that declares its groups and not limits has none.
+      const supported = driver?.telemetryGroups?.includes('limits') ?? driver !== undefined;
+      // An empty scope: the provider has no checked account now.
+      const account = supported ? driver?.contextScope?.() : undefined;
+
+      return { providerId, supported, account: account === '' ? undefined : account };
+    });
+    const readings = await store.call<(TelemetryReading<TelemetryLimitsUsage> | undefined)[]>({
+      op: 'provider-limits-read',
+      accounts: entries.map(({ providerId, supported, account }) => ({
+        providerId,
+        account: supported ? account : undefined,
+      })),
+    });
+
+    return entries.map(({ providerId, supported }, index) => ({
+      providerId,
+      limits: readings[index] ?? {
+        status: 'unavailable',
+        freshness: 'unknown',
+        reason: supported ? 'NOT_OBSERVED' : 'NOT_SUPPORTED',
+        refreshable: false,
+      },
+    }));
   }
 
   async function within<T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> {
@@ -775,6 +814,7 @@ export function createSessionTelemetryService(
   return {
     migrationStatus: () => migrationStatus,
     snapshot,
+    providerLimits,
     refresh,
     watch,
     async close() {

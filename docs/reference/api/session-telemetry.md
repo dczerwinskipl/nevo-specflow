@@ -41,6 +41,12 @@ events about every 5 minutes while one of those Sessions is open or runs a Turn,
 otherwise, and shortly after a known window reset; a reading renewed with unchanged values is
 published at most every 30 seconds.
 
+The same shared reading of each enabled provider's current account is readable without a Session,
+for choosing an agent: `GET /api/session-providers/limits` (OpenAPI tag `Session Providers`). It is
+authorized like the provider catalogue read for the same start, redacts the values to
+`NOT_AUTHORIZED` without `session.view-provider-limits` at that start's scope, reads stored state
+only and never makes the Runtime refresh more often.
+
 The request and response schemas, bounds, ETags, errors and authorization requirements
 are in [OpenAPI](openapi.md), tag `Session Telemetry`.
 

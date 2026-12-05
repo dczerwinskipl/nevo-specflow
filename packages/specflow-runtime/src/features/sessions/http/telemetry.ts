@@ -2,12 +2,15 @@ import { createHash, createHmac, randomBytes } from 'node:crypto';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { Type } from 'typebox';
 import {
+  ProviderLimitsQuerySchema,
+  ProviderLimitsSchema,
   SessionCapabilities,
   SessionIdSchema,
   TelemetrySnapshotSchema,
   RefreshTelemetrySchema,
   RefreshTelemetryReceiptSchema,
   validateTelemetrySnapshot,
+  type ProviderLimits,
   type RefreshTelemetry,
   type TelemetrySnapshot,
 } from '@nevo/specflow-contracts/sessions';
@@ -18,6 +21,7 @@ import { authorizeSession, authorizedIdentity } from './authorization';
 import { capabilityRefusal, sessionReadDocs, sessionRouteErrors } from './route-docs';
 import type { SessionIdentity } from '../persistence/protocol';
 import { resolveSessionPermissions, sessionScope } from '../scope';
+import { authorizeProviderCatalogue } from './catalogue-authorization';
 
 const accessKey = randomBytes(32);
 
@@ -58,6 +62,61 @@ export function projectTelemetry(
   }
 
   return result;
+}
+
+/**
+ * `GET /api/session-providers/limits`: the providers' shared account limits for choosing an agent,
+ * without a Session. Authorized as the catalogue read for the same start; the values additionally
+ * require `session.view-provider-limits` at that start's scope (`{projectId}`, or
+ * `{projectId, specId}` for a Specification's Session), else every reading is `NOT_AUTHORIZED`.
+ * Project mode reads the coordinator's store, demo mode its own catalogue.
+ */
+export function registerProviderLimitsRoute(
+  feature: FastifyInstance,
+  projectId: () => string,
+  read: () => Promise<ProviderLimits['items']>,
+  identity: Parameters<typeof authorizeProviderCatalogue>[2],
+) {
+  feature.get(
+    '/api/session-providers/limits',
+    {
+      config: { openApiResponses: sessionRouteErrors.providerLimits },
+      schema: {
+        ...sessionReadDocs.providerLimits,
+        querystring: ProviderLimitsQuerySchema,
+        response: { 200: ProviderLimitsSchema, ...capabilityRefusal },
+      },
+    },
+    async (request, reply) => {
+      request.authz.requireAccess();
+      const project = projectId();
+      await authorizeProviderCatalogue(request, project, identity);
+      const { specId } = request.query as { specId?: string };
+      const visible = request.authz.can({
+        resource: SessionCapabilities,
+        capability: SessionCapabilities.capabilities.ViewProviderLimits,
+        scope: specId !== undefined ? { projectId: project, specId } : { projectId: project },
+      });
+      const items = await read();
+      reply.header('Cache-Control', 'no-store');
+
+      return {
+        items: items.map((item) =>
+          visible
+            ? item
+            : {
+                providerId: item.providerId,
+                limits: {
+                  status: 'unavailable' as const,
+                  freshness: 'unknown' as const,
+                  reason: 'NOT_AUTHORIZED' as const,
+                  refreshable: false,
+                },
+              },
+        ),
+      };
+    },
+  );
 }
 
 export function registerTelemetryRoutes(

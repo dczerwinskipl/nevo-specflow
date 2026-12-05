@@ -5,6 +5,7 @@ import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../../errors';
 import { ProviderTitles } from '../titles';
 import { ProviderTimeouts, type Invocation, type SessionDriver } from '../driver';
+import type { MeasurementFact } from '../../persistence/protocol';
 import { createInvocationScope, launchOwnedProcess } from '../process';
 import { createProviderAuthentication } from '../authentication';
 import { classifyProviderInstallation, executableCompatibility } from '../compatibility/catalogue';
@@ -29,6 +30,11 @@ import { createAntigravityOperation } from './operation';
 import { createAntigravityQuestionBridge } from './question-bridge';
 import { antigravityHooks } from './hook-launcher';
 import { AntigravityProtocolError, type AntigravityInit } from './protocol';
+import {
+  AntigravityUsageUnsupported,
+  antigravityUsageSupported,
+  readAntigravityLimits,
+} from './telemetry';
 
 const cacheMs = 30000;
 // Keep all 256 identity bits while avoiding the native Windows HOME length limit.
@@ -47,6 +53,9 @@ export function createAntigravityDriver(
     probe?: typeof probeAntigravity;
     launch?: typeof launchOwnedProcess;
     helper?: string;
+    readLimits?: typeof readAntigravityLimits;
+    /** The version of the executable the last inspection ran (tests inject the inspection). */
+    version?: () => string | undefined;
   } = {},
 ): SessionDriver {
   const locator = createExecutableLocator(antigravityExecutable, {
@@ -94,6 +103,12 @@ export function createAntigravityDriver(
   let checkedFingerprint = '';
   let checkedAt = 0;
   let discovery: Promise<ProviderDescriptor> | undefined;
+  /** The installation of the last successful check, and the version its executable reported. */
+  let checkedInstallation: AntigravityInstallation | undefined;
+  let checkedVersion: string | undefined;
+  /** The executable (sha256) that answered the usage command outside this adapter's contract. */
+  let usageUnsupported: string | undefined;
+  const executableVersion = dependencies.version ?? (() => resolution?.version);
 
   function invalidate(error?: unknown, fingerprint?: string) {
     const authRequired = error instanceof SessionError && error.code === 'PROVIDER_AUTH_REQUIRED';
@@ -103,6 +118,7 @@ export function createAntigravityDriver(
 
     checkedAt = 0;
     scope = '';
+    checkedInstallation = undefined;
     descriptor = {
       ...withExecutableFields(
         descriptor,
@@ -174,6 +190,7 @@ export function createAntigravityDriver(
         requireAuthentication(authenticationFingerprint);
         if (installation.fingerprint === checkedFingerprint && Date.now() - checkedAt < cacheMs) {
           authentication.verified(authenticationFingerprint);
+          checkedInstallation = installation;
 
           return structuredClone(descriptor);
         }
@@ -252,6 +269,8 @@ export function createAntigravityDriver(
         checkedFingerprint = current.fingerprint;
         checkedAt = Date.now();
         scope = current.accountScope;
+        checkedInstallation = current;
+        checkedVersion = executableVersion();
       } catch (error) {
         invalidate(error, authenticationFingerprint);
       }
@@ -310,8 +329,168 @@ export function createAntigravityDriver(
     }
   }
 
+  /**
+   * Whether the checked installation reads its plan limits: a CLI of at least 1.5.22 (an older or
+   * unknown one is never asked) that has not answered the usage command outside this adapter's
+   * contract.
+   */
+  function usageSupported() {
+    return (
+      descriptor.readiness === 'ready' &&
+      checkedInstallation !== undefined &&
+      antigravityUsageSupported(checkedVersion) &&
+      usageUnsupported !== checkedInstallation.sha256
+    );
+  }
+
+  /**
+   * The installation an account-limits read concerns: the checked one, inspected again (the one
+   * binding verification of a read). A renewed access token of the same account and installation
+   * renews the checked binding, as the cached check of a Turn start accepts it; any other change
+   * fails until a full check.
+   */
+  async function telemetryInstallation(signal: AbortSignal) {
+    const installation = await inspect(signal);
+    requireAuthentication(installation.authenticationFingerprint);
+    if (
+      descriptor.readiness !== 'ready' ||
+      !checkedInstallation ||
+      installation.fingerprint !== checkedFingerprint ||
+      installation.accountScope !== scope
+    ) {
+      throw new SessionError(
+        'PROVIDER_UNAVAILABLE',
+        'Antigravity must be checked before a limits read.',
+      );
+    }
+
+    authentication.verified(installation.authenticationFingerprint);
+    checkedInstallation = installation;
+
+    return installation;
+  }
+
+  /** One `agy usage --json` read; a CLI that answers outside the contract is not asked again. */
+  async function readLimitsWith(
+    installation: AntigravityInstallation,
+    signal: AbortSignal,
+  ): Promise<MeasurementFact[]> {
+    if (!usageSupported()) {
+      throw new SessionError(
+        'CAPABILITY_UNSUPPORTED',
+        'The installed Antigravity does not support the read-only usage command.',
+      );
+    }
+
+    try {
+      const windows = await (dependencies.readLimits ?? readAntigravityLimits)(
+        { installation, temporaryRoot: options.temporaryRoot, signal },
+        launch,
+      );
+
+      return [
+        {
+          kind: 'measurement',
+          metric: 'limits',
+          sampleId: 'antigravity-account-limits',
+          // A bucket the answer omits (or cannot be read) is unknown, not gone: the answer
+          // updates only the windows it reports and is never a full snapshot of the account.
+          windowUpdate: true,
+          value: { windows },
+        },
+      ];
+    } catch (error) {
+      if (error instanceof AntigravityUsageUnsupported) {
+        usageUnsupported = installation.sha256;
+
+        throw new SessionError(
+          'CAPABILITY_UNSUPPORTED',
+          'The installed Antigravity does not support the read-only usage command.',
+        );
+      }
+
+      throw error;
+    }
+  }
+
+  const bindingOf = (installation: AntigravityInstallation) => ({
+    accountScope: installation.accountScope,
+    credentialGeneration: installation.authenticationFingerprint,
+  });
+
   return {
-    telemetryGroups: ['usage'],
+    /** Account limits only while the installation reads them (no native limit events). */
+    get telemetryGroups() {
+      return usageSupported() ? (['usage', 'limits'] as const) : (['usage'] as const);
+    },
+    telemetry: {
+      get refreshableGroups() {
+        return usageSupported() ? (['limits'] as const) : [];
+      },
+      async binding(signal) {
+        return bindingOf(
+          await telemetryInstallation(
+            AbortSignal.any([signal, AbortSignal.timeout(ProviderTimeouts.initializeMs)]),
+          ),
+        );
+      },
+      async refresh(request, signal) {
+        const bounded = AbortSignal.any([
+          signal,
+          AbortSignal.timeout(ProviderTimeouts.initializeMs),
+        ]);
+        if (request.groups.length !== 1 || request.groups[0] !== 'limits') {
+          throw new SessionError(
+            'CAPABILITY_UNSUPPORTED',
+            'Only Antigravity account limits support a read-only refresh.',
+          );
+        }
+
+        const installation = await telemetryInstallation(bounded);
+        const matches = (current: AntigravityInstallation) =>
+          current.accountScope === request.binding.accountScope &&
+          current.authenticationFingerprint === request.binding.credentialGeneration;
+        if (!matches(installation)) {
+          throw new SessionError('PROVIDER_UNAVAILABLE', 'Antigravity account binding changed.');
+        }
+
+        const measurements = await readLimitsWith(installation, bounded);
+        const current = await inspect(bounded);
+        bounded.throwIfAborted();
+        if (!matches(current) || current.fingerprint !== installation.fingerprint) {
+          throw new SessionError(
+            'PROVIDER_UNAVAILABLE',
+            'Antigravity changed during account telemetry refresh.',
+          );
+        }
+
+        requireAuthentication(current.authenticationFingerprint);
+
+        return measurements;
+      },
+      checkedBinding() {
+        return descriptor.readiness === 'ready' && checkedInstallation
+          ? bindingOf(checkedInstallation)
+          : undefined;
+      },
+      async readLimits(binding, signal) {
+        const installation = checkedInstallation;
+        if (
+          descriptor.readiness !== 'ready' ||
+          installation?.accountScope !== binding.accountScope ||
+          installation.authenticationFingerprint !== binding.credentialGeneration
+        ) {
+          throw new SessionError('PROVIDER_UNAVAILABLE', 'Antigravity account binding changed.');
+        }
+
+        requireAuthentication(installation.authenticationFingerprint);
+
+        return readLimitsWith(
+          installation,
+          AbortSignal.any([signal, AbortSignal.timeout(ProviderTimeouts.initializeMs)]),
+        );
+      },
+    },
     nativeContextMode: 'provider-assigned',
     supportsManagedWrites: options.managedWrites === true,
     describe: () => structuredClone(descriptor),

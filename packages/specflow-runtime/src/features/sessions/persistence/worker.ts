@@ -609,6 +609,12 @@ export async function runSessionWorker(): Promise<void> {
       return telemetry.limitsRefreshPlan(c.providerId, c.account, c.watched);
     }
 
+    if (c.op === 'provider-limits-read') {
+      return c.accounts.map(({ providerId, account }) =>
+        account === undefined ? undefined : telemetry.accountLimits(providerId, account),
+      );
+    }
+
     if (c.op === 'provider-limits-observe') {
       return transaction(() =>
         telemetry.accountObservations(c.providerId, c.account, c.measurements, c.observedAt),

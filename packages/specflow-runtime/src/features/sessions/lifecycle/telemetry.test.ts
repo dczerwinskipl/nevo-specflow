@@ -823,3 +823,87 @@ describe('automatic account limits refresh', () => {
     expect(f.readLimits).not.toHaveBeenCalled();
   });
 });
+
+describe('account limits without a Session', () => {
+  it('reads the current account of each enabled provider from the store only', async () => {
+    const commands: StoreCommand[] = [];
+    const reading = {
+      status: 'available',
+      freshness: 'stale',
+      observedAt: '2026-12-05T12:00:00.000Z',
+      staleAt: '2026-12-05T12:05:00.000Z',
+      source: 'provider-reported',
+      refreshable: false,
+      reason: 'REFRESH_FAILED',
+      value: { windows: [{ windowId: 'five', scope: 'account', unit: 'percent', used: '40' }] },
+    } as const;
+    const store = {
+      call<T>(command: StoreCommand): Promise<T> {
+        commands.push(command);
+
+        return Promise.resolve(
+          (command.op === 'telemetry-migrate'
+            ? { done: true }
+            : command.op === 'provider-limits-read'
+              ? [reading, undefined, undefined]
+              : undefined) as T,
+        );
+      },
+      subscribe: () => () => undefined,
+      close: () => Promise.resolve(),
+      abandon: () => Promise.resolve(),
+      readMetrics: () => ({ rows: 0, contentBytes: 0 }),
+    } satisfies SessionStore;
+    const binding = vi.fn();
+    const readLimits = vi.fn();
+    const refresh = vi.fn();
+    const telemetry = { refreshableGroups: ['limits'] as const, binding, refresh, readLimits };
+    const drivers = {
+      claude: {
+        ...createMockDriver(),
+        telemetryGroups: ['usage', 'limits'] as const,
+        telemetry,
+        contextScope: () => 'account-a',
+      },
+      // Checked, but never ran: no account now.
+      codex: {
+        ...createMockDriver(),
+        telemetryGroups: ['usage', 'limits'] as const,
+        telemetry,
+        contextScope: () => '',
+      },
+      // Declares no limits (an Antigravity CLI without the usage command).
+      antigravity: {
+        ...createMockDriver(),
+        telemetryGroups: ['usage'] as const,
+        contextScope: () => 'account-g',
+      },
+    };
+    const service = createSessionTelemetryService(
+      store,
+      (id) => drivers[id as keyof typeof drivers],
+      () => Object.keys(drivers),
+    );
+    services.push(service);
+    await expect(service.providerLimits()).resolves.toEqual([
+      { providerId: 'claude', limits: reading },
+      { providerId: 'codex', limits: { ...unavailable } },
+      { providerId: 'antigravity', limits: { ...unavailable, reason: 'NOT_SUPPORTED' } },
+    ]);
+    expect(commands.filter((command) => command.op === 'provider-limits-read')).toEqual([
+      {
+        op: 'provider-limits-read',
+        accounts: [
+          { providerId: 'claude', account: 'account-a' },
+          { providerId: 'codex', account: undefined },
+          { providerId: 'antigravity', account: undefined },
+        ],
+      },
+    ]);
+    // No provider is asked, nothing is planned or written for the read.
+    expect(binding).not.toHaveBeenCalled();
+    expect(readLimits).not.toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(commands.map((command) => command.op)).not.toContain('provider-limits-plan');
+  });
+});

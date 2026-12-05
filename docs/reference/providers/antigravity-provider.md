@@ -5,15 +5,16 @@ title: Antigravity Session provider
 status: current
 scope: specflow
 areas: [ai, runtime, security, configuration]
-tags: [antigravity, providers, sessions, mcp, hooks]
+tags: [antigravity, providers, sessions, mcp, hooks, limits, telemetry]
 read_when:
   - enabling or reviewing the Antigravity Session adapter
   - checking account binding, private configuration or file guards
   - changing Antigravity hooks, MCP questions, workspace discovery or Stop handling
+  - changing how Antigravity plan limits are read (`agy usage --json`)
 summary: >
   Antigravity adapter enablement, consumer keyring login, native modes, private profile,
   hook-enforced file and command permissions, private MCP questions and workspace discovery,
-  Stop continuation, settlement and durable limits.
+  Stop continuation, settlement and durable limits, and plan limits read with `agy usage --json`.
 related:
   - reference.providers.compatibility
   - reference.protocols.session-provider-driver
@@ -100,10 +101,54 @@ reasoning text. Conflicting tool identities or arguments and unsupported frames 
 failed tool stays failed even if the Turn reports success. Bare numeric cost has no proven currency
 and stays unavailable. Usage is conversation-cumulative: native input excludes cache reads, output
 includes thinking tokens (`total_tokens` = input + output) and no cache-write counter exists.
-Account limits are not integrated yet. Antigravity plans have 5-hour and weekly limits per model
-group, and the CLI (1.5.22 and later) reads them with `agy usage --json` without starting a
-conversation; Nevo does not use that read yet (planned separately in #261), so Antigravity Sessions
-show no limits and no automatic or explicit limits refresh runs for them.
+
+## Account limits
+
+Antigravity plans have a 5-hour and a weekly limit per model group (for example `Gemini Models`,
+`Claude and GPT models`). There is no native limit event: the only source is the CLI's own
+read-only command `agy usage --json` (Antigravity CLI 1.5.22 and later; the Antigravity terms permit
+running the unmodified CLI headless). Nevo runs it through the shared account limits refresh (the
+automatic schedule and the explicit Session refresh, see
+[Session telemetry](../../architecture/ai/session-telemetry-observations.md#automatic-account-limits-refresh));
+it calls no endpoint itself and reads no credential beyond the one binding verification that follows
+each read.
+
+- **When it runs.** Only for a checked installation whose executable reported version 1.5.22 or later
+  (`agy --version` of discovery); an older CLI or one of unknown version is never asked, because an
+  older CLI could read `usage` as something else. Such an installation has no `limits` group
+  (`NOT_SUPPORTED`) and is never refreshed.
+- **How.** One process `agy usage --json`, in a disposable private profile under the Runtime's
+  Antigravity home (prepared as for discovery: Nevo's settings, no hooks or MCP servers, updater off),
+  from an empty folder of its own, bounded by 10 seconds, read to its end and disposed with its
+  process tree (Windows job); the profile is removed afterwards. It runs with the installation of the
+  provider's last successful check.
+- **What is read.** The structured `command.data.groups[].buckets[]`, never the tab-separated
+  `response` text. Each bucket is one window: `windowId` is an opaque hash of the provider and the
+  bucket `id`, `scope: 'model'` with the group's name in `modelGroup`, `unit: 'percent'` with
+  `used` = 100 minus `remaining_fraction` as a percentage (exact decimal arithmetic on the native
+  number's text, the fraction truncated at its 12th fractional digit so the used share is never
+  understated; `used`, as Claude and Codex report, so readers need no provider logic), `windowSeconds` 18000 for `5h` and 604800 for `weekly`. A
+  bucket of another `window`, or without a remaining fraction, is skipped (unknown now, not zero). A
+  `reset_time` at the Unix epoch (`1970-01-01T00:00:00Z`, what the CLI reports for a window that has
+  not started) means the reset is unknown: `resetsAt` is omitted.
+- **Window update, not a snapshot.** The answer updates only the windows it reports; a bucket it
+  omits keeps its last observation and turns stale, exactly as a Claude `get_usage` read (a missing
+  bucket is unknown, not gone).
+- **Degradation.** A non-zero exit or a `status` other than `SUCCESS` is a failed read (backoff,
+  `REFRESH_FAILED` on a stale reading). An answer that is not JSON, has another shape, or reports a
+  conversation or a Turn (`conversation_id` not empty, `num_turns` not 0) makes the read unavailable
+  for that executable (`limits.refreshable: false`, the group no longer offered) until the
+  installation changes; the last observation is kept and turns stale. Neither is ever a provider or
+  Session failure. An answer without any window is no reading now.
+- **Binding.** A renewed access token of the same account and installation (the CLI renews it itself)
+  renews the checked binding at the read's verification, as the cached check of a Turn start accepts
+  it; a read fenced by the previous token publishes nothing and the next one uses the renewed binding.
+  Another account or installation fails until a full check.
+- **Measured cost** (Windows, Antigravity CLI 1.5.25, 2026-12-05): 2.1-2.4 s per read through the
+  managed launch in a fresh private profile (3.1 s with the user's own profile), exit 0, all token
+  counters 0, `num_turns: 0`, `conversation_id: ""`; the profile's conversation folder stayed empty and
+  the process tree ended (`group-exited`). The CLI's startup housekeeping touches only its own caches,
+  logs and summary store, inside the disposable profile.
 
 ## Permissions
 

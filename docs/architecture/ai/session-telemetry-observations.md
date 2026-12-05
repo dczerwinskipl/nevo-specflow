@@ -62,8 +62,24 @@ A telemetry GET projects stored Session/Turn observations without starting provi
 - Each account/model window has an opaque ID, unit (tokens/requests/credits/percent), optional native reset time and measured used/remaining/limit values.
 - Do not sum unrelated windows or percentages, derive remaining/subscription balance from Session usage, or expose secret account identity.
 - **One account state, shared by its Sessions.** Limits belong to the provider account, not to a Session. The Session SQLite owner keeps one row per provider, opaque account scope and window (`persistence/provider-limits.ts`); the window identity already encodes the quota window and its model scope. The credential generation never keys a row: it only fences in-flight refresh results. The account scope never leaves the store (no snapshot, ETag or SSE field carries it). There is no per-Session copy, and no migration of the earlier per-Session gauges.
-- **Ordering.** Each window keeps its own observation time; a reading older than the stored window is ignored, so a late or out-of-order event never replaces fresher data. A native push (`windowUpdate`: Claude `rate_limit_event`, Codex `account/rateLimits/updated`) updates only its windows, and so does a Claude `get_usage` read: a window its answer omits (no value now) is unknown, not gone, so the read never drops it and never moves the watermark. A full snapshot (a Codex `account/rateLimits/read`) updates its windows and drops the windows older than itself that it no longer reports. The latest full snapshot is a per-account watermark: any observation older than it is ignored, so a late event never resurrects a window the snapshot dropped (no history of deleted windows is kept).
+- **Ordering.** Each window keeps its own observation time; a reading older than the stored window is ignored, so a late or out-of-order event never replaces fresher data. A native push (`windowUpdate`: Claude `rate_limit_event`, Codex `account/rateLimits/updated`) updates only its windows, and so does a Claude `get_usage` or an Antigravity `agy usage` read: a window its answer omits (no value now) is unknown, not gone, so the read never drops it and never moves the watermark. A full snapshot (a Codex `account/rateLimits/read`) updates its windows and drops the windows older than itself that it no longer reports. The latest full snapshot is a per-account watermark: any observation older than it is ignored, so a late event never resurrects a window the snapshot dropped (no history of deleted windows is kept).
 - **What the observation time guarantees.** Neither provider reports when it observed a limit: Claude's `rate_limit_event` (`rate_limit_info`: status, utilization, reset time, window type; checked against the Agent SDK 0.3.337 types) and Codex's `RateLimitSnapshot` (checked against the codex-cli 0.167 app-server schema) carry no timestamp. So a native event is stamped with the Worker's clock when the Worker writes it. Within one native process this is the order the provider emitted the events (one stream, facts written in `driverSeq` order). Across processes (two Sessions, or a native event and a refresh read) it is the order the events reached the Worker, not necessarily the order the provider observed them; the difference is the delivery latency of each pipeline. A refresh read is stamped when the read is requested, not when it completes or is written, so a slow read never overwrites a native event that arrived while it was in flight; it may in turn lose to such an event even when its own values were newer. An account keeps at most 16 windows: a new one displaces the least recently observed, and a native fact never fails for it.
+- **Window identity of model groups.** A window shared by a group of models (Antigravity's
+  `Gemini Models`) has `scope: 'model'` and the provider's group name in `modelGroup`, a label to
+  show; `modelId` stays for a window of one model (a group name is no model identifier, and the UI
+  never parses provider text). Every provider publishes percent windows as `used`, so readers need
+  no provider-specific direction.
+- **Read without a Session.** `GET /api/session-providers/limits` (the agent picker of a new Session
+  or of a Specification created with an agent) projects the same shared reading of each enabled
+  provider's current account (the account of the provider's last check, no inspection), with the same
+  freshness, `REFRESH_FAILED` and `NOT_SUPPORTED` rules, never refreshable from there. It reads the
+  store only and is no viewer of the automatic refresh: an open picker neither starts a read nor
+  selects the active cadence, so its reading may be up to 15 minutes old (shown as stale after 5)
+  when no Session of the account is open. The automatic refresh still runs only for an account a
+  non-archived Session could show; a provider no Session ever used has no reading in the picker.
+  Authorization is the catalogue read's for the same start, and the values require
+  `session.view-provider-limits` at that start's scope (`{projectId}`, or `{projectId, specId}`),
+  else every reading is `NOT_AUTHORIZED` without values, times or window IDs.
 - **Which Sessions see it.** A Session reads the windows of its provider and the provider's current account. A Session that never ran a native Turn (no account binding yet) shows the current account's limits; a Session bound to another account than the current one shows none (unavailable), never another account's data. An account switch therefore never shows the old account's windows under the new one.
 - **Known behaviour: never-run Sessions follow the live account.** Their projection uses the provider's current account at read time, so an account switch outside the Runtime changes what they show at their next read without a `telemetry` event of its own.
 - **Fan-out.** When readers would see a change (a window value changes, or a stale or absent reading turns fresh), the same transaction schedules a deferred telemetry publication (the 500 ms outbox below) for every non-archived Session of the provider bound to that account or not bound yet, across the whole Runtime store (active, idle or settled Sessions). A failed automatic read that newly explains a stale or absent reading is such a change too. A newer observation of the same values renews freshness and the expiry; it is published only when the reading's observation time moved at least **30 seconds** (`LIMITS_RENEWAL_PUBLISH_MS`) since readers were last told, so an open view's observation time lags by at most 30 seconds and never reaches its stale time while the reading is fresh, without a publication per native event. The last told time is kept in the Worker's memory: after a restart the first renewal of an account is published once. An archived Session reads the current state when it is opened. Each publication is a new telemetry `revision` and a durable `telemetry` event; it is not Session activity and never moves the Session's `updatedAt` or list position. Authorization still applies per Session at read time.
@@ -134,8 +150,8 @@ The Runtime refreshes account limits itself, once per provider account, never pe
 - **Restart-safe.** Due times derive from the stored account reading. The failure backoff and deferrals are kept in memory, so a restart may read an account once sooner.
 - **Bounds.** At least **30 seconds** between the starts of two reads of one account (the explicit refresh cooldown), at most one read per account and eight in all, each bounded by **10 seconds**. After a failed read the next waits **1, 2, 4, ... minutes, at most 30** (`LIMITS_REFRESH_BACKOFF_MS`). A read that observed nothing without failing (the provider has no reading now, or the planned account is no longer the checked one) also starts a cadence interval.
 - **Lifecycle.** Planning starts **30 seconds** after the Runtime (provider discovery runs its probes then), runs again at least every minute and after each read, survives a failed plan, and stops with the Runtime: its timer is cleared, plans in progress are awaited and in-flight reads are aborted (their processes stopped) and awaited.
-- **Binding and credentials.** A read is fenced by the binding (account and credential generation) of the provider's last successful check, kept in memory, and runs with that check's installation without inspecting it again. Exactly **one** full inspection of the account follows each read, before publication: the same installation inspection discovery runs (Claude: the CLI's configuration and credentials files, hashed into an account scope and a login fingerprint, never sent anywhere; Codex: its login, copied as today into the Runtime's private Codex home). A changed binding writes nothing and fails nothing; the next plan reads with the renewed check. When only Claude's login changed (Claude Code rotated its access token), that inspection renews the check (a new probe, as a Turn start would) instead of failing every read until then.
-- **Result.** A read is one shared operation for every refresh that joins it, explicit or automatic: it succeeds only when its observation was verified (the one inspection) and written to the account's shared limits. A changed binding or a failed write fails it for every joiner and counts as a failed read for the account cooldown. The observation is stamped when the read was requested, under the ordering and watermark rules above (Codex: a full snapshot; Claude: an update of the windows it reports). A failed read keeps the last observation and marks the account's stale (or absent) reading `REFRESH_FAILED` until a later observation supersedes it. A provider answering with no reading now (Claude's `rate_limits: null`) records nothing: no failure, no `REFRESH_FAILED`, no publication.
+- **Binding and credentials.** A read is fenced by the binding (account and credential generation) of the provider's last successful check, kept in memory, and runs with that check's installation without inspecting it again. Exactly **one** full inspection of the account follows each read, before publication: the same installation inspection discovery runs (Claude: the CLI's configuration and credentials files, hashed into an account scope and a login fingerprint, never sent anywhere; Codex: its login, copied as today into the Runtime's private Codex home; Antigravity: its executable and its Windows keyring login, hashed the same way). A changed binding writes nothing and fails nothing; the next plan reads with the renewed check. When only Claude's login changed (Claude Code rotated its access token), that inspection renews the check (a new probe, as a Turn start would) instead of failing every read until then. When only Antigravity's access token changed (same account and installation), the inspection renews the checked binding without a probe, as the cached check of a Turn start accepts it.
+- **Result.** A read is one shared operation for every refresh that joins it, explicit or automatic: it succeeds only when its observation was verified (the one inspection) and written to the account's shared limits. A changed binding or a failed write fails it for every joiner and counts as a failed read for the account cooldown. The observation is stamped when the read was requested, under the ordering and watermark rules above (Codex: a full snapshot; Claude and Antigravity: an update of the windows they report). A failed read keeps the last observation and marks the account's stale (or absent) reading `REFRESH_FAILED` until a later observation supersedes it. A provider answering with no reading now (Claude's `rate_limits: null`, an Antigravity answer without a window) records nothing: no failure, no `REFRESH_FAILED`, no publication.
 - **No side effects.** A read starts no Turn and sends no prompt (no model tokens), calls no provider endpoint itself (the provider's own CLI or app-server does), and writes nothing in the project, workspace or Session history: it runs the provider's own read-only mechanism (see Provider coverage). The provider may maintain its own login while it runs (Claude Code treats an access token within five minutes of its expiry as expired and renews it; not verified for `get_usage`).
 
 ## Persistence, migration and supported sources
@@ -165,12 +181,10 @@ The Runtime refreshes account limits itself, once per provider account, never pe
   reads account limits with the experimental `get_usage` request (below);
   Codex captures cumulative tokens/current context, native rolling
   account-limit updates and explicit read-only account limits; Antigravity
-  captures cumulative/reasoning/cache-read counters. Antigravity plans have
-  5-hour and weekly limits per model group, and its CLI (1.5.22 and later)
-  reads them with `agy usage --json` without starting a conversation; Nevo
-  does not integrate that read yet (planned separately in #261), so its
-  Sessions show no limits and no refresh runs for it. Any unsupported
-  money/context value remains unavailable.
+  captures cumulative/reasoning/cache-read counters and reads its plan's
+  model-group windows (5-hour and weekly) with `agy usage --json` (CLI
+  1.5.22 and later, below). Any unsupported money/context value remains
+  unavailable.
 - **Read-only limit sources.** Codex runs a separate app-server for
   `account/rateLimits/read` (no thread). Claude runs a separate stream-json
   process initialized without a prompt and asks the experimental `get_usage`
@@ -187,12 +201,25 @@ The Runtime refreshes account limits itself, once per provider account, never pe
   (network, server, rate limit) and an unknown process outcome are failed
   reads with backoff; `rate_limits: null` is no reading now, not a failure.
   Native `rate_limit_event`s stay an independent source.
+  Antigravity, which has no native limit event, runs its CLI's own
+  `agy usage --json` in a disposable private profile from an empty folder
+  ([Antigravity provider](../../reference/providers/antigravity-provider.md#account-limits)):
+  only a checked executable of version 1.5.22 or later is asked (an older or
+  unknown one has no `limits` group). Each bucket of the structured answer is
+  a model-group window (`scope: 'model'`, `modelGroup`) of used percentage
+  (100 minus the remaining fraction, exact decimal); an epoch reset time means no reset known. The answer is a
+  window update like `get_usage` (an omitted bucket is unknown, not gone). A
+  non-zero exit or a status other than `SUCCESS` is a failed read; an
+  answer that is not JSON, has another shape or reports a conversation or a
+  Turn makes the read unavailable for that executable until it changes.
 - **Measured cost on Windows** (one read, the process included): Claude Code
   2.1.312 answered initialize after about 0.4 s and `get_usage` 0.1-0.3 s
   later, and exited after 1.1-1.4 s; no transcript or history was written and
   the answer reported no session cost or model usage. Codex 0.167 answered
   initialize after 0.6-0.9 s and its account requests after 2.8-3.2 s in all,
-  most of it network.
+  most of it network. Antigravity CLI 1.5.25 answered `agy usage --json` and
+  exited after 2.1-2.4 s in a fresh private profile, with no conversation,
+  no Turn and zero token counters.
   The [provider roadmap](../../ideas/specflow-runtime/provider-migration-plan.md)
   is not implemented contract coverage.
 - Verification should include partial accounting and restart, provenance,

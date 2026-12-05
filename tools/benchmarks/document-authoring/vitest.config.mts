@@ -1,10 +1,14 @@
-import { defineConfig } from 'vitest/config';
 import { fileURLToPath } from 'node:url';
-export default defineConfig({
+import { createRequire } from 'node:module';
+const require = createRequire(
+  new URL('../../../packages/specflow-engine/package.json', import.meta.url),
+);
+export default {
   root: fileURLToPath(new URL('../../../', import.meta.url)),
+  resolve: { alias: { vitest: require.resolve('vitest') } },
   test: {
     include: ['tools/benchmarks/document-authoring/benchmark.test.mjs'],
     testTimeout: 240000,
     fileParallelism: false,
   },
-});
+};

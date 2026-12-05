@@ -1,8 +1,7 @@
 import type { CSSProperties } from 'react';
 import type { TFunction } from 'i18next';
 import { Icon, cn } from '@nevo/ui';
-import type { TelemetryLimitWindow } from '@nevo/specflow-contracts/sessions';
-import type { LimitTone } from './limitWindows';
+import type { LimitTone, MeasuredLimitWindow } from './limitWindows';
 
 /**
  * How a limit is presented wherever it appears (the Session Context panel and the agent picker):
@@ -30,14 +29,7 @@ export const limitValueClassName: Record<LimitTone, string> = {
 };
 
 /** A full-word window length ("5 godzin" / "7 dni"); the generic wording for other lengths. */
-export function formatLimitWindowLabel(
-  seconds: number | undefined,
-  t: TFunction,
-): string | undefined {
-  if (seconds === undefined || seconds <= 0) {
-    return undefined;
-  }
-
+export function formatLimitWindowLabel(seconds: number, t: TFunction): string {
   if (seconds % 86400 === 0) {
     return t('sessions.context.sessionDetails.rateLimitWindowDays', { count: seconds / 86400 });
   }
@@ -52,14 +44,7 @@ export function formatLimitWindowLabel(
 }
 
 /** The short window length of the agent-selection screens ("5 h" / "7 d"). */
-export function formatShortWindowLabel(
-  seconds: number | undefined,
-  t: TFunction,
-): string | undefined {
-  if (seconds === undefined || seconds <= 0) {
-    return undefined;
-  }
-
+export function formatShortWindowLabel(seconds: number, t: TFunction): string {
   if (seconds % 86400 === 0) {
     return t('sessions.limits.windowShortDays', { count: seconds / 86400 });
   }
@@ -71,17 +56,18 @@ export function formatShortWindowLabel(
   return t('sessions.limits.windowShortMinutes', { count: Math.round(seconds / 60) });
 }
 
-/** A window's length (full or short); its id stands in for a length the reading does not state. */
+/**
+ * A window's length (full or short). Only a window with a stated length is shown
+ * (`selectLimitWindows`): its id is opaque and never displayed.
+ */
 export function limitWindowLength(
-  window: TelemetryLimitWindow,
+  window: MeasuredLimitWindow,
   length: 'full' | 'short',
   t: TFunction,
 ): string {
-  return (
-    (length === 'full'
-      ? formatLimitWindowLabel(window.windowSeconds, t)
-      : formatShortWindowLabel(window.windowSeconds, t)) ?? window.windowId
-  );
+  return length === 'full'
+    ? formatLimitWindowLabel(window.windowSeconds, t)
+    : formatShortWindowLabel(window.windowSeconds, t);
 }
 
 /**
@@ -90,7 +76,7 @@ export function limitWindowLength(
  * account's.
  */
 export function limitWindowName(
-  window: TelemetryLimitWindow,
+  window: MeasuredLimitWindow,
   length: 'full' | 'short',
   t: TFunction,
 ): string {

@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import type { ProviderLimits } from '@nevo/specflow-contracts/sessions';
+import { isApiError } from '../../../api';
 import type { LimitsReading } from './limitWindows';
 
 /**
@@ -21,8 +22,11 @@ export interface ProviderLimitsSource {
 export const providerLimitsRefetchMs = 60_000;
 
 /**
- * The providers' limit readings by provider id while the picker is mounted. A failed or pending
- * read leaves the tiles without limits: they are information, never a reason to block a choice.
+ * The providers' limit readings by provider id while the picker is mounted. A pending read leaves
+ * the tiles without limits: they are information, never a reason to block a choice. When a later
+ * read fails the last answer stays, and its readings turn stale by their own `staleAt`
+ * (`selectLimitWindows`); when it is refused (no longer signed in or allowed), nothing read before
+ * is shown again.
  */
 export function useProviderLimits(
   source: ProviderLimitsSource | undefined,
@@ -37,5 +41,9 @@ export function useProviderLimits(
     select: (data) => new Map(data.items.map((item) => [item.providerId, item.limits] as const)),
   });
 
-  return source ? query.data : undefined;
+  const denied =
+    isApiError(query.error) &&
+    (query.error.kind === 'forbidden' || query.error.kind === 'unauthenticated');
+
+  return source && !denied ? query.data : undefined;
 }

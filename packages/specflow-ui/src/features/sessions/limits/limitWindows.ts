@@ -84,16 +84,20 @@ export function limitToneOfPercentage(percentage: number): LimitTone {
   return percentage >= 70 ? 'attention' : 'default';
 }
 
+/** A window with a stated length: only such a window can be named (never by its opaque id). */
+export type MeasuredLimitWindow = TelemetryLimitWindow & { readonly windowSeconds: number };
+
 /** A window chosen for display, with everything its presentation decides on. */
 export interface ShownLimitWindow {
-  readonly window: TelemetryLimitWindow;
+  readonly window: MeasuredLimitWindow;
   /** The used share as a whole percent, 0–100. */
   readonly percentage: number;
   readonly tone: LimitTone;
   /** At least 90% used: the agent picker then shows when the window resets. */
   readonly nearLimit: boolean;
   /**
-   * The value may be out of date: the account reading is stale, or the window's reset time has
+   * The value may be out of date: the account reading is stale (the Runtime says so, or its
+   * `staleAt` has passed by now, also when no newer answer arrived), or the window's reset time has
    * passed since it was observed (the provider has not reported the renewed window yet).
    */
   readonly stale: boolean;
@@ -113,8 +117,10 @@ export interface LimitWindowSelection {
  * most used window, shortest length first. A model-scoped window counts like an account one and is
  * always shown with its group's name (`modelGroup`), so it never reads as the chosen model's limit;
  * one without a group name is left out. The shown windows are not filtered by the chosen model: a
- * model → group filter, once a reliable source exists, belongs in `considerWindows`. Shares are compared exactly (decimal text, not floats); on
- * a tie the earlier window wins. `undefined` when the reading has no window with a used share.
+ * model → group filter, once a reliable source exists, belongs in `considerWindows`. Shares are
+ * compared exactly (decimal text, not floats); on a tie the earlier window wins. `undefined` when
+ * the reading has no window to show. Staleness is judged at `now`, so a reading kept on screen
+ * turns stale once its `staleAt` passes even when no newer answer arrives.
  */
 export function selectLimitWindows(
   reading: LimitsReading,
@@ -125,12 +131,9 @@ export function selectLimitWindows(
   }
 
   const considered = considerWindows(reading.value);
-  const byLength = new Map<string, (typeof considered)[number]>();
+  const byLength = new Map<number, (typeof considered)[number]>();
   for (const entry of considered) {
-    const key =
-      entry.window.windowSeconds !== undefined
-        ? `s:${entry.window.windowSeconds}`
-        : `id:${entry.window.windowId}`;
+    const key = entry.window.windowSeconds;
     const current = byLength.get(key);
     if (!current || usedMore(entry.share, current.share)) {
       byLength.set(key, entry);
@@ -141,13 +144,10 @@ export function selectLimitWindows(
     return undefined;
   }
 
-  const readingStale = reading.freshness === 'stale';
+  const staleAt = reading.staleAt === undefined ? undefined : Date.parse(reading.staleAt);
+  const readingStale = reading.freshness === 'stale' || (staleAt !== undefined && staleAt <= now);
   const shown = [...byLength.values()]
-    .sort(
-      (a, b) =>
-        (a.window.windowSeconds ?? Number.MAX_SAFE_INTEGER) -
-        (b.window.windowSeconds ?? Number.MAX_SAFE_INTEGER),
-    )
+    .sort((a, b) => a.window.windowSeconds - b.window.windowSeconds)
     .map(({ window, share }): ShownLimitWindow => {
       const resetAt = window.resetsAt === undefined ? undefined : Date.parse(window.resetsAt);
       const resetPassed = resetAt !== undefined && resetAt <= now;
@@ -168,9 +168,10 @@ export function selectLimitWindows(
 }
 
 /**
- * The windows the rule chooses from: those with a used share. A model-scoped window counts only
- * with its group's name: shown unlabelled it would read as the whole account's (or the chosen
- * model's) limit, so without `modelGroup` it is left out.
+ * The windows the rule chooses from: those with a used share and a stated length. A window without
+ * a length has no name to show (its id is opaque, a hash for Codex), so it is left out. A
+ * model-scoped window counts only with its group's name: shown unlabelled it would read as the
+ * whole account's (or the chosen model's) limit, so without `modelGroup` it is left out.
  */
 function considerWindows(usage: TelemetryLimitsUsage) {
   return usage.windows.flatMap((window) => {
@@ -178,8 +179,12 @@ function considerWindows(usage: TelemetryLimitsUsage) {
       return [];
     }
 
+    if (window.windowSeconds === undefined || window.windowSeconds <= 0) {
+      return [];
+    }
+
     const share = usedShare(window);
 
-    return share === undefined ? [] : [{ window, share }];
+    return share === undefined ? [] : [{ window: window as MeasuredLimitWindow, share }];
   });
 }

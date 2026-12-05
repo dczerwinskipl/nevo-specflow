@@ -427,7 +427,10 @@ Every UI start is from a Specification: **New session** opens `/specs/:specId/se
   93%"; a reset six or more days ahead, or on today's weekday, also names the date). The tier and
   the reset time follow the shown whole percent. In a row card the bars sit side by side, in a
   column card they stack across its width. A shown window is stale when the account reading is
-  stale or its reset time has passed (it was not read again yet). When every shown window is stale
+  stale (the Runtime says so, or its stale time has passed, also while later reads fail and the last
+  values stay) or its reset time has passed (it was not read again yet). A window without a stated
+  length is not shown (its id is never a label). A refused read (signed out or no longer allowed)
+  removes every value read before. When every shown window is stale
   the card carries one **Stale** mark, inline at the end of the first window's label (no row of its
   own, so the bars stay aligned with the other cards); otherwise each stale window carries its own.
   The marks have no tooltip on a card (a tap selects the card): the radio's description says it
@@ -583,10 +586,11 @@ mount; an unconfirmed request is the only `role="alert"` and the next press reus
 Limits unavailable with `NOT_AUTHORIZED` render no limits section at all. The limit rows follow the
 agent picker's rule: for each window length the most used window, shortest first, a model group's
 window named with its group ("Gemini Models · 5 hours", a model window without a group name is not
-shown), the rest counted as **+N more**. Each row has the full length label, "**N% used**" in its
+shown, nor a window without a stated length), the rest counted as **+N more**. Each row has the full length label, "**N% used**" in its
 bar's tier colour (the context window's occupancy keeps a plain value; only its bar steps), the
 bar, and the reset time under it whenever it is known and still ahead. A
-stale reading marks every row **Stale** (with its explanation on hover); a window whose reset time
+stale reading (the Runtime says so, or its stale time has passed by now) marks every row **Stale**
+(with its explanation on hover); a window whose reset time
 has passed is marked on its own and shows no reset time.
 
 ## Unknown Turn outcome

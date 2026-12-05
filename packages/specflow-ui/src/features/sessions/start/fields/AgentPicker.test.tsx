@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, within } from '@testing-librar
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ProviderLimits } from '@nevo/specflow-contracts/sessions';
+import { ApiError } from '../../../../api';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { managedProviders } from '../catalogue/providerDescriptors.stories-support';
 import { startCatalogueFromProviders } from '../catalogue/fromProviderDescriptors';
@@ -199,5 +200,56 @@ describe('AgentPicker limits', () => {
     view.unmount();
     await act(() => vi.advanceTimersByTimeAsync(180_000));
     expect(read).toHaveBeenCalledTimes(2);
+  });
+
+  /** The typical readings, each fresh until `staleAt` (5 minutes from now). */
+  function freshUntilFiveMinutes(): ProviderLimits {
+    const staleAt = new Date(Date.now() + 5 * 60_000).toISOString();
+
+    return {
+      items: providerLimitsScenario('typical').items.map((item) => ({
+        ...item,
+        limits: { ...item.limits, staleAt },
+      })),
+    };
+  }
+
+  const failure = (kind: 'network' | 'forbidden') =>
+    new ApiError({ kind, operation: 'sessions', outcome: 'not-applied', retryable: true });
+
+  it('marks the kept values stale once their staleAt passes while the reads keep failing', async () => {
+    vi.useFakeTimers();
+    const first = freshUntilFiveMinutes();
+    const read = vi
+      .fn<() => Promise<ProviderLimits>>()
+      .mockResolvedValueOnce(first)
+      .mockRejectedValue(failure('network'));
+    renderPicker({ queryKey: ['stale-after'], read });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(within(tile('Claude')).getByText('48%')).toBeTruthy();
+    expect(within(tile('Claude')).queryByText('Stale')).toBeNull();
+
+    await act(() => vi.advanceTimersByTimeAsync(6 * 60_000));
+    expect(read.mock.calls.length).toBeGreaterThan(2);
+    // Still the last values, now marked: never shown as current after their staleAt.
+    expect(within(tile('Claude')).getByText('48%')).toBeTruthy();
+    expect(within(tile('Claude')).getAllByText('Stale')).toHaveLength(1);
+    expect(description('Claude')).toContain('48% used, out of date.');
+  });
+
+  it('shows nothing read before once a read is refused', async () => {
+    vi.useFakeTimers();
+    const read = vi
+      .fn<() => Promise<ProviderLimits>>()
+      .mockResolvedValueOnce(freshUntilFiveMinutes())
+      .mockRejectedValue(failure('forbidden'));
+    renderPicker({ queryKey: ['denied'], read });
+    await act(() => vi.advanceTimersByTimeAsync(0));
+    expect(document.querySelector('[data-limit-window]')).not.toBeNull();
+
+    await act(() => vi.advanceTimersByTimeAsync(61_000));
+    expect(read).toHaveBeenCalledTimes(2);
+    expect(document.querySelector('[data-limit-window]')).toBeNull();
+    expect(description('Claude')).toBe('Available');
   });
 });

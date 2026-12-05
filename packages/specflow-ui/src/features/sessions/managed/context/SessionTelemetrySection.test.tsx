@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StoryLocalization } from '../../../../i18n/StoryLocalization';
 import { SessionTelemetrySection } from './SessionTelemetrySection';
@@ -338,6 +338,38 @@ describe('SessionTelemetrySection', () => {
     expect(screen.getByText('100% used').className).toContain('text-status-danger');
     expect(screen.getByText('65% used').className).toContain('text-content-primary');
     expect(document.body.textContent?.match(/\d{2}:\d{2}/g)).toHaveLength(2);
+  });
+
+  it('marks provider limits stale once their staleAt passes, without a newer snapshot', async () => {
+    vi.useFakeTimers();
+    try {
+      const staleAt = new Date(Date.now() + 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+      renderSection({
+        ...fullTelemetrySnapshot,
+        limits: { ...fullTelemetrySnapshot.limits, staleAt },
+      });
+      expect(screen.queryByText('Stale')).toBeNull();
+
+      await act(() => vi.advanceTimersByTimeAsync(90_000));
+      expect(screen.getAllByText('Stale')).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('never names a limit window by its id when its length is unknown', () => {
+    const hashId = 'f'.repeat(64);
+    renderSection({
+      ...fullTelemetrySnapshot,
+      limits: {
+        ...fullTelemetrySnapshot.limits,
+        status: 'available',
+        value: {
+          windows: [{ windowId: hashId, scope: 'account', unit: 'percent', used: '40' }],
+        },
+      } as TelemetrySnapshot['limits'],
+    });
+    expect(document.body.textContent).not.toContain(hashId);
   });
 
   it('renders nothing at all when every telemetry dimension is unavailable', () => {

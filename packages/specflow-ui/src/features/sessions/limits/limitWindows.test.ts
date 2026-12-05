@@ -152,6 +152,50 @@ describe('selectLimitWindows', () => {
     expect(partial?.map((entry) => entry.resetsAt)).toEqual([undefined, '2026-12-06T09:00:00Z']);
   });
 
+  it('turns a fresh reading stale once its staleAt has passed', () => {
+    const windows = [percent('five', '48', 5 * hour)];
+    const withStaleAt = (staleAt: string): LimitsReading => ({ ...reading(windows), staleAt });
+
+    expect(selectLimitWindows(withStaleAt('2026-12-05T12:05:00Z'), now)?.shown[0]?.stale).toBe(
+      false,
+    );
+    expect(selectLimitWindows(withStaleAt('2026-12-05T11:59:00Z'), now)?.shown[0]?.stale).toBe(
+      true,
+    );
+  });
+
+  it('leaves out a window without a length: its id is never a name', () => {
+    const hashId = 'a'.repeat(64);
+    const selection = selectLimitWindows(
+      reading([
+        {
+          windowId: hashId,
+          scope: 'account',
+          unit: 'percent',
+          used: '100',
+        },
+        percent('five', '10', 5 * hour),
+      ]),
+      now,
+    );
+
+    expect(shownIds(selection)).toEqual(['five']);
+    expect(selection?.hidden).toBe(0);
+    expect(
+      selectLimitWindows(
+        reading([
+          {
+            windowId: hashId,
+            scope: 'account',
+            unit: 'percent',
+            used: '5',
+          },
+        ]),
+        now,
+      ),
+    ).toBeUndefined();
+  });
+
   it('shows nothing for an unavailable reading or one without a used share', () => {
     expect(
       selectLimitWindows(

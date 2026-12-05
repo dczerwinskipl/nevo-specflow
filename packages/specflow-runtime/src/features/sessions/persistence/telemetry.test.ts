@@ -1902,15 +1902,35 @@ describe('automatic account limits refresh in the Session store', () => {
     const f = sharedFixture();
     expect(f.telemetry.limitsRefreshPlan('claude', 'account-a')).toEqual({
       eligible: false,
+      active: false,
       windows: [],
     });
-    f.session('claude', 'account-a', true);
-    f.session('claude', 'account-b');
+    const archived = f.session('claude', 'account-a', true);
+    const other = f.session('claude', 'account-b');
+    f.turn(other);
     f.session('codex');
-    expect(f.telemetry.limitsRefreshPlan('claude', 'account-a').eligible).toBe(false);
-    // A Session that never ran shows the provider's current account.
-    f.session('claude');
-    expect(f.telemetry.limitsRefreshPlan('claude', 'account-a').eligible).toBe(true);
+    // Archived, other-account and other-provider Sessions neither qualify nor make it active.
+    expect(
+      f.telemetry.limitsRefreshPlan('claude', 'account-a', [
+        archived.snapshot.session.sessionId,
+        other.snapshot.session.sessionId,
+      ]),
+    ).toMatchObject({ eligible: false, active: false });
+    // A Session that never ran shows the provider's current account: eligible, idle until it
+    // is open in a telemetry view or runs a Turn.
+    const idle = f.session('claude');
+    expect(f.telemetry.limitsRefreshPlan('claude', 'account-a')).toMatchObject({
+      eligible: true,
+      active: false,
+    });
+    expect(
+      f.telemetry.limitsRefreshPlan('claude', 'account-a', [idle.snapshot.session.sessionId]),
+    ).toMatchObject({ eligible: true, active: true });
+    f.turn(f.session('claude', 'account-a'));
+    expect(f.telemetry.limitsRefreshPlan('claude', 'account-a')).toMatchObject({
+      eligible: true,
+      active: true,
+    });
     f.telemetry.accountObservations(
       'claude',
       'account-a',

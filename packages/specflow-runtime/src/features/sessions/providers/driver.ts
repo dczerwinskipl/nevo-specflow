@@ -13,6 +13,18 @@ export interface ProviderTelemetryBinding {
   accountScope: string;
   credentialGeneration: string;
 }
+/**
+ * The provider answered a read-only refresh with no reading now (for example Claude's
+ * `rate_limits: null` before the account's first request). Not a failed read: nothing is observed,
+ * nothing is marked failed, and the previous observation stays.
+ */
+export class ProviderObservationUnavailable extends Error {
+  constructor() {
+    super('The provider reported no observation now.');
+    this.name = 'ProviderObservationUnavailable';
+  }
+}
+
 export interface ProviderTelemetry {
   readonly refreshableGroups: readonly TelemetryGroup[];
   /** Read-only identity checks, bounded with refresh by the caller's shared deadline. */
@@ -25,6 +37,17 @@ export interface ProviderTelemetry {
     },
     signal: AbortSignal,
   ): Promise<MeasurementFact[]>;
+  /**
+   * Automatic refresh: the binding of the provider's last successful check, read without any
+   * inspection (no credential is read). `undefined` while there is none.
+   */
+  checkedBinding?(): ProviderTelemetryBinding | undefined;
+  /**
+   * Automatic refresh: reads the account limits with the installation of the last successful
+   * check while it still has `binding`, without inspecting it again; the caller verifies the
+   * binding once, before it publishes. The same restrictions as `refresh`.
+   */
+  readLimits?(binding: ProviderTelemetryBinding, signal: AbortSignal): Promise<MeasurementFact[]>;
 }
 
 export interface Invocation {

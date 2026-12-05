@@ -6,6 +6,8 @@ import type { launchOwnedProcess } from '../process';
 import { ClaudeUsageUnsupported, claudeUsageWindows, readClaudeLimits } from './telemetry';
 import { claudeLimitWindowId, createClaudeProtocol } from './protocol';
 import type { DriverFact } from '../../persistence/protocol';
+import { SessionError } from '../../errors';
+import { ProviderObservationUnavailable } from '../driver';
 
 /**
  * The `get_usage` answer of Claude Code 2.1.312 on a Max plan, captured on 2026-12-05 from a
@@ -199,6 +201,17 @@ describe('Claude get_usage plan limits', () => {
     expect(native).toMatchObject({ value: { windows: [windows[0]] } });
   });
 
+  it('keeps the precision of rate_limit_event so both sources write one canonical value', () => {
+    const windows = (precise: number) =>
+      claudeUsageWindows({
+        rate_limits: { five_hour: { utilization: 50, utilization_precise: precise } },
+      });
+    expect(windows(49.7).map((window) => window.used)).toEqual(['49.7']);
+    expect(windows(12.0123456789).map((window) => window.used)).toEqual(['12.0123456789']);
+    // Finer than an event can express: the documented rounded value is used instead.
+    expect(windows(12.01234567891).map((window) => window.used)).toEqual(['50']);
+  });
+
   it('reads no window without a value and refuses an unknown answer shape', () => {
     expect(claudeUsageWindows({ ...captured, rate_limits: null })).toEqual([]);
     expect(
@@ -304,8 +317,13 @@ describe('Claude read-only limits process', () => {
 
   it.each([
     [
-      'an error answer (unsupported CLI or context)',
+      'a context that refuses it',
       { subtype: 'error', error: 'get_usage is not supported in this context' },
+      ClaudeUsageUnsupported,
+    ],
+    [
+      'an older CLI',
+      { subtype: 'error', error: 'Unsupported control request subtype: get_usage' },
       ClaudeUsageUnsupported,
     ],
     [
@@ -313,10 +331,16 @@ describe('Claude read-only limits process', () => {
       { subtype: 'success', response: { usage: 1 } },
       ClaudeUsageUnsupported,
     ],
+    // Any other error is a failed read, never "unsupported".
+    [
+      'a usage fetch error',
+      { subtype: 'error', error: 'get_usage failed: 429 Too Many Requests' },
+      SessionError,
+    ],
     [
       'no plan limits now',
       { subtype: 'success', response: { ...captured, rate_limits: null } },
-      Error,
+      ProviderObservationUnavailable,
     ],
   ] as const)('degrades on %s and still disposes', async (_name, response, error) => {
     const { result, dispose } = await read((requestId) => ({ ...response, request_id: requestId }));

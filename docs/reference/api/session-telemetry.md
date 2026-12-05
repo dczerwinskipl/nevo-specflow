@@ -36,9 +36,10 @@ account reads the same latest windows (a Session bound to another account reads 
 change publishes a `telemetry` event to each non-archived one. A refresh within the account
 cooldown starts no new native read: after a successful read it is accepted and shows the shared
 limits; after a failed one it returns `429` with `Retry-After`. The Runtime also refreshes the
-limits of an account its Sessions could show by itself, once per account: about every five
-minutes without fresh native events and shortly after a known window reset; a reading renewed
-with unchanged values is published at most every 30 seconds.
+limits of an account its Sessions could show by itself, once per account: without fresh native
+events about every 5 minutes while one of those Sessions is open or runs a Turn, every 15 minutes
+otherwise, and shortly after a known window reset; a reading renewed with unchanged values is
+published at most every 30 seconds.
 
 The request and response schemas, bounds, ETags, errors and authorization requirements
 are in [OpenAPI](openapi.md), tag `Session Telemetry`.

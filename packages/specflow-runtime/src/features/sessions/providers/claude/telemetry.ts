@@ -4,6 +4,7 @@ import { createInvocationScope, launchOwnedProcess, type ProviderEnvironment } f
 import { validateDriverFact } from '../facts';
 import { nativeDecimal } from '../decimal';
 import { SessionError } from '../../errors';
+import { ProviderObservationUnavailable } from '../driver';
 import { claudeArguments } from './discovery';
 import { claudeLimitWindowId, object } from './protocol';
 
@@ -32,7 +33,9 @@ function percent(value: unknown): string | undefined {
 
   const text = nativeDecimal(value);
 
-  return /^(0|[1-9][0-9]{0,2})(\.[0-9]{1,12})?$/.test(text) ? text : undefined;
+  // At most 10 fractional digits: what `rate_limit_event` yields from a fraction with 12, so both
+  // sources write the same canonical value for the same reading.
+  return /^(0|[1-9][0-9]{0,2})(\.[0-9]{1,10})?$/.test(text) ? text : undefined;
 }
 
 /**
@@ -174,7 +177,14 @@ export async function readClaudeLimits(
       }
 
       if (response.subtype !== 'success') {
-        throw new ClaudeUsageUnsupported();
+        // Only an unknown request or a context that refuses it means the CLI cannot answer; any
+        // other error (network, server, rate limit) is a failed read. The text is never shown.
+        throw typeof response.error === 'string' &&
+          /Unsupported control request subtype|is not supported in this context/.test(
+            response.error,
+          )
+          ? new ClaudeUsageUnsupported()
+          : new SessionError('PROVIDER_UNAVAILABLE', 'Claude could not read its plan usage.');
       }
 
       result = claudeUsageWindows(response.response);
@@ -207,8 +217,8 @@ export async function readClaudeLimits(
   }
 
   if (!result?.length) {
-    // No reading now (rate_limits null, or no window with a value): keep the last observation.
-    throw new SessionError('PROVIDER_UNAVAILABLE', 'Claude reported no plan limits.');
+    // No reading now (rate_limits null, or no window with a value): not a failed read.
+    throw new ProviderObservationUnavailable();
   }
 
   return result;

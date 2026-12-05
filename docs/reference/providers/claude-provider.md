@@ -226,10 +226,19 @@ fetches the plan usage itself. Only the `five_hour` and `seven_day` rows are rea
 `rate_limit_event`. The read runs only for the checked installation and its current login. The
 request is experimental (the Agent SDK names it
 `usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`): availability is probed by asking, with
-no version gate and no forced upgrade. An error answer (an older CLI, or a context that refuses it)
-or an answer of another shape makes the read unavailable for that installation until it changes;
-`rate_limits: null` (no reading yet) is a failed read. Either way the last observation stays,
-turning stale, and Claude stays ready.
+no version gate and no forced upgrade. An unknown-request error (an older CLI), a "not supported
+in this context" error or an answer of another shape makes the read unavailable for that
+executable until it changes (a login renewal keeps the verdict); any other error answer is a
+failed read with backoff. `rate_limits: null` (no reading yet) records nothing and is not a
+failure. In every case the last observation stays, turning stale, and Claude stays ready.
+
+An automatic read runs with the installation of the last successful check and its login, without
+reading the credentials again; one inspection follows it before publication. When Claude Code has
+renewed its access token since (the login fingerprint changed, the executable and account did
+not), that inspection runs the check again instead of failing. Claude Code treats an access token
+within five minutes of its expiry as expired and renews it itself, so a read in that window may
+rewrite `.credentials.json`, as any Claude process could (not verified for `get_usage`); with a
+token valid for longer, a read left the file unchanged (measured with Claude Code 2.1.312).
 
 ## Limits
 

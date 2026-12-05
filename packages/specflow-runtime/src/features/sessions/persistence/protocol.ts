@@ -275,7 +275,7 @@ export type StoreCommand =
       expectedFence?: { scope: string; generation: string };
     }
   /** Automatic account-limits refresh: its plan, a full read of the account and a failed read. */
-  | { op: 'provider-limits-plan'; providerId: string; account: string }
+  | { op: 'provider-limits-plan'; providerId: string; account: string; watched: string[] }
   | {
       op: 'provider-limits-observe';
       providerId: string;

@@ -372,15 +372,43 @@ it('reads account limits only from the checked installation and stops asking a C
     ),
   ).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
   expect(readLimits).toHaveBeenCalledOnce();
-  // A CLI that refuses the experimental request: no Claude failure, the read is no longer offered.
-  readLimits.mockRejectedValueOnce(new ClaudeUsageUnsupported());
-  await expect(telemetry.refresh({ groups: ['limits'], binding }, signal)).rejects.toMatchObject({
-    code: 'CAPABILITY_UNSUPPORTED',
+
+  // The automatic read uses the checked installation: no inspection, no credential read.
+  expect(telemetry.checkedBinding!()).toEqual(binding);
+  const inspections = f.inspect.mock.calls.length;
+  await expect(telemetry.readLimits!(binding, signal)).resolves.toHaveLength(1);
+  expect(f.inspect.mock.calls.length).toBe(inspections);
+  await expect(
+    telemetry.readLimits!({ ...binding, credentialGeneration: 'other' }, signal),
+  ).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+
+  // Claude Code renewed its access token: the check is renewed instead of failing every read.
+  const probes = f.probe.mock.calls.length;
+  f.change({ fingerprint: 'rotated', authenticationFingerprint: 'renewed-login' });
+  await expect(telemetry.binding(signal)).resolves.toEqual({
+    accountScope: 'account',
+    credentialGeneration: 'renewed-login',
   });
+  expect(f.probe.mock.calls.length).toBeGreaterThan(probes);
+  expect(telemetry.checkedBinding!()).toEqual({
+    accountScope: 'account',
+    credentialGeneration: 'renewed-login',
+  });
+  // Another account is never renewed into: the read fails until a full check.
+  f.change({ fingerprint: 'switched', accountScope: 'other-account' });
+  await expect(telemetry.binding(signal)).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+  f.change({ fingerprint: 'rotated', accountScope: 'account' });
+
+  // A CLI that refuses the experimental request: no Claude failure, the read is no longer offered,
+  // also after a login renewal (the executable is the same).
+  readLimits.mockRejectedValueOnce(new ClaudeUsageUnsupported());
+  const renewed = { accountScope: 'account', credentialGeneration: 'renewed-login' };
+  await expect(
+    telemetry.refresh({ groups: ['limits'], binding: renewed }, signal),
+  ).rejects.toMatchObject({ code: 'CAPABILITY_UNSUPPORTED' });
   expect(telemetry.refreshableGroups).toEqual([]);
   expect(f.driver.describe().readiness).toBe('ready');
-  // A changed installation is asked again.
-  f.change({ fingerprint: 'upgraded' });
-  await f.driver.refresh!(signal, { recheck: true });
-  expect(telemetry.refreshableGroups).toEqual(['limits']);
+  f.change({ fingerprint: 'rotated-again', authenticationFingerprint: 'third-login' });
+  await telemetry.binding(signal);
+  expect(telemetry.refreshableGroups).toEqual([]);
 });

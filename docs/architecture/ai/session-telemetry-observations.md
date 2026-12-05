@@ -89,7 +89,7 @@ A telemetry GET projects stored Session/Turn observations without starting provi
 
 - **Events:** Session SSE carries `telemetry` invalidations, never raw account data. Bootstrap Snapshot, replay after `eventSeq` and reuse the existing stream per Session.
 - **UI:** coalesce to at most two GETs/second per mounted Session; discard stale revisions/access generations. Gaps and `resync-required` require a fresh bootstrap.
-- **Durability:** publish through committed SQLite outbox. Worker batches updates within 500 ms per Session; terminal Turns, explicit refresh and credential fencing publish promptly. Outbox survives restart. SSE subscription never invokes providers.
+- **Durability:** publish through committed SQLite outbox. Worker batches updates within 500 ms per Session; terminal Turns, explicit refresh and credential fencing publish promptly. Outbox survives restart. SSE subscription never invokes providers (an open view only shortens the automatic refresh interval, below).
 
 ### Expiry and account fencing
 
@@ -120,18 +120,23 @@ A telemetry GET projects stored Session/Turn observations without starting provi
 - A refresh result updates the shared account limits (and so every Session of the account); a failed refresh concerns only the requesting Session: when the shared reading is stale (or absent) it explains it with `REFRESH_FAILED`, never turning a fresh shared reading stale, until a later account observation supersedes it.
 - Explicit and automatic reads share one read per binding: either joins the other's running read, and both respect the account cooldown.
 
-### Automatic account limits refresh
-
-The Runtime refreshes account limits itself, once per provider account, never per Session (`lifecycle/limits-refresh.ts`, run by the telemetry service of the Session coordinator):
-
-- **Eligibility.** Only the provider's current account (the driver's `contextScope`), of a driver that is `ready` and offers a `limits` refresh, and only while a non-archived Session of the provider could show it: one bound to that account or not bound yet (the fan-out set above). An account no Session could show, a switched-away account and a provider without a read are never read.
-- **Due time,** derived from the stored account reading, so it survives a restart: at once when the account has no reading; **5 minutes** after the reading's oldest window was observed (`LIMITS_REFRESH_INTERVAL_MS`), so native events that keep every window fresh suppress the periodic read; and after a window's native reset time at **+10 s, +40 s, +100 s and +220 s** (`LIMITS_RESET_READ_OFFSETS_MS`), each only while the window was not observed after that offset. Windows or Sessions due together make one read. A provider that has not updated the window yet still reports the old reset time, which keeps the next offset due; after the last offset only the periodic read remains. A reset never sets usage to zero: only what the provider reports is stored.
-- **Bounds.** At least **30 seconds** between the starts of two reads of one account (the explicit refresh cooldown), at most one read per account and eight in all, each bounded by **10 seconds**. After a failed read the next waits **1, 2, 4, ... minutes, at most 30** (`LIMITS_REFRESH_BACKOFF_MS`). The backoff is kept in memory, so a restart may read an account once sooner.
-- **Lifecycle.** Planning starts **30 seconds** after the Runtime (provider discovery runs its probes then), runs again at least every minute and after each read, and stops with the Runtime: its timer is cleared and in-flight reads are aborted (their processes stopped) and awaited.
-- **Result.** A successful read is a full snapshot of the account, stamped when the read was requested, under the same ordering and watermark rules as an explicit refresh; the binding (account and credential generation) is checked again before it is written, and a changed binding writes nothing. A failed read keeps the last observation and marks the account's stale (or absent) reading `REFRESH_FAILED` until a later observation supersedes it.
-- **No side effects.** A read starts no Turn and sends no prompt (no model tokens), reads no credential itself and calls no provider endpoint directly, and writes nothing in the project, workspace or Session history: it runs the provider's own read-only mechanism (see Provider coverage). The binding check is the installation inspection discovery already runs.
 - Refresh must not send prompts, replay/resume Turns, edit workspaces, change models or repair authentication.
 - Project visibility and refreshability independently. Permission changes re-project data and revoke SSE access; absent limits permission must not leak account windows through other groups.
+
+### Automatic account limits refresh
+
+The Runtime refreshes account limits itself, once per provider account, never per Session (`lifecycle/limits-refresh.ts`, run by the telemetry service of the Session coordinator). Each Runtime does this for its own Session store: separate Runtimes (one per workspace store) using the same provider account each read it on their own schedule.
+
+- **Eligibility.** Only the provider's current account (the driver's `contextScope`), of a driver that is `ready` and offers an automatic limits read, and only while a non-archived Session of the provider could show it: one bound to that account or not bound yet (the fan-out set above). An account no Session could show, a switched-away account and a provider without a read are never read.
+- **Cadence.** An account with an **active viewer** (such a Session is open in a telemetry view, that is has a live telemetry subscriber, or runs a Turn) is read **5 minutes** after its reading's oldest window was observed (`LIMITS_REFRESH_ACTIVE_INTERVAL_MS`); one whose eligible Sessions are all idle every **15 minutes** (`LIMITS_REFRESH_IDLE_INTERVAL_MS`). Native events that keep every window fresh suppress the periodic read. An open view only selects the shorter interval: it never starts a read by itself, and the read it makes due runs at the next plan (within a minute).
+- **Claude windows during a Turn.** A Claude `rate_limit_event` renews only the window it reports (usually `five_hour`); the reading is as old as its oldest window, so while `seven_day` is not reported, `get_usage` still runs every 5 minutes during active use. This is intended: it keeps `seven_day` fresh.
+- **Reset.** After a window's native reset time a read is due at **+10 s, +40 s, +100 s and +220 s** (`LIMITS_RESET_READ_OFFSETS_MS`), each only while the window was not observed after that offset, whatever the cadence. Windows or Sessions due together make one read. A provider that has not updated the window yet still reports the old reset time, which keeps the next offset due; after the last offset only the periodic read remains. A reset never sets usage to zero: only what the provider reports is stored.
+- **Restart-safe.** Due times derive from the stored account reading. The failure backoff and deferrals are kept in memory, so a restart may read an account once sooner.
+- **Bounds.** At least **30 seconds** between the starts of two reads of one account (the explicit refresh cooldown), at most one read per account and eight in all, each bounded by **10 seconds**. After a failed read the next waits **1, 2, 4, ... minutes, at most 30** (`LIMITS_REFRESH_BACKOFF_MS`). A read that observed nothing without failing (the provider has no reading now, or the planned account is no longer the checked one) waits one cadence interval.
+- **Lifecycle.** Planning starts **30 seconds** after the Runtime (provider discovery runs its probes then), runs again at least every minute and after each read, survives a failed plan, and stops with the Runtime: its timer is cleared, plans in progress are awaited and in-flight reads are aborted (their processes stopped) and awaited.
+- **Binding and credentials.** A read is fenced by the binding (account and credential generation) of the provider's last successful check, kept in memory, and runs with that check's installation without inspecting it again. Exactly **one** full inspection of the account follows each read, before publication: the same installation inspection discovery runs (Claude: the CLI's configuration and credentials files, hashed into an account scope and a login fingerprint, never sent anywhere; Codex: its login, copied as today into the Runtime's private Codex home). A changed binding writes nothing and fails nothing; the next plan reads with the renewed check. When only Claude's login changed (Claude Code rotated its access token), that inspection renews the check (a new probe, as a Turn start would) instead of failing every read until then.
+- **Result.** A successful read is a full snapshot of the account, stamped when the read was requested, under the same ordering and watermark rules as an explicit refresh. A failed read keeps the last observation and marks the account's stale (or absent) reading `REFRESH_FAILED` until a later observation supersedes it. A provider answering with no reading now (Claude's `rate_limits: null`) records nothing: no failure, no `REFRESH_FAILED`, no publication.
+- **No side effects.** A read starts no Turn and sends no prompt (no model tokens), calls no provider endpoint itself (the provider's own CLI or app-server does), and writes nothing in the project, workspace or Session history: it runs the provider's own read-only mechanism (see Provider coverage). The provider may maintain its own login while it runs (Claude Code treats an access token within five minutes of its expiry as expired and renews it; not verified for `get_usage`).
 
 ## Persistence, migration and supported sources
 
@@ -175,8 +180,9 @@ The Runtime refreshes account limits itself, once per provider account, never pe
   CLI, or "not supported in this context") or an answer of another shape
   makes the read unavailable (`limits.refreshable:false`) for that
   installation until it changes, and the last observation is kept, turning
-  stale; it is never a provider or Session failure. `rate_limits: null` (no
-  reading now) and an unknown process outcome are failed reads with backoff.
+  stale; it is never a provider or Session failure. Any other error answer
+  (network, server, rate limit) and an unknown process outcome are failed
+  reads with backoff; `rate_limits: null` is no reading now, not a failure.
   Native `rate_limit_event`s stay an independent source.
 - **Measured cost on Windows** (one read, the process included): Claude Code
   2.1.312 answered initialize after about 0.4 s and `get_usage` 0.1-0.3 s
@@ -190,5 +196,6 @@ The Runtime refreshes account limits itself, once per provider account, never pe
   account change/late samples, compaction, 403 vs 304 isolation,
   idempotent/coalesced/cooldown refresh, shared limits across Sessions and
   accounts, SSE replay/race and expiry, and slow
-  readers. Idle subscribers must not induce native provider calls: only the
-  automatic refresh reads a provider, planned from the account's stored state.
+  readers. Subscribers never start a provider call: only the automatic
+  refresh reads a provider, planned from the account's stored state, and an
+  open view only selects its shorter interval.

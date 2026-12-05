@@ -1033,23 +1033,31 @@ export function createSessionTelemetry(
   }
 
   /**
-   * The Sessions that may project an account's limits: the fan-out set of {@link invalidateLimits}.
-   * An automatic refresh runs only for an account that has one.
+   * The Sessions that may project an account's limits (the fan-out set of
+   * {@link invalidateLimits}), as a SQL condition on `s`. An automatic refresh runs only for an
+   * account that has one.
    */
-  function limitsViewed(provider: string, account: string): boolean {
-    return (
+  const LIMITS_VIEWERS =
+    'FROM sessions s LEFT JOIN provider_contexts c ON c.session=s.id WHERE s.provider=? AND s.archived_at IS NULL AND (c.scope IS NULL OR c.scope=?)';
+
+  /**
+   * What an automatic refresh of the account is planned from; nothing is written. `active`: one
+   * of its Sessions is open in a telemetry view (`watched`) or runs a Turn.
+   */
+  function limitsRefreshPlan(provider: string, account: string, watched: readonly string[] = []) {
+    const eligible = get(`SELECT 1 AS found ${LIMITS_VIEWERS} LIMIT 1`, provider, account);
+    const active =
+      eligible !== undefined &&
       get(
-        'SELECT 1 AS viewed FROM sessions s LEFT JOIN provider_contexts c ON c.session=s.id WHERE s.provider=? AND s.archived_at IS NULL AND (c.scope IS NULL OR c.scope=?) LIMIT 1',
+        `SELECT 1 AS found ${LIMITS_VIEWERS} AND (s.id IN (SELECT value FROM json_each(?)) OR EXISTS (SELECT 1 FROM turns t WHERE t.session=s.id AND t.state NOT IN ('terminal','unknown'))) LIMIT 1`,
         provider,
         account,
-      ) !== undefined
-    );
-  }
+        JSON.stringify(watched),
+      ) !== undefined;
 
-  /** What an automatic refresh of the account is planned from; nothing is written. */
-  function limitsRefreshPlan(provider: string, account: string) {
     return {
-      eligible: limitsViewed(provider, account),
+      eligible: eligible !== undefined,
+      active,
       windows: sharedLimits.windows(provider, account),
     };
   }

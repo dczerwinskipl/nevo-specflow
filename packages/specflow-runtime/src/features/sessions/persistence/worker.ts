@@ -606,7 +606,7 @@ export async function runSessionWorker(): Promise<void> {
     }
 
     if (c.op === 'provider-limits-plan') {
-      return telemetry.limitsRefreshPlan(c.providerId, c.account);
+      return telemetry.limitsRefreshPlan(c.providerId, c.account, c.watched);
     }
 
     if (c.op === 'provider-limits-observe') {

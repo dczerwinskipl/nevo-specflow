@@ -216,4 +216,53 @@ describe('Create admission with checkouts pinned before the lock (real Git)', ()
     },
     300_000,
   );
+
+  // Configuration that can differ between checkouts: each checkout's own is listed and pinned, so a
+  // change that reaches only the linked checkout is still caught.
+  it.each([
+    [
+      'a conditional include only the linked checkout reads',
+      async ({ root, linked }: { root: string; linked: string[] }) => {
+        const included = join(root, '..', `linked-only-${randomUUID()}.gitconfig`);
+        roots.push(included);
+        await writeFile(included, '[core]\n\tfsyncMethod = fsync\n');
+        const admin = git(linked[0]!, 'rev-parse', '--absolute-git-dir').replaceAll('\\', '/');
+        git(root, 'config', `includeIf.gitdir:${admin}/.path`, included);
+
+        return () => appendFile(included, '\tlogAllRefUpdates = false\n');
+      },
+    ],
+    [
+      "a file the linked checkout's own configuration includes",
+      async ({ root, linked }: { root: string; linked: string[] }) => {
+        const included = join(root, '..', `worktree-only-${randomUUID()}.gitconfig`);
+        roots.push(included);
+        await writeFile(included, '[core]\n\tfsyncMethod = fsync\n');
+        git(root, 'config', 'extensions.worktreeConfig', 'true');
+        git(linked[0]!, 'config', '--worktree', 'include.path', included);
+
+        return () => appendFile(included, '\tlogAllRefUpdates = false\n');
+      },
+    ],
+    [
+      'a relative global excludes file, which names a file of each checkout',
+      ({ root, linked }: { root: string; linked: string[] }) => {
+        git(root, 'config', 'core.excludesFile', '.checkout-ignore');
+
+        return () => writeFile(join(linked[0]!, '.checkout-ignore'), '*.tmp\n');
+      },
+    ],
+  ])(
+    'refuses the pin when %s changed after the proof',
+    async (_, prepare) => {
+      const project = await projectWithLinked(1);
+      const change = await prepare(project);
+      const pinned = (await pinBoundCheckouts(project.engine))!;
+
+      await change();
+
+      await expect(admit(project.engine, pinned)).rejects.toBeInstanceOf(PinnedCheckoutsStaleError);
+    },
+    300_000,
+  );
 });

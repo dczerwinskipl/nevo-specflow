@@ -78,8 +78,9 @@ export function pinBoundCheckouts(engine: SpecFlowEngine): Promise<PinnedCheckou
     // Checkouts are independent: proved concurrently, like discovery inspects them.
     const known = new Set(shared.map((entry) => entry.path));
     const linked = boundLinked(registry);
+    const uniform = isWorktreeIndependent(configListing);
     const proofs = await mapBounded(linked, READ_GIT_CONCURRENCY, (registration) =>
-      pinCheckout(engine, registration, known).catch(() => undefined),
+      pinCheckout(engine, registration, known, uniform).catch(() => undefined),
     );
     linked.forEach((registration, index) => {
       const pinned = proofs[index];
@@ -180,8 +181,10 @@ async function pinCheckout(
   registration: WorkspaceRegistration,
   /** Paths the shared evidence pins already (the repository and global configuration). */
   shared: ReadonlySet<string>,
+  /** The Project Home's configuration is provably every checkout's (`isWorktreeIndependent`). */
+  uniform: boolean,
 ): Promise<{ readonly root: string; readonly evidence: readonly PhysicalEntry[] }> {
-  const paths = (await checkoutEvidencePaths(registration.root)).filter(
+  const paths = (await checkoutEvidencePaths(registration.root, uniform)).filter(
     (path) => !shared.has(path),
   );
   const before = await reread(paths.map((path) => ({ path, kind: 'missing' as const })));
@@ -195,7 +198,7 @@ async function pinCheckout(
 }
 
 /** The physical inputs of one linked checkout's membership and identity-marker verification. */
-async function checkoutEvidencePaths(root: string): Promise<string[]> {
+async function checkoutEvidencePaths(root: string, uniform: boolean): Promise<string[]> {
   const paths = [root, join(root, '.git'), join(root, PROJECT_HOME_MARKER_RELATIVE_PATH)];
   const marker = join(root, WORKSPACE_IDENTITY_RELATIVE_PATH);
   for (const relative of ['', '.nevo', '.nevo/local', '.nevo/local/state']) {
@@ -214,7 +217,10 @@ async function checkoutEvidencePaths(root: string): Promise<string[]> {
     );
   }
 
-  paths.push(...configFilesOf(await configListingOf(root), root));
+  if (!uniform) {
+    // The checkout may read other configuration than the Project Home: list its own.
+    paths.push(...configFilesOf(await configListingOf(root), root));
+  }
 
   return [...new Set(paths)].sort();
 }
@@ -258,6 +264,34 @@ async function configListingOf(root: string): Promise<string> {
   }
 
   return result.stdout;
+}
+
+/**
+ * Whether the Project Home's effective configuration is provably every linked checkout's, so a
+ * checkout's own listing would add nothing: no conditional include (`includeIf.*`, also from an
+ * included file, since the listing shows included keys), no per-worktree configuration
+ * (`extensions.worktreeConfig`) or `core.worktree`, and a global excludes file that does not depend
+ * on the checkout directory (absent, absolute or home-relative). Anything else: each checkout's
+ * configuration is listed and pinned on its own. No configuration is interpreted beyond these keys.
+ */
+function isWorktreeIndependent(listing: string): boolean {
+  const fields = listing.split('\0');
+  for (let index = 1; index < fields.length; index += 2) {
+    const entry = fields[index]!;
+    const newline = entry.indexOf('\n');
+    const key = (newline < 0 ? entry : entry.slice(0, newline)).toLowerCase();
+    const value = newline < 0 ? '' : entry.slice(newline + 1);
+    if (
+      key.startsWith('includeif.') ||
+      key === 'extensions.worktreeconfig' ||
+      key === 'core.worktree' ||
+      (key === 'core.excludesfile' && !value.startsWith('~/') && !isAbsolute(value))
+    ) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 /**

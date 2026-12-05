@@ -236,8 +236,9 @@ describe('Create admission with checkouts pinned before the lock (real Git)', ()
         roots.push(conditional, nested);
         await writeFile(nested, '[core]\n\tfsyncMethod = fsync\n');
         await writeFile(conditional, `[include]\n\tpath = ${nested.replaceAll('\\', '/')}\n`);
-        const admin = git(linked[0]!, 'rev-parse', '--absolute-git-dir').replaceAll('\\', '/');
-        git(root, 'config', `includeIf.gitdir:${admin}/.path`, conditional);
+        // True only in the linked checkout: its branch.
+        const branch = git(linked[0]!, 'branch', '--show-current');
+        git(root, 'config', `includeIf.onbranch:${branch}.path`, conditional);
 
         return () => appendFile(nested, '\tlogAllRefUpdates = false\n');
       },

@@ -735,11 +735,6 @@ export function createClaudeProtocol(
       return terminal;
     },
     /**
-     * The result just read is not the Turn's last: Claude took an owner message after it and runs on
-     * in the same process (`--replay-user-messages` echoes it), so its outcome is superseded by the
-     * next result's. Only right after a result.
-     */
-    /**
      * Publishes the commentary read so far, before an owner message Claude just took (it echoes the
      * message after the step it follows), so the conversation keeps their order.
      */
@@ -750,6 +745,11 @@ export function createClaudeProtocol(
 
       await flushCommentary();
     },
+    /**
+     * The result just read is not the Turn's last: Claude took an owner message after it and runs on
+     * in the same process (`--replay-user-messages` echoes it), so its outcome is superseded by the
+     * next result's. Only right after a result.
+     */
     async reopen() {
       if (!terminal || busy) {
         throw new ClaudeProtocolError();

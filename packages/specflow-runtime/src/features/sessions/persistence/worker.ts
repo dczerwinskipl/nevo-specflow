@@ -554,6 +554,9 @@ export async function runSessionWorker(): Promise<void> {
           "UPDATE interactions SET state='expired' WHERE turn=? AND state IN ('pending','admitted')",
           t.summary.turnId,
         );
+        // A Turn already unknown before this restart was settled then; settling it again would
+        // only publish an unchanged telemetry revision on every restart.
+        const settledBefore = t.summary.state === 'unknown';
         t.summary.state = 'unknown';
         t.summary.error = {
           code: 'OPERATION_UNKNOWN',
@@ -568,7 +571,10 @@ export async function runSessionWorker(): Promise<void> {
         refreshAttention(s, t);
         saveTurn(String(row.session), t);
         // Nothing more is awaited from the dead owner: what it never reported is missing.
-        telemetry.terminal(s, t);
+        if (!settledBefore) {
+          telemetry.terminal(s, t);
+        }
+
         emit(s, 'turn', { turn: t.summary, projection: projection(s) });
       }
     }

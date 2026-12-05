@@ -860,16 +860,32 @@ export function createSessionTelemetry(
 
     // A settled Turn awaits nothing: usage or cost it never reported is missing from now on. An
     // unknown Turn may have consumed more than it reported: what it reported is a lower bound.
+    // So may a Turn that did not complete: a session-cumulative total is only a running sample,
+    // and without the completed Turn nothing guarantees it was the final one (a Codex Turn
+    // interrupted after an interim total, a reopened Claude round that never reached its result).
     const settled = readJson<TurnLedger>(
       'SELECT data FROM telemetry_turns WHERE turn=?',
       t.summary.turnId,
     );
     const unknown = t.summary.state === 'unknown';
+    const unfinished =
+      unknown || (t.summary.state === 'terminal' && t.summary.outcome !== 'completed');
     if (settled && (settled.running || unknown)) {
       delete settled.running;
       if (unknown) {
         settled.usageIncomplete = true;
         settled.costIncomplete = true;
+      } else if (unfinished) {
+        const bases = all('SELECT basis FROM usage_basis WHERE invocation=?', t.invocationId).map(
+          (row) => String(row.basis),
+        );
+        if (bases.length && bases.every((basis) => basis === 'session-cumulative')) {
+          settled.usageIncomplete = true;
+        }
+
+        if (settled.costBasis === 'session-cumulative') {
+          settled.costIncomplete = true;
+        }
       }
 
       update(s, settled, true); // published once, below

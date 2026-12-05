@@ -1252,12 +1252,15 @@ describe('provider usage through facts, Worker settlement and the public telemet
       // result: the reported result is no longer the usage of the Turn.
       const fact = await session.start();
       const second = claudeInvocation(fact);
-      await second.result({
-        input_tokens: 2,
-        cache_creation_input_tokens: 2199,
-        cache_read_input_tokens: 649,
-        output_tokens: 4,
-      });
+      await second.result(
+        {
+          input_tokens: 2,
+          cache_creation_input_tokens: 2199,
+          cache_read_input_tokens: 649,
+          output_tokens: 4,
+        },
+        2,
+      );
       await second.reopen();
       const running = await session.read();
       expect(running.usage.session).toMatchObject({
@@ -1274,6 +1277,15 @@ describe('provider usage through facts, Worker settlement and the public telemet
         },
       });
       expect(ended.usage.turn?.reading.status).toBe('unavailable');
+      // The cumulative cost of the first result is not the cost of the whole reopened Turn.
+      expect(ended.cost.session).toMatchObject({
+        status: 'partial',
+        value: { amount: '2', coverage: { complete: false, pendingTurns: 0 } },
+      });
+      expect(ended.cost.turn?.reading).toMatchObject({
+        status: 'partial',
+        value: { amount: '0.75', coverage: { complete: false } },
+      });
       expect(validateTelemetrySnapshot({ ...ended, accessRevision: 'access' })).toBe(true);
     } finally {
       await session.close();
@@ -1315,6 +1327,46 @@ describe('provider usage through facts, Worker settlement and the public telemet
     }
   });
 
+  it('does not complete cumulative usage of a Turn that ended before its final total', async () => {
+    const session = await sessionStore('codex');
+    try {
+      const cumulative = (
+        sampleId: string,
+        counters: NonNullable<StoredTurn['summary']['usage']>,
+        baseline = false,
+      ): DriverFact => ({
+        kind: 'usage',
+        sampleId,
+        basis: 'session-cumulative',
+        counters,
+        ...(baseline ? { baseline } : {}),
+      });
+      const zero = { inputTokens: 0, outputTokens: 0, cachedTokens: 0, reasoningTokens: 0 };
+      const completed = await session.start();
+      await completed(cumulative('origin', zero, true));
+      await completed(cumulative('total', { ...zero, inputTokens: 100, cachedTokens: 60 }));
+      await completed({ kind: 'outcome', outcome: 'completed' });
+      expect((await session.read()).usage.session).toMatchObject({
+        status: 'available',
+        value: { inputTokens: 100, uncachedInputTokens: 40 },
+      });
+
+      // Interrupted after an interim thread total: nothing proves it was the final one.
+      const interrupted = await session.start();
+      await interrupted(cumulative('interim', { ...zero, inputTokens: 250, cachedTokens: 120 }));
+      await interrupted({ kind: 'outcome', outcome: 'interrupted' });
+      const snapshot = await session.read();
+      expect(snapshot.usage.session).toMatchObject({
+        status: 'partial',
+        value: { inputTokens: 250, coverage: { complete: false, pendingTurns: 0 } },
+      });
+      expect(snapshot.usage.turn?.reading.status).toBe('partial');
+      expect(validateTelemetrySnapshot({ ...snapshot, accessRevision: 'access' })).toBe(true);
+    } finally {
+      await session.close();
+    }
+  });
+
   it('settles a Turn that restart recovery leaves unknown instead of awaiting it forever', async () => {
     const session = await sessionStore('claude');
     try {
@@ -1339,6 +1391,9 @@ describe('provider usage through facts, Worker settlement and the public telemet
         },
       });
       expect(validateTelemetrySnapshot({ ...recovered, accessRevision: 'access' })).toBe(true);
+      // A later restart finds the Turn already settled: no new telemetry revision.
+      await session.restart();
+      expect((await session.read()).revision).toBe(recovered.revision);
     } finally {
       await session.close();
     }

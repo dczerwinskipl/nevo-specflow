@@ -639,26 +639,6 @@ export async function runSessionWorker(): Promise<void> {
       );
     }
 
-    if (c.op === 'telemetry-observations') {
-      return transaction(() => {
-        const scope = get(
-          'SELECT scope FROM provider_contexts WHERE session=?',
-          c.sessionId,
-        )?.scope;
-        if (scope && c.expectedScope !== scope) {
-          fail('PROVIDER_UNAVAILABLE', 'Provider account binding changed.');
-        }
-
-        return telemetry.observations(
-          session(c.sessionId),
-          c.measurements,
-          c.expectedScope,
-          c.observedAt,
-          c.expectedGeneration,
-        );
-      });
-    }
-
     if (c.op === 'telemetry-retire-observations') {
       return transaction(() => {
         const scope = get(

@@ -528,7 +528,7 @@ describe('materialized Session telemetry', () => {
       sampleId: 'limits',
       value: { windows: [{ windowId: 'weekly', scope: 'account', unit: 'percent', used: '25' }] },
     };
-    f.telemetry.observations(f.s, [sample], 'account-a');
+    f.telemetry.accountObservations('mock', 'account-a', [sample], '2026-10-31T12:00:00.000Z');
     expect(f.telemetry.read(f.s, 'account-b').limits).toMatchObject({
       status: 'unavailable',
       reason: 'NOT_OBSERVED',
@@ -664,7 +664,7 @@ describe('materialized Session telemetry', () => {
     });
   });
 
-  it('fences credential generations and preserves source observation time during cache fanout', () => {
+  it('preserves the source observation time of an account read and refuses a future one', () => {
     const f = fixture();
     f.telemetry.create(f.s);
     const sample: Extract<DriverFact, { kind: 'measurement' }> = {
@@ -673,48 +673,22 @@ describe('materialized Session telemetry', () => {
       sampleId: 'limits',
       value: { windows: [{ windowId: 'weekly', scope: 'account', unit: 'percent', used: '25' }] },
     };
+    // A renewed credential retires nothing of the account's limits (fencing a read by its
+    // binding is the refresh owner's: lifecycle/telemetry.ts).
     f.telemetry.observationFence(f.s, 'account-a', 'credential-one');
-    f.telemetry.observations(
-      f.s,
-      [sample],
-      'account-a',
-      '2026-10-31T12:00:00.000Z',
-      'credential-one',
-    );
+    f.telemetry.accountObservations('mock', 'account-a', [sample], '2026-10-31T12:00:00.000Z');
     f.telemetry.observationFence(f.s, 'account-a', 'credential-two');
-    expect(() =>
-      f.telemetry.observations(
-        f.s,
-        [sample],
-        'account-a',
-        '2026-10-31T12:00:00.000Z',
-        'credential-one',
-      ),
-    ).toThrow('generation changed');
-    // A renewed credential fences the old read but retires nothing of the account's limits.
     expect(f.telemetry.read(f.s, 'account-a').limits.status).toBe('available');
     f.setTime('2026-10-31T12:05:10.000Z');
-    f.telemetry.observations(
-      f.s,
-      [sample],
-      'account-a',
-      '2026-10-31T12:00:00.000Z',
-      'credential-two',
-    );
+    f.telemetry.accountObservations('mock', 'account-a', [sample], '2026-10-31T12:00:00.000Z');
     expect(f.telemetry.read(f.s, 'account-a').limits).toMatchObject({
       freshness: 'stale',
       observedAt: '2026-10-31T12:00:00.000Z',
       staleAt: '2026-10-31T12:05:00.000Z',
     });
     expect(() =>
-      f.telemetry.observations(
-        f.s,
-        [sample],
-        'account-a',
-        '2026-10-31T12:06:00.000Z',
-        'credential-two',
-      ),
-    ).toThrow('timestamp');
+      f.telemetry.accountObservations('mock', 'account-a', [sample], '2026-10-31T12:06:00.000Z'),
+    ).toThrow('Invalid account limits observation');
   });
 
   it('ignores an old refresh failure after a new credential generation owns the reading', () => {
@@ -724,8 +698,9 @@ describe('materialized Session telemetry', () => {
     f.telemetry.refreshState(f.s, 'running', ['limits'], false, 'old');
     f.telemetry.observationFence(f.s, 'account-a', 'new');
     f.telemetry.refreshState(f.s, 'running', ['limits'], false, 'new');
-    f.telemetry.observations(
-      f.s,
+    f.telemetry.accountObservations(
+      'mock',
+      'account-a',
       [
         {
           kind: 'measurement',
@@ -736,9 +711,7 @@ describe('materialized Session telemetry', () => {
           },
         },
       ],
-      'account-a',
       '2026-10-31T12:00:00.000Z',
-      'new',
     );
     const before = f.telemetry.read(f.s, 'account-a');
     f.telemetry.refreshState(f.s, 'idle', ['limits'], true, 'old');
@@ -972,13 +945,14 @@ describe('materialized Session telemetry', () => {
           input: { requestId: randomUUID(), groups: ['limits'] },
           binding: { accountScope: 'account-a', credentialGeneration: generation },
         });
-      const observe = (generation: string) =>
+      // A verified refresh read writes the account's shared limits.
+      const observe = () =>
         store.call({
-          op: 'telemetry-observations',
-          sessionId,
+          op: 'provider-limits-observe',
+          providerId: 'mock',
+          account: 'account-a',
           measurements: [{ ...limits, value: { windows: [...limits.value.windows] } }],
-          expectedScope: 'account-a',
-          expectedGeneration: generation,
+          observedAt: new Date().toISOString(),
         });
       await fact({
         kind: 'usage',
@@ -987,7 +961,7 @@ describe('materialized Session telemetry', () => {
         counters: { inputTokens: 10 },
       });
       await admit('login-a');
-      await observe('login-a');
+      await observe();
       const { limits: observed } = await service.snapshot(sessionId);
       expect(observed.status).toBe('available');
       const limitsAt = observed.observedAt;
@@ -1019,7 +993,7 @@ describe('materialized Session telemetry', () => {
 
       // A newer valid login/publication wins over a delayed retirement callback.
       await admit('login-a-new');
-      await observe('login-a-new');
+      await observe();
       expect(
         await store.call({
           op: 'telemetry-retire-observations',
@@ -1031,15 +1005,6 @@ describe('materialized Session telemetry', () => {
         }),
       ).toBe(false);
       expect((await service.snapshot(sessionId)).limits.status).toBe('available');
-      await expect(
-        store.call({
-          op: 'telemetry-observations',
-          sessionId,
-          measurements: [{ ...limits, value: { windows: [...limits.value.windows] } }],
-          expectedScope: 'account-b',
-          expectedGeneration: 'login-b',
-        }),
-      ).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
     } finally {
       await service.close();
       await store.close();
@@ -1726,10 +1691,10 @@ describe('account limits shared by the Sessions of a provider account', () => {
 
     // A newer observation from the idle Session (its refresh) updates the active one too.
     f.setTime('2026-10-31T12:00:20.000Z');
-    f.telemetry.observations(
-      idle,
-      [claudeWindow('refresh', 'five_hour', '30', false)],
+    f.telemetry.accountObservations(
+      'claude',
       'account-a',
+      [claudeWindow('refresh', 'five_hour', '30', false)],
       '2026-10-31T12:00:15.000Z',
     );
     expect(windowsOf(f.telemetry.read(active, 'account-a').limits)).toEqual({ five_hour: '30' });
@@ -1790,10 +1755,10 @@ describe('account limits shared by the Sessions of a provider account', () => {
     f.setTime('2026-10-31T12:00:10.000Z');
     f.telemetry.measurement(s, t, claudeWindow('native', 'primary', '50'));
     f.setTime('2026-10-31T12:00:12.000Z');
-    f.telemetry.observations(
-      s,
-      [claudeWindow('read', 'primary', '40', false)],
+    f.telemetry.accountObservations(
+      'codex',
       'account-a',
+      [claudeWindow('read', 'primary', '40', false)],
       '2026-10-31T12:00:05.000Z',
     );
     expect(f.telemetry.read(s, 'account-a').limits).toMatchObject({
@@ -1812,12 +1777,11 @@ describe('account limits shared by the Sessions of a provider account', () => {
     f.telemetry.refreshState(s, 'queued', ['limits']);
     expect(windowsOf(f.telemetry.read(s, 'account-a').limits)).toEqual({ five_hour: '20' });
     f.setTime('2026-10-31T12:00:05.000Z');
-    f.telemetry.observations(
-      s,
-      [claudeWindow('read', 'seven_day', '3', false)],
+    f.telemetry.accountObservations(
+      'claude',
       'account-a',
+      [claudeWindow('read', 'seven_day', '3', false)],
       '2026-10-31T12:00:05.000Z',
-      'credential-one',
     );
     // A full read drops only windows older than itself that it no longer reports.
     expect(windowsOf(f.telemetry.read(s, 'account-a').limits)).toEqual({ seven_day: '3' });

@@ -981,57 +981,6 @@ export function createSessionTelemetry(
     save(s, data);
   }
 
-  function observations(
-    s: StoredSession,
-    measurements: readonly Measurement[],
-    expectedScope?: string,
-    observedAt = now(),
-    expectedGeneration?: string,
-  ) {
-    if (
-      !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(observedAt) ||
-      !Number.isFinite(Date.parse(observedAt)) ||
-      Date.parse(observedAt) > Date.parse(now())
-    ) {
-      fail('SESSION_INPUT_INVALID', 'Invalid telemetry observation timestamp.');
-    }
-
-    const fence = load(s.snapshot.session.sessionId).observationFence;
-    if (
-      (fence || expectedGeneration) &&
-      (fence?.scope !== expectedScope || fence?.generation !== expectedGeneration)
-    ) {
-      fail('PROVIDER_UNAVAILABLE', 'Telemetry credential generation changed.');
-    }
-
-    for (const f of measurements) {
-      if (f.metric === 'cost') {
-        fail('CAPABILITY_UNSUPPORTED', 'Cost refresh requires a native Turn.');
-      }
-
-      if (f.metric === 'limits') {
-        if (!expectedScope) {
-          fail('SESSION_INPUT_INVALID', 'Account limits require an account scope.');
-        }
-
-        limitsObservation(s, f, observedAt, expectedScope);
-        continue;
-      }
-
-      const data = load(s.snapshot.session.sessionId);
-      data.context = {
-        status: 'available',
-        freshness: 'fresh',
-        observedAt,
-        source: 'provider-reported',
-        refreshable: false,
-        value: f.value,
-      };
-      data.contextScope = expectedScope;
-      save(s, data);
-    }
-  }
-
   /**
    * The Sessions that may project an account's limits (the fan-out set of
    * {@link invalidateLimits}), as a SQL condition on `s`. An automatic refresh runs only for an
@@ -1173,7 +1122,6 @@ export function createSessionTelemetry(
     migrate,
     terminal,
     refreshState,
-    observations,
     observationFence,
     observationBinding,
     limitsRefreshPlan,

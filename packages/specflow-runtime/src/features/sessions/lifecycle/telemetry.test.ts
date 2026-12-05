@@ -271,8 +271,8 @@ describe('Session telemetry refresh lifecycle', () => {
     await f.request();
     await vi.waitFor(() => expect(f.refreshState).toHaveBeenCalledOnce());
     await f.service.close();
+    // The Session's state is not retried after stop (the shared read writes the account itself).
     expect(f.refreshState).toHaveBeenCalledOnce();
-    expect(f.commands.some((command) => command.op === 'telemetry-observations')).toBe(false);
   });
 
   it('rechecks the expiry deadline when a commit lands during the previous read', async () => {
@@ -461,7 +461,7 @@ describe('Session telemetry refresh lifecycle', () => {
     native.resolve([measurement]);
     await Promise.resolve();
     await Promise.resolve();
-    expect(f.commands.some((command) => command.op === 'telemetry-observations')).toBe(false);
+    expect(f.commands.some((command) => command.op === 'provider-limits-observe')).toBe(false);
   });
 
   it('does no native work or refresh journal writes for open streams and unsubscribes the last viewer', async () => {
@@ -498,7 +498,7 @@ describe('Session telemetry refresh lifecycle', () => {
         f.commands.some((command) => command.op === 'telemetry-refresh-state' && command.failed),
       ).toBe(true),
     );
-    expect(f.commands.some((command) => command.op === 'telemetry-observations')).toBe(false);
+    expect(f.commands.some((command) => command.op === 'provider-limits-observe')).toBe(false);
   });
 
   it('keeps the account cooldown when credentials rotate and accepts the request without a read', async () => {
@@ -681,7 +681,6 @@ describe('automatic account limits refresh', () => {
     ]);
     // No Session is involved: no refresh state, no per-Session observation.
     expect(f.refreshState).not.toHaveBeenCalled();
-    expect(ops(f, 'telemetry-observations')).toEqual([]);
     // Open telemetry views are passed to the plan (the active cadence).
     const unwatch = f.service.watch('viewed-session');
     await vi.advanceTimersByTimeAsync(60_000);

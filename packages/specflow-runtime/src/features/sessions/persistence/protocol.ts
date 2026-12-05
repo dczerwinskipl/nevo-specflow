@@ -257,14 +257,6 @@ export type StoreCommand =
       failed?: boolean;
       expectedGeneration?: string;
     }
-  | {
-      op: 'telemetry-observations';
-      sessionId: string;
-      measurements: Extract<DriverFact, { kind: 'measurement' }>[];
-      expectedScope?: string;
-      expectedGeneration?: string;
-      observedAt?: string;
-    }
   | { op: 'telemetry-observation-fence'; sessionId: string; scope: string; generation: string }
   | {
       op: 'telemetry-retire-observations';

@@ -2,13 +2,24 @@ import { setTimeout as delay } from 'node:timers/promises';
 import type {
   RefreshTelemetry,
   RefreshTelemetryReceipt,
+  TelemetryGroup,
   TelemetrySnapshot,
 } from '@nevo/specflow-contracts/sessions';
 import type { SessionStore } from '../persistence/store';
-import type { ProviderTelemetry, SessionDriver } from '../providers/driver';
+import {
+  ProviderObservationUnavailable,
+  type ProviderTelemetry,
+  type ProviderTelemetryBinding,
+  type SessionDriver,
+} from '../providers/driver';
 import { validateDriverFact } from '../providers/facts';
 import { SessionError } from '../errors';
 import type { MeasurementFact } from '../persistence/protocol';
+import {
+  createLimitsRefreshScheduler,
+  type LimitsReadOutcome,
+  type LimitsRefreshPlan,
+} from './limits-refresh';
 
 const REFRESH_INTERVAL_MS = 30000;
 const REFRESH_TIMEOUT_MS = 10000;
@@ -18,6 +29,14 @@ const MAX_REFRESH_REQUESTS = 64;
 const EXPIRY_COALESCE_MS = 500;
 const STORE_BUSY_RETRY_MS = 250;
 const MAX_STORE_BUSY_ATTEMPTS = 3;
+
+/** The binding changed between a read and its publication: nothing is written. */
+class BindingChanged extends Error {
+  constructor() {
+    super('Telemetry account binding changed before publication.');
+    this.name = 'BindingChanged';
+  }
+}
 
 export class TelemetryRateLimited extends Error {
   readonly retryAfterSeconds: number;
@@ -31,6 +50,8 @@ export class TelemetryRateLimited extends Error {
 export function createSessionTelemetryService(
   store: SessionStore,
   driverFor: (providerId: string) => SessionDriver | undefined,
+  /** The providers whose account limits are refreshed automatically (none by default). */
+  providers: () => readonly string[] = () => [],
 ) {
   interface Source {
     providerId: string;
@@ -167,6 +188,235 @@ export function createSessionTelemetryService(
     }
   }
 
+  /** Forgets settled reads whose cooldown is over. */
+  function pruneJobs(now: number) {
+    for (const [cachedKey, previous] of jobs) {
+      if (!previous.running && previous.at + REFRESH_INTERVAL_MS <= now) {
+        jobs.delete(cachedKey);
+      }
+    }
+  }
+
+  /**
+   * Starts the one shared refresh of a binding; explicit and automatic refreshes join it. It
+   * succeeds only once its observation is verified and persisted: `read` performs the native
+   * read, then one full inspection (`provider.binding`) confirms the binding, and the account's
+   * shared limits are written. A changed binding ({@link BindingChanged}) or a failed write fails
+   * it for every joiner and for the account cooldown.
+   */
+  function startRead(
+    key: string,
+    accountKey: string,
+    providerId: string,
+    binding: ProviderTelemetryBinding,
+    provider: ProviderTelemetry,
+    groups: readonly TelemetryGroup[],
+    controller: AbortController,
+    signal: AbortSignal,
+    read: () => Promise<MeasurementFact[]>,
+  ): Job {
+    const created: Job = {
+      at: Date.now(),
+      controller,
+      running: true,
+      promise: Promise.resolve([]),
+      accountKey,
+      generation: binding.credentialGeneration,
+    };
+    created.promise = within(async () => {
+      // Stamped when the read is requested, never when it completes or is written: providers
+      // report no observation time, and a slow read must not overwrite a native event that
+      // arrived while it was in flight.
+      const requestedAt = new Date().toISOString();
+      const measurements = await read();
+      signal.throwIfAborted();
+      for (const measurement of measurements) {
+        validateDriverFact(measurement);
+        if (!groups.includes(measurement.metric)) {
+          throw new SessionError('SESSION_INPUT_INVALID', 'Unexpected telemetry group.');
+        }
+      }
+
+      if (!groups.every((group) => measurements.some((item) => item.metric === group))) {
+        throw new SessionError(
+          'PROVIDER_UNAVAILABLE',
+          'Requested telemetry observation is unavailable.',
+        );
+      }
+
+      await serialize(async () => {
+        if (stopped) {
+          throw new SessionError('SESSION_STORE_UNAVAILABLE', 'Session Runtime is stopping.');
+        }
+
+        if (!sameBinding(await within(() => provider.binding(signal), signal), binding)) {
+          throw new BindingChanged();
+        }
+
+        await store.call({
+          op: 'provider-limits-observe',
+          providerId,
+          account: binding.accountScope,
+          measurements,
+          observedAt: requestedAt,
+        });
+      });
+      created.observedAt = requestedAt;
+
+      return measurements;
+    }, signal)
+      .catch((error: unknown) => {
+        created.failed = true;
+
+        throw error;
+      })
+      .finally(() => {
+        created.running = false;
+      });
+    void created.promise.catch(() => undefined);
+    jobs.set(key, created);
+
+    return created;
+  }
+
+  /** Whether `current` is still the binding a read was fenced with. */
+  function sameBinding(current: ProviderTelemetryBinding, binding: ProviderTelemetryBinding) {
+    return (
+      current.accountScope === binding.accountScope &&
+      current.credentialGeneration === binding.credentialGeneration
+    );
+  }
+
+  /**
+   * One automatic read of an account's limits (the scheduler's). It is fenced by the provider's
+   * last checked binding, read without an inspection, and verified by exactly one full inspection
+   * of the account, before publication. It joins a running read of the same binding and starts
+   * none within the account's cooldown. Its result is a full snapshot of the shared account
+   * limits; a failure marks the account's stale reading `REFRESH_FAILED`.
+   */
+  async function refreshAccount(providerId: string, account: string): Promise<LimitsReadOutcome> {
+    const driver = driverFor(providerId);
+    const provider = driver?.telemetry;
+    const readLimits = provider?.readLimits?.bind(provider);
+    const binding = provider?.checkedBinding?.();
+    if (
+      stopped ||
+      !provider ||
+      !readLimits ||
+      !provider.refreshableGroups.includes('limits') ||
+      driver?.describe().readiness !== 'ready'
+    ) {
+      return 'skipped';
+    }
+
+    if (binding?.accountScope !== account) {
+      return 'deferred'; // The account changed: the next plan reads the current one.
+    }
+
+    const controller = new AbortController();
+    const signal = AbortSignal.any([
+      controller.signal,
+      shutdown.signal,
+      AbortSignal.timeout(REFRESH_TIMEOUT_MS),
+    ]);
+    const key = JSON.stringify([providerId, binding.accountScope, binding.credentialGeneration]);
+    const accountKey = JSON.stringify([providerId, binding.accountScope]);
+    let read: { job: Job; joined: boolean } | undefined;
+    try {
+      read = await serialize((): Promise<{ job: Job; joined: boolean } | undefined> => {
+        const now = Date.now();
+        pruneJobs(now);
+        const existing = jobs.get(key);
+        if (existing?.running) {
+          return Promise.resolve({ job: existing, joined: true });
+        }
+
+        const values = [...jobs.values()];
+        if (
+          values.some(
+            (job) => job.accountKey === accountKey && job.at + REFRESH_INTERVAL_MS > now,
+          ) ||
+          values.filter((job) => job.running).length >= 8 ||
+          jobs.size >= MAX_BINDINGS
+        ) {
+          return Promise.resolve(undefined); // Within the account cooldown, or at capacity.
+        }
+
+        return Promise.resolve({
+          job: startRead(
+            key,
+            accountKey,
+            providerId,
+            binding,
+            provider,
+            ['limits'],
+            controller,
+            signal,
+            () => readLimits(binding, signal),
+          ),
+          joined: false,
+        });
+      });
+    } catch {
+      return 'skipped'; // The admission queue is full: the next plan asks again.
+    }
+
+    if (!read) {
+      return 'skipped';
+    }
+
+    const { job, joined } = read;
+    try {
+      await job.promise;
+
+      return 'observed'; // Verified and persisted, whichever refresh started it.
+    } catch (error) {
+      if (stopped || error instanceof BindingChanged) {
+        // A renewed login (or another account) writes nothing and fails nothing: the next plan
+        // reads with the renewed check.
+        return 'skipped';
+      }
+
+      if (error instanceof ProviderObservationUnavailable) {
+        return 'deferred'; // No reading now: not a failure, the last observation stays.
+      }
+
+      if (!joined) {
+        await retryStoreBusy(
+          () => store.call({ op: 'provider-limits-failed', providerId, account }),
+          () => !stopped,
+        ).catch(() => undefined);
+      }
+
+      return 'failed';
+    }
+  }
+
+  const scheduler = createLimitsRefreshScheduler({
+    accounts: () =>
+      providers().flatMap((providerId) => {
+        const driver = driverFor(providerId);
+        const account = driver?.contextScope?.();
+
+        return driver?.telemetry?.readLimits &&
+          driver.telemetry.refreshableGroups.includes('limits') &&
+          driver.describe().readiness === 'ready' &&
+          account
+          ? [{ providerId, account }]
+          : [];
+      }),
+    plan: (providerId, account) =>
+      store.call<LimitsRefreshPlan>({
+        op: 'provider-limits-plan',
+        providerId,
+        account,
+        // An open telemetry view of a Session makes its account's cadence the active one.
+        watched: [...watches.keys()],
+      }),
+    read: refreshAccount,
+  });
+  scheduler.start();
+
   async function refresh(
     sessionId: string,
     actor: string,
@@ -286,13 +536,9 @@ export function createSessionTelemetryService(
         let cooldownUntil = now;
         // A successful read of the account within the cooldown: its observation is shared state.
         let sharedRead = false;
-        for (const [cachedKey, previous] of jobs) {
+        pruneJobs(now);
+        for (const previous of jobs.values()) {
           const expiresAt = previous.at + REFRESH_INTERVAL_MS;
-          if (!previous.running && expiresAt <= now) {
-            jobs.delete(cachedKey);
-            continue;
-          }
-
           if (
             previous.accountKey === accountKey &&
             previous.generation !== binding.credentialGeneration
@@ -339,72 +585,24 @@ export function createSessionTelemetryService(
         }
 
         if (!job && !shared) {
-          const created: Job = {
-            at: Date.now(),
-            controller,
-            running: true,
-            promise: Promise.resolve([]),
+          job = startRead(
+            key,
             accountKey,
-            generation: binding.credentialGeneration,
-          };
-          created.promise = within(async () => {
-            // Stamped when the read is requested, never when it completes or is written: providers
-            // report no observation time, and a slow read must not overwrite a native event that
-            // arrived while it was in flight.
-            const requestedAt = new Date().toISOString();
-            const measurements = await provider.refresh({ groups: input.groups, binding }, signal);
-            signal.throwIfAborted();
-            for (const measurement of measurements) {
-              validateDriverFact(measurement);
-              if (!input.groups.includes(measurement.metric)) {
-                throw new SessionError('SESSION_INPUT_INVALID', 'Unexpected telemetry group.');
-              }
-            }
-
-            if (
-              !input.groups.every((group) =>
-                measurements.some((measurement) => measurement.metric === group),
-              )
-            ) {
-              throw new SessionError(
-                'PROVIDER_UNAVAILABLE',
-                'Requested telemetry observation is unavailable.',
-              );
-            }
-
-            const current = await provider.binding(signal);
-            if (
-              current.accountScope !== binding.accountScope ||
-              current.credentialGeneration !== binding.credentialGeneration
-            ) {
-              throw new SessionError(
-                'PROVIDER_UNAVAILABLE',
-                'Telemetry account changed during refresh.',
-              );
-            }
-
-            created.observedAt = requestedAt;
-
-            return measurements;
-          }, signal)
-            .catch((error: unknown) => {
-              created.failed = true;
-
-              throw error;
-            })
-            .finally(() => {
-              created.running = false;
-            });
-          void created.promise.catch(() => undefined);
-          jobs.set(key, created);
-          job = created;
+            info.providerId,
+            binding,
+            provider,
+            input.groups,
+            controller,
+            signal,
+            () => provider.refresh({ groups: input.groups, binding }, signal),
+          );
         }
 
         const read = job;
         const promise = (async () => {
           try {
             if (read) {
-              await publish(read, provider);
+              await publish(read);
             }
 
             await retryStoreBusy(
@@ -418,7 +616,7 @@ export function createSessionTelemetryService(
                 }),
               () => !stopped,
             );
-          } catch {
+          } catch (error) {
             if (!stopped) {
               await retryStoreBusy(
                 () =>
@@ -427,7 +625,8 @@ export function createSessionTelemetryService(
                     sessionId,
                     state: 'idle',
                     groups: input.groups,
-                    failed: true,
+                    // No reading now is not a failed refresh: the last observation stays.
+                    failed: !(error instanceof ProviderObservationUnavailable),
                     expectedGeneration: binding.credentialGeneration,
                   }),
                 () => !stopped,
@@ -440,8 +639,8 @@ export function createSessionTelemetryService(
 
         return admitted.receipt;
 
-        /** Publishes the read's observations to the shared account limits. */
-        async function publish(read: Job, source: ProviderTelemetry) {
+        /** Shows the shared refresh as running for this Session until it settles. */
+        async function publish(read: Job) {
           await retryStoreBusy(
             () =>
               store.call({
@@ -453,36 +652,8 @@ export function createSessionTelemetryService(
               }),
             () => !stopped,
           );
-          const measurements = await read.promise;
-          if (stopped) {
-            return;
-          }
-
-          await serialize(async () => {
-            if (stopped) {
-              return;
-            }
-
-            const finalBinding = await within(() => source.binding(signal), signal);
-            if (
-              finalBinding.accountScope !== binding.accountScope ||
-              finalBinding.credentialGeneration !== binding.credentialGeneration
-            ) {
-              throw new SessionError(
-                'PROVIDER_UNAVAILABLE',
-                'Telemetry credential generation changed before publication.',
-              );
-            }
-
-            await store.call({
-              op: 'telemetry-observations',
-              sessionId,
-              measurements,
-              expectedScope: binding.accountScope,
-              expectedGeneration: binding.credentialGeneration,
-              observedAt: read.observedAt,
-            });
-          });
+          // Its observation is verified and written to the account's shared limits by the read.
+          await read.promise;
         }
       });
     } catch (error) {
@@ -609,6 +780,7 @@ export function createSessionTelemetryService(
     async close() {
       stopped = true;
       shutdown.abort();
+      const scheduled = scheduler.stop();
       for (const value of watches.values()) {
         value.unsubscribe();
         clearTimeout(value.expiry);
@@ -621,6 +793,7 @@ export function createSessionTelemetryService(
 
       await Promise.allSettled([...jobs.values()].map((job) => job.promise));
       await Promise.allSettled(completions);
+      await scheduled;
       await migration;
     },
   };

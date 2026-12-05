@@ -210,6 +210,38 @@ Such an end is SpecFlow's own stop: once the process tree is proven stopped the 
 claim settles with it ([ADR 0027](../../architecture/decisions/0027-locks-released-only-on-positive-evidence.md):
 the stop is positive evidence). Only a tree that cannot be proven stopped keeps it unknown.
 
+## Telemetry
+
+Per-invocation Turn tokens and cache counters, session-cumulative cost and plan limit windows; see
+[Session telemetry](../api/session-telemetry.md). During a Turn, a native `rate_limit_event` updates
+the window it reports (`five_hour` or `seven_day`) of the account's shared limits.
+
+Account limits are also read without a Turn, by an explicit refresh or the Runtime's automatic
+refresh ([cadence and bounds](../../architecture/ai/session-telemetry-observations.md#automatic-account-limits-refresh)):
+a separate process with the launch profile above, initialized without a prompt, asks Claude Code's
+experimental `get_usage` control request once with `skip_behaviors` (no scan of local transcripts)
+and is disposed. It sends no prompt, consumes no model tokens and writes no transcript; the CLI
+fetches the plan usage itself. Only the `five_hour` and `seven_day` rows are read (`utilization`,
+0-100, and `resets_at`, truncated to whole seconds), with the window identities of
+`rate_limit_event`. A read updates only the windows its answer reports: a window with no value
+(for example `seven_day: null`) keeps its last observation, which turns stale on its own. The read
+runs only for the checked installation and its current login. The
+request is experimental (the Agent SDK names it
+`usage_EXPERIMENTAL_MAY_CHANGE_DO_NOT_RELY_ON_THIS_API_YET`): availability is probed by asking, with
+no version gate and no forced upgrade. An unknown-request error (an older CLI), a "not supported
+in this context" error or an answer of another shape makes the read unavailable for that
+executable until it changes (a login renewal keeps the verdict); any other error answer is a
+failed read with backoff. `rate_limits: null` (no reading yet) records nothing and is not a
+failure. In every case the last observation stays, turning stale, and Claude stays ready.
+
+An automatic read runs with the installation of the last successful check and its login, without
+reading the credentials again; one inspection follows it before publication. When Claude Code has
+renewed its access token since (the login fingerprint changed, the executable and account did
+not), that inspection runs the check again instead of failing. Claude Code treats an access token
+within five minutes of its expiry as expired and renews it itself, so a read in that window may
+rewrite `.credentials.json`, as any Claude process could (not verified for `get_usage`); with a
+token valid for longer, a read left the file unchanged (measured with Claude Code 2.1.312).
+
 ## Limits
 
 - Restricted adapter profile, not an OS sandbox or every Claude CLI feature: detached/background

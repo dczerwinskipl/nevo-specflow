@@ -746,14 +746,19 @@ export function createSessionTelemetry(
     }
 
     const shared = sharedLimits.read(s.snapshot.session.providerId, expectedScope);
-    const failedAt = data.limitsRefreshFailedAt;
+    // This Session's explicit refresh, or the account's automatic one, whichever failed last.
+    const failures = [
+      data.limitsRefreshFailedAt,
+      sharedLimits.failedAt(s.snapshot.session.providerId, expectedScope),
+    ].filter((value): value is string => value !== undefined);
+    const failedAt = failures.sort().at(-1);
     if (!shared) {
       return failedAt ? unavailable('REFRESH_FAILED') : unavailable('NOT_OBSERVED');
     }
 
     const { latestAt, ...reading } = shared;
 
-    // A failed refresh of this Session explains a stale reading only: a fresh shared reading stays
+    // A failed refresh explains a stale reading only: a fresh shared reading stays
     // fresh, and any later account observation supersedes the failure.
     return reading.freshness === 'stale' && failedAt && latestAt <= failedAt
       ? { ...reading, reason: 'REFRESH_FAILED' }
@@ -976,54 +981,70 @@ export function createSessionTelemetry(
     save(s, data);
   }
 
-  function observations(
-    s: StoredSession,
+  /**
+   * The Sessions that may project an account's limits (the fan-out set of
+   * {@link invalidateLimits}), as a SQL condition on `s`. An automatic refresh runs only for an
+   * account that has one.
+   */
+  const LIMITS_VIEWERS =
+    'FROM sessions s LEFT JOIN provider_contexts c ON c.session=s.id WHERE s.provider=? AND s.archived_at IS NULL AND (c.scope IS NULL OR c.scope=?)';
+
+  /**
+   * What an automatic refresh of the account is planned from; nothing is written. `active`: one
+   * of its Sessions is open in a telemetry view (`watched`) or runs a Turn.
+   */
+  function limitsRefreshPlan(provider: string, account: string, watched: readonly string[] = []) {
+    const eligible = get(`SELECT 1 AS found ${LIMITS_VIEWERS} LIMIT 1`, provider, account);
+    const active =
+      eligible !== undefined &&
+      get(
+        `SELECT 1 AS found ${LIMITS_VIEWERS} AND (s.id IN (SELECT value FROM json_each(?)) OR EXISTS (SELECT 1 FROM turns t WHERE t.session=s.id AND t.state NOT IN ('terminal','unknown'))) LIMIT 1`,
+        provider,
+        account,
+        JSON.stringify(watched),
+      ) !== undefined;
+
+    return {
+      eligible: eligible !== undefined,
+      active,
+      windows: sharedLimits.windows(provider, account),
+    };
+  }
+
+  /**
+   * An automatic, account-scoped read: a full snapshot of the account's windows, or, when the
+   * provider's read reports only some of them (`windowUpdate`), an update of those windows.
+   */
+  function accountObservations(
+    provider: string,
+    account: string,
     measurements: readonly Measurement[],
-    expectedScope?: string,
-    observedAt = now(),
-    expectedGeneration?: string,
+    observedAt: string,
   ) {
     if (
+      !account ||
+      account.length > 1024 ||
       !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(observedAt) ||
       !Number.isFinite(Date.parse(observedAt)) ||
       Date.parse(observedAt) > Date.parse(now())
     ) {
-      fail('SESSION_INPUT_INVALID', 'Invalid telemetry observation timestamp.');
-    }
-
-    const fence = load(s.snapshot.session.sessionId).observationFence;
-    if (
-      (fence || expectedGeneration) &&
-      (fence?.scope !== expectedScope || fence?.generation !== expectedGeneration)
-    ) {
-      fail('PROVIDER_UNAVAILABLE', 'Telemetry credential generation changed.');
+      fail('SESSION_INPUT_INVALID', 'Invalid account limits observation.');
     }
 
     for (const f of measurements) {
-      if (f.metric === 'cost') {
-        fail('CAPABILITY_UNSUPPORTED', 'Cost refresh requires a native Turn.');
+      if (f.metric !== 'limits') {
+        fail('SESSION_INPUT_INVALID', 'An account refresh reports account limits only.');
       }
 
-      if (f.metric === 'limits') {
-        if (!expectedScope) {
-          fail('SESSION_INPUT_INVALID', 'Account limits require an account scope.');
-        }
-
-        limitsObservation(s, f, observedAt, expectedScope);
-        continue;
+      if (sharedLimits.observe(provider, account, f.value.windows, observedAt, !f.windowUpdate)) {
+        invalidateLimits(provider, account);
       }
+    }
+  }
 
-      const data = load(s.snapshot.session.sessionId);
-      data.context = {
-        status: 'available',
-        freshness: 'fresh',
-        observedAt,
-        source: 'provider-reported',
-        refreshable: false,
-        value: f.value,
-      };
-      data.contextScope = expectedScope;
-      save(s, data);
+  function accountRefreshFailed(provider: string, account: string) {
+    if (sharedLimits.fail(provider, account)) {
+      invalidateLimits(provider, account);
     }
   }
 
@@ -1101,9 +1122,11 @@ export function createSessionTelemetry(
     migrate,
     terminal,
     refreshState,
-    observations,
     observationFence,
     observationBinding,
+    limitsRefreshPlan,
+    accountObservations,
+    accountRefreshFailed,
     retireObservations,
     expire,
     expiryDeadline,

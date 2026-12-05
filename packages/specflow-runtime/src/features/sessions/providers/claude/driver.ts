@@ -3,6 +3,7 @@ import { isAbsolute } from 'node:path';
 import { SessionError } from '../../errors';
 import { ProviderTitles } from '../titles';
 import type { SessionDriver, Invocation } from '../driver';
+import type { MeasurementFact } from '../../persistence/protocol';
 import { ProviderTimeouts } from '../driver';
 import {
   createInvocationScope,
@@ -40,6 +41,7 @@ import {
 import { claudeMode, claudeModes } from './modes';
 import { createProviderAuthentication } from '../authentication';
 import { claudeRegistryPolicy } from './registry';
+import { ClaudeUsageUnsupported, readClaudeLimits } from './telemetry';
 
 /** How long a probe's answer is kept while the installation's identity stays the same. */
 export const CLAUDE_PROBE_REFRESH_MS = 15 * 60_000;
@@ -63,6 +65,7 @@ export function createClaudeDriver(
       signal: AbortSignal,
     ) => Promise<Awaited<ReturnType<typeof inspectClaudeInstallation>>>;
     probe?: typeof probeClaude;
+    readLimits?: typeof readClaudeLimits;
     /** Test seam: the clock the probe's age is judged by. */
     now?: () => number;
   } = {},
@@ -129,8 +132,14 @@ export function createClaudeDriver(
     });
   const probe = dependencies.probe ?? probeClaude;
   let checkedFingerprint = '';
+  /** The executable of the last successful check: a later login renewal keeps it. */
+  let checkedExecutable = '';
+  /** The installation of the last successful check: what an automatic limits read runs. */
+  let checkedInstallation: Awaited<ReturnType<typeof inspect>> | undefined;
   const authentication = createProviderAuthentication();
   const modeModels = new Map<string, ProviderDescriptor['models']>();
+  /** The executable that does not answer the experimental usage read (until it changes). */
+  let usageUnsupported: string | undefined;
   function invalidate(
     error?: unknown,
     authenticationFingerprint?: string,
@@ -398,6 +407,8 @@ export function createClaudeDriver(
           delete descriptor.reason;
           delete descriptor.reasonCode;
           checkedFingerprint = installation.fingerprint;
+          checkedExecutable = installation.sha256;
+          checkedInstallation = installation;
           authentication.verified(installation.authenticationFingerprint);
           checkedAt = now();
           scope = installation.accountScope;
@@ -505,8 +516,178 @@ export function createClaudeDriver(
     }
   }
 
+  /** The account an account-limits read concerns: the probed installation's current login. */
+  async function telemetryInstallation(signal: AbortSignal) {
+    for (let attempt = 0; ; attempt++) {
+      const installation = await inspect(signal);
+      requireAuthentication(installation.authenticationFingerprint);
+      if (descriptor.readiness === 'ready' && installation.fingerprint === checkedFingerprint) {
+        return installation;
+      }
+
+      // Only the login was renewed since the last check (Claude Code rotates its access token):
+      // check again, as a Turn start would, instead of failing every read until then. The check
+      // runs to its own deadline; this read waits for it only within its own.
+      if (
+        attempt > 0 ||
+        closing.signal.aborted ||
+        descriptor.readiness !== 'ready' ||
+        installation.sha256 !== checkedExecutable ||
+        installation.accountScope !== scope
+      ) {
+        throw new SessionError(
+          'PROVIDER_UNAVAILABLE',
+          'Claude must be checked before a limits read.',
+        );
+      }
+
+      signal.throwIfAborted();
+      const checking = discover(AbortSignal.timeout(ProviderTimeouts.discoveryMs));
+      await new Promise<void>((resolve, reject) => {
+        const abort = () =>
+          reject(signal.reason instanceof Error ? signal.reason : new Error('Aborted.'));
+        signal.addEventListener('abort', abort, { once: true });
+        void checking.then(
+          () => {
+            signal.removeEventListener('abort', abort);
+            resolve();
+          },
+          (error: unknown) => {
+            signal.removeEventListener('abort', abort);
+            reject(error instanceof Error ? error : new Error('Claude check failed.'));
+          },
+        );
+      });
+    }
+  }
+
+  /** One `get_usage` read with a checked installation; a CLI that refuses it is not asked again. */
+  async function readLimitsWith(
+    installation: Awaited<ReturnType<typeof inspect>>,
+    signal: AbortSignal,
+  ): Promise<MeasurementFact[]> {
+    try {
+      const windows = await (dependencies.readLimits ?? readClaudeLimits)({
+        executable: installation.executable,
+        secrets: installation.secrets,
+        workspace: options.workspace,
+        temporaryRoot: options.temporaryRoot,
+        environment,
+        signal,
+      });
+
+      return [
+        {
+          kind: 'measurement',
+          metric: 'limits',
+          sampleId: 'claude-account-limits',
+          // A window the answer omits (no value now) is unknown, not gone: the answer updates
+          // only the windows it reports and is never a full snapshot of the account.
+          windowUpdate: true,
+          value: { windows },
+        },
+      ];
+    } catch (error) {
+      if (error instanceof ClaudeUsageUnsupported) {
+        usageUnsupported = installation.sha256;
+
+        throw new SessionError(
+          'CAPABILITY_UNSUPPORTED',
+          'The installed Claude does not support the read-only usage request.',
+        );
+      }
+
+      throw error;
+    }
+  }
+
   return {
     telemetryGroups: ['usage', 'cost', 'limits'],
+    telemetry: {
+      /**
+       * Account limits are readable while the probed installation answers the experimental usage
+       * read; one that refused it is not asked again until the installation changes.
+       */
+      get refreshableGroups() {
+        return usageUnsupported !== undefined && usageUnsupported === checkedExecutable
+          ? []
+          : (['limits'] as const);
+      },
+      async binding(signal) {
+        const installation = await telemetryInstallation(
+          AbortSignal.any([signal, AbortSignal.timeout(ProviderTimeouts.initializeMs)]),
+        );
+
+        return {
+          accountScope: installation.accountScope,
+          credentialGeneration: installation.authenticationFingerprint,
+        };
+      },
+      async refresh(request, signal) {
+        const bounded = AbortSignal.any([
+          signal,
+          closing.signal,
+          AbortSignal.timeout(ProviderTimeouts.initializeMs),
+        ]);
+        if (request.groups.length !== 1 || request.groups[0] !== 'limits') {
+          throw new SessionError(
+            'CAPABILITY_UNSUPPORTED',
+            'Only Claude account limits support a read-only refresh.',
+          );
+        }
+
+        const installation = await telemetryInstallation(bounded);
+        const matches = (current: typeof installation) =>
+          current.accountScope === request.binding.accountScope &&
+          current.authenticationFingerprint === request.binding.credentialGeneration;
+        if (!matches(installation)) {
+          throw new SessionError('PROVIDER_UNAVAILABLE', 'Claude account binding changed.');
+        }
+
+        const measurements = await readLimitsWith(installation, bounded);
+        const current = await inspect(bounded);
+        bounded.throwIfAborted();
+        if (!matches(current) || current.fingerprint !== installation.fingerprint) {
+          throw new SessionError(
+            'PROVIDER_UNAVAILABLE',
+            'Claude changed during account telemetry refresh.',
+          );
+        }
+
+        requireAuthentication(current.authenticationFingerprint);
+
+        return measurements;
+      },
+      checkedBinding() {
+        return descriptor.readiness === 'ready' && checkedInstallation
+          ? {
+              accountScope: checkedInstallation.accountScope,
+              credentialGeneration: checkedInstallation.authenticationFingerprint,
+            }
+          : undefined;
+      },
+      async readLimits(binding, signal) {
+        const installation = checkedInstallation;
+        if (
+          descriptor.readiness !== 'ready' ||
+          installation?.accountScope !== binding.accountScope ||
+          installation.authenticationFingerprint !== binding.credentialGeneration
+        ) {
+          throw new SessionError('PROVIDER_UNAVAILABLE', 'Claude account binding changed.');
+        }
+
+        requireAuthentication(installation.authenticationFingerprint);
+
+        return readLimitsWith(
+          installation,
+          AbortSignal.any([
+            signal,
+            closing.signal,
+            AbortSignal.timeout(ProviderTimeouts.initializeMs),
+          ]),
+        );
+      },
+    },
     supportsManagedWrites: options.managedWrites === true,
     supportsPermissionAllowlist: true,
     supportsTurnInput: true,

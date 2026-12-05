@@ -62,7 +62,7 @@ describe('shared provider account limits', () => {
     expect(used(reading)).toEqual({ five: '20', week: '3' });
     expect(reading).toMatchObject({
       observedAt: '2026-10-31T12:00:02.000Z',
-      staleAt: '2026-10-31T12:01:02.000Z',
+      staleAt: '2026-10-31T12:05:02.000Z',
       latestAt: '2026-10-31T12:00:05.000Z',
       freshness: 'fresh',
     });
@@ -122,18 +122,47 @@ describe('shared provider account limits', () => {
     expect(used(limits.read('claude', 'a'))).toEqual({ five: '20' });
     expect(used(limits.read('claude', 'b'))).toEqual({ five: '90' });
     expect(limits.read('codex', 'a')).toBeUndefined();
-    expect(limits.nextExpiry()).toBe(Date.parse('2026-10-31T12:01:05.000Z'));
-    expect(limits.takeExpired(Date.parse('2026-10-31T12:01:05.000Z'))).toEqual([
+    expect(limits.nextExpiry()).toBe(Date.parse('2026-10-31T12:05:05.000Z'));
+    expect(limits.takeExpired(Date.parse('2026-10-31T12:05:05.000Z'))).toEqual([
       { provider: 'claude', account: 'a' },
     ]);
-    expect(limits.nextExpiry()).toBe(Date.parse('2026-10-31T12:01:08.000Z'));
+    expect(limits.nextExpiry()).toBe(Date.parse('2026-10-31T12:05:08.000Z'));
     // A reading already stale when observed has no expiry left to publish.
-    setTime('2026-10-31T12:05:00.000Z');
+    setTime('2026-10-31T12:09:00.000Z');
     limits.observe('claude', 'c', [window('five', '5')], '2026-10-31T12:00:00.000Z', false);
     expect(limits.read('claude', 'c')?.freshness).toBe('stale');
-    expect(limits.takeExpired(Date.parse('2026-10-31T12:05:00.000Z'))).toEqual([
+    expect(limits.takeExpired(Date.parse('2026-10-31T12:09:00.000Z'))).toEqual([
       { provider: 'claude', account: 'b' },
     ]);
     expect(limits.nextExpiry()).toBeUndefined();
+  });
+
+  it('tells readers of a failed refresh only when it newly explains a stale or absent reading', () => {
+    const { limits, setTime } = fixture();
+    // Absent: the first failure is news, the next is not.
+    expect(limits.fail('codex', 'a')).toBe(true);
+    expect(limits.fail('codex', 'a')).toBe(false);
+    // Fresh: nothing readers see changes.
+    limits.observe('claude', 'a', [window('five', '20')], '2026-10-31T12:00:05.000Z', false);
+    expect(limits.fail('claude', 'a')).toBe(false);
+    // Stale after a newer observation than the last failure: news again.
+    setTime('2026-10-31T12:00:20.000Z');
+    limits.observe('claude', 'a', [window('five', '21')], '2026-10-31T12:00:20.000Z', false);
+    setTime('2026-10-31T12:06:00.000Z');
+    expect(limits.fail('claude', 'a')).toBe(true);
+    expect(limits.failedAt('claude', 'a')).toBe('2026-10-31T12:06:00.000Z');
+  });
+
+  it('lets a partial read update its windows without dropping others or moving the watermark', () => {
+    const { limits } = fixture();
+    limits.observe('claude', 'a', [window('week', '40')], '2026-10-31T12:00:01.000Z', false);
+    // A get_usage answer with only the five-hour window (the weekly one had no value).
+    limits.observe('claude', 'a', [window('five', '37')], '2026-10-31T12:00:05.000Z', false);
+    expect(used(limits.read('claude', 'a'))).toEqual({ five: '37', week: '40' });
+    // No full-snapshot watermark: a weekly event observed before the partial read still applies.
+    expect(
+      limits.observe('claude', 'a', [window('week', '41')], '2026-10-31T12:00:03.000Z', false),
+    ).toBe(true);
+    expect(used(limits.read('claude', 'a'))).toEqual({ five: '37', week: '41' });
   });
 });

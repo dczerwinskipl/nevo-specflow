@@ -257,14 +257,6 @@ export type StoreCommand =
       failed?: boolean;
       expectedGeneration?: string;
     }
-  | {
-      op: 'telemetry-observations';
-      sessionId: string;
-      measurements: Extract<DriverFact, { kind: 'measurement' }>[];
-      expectedScope?: string;
-      expectedGeneration?: string;
-      observedAt?: string;
-    }
   | { op: 'telemetry-observation-fence'; sessionId: string; scope: string; generation: string }
   | {
       op: 'telemetry-retire-observations';
@@ -274,6 +266,16 @@ export type StoreCommand =
       observedGeneration: string;
       expectedFence?: { scope: string; generation: string };
     }
+  /** Automatic account-limits refresh: its plan, a full read of the account and a failed read. */
+  | { op: 'provider-limits-plan'; providerId: string; account: string; watched: string[] }
+  | {
+      op: 'provider-limits-observe';
+      providerId: string;
+      account: string;
+      measurements: Extract<DriverFact, { kind: 'measurement' }>[];
+      observedAt: string;
+    }
+  | { op: 'provider-limits-failed'; providerId: string; account: string }
   | { op: 'telemetry-expiry-deadline'; sessionId: string }
   | { op: 'telemetry-expire'; sessionId: string }
   /** `SessionIdentity`, including the home `specId` of an associated Session. */

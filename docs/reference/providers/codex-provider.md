@@ -135,7 +135,9 @@ silently replayed. The Job Object owns processes; it is not a filesystem sandbox
 ## Telemetry
 
 Cumulative tokens, latest native context occupancy/capacity and read-only account-limit refresh
-(no thread or Turn start or resume); see [Session telemetry](../api/session-telemetry.md).
+(no thread or Turn start or resume), explicit or by the Runtime's
+[automatic refresh](../../architecture/ai/session-telemetry-observations.md#automatic-account-limits-refresh);
+see [Session telemetry](../api/session-telemetry.md).
 During a Turn, native `account/rateLimits/updated` notifications are sparse rolling updates of one
 bucket: they update only the windows they report, of the bucket named by `limitId` (the
 `rateLimitsByLimitId` key of the read). An update without a `limitId` or with an invalid window

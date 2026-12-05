@@ -113,8 +113,10 @@ export function createSessionCoordinator(
   const registry = new Map<string, SessionDriver>(
     driverList.map((driver) => [driver.describe().providerId, driver]),
   );
-  const telemetry = createSessionTelemetryService(store, (id) =>
-    available ? registry.get(id) : undefined,
+  const telemetry = createSessionTelemetryService(
+    store,
+    (id) => (available ? registry.get(id) : undefined),
+    () => (available ? [...registry.keys()] : []),
   );
   function driverFor(providerId: string) {
     const driver = available ? registry.get(providerId) : undefined;

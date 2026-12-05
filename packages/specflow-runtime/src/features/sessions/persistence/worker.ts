@@ -605,6 +605,20 @@ export async function runSessionWorker(): Promise<void> {
       return transaction(() => telemetry.migrate());
     }
 
+    if (c.op === 'provider-limits-plan') {
+      return telemetry.limitsRefreshPlan(c.providerId, c.account, c.watched);
+    }
+
+    if (c.op === 'provider-limits-observe') {
+      return transaction(() =>
+        telemetry.accountObservations(c.providerId, c.account, c.measurements, c.observedAt),
+      );
+    }
+
+    if (c.op === 'provider-limits-failed') {
+      return transaction(() => telemetry.accountRefreshFailed(c.providerId, c.account));
+    }
+
     if (c.op === 'telemetry-expiry-deadline') {
       return telemetry.expiryDeadline(session(c.sessionId));
     }
@@ -623,26 +637,6 @@ export async function runSessionWorker(): Promise<void> {
           c.expectedGeneration,
         ),
       );
-    }
-
-    if (c.op === 'telemetry-observations') {
-      return transaction(() => {
-        const scope = get(
-          'SELECT scope FROM provider_contexts WHERE session=?',
-          c.sessionId,
-        )?.scope;
-        if (scope && c.expectedScope !== scope) {
-          fail('PROVIDER_UNAVAILABLE', 'Provider account binding changed.');
-        }
-
-        return telemetry.observations(
-          session(c.sessionId),
-          c.measurements,
-          c.expectedScope,
-          c.observedAt,
-          c.expectedGeneration,
-        );
-      });
     }
 
     if (c.op === 'telemetry-retire-observations') {

@@ -8,6 +8,7 @@ import { bundledClaudeBuild } from '../compatibility/catalogue';
 import type { inspectClaudeInstallation } from './installation';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
+import { ClaudeUsageUnsupported, type readClaudeLimits } from './telemetry';
 
 const boundary = vi.hoisted(() => ({
   allocate: vi.fn(() => Promise.reject(new Error('Unexpected invocation allocation'))),
@@ -19,7 +20,7 @@ vi.mock('../process', async (original) => ({
 
 type Installation = Awaited<ReturnType<typeof inspectClaudeInstallation>>;
 const models = [{ modelId: 'default', title: 'Native default', efforts: ['low'] }];
-function fixture(managedWrites = false, now?: () => number) {
+function fixture(managedWrites = false, now?: () => number, readLimits?: typeof readClaudeLimits) {
   let installation: Installation = {
     executable: resolve('claude.exe'),
     sha256: bundledClaudeBuild.sha256,
@@ -39,7 +40,7 @@ function fixture(managedWrites = false, now?: () => number) {
       environment: { values: {}, sources: {} },
       managedWrites,
     },
-    { inspect, probe, ...(now ? { now } : {}) },
+    { inspect, probe, ...(now ? { now } : {}), ...(readLimits ? { readLimits } : {}) },
   );
 
   return {
@@ -339,4 +340,77 @@ it('aborts an in-flight probe at close and resolves only once it settled', async
   // After close a read starts no probe.
   await f.driver.refresh!(new AbortController().signal);
   expect(f.probe).toHaveBeenCalledTimes(1);
+});
+
+it('reads account limits only from the checked installation and stops asking a CLI that refuses', async () => {
+  const windows = [
+    { windowId: 'five', scope: 'account' as const, unit: 'percent' as const, used: '20' },
+  ];
+  const readLimits = vi.fn<typeof readClaudeLimits>(() => Promise.resolve(windows));
+  const f = fixture(false, undefined, readLimits);
+  f.probe.mockResolvedValue({ models, version: '2.1.312' });
+  const telemetry = f.driver.telemetry!;
+  const signal = AbortSignal.timeout(5000);
+  // Before its check, Claude is not asked.
+  await expect(telemetry.binding(signal)).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+  await f.driver.refresh!(signal);
+  const binding = await telemetry.binding(signal);
+  expect(binding).toEqual({ accountScope: 'account', credentialGeneration: 'synthetic-login' });
+  await expect(telemetry.refresh({ groups: ['limits'], binding }, signal)).resolves.toEqual([
+    {
+      kind: 'measurement',
+      metric: 'limits',
+      sampleId: 'claude-account-limits',
+      // A partial answer must never drop a window: get_usage reads are window updates.
+      windowUpdate: true,
+      value: { windows },
+    },
+  ]);
+  // Another account's binding is never read.
+  await expect(
+    telemetry.refresh(
+      { groups: ['limits'], binding: { ...binding, accountScope: 'other' } },
+      signal,
+    ),
+  ).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+  expect(readLimits).toHaveBeenCalledOnce();
+
+  // The automatic read uses the checked installation: no inspection, no credential read.
+  expect(telemetry.checkedBinding!()).toEqual(binding);
+  const inspections = f.inspect.mock.calls.length;
+  await expect(telemetry.readLimits!(binding, signal)).resolves.toHaveLength(1);
+  expect(f.inspect.mock.calls.length).toBe(inspections);
+  await expect(
+    telemetry.readLimits!({ ...binding, credentialGeneration: 'other' }, signal),
+  ).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+
+  // Claude Code renewed its access token: the check is renewed instead of failing every read.
+  const probes = f.probe.mock.calls.length;
+  f.change({ fingerprint: 'rotated', authenticationFingerprint: 'renewed-login' });
+  await expect(telemetry.binding(signal)).resolves.toEqual({
+    accountScope: 'account',
+    credentialGeneration: 'renewed-login',
+  });
+  expect(f.probe.mock.calls.length).toBeGreaterThan(probes);
+  expect(telemetry.checkedBinding!()).toEqual({
+    accountScope: 'account',
+    credentialGeneration: 'renewed-login',
+  });
+  // Another account is never renewed into: the read fails until a full check.
+  f.change({ fingerprint: 'switched', accountScope: 'other-account' });
+  await expect(telemetry.binding(signal)).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+  f.change({ fingerprint: 'rotated', accountScope: 'account' });
+
+  // A CLI that refuses the experimental request: no Claude failure, the read is no longer offered,
+  // also after a login renewal (the executable is the same).
+  readLimits.mockRejectedValueOnce(new ClaudeUsageUnsupported());
+  const renewed = { accountScope: 'account', credentialGeneration: 'renewed-login' };
+  await expect(
+    telemetry.refresh({ groups: ['limits'], binding: renewed }, signal),
+  ).rejects.toMatchObject({ code: 'CAPABILITY_UNSUPPORTED' });
+  expect(telemetry.refreshableGroups).toEqual([]);
+  expect(f.driver.describe().readiness).toBe('ready');
+  f.change({ fingerprint: 'rotated-again', authenticationFingerprint: 'third-login' });
+  await telemetry.binding(signal);
+  expect(telemetry.refreshableGroups).toEqual([]);
 });

@@ -6,6 +6,8 @@ import type { SessionStore } from '../persistence/store';
 import type { MeasurementFact, StoreCommand } from '../persistence/protocol';
 import { SessionError } from '../errors';
 import { createMockDriver } from '../providers/mock';
+import { ProviderObservationUnavailable } from '../providers/driver';
+import { LIMITS_REFRESH_START_DELAY_MS, type LimitsRefreshPlan } from './limits-refresh';
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -41,8 +43,11 @@ afterEach(async () => {
 function fixture(
   migrationFailure = false,
   refreshableGroups: ('limits' | 'context')[] = ['limits'],
+  /** Automatic refresh: the store's plan of the mock provider's account. */
+  plan?: () => LimitsRefreshPlan,
 ) {
   const commands: StoreCommand[] = [];
+  const failObserve = { value: false };
   const snapshots: Omit<TelemetrySnapshot, 'accessRevision'>[] = [];
   const deadline = vi.fn((): Promise<number | undefined> => Promise.resolve(undefined));
   const expire = vi.fn(() => Promise.resolve());
@@ -65,6 +70,14 @@ function fixture(
 
       if (command.op === 'telemetry-source') {
         result = { providerId: 'mock', nativeScope: 'account' };
+      }
+
+      if (command.op === 'provider-limits-plan') {
+        result = plan?.();
+      }
+
+      if (command.op === 'provider-limits-observe' && failObserve.value) {
+        return Promise.reject(new Error('Controlled write failure.'));
       }
 
       if (command.op === 'telemetry-expiry-deadline') {
@@ -135,12 +148,25 @@ function fixture(
   const refresh = vi.fn((_request: unknown, _signal: AbortSignal): Promise<MeasurementFact[]> =>
     Promise.resolve([measurement]),
   );
+  const checkedBinding = vi.fn(
+    (): { accountScope: string; credentialGeneration: string } | undefined => ({
+      accountScope: 'account',
+      credentialGeneration: 'generation',
+    }),
+  );
+  const readLimits = vi.fn((_binding: unknown, _signal: AbortSignal): Promise<MeasurementFact[]> =>
+    Promise.resolve([measurement]),
+  );
   const driver = {
     ...createMockDriver(),
     contextScope: () => 'account',
-    telemetry: { refreshableGroups, binding, refresh },
+    telemetry: { refreshableGroups, binding, refresh, checkedBinding, readLimits },
   };
-  const service = createSessionTelemetryService(store, () => driver);
+  const service = createSessionTelemetryService(
+    store,
+    () => driver,
+    () => (plan ? ['mock'] : []),
+  );
   services.push(service);
   const request = (sessionId = randomUUID()) =>
     service.refresh(sessionId, 'actor', {
@@ -159,6 +185,10 @@ function fixture(
     deadline,
     expire,
     refreshState,
+    driver,
+    checkedBinding,
+    readLimits,
+    failObserve,
   };
 }
 
@@ -241,8 +271,8 @@ describe('Session telemetry refresh lifecycle', () => {
     await f.request();
     await vi.waitFor(() => expect(f.refreshState).toHaveBeenCalledOnce());
     await f.service.close();
+    // The Session's state is not retried after stop (the shared read writes the account itself).
     expect(f.refreshState).toHaveBeenCalledOnce();
-    expect(f.commands.some((command) => command.op === 'telemetry-observations')).toBe(false);
   });
 
   it('rechecks the expiry deadline when a commit lands during the previous read', async () => {
@@ -385,18 +415,25 @@ describe('Session telemetry refresh lifecycle', () => {
     expect(first.requestId).not.toBe(second.requestId);
     expect(f.refresh).toHaveBeenCalledTimes(1);
     native.resolve([measurement]);
+    // One verified write of the account's limits; each request's Session settles on its own.
     await vi.waitFor(() =>
-      expect(f.commands.filter((command) => command.op === 'telemetry-observations')).toHaveLength(
-        2,
-      ),
+      expect(
+        f.refreshState.mock.calls.filter(([command]) => command.state === 'idle'),
+      ).toHaveLength(2),
+    );
+    expect(f.commands.filter((command) => command.op === 'provider-limits-observe')).toHaveLength(
+      1,
     );
     // Within the account cooldown a request joins the completed read: no new native read.
     const third = await f.request();
     expect(third.state).toBe('queued');
     await vi.waitFor(() =>
-      expect(f.commands.filter((command) => command.op === 'telemetry-observations')).toHaveLength(
-        3,
-      ),
+      expect(
+        f.refreshState.mock.calls.filter(([command]) => command.state === 'idle'),
+      ).toHaveLength(3),
+    );
+    expect(f.commands.filter((command) => command.op === 'provider-limits-observe')).toHaveLength(
+      1,
     );
     expect(f.refresh).toHaveBeenCalledTimes(1);
   });
@@ -424,7 +461,7 @@ describe('Session telemetry refresh lifecycle', () => {
     native.resolve([measurement]);
     await Promise.resolve();
     await Promise.resolve();
-    expect(f.commands.some((command) => command.op === 'telemetry-observations')).toBe(false);
+    expect(f.commands.some((command) => command.op === 'provider-limits-observe')).toBe(false);
   });
 
   it('does no native work or refresh journal writes for open streams and unsubscribes the last viewer', async () => {
@@ -461,7 +498,7 @@ describe('Session telemetry refresh lifecycle', () => {
         f.commands.some((command) => command.op === 'telemetry-refresh-state' && command.failed),
       ).toBe(true),
     );
-    expect(f.commands.some((command) => command.op === 'telemetry-observations')).toBe(false);
+    expect(f.commands.some((command) => command.op === 'provider-limits-observe')).toBe(false);
   });
 
   it('keeps the account cooldown when credentials rotate and accepts the request without a read', async () => {
@@ -525,13 +562,13 @@ describe('Session telemetry refresh lifecycle', () => {
     const completedAt = new Date().toISOString();
     native.resolve([measurement]);
     await vi.waitFor(() =>
-      expect(f.commands.some((command) => command.op === 'telemetry-observations')).toBe(true),
+      expect(f.commands.some((command) => command.op === 'provider-limits-observe')).toBe(true),
     );
-    const published = f.commands.find((command) => command.op === 'telemetry-observations');
-    expect(published?.op === 'telemetry-observations' && published.observedAt).toBeTruthy();
-    if (published?.op === 'telemetry-observations') {
-      expect(published.observedAt! <= requestedAt).toBe(true);
-      expect(published.observedAt! < completedAt).toBe(true);
+    const published = f.commands.find((command) => command.op === 'provider-limits-observe');
+    expect(published?.op === 'provider-limits-observe' && published.observedAt).toBeTruthy();
+    if (published?.op === 'provider-limits-observe') {
+      expect(published.observedAt <= requestedAt).toBe(true);
+      expect(published.observedAt < completedAt).toBe(true);
     }
   });
 
@@ -556,8 +593,8 @@ describe('Session telemetry refresh lifecycle', () => {
     let calls = 0;
     f.binding.mockImplementation(() => {
       const result = { accountScope: 'account', credentialGeneration: generation };
-      // Rotate after the source's post-read check, before serialized publication.
-      if (++calls === 3) {
+      // Rotate after admission, before the read's one verification before publication.
+      if (++calls === 2) {
         generation = 'new-generation';
       }
 
@@ -570,7 +607,7 @@ describe('Session telemetry refresh lifecycle', () => {
       ).toBe(true),
     );
     expect(f.refresh).toHaveBeenCalledTimes(1);
-    expect(f.commands.some((command) => command.op === 'telemetry-observations')).toBe(false);
+    expect(f.commands.some((command) => command.op === 'provider-limits-observe')).toBe(false);
   });
 
   it('bounds binding discovery before admitting more native reads', async () => {
@@ -592,7 +629,7 @@ describe('Session telemetry refresh lifecycle', () => {
     const input = { requestId: randomUUID(), groups: ['limits' as const] };
     const receipt = await f.service.refresh(sessionId, 'actor', input);
     await vi.waitFor(() =>
-      expect(f.commands.some((command) => command.op === 'telemetry-observations')).toBe(true),
+      expect(f.commands.some((command) => command.op === 'provider-limits-observe')).toBe(true),
     );
     f.binding.mockClear();
     const blocked = deferred<{ accountScope: string; credentialGeneration: string }>();
@@ -603,5 +640,186 @@ describe('Session telemetry refresh lifecycle', () => {
     await expect(f.service.refresh(sessionId, 'actor', input)).resolves.toEqual(receipt);
     await f.service.close();
     await Promise.all(pending);
+  });
+});
+
+describe('automatic account limits refresh', () => {
+  const due = (): LimitsRefreshPlan => ({ eligible: true, active: true, windows: [] });
+  const ops = (f: ReturnType<typeof fixture>, op: StoreCommand['op']) =>
+    f.commands.filter((command) => command.op === op);
+  function begin(plan: () => LimitsRefreshPlan = due) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+
+    return fixture(false, ['limits'], plan);
+  }
+
+  async function started(plan: () => LimitsRefreshPlan = due) {
+    const f = begin(plan);
+    await vi.advanceTimersByTimeAsync(LIMITS_REFRESH_START_DELAY_MS);
+
+    return f;
+  }
+
+  it('reads with the checked binding, inspects once and publishes a full snapshot', async () => {
+    const f = await started();
+    expect(f.readLimits).toHaveBeenCalledOnce();
+    expect(f.readLimits.mock.calls[0]![0]).toEqual({
+      accountScope: 'account',
+      credentialGeneration: 'generation',
+    });
+    // Exactly one full inspection of the account, before publication; no explicit refresh path.
+    expect(f.binding).toHaveBeenCalledOnce();
+    expect(f.refresh).not.toHaveBeenCalled();
+    expect(ops(f, 'provider-limits-observe')).toEqual([
+      {
+        op: 'provider-limits-observe',
+        providerId: 'mock',
+        account: 'account',
+        measurements: [measurement],
+        observedAt: new Date(Date.now()).toISOString(),
+      },
+    ]);
+    // No Session is involved: no refresh state, no per-Session observation.
+    expect(f.refreshState).not.toHaveBeenCalled();
+    // Open telemetry views are passed to the plan (the active cadence).
+    const unwatch = f.service.watch('viewed-session');
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(ops(f, 'provider-limits-plan').at(-1)).toMatchObject({ watched: ['viewed-session'] });
+    unwatch();
+  });
+
+  it('reads nothing when no Session could show the account', async () => {
+    const f = await started(() => ({ eligible: false, active: false, windows: [] }));
+    await vi.advanceTimersByTimeAsync(60 * 60_000);
+    expect(ops(f, 'provider-limits-plan').length).toBeGreaterThan(10);
+    expect(f.readLimits).not.toHaveBeenCalled();
+    expect(f.binding).not.toHaveBeenCalled();
+  });
+
+  it('marks the account failed, keeps its data and backs off when the read fails', async () => {
+    const f = begin();
+    f.readLimits.mockRejectedValue(new Error('Controlled native failure.'));
+    await vi.advanceTimersByTimeAsync(LIMITS_REFRESH_START_DELAY_MS);
+    expect(ops(f, 'provider-limits-failed')).toEqual([
+      { op: 'provider-limits-failed', providerId: 'mock', account: 'account' },
+    ]);
+    expect(ops(f, 'provider-limits-observe')).toEqual([]);
+    await vi.advanceTimersByTimeAsync(58_000);
+    expect(f.readLimits).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(f.readLimits).toHaveBeenCalledTimes(2);
+  });
+
+  it('treats no reading now as neither an observation nor a failure', async () => {
+    const f = begin();
+    f.readLimits.mockRejectedValue(new ProviderObservationUnavailable());
+    await vi.advanceTimersByTimeAsync(LIMITS_REFRESH_START_DELAY_MS);
+    expect(f.readLimits).toHaveBeenCalledOnce();
+    expect(ops(f, 'provider-limits-failed')).toEqual([]);
+    expect(ops(f, 'provider-limits-observe')).toEqual([]);
+    // Next attempt one cadence interval later (active: 5 minutes).
+    await vi.advanceTimersByTimeAsync(4 * 60_000 + 58_000);
+    expect(f.readLimits).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(f.readLimits).toHaveBeenCalledTimes(2);
+  });
+
+  it('joins an explicit refresh of the account instead of reading it again', async () => {
+    const f = begin();
+    const read = deferred<MeasurementFact[]>();
+    f.refresh.mockReturnValueOnce(read.promise);
+    await f.request();
+    await vi.advanceTimersByTimeAsync(LIMITS_REFRESH_START_DELAY_MS);
+    read.resolve([measurement]);
+    await vi.advanceTimersByTimeAsync(0);
+    // One shared read, verified and written once; the scheduler starts no second read, and none
+    // within the account cooldown either.
+    expect(f.refresh).toHaveBeenCalledOnce();
+    expect(f.readLimits).not.toHaveBeenCalled();
+    expect(ops(f, 'provider-limits-observe')).toHaveLength(1);
+    expect(f.binding).toHaveBeenCalledTimes(3); // Admission (2) and the one verification.
+  });
+
+  it('fails the shared refresh for every joiner when the login changes before publication', async () => {
+    const f = begin();
+    const read = deferred<MeasurementFact[]>();
+    f.refresh.mockReturnValueOnce(read.promise);
+    await vi.advanceTimersByTimeAsync(LIMITS_REFRESH_START_DELAY_MS - 1_000);
+    await f.request();
+    // The scheduler joins the explicit refresh's read.
+    await vi.advanceTimersByTimeAsync(1_000);
+    f.binding.mockResolvedValue({ accountScope: 'account', credentialGeneration: 'renewed' });
+    read.resolve([measurement]);
+    await vi.advanceTimersByTimeAsync(0);
+    // Nothing is written; the explicit refresh failed; the automatic one is not a failure.
+    expect(ops(f, 'provider-limits-observe')).toEqual([]);
+    expect(f.refreshState.mock.calls.some(([command]) => command.failed)).toBe(true);
+    expect(ops(f, 'provider-limits-failed')).toEqual([]);
+    // Not a success for the cooldown: a request within it gets no shared state.
+    f.binding.mockResolvedValue({ accountScope: 'account', credentialGeneration: 'generation' });
+    await expect(f.request()).rejects.toBeInstanceOf(TelemetryRateLimited);
+    expect(f.readLimits).not.toHaveBeenCalled();
+  });
+
+  it('fails the shared refresh when its write fails', async () => {
+    const f = begin();
+    f.failObserve.value = true;
+    await vi.advanceTimersByTimeAsync(LIMITS_REFRESH_START_DELAY_MS);
+    expect(f.readLimits).toHaveBeenCalledOnce();
+    expect(ops(f, 'provider-limits-failed')).toHaveLength(1);
+    await expect(f.request()).rejects.toBeInstanceOf(TelemetryRateLimited);
+    expect(f.refresh).not.toHaveBeenCalled();
+  });
+
+  it('defers a switched account and publishes nothing after a credential change', async () => {
+    const f = begin();
+    f.checkedBinding.mockReturnValue({ accountScope: 'other', credentialGeneration: 'generation' });
+    await vi.advanceTimersByTimeAsync(LIMITS_REFRESH_START_DELAY_MS);
+    // No inspection and no read for an account other than the planned one.
+    expect(f.readLimits).not.toHaveBeenCalled();
+    expect(f.binding).not.toHaveBeenCalled();
+    // Deferred by one interval, not retried every cooldown.
+    f.checkedBinding.mockReturnValue({
+      accountScope: 'account',
+      credentialGeneration: 'generation',
+    });
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    expect(f.readLimits).not.toHaveBeenCalled();
+    // A renewed login found by the one inspection before publication fences the result: nothing
+    // is written and nothing is marked failed.
+    f.binding.mockResolvedValue({ accountScope: 'account', credentialGeneration: 'renewed' });
+    await vi.advanceTimersByTimeAsync(62_000);
+    expect(f.readLimits).toHaveBeenCalledOnce();
+    expect(f.binding).toHaveBeenCalledOnce();
+    expect(ops(f, 'provider-limits-observe')).toEqual([]);
+    expect(ops(f, 'provider-limits-failed')).toEqual([]);
+  });
+
+  it('cancels its in-flight read when the Runtime stops', async () => {
+    const f = begin();
+    let aborted = false;
+    f.readLimits.mockImplementationOnce(
+      (_binding, signal) =>
+        new Promise<MeasurementFact[]>((_resolve, reject) => {
+          signal.addEventListener('abort', () => {
+            aborted = true;
+            reject(new Error('Aborted read.'));
+          });
+        }),
+    );
+    await vi.advanceTimersByTimeAsync(LIMITS_REFRESH_START_DELAY_MS);
+    expect(f.readLimits).toHaveBeenCalledOnce();
+    await f.service.close();
+    expect(aborted).toBe(true);
+    expect(ops(f, 'provider-limits-observe')).toEqual([]);
+    expect(ops(f, 'provider-limits-failed')).toEqual([]);
+  });
+
+  it('starts no read while the driver cannot read its limits', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+    const f = fixture(false, [], due);
+    await vi.advanceTimersByTimeAsync(LIMITS_REFRESH_START_DELAY_MS + 10 * 60_000);
+    expect(ops(f, 'provider-limits-plan')).toEqual([]);
+    expect(f.readLimits).not.toHaveBeenCalled();
   });
 });

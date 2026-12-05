@@ -79,6 +79,8 @@ export function createCodexDriver(
     checkedFingerprint = '',
     scope = '';
   let discovery: Promise<ProviderDescriptor> | undefined;
+  /** The installation of the last successful check: what an automatic limits read runs. */
+  let checkedInstallation: Awaited<ReturnType<typeof inspect>> | undefined;
   const authentication = createProviderAuthentication();
   function invalidate(
     error?: unknown,
@@ -231,6 +233,7 @@ export function createCodexDriver(
           }
 
           checkedFingerprint = installation.fingerprint;
+          checkedInstallation = installation;
           authentication.verified(installation.authenticationFingerprint);
           checkedAt = Date.now();
           scope = installation.accountScope;
@@ -362,6 +365,43 @@ export function createCodexDriver(
         }
 
         requireAuthentication(current.authenticationFingerprint);
+
+        return [
+          {
+            kind: 'measurement',
+            metric: 'limits',
+            sampleId: 'codex-account-limits',
+            value: { windows },
+          },
+        ];
+      },
+      checkedBinding() {
+        return descriptor.readiness === 'ready' && checkedInstallation && scope
+          ? {
+              accountScope: checkedInstallation.accountScope,
+              credentialGeneration: checkedInstallation.authenticationFingerprint,
+            }
+          : undefined;
+      },
+      async readLimits(binding, signal) {
+        const installation = checkedInstallation;
+        if (
+          descriptor.readiness !== 'ready' ||
+          !installation ||
+          !scope ||
+          installation.accountScope !== binding.accountScope ||
+          installation.authenticationFingerprint !== binding.credentialGeneration
+        ) {
+          throw new SessionError('PROVIDER_UNAVAILABLE', 'Codex account binding changed.');
+        }
+
+        requireAuthentication(installation.authenticationFingerprint);
+        const windows = await (dependencies.readLimits ?? readCodexLimits)({
+          ...installation,
+          workspace: options.workspace,
+          temporaryRoot: options.temporaryRoot,
+          signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+        });
 
         return [
           {

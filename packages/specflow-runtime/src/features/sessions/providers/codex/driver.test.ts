@@ -211,3 +211,27 @@ it('keeps native execution restrictions and dotted Windows paths as literal argu
   expect(args).toContain('sandbox_workspace_write.network_access=false');
   expect(args).not.toContain('danger-full-access');
 });
+
+it('reads automatic account limits with the checked installation, without inspecting it', async () => {
+  const f = fixture();
+  const telemetry = f.driver.telemetry!;
+  expect(telemetry.checkedBinding!()).toBeUndefined();
+  await f.driver.refresh!(signal());
+  const binding = telemetry.checkedBinding!()!;
+  expect(binding).toEqual({
+    accountScope: 'account-scope',
+    credentialGeneration: 'synthetic-login',
+  });
+  const inspections = f.inspect.mock.calls.length;
+  await expect(telemetry.readLimits!(binding, signal())).resolves.toHaveLength(1);
+  expect(f.inspect.mock.calls.length).toBe(inspections);
+  expect(f.readLimits).toHaveBeenCalledWith(
+    expect.objectContaining({
+      home: resolve('private-native-home'),
+      accountScope: 'account-scope',
+    }),
+  );
+  await expect(
+    telemetry.readLimits!({ ...binding, accountScope: 'other' }, signal()),
+  ).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+});

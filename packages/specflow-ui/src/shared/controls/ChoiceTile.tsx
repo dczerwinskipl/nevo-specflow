@@ -65,7 +65,7 @@ export interface ChoiceTileProps {
   /**
    * `compact`: a short list of named choices (the agent picker): a 28 px mark centred on the left
    * (greyed out while unavailable), the title over a one-line description and the check slot, 72 px
-   * high without `limits`; from `stackAt` a column (see there). `meta` and `note` are not shown.
+   * high without `limits` in both layouts; from `stackAt` a column (see there). `meta` and `note` are not shown.
    */
   readonly size?: 'default' | 'compact';
   /**
@@ -88,13 +88,15 @@ export interface ChoiceTileProps {
  */
 const compactPlacement = {
   none: { mark: '', description: '', check: '' },
+  // The column layout keeps the row layout's 72 px: the 28 px mark overhangs its title row by 2 px
+  // at each edge (`-my-0.5`), so the header row is the title's height, as in the row layout.
   lg: {
-    mark: '@lg:row-span-1',
+    mark: '@lg:row-span-1 @lg:-my-0.5',
     description: '@lg:col-start-1 @lg:col-span-3',
     check: '@lg:row-span-1',
   },
   '2xl': {
-    mark: '@2xl:row-span-1',
+    mark: '@2xl:row-span-1 @2xl:-my-0.5',
     description: '@2xl:col-start-1 @2xl:col-span-3',
     check: '@2xl:row-span-1',
   },

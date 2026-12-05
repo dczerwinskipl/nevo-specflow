@@ -35,6 +35,8 @@ interface TurnLedger {
   costBasis?: 'delta' | 'turn-total' | 'session-cumulative';
   /** Started and not yet settled (terminal or unknown): its usage and cost are still awaited. */
   running?: boolean;
+  /** An empty Turn total (a reopened round) left the earlier cost short until a new cost sample. */
+  costAwaited?: boolean;
 }
 interface Ledger {
   baselineReady?: boolean;
@@ -311,6 +313,12 @@ export function createSessionTelemetry(
       ) ?? {};
     // A Turn total is the Turn's complete current state: a counter it omits is no longer known.
     const aggregate = f.basis === 'turn-total' ? {} : basis(f.basis);
+    // An empty Turn total announces more work (a reopened round): the cost so far is short of the
+    // Turn's cost until the Turn reports cost again.
+    if (f.basis === 'turn-total' && !Object.keys(f.counters).length && old.cost) {
+      old.costAwaited = true;
+    }
+
     const sid = s.snapshot.session.sessionId;
     const baseline =
       f.basis === 'session-cumulative'
@@ -536,6 +544,7 @@ export function createSessionTelemetry(
     }
 
     next.costBasis = f.basis;
+    delete next.costAwaited;
     if (f.basis !== 'session-cumulative') {
       // An intervening noncumulative Turn supplies no continuation baseline.
       // Reusing an older native total could count that Turn a second time.
@@ -886,6 +895,11 @@ export function createSessionTelemetry(
         if (settled.costBasis === 'session-cumulative') {
           settled.costIncomplete = true;
         }
+      }
+
+      if (settled.costAwaited) {
+        delete settled.costAwaited;
+        settled.costIncomplete = true;
       }
 
       update(s, settled, true); // published once, below

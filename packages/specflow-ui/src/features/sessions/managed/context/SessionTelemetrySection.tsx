@@ -102,14 +102,30 @@ export function SessionTelemetrySection({
     };
   }, []);
   const canRefresh = !!limitsRefresh && !limitsRefresh.refused;
+  // The first Turn is running and no usage was observed yet: its tokens are on the way.
+  const awaitingFirstUsage =
+    !!runningTurnId &&
+    telemetry?.usage.session.status === 'unavailable' &&
+    telemetry.usage.session.reason === 'NOT_OBSERVED';
 
-  if (!telemetry || (!isTelemetryVisible(telemetry, canRefresh) && !limitsRefresh?.refusedNote)) {
+  if (
+    !telemetry ||
+    (!isTelemetryVisible(telemetry, canRefresh) &&
+      !awaitingFirstUsage &&
+      !limitsRefresh?.refusedNote)
+  ) {
     return null;
   }
 
   const snapshot = telemetry;
   const costStat = formatCostStat(snapshot.cost.session, t, i18n.language);
-  const tokensStat = formatTokensStat(snapshot.usage.session, t, i18n.language);
+  const tokensStat = awaitingFirstUsage
+    ? {
+        text: '— / —',
+        note: t('sessions.context.sessionDetails.updatingNote'),
+        stale: false,
+      }
+    : formatTokensStat(snapshot.usage.session, t, i18n.language);
   const tokenBreakdown = formatTokenBreakdown(snapshot.usage.session, t, i18n.language);
   const contextStat = formatContextOccupancy(snapshot.context);
   const limits = formatLimitWindows(snapshot.limits, t, i18n.language);

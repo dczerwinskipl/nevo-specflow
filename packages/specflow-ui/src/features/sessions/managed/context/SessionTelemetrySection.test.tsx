@@ -302,6 +302,28 @@ describe('SessionTelemetrySection', () => {
     expect(container.firstChild).toBeNull();
   });
 
+  it('shows "— / —" updating while the first Turn runs and nothing while no Turn runs', () => {
+    const notObserved = {
+      status: 'unavailable',
+      freshness: 'unknown',
+      reason: 'NOT_OBSERVED',
+      refreshable: false,
+    } as const;
+    const firstTurn = {
+      ...unavailableTelemetrySnapshot,
+      usage: { session: notObserved },
+      cost: { session: notObserved },
+    };
+    renderSection(firstTurn, telemetryMeasuredTurnId);
+    expect(screen.getByText('— / —')).toBeTruthy();
+    expect(screen.getByText('Input / output tokens')).toBeTruthy();
+    expect(screen.getByText('Updating…')).toBeTruthy();
+    cleanup();
+
+    const { container } = renderSection(firstTurn);
+    expect(container.firstChild).toBeNull();
+  });
+
   it('renders nothing when no telemetry is given', () => {
     const { container } = renderSection(undefined);
 

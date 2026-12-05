@@ -64,7 +64,7 @@ export function usageSemantics(providerId: string | undefined): UsageSemantics {
 export interface NormalizedTokenUsage {
   usage: Omit<TelemetryTokenUsage, 'coverage'>;
   /**
-   * The reading is not the full usage: the total input is unknown, a published total is a lower
+   * The reading is not the full usage: the total input or the output is unknown, a total is a lower
    * bound (a component is missing from some observed Turns) or inconsistent counters were omitted.
    */
   incomplete: boolean;
@@ -144,6 +144,9 @@ export function normalizeTokenUsage(
     incomplete = true;
   }
 
-  // Usage without a known total input is never the full usage, whatever else was observed.
-  return { usage, incomplete: incomplete || usage.inputTokens === undefined };
+  // Usage without a known total input or output is never the full usage.
+  return {
+    usage,
+    incomplete: incomplete || usage.inputTokens === undefined || usage.outputTokens === undefined,
+  };
 }

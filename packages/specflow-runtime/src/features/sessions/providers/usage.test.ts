@@ -100,6 +100,17 @@ describe('provider token usage normalization', () => {
     expect(codex.usage.uncachedInputTokens).toBeUndefined();
   });
 
+  it.each([
+    ['claude', { inputTokens: 20, cacheReadTokens: 402_819, cacheWriteTokens: 51_480 }],
+    ['codex', { inputTokens: 1_428_111, cacheReadTokens: 1_405_312 }],
+    ['antigravity', { inputTokens: 36_876, cacheReadTokens: 8_850 }],
+  ])('marks %s usage without output incomplete even with a known total input', (id, native) => {
+    const normalized = normalize(id, native);
+    expect(normalized.usage.inputTokens).toBeDefined();
+    expect(normalized.usage.outputTokens).toBeUndefined();
+    expect(normalized.incomplete).toBe(true);
+  });
+
   it('omits counters that contradict each other instead of breaking the contract', () => {
     // Cumulative counters are differenced one by one: a skipped reset can leave cache reads or
     // reasoning above the counter that should contain them.

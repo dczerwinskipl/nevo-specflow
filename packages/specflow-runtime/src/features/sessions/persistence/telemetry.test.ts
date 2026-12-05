@@ -635,7 +635,7 @@ describe('materialized Session telemetry', () => {
       kind: 'usage',
       sampleId: 'first',
       basis: 'turn-total',
-      counters: { inputTokens: 3 },
+      counters: { inputTokens: 3, outputTokens: 1 },
     });
     expect(f.telemetry.read(f.s).usage.session).toMatchObject({
       status: 'available',
@@ -1057,7 +1057,7 @@ describe('materialized Session telemetry', () => {
         kind: 'usage',
         sampleId: 'native',
         basis: 'turn-total',
-        counters: { inputTokens: 22 },
+        counters: { inputTokens: 22, outputTokens: 2 },
       });
       try {
         await vi.waitFor(async () => {
@@ -1287,6 +1287,24 @@ describe('provider usage through facts, Worker settlement and the public telemet
         value: { amount: '0.75', coverage: { complete: false } },
       });
       expect(validateTelemetrySnapshot({ ...ended, accessRevision: 'access' })).toBe(true);
+
+      // A reopened Turn completes, but its final result reports no cost: the earlier cost is
+      // only part of the cost of the Turn.
+      const third = claudeInvocation(await session.start());
+      await third.result({ input_tokens: 1, output_tokens: 1 }, 3);
+      await third.reopen();
+      await third.result({ input_tokens: 1, output_tokens: 1 });
+      await third.settle();
+      const uncosted = await session.read();
+      expect(uncosted.cost.turn?.reading).toMatchObject({
+        status: 'partial',
+        value: { amount: '1', coverage: { complete: false } },
+      });
+      expect(uncosted.usage.turn?.reading).toMatchObject({
+        status: 'partial',
+        value: { uncachedInputTokens: 2, outputTokens: 2 },
+      });
+      expect(validateTelemetrySnapshot({ ...uncosted, accessRevision: 'access' })).toBe(true);
     } finally {
       await session.close();
     }
@@ -1296,7 +1314,11 @@ describe('provider usage through facts, Worker settlement and the public telemet
     const session = await sessionStore('mock');
     try {
       const fact = await session.start();
-      const sample = { kind: 'usage', basis: 'turn-total', counters: { inputTokens: 9 } } as const;
+      const sample = {
+        kind: 'usage',
+        basis: 'turn-total',
+        counters: { inputTokens: 9, outputTokens: 1 },
+      } as const;
       await fact({ ...sample, sampleId: 'interim' });
       // The same sample again is deduplicated by the facts owner.
       await fact({ ...sample, sampleId: 'interim' });

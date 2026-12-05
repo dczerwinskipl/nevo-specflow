@@ -174,19 +174,21 @@ it('profiles actual authoring admission, acknowledgement and automatic commit se
     }
 
     const output = processEnvOutput();
-    await writeFile(
-      output,
-      JSON.stringify(
-        {
-          platform: process.platform,
-          node: process.version,
-          note: 'Engine API latency through durable acknowledgement; automatic Git flush measured separately; preparatory tree reads and fixture construction excluded. readdir counts are grouped by path, read byte counts include only FileHandle.read streams, hashBytes includes all createHash updates (documents and metadata).',
-          results,
-        },
-        null,
-        2,
-      ),
+    const report = JSON.stringify(
+      {
+        platform: process.platform,
+        node: process.version,
+        note: 'Engine API latency through durable acknowledgement; automatic Git flush measured separately; preparatory tree reads and fixture construction excluded. readdir counts are grouped by path, read byte counts include only FileHandle.read streams, hashBytes includes all createHash updates (documents and metadata).',
+        results,
+      },
+      null,
+      2,
     );
+    await writeFile(output, report);
+    if (globalThis.process.env.NEVO_AUTHORING_COST_STDOUT === '1') {
+      console.log('AUTHORING_COST_JSON', report);
+    }
+
     console.log('AUTHORING_COST_REPORT', output);
   } finally {
     unsubscribe('nevo.specflow.engine.control-lock', lock);

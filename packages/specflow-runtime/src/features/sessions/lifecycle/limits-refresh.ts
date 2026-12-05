@@ -41,10 +41,12 @@ export interface LimitsRefreshAttempts {
   /** Consecutive failed reads. */
   failures: number;
   /**
-   * The last read observed nothing without failing (no reading now, or the account changed): the
-   * next one waits one cadence interval after it.
+   * When the last read that completed without failing started (it observed the account, or found
+   * no reading now). The periodic read waits one interval after it as well as after the oldest
+   * window's observation: a window a read never updates (an answer that keeps omitting it) stays
+   * stale with its real observation time, without a read at every cooldown.
    */
-  deferred?: boolean;
+  lastReadAt?: number;
 }
 
 /**
@@ -87,9 +89,9 @@ export function nextLimitsRefreshAt(
     });
   }
 
-  // A read that observed nothing defers the periodic read by one interval, not the reset retries.
-  if (attempts.deferred && attempts.lastAttemptAt !== undefined) {
-    periodic = Math.max(periodic, attempts.lastAttemptAt + interval);
+  // The periodic cadence also counts from the last completed read; reset retries keep their own.
+  if (attempts.lastReadAt !== undefined) {
+    periodic = Math.max(periodic, attempts.lastReadAt + interval);
   }
 
   let due = Math.min(periodic, reset);
@@ -114,6 +116,7 @@ export function nextLimitsRefreshAt(
 /**
  * `observed`: the account was read. `failed`: the read failed (backoff). `deferred`: nothing to
  * read now without a failure (no reading now, or the account changed): one interval later.
+ * Either of the first and the third starts the next periodic interval.
  * `skipped`: not started now (cooldown, capacity, stopping): planned again after the cooldown.
  */
 export type LimitsReadOutcome = 'observed' | 'failed' | 'deferred' | 'skipped';
@@ -197,13 +200,17 @@ export function createLimitsRefreshScheduler(deps: {
 
   function start(key: string, providerId: string, account: string) {
     const state = attempts.get(key) ?? { failures: 0 };
-    state.lastAttemptAt = now();
+    const startedAt = now();
+    state.lastAttemptAt = startedAt;
     attempts.set(key, state);
     const read = Promise.resolve()
       .then(() => deps.read(providerId, account))
       .catch((): LimitsReadOutcome => 'failed')
       .then((outcome) => {
-        state.deferred = outcome === 'deferred';
+        if (outcome === 'observed' || outcome === 'deferred') {
+          state.lastReadAt = startedAt;
+        }
+
         if (outcome === 'failed') {
           state.failures++;
         } else if (outcome !== 'skipped') {

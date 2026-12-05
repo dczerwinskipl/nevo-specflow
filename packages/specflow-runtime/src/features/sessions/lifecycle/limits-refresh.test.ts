@@ -74,13 +74,13 @@ describe('automatic account limits refresh policy', () => {
     };
     const deferredAt = (time: string) => ({
       failures: 0,
-      deferred: true,
       lastAttemptAt: at(time),
+      lastReadAt: at(time),
     });
     expect(nextLimitsRefreshAt(plan, deferredAt('12:01:10'))).toBe(at('12:01:40'));
     expect(nextLimitsRefreshAt(plan, deferredAt('12:01:40'))).toBe(at('12:02:40'));
     expect(nextLimitsRefreshAt(plan, deferredAt('12:02:40'))).toBe(at('12:04:40'));
-    // After the last retry only the deferred periodic read remains (idle: 15 minutes).
+    // After the last retry only the periodic read remains, an interval after the last read (idle).
     expect(nextLimitsRefreshAt(plan, deferredAt('12:04:40'))).toBe(at('12:19:40'));
     // A failed reset read moves on too, no earlier than its backoff.
     expect(nextLimitsRefreshAt(plan, { failures: 1, lastAttemptAt: at('12:01:10') })).toBe(
@@ -122,17 +122,25 @@ describe('automatic account limits refresh policy', () => {
     ).toBe(at('12:02:10'));
   });
 
-  it('waits one interval after a read that observed nothing without failing', () => {
-    const plan: LimitsRefreshPlan = { eligible: true, active: false, windows: [] };
-    expect(
-      nextLimitsRefreshAt(plan, { failures: 0, deferred: true, lastAttemptAt: at('12:00:00') }),
-    ).toBe(at('12:15:00'));
+  it('counts the periodic interval from the last completed read too', () => {
+    const read = { failures: 0, lastAttemptAt: at('12:00:00'), lastReadAt: at('12:00:00') };
+    // No reading now, or a window the reads never update (observed long ago): one interval later.
+    for (const windows of [[], [{ observedAt: iso('10:00:00') }]]) {
+      expect(nextLimitsRefreshAt({ eligible: true, active: false, windows }, read)).toBe(
+        at('12:15:00'),
+      );
+      expect(nextLimitsRefreshAt({ eligible: true, active: true, windows }, read)).toBe(
+        at('12:05:00'),
+      );
+    }
+
+    // A read that did not complete (skipped, failed) does not start an interval.
     expect(
       nextLimitsRefreshAt(
-        { ...plan, active: true },
-        { failures: 0, deferred: true, lastAttemptAt: at('12:00:00') },
+        { eligible: true, active: true, windows: [] },
+        { failures: 0, lastAttemptAt: at('12:00:00') },
       ),
-    ).toBe(at('12:05:00'));
+    ).toBe(at('12:00:30'));
   });
 });
 
@@ -191,12 +199,12 @@ describe('automatic account limits refresh scheduler', () => {
     // Further plans while it runs start no second read of the account.
     await vi.advanceTimersByTimeAsync(5 * 60_000);
     expect(f.read).toHaveBeenCalledOnce();
-    f.reads[0]!.settle('observed');
-    // Without a stored reading (this plan) it is due again at once, the cooldown being over.
+    f.reads[0]!.settle('skipped');
+    // A read that did not complete starts no interval: due again, the cooldown being over.
     await vi.advanceTimersByTimeAsync(1_000);
     expect(f.read).toHaveBeenCalledTimes(2);
     // Reads of one account start at least the cooldown apart.
-    f.reads[1]!.settle('observed');
+    f.reads[1]!.settle('skipped');
     await vi.advanceTimersByTimeAsync(28_000);
     expect(f.read).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(2_000);
@@ -286,5 +294,45 @@ describe('automatic account limits refresh scheduler', () => {
     release();
     await stopping;
     expect(f.read).toHaveBeenCalledOnce();
+  });
+
+  it('keeps the cadence when every answer omits a window, and still retries after its reset', async () => {
+    // Claude answers with five_hour every time; seven_day is always null, so its stored window
+    // keeps its old observation (stale) and its reset time.
+    const sevenDay = { observedAt: iso('11:00:00'), resetsAt: iso('12:40:00') };
+    let fiveHour = iso('11:59:00');
+    const f = fixture(() => ({
+      eligible: true,
+      active: true,
+      windows: [{ observedAt: fiveHour }, sevenDay],
+    }));
+    const times: number[] = [];
+    f.read.mockImplementation(() => {
+      times.push(Date.now());
+      fiveHour = new Date(Date.now()).toISOString();
+
+      return Promise.resolve('observed');
+    });
+    await vi.advanceTimersByTimeAsync(LIMITS_REFRESH_START_DELAY_MS + 60 * 60_000);
+    const minutes = times.map((time) => (time - at('12:00:00')) / 60_000);
+    // One read at the start, then every 5 minutes; after 12:40 the bounded reset retries
+    // (+10 s, +40 s, +100 s, +220 s), then the cadence again from the last read.
+    expect(minutes).toEqual([
+      0.5,
+      5.5,
+      10.5,
+      15.5,
+      20.5,
+      25.5,
+      30.5,
+      35.5,
+      40 + 10 / 60,
+      40 + 40 / 60,
+      41 + 40 / 60,
+      43 + 40 / 60,
+      48 + 40 / 60,
+      53 + 40 / 60,
+      58 + 40 / 60,
+    ]);
   });
 });

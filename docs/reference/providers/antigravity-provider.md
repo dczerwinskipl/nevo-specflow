@@ -100,8 +100,10 @@ reasoning text. Conflicting tool identities or arguments and unsupported frames 
 failed tool stays failed even if the Turn reports success. Bare numeric cost has no proven currency
 and stays unavailable. Usage is conversation-cumulative: native input excludes cache reads, output
 includes thinking tokens (`total_tokens` = input + output) and no cache-write counter exists.
-Account limits are unsupported: Antigravity reports none and offers no read-only limits request, so
-its Sessions show none and no refresh runs.
+Account limits are not integrated yet. Antigravity plans have 5-hour and weekly limits per model
+group, and the CLI (1.5.22 and later) reads them with `agy usage --json` without starting a
+conversation; Nevo does not use that read yet (planned separately in #261), so Antigravity Sessions
+show no limits and no automatic or explicit limits refresh runs for them.
 
 ## Permissions
 

@@ -1,3 +1,5 @@
+import { holdsProjectControlLock } from '../../src/project/control-lock';
+import { nodeDocumentFileOps } from '../../src/specs/documents/write/file-effects';
 import { flushDocumentCommits } from '../../src/specs/documents/queue/flush';
 import { git } from '../support/git-project';
 import { randomUUID } from 'node:crypto';
@@ -89,6 +91,45 @@ describe('durable authoring declarations', () => {
     expect(result.commit.state).toBe('not-applicable');
     expect(git(project.root, 'rev-parse', 'HEAD')).toBe(head);
     expect(git(project.root, 'status', '--porcelain')).toBe('');
+  });
+
+  it('does not open the target content under the control lock during an authoring write', async () => {
+    const project = await writableProject();
+    const document = (
+      await readSpecificationDocumentTree(project.engine, project.specId)
+    ).documents.find((entry) => entry.id === 'notes-1')!;
+    await applyDocumentChange(
+      project.engine,
+      project.specId,
+      randomUUID(),
+      {
+        action: 'authoring',
+        documentId: document.id,
+        state: 'ready',
+        expectedRevision: document.revision,
+        expectedAuthoringRevision: document.authoring!.revision,
+      },
+      {
+        files: {
+          ...nodeDocumentFileOps,
+          verified: {
+            ...nodeDocumentFileOps.verified,
+            open: async (path, flags) => {
+              if (path.endsWith('notes-1.md')) {
+                expect(holdsProjectControlLock(project.engine.context)).toBe(false);
+              }
+
+              return nodeDocumentFileOps.verified.open(path, flags);
+            },
+          },
+        },
+      },
+    );
+    expect(
+      (await readSpecificationDocumentTree(project.engine, project.specId)).documents.find(
+        (entry) => entry.id === document.id,
+      )?.authoring?.state,
+    ).toBe('ready');
   });
 
   it('rechecks saved content during reservation and refuses without publishing metadata if it changes', async () => {

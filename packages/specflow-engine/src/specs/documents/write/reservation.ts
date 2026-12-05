@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { observePath } from './file-effects';
+import { assertAuthoringObservation, observeAuthoringDocument } from './authoring-observation';
 import { readBoundedBytes } from '../../bounded-read';
 import { sha256Hex } from '../../../hash';
 import { foldPathKey } from '../../document-rules/document-paths';
@@ -84,6 +84,16 @@ export async function reserveOnce(
 ): Promise<ReservationOutcome> {
   const { loaded, plan } = admitted;
   const encoded = encodePlan(plan);
+  const directory = join(loaded.workspaceRoot, ...plan.directory.split('/'));
+  // The full content comparison belongs outside the Project Home control lock.
+  const authoring =
+    plan.action === 'authoring'
+      ? await Promise.all(
+          plan.documents.map((document) =>
+            observeAuthoringDocument(rt.files.verified, directory, document),
+          ),
+        )
+      : [];
 
   return withJournalLock(rt.context, DOCUMENT_CHANGE_JOURNAL_KIND, async () => {
     const existing = await findDocumentChangeJournal(rt.context, operationId);
@@ -101,25 +111,8 @@ export async function reserveOnce(
       return { kind: 'replan' };
     }
 
-    if (plan.action === 'authoring') {
-      for (const document of plan.documents) {
-        const observed = await observePath(
-          rt.files,
-          join(loaded.workspaceRoot, ...plan.directory.split('/')),
-          document.path,
-        );
-        if (
-          observed === null ||
-          typeof observed === 'string' ||
-          observed.sha256 !== document.sha256 ||
-          observed.bytes !== document.bytes
-        ) {
-          throw documentChangeError(
-            'revision-conflict',
-            'The saved document changed before the declaration.',
-          );
-        }
-      }
+    for (const observation of authoring) {
+      await assertAuthoringObservation(rt.files.verified, directory, observation);
     }
 
     // D03: a Task's files are written by its documents or by the Specification execution store,

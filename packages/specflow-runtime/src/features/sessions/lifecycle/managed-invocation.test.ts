@@ -416,3 +416,18 @@ it('leaves a Turn without an allowlist unchanged', async () => {
   expect(f.start.mock.calls[0]![0].permissions).toBeUndefined();
   expect(f.persist).not.toHaveBeenCalled();
 });
+
+it('A5: refuses an attempt Turn without the invocation-bound tools instead of running it as a chat', async () => {
+  const f = fixture();
+  inSpecification(f);
+  const options = { ...f.options, agentAttempt: { attemptId: randomUUID() } };
+
+  // No capability port: the attempt would only chat, so it is never dispatched.
+  await createManagedInvocation(options).done;
+  expect(f.start).not.toHaveBeenCalled();
+  expect(f.claim.abandon).toHaveBeenCalled();
+  expect(f.finalize).toHaveBeenCalledWith(
+    expect.objectContaining({ outcome: 'failed' }),
+    'not-dispatched',
+  );
+});

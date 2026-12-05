@@ -252,6 +252,7 @@ export {
   engineAgentContextSource,
   gatherAgentContext,
   agentProfileProblem,
+  readAgentSessionContext,
   readStepContext,
   type AgentContextSource,
   type AgentStepContext,

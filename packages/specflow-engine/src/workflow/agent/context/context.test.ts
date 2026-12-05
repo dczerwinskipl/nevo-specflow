@@ -1,4 +1,4 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 import type { TaskContextEntry } from '../../../tasks/resource/model';
 import type { ExecutionCatalogue } from '../../definitions/catalogue';
@@ -18,7 +18,7 @@ import {
 } from '../../operations/operations.test-support';
 import type { ExecutionTask } from '../../state/model';
 import { compileAgentContext } from './compile';
-import { gatherAgentContext, type AgentContextSource } from './gather';
+import { gatherAgentContext, gatherSessionContext, type AgentContextSource } from './gather';
 import { readStepContext } from './read';
 import type { ContextDocument, ContextEntryFact } from '../../operations/agent-step-context';
 
@@ -188,6 +188,17 @@ describe('agent context of a step', () => {
       agent: { documents: [{ id: 'overview' }], documentTypes: [{ id: 'decisions' }] },
     });
     expect(dependencies.store.applied).toHaveLength(applied);
+  });
+
+  it('reads the documents and types of the home Specification without a subject step', async () => {
+    const documents = vi.fn(source.documents);
+    const context = await gatherSessionContext({ ...source, documents }, SPEC);
+
+    expect(documents).toHaveBeenCalledWith({ kind: 'specification', specId: SPEC });
+    expect(context).toEqual({
+      documents: [document],
+      documentTypes: [expect.objectContaining({ id: 'decisions' })],
+    });
   });
 
   it('resolves the default context of a Task: its documents, then the overview', async () => {

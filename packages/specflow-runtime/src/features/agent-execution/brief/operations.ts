@@ -60,14 +60,27 @@ export function writeOperations(
 }
 
 /** Every read the brief shows: the table's local reads that carry a form. */
-export function readOperations(context: AgentFormContext): readonly BriefOperation[] {
+export function readOperations(
+  context: AgentFormContext,
+  include: (path: string) => boolean = () => true,
+): readonly BriefOperation[] {
   return Object.entries(AGENT_COMMANDS)
-    .filter(([, entry]) => entry.placement === 'read')
+    .filter(([path, entry]) => entry.placement === 'read' && include(path))
     .flatMap(([path]) => operationOf(path, context) ?? []);
 }
 
+/** What differs between the briefs: the heading, and which reads apply to the Turn. */
+export interface OperationsOptions {
+  readonly heading?: string;
+  readonly includeRead?: (path: string) => boolean;
+}
+
 /** The operations section: the writes of the scope, then the reads. */
-export function renderOperations(scope: AgentWriteScope, context: AgentFormContext): string {
+export function renderOperations(
+  scope: AgentWriteScope,
+  context: AgentFormContext,
+  options: OperationsOptions = {},
+): string {
   const line = (operation: BriefOperation) =>
     [
       `- \`${operation.form}\` - ${operation.purpose}`,
@@ -75,7 +88,7 @@ export function renderOperations(scope: AgentWriteScope, context: AgentFormConte
     ].join('\n');
 
   return [
-    '## Operations you may call in this Turn',
+    options.heading ?? '## Operations you may call in this Turn',
     'Run them with the product CLI. Add `--json` for machine output. Other product CLI commands are refused.',
     '',
     ...renderApprovals(),
@@ -84,7 +97,7 @@ export function renderOperations(scope: AgentWriteScope, context: AgentFormConte
     ...writeOperations(scope, context).map(line),
     '',
     'Reads:',
-    ...readOperations(context).map(line),
+    ...readOperations(context, options.includeRead).map(line),
   ].join('\n');
 }
 

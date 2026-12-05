@@ -36,6 +36,11 @@ export interface InvocationGrant {
   revoke(): Promise<'drained' | 'timed-out'>;
   /** The text with every capability value replaced; for transcripts and stored tool output. */
   redact(text: string): string;
+  /**
+   * The SpecFlow brief of an ad-hoc write Turn, already redacted, and its sha256. Absent for an
+   * agent attempt's Turn (its message is its brief).
+   */
+  readonly brief?: { readonly text: string; readonly sha256: string };
 }
 
 /**

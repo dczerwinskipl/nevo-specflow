@@ -1,0 +1,56 @@
+version: 3
+specId: a057b992-104e-4dd8-acc7-b105ad7113a8
+taskId: adhoc-brief-render
+run:
+  workflow:
+    id: task-standard
+    version: 1
+    revision: d8f1dfadc18806683432c558886ca6f99de4d5311e46419a35ce19334549ce20
+  position:
+    state: ready
+    step: implement
+  attempts:
+    - step: implement
+      attempt: 1
+      sequence: 1
+      startedAt: 2026-12-02T10:45:02.391Z
+      actor:
+        class: agent
+        details:
+          archetype: implementer
+          provider: claude
+          providerTitle: Claude Code
+          model: sonnet
+          modelTitle: Sonnet 5.5
+          sessionId: 50bf0de0-f933-4aec-8296-7970bf4084ef
+      hostData:
+        kind: agent-attempt
+        attemptId: 878997ce-f059-4d03-9a03-ef9b891f4ea6
+        workspaceId: 13a66fb6-36e6-44f9-a7b3-e3bf040c0172
+        contextDigest: bf04867b0efaf19df0ef6e363b3ceba143a3a923696ed255686767aa60e3fc37
+        launch:
+          session: fresh
+      endedAt: 2026-12-02T14:07:43.659Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: implementer
+          provider: claude
+          providerTitle: Claude Code
+          model: sonnet
+          modelTitle: Sonnet 5.5
+          sessionId: 50bf0de0-f933-4aec-8296-7970bf4084ef
+      requestDigest: 2e827f4f30c6487e3d428d5772ebc2965babc7ddec92ba504e7a3f3aeda5c5e6
+      outcome:
+        kind: transition
+        transition: implemented
+        feedback: Engine gatherSessionContext/readAgentSessionContext; Runtime renderAdHocBrief; mint returns brief on ad-hoc scope. Unrelated antigravity transport tests fail in this environment.
+        artifacts: []
+  returns:
+    - sequence: 2
+      at: 2026-12-03T00:44:33.853Z
+      from:
+        state: ready
+        step: review
+      to: implement
+      feedback: "Dogfood cleanup by owner decision 2026-12-03: this work was accepted without the required verification. Verification is required; the earlier 'keep the change minimal' note does not apply."

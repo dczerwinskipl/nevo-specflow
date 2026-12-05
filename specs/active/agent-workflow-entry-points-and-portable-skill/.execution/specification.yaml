@@ -1,0 +1,310 @@
+version: 3
+specId: a057b992-104e-4dd8-acc7-b105ad7113a8
+archetype: feature
+taskTypes:
+  - "*"
+run:
+  workflow:
+    id: specification-standard
+    version: 1
+    revision: 960009b83e3542328f24555c936676bef63ebc4c757fc214794f71542096e06c
+  position:
+    state: active
+    step: implementation
+    attempt: 1
+  attempts:
+    - step: requirements
+      attempt: 1
+      sequence: 1
+      startedAt: 2026-11-24T16:11:59.651Z
+      actor:
+        class: human
+        details:
+          actorId: user:dominikczerwinski
+          trust: authenticated
+      endedAt: 2026-11-24T16:14:28.015Z
+      outcome:
+        kind: returned
+        to: requirements
+        feedback: I wanted the agent to gather the requirements, but Start workflow started the step for me. Restarting so the agent can do it.
+    - step: requirements
+      attempt: 2
+      sequence: 2
+      startedAt: 2026-11-24T16:15:31.749Z
+      actor:
+        class: agent
+        details:
+          archetype: spec-writer
+          provider: claude
+          model: claude-opus-5-5
+          sessionId: 254eb0c1-0bb6-42bf-879c-4d9c4cfbfbf6
+      hostData:
+        kind: agent-attempt
+        attemptId: a8f2e520-bf5e-4627-86a3-09014138c3a2
+        workspaceId: 13a66fb6-36e6-44f9-a7b3-e3bf040c0172
+        launch:
+          session: fresh
+      endedAt: 2026-11-24T16:32:05.301Z
+      outcome:
+        kind: taken-over
+    - step: requirements
+      attempt: 3
+      sequence: 3
+      startedAt: 2026-11-24T16:32:05.301Z
+      actor:
+        class: human
+        details:
+          actorId: local:domin
+          trust: local
+      endedAt: 2026-11-24T23:01:23.779Z
+      outcome:
+        kind: taken-over
+    - step: requirements
+      attempt: 4
+      sequence: 4
+      startedAt: 2026-11-24T23:01:23.779Z
+      actor:
+        class: agent
+        details:
+          archetype: spec-writer
+          provider: claude
+          model: opus
+          sessionId: e56cb2e2-aecb-442c-87da-af00d2e1ccad
+      hostData:
+        kind: agent-attempt
+        attemptId: daa6680c-444c-4837-8994-82ec3f206898
+        workspaceId: 13a66fb6-36e6-44f9-a7b3-e3bf040c0172
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-24T23:17:12.925Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: spec-writer
+          provider: claude
+          model: opus
+          sessionId: e56cb2e2-aecb-442c-87da-af00d2e1ccad
+      requestDigest: 0444df511c39d7ffc34f3ced411d52b189206d45a4324c666b7530c47ce75f69
+      outcome:
+        kind: transition
+        transition: agreed
+        feedback: "Owner agreed the requirements. In scope: portable external skill (owner-attributed, finish on request only, init-generated wrappers), project-mode Create with an agent (first step as an E6 attempt, never prepared, Create never fails as a whole) and ad-hoc Session guidance. Out: P103, L140, MCP, the Now-block wording bug. Carry into Write the Specification: bound archetype never switches (A11) and confirm E6 regressions A9 and A10. Open contracts: Create request shape, skill version and update rule in init, print command name, ad-hoc brief budget."
+        artifacts: []
+    - step: specification
+      attempt: 1
+      sequence: 5
+      startedAt: 2026-11-24T23:19:25.626Z
+      actor:
+        class: agent
+        details:
+          archetype: spec-writer
+          provider: claude
+          model: claude-opus-5-5
+          sessionId: e56cb2e2-aecb-442c-87da-af00d2e1ccad
+      hostData:
+        kind: agent-attempt
+        attemptId: c648a28c-34f4-44d6-8d77-f4147fb6d6ab
+        workspaceId: 13a66fb6-36e6-44f9-a7b3-e3bf040c0172
+        launch:
+          session: reuse
+      endedAt: 2026-11-24T23:28:00.780Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: spec-writer
+          provider: claude
+          model: claude-opus-5-5
+          sessionId: e56cb2e2-aecb-442c-87da-af00d2e1ccad
+      requestDigest: dd80851e7f72a76d26cfca5d6b225084d17403774692d0f31b72e3209438f51a
+      outcome:
+        kind: transition
+        transition: written
+        feedback: "Specification written. Owner decided D5 (UI chains Create and the existing agent-execution start, Create request unchanged), D6 (skill show / skill install, init runs install; corrects A4 since init refuses re-runs) and D7 (ad-hoc brief prepended to every ad-hoc write Turn, shown apart in the transcript). New docs: skill.md (behaviour), ux.md. backend.md has contracts C1-C6, including a gap found: the step context does not mark owner-decision results (C1), and Create options need firstStep (C6). Left to solution design: skill source location, how the Turn read model carries brief."
+        artifacts: []
+    - step: solution
+      attempt: 1
+      sequence: 6
+      startedAt: 2026-11-24T23:30:08.949Z
+      actor:
+        class: agent
+        details:
+          archetype: solution-designer
+          provider: claude
+          model: opus
+          sessionId: f15c5f1a-69ce-41bc-828d-e1572f2767b1
+      hostData:
+        kind: agent-attempt
+        attemptId: 85f7bab6-a857-4c6f-8385-c118cb4980e7
+        workspaceId: 13a66fb6-36e6-44f9-a7b3-e3bf040c0172
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-24T23:41:23.122Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: solution-designer
+          provider: claude
+          model: opus
+          sessionId: f15c5f1a-69ce-41bc-828d-e1572f2767b1
+      requestDigest: c984ee0a5530e053f56aa0fdbff1068fff63f00b2735a041daf304b22818853a
+      outcome:
+        kind: transition
+        transition: designed
+        feedback: "Solution designed in architecture.md (S1-S9, each with its alternatives). Owner decided S1 (skill source as a data file at packages/specflow/skill/, copied to dist/skill/), S3 (the Engine's installProjectFiles writes and commits the wrappers, per ADR 0013), S5 (a new 'brief' conversation entry, stored with the dispatch intent) and D8/S7 (firstStep per archetype on the archetype catalogue, because the workflow is bound per archetype). The owner left internal choices to the design: S2, S4 (init makes one project-init commit), S6, S8 (UUID v5 start requestId), S9. backend.md C2/C3/C5/C6, decisions.md (D8), ux.md (method card and archetype list) and overview.md were corrected. Open checks while implementing: Codex front matter and the provider input limit. Owner action: architecture.md was registered at a nested path (specs/active/<slug>/specs/active/<slug>/architecture.md) and must be moved to the Specification root, then the empty specs/ folder deleted."
+        artifacts: []
+    - step: breakdown
+      attempt: 1
+      sequence: 7
+      startedAt: 2026-11-24T23:44:14.157Z
+      actor:
+        class: agent
+        details:
+          archetype: task-planner
+          provider: claude
+          model: opus
+          sessionId: 4eb1520c-3f82-4eea-8854-a4522bd7f748
+      hostData:
+        kind: agent-attempt
+        attemptId: 32e9ac8d-192a-4019-9299-f2aad9e82c1f
+        workspaceId: 13a66fb6-36e6-44f9-a7b3-e3bf040c0172
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-24T23:53:02.422Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: task-planner
+          provider: claude
+          model: opus
+          sessionId: 4eb1520c-3f82-4eea-8854-a4522bd7f748
+      requestDigest: 8e1c1e6de52edcd14655c394defc59c31b94fae51657a6c705bac8f6028a2922
+      outcome:
+        kind: transition
+        transition: proposed
+        feedback: "11 draft Tasks cover C1-C6 / S1-S9 and A1-A11. Roots (parallel): owner-decisions-in-step-context, engine-project-file-install, archetype-first-step, adhoc-brief-render, e6-confirmation-tests. Chains: skill-source-and-commands (after C1 and the Engine install) -> init-installs-skill; adhoc-brief-render -> adhoc-brief-delivery -> transcript-brief-part (UI); archetype-first-step -> create-with-agent (UI). acceptance-and-coverage closes it (after init-installs-skill, transcript-brief-part, create-with-agent). The Engine Task also owns the project-init commit function, because init commits through the Engine today (commitInstalledDefinitions). Open checks are assigned: Codex front matter in skill-source-and-commands, provider input limit in adhoc-brief-delivery. One small gap for review: the design adds ledger owner 'skill' to the manual-commit owners without naming the 'commit --scope' that reaches it. The Task requires 'all' to cover it and the CLI reference to record the choice. Each Task's task.md records its work kind and recommended profile. Owner action left: the empty nested folder specs/active/<slug>/specs/ can be deleted."
+        artifacts: []
+    - step: breakdown-review
+      attempt: 1
+      sequence: 8
+      startedAt: 2026-11-24T23:53:40.422Z
+      actor:
+        class: agent
+        details:
+          archetype: reviewer
+          provider: claude
+          model: opus
+          sessionId: 8b1f2b71-d97f-4057-857d-2406197d540c
+      hostData:
+        kind: agent-attempt
+        attemptId: 32d9cd4d-adf5-4c77-8be4-a8ae9481311a
+        workspaceId: 13a66fb6-36e6-44f9-a7b3-e3bf040c0172
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-24T23:57:52.067Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: reviewer
+          provider: claude
+          model: opus
+          sessionId: 8b1f2b71-d97f-4057-857d-2406197d540c
+      requestDigest: 37478c6076201694bbaae279495b46c9183db7daeb429d5fc015f65f7accc694
+      outcome:
+        kind: transition
+        transition: changes-requested
+        result: fail
+        feedback: |-
+          Coverage is complete: C1-C6, S1-S9 and A1-A11 each map to a Task, the dependency graph is sound, and every referenced doc id resolves. Two findings need changes. The owner decided both in this Session.
+
+          1. CONFLICT, detached HEAD (owner: refuse, like definitions). skill.md's edge case says that with no Git or a detached HEAD, install "writes and notes it did not commit, like definitions". In fact, with Git enabled, definitions install refuses COMMIT_BLOCKED (detached) before writing (assertDefinitionsCommittable -> commits.currentBranch). S3 step 3 and backend.md's errors already say this. Changes: correct skill.md's edge case to "Git disabled: writes, notes no commit. Detached HEAD or no commits: refused (COMMIT_BLOCKED) before writing". Record the decision in decisions.md (D9). In skill-source-and-commands, drop "detached HEAD" from the "notes when nothing was committed" line and make it the refusal. Add a COMMIT_BLOCKED (detached) test to engine-project-file-install.
+
+          2. GAP, ledger owner 'skill' has no commit route or Close display (owner: like definitions, CLI only). The hold's owner union (contracts documents/errors.ts), the CLI Close report (packages/specflow/src/documents/uncommitted-groups.ts) and the UI Close dialog (specflow-ui .../specification/RepositoryBlockers.tsx) each branch on 'definitions' and 'specification' only. A 'skill' owner would fall into the specification branch. Decision (record as D10, and in architecture.md S3 in place of the open scope note): no new commit scope. CLI 'commit --scope all' covers 'skill'. The HTTP 'all' leaves 'skill' out, as it does 'definitions' (resolveManualCommitTarget's allowDefinitions filter). The Close report in the CLI and the UI shows a 'Skill wrappers' group whose remedy is 'nevo-specflow skill install', which commits leftovers (S3). Changes: in engine-project-file-install, replace the 'which --scope' sentence with this rule and add the contracts hold-owner variant 'skill' plus tests (HTTP all excludes it, CLI all includes it). Put the CLI uncommitted-groups owner and remedy in a CLI Task (engine-project-file-install or skill-source-and-commands). Put the UI RepositoryBlockers group and its i18n in a ui-implementation Task with the implementer-ui profile (a new small Task after engine-project-file-install, and make acceptance-and-coverage depend on it).
+
+          Minor, fix while there:
+          - acceptance-and-coverage: A2 also needs a finish refused by a gate or an unmet dependency, naming it, with the attempt left active.
+          - create-with-agent verification: "none (no method step)" means no selectable archetype has firstStep.agent (S7). Say so, and align ux.md's acceptance line ("On an archetype whose first step is not an agent's step, the method step is absent"), which reads as if one archetype decides.
+          - Owner action still open: delete the empty nested folder specs/active/<slug>/specs/.
+        artifacts: []
+    - step: breakdown
+      attempt: 2
+      sequence: 9
+      startedAt: 2026-11-24T23:59:31.412Z
+      actor:
+        class: agent
+        details:
+          archetype: task-planner
+          provider: claude
+          model: opus
+          sessionId: 6a2f1394-2209-4183-865a-44da0518e465
+      hostData:
+        kind: agent-attempt
+        attemptId: ca701818-4bda-43cb-9d47-c2f92fe285a4
+        workspaceId: 13a66fb6-36e6-44f9-a7b3-e3bf040c0172
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-25T00:08:59.767Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: task-planner
+          provider: claude
+          model: opus
+          sessionId: 6a2f1394-2209-4183-865a-44da0518e465
+      requestDigest: 6a2333794ad0683aa7a7b1f24c44f05d15d9e18997a665d57bb6b2214f2dc2bf
+      outcome:
+        kind: transition
+        transition: proposed
+        feedback: "Attempt 2 applies the breakdown review. (1) Detached HEAD (D9): skill.md edge case now says Git disabled writes and notes no commit, while a detached HEAD or no commits is refused COMMIT_BLOCKED before writing. D9 is in decisions.md. (2) Ledger owner skill (D10, decisions.md): no new scope. CLI commit --scope all covers skill, and HTTP all excludes it like definitions. New ui-implementation Task close-skill-wrappers-group (implementer-ui, after engine-project-file-install) adds the RepositoryBlockers group and en/pl i18n, and acceptance-and-coverage depends on it. ux.md acceptance now says no selectable archetype has firstStep.agent (S7), and adds the Close group. Task texts: task.md cannot be saved in this Turn (AGENT_SCOPE_REFUSED), so at the owner's choice the changes for engine-project-file-install, skill-source-and-commands, acceptance-and-coverage and create-with-agent (COMMIT_BLOCKED tests, hold-owner variant skill with HTTP/CLI all tests, CLI uncommitted-groups Skill wrappers group, A2 gate/dependency refusals, firstStep.agent wording) are in decisions.md 'Task text changes (D9, D10)'. That section takes precedence over task.md, is required context on all four, and their summaries point to it. NOT DONE: architecture.md S3 and module map could not be saved, and the note could not be registered, both refused DOCUMENT_COMMITS_PENDING because the architecture.md move out of the nested folder is uncommitted. The exact architecture.md text is in that section under engine-project-file-install, which applies it. Owner: commit the architecture.md move after this Turn. The nested specs/ folder is already gone."
+        artifacts: []
+    - step: breakdown-review
+      attempt: 2
+      sequence: 10
+      startedAt: 2026-11-25T00:09:32.239Z
+      actor:
+        class: agent
+        details:
+          archetype: reviewer
+          provider: claude
+          model: opus
+          sessionId: a8e776e1-e229-4627-8fc7-c0b182aa177c
+      hostData:
+        kind: agent-attempt
+        attemptId: 1dca5491-552e-498b-875f-07c7c3f44aa9
+        workspaceId: 13a66fb6-36e6-44f9-a7b3-e3bf040c0172
+        launch:
+          session: fresh
+          effort: high
+      endedAt: 2026-11-25T00:12:36.267Z
+      finishedBy:
+        class: agent
+        details:
+          archetype: reviewer
+          provider: claude
+          model: opus
+          sessionId: a8e776e1-e229-4627-8fc7-c0b182aa177c
+      requestDigest: 397f217b69f4c0857e6faa80612808d1163b0a0403e5bd6e8b73158fdbca6cb9
+      outcome:
+        kind: transition
+        transition: approved
+        result: pass
+        feedback: "No gaps or conflicts remain between the Specification, the solution and the 12 Tasks. Coverage: A1-A4 and A6-A8 in acceptance-and-coverage, with A2 gate and dependency refusals and the A4 Close hold through decisions.md. A5 and A9-A11 are in e6-confirmation-tests. The UX lines are in create-with-agent, transcript-brief-part and close-skill-wrappers-group. The dependencies match the design, and decisions.md 'Task text changes (D9, D10)' is required context on the four Tasks it amends. The code facts behind D9 and D10 hold: assertDefinitionsCommittable refuses a detached HEAD, and resolveManualCommitTarget's allowDefinitions filter is CLI true and HTTP false. Fixed in this attempt, with the owner's approval and now that the move is committed (70a31c62): architecture.md S3 and the module map now carry D9 and D10, the decisions.md carry-over bullet for engine-project-file-install is marked as applied (that Task does not edit architecture.md), and overview.md cites D1 to D10. Owner approved finishing with the passing result."
+        artifacts: []
+      confirmation:
+        state: confirmed
+        at: 2026-11-25T00:13:09.503Z
+        actor:
+          class: human
+          details:
+            actorId: user:dominikczerwinski
+            trust: authenticated
+        requestDigest: 3f9d13f2efbf90967c31e5349721bb1b98dbbe7489e1549fd5cbf3c1d8897cc0
+    - step: implementation
+      attempt: 1
+      sequence: 11
+      startedAt: 2026-11-25T00:13:09.503Z
+  returns: []

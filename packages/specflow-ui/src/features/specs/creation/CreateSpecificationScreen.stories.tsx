@@ -1650,7 +1650,9 @@ export const BlockedCreateLeadsToTheFirstFaultyFieldAndSendsNothing: Story = {
     ).toBeVisible();
     // The footer's own action does the same.
     name.focus();
-    await userEvent.click(canvas.getByRole('button', { name: 'Przejdź do pola' }));
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Wpisz nazwę gałęzi albo użyj „Przywróć domyślne”.' }),
+    );
     await waitFor(() => expect(branch).toHaveFocus());
     await expect(createRequests).toHaveLength(0);
   },
@@ -1673,7 +1675,9 @@ export const LedFieldStaysClearOfThePinnedFooterOnMobile: Story = {
       scroller.getBoundingClientRect().bottom - 1,
     );
     scroller.scrollTop = 0;
-    await userEvent.click(canvas.getByRole('button', { name: 'Przejdź do pola' }));
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Wpisz nazwę gałęzi albo użyj „Przywróć domyślne”.' }),
+    );
     await waitFor(() => expect(branch).toHaveFocus());
     const error = canvas.getByText(/^Wpisz nazwę gałęzi/, { selector: '.field-error' });
     // The led field and its message are brought into the scroll viewport, which ends above the footer.

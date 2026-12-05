@@ -1543,7 +1543,7 @@
     "authoring": {
       "unspecified": "Nie określono",
       "accessible": "Status dokumentu: {{state}}",
-      "savedScope": "Dotyczy zapisanej treści.",
+      "unsavedWarning": "Zmiana statusu nie zapisuje dokumentu.",
       "draftDescription": "Draft — deklaracja autora: w opracowaniu",
       "changing": "Zmiana statusu dokumentu…",
       "unknown": "Wynik zmiany jest nieznany. Sprawdź tę operację przed kolejną deklaracją; tekst w edytorze pozostaje.",

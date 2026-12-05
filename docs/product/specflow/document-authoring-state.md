@@ -52,13 +52,17 @@ Type prefix, at the same label typography. There is no enclosing card, toolbar o
 Touch hit areas use the existing shared target-size recipe.
 Where the existing header shows a type icon, it remains a type icon rather than a status cue.
 Type remains explicit in metadata and the tree tooltip. The state value opens the existing small
-Menu radio group directly, with **Draft**, **Ready**, the checked current value and one saved-content note.
+Menu radio group directly, with **Draft**, **Ready** and the checked current value. The compact
+menu aligns to the trigger start edge, with the existing collision handling when space is limited.
+A clean document has no helper note or explanatory tooltip. Only an actually dirty document shows
+**Changing the status does not save the document.** The helper does not appear merely because
+the editor is open.
 No separate Change button, dialog, badge or extra colour. Unknown legacy state is not a third
 selectable option. Selecting the current value is a no-op; Escape/outside dismissal changes nothing.
 
 The existing document header/tab dirty indicator communicates unsaved content, with its
 localized accessible name and tooltip. Do not repeat it as a separate line above the editor.
-The menu says **Applies to saved content** before selection. Changing authoring state never saves,
+Changing authoring state never saves,
 discards or marks the editor buffer saved. Save retains its existing primary header position.
 
 ## Refusals and recovery

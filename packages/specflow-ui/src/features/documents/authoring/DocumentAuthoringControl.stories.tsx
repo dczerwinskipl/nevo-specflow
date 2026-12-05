@@ -22,10 +22,11 @@ interface Scenario {
   state: DocumentAuthoringState | 'unspecified';
   readOnly: boolean;
   previewOnly: boolean;
+  dirty: boolean;
 }
 
 /** A deterministic API seam for the control; production uses the workspace writer and Runtime. */
-function Fixture({ state, readOnly, previewOnly }: Scenario) {
+function Fixture({ state, readOnly, previewOnly, dirty }: Scenario) {
   const [busy, setBusy] = useState(false);
   const [client] = useState(() => {
     const cache = new QueryClient();
@@ -114,6 +115,7 @@ function Fixture({ state, readOnly, previewOnly }: Scenario) {
                 session={{
                   specId: 'sso',
                   saving: false,
+                  dirty,
                   document: documentContentFixture({
                     id: 'behaviour',
                     path: previewOnly ? 'config.json' : 'zachowanie.md',
@@ -131,14 +133,16 @@ function Fixture({ state, readOnly, previewOnly }: Scenario) {
 }
 
 function ScenarioControl(args: Scenario) {
-  return <Fixture key={`${args.state}/${args.readOnly}/${args.previewOnly}`} {...args} />;
+  return (
+    <Fixture key={`${args.state}/${args.readOnly}/${args.previewOnly}/${args.dirty}`} {...args} />
+  );
 }
 
 const meta = {
   title: 'SpecFlow/Features/Document authoring',
   component: ScenarioControl,
   decorators: [withLocale('pl')],
-  args: { state: 'draft', readOnly: false, previewOnly: false },
+  args: { state: 'draft', readOnly: false, previewOnly: false, dirty: false },
   argTypes: { state: { control: 'select', options: ['draft', 'ready', 'unspecified'] } },
   parameters: { layout: 'fullscreen' },
 } satisfies Meta<typeof ScenarioControl>;
@@ -147,7 +151,7 @@ type Story = StoryObj<typeof meta>;
 export const Default: Story = {};
 export const ExplicitSavedContentChoice: Story = {
   tags: ['contract'],
-  play: async ({ canvas, userEvent }) => {
+  play: async ({ canvas, userEvent, args }) => {
     const trigger = await canvas.findByRole('button', { name: 'Status dokumentu: Draft' });
     await waitFor(() => expect(trigger).toBeEnabled());
     const type = canvas.getByText('Zachowanie').parentElement!;
@@ -157,7 +161,24 @@ export const ExplicitSavedContentChoice: Story = {
     await expect(canvas.queryByText('Stan autora', { exact: true })).not.toBeInTheDocument();
     await userEvent.click(trigger);
     const menu = await within(document.body).findByRole('menu');
-    await waitFor(() => expect(within(menu).getByText('Dotyczy zapisanej treści.')).toBeVisible());
+    if (args.dirty) {
+      await waitFor(() =>
+        expect(within(menu).getByText('Zmiana statusu nie zapisuje dokumentu.')).toBeVisible(),
+      );
+    } else {
+      await expect(
+        within(menu).queryByText('Zmiana statusu nie zapisuje dokumentu.'),
+      ).not.toBeInTheDocument();
+      await expect(menu.getAttribute('aria-describedby')).toBeNull();
+    }
+
+    await expect(within(menu).queryByText('Dotyczy zapisanej treści.')).not.toBeInTheDocument();
+    await expect(menu.getBoundingClientRect().width).toBeLessThan(190);
+    await waitFor(() =>
+      expect(
+        Math.abs(menu.getBoundingClientRect().left - trigger.getBoundingClientRect().left),
+      ).toBeLessThan(2),
+    );
     await expect(within(menu).getByRole('menuitemradio', { name: 'Draft' })).toHaveAttribute(
       'aria-checked',
       'true',
@@ -170,6 +191,11 @@ export const ExplicitSavedContentChoice: Story = {
       expect(canvas.getByRole('button', { name: 'Status dokumentu: Ready' })).toHaveFocus(),
     );
   },
+};
+export const DirtyEditor: Story = {
+  tags: ['contract'],
+  args: { dirty: true },
+  play: ExplicitSavedContentChoice.play,
 };
 export const PreviewOnlyText: Story = {
   ...ExplicitSavedContentChoice,

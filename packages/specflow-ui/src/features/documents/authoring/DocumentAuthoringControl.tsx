@@ -25,7 +25,7 @@ import type { DocumentEditorSession } from '../editor/DocumentEditorProvider';
 export function DocumentAuthoringControl({
   session,
 }: {
-  session: Pick<DocumentEditorSession, 'specId' | 'document' | 'saving'>;
+  session: Pick<DocumentEditorSession, 'specId' | 'document' | 'saving' | 'dirty'>;
 }) {
   const { t } = useTranslation();
   const noteId = useId();
@@ -84,13 +84,19 @@ export function DocumentAuthoringControl({
             trailingIcon="chevron-down"
             disabled={!available}
             aria-label={t('documents.authoring.accessible', { state: label })}
-            title={action?.available === false ? reason : t('documents.authoring.savedScope')}
+            title={action?.available === false ? reason : undefined}
           >
             {label}
           </Button>
         </MenuTrigger>
-        <MenuContent align="end" aria-describedby={noteId}>
-          <MenuNote id={noteId}>{t('documents.authoring.savedScope')}</MenuNote>
+        <MenuContent
+          align="start"
+          className={session.dirty ? 'w-44' : 'w-24'}
+          aria-describedby={session.dirty ? noteId : undefined}
+        >
+          {session.dirty && (
+            <MenuNote id={noteId}>{t('documents.authoring.unsavedWarning')}</MenuNote>
+          )}
           <MenuRadioGroup
             value={authoring?.state ?? ''}
             onValueChange={(state) => {

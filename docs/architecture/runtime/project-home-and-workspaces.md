@@ -79,20 +79,25 @@ the next lookup or admission verifies everything again.
 Create's admission scans every bound linked checkout (slug and key uniqueness, an unavailable
 source refuses). Its Git verification runs **before** the control lock, with the physical evidence
 every answer depends on pinned (`specs/admission-evidence.ts`): the checkout's `.git` file and
-worktree admin files (`gitdir`, `commondir`, `config.worktree`, `HEAD`), its `.nevo` directories,
+worktree admin files (`gitdir`, `commondir`, `config.worktree`, `HEAD`, and the `index` by identity,
+size and modification time, since a tracked path is never ignored), its `.nevo` directories,
 identity marker and every `.gitignore` on the marker's path, the absence of a Project Home marker,
 the repository `config` and `info/exclude`, every configuration file Git reports as a source,
 include targets (absent ones too) and the global excludes file. Each checkout's own configuration is
 listed and pinned unless the Project Home's listing proves it is every checkout's: no `includeIf`
 (also from included files), no `extensions.worktreeConfig` or `core.worktree`, and a global excludes
-file that is absent, absolute or home-relative. Under the lock the evidence is read
+file that is absent, absolute or home-relative (`HOME` as Git resolves it); a configuration path it
+cannot resolve (`~user/`, `%(prefix)/`) is not pinned at all. Under the lock the evidence is read
 again with filesystem calls and one `git config --list --show-origin` of the Project Home, which also
 catches a system or global configuration file created meanwhile; the manifests are listed and the
-uniqueness rules applied under the lock as before. Any difference refuses the pin before the
-admission decides anything: it pins again, and after two stale attempts verifies every checkout with
-Git under the lock. The lock is therefore held for a number of Git processes independent of the
-number of Specifications. Not covered by the evidence, as for the Project Home proof: a replaced
-Git executable and the Runtime process's own environment.
+uniqueness rules applied under the lock as before. Evidence that changed under the lock refuses the
+pin before the admission decides anything, and the admission pins again; after two such attempts,
+or when pinning itself fails, it verifies every checkout with Git under the lock. A checkout that
+could not be pinned (unavailable, or an existing linked target) is verified with Git under the
+lock. With every bound checkout pinned, the lock is held for a number of Git processes independent
+of the number of Specifications. Not covered by the evidence, as for the Project Home proof: a
+replaced Git executable, the Runtime process's own environment and file ownership (Git's
+`safe.directory`).
 
 A stale open-time identity can only cause the following on a read, never a write: a deleted or
 moved workspace is reported `workspace_unavailable` by the filesystem check; a replaced or

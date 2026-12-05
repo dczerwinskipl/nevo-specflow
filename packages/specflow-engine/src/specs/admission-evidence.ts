@@ -1,5 +1,5 @@
 import { homedir } from 'node:os';
-import { readFile } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 
@@ -40,13 +40,30 @@ import { isValidSpecificationId } from './model';
 export interface PinnedCheckouts {
   readonly registryRevision: number;
   readonly configListing: string;
-  readonly shared: readonly PhysicalEntry[];
+  readonly shared: readonly Evidence[];
   /** By `workspaceVerificationKey`: the canonical root and the evidence of its proof. */
   readonly checkouts: ReadonlyMap<
     string,
-    { readonly root: string; readonly evidence: readonly PhysicalEntry[] }
+    { readonly root: string; readonly evidence: readonly Evidence[] }
   >;
 }
+
+/**
+ * A file compared by identity and metadata only, not its bytes: the worktree's Git index, which
+ * `git check-ignore` reads (a tracked path is never ignored) and Git rewrites as a new file on
+ * every change.
+ */
+interface StatEntry {
+  readonly path: string;
+  readonly metadataOnly: true;
+  readonly kind: 'missing' | 'file';
+  readonly device?: number;
+  readonly inode?: number;
+  readonly size?: number;
+  readonly modifiedMs?: number;
+}
+
+type Evidence = PhysicalEntry | StatEntry;
 
 /** The pinned evidence no longer holds: prove again (outside the lock) before admitting. */
 export class PinnedCheckoutsStaleError extends Error {
@@ -63,17 +80,19 @@ export class PinnedCheckoutsStaleError extends Error {
  */
 export function pinBoundCheckouts(engine: SpecFlowEngine): Promise<PinnedCheckouts | undefined> {
   return runVerifiedMutation(async () => {
-    const registry = await engine.readRegistry();
-    if (boundLinked(registry).length === 0) {
+    // Whether anything is bound is a file read; the Git proof of this checkout is the admission's.
+    if (boundLinked(await readWorkspaceRegistry(engine.context)).length === 0) {
       return undefined;
     }
+
+    const registry = await engine.readRegistry();
 
     const homeRoot = engine.context.project.homeRoot;
     const configListing = await configListingOf(homeRoot);
     const shared = await sharedEvidence(engine, homeRoot, configListing);
     const checkouts = new Map<
       string,
-      { readonly root: string; readonly evidence: readonly PhysicalEntry[] }
+      { readonly root: string; readonly evidence: readonly Evidence[] }
     >();
     // Checkouts are independent: proved concurrently, like discovery inspects them.
     const known = new Set(shared.map((entry) => entry.path));
@@ -147,13 +166,15 @@ async function confirmPinned(engine: SpecFlowEngine, pinned: PinnedCheckouts): P
   });
   // Filesystem reads only: every checkout's evidence is read concurrently.
   const current = await Promise.all(linked.map(({ proof }) => reread(proof.evidence)));
-  linked.forEach(({ registration, key, proof }, index) => {
+  linked.forEach(({ registration, proof }, index) => {
     if (!isDeepStrictEqual(current[index], proof.evidence)) {
       throw new PinnedCheckoutsStaleError(`the checkout ${registration.workspaceId} changed`);
     }
-
-    seedVerification(key, proof.root);
   });
+  // Only once every checkout is confirmed: a refused admission records nothing as verified.
+  for (const { key, proof } of linked) {
+    seedVerification(key, proof.root);
+  }
 }
 
 /** The linked checkouts discovery scans: those a valid binding names (see `discoverWithAdmission`). */
@@ -183,11 +204,17 @@ async function pinCheckout(
   shared: ReadonlySet<string>,
   /** The Project Home's configuration is provably every checkout's (`isWorktreeIndependent`). */
   uniform: boolean,
-): Promise<{ readonly root: string; readonly evidence: readonly PhysicalEntry[] }> {
+): Promise<{ readonly root: string; readonly evidence: readonly Evidence[] }> {
   const paths = (await checkoutEvidencePaths(registration.root, uniform)).filter(
     (path) => !shared.has(path),
   );
-  const before = await reread(paths.map((path) => ({ path, kind: 'missing' as const })));
+  const admin = await adminDirectoryOf(registration.root);
+  const before = await reread([
+    ...paths.map((path) => ({ path, kind: 'missing' as const })),
+    ...(admin
+      ? [{ path: join(admin, 'index'), metadataOnly: true as const, kind: 'missing' as const }]
+      : []),
+  ]);
   const root = await verifyWorkspaceRoot(engine.context, registration.root, registration);
   const after = await reread(before);
   if (!isDeepStrictEqual(after, before)) {
@@ -229,7 +256,7 @@ async function sharedEvidence(
   engine: SpecFlowEngine,
   homeRoot: string,
   configListing: string,
-): Promise<readonly PhysicalEntry[]> {
+): Promise<readonly Evidence[]> {
   const common = engine.context.project.gitCommonDir;
   const paths = [
     common,
@@ -252,8 +279,37 @@ async function adminDirectoryOf(root: string): Promise<string | undefined> {
   }
 }
 
-function reread(entries: readonly PhysicalEntry[]): Promise<PhysicalEntry[]> {
-  return Promise.all(entries.map((entry) => readPhysicalEntry(entry.path)));
+function reread(entries: readonly Evidence[]): Promise<Evidence[]> {
+  return Promise.all(
+    entries.map((entry) =>
+      'metadataOnly' in entry ? readStatEntry(entry.path) : readPhysicalEntry(entry.path),
+    ),
+  );
+}
+
+async function readStatEntry(path: string): Promise<StatEntry> {
+  try {
+    const stat = await lstat(path);
+    if (!stat.isFile()) {
+      throw new PinnedCheckoutsStaleError(`${path} is not a regular file`);
+    }
+
+    return {
+      path,
+      metadataOnly: true,
+      kind: 'file',
+      device: stat.dev,
+      inode: stat.ino,
+      size: stat.size,
+      modifiedMs: stat.mtimeMs,
+    };
+  } catch (error) {
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT') {
+      return { path, metadataOnly: true, kind: 'missing' };
+    }
+
+    throw error;
+  }
 }
 
 /** `git config --list --show-origin -z` in `root`: the effective configuration and its sources. */
@@ -324,14 +380,30 @@ function configFilesOf(listing: string, root: string): string[] {
 
   // Git's default global excludes file: $XDG_CONFIG_HOME/git/ignore, an empty variable counting as unset.
   const xdg = process.env.XDG_CONFIG_HOME;
-  const configHome = xdg !== undefined && xdg !== '' ? xdg : join(homedir(), '.config');
+  const configHome = xdg !== undefined && xdg !== '' ? xdg : join(gitHome(), '.config');
   files.push(excludes ?? join(configHome, 'git', 'ignore'));
 
   return files;
 }
 
 function pathOf(value: string, base: string): string {
-  const expanded = value.startsWith('~/') ? join(homedir(), value.slice(2)) : value;
+  if ((value.startsWith('~') && !value.startsWith('~/')) || value.startsWith('%(')) {
+    // `~user/`, a backslash after `~` or `%(prefix)/` is not resolved here: the admission proves
+    // with Git instead of pinning a file Git may not read.
+    throw new PinnedCheckoutsStaleError(`the configuration path ${value} is not pinned`);
+  }
+
+  const expanded = value.startsWith('~/') ? join(gitHome(), value.slice(2)) : value;
 
   return isAbsolute(expanded) ? resolve(expanded) : resolve(base, expanded);
+}
+
+/** The home directory as Git resolves it: `HOME`, on Windows then `HOMEDRIVE` + `HOMEPATH`. */
+function gitHome(): string {
+  const { HOME, HOMEDRIVE, HOMEPATH } = process.env;
+  if (HOME) {
+    return HOME;
+  }
+
+  return process.platform === 'win32' && HOMEDRIVE && HOMEPATH ? HOMEDRIVE + HOMEPATH : homedir();
 }

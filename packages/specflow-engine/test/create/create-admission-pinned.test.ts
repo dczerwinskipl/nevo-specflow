@@ -204,6 +204,12 @@ describe('Create admission with checkouts pinned before the lock (real Git)', ()
         );
       },
     ],
+    [
+      "a linked checkout's index (its identity marker now tracked, so no longer ignored)",
+      ({ linked }: { linked: string[] }) => {
+        git(linked[0]!, 'add', '-f', '--', WORKSPACE_IDENTITY_RELATIVE_PATH);
+      },
+    ],
   ])(
     'refuses the pin when %s changed after the proof',
     async (_, change) => {
@@ -221,15 +227,19 @@ describe('Create admission with checkouts pinned before the lock (real Git)', ()
   // change that reaches only the linked checkout is still caught.
   it.each([
     [
-      'a conditional include only the linked checkout reads',
+      'a file only a conditional include of the linked checkout names',
       async ({ root, linked }: { root: string; linked: string[] }) => {
-        const included = join(root, '..', `linked-only-${randomUUID()}.gitconfig`);
-        roots.push(included);
-        await writeFile(included, '[core]\n\tfsyncMethod = fsync\n');
+        // The Project Home's listing names `conditional` (its includeIf key) but never reads it, so
+        // the file `conditional` includes is known only from the linked checkout's own listing.
+        const conditional = join(root, '..', `linked-only-${randomUUID()}.gitconfig`);
+        const nested = join(root, '..', `nested-${randomUUID()}.gitconfig`);
+        roots.push(conditional, nested);
+        await writeFile(nested, '[core]\n\tfsyncMethod = fsync\n');
+        await writeFile(conditional, `[include]\n\tpath = ${nested.replaceAll('\\', '/')}\n`);
         const admin = git(linked[0]!, 'rev-parse', '--absolute-git-dir').replaceAll('\\', '/');
-        git(root, 'config', `includeIf.gitdir:${admin}/.path`, included);
+        git(root, 'config', `includeIf.gitdir:${admin}/.path`, conditional);
 
-        return () => appendFile(included, '\tlogAllRefUpdates = false\n');
+        return () => appendFile(nested, '\tlogAllRefUpdates = false\n');
       },
     ],
     [

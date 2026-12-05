@@ -201,7 +201,11 @@ export async function runSessionWorker(): Promise<void> {
     transactionChanges.add(s.snapshot.session.sessionId);
     s.snapshot.eventSeq++;
     s.snapshot.revision++;
-    s.snapshot.session.updatedAt = now();
+    // Telemetry is a measurement, not Session activity: it never moves `updatedAt` (list order).
+    if (kind !== 'telemetry') {
+      s.snapshot.session.updatedAt = now();
+    }
+
     const event = {
       sessionId: s.snapshot.session.sessionId,
       eventSeq: s.snapshot.eventSeq,
@@ -907,7 +911,7 @@ export async function runSessionWorker(): Promise<void> {
           },
         };
         run(
-          'INSERT INTO sessions(id,project,seq,ordinal,data,native,created_seq,archived_at,readiness,updated_at) VALUES(?,?,?,?,?,NULL,?,NULL,?,?)',
+          'INSERT INTO sessions(id,project,seq,ordinal,data,native,created_seq,archived_at,readiness,updated_at,provider) VALUES(?,?,?,?,?,NULL,?,NULL,?,?,?)',
           id,
           options.projectId,
           0,
@@ -916,6 +920,7 @@ export async function runSessionWorker(): Promise<void> {
           createdSeq,
           s.snapshot.session.readiness,
           date,
+          s.snapshot.session.providerId,
         );
         if (c.association) {
           associations.write(id, createdSeq, c.actor, c.association, Date.now());

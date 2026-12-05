@@ -42,6 +42,8 @@ export function createSessionTelemetryService(
     promise: Promise<MeasurementFact[]>;
     controller: AbortController;
     running: boolean;
+    /** The read settled without an observation: there is nothing to share from it. */
+    failed?: boolean;
     observedAt?: string;
     accountKey: string;
     generation: string;
@@ -282,6 +284,8 @@ export function createSessionTelemetryService(
 
         const now = Date.now();
         let cooldownUntil = now;
+        // A successful read of the account within the cooldown: its observation is shared state.
+        let sharedRead = false;
         for (const [cachedKey, previous] of jobs) {
           const expiresAt = previous.at + REFRESH_INTERVAL_MS;
           if (!previous.running && expiresAt <= now) {
@@ -293,6 +297,7 @@ export function createSessionTelemetryService(
             previous.accountKey === accountKey &&
             previous.generation !== binding.credentialGeneration
           ) {
+            sharedRead ||= !previous.running && !previous.failed;
             previous.controller.abort();
             cooldownUntil = Math.max(cooldownUntil, expiresAt);
           }
@@ -300,7 +305,18 @@ export function createSessionTelemetryService(
 
         // Within the account cooldown no new native read starts: the request joins the read of
         // this binding, or, after a credential renewal, sees the account's shared limits as they are.
+        // A failed read shares nothing: the request gets the cooldown signal instead.
         let job = jobs.get(key);
+        if (job && !job.running && job.failed) {
+          throw new TelemetryRateLimited(
+            Math.max(1, Math.ceil((REFRESH_INTERVAL_MS - now + job.at) / 1000)),
+          );
+        }
+
+        if (!job && cooldownUntil > now && !sharedRead) {
+          throw new TelemetryRateLimited(Math.ceil((cooldownUntil - now) / 1000));
+        }
+
         const shared = !job && cooldownUntil > now;
         if (
           !job &&
@@ -366,9 +382,15 @@ export function createSessionTelemetryService(
             created.observedAt = new Date().toISOString();
 
             return measurements;
-          }, signal).finally(() => {
-            created.running = false;
-          });
+          }, signal)
+            .catch((error: unknown) => {
+              created.failed = true;
+
+              throw error;
+            })
+            .finally(() => {
+              created.running = false;
+            });
           void created.promise.catch(() => undefined);
           jobs.set(key, created);
           job = created;

@@ -493,6 +493,23 @@ describe('Session telemetry refresh lifecycle', () => {
     expect(f.refresh).toHaveBeenCalledTimes(2);
   });
 
+  it('signals the cooldown instead of sharing a failed read of the account', async () => {
+    const f = fixture();
+    let now = Date.now();
+    vi.spyOn(Date, 'now').mockImplementation(() => now);
+    f.refresh.mockRejectedValue(new Error('Controlled native failure.'));
+    await f.request();
+    await vi.waitFor(() =>
+      expect(f.refreshState.mock.calls.some(([command]) => command.failed)).toBe(true),
+    );
+    now += 10_000;
+    await expect(f.request()).rejects.toMatchObject({ retryAfterSeconds: 20 });
+    // Nor after a credential renewal: there is no successful account state to show.
+    f.binding.mockResolvedValue({ accountScope: 'account', credentialGeneration: 'renewed' });
+    await expect(f.request()).rejects.toMatchObject({ retryAfterSeconds: 20 });
+    expect(f.refresh).toHaveBeenCalledOnce();
+  });
+
   it('rejects a generation change before durable admission without starting a native read', async () => {
     const f = fixture();
     f.binding.mockResolvedValueOnce({

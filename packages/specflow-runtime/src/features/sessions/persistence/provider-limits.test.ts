@@ -76,6 +76,27 @@ describe('shared provider account limits', () => {
     expect(used(limits.read('codex', 'a'))).toEqual({ kept: '3', newer: '2' });
   });
 
+  it('keeps at most 16 windows per account by dropping the least recently observed', () => {
+    const { limits } = fixture();
+    for (let index = 0; index < 16; index++) {
+      limits.observe(
+        'claude',
+        'a',
+        [window('w' + String(index).padStart(2, '0'), '1')],
+        `2026-10-31T12:00:${String(index).padStart(2, '0')}.000Z`,
+        false,
+      );
+    }
+
+    expect(() =>
+      limits.observe('claude', 'a', [window('new', '2')], '2026-10-31T12:00:10.500Z', false),
+    ).not.toThrow();
+    const windows = Object.keys(used(limits.read('claude', 'a')));
+    expect(windows).toHaveLength(16);
+    expect(windows).toContain('new');
+    expect(windows).not.toContain('w00');
+  });
+
   it('isolates providers and accounts and schedules one expiry per account reading', () => {
     const { limits, setTime } = fixture();
     limits.observe('claude', 'a', [window('five', '20')], '2026-10-31T12:00:05.000Z', false);

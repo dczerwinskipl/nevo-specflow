@@ -129,7 +129,11 @@ describe('Session schema v3', () => {
         updated_at: '2026-11-03T00:00:00.000Z',
       },
     ]);
-    expect(inspect((db) => db.prepare('PRAGMA user_version').get())).toEqual({ user_version: 3 });
+    expect(inspect((db) => db.prepare('PRAGMA user_version').get())).toEqual({ user_version: 4 });
+    // v4 backfills the provider column the account-limits fan-out looks up.
+    expect(inspect((db) => db.prepare('SELECT DISTINCT provider FROM sessions').all())).toEqual([
+      { provider: 'mock' },
+    ]);
     expect(
       inspect((db) => [
         db.prepare('SELECT count(*) AS n FROM session_associations').get(),
@@ -214,13 +218,13 @@ describe('Session schema v3', () => {
   it('refuses a newer schema version without changing it', async () => {
     directory = await mkdtemp(join(tmpdir(), 'nevo-session-schema-'));
     const db = new DatabaseSync(join(directory, 'sessions.sqlite'));
-    db.exec('CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL); PRAGMA user_version=4');
+    db.exec('CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL); PRAGMA user_version=5');
     db.close();
     await expect(openSessionStore({ directory, projectId: 'project' })).rejects.toMatchObject({
       code: 'SESSION_STORE_UNAVAILABLE',
     });
     expect(inspect((check) => check.prepare('PRAGMA user_version').get())).toEqual({
-      user_version: 4,
+      user_version: 5,
     });
   });
 });

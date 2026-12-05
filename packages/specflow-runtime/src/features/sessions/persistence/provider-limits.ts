@@ -4,7 +4,7 @@ import type {
   TelemetryReading,
 } from '@nevo/specflow-contracts/sessions';
 import type { StoreDatabase } from './database';
-import { fail, stable } from './encoding';
+import { stable } from './encoding';
 
 /** An account observation is a gauge: it is fresh for one minute after it was observed. */
 const LIMITS_FRESH_MS = 60_000;
@@ -20,7 +20,18 @@ const MAX_WINDOWS = 16;
 export function createProviderLimits(deps: StoreDatabase & { now(this: void): string }) {
   const { get, all, run, now } = deps;
 
-  /** Upserts the windows; a full snapshot also drops older windows it no longer reports. */
+  /** What readers see of the account: its window values and whether the reading is fresh. */
+  function visible(provider: string, account: string) {
+    const reading = read(provider, account);
+
+    return reading && stable([reading.value?.windows, reading.freshness === 'fresh']);
+  }
+
+  /**
+   * Upserts the windows; a full snapshot also drops older windows it no longer reports. Returns
+   * whether readers see a change: a window value, or a stale (or absent) reading turning fresh. A
+   * newer observation of the same values only renews the reading's freshness and its expiry.
+   */
   function observe(
     provider: string,
     account: string,
@@ -28,6 +39,7 @@ export function createProviderLimits(deps: StoreDatabase & { now(this: void): st
     observedAt: string,
     snapshot: boolean,
   ): boolean {
+    const before = visible(provider, account);
     let changed = false;
     for (const window of windows) {
       const stored = get(
@@ -88,7 +100,14 @@ export function createProviderLimits(deps: StoreDatabase & { now(this: void): st
       )?.count ?? 0,
     );
     if (count > MAX_WINDOWS) {
-      fail('SESSION_PAYLOAD_TOO_LARGE', 'Too many telemetry limit windows.');
+      // A bounded account reading never fails the native fact that grew it: the least recently
+      // observed windows give way.
+      run(
+        'DELETE FROM provider_limits WHERE rowid IN (SELECT rowid FROM provider_limits WHERE provider=? AND account=? ORDER BY observed_at,window LIMIT ?)',
+        provider,
+        account,
+        count - MAX_WINDOWS,
+      );
     }
 
     // The reading turns stale when its oldest window does; that instant invalidates its readers.
@@ -104,7 +123,7 @@ export function createProviderLimits(deps: StoreDatabase & { now(this: void): st
       run('DELETE FROM provider_limit_expiries WHERE provider=? AND account=?', provider, account);
     }
 
-    return true;
+    return visible(provider, account) !== before;
   }
 
   function staleAtOf(provider: string, account: string): number | undefined {

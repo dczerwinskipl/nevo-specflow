@@ -192,12 +192,13 @@ export function createSessionTelemetry(
   /**
    * Account limits changed (or turned stale) for every Session that may project them: those bound
    * to the account and those not bound to any account yet, which project the provider's current
-   * account. Each gets a deferred publication; authorization stays with each Session's read.
+   * account. Archived Sessions are skipped: they show the current reading when opened. Each gets a
+   * deferred publication; authorization stays with each Session's read.
    */
   function invalidateLimits(provider: string, account: string) {
     const due = Date.parse(now()) + PUBLICATION_WINDOW_MS;
     const sessions = all(
-      "SELECT s.id FROM sessions s LEFT JOIN provider_contexts c ON c.session=s.id WHERE json_extract(s.data,'$.snapshot.session.providerId')=? AND (c.scope IS NULL OR c.scope=?)",
+      'SELECT s.id FROM sessions s LEFT JOIN provider_contexts c ON c.session=s.id WHERE s.provider=? AND s.archived_at IS NULL AND (c.scope IS NULL OR c.scope=?)',
       provider,
       account,
     );
@@ -752,9 +753,10 @@ export function createSessionTelemetry(
 
     const { latestAt, ...reading } = shared;
 
-    // A failed refresh of this Session is superseded by any later account observation.
-    return failedAt && latestAt <= failedAt
-      ? { ...reading, freshness: 'stale', reason: 'REFRESH_FAILED' }
+    // A failed refresh of this Session explains a stale reading only: a fresh shared reading stays
+    // fresh, and any later account observation supersedes the failure.
+    return reading.freshness === 'stale' && failedAt && latestAt <= failedAt
+      ? { ...reading, reason: 'REFRESH_FAILED' }
       : reading;
   }
 

@@ -21,10 +21,11 @@ import { AsyncLocalStorage } from 'node:async_hooks';
  *
  * The scope memoises each verification once, including in-flight (coalesced) work.
  * It lives in an AsyncLocalStorage scope owned by exactly one request, so concurrent
- * requests never share results and nothing outlives the request. Callers that do not
- * enter a scope (create, close/integrate, archive, registry writes) always run the
- * full Git-backed verification at every step; `runGitFreeMutation` (existing-workspace
- * create with Git disabled) uses the read checks without a memo. Engines keep their own
+ * requests never share results and nothing outlives the request. Create proves the
+ * repository once per journal step (its checks share one scope, its effects and transitions
+ * stay outside) and once per Specification lookup; close/integrate, archive and registry
+ * writes run the full Git-backed verification at every step; `runGitFreeMutation`
+ * (existing-workspace create with Git disabled) uses the read checks without a memo. Engines keep their own
  * `readRegistry`, so wrapped/instrumented engines behave unchanged.
  */
 interface VerificationScope {

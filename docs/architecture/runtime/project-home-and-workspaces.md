@@ -76,6 +76,14 @@ checkout costs its own `rev-parse` pair and identity-marker ignore check, not a 
 registry file is read afresh each time, so a binding changed during the scan is still refused, and
 the next lookup or admission verifies everything again.
 
+Each step of Create's journal runs its checks (the planned Git effect, the target checkout's
+membership and identity, the pinned integration destination, the scaffold bytes) as one such scope:
+together they prove the repository once. The step's effect (the worktree, the identity marker, the
+scaffold, the commit, the registry binding) and its journal transition stay outside the scope, so
+every step verifies afresh after the previous step's effect, including on resume or recovery. A
+lock admission inside a step's checks (the completed step's journal read) proves the home again. A
+Create into an existing workspace with Git disabled keeps the disk checks of a read, not memoised.
+
 Create's admission scans every bound linked checkout (slug and key uniqueness, an unavailable
 source refuses). Its Git verification runs **before** the control lock, with the physical evidence
 every answer depends on pinned (`specs/admission-evidence.ts`): the checkout's `.git` file and

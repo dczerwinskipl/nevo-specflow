@@ -1,4 +1,4 @@
-# Do review — PR #297, HEAD `740501f77`
+# Do review — PR #297, HEAD `3d6ff8db7`
 
 Aktualne zrzuty po poprawkach z review właściciela. Nie wykonano merge.
 
@@ -6,7 +6,7 @@ Aktualne zrzuty po poprawkach z review właściciela. Nie wykonano merge.
 - Back: wspólne stany linku i lokalnego przycisku — hover (kolor/podkreślenie), pressed (tło), focus klawiatury (obrys/podkreślenie).
 - Stopka: jeden klikalny powód blokady zamiast powodu plus drugiej instrukcji. Walidacja inline, opis dostępności Create i prowadzenie do pola pozostają aktywne.
 
-Sekcja poniżej porównuje poprzedni HEAD `51fd65eea` z końcowym `740501f77`. Dalsza galeria porównuje bazowy main `6f2e1bc14` z końcowym HEAD. To deterministyczne rendery Storybook z AppShell/AppWorkspace. JSON/null na dole story workspace to sonda testowa, nie część produktu.
+Sekcja poniżej porównuje poprzedni HEAD `51fd65eea` z końcowym `3d6ff8db7`. Dalsza galeria porównuje bazowy main `6f2e1bc14` z końcowym HEAD. To deterministyczne rendery Storybook z AppShell/AppWorkspace. JSON/null na dole story workspace to sonda testowa, nie część produktu.
 
 ## Równe kafelki Ręcznie / Z agentem — desktop
 
@@ -62,6 +62,14 @@ Sekcja poniżej porównuje poprzedni HEAD `51fd65eea` z końcowym `740501f77`. D
 | ![Przed](followup-before-back-focus.png) | ![Po](followup-after-back-focus.png) |
 
 </details>
+
+## Dotyk — końcowy HEAD, pointer: coarse
+
+Back zachowuje pole dotyku 44 px. Sprawdzone również na telefonie w poziomie.
+
+| Telefon 375 × 812 | Landscape 844 × 390 |
+| --- | --- |
+| ![Touch phone](followup-after-touch-phone.png) | ![Touch landscape](followup-after-touch-landscape.png) |
 
 ## Cały slice — 13 par bazowego before / końcowego after
 

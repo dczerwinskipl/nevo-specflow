@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, waitFor } from 'storybook/test';
 import { TestServicesRouterContext } from '../../../test-support/app/TestServicesRouterContext';
 import { createSpecFlowAppServices } from '../../services';
+import { specificationsTarget } from './backParent';
 import { FlowBack } from './ApplicationLocation';
 
 const onBack = fn();
@@ -11,7 +12,7 @@ function Example() {
   return (
     <TestServicesRouterContext services={services}>
       <div className="grid justify-items-start gap-4 p-4">
-        <FlowBack label="Back to specifications" link={{ to: '/specs' }} />
+        <FlowBack label="Back to specifications" link={specificationsTarget('current')} />
         <FlowBack label="Back to ways to start" onBack={onBack} />
         <FlowBack label="Back unavailable" onBack={onBack} disabled />
       </div>

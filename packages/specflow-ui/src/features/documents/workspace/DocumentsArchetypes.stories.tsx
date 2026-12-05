@@ -108,9 +108,27 @@ type Scenario =
   | 'tree-notes'
   | 'plain'
   | 'long-tree'
-  | 'initial-content';
+  | 'initial-content'
+  | 'authoring-recovery';
 
 function treeFor(scenario: Scenario): DocumentTree {
+  if (scenario === 'authoring-recovery') {
+    const tree = treeFor('plain');
+
+    return {
+      ...tree,
+      documents: tree.documents.map((doc) =>
+        doc.id === 'ux'
+          ? {
+              ...doc,
+              authoring: { state: 'draft', revision: '1'.repeat(64) },
+              actions: { ...doc.actions, authoring: { available: true } },
+            }
+          : doc,
+      ),
+    };
+  }
+
   if (scenario === 'initial-content') {
     const tree = treeFor('plain');
 
@@ -287,6 +305,7 @@ function record(tree: DocumentTree, id: string): DocumentContent {
     ...(document.type ? { type: document.type } : { type: undefined }),
     kind: document.kind,
     mediaType: document.mediaType,
+    ...(document.authoring ? { authoring: document.authoring } : {}),
     size: document.size,
     editable: document.editable,
     ...(document.kind === 'text' && id !== 'huge'
@@ -323,6 +342,7 @@ function Workspace({
     let tree = treeFor(scenario);
     // The first create is refused (another change runs); a second attempt goes through.
     let creates = 0;
+    let authoringAttempts = 0;
     const defaults = createSpecFlowAppServices();
     const authStore = createAuthStore(defaults.authApi, {
       authenticationRequired: false,
@@ -408,6 +428,37 @@ function Workspace({
         },
         operateDocument: (_spec, input) => {
           calls.operateDocument(input);
+          if (scenario === 'authoring-recovery' && input.action === 'authoring') {
+            // The server applied it, but the first response of each operation is lost.
+            authoringAttempts++;
+            tree = {
+              ...tree,
+              documents: tree.documents.map((doc) =>
+                doc.id === input.documentId
+                  ? {
+                      ...doc,
+                      authoring: {
+                        state: input.state!,
+                        revision: String(authoringAttempts).padStart(64, '0'),
+                      },
+                    }
+                  : doc,
+              ),
+            };
+            if (authoringAttempts % 2 === 1) {
+              return Promise.reject(new Error('Connection lost after applying'));
+            }
+
+            return Promise.resolve({
+              operationId: input.operationId,
+              revision: String(authoringAttempts),
+              documents: [],
+              removedDocumentIds: [],
+              folders: [],
+              commit: { state: 'not-applicable' },
+            });
+          }
+
           if (input.action === 'classify' && input.documentId) {
             const id = input.type!;
             tree = {
@@ -1385,5 +1436,90 @@ export const DanglingTabWithUnsavedChanges: Story = {
     );
     await expect(confirm.getByText('Your unsaved changes to ux.md will be lost.')).toBeTruthy();
     await expect(confirm.getByRole('button', { name: 'Remove and discard changes' })).toBeTruthy();
+  },
+};
+
+/** Full router/workspace integration: recovery is independent of the selected document and tabs. */
+export const AuthoringRecoveryAcrossTabs: Story = {
+  args: { scenario: 'authoring-recovery', path: `/specs/${SPEC}/documents/ux` },
+  beforeEach: async () => {
+    await (await browserPage()).viewport(1440, 900);
+  },
+  play: async ({ userEvent, canvasElement }) => {
+    await settleViewport(1440, 900);
+    const screen = within(canvasElement.ownerDocument.body);
+    calls.operateDocument.mockClear();
+    for (const destination of ['unsupported', 'close-tab', 'close-all']) {
+      if (destination !== 'unsupported') {
+        await userEvent.click(await screen.findByRole('button', { name: /^ux\.md\s*UX/ }));
+      }
+
+      const selector = await screen.findByRole('button', {
+        name: /^Document status: (Draft|Ready)$/,
+      });
+      await waitFor(() => expect(selector).toBeEnabled());
+      const next = selector.textContent?.includes('Draft') ? 'Ready' : 'Draft';
+      selector.focus();
+      await userEvent.keyboard('{ArrowDown}');
+      await waitFor(() => expect(screen.getByRole('menu')).toBeVisible());
+      await userEvent.keyboard(next === 'Ready' ? '{End}{Enter}' : '{Home}{Enter}');
+      await screen.findByRole('button', { name: 'Check outcome' }, { timeout: 10000 });
+      if (destination === 'unsupported') {
+        await userEvent.click(screen.getByRole('button', { name: /^huge-log\.md$/ }));
+        await expect(screen.queryByRole('button', { name: /^Document status:/ })).toBeNull();
+      } else {
+        const menus = screen.getAllByRole('button', { name: 'More actions' });
+        await userEvent.click(menus[menus.length - 1]!);
+        await userEvent.click(
+          await screen.findByRole('menuitem', {
+            name: destination === 'close-tab' ? 'Close tab' : 'Close all documents',
+          }),
+        );
+      }
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Check outcome' }));
+      await waitFor(() =>
+        expect(screen.queryByRole('button', { name: 'Check outcome' })).toBeNull(),
+      );
+      const sent = calls.operateDocument.mock.calls;
+      await expect(sent[sent.length - 1]![0]).toEqual(sent[sent.length - 2]![0]);
+    }
+
+    await userEvent.click(await screen.findByRole('button', { name: /^ux\.md\s*UX/ }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Document status: Ready' })).toBeEnabled(),
+    );
+  },
+};
+
+export const AuthoringRecoveryFromMobileTree: Story = {
+  args: { scenario: 'authoring-recovery', path: `/specs/${SPEC}/documents/ux` },
+  globals: { viewport: { value: 'phone390', isRotated: false } },
+  beforeEach: async () => {
+    await (await browserPage()).viewport(390, 844);
+  },
+  play: async ({ userEvent, canvasElement }) => {
+    await settleViewport(390, 844);
+    const screen = within(canvasElement.ownerDocument.body);
+    calls.operateDocument.mockClear();
+    const selector = await screen.findByRole('button', { name: 'Document status: Draft' });
+    await waitFor(() => expect(selector).toBeEnabled());
+    await settleViewport(390, 844, () => selector);
+    selector.focus();
+    await userEvent.keyboard('{ArrowDown}');
+    await waitFor(() => expect(screen.getByRole('menu')).toBeVisible());
+    await userEvent.keyboard('{End}{Enter}');
+    await screen.findByRole('button', { name: 'Check outcome' }, { timeout: 10000 });
+    await userEvent.click(screen.getByRole('button', { name: 'Back to Documents' }));
+    await screen.findByRole('button', { name: 'Check outcome' }, { timeout: 10000 });
+    await userEvent.click(screen.getByRole('button', { name: 'Check outcome' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Check outcome' })).toBeNull());
+    await expect(calls.operateDocument.mock.calls[1]![0]).toEqual(
+      calls.operateDocument.mock.calls[0]![0],
+    );
+    await userEvent.click(await screen.findByRole('button', { name: /^ux\.md\s*UX/ }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Document status: Ready' })).toBeEnabled(),
+    );
   },
 };

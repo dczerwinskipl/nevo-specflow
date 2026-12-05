@@ -49,9 +49,13 @@ describe('brief operations', () => {
   });
 
   it('adds --task for a Task subject and --template only with template ids', () => {
-    const task = writeOperations(scope, { specId: 'S1', taskId: 'T1', templateIds: ['t'] }).map(
-      (operation) => operation.form,
-    );
+    const task = writeOperations(
+      {
+        ...scope,
+        operations: scope.operations.filter((operation) => operation !== 'documents.authoring'),
+      },
+      { specId: 'S1', taskId: 'T1', templateIds: ['t'] },
+    ).map((operation) => operation.form);
     expect(task.every((text) => text.includes('--task T1'))).toBe(true);
     expect(task.join('\n')).not.toContain('--template');
     expect(writeOperations(scope, form)[0]!.form).not.toContain('--template');

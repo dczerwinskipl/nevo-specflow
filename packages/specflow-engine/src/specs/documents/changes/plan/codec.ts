@@ -1,3 +1,4 @@
+import { isDocumentAuthoringRecord } from '../../../document-authoring';
 import { CATALOGUE_ID_PATTERN, DOCUMENT_ID_PATTERN } from '@nevo/specflow-contracts/documents';
 
 import { sha256Hex } from '../../../../hash';
@@ -133,6 +134,14 @@ function canonicalPlan(plan: DocumentChangePlan): Record<string, unknown> {
       ? {
           registry: {
             documents: plan.registry.documents.map((entry) => ({
+              ...(entry.authoring !== undefined
+                ? {
+                    authoring: {
+                      state: entry.authoring.state,
+                      generation: entry.authoring.generation,
+                    },
+                  }
+                : {}),
               id: entry.id,
               path: entry.path,
               type: entry.type,
@@ -566,10 +575,10 @@ function validateRegistry(value: unknown): PlannedRegistry {
       !isRecord(entry) ||
       !exactKeys(
         entry,
-        entry.baselineRevision === undefined
-          ? ['id', 'path', 'type']
-          : ['id', 'path', 'type', 'baselineRevision'],
+        ['id', 'path', 'type', 'baselineRevision', 'authoring'],
+        ['baselineRevision', 'authoring'],
       ) ||
+      (entry.authoring !== undefined && !isDocumentAuthoringRecord(entry.authoring)) ||
       typeof entry.id !== 'string' ||
       !DOCUMENT_ID.test(entry.id) ||
       typeof entry.path !== 'string' ||
@@ -583,6 +592,11 @@ function validateRegistry(value: unknown): PlannedRegistry {
     }
 
     return {
+      ...(entry.authoring !== undefined
+        ? {
+            authoring: entry.authoring,
+          }
+        : {}),
       id: entry.id,
       path: entry.path,
       type: entry.type,

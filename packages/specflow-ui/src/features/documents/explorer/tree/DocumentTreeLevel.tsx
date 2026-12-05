@@ -110,11 +110,21 @@ export function DocumentTreeLevel({
         }
         // The type is in the tooltip ("Type: UX", as the row menu says it) and read with the name.
         details={[
+          ...(!doc.dangling && doc.authoring?.state === 'draft'
+            ? [t('documents.authoring.draftDescription')]
+            : []),
           ...(type ? [t('documents.tree.typeOf', { type })] : []),
           ...(lead ? [t('documents.tree.mainNote')] : []),
           ...(state?.details ?? []),
         ]}
-        spokenDetail={type}
+        spokenDetail={[
+          type,
+          !doc.dangling && doc.authoring?.state === 'draft'
+            ? t('documents.authoring.draftDescription')
+            : undefined,
+        ]
+          .filter(Boolean)
+          .join(' · ')}
         current={context.active !== undefined && context.active === doc.id}
         disabled={context.locked}
         buttonRef={context.register('doc:' + doc.id)}

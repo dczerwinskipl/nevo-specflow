@@ -1,3 +1,4 @@
+import { authoringOf } from '@nevo/specflow-engine';
 import type { Action, DocumentContent, DocumentTree } from '@nevo/specflow-contracts/documents';
 import {
   DocumentError,
@@ -78,6 +79,7 @@ export function demoTree(documents: DemoSpecDocuments): DocumentTree {
     documents: tree.documents.map((document) => ({
       ...document,
       actions: {
+        ...(document.actions.authoring ? { authoring: write(document.actions.authoring) } : {}),
         rename: write(document.actions.rename),
         move: write(document.actions.move),
         delete: write(document.actions.delete),
@@ -159,6 +161,9 @@ export function demoContent(
     path: located.path,
     title: deriveDocumentTitle(located.path, text),
     classification: located.entry ? 'registered' : 'unclassified',
+    ...(located.entry && observed.kind === 'text'
+      ? { authoring: authoringOf(located.entry.authoring) }
+      : {}),
     ...(located.entry ? { type: located.entry.type } : {}),
     kind: observed.kind,
     mediaType: observed.mediaType,

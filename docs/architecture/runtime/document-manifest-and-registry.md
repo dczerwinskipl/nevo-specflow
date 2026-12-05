@@ -45,6 +45,9 @@ documents: # REQUIRED registry
     path: overview.md # relative to the Specification directory
     type: overview # document type id
     baselineRevision: <sha256> # optional, Engine-written: the initial content it wrote (template or generated)
+    authoring: # optional, explicit advisory declaration; Specification text documents only
+      state: draft # draft | ready
+      generation: <sha256> # a new generation for each explicit change; separate from content revision
 folders: # OPTIONAL: explicit folders that may hold no file (see below)
   - research
 ```
@@ -204,9 +207,48 @@ The Engine computes, as a pure function of the registry, the persisted requireme
   archive per-file limit, or the traversal reaches its own bound (Limits) before finishing (conservative: Close would
   likely refuse). Symlinks and special entries found by the traversal are the `skipped-entry` issue (Close refuses
   them), whether or not the listing was truncated.
-- Completeness is **not** acceptance. No code path marks a document or a Specification "ready", "accepted" or
-  "approved" in the manifest. A readiness check, when it exists, is a separate validation capability that
-  returns results.
+- Completeness is **not** acceptance. No code path stores validation, review or workflow approval
+  in the manifest. The bounded exception is the owner-approved `documents[].authoring` declaration
+  below; it is not a validation result and creates no workflow gate.
+
+## Explicit authoring declaration (#232)
+
+The Engine MAY persist `authoring: { state: draft | ready, generation: <sha256> }` on a
+registered Specification document. Both fields are required together and unknown nested keys
+are rejected. Task manifests do not support this record. Missing metadata stays absent;
+reads MUST NOT backfill it or infer readiness. New registered text documents start Draft,
+including Create, import and classification. Non-text files do not acquire a declaration.
+
+`ready` is an explicit author declaration about saved content. It is not approval, completeness,
+commit state or a workflow result. Save, external edits and reverting to the baseline MUST retain
+the declaration; only an explicit authoring operation changes it. Rename/move retain the record;
+deletion removes it with the registration. There is no new Save, workflow or Close gate.
+
+`POST /api/specs/:specId/document-operations` accepts `action: authoring`, `kind: document`,
+`documentId`, `state`, `expectedRevision` (saved bytes), `expectedAuthoringRevision` (the read
+metadata validator), and `operationId`. It requires `spec.manage`. Engine admission checks
+registered text applicability independently of content editability, both revisions and active
+source. Reservation rechecks saved content and the manifest under the control lock, and checks
+attempt holds for both the logical document and `specification.yaml`. A changed precondition
+refuses with `DOCUMENT_REVISION_CONFLICT` before writing. The usual best-effort external-editor
+observation guarantee remains unchanged.
+
+Only the manifest is written, through the existing journal/queue/ledger writer. The operation
+reports the logical document without replacing its bytes or baseline. Exact uncertain retries
+reuse the same operation ID/body. A changed declaration's generation is the SHA-256 of
+`operationId + ':' + documentId`; new registrations use their creation operation identity.
+The read validator hashes the canonical `[state, generation]` (or `null` for absence), so an
+ABA transition cannot restore an older validator. Selecting the current state changes nothing.
+
+The tree and JSON content expose optional `authoring: { state?, revision }` for registered text;
+the tree's `actions.authoring` reports policy/claim availability. The tree revision includes
+manifest bytes. JSON representation freshness includes authoring metadata; exact content
+revision queries and raw downloads continue to refer only to saved bytes.
+
+This is a pre-release strict-parser extension, not a bulk migration: older binaries reject a
+manifest containing authoring metadata. Engine, Runtime and CLI must come from the same updated
+build before writing declarations. Later serializer rewrites and durable-plan replay MUST retain
+the complete authoring record. Specifications without it continue to parse without writes.
 
 ## Windows-hosted paths
 

@@ -1,3 +1,4 @@
+import { DocumentAuthoringRecovery } from '../authoring/DocumentAuthoringRecovery';
 import { useState, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -135,6 +136,7 @@ export function DocumentsTreePanel({
         {t('specification.viewDocuments')}
       </h1>
       <SessionRecoveryNotice specId={specId} />
+      <DocumentAuthoringRecovery />
       {tree.isPending || !tree.data ? (
         <TreePane>
           {preamble}

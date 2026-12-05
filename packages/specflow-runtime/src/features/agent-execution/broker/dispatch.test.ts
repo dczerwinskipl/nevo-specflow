@@ -62,6 +62,45 @@ function fixture() {
 }
 
 describe('agent broker dispatch', () => {
+  it('routes an explicit authoring declaration through the same owned execution and rejects cross-specification declarations', async () => {
+    const f = fixture();
+    const capability = f.turn('inv-authoring', 'S1');
+    const operate = vi.fn<BrokerDocuments['operate']>().mockImplementation((_spec, input) =>
+      Promise.resolve({
+        operationId: input.operationId,
+        revision: 'tree',
+        documents: [],
+        removedDocumentIds: [],
+        folders: [],
+        commit,
+      }),
+    );
+    f.documents.operate = operate;
+    const operation = {
+      name: 'documents.authoring',
+      specId: 'S1',
+      documentId: 'notes',
+      state: 'ready',
+      expectedRevision: 'content',
+      expectedAuthoringRevision: 'a'.repeat(64),
+    };
+    const result = await f.dispatcher.handle(f.request(capability.value, operation));
+    expect(result).toMatchObject({ ok: true, value: { operation: 'documents.authoring' } });
+    expect(operate).toHaveBeenCalledWith(
+      'S1',
+      expect.objectContaining({
+        action: 'authoring',
+        state: 'ready',
+        expectedAuthoringRevision: 'a'.repeat(64),
+      }),
+      expect.objectContaining({ operationId: 'inv-authoring' }),
+    );
+    const refused = await f.dispatcher.handle(
+      f.request(capability.value, { ...operation, specId: 'S2' }),
+    );
+    expect(refused).toMatchObject({ ok: false, error: { code: 'AGENT_SCOPE_REFUSED' } });
+  });
+
   it('runs an in-scope write as the Turn’s owned execution with a derived operation id', async () => {
     const f = fixture();
     const a = f.turn('inv-a', 'S1');
@@ -95,6 +134,7 @@ describe('agent broker dispatch', () => {
             'documents.create',
             'documents.save',
             'documents.classify',
+            'documents.authoring',
           ],
         },
       },

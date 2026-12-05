@@ -103,10 +103,23 @@ export interface ClassifyRequest {
   readonly expectedRevision: string;
 }
 
+export interface AuthoringRequest {
+  readonly action: 'authoring';
+  readonly documentId: string;
+  readonly state: import('@nevo/specflow-contracts/documents').DocumentAuthoringState;
+  readonly expectedRevision: string;
+  readonly expectedAuthoringRevision: string;
+}
+
 export type StructuralRequest = RenameRequest | MoveRequest | DeleteRequest | ClassifyRequest;
 
 export type DocumentChangeRequest =
-  SaveRequest | SaveAllRequest | CreateRequest | FolderRequest | StructuralRequest;
+  | SaveRequest
+  | SaveAllRequest
+  | CreateRequest
+  | FolderRequest
+  | StructuralRequest
+  | AuthoringRequest;
 
 function invalid(message: string): Error {
   return documentChangeError('operation-invalid', message);
@@ -117,8 +130,35 @@ function invalid(message: string): Error {
  * apply to which action is decided here: a missing required field and a field that does not belong
  * are both `DOCUMENT_OPERATION_INVALID`.
  */
-export function normalizeDocumentOperationInput(input: DocumentOperationInput): StructuralRequest {
+export function normalizeDocumentOperationInput(
+  input: DocumentOperationInput,
+): StructuralRequest | AuthoringRequest {
   const target = targetOf(input);
+  if (input.action === 'authoring') {
+    if (
+      target.kind !== 'document' ||
+      input.state === undefined ||
+      input.expectedAuthoringRevision === undefined ||
+      input.name !== undefined ||
+      input.type !== undefined ||
+      input.targetFolder !== undefined
+    ) {
+      throw invalid('Authoring requires a document, state and metadata revision only.');
+    }
+
+    return {
+      action: 'authoring',
+      documentId: target.documentId,
+      state: input.state,
+      expectedRevision: input.expectedRevision,
+      expectedAuthoringRevision: input.expectedAuthoringRevision,
+    };
+  }
+
+  if (input.state !== undefined || input.expectedAuthoringRevision !== undefined) {
+    throw invalid('Authoring fields do not apply to this action.');
+  }
+
   const unexpected = (...fields: ('name' | 'targetFolder' | 'type')[]): void => {
     for (const field of fields) {
       if (input[field] !== undefined) {

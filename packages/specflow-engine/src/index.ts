@@ -1,4 +1,5 @@
 // Supported application and transport boundary. Test/fixture internals live in ./testing.
+export { authoringOf, initialDocumentAuthoring } from './specs/document-authoring';
 export {
   admitWorkspaceExecution,
   markWorkspaceExecutionDispatched,

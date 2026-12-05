@@ -1,5 +1,6 @@
 import { documentChangeError } from '../errors';
 import { planCreate, planFolder } from './create';
+import { planAuthoring } from './authoring';
 import type { PlanResult } from './draft';
 import type { DocumentChangeRequest } from './request';
 import { planSave, planSaveAll } from './save';
@@ -28,6 +29,8 @@ export function planDocumentChange(
   }
 
   switch (request.action) {
+    case 'authoring':
+      return planAuthoring(snapshot, request, options);
     case 'save':
       return planSave(snapshot, request);
     case 'save-all':
@@ -78,6 +81,11 @@ function assertTaskAction(request: DocumentChangeRequest): void {
     case 'folder':
     case 'move':
       throw documentChangeError('operation-invalid', 'A Task has no folders.');
+    case 'authoring':
+      throw documentChangeError(
+        'operation-invalid',
+        'Task documents do not have authoring declarations.',
+      );
     case 'classify':
       throw documentChangeError(
         'operation-invalid',

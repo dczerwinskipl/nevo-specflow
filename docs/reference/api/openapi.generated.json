@@ -2971,6 +2971,12 @@
               {
                 "type": "string",
                 "enum": [
+                  "authoring"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
                   "workflow"
                 ]
               },
@@ -35864,7 +35870,7 @@
         "tags": [
           "Documents"
         ],
-        "description": "Rename, move, delete or classify a registered/unclassified document or folder under spec.manage. OperationId is idempotency key; expectedRevision and path constraints are rechecked. A classified u- document receives a new registered id; clients follow the returned identity. Commit state is independent of whether disk write succeeded.",
+        "description": "Rename, move, delete or classify a document/folder, or explicitly declare saved registered Specification text Draft/Ready with action authoring, under spec.manage. Authoring requires state plus saved-content and authoring metadata revisions; it changes no content or workflow state. OperationId is idempotency key; expectedRevision and path constraints are rechecked. A classified u- document receives a new registered id; clients follow the returned identity. Commit state is independent of whether disk write succeeded.",
         "requestBody": {
           "required": true,
           "content": {
@@ -35906,8 +35912,34 @@
                         "enum": [
                           "classify"
                         ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "authoring"
+                        ]
                       }
                     ]
+                  },
+                  "state": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "draft"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "ready"
+                        ]
+                      }
+                    ]
+                  },
+                  "expectedAuthoringRevision": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
                   },
                   "kind": {
                     "anyOf": [
@@ -37079,6 +37111,35 @@
                               }
                             ]
                           },
+                          "authoring": {
+                            "type": "object",
+                            "required": [
+                              "revision"
+                            ],
+                            "properties": {
+                              "state": {
+                                "anyOf": [
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "draft"
+                                    ]
+                                  },
+                                  {
+                                    "type": "string",
+                                    "enum": [
+                                      "ready"
+                                    ]
+                                  }
+                                ]
+                              },
+                              "revision": {
+                                "type": "string",
+                                "pattern": "^[a-f0-9]{64}$"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
                           "type": {
                             "type": "string",
                             "pattern": "^[a-z][a-z0-9-]{0,31}$"
@@ -37208,6 +37269,92 @@
                             ],
                             "properties": {
                               "save": {
+                                "type": "object",
+                                "required": [
+                                  "available"
+                                ],
+                                "properties": {
+                                  "available": {
+                                    "type": "boolean"
+                                  },
+                                  "reason": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "protected"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "root"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "archived"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "branch-protected"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "branch-not-allowed"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "commit-blocked"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "git-policy-invalid"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "busy"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "not-editable"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "dangling"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "attempt-commit"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "retryAfterMs": {
+                                    "type": "integer",
+                                    "minimum": 0
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              "authoring": {
                                 "type": "object",
                                 "required": [
                                   "available"
@@ -39076,7 +39223,7 @@
         "tags": [
           "Documents"
         ],
-        "description": "Read one registered or unclassified Specification document by id. Requires spec.view. Optional revision requests exactly that version; unavailable revision is 409 DOCUMENT_REVISION_UNAVAILABLE, never a fallback to latest. Text is returned as JSON; image/binary content has metadata only and is read through the raw route. Response ETag covers the revision; If-None-Match may answer 304. Client selection follows the returned id after classifying an unregistered file.",
+        "description": "Read one registered or unclassified Specification document by id. Requires spec.view. Optional revision requests exactly that version; unavailable revision is 409 DOCUMENT_REVISION_UNAVAILABLE, never a fallback to latest. Text is returned as JSON; image/binary content has metadata only and is read through the raw route. Response ETag covers the full JSON representation, including authoring metadata; If-None-Match may answer 304. Client selection follows the returned id after classifying an unregistered file.",
         "parameters": [
           {
             "schema": {
@@ -39161,6 +39308,35 @@
                         }
                       ]
                     },
+                    "authoring": {
+                      "type": "object",
+                      "required": [
+                        "revision"
+                      ],
+                      "properties": {
+                        "state": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "draft"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "ready"
+                              ]
+                            }
+                          ]
+                        },
+                        "revision": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        }
+                      },
+                      "additionalProperties": false
+                    },
                     "type": {
                       "type": "string",
                       "pattern": "^[a-z][a-z0-9-]{0,31}$"
@@ -39210,6 +39386,9 @@
                 }
               }
             }
+          },
+          "304": {
+            "description": "Not modified: the representation identified by the request `If-None-Match` is current."
           },
           "400": {
             "description": "The request does not match the route schema: the request error with `code` `FST_ERR_VALIDATION`.",
@@ -49698,8 +49877,34 @@
                         "enum": [
                           "classify"
                         ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "authoring"
+                        ]
                       }
                     ]
+                  },
+                  "state": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "draft"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "ready"
+                        ]
+                      }
+                    ]
+                  },
+                  "expectedAuthoringRevision": {
+                    "type": "string",
+                    "pattern": "^[a-f0-9]{64}$"
                   },
                   "kind": {
                     "anyOf": [
@@ -50557,6 +50762,35 @@
                           ]
                         }
                       ]
+                    },
+                    "authoring": {
+                      "type": "object",
+                      "required": [
+                        "revision"
+                      ],
+                      "properties": {
+                        "state": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "draft"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "ready"
+                              ]
+                            }
+                          ]
+                        },
+                        "revision": {
+                          "type": "string",
+                          "pattern": "^[a-f0-9]{64}$"
+                        }
+                      },
+                      "additionalProperties": false
                     },
                     "type": {
                       "type": "string",

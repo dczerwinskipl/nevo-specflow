@@ -31,6 +31,7 @@ export interface AgentCommandEntry {
     | 'documents.create'
     | 'documents.save'
     | 'documents.classify'
+    | 'documents.authoring'
     | 'tasks.create'
     | 'tasks.edit'
     | 'tasks.remove'
@@ -155,6 +156,14 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     form: (c) =>
       `specs documents classify ${c.specId} <document-id>${documentTask(c)} --type <type> --expected-revision <revision>`,
     purpose: 'Give a registered document its type.',
+  },
+  'specs documents authoring': {
+    placement: 'brokered',
+    operation: 'documents.authoring',
+    form: (c) =>
+      `specs documents authoring ${c.specId} <document-id> --state (draft | ready) --expected-revision <content-revision> --expected-authoring-revision <metadata-revision>`,
+    purpose:
+      'Explicitly declare saved Specification text Draft or Ready; editing alone never changes this declaration.',
   },
   'tasks create': {
     placement: 'brokered',

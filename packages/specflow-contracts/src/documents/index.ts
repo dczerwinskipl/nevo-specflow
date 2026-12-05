@@ -4,6 +4,7 @@ import { SpecIdSchema } from '../identifiers';
 import { IdSchema } from './vocabulary';
 
 export * from '../identifiers';
+export * from './authoring';
 export * from './catalogue';
 export * from './definition';
 export * from './definition-files';

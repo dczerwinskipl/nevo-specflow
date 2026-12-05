@@ -144,6 +144,9 @@ export function updateManifestRegistry(
 
 function plainDocuments(documents: readonly ManifestDocument[]): unknown[] {
   return documents.map((item) => ({
+    ...(item.authoring !== undefined
+      ? { authoring: { state: item.authoring.state, generation: item.authoring.generation } }
+      : {}),
     id: item.id,
     path: item.path,
     type: item.type,

@@ -4,6 +4,7 @@ import type {
   ArchetypeInfo,
   ArchetypeTemplateInfo,
   ContentKind,
+  DocumentAuthoring,
   DocumentIssue,
   DocumentTree,
   DocumentTypeInfo,
@@ -43,7 +44,14 @@ const formatGlyph = {
  * image, any other file). An
  * unknown or missing name never fails, it falls back to the format; an untyped file keeps it.
  */
-export function documentRowGlyph(document: { kind?: ContentKind }, typeIcon?: string): IconGlyph {
+export function documentRowGlyph(
+  document: { kind?: ContentKind; authoring?: DocumentAuthoring },
+  typeIcon?: string,
+): IconGlyph {
+  if (document.authoring?.state === 'draft') {
+    return productIcons.documentDraft;
+  }
+
   return documentTypeIcon(typeIcon) ?? formatGlyph[document.kind ?? 'text'];
 }
 

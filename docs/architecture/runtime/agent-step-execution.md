@@ -185,7 +185,7 @@ case runs with operation id `uuidv8(sha256(invocationId, requestId))`, so a clie
 replay and the same request id under another invocation is another operation.
 
 **Operations** (`AGENT_BROKER_OPERATIONS`): `scope.describe` (always), `documents.create`,
-`documents.save`, `documents.classify`, `tasks.create`, `tasks.edit`, `tasks.remove`,
+`documents.save`, `documents.classify`, `documents.authoring`, `tasks.create`, `tasks.edit`, `tasks.remove`,
 `workflow.finish`. A
 `workflow.finish` answers `recorded`, `replaced` or `replayed`; it is applied only by the finalize.
 
@@ -208,7 +208,7 @@ Derived by the Engine (`workflow/agent/scope/`), enforced by the broker:
 
 | Turn                                         | Writes                                                                                                                                                                                                                                               |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ad-hoc` (an associated Session, no attempt) | `documents.create`, `documents.save`, `documents.classify` of the home Specification                                                                                                                                                                 |
+| `ad-hoc` (an associated Session, no attempt) | `documents.create`, `documents.save`, `documents.classify`, `documents.authoring` of the home Specification                                                                                                                                          |
 | `attempt`                                    | documents of the subject (a Task subject: its Task's documents only); `tasks.create`, `tasks.edit`, `tasks.remove` and the documents of the step's Task drafts only when the step declares `produces: tasks`; `workflow.finish` of the bound attempt |
 
 A Task drafted in an attempt is recorded with origin `produced` by that step and attempt; an agent
@@ -417,3 +417,11 @@ Specifications in different worktrees run concurrently, up to the project's
 Runtime runs no agent (`demo`; its routes answer 503 `WORKFLOW_UNAVAILABLE`). Unattended
 continuation (F01), an MCP transport over the broker, and Activity history step events are not
 implemented.
+
+### Explicit document authoring declarations (#232)
+
+`documents.authoring` and `specs documents authoring` are brokered writes for a Specification
+subject (ad-hoc or attempt), never a Task subject or Task draft. They carry the target state,
+saved-content revision and authoring metadata validator. The broker derives the operation ID
+and actor exactly as for Save and passes the Turn-owned execution into the same Engine writer.
+No write or finish silently declares Ready; the agent must explicitly call this operation.

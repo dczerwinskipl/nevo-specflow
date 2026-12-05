@@ -210,7 +210,7 @@ async function writeNew(
   fingerprint: string,
 ): Promise<DocumentChangeResult> {
   let deadline: number | undefined;
-  let admitted = await admit(rt, target, request, 1);
+  let admitted = await admit(rt, target, request, 1, operationId);
   let replanned = false;
   await rt.hooks.beforeJournalWrite?.('reserved');
   for (let delay = BUSY_POLL_MS; ; delay = Math.min(delay * 2, 500)) {
@@ -228,7 +228,7 @@ async function writeNew(
         }
 
         replanned = true;
-        admitted = await admit(rt, target, request, 2);
+        admitted = await admit(rt, target, request, 2, operationId);
         break;
       case 'busy':
         deadline ??= rt.now().getTime() + rt.busyWaitMs;
@@ -258,10 +258,14 @@ async function admit(
   target: DocumentContainerRef,
   request: DocumentWriteRequest,
   attempt: number,
+  operationId: string,
 ): Promise<AdmittedDocumentChange> {
   let admitted: AdmittedDocumentChange;
   try {
-    admitted = await admitDocumentChange(rt.engine, target, request, rt.options);
+    admitted = await admitDocumentChange(rt.engine, target, request, {
+      ...rt.options,
+      operationId,
+    });
   } catch (error) {
     throw new AdmissionFailure(error);
   }

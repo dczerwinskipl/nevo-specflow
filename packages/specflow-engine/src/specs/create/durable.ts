@@ -27,7 +27,7 @@ import {
   validateNewGitReservation,
 } from './git/worktree';
 
-import { runGitFreeMutation } from '../../project/request-verification-memo';
+import { runGitFreeMutation, runVerifiedMutation } from '../../project/request-verification-memo';
 import { readProjectGitPolicy } from '../../version-control/worktrees/config';
 import { readWorkspaceSpecification } from '../repository';
 import {
@@ -334,7 +334,7 @@ async function createWithVerifiedIntent(
         case 'completed': {
           // Retrying a completed create must remain idempotent after legitimate
           // human edits: verify canonical identity, not the original scaffold bytes.
-          await verifyResult(engine, record);
+          await stepChecks(() => verifyResult(engine, record));
 
           return resultOf(record);
         }
@@ -350,7 +350,7 @@ async function createWithVerifiedIntent(
             );
           }
 
-          const state = await inspectPlannedGitEffect(engine, record);
+          const state = await stepChecks(() => inspectPlannedGitEffect(engine, record));
           if (state === 'present') {
             record = await transition(engine, record, 'git-provisioned', options.onStage);
           } else if (state === 'absent') {
@@ -366,13 +366,13 @@ async function createWithVerifiedIntent(
 
         case 'reserved': {
           if (record.target.kind === 'new-worktree') {
-            await validateNewGitReservation(engine, record);
+            await stepChecks(() => validateNewGitReservation(engine, record));
             record = await transition(engine, record, 'git-initiated', options.onStage);
             // WorktreePort owns every filesystem/Git side effect. The durable
             // git-initiated transition was committed above, before this call.
             await createPlannedGitWorktree(engine, record);
             await afterEffect?.('git');
-            if ((await inspectPlannedGitEffect(engine, record)) !== 'present') {
+            if ((await stepChecks(() => inspectPlannedGitEffect(engine, record))) !== 'present') {
               throw recovery('Created Git worktree does not match the recorded intent.');
             }
 
@@ -386,13 +386,13 @@ async function createWithVerifiedIntent(
 
         case 'git-provisioned': {
           if (record.target.kind === 'new-worktree') {
-            if ((await inspectPlannedGitEffect(engine, record)) !== 'present') {
+            if ((await stepChecks(() => inspectPlannedGitEffect(engine, record))) !== 'present') {
               throw recovery('Managed Git worktree changed before identity provisioning.');
             }
 
             record = await ensureLinkedIdentity(engine, record);
           } else {
-            await requireRegisteredTarget(engine, record);
+            await stepChecks(() => requireRegisteredTarget(engine, record));
           }
 
           record = await transition(engine, record, 'manifest-writing', options.onStage);
@@ -400,7 +400,7 @@ async function createWithVerifiedIntent(
         }
 
         case 'manifest-writing': {
-          await requireTargetIdentity(engine, record);
+          await stepChecks(() => requireTargetIdentity(engine, record));
           await writeScaffoldWithEvidence(
             engine,
             record,
@@ -413,7 +413,7 @@ async function createWithVerifiedIntent(
         }
 
         case 'manifest-written': {
-          await verifyScaffold(engine, record);
+          await stepChecks(() => verifyScaffold(engine, record));
           if (record.commit) {
             // The commit intent (parent HEAD) is durable BEFORE the Git effect.
             const parentHead = await openVersionControl(engine).commits.head(
@@ -434,8 +434,10 @@ async function createWithVerifiedIntent(
         }
 
         case 'commit-writing': {
-          await requireTargetIdentity(engine, record);
-          await verifyScaffold(engine, record);
+          await stepChecks(async () => {
+            await requireTargetIdentity(engine, record);
+            await verifyScaffold(engine, record);
+          });
           const commitSha = await ensureScaffoldCommitted(engine, record);
           await afterEffect?.('commit');
           record = await transition(engine, record, 'commit-written', options.onStage, {
@@ -445,15 +447,19 @@ async function createWithVerifiedIntent(
         }
 
         case 'commit-written': {
-          await requireTargetIdentity(engine, record);
-          await verifyScaffold(engine, record);
+          await stepChecks(async () => {
+            await requireTargetIdentity(engine, record);
+            await verifyScaffold(engine, record);
+          });
           record = await transition(engine, record, 'registry-writing', options.onStage);
           continue;
         }
 
         case 'registry-writing': {
-          await requireTargetIdentity(engine, record);
-          await verifyScaffold(engine, record);
+          await stepChecks(async () => {
+            await requireTargetIdentity(engine, record);
+            await verifyScaffold(engine, record);
+          });
           await commitBinding(engine, record);
           await afterEffect?.('registry');
           record = await transition(engine, record, 'registry-linked', options.onStage);
@@ -461,7 +467,7 @@ async function createWithVerifiedIntent(
         }
 
         case 'registry-linked': {
-          await verifyResult(engine, record);
+          await stepChecks(() => verifyResult(engine, record));
           record = await transition(engine, record, 'completed', options.onStage);
           continue;
         }
@@ -510,6 +516,16 @@ async function rejectInvalidReservedReplay(
       throw error;
     }
   }
+}
+
+/**
+ * The checks of one journal step, which only read, as one verification scope: together they prove
+ * the repository once instead of once per check. A step's effect (the worktree, the identity marker,
+ * the scaffold, the commit, the registry binding) and its transition stay outside, so every step
+ * verifies afresh after the previous step's effect.
+ */
+function stepChecks<T>(check: () => Promise<T>): Promise<T> {
+  return runVerifiedMutation(check);
 }
 
 async function transition(

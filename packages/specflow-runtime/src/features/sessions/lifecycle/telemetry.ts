@@ -348,6 +348,10 @@ export function createSessionTelemetryService(
             generation: binding.credentialGeneration,
           };
           created.promise = within(async () => {
+            // Stamped when the read is requested, never when it completes or is written: providers
+            // report no observation time, and a slow read must not overwrite a native event that
+            // arrived while it was in flight.
+            const requestedAt = new Date().toISOString();
             const measurements = await provider.refresh({ groups: input.groups, binding }, signal);
             signal.throwIfAborted();
             for (const measurement of measurements) {
@@ -379,7 +383,7 @@ export function createSessionTelemetryService(
               );
             }
 
-            created.observedAt = new Date().toISOString();
+            created.observedAt = requestedAt;
 
             return measurements;
           }, signal)

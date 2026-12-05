@@ -76,6 +76,24 @@ describe('shared provider account limits', () => {
     expect(used(limits.read('codex', 'a'))).toEqual({ kept: '3', newer: '2' });
   });
 
+  it('never resurrects a window a later full snapshot dropped, nor renews one from before it', () => {
+    const { limits } = fixture();
+    limits.observe('codex', 'a', [window('gone', '80')], '2026-10-31T12:00:01.000Z', false);
+    limits.observe('codex', 'a', [window('kept', '10')], '2026-10-31T12:00:10.000Z', true);
+    expect(used(limits.read('codex', 'a'))).toEqual({ kept: '10' });
+    // Observed before the snapshot, delivered after it: superseded, whatever the window.
+    expect(
+      limits.observe('codex', 'a', [window('gone', '85')], '2026-10-31T12:00:05.000Z', false),
+    ).toBe(false);
+    expect(
+      limits.observe('codex', 'a', [window('kept', '5')], '2026-10-31T12:00:05.000Z', false),
+    ).toBe(false);
+    expect(used(limits.read('codex', 'a'))).toEqual({ kept: '10' });
+    // A later observation of the dropped window is new state again.
+    limits.observe('codex', 'a', [window('gone', '90')], '2026-10-31T12:00:11.000Z', false);
+    expect(used(limits.read('codex', 'a'))).toEqual({ gone: '90', kept: '10' });
+  });
+
   it('keeps at most 16 windows per account by dropping the least recently observed', () => {
     const { limits } = fixture();
     for (let index = 0; index < 16; index++) {

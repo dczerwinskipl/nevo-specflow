@@ -70,6 +70,7 @@ export function initializeSessionSchema(db: DatabaseSync, get: StoreDatabase['ge
     CREATE TABLE IF NOT EXISTS provider_limits(provider TEXT NOT NULL,account TEXT NOT NULL,window TEXT NOT NULL,observed_at TEXT NOT NULL,data TEXT NOT NULL,PRIMARY KEY(provider,account,window));
     CREATE TABLE IF NOT EXISTS provider_limit_expiries(provider TEXT NOT NULL,account TEXT NOT NULL,due INTEGER NOT NULL,PRIMARY KEY(provider,account));
     CREATE INDEX IF NOT EXISTS provider_limit_expiries_due ON provider_limit_expiries(due);
+    CREATE TABLE IF NOT EXISTS provider_limit_snapshots(provider TEXT NOT NULL,account TEXT NOT NULL,observed_at TEXT NOT NULL,PRIMARY KEY(provider,account));
     CREATE TABLE IF NOT EXISTS session_associations(session TEXT PRIMARY KEY REFERENCES sessions(id),spec TEXT NOT NULL,created_seq INTEGER NOT NULL,origin TEXT NOT NULL CHECK(origin IN ('user','workflow')),actor TEXT NOT NULL,created INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS session_associations_spec ON session_associations(spec,created_seq);
     CREATE TABLE IF NOT EXISTS session_association_tasks(session TEXT NOT NULL REFERENCES session_associations(session),task TEXT NOT NULL,origin TEXT NOT NULL CHECK(origin IN ('user','workflow')),added INTEGER NOT NULL,PRIMARY KEY(session,task));

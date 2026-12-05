@@ -510,6 +510,31 @@ describe('Session telemetry refresh lifecycle', () => {
     expect(f.refresh).toHaveBeenCalledOnce();
   });
 
+  it('stamps a refresh observation when the read is requested, not when it completes', async () => {
+    const f = fixture();
+    const native = deferred<MeasurementFact[]>();
+    let requestedAt = '';
+    f.refresh.mockImplementation(() => {
+      requestedAt = new Date().toISOString();
+
+      return native.promise;
+    });
+    await f.request();
+    await vi.waitFor(() => expect(requestedAt).not.toBe(''));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const completedAt = new Date().toISOString();
+    native.resolve([measurement]);
+    await vi.waitFor(() =>
+      expect(f.commands.some((command) => command.op === 'telemetry-observations')).toBe(true),
+    );
+    const published = f.commands.find((command) => command.op === 'telemetry-observations');
+    expect(published?.op === 'telemetry-observations' && published.observedAt).toBeTruthy();
+    if (published?.op === 'telemetry-observations') {
+      expect(published.observedAt! <= requestedAt).toBe(true);
+      expect(published.observedAt! < completedAt).toBe(true);
+    }
+  });
+
   it('rejects a generation change before durable admission without starting a native read', async () => {
     const f = fixture();
     f.binding.mockResolvedValueOnce({

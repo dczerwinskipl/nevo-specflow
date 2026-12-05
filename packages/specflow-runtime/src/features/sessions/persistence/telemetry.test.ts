@@ -1782,6 +1782,26 @@ describe('account limits shared by the Sessions of a provider account', () => {
     expect(f.events).toHaveLength(before + 1);
   });
 
+  it('never lets a slow refresh read overwrite a native event that arrived while it was in flight', () => {
+    const f = sharedFixture();
+    const s = f.session('codex', 'account-a');
+    const t = f.turn(s);
+    // The read is requested at 12:00:05 (its observation time); a native event lands at 12:00:10.
+    f.setTime('2026-10-31T12:00:10.000Z');
+    f.telemetry.measurement(s, t, claudeWindow('native', 'primary', '50'));
+    f.setTime('2026-10-31T12:00:12.000Z');
+    f.telemetry.observations(
+      s,
+      [claudeWindow('read', 'primary', '40', false)],
+      'account-a',
+      '2026-10-31T12:00:05.000Z',
+    );
+    expect(f.telemetry.read(s, 'account-a').limits).toMatchObject({
+      observedAt: '2026-10-31T12:00:10.000Z',
+      value: { windows: [{ windowId: 'primary', used: '50' }] },
+    });
+  });
+
   it('keeps native windows when a refresh is admitted and merges them with the refresh read', () => {
     const f = sharedFixture();
     const s = f.session('claude', 'account-a');

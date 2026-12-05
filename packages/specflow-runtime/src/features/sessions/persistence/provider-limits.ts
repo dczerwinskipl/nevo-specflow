@@ -40,6 +40,26 @@ export function createProviderLimits(deps: StoreDatabase & { now(this: void): st
     snapshot: boolean,
   ): boolean {
     const before = visible(provider, account);
+    // The latest full snapshot is the account's complete state at its time: an observation older
+    // than it, of any window, is superseded (a window the snapshot dropped stays dropped).
+    const watermark = get(
+      'SELECT observed_at FROM provider_limit_snapshots WHERE provider=? AND account=?',
+      provider,
+      account,
+    )?.observed_at;
+    if (typeof watermark === 'string' && observedAt < watermark) {
+      return false;
+    }
+
+    if (snapshot) {
+      run(
+        'INSERT OR REPLACE INTO provider_limit_snapshots VALUES(?,?,?)',
+        provider,
+        account,
+        observedAt,
+      );
+    }
+
     let changed = false;
     for (const window of windows) {
       const stored = get(

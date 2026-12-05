@@ -6,13 +6,18 @@ import { dirname, join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 
 import {
+  bindSpecToWorkspace,
   bootstrapProjectHome,
   createSpecificationForTesting,
   createTask,
+  discoverSpecifications,
   finishStep,
   installProjectDefinitions,
   openWorkflow,
+  resolveSpecification,
   startSpecificationExecution,
+  updateWorkspaceRegistry,
+  type SpecFlowEngine,
 } from '../src/testing';
 import type { WorkflowPostActions } from '../src/workflow/operations/post-actions';
 import { commitStaged, createGitTestProject, git } from './support/git-project';
@@ -118,6 +123,31 @@ describe('workflow mutation Git process budget (per operation)', () => {
     expect(finish.spawns.length).toBeLessThanOrEqual(42);
   }, 240_000);
 
+  it('proves each checkout once per Specification lookup, also outside an operation', async () => {
+    const { engine, spec } = await linkedSpecification();
+
+    const lookup = await countGit(() => resolveSpecification(engine, spec.specId));
+    // Before: the registry read, the workspace inspection and the final registry re-read each
+    // proved the Project Home again.
+    expect(worktreeLists(lookup.spawns)).toBe(1);
+
+    const oneLinked = await countGit(() => discoverSpecifications(engine));
+    const other = await createSpecificationForTesting(engine, {
+      operationId: randomUUID(),
+      title: 'Second',
+      created: '2026-11-15',
+      archetype: { id: 'feature', version: 1 },
+      target: { kind: 'new-worktree', baseRef: 'HEAD' },
+    });
+    roots.push(dirname(other.workspaceRoot));
+    const twoLinked = await countGit(() => discoverSpecifications(engine));
+
+    expect(worktreeLists(twoLinked.spawns)).toBe(1);
+    // One more linked checkout: its own top level, common dir and identity marker ignore rule
+    // (before: a full Project Home resolution of its own).
+    expect(twoLinked.spawns.length - oneLinked.spawns.length).toBeLessThanOrEqual(3);
+  }, 240_000);
+
   // A checkout that changes between the finish's lock section and its commit's lock sections is
   // verified again, whether or not the Project Home evidence the lock pins moved with it.
   it.each([
@@ -182,4 +212,57 @@ describe('workflow mutation Git process budget (per operation)', () => {
     },
     240_000,
   );
+});
+
+describe('verification reused within one lookup or operation', () => {
+  it('refuses a lookup whose registry binding changed during its own scan', async () => {
+    const { engine, spec } = await linkedSpecification();
+    const workspaceId = (await engine.readRegistry()).workspaces.find(
+      (workspace) => workspace.root === spec.workspaceRoot,
+    )!.workspaceId;
+    let reads = 0;
+    const racing: SpecFlowEngine = {
+      ...engine,
+      async readRegistry() {
+        const snapshot = await engine.readRegistry();
+        reads++;
+        if (reads === 1) {
+          // Another writer changes the bindings while this lookup scans the checkouts.
+          await updateWorkspaceRegistry(engine.context, (registry) =>
+            bindSpecToWorkspace(registry, randomUUID(), workspaceId),
+          );
+        }
+
+        return snapshot;
+      },
+    };
+
+    await expect(resolveSpecification(racing, spec.specId)).rejects.toMatchObject({
+      code: 'SPEC_CONFLICT',
+    });
+  }, 240_000);
+
+  it('re-verifies a checkout changed outside the operation at its next lock admission', async () => {
+    const { engine, spec } = await linkedSpecification();
+    const workflow = await openWorkflow(engine);
+
+    await workflow.operation!(async () => {
+      // A lookup before the lock proves the checkout for this operation.
+      await resolveSpecification(engine, spec.specId);
+      // Its identity marker is no longer ignored (an external change to the checkout).
+      await writeFile(join(spec.workspaceRoot, '.gitignore'), '');
+
+      // The lock admission verifies every checkout again: the start refuses.
+      await expect(
+        startSpecificationExecution(workflow, {
+          specId: spec.specId,
+          archetype: 'feature',
+          actor: owner,
+        }),
+      ).rejects.toThrow(/ignore rules/u);
+    });
+    // The checkout stays refused by a later lookup (a continuation that outlives the operation is
+    // covered by request-verification-memo.test.ts).
+    await expect(resolveSpecification(engine, spec.specId)).rejects.toThrow(/ignore rules/u);
+  }, 240_000);
 });

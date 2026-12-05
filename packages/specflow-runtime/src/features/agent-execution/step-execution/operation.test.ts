@@ -84,6 +84,8 @@ function fakes(
     };
     /** The provider's reason refusing every selection. */
     refuseSelection?: string;
+    /** The Engine runs work as one operation: `operations` records the calls made inside each. */
+    operation?: true;
     /** What the subject's projection is before an agent attempt exists (default: ready). */
     before?: ActionProjection;
     /** The checkout's baseline refusal. */
@@ -147,7 +149,19 @@ function fakes(
   let attempt: ActiveAgentAttempt | undefined;
   const turns = new Set<string>();
   let failTurnStart = options.failFirstTurnStart === true;
+  const operations: string[][] = [];
   const engine: AgentStepEngine = {
+    ...(options.operation
+      ? {
+          async operation<T>(work: () => Promise<T>) {
+            const from = calls.length;
+            const result = await work();
+            operations.push(calls.slice(from));
+
+            return result;
+          },
+        }
+      : {}),
     actions: () => Promise.resolve(attempt ? active : (options.before ?? ready)),
     activeAttempt: () => Promise.resolve(attempt),
     claimPhase: () =>
@@ -440,6 +454,7 @@ function fakes(
 
   return {
     calls,
+    operations,
     messages,
     createdModes,
     createdTitles,
@@ -499,6 +514,19 @@ describe('agent step execution', () => {
     });
     expect(attempt()?.journal.actor.details.sessionId).toBe(derivedId(id, 'session'));
     expect(attempt()?.launch).toEqual({ session: 'fresh' });
+  });
+
+  it('runs a start and a Continue each as one Engine operation, from the first check to the Turn', async () => {
+    const { calls, operations, execution } = fakes({ operation: true });
+
+    await execution.startAgentStepExecution(request('00000000-0000-4000-8000-000000000021'));
+    await execution.startAgentStepExecution(
+      request('00000000-0000-4000-8000-000000000022', { attempt: 1 }),
+    );
+
+    expect(operations).toHaveLength(2);
+    expect(operations.flat()).toEqual(calls);
+    expect(operations[1]).toContain('engine.start continue');
   });
 
   it('refuses a selection the provider cannot run before the Engine starts an attempt', async () => {

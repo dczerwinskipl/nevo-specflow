@@ -1415,9 +1415,19 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
   /**
    * Starts (or continues) an agent attempt. `progress` hears each stage as it begins (the owner's
-   * routes stream them while the request runs); it never decides anything.
+   * routes stream them while the request runs); it never decides anything. The whole request is one
+   * Engine operation: its checks, lookups and lock sections share one Git proof of the Project Home.
    */
-  async function startAgentStepExecution(
+  function startAgentStepExecution(
+    request: AgentStepExecutionRequest,
+    progress?: AgentStartProgress,
+  ): Promise<AgentStepExecutionResult> {
+    const run = () => startAgentStepExecutionInOperation(request, progress);
+
+    return engine.operation ? engine.operation(run) : run();
+  }
+
+  async function startAgentStepExecutionInOperation(
     request: AgentStepExecutionRequest,
     progress?: AgentStartProgress,
   ): Promise<AgentStepExecutionResult> {

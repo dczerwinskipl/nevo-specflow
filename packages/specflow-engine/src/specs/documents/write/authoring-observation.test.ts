@@ -36,10 +36,26 @@ describe('authoring reservation evidence', () => {
     const f = await fixture();
     const observation = await observeAuthoringDocument(nodeVerifiedFs, f.root, f.document);
     const before = await stat(f.path);
+    const original = await nodeVerifiedFs.lstat(f.path);
     await writeFile(f.path, 'replaced');
     await utimes(f.path, before.atime, before.mtime);
     await expect(
-      assertAuthoringObservation(nodeVerifiedFs, f.root, observation),
+      assertAuthoringObservation(
+        {
+          ...nodeVerifiedFs,
+          lstat: async (path) => {
+            const current = await nodeVerifiedFs.lstat(path);
+            // Force an exactly restored nanosecond mtime: ctime must independently detect the rewrite.
+            if (path === f.path) {
+              current.mtimeNs = original.mtimeNs;
+            }
+
+            return current;
+          },
+        },
+        f.root,
+        observation,
+      ),
     ).rejects.toMatchObject({ code: 'DOCUMENT_REVISION_CONFLICT' });
   });
   it('rejects replacement, removal and a changed content hash before reserving', async () => {

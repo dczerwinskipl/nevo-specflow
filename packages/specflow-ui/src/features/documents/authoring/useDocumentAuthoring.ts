@@ -4,10 +4,7 @@ import type { DocumentTreeOperations } from '../workspace/useDocumentTreeOperati
 import { writeRetention } from '../writeRetention';
 
 /** Workspace lifetime: a tab change cannot lose an uncertain declaration or its exact request. */
-export function useDocumentAuthoring(
-  operations: DocumentTreeOperations,
-  openDocument?: (id: string) => void,
-) {
+export function useDocumentAuthoring(operations: DocumentTreeOperations) {
   const [state, setState] = useState<{
     documentId?: string;
     request?: DocumentOperation;
@@ -42,11 +39,6 @@ export function useDocumentAuthoring(
     locked: operations.busy,
     run,
     resume: () => (state.request ? run(state.request) : Promise.resolve()),
-    openPending: () => {
-      if (state.documentId) {
-        openDocument?.(state.documentId);
-      }
-    },
   };
 }
 

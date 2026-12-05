@@ -1,3 +1,4 @@
+import { DocumentAuthoringRecovery } from '../authoring/DocumentAuthoringRecovery';
 import { useTranslation } from 'react-i18next';
 import { useQuery } from '@tanstack/react-query';
 import { isHttpClientError } from '@nevo/http-client';
@@ -243,7 +244,12 @@ function DocumentStackHeader() {
 }
 
 function DocumentPaneScreen({ data }: { data: DocumentScreenData }) {
-  return <DocumentPane data={data} />;
+  return (
+    <>
+      <DocumentAuthoringRecovery />
+      <DocumentPane data={data} />
+    </>
+  );
 }
 
 /** The narrow layout shows the open document as a Secondary stack over the tree. */

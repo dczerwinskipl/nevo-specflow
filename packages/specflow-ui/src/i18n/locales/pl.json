@@ -1543,7 +1543,6 @@
     "authoring": {
       "unspecified": "Nie określono",
       "accessible": "Status dokumentu: {{state}}",
-      "unsavedWarning": "Zmiana statusu nie zapisuje dokumentu.",
       "draftDescription": "Draft — deklaracja autora: w opracowaniu",
       "changing": "Zmiana statusu dokumentu…",
       "unknown": "Wynik zmiany jest nieznany. Sprawdź tę operację przed kolejną deklaracją; tekst w edytorze pozostaje.",
@@ -1553,8 +1552,6 @@
       "reconcile": "Sprawdź wynik",
       "draft": "Draft",
       "ready": "Ready",
-      "pendingElsewhere": "Inna deklaracja autora czeka na wyjaśnienie wyniku.",
-      "returnToOperation": "Wróć do tego dokumentu",
       "permission": "Nie masz uprawnienia do zmiany statusu dokumentu. Tekst w edytorze pozostaje."
     }
   },

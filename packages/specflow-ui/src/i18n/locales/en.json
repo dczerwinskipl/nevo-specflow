@@ -1543,7 +1543,6 @@
     "authoring": {
       "unspecified": "Not specified",
       "accessible": "Document status: {{state}}",
-      "unsavedWarning": "Changing the status does not save the document.",
       "draftDescription": "Draft — the author considers this document in progress",
       "changing": "Changing document status…",
       "unknown": "The outcome is unknown. Reconcile this request before another declaration; your editor text is kept.",
@@ -1553,8 +1552,6 @@
       "reconcile": "Check outcome",
       "draft": "Draft",
       "ready": "Ready",
-      "pendingElsewhere": "Another authoring declaration is awaiting its outcome.",
-      "returnToOperation": "Return to that document",
       "permission": "You do not have permission to change the document status. Your editor text is kept."
     }
   },

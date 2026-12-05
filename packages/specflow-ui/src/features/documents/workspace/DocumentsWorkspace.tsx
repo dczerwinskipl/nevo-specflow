@@ -165,7 +165,7 @@ function Workspace({ specId, documentId }: { specId: string; documentId?: string
   const commitRef = useRef<(() => void) | null>(null);
   const takeDiscardedRef = useRef<(() => string[]) | null>(null);
   const operations = useDocumentTreeOperations({ specId });
-  const authoring = useDocumentAuthoring(operations, (id) => void tabs.show(id));
+  const authoring = useDocumentAuthoring(operations);
   const opening = useDocumentOpening({ specId, documentId, requestRef, commitRef });
   const documentHeader = documentHeaderModel(editor, t, {
     onCloseTab: documentId ? () => void tabs.requestClose(documentId) : undefined,

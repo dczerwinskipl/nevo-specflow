@@ -1,4 +1,4 @@
-import { useContext, useId } from 'react';
+import { useContext } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useTranslation } from 'react-i18next';
 import {
@@ -7,7 +7,6 @@ import {
   hitAreaClassName,
   Menu,
   MenuContent,
-  MenuNote,
   MenuRadioGroup,
   MenuRadioItem,
   MenuTrigger,
@@ -25,10 +24,9 @@ import type { DocumentEditorSession } from '../editor/DocumentEditorProvider';
 export function DocumentAuthoringControl({
   session,
 }: {
-  session: Pick<DocumentEditorSession, 'specId' | 'document' | 'saving' | 'dirty'>;
+  session: Pick<DocumentEditorSession, 'specId' | 'document' | 'saving'>;
 }) {
   const { t } = useTranslation();
-  const noteId = useId();
   const message = useMessage();
   const operation = useContext(DocumentAuthoringContext);
   const { api } = useDocumentsApi();
@@ -59,7 +57,7 @@ export function DocumentAuthoringControl({
           ? t('documents.authoring.ready')
           : t('documents.authoring.unspecified');
   const owned = operation?.documentId === session.document.id;
-  const error = owned ? operation?.error : undefined;
+  const error = owned && !operation?.request ? operation?.error : undefined;
   const reason = action?.reason
     ? message(reasonFragment(action.reason))
     : t('documents.authoring.unavailable');
@@ -89,14 +87,7 @@ export function DocumentAuthoringControl({
             {label}
           </Button>
         </MenuTrigger>
-        <MenuContent
-          align="start"
-          className={session.dirty ? 'w-44' : 'w-24'}
-          aria-describedby={session.dirty ? noteId : undefined}
-        >
-          {session.dirty && (
-            <MenuNote id={noteId}>{t('documents.authoring.unsavedWarning')}</MenuNote>
-          )}
+        <MenuContent align="start" className="w-24">
           <MenuRadioGroup
             value={authoring?.state ?? ''}
             onValueChange={(state) => {
@@ -126,33 +117,13 @@ export function DocumentAuthoringControl({
         </MenuContent>
       </Menu>
       {owned && operation?.running && <InlineNote>{t('documents.authoring.changing')}</InlineNote>}
-      {!owned && operation?.request && (
-        <InlineNote>
-          {t('documents.authoring.pendingElsewhere')}{' '}
-          <Button size="sm" variant="ghost" onClick={operation.openPending}>
-            {t('documents.authoring.returnToOperation')}
-          </Button>
-        </InlineNote>
-      )}
       {error !== undefined && (
         <div role="alert" className="text-body-sm text-content-secondary">
           {apiErrorCode(error) === 'forbidden'
             ? t('documents.authoring.permission')
-            : operation?.request
-              ? t('documents.authoring.unknown')
-              : apiErrorCode(error) === 'DOCUMENT_REVISION_CONFLICT'
-                ? t('documents.authoring.conflict')
-                : t('documents.authoring.refused')}
-          {operation?.request && (
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={operation.running}
-              onClick={() => void operation.resume()}
-            >
-              {t('documents.authoring.reconcile')}
-            </Button>
-          )}
+            : apiErrorCode(error) === 'DOCUMENT_REVISION_CONFLICT'
+              ? t('documents.authoring.conflict')
+              : t('documents.authoring.refused')}
         </div>
       )}
       {action?.available === false && <InlineNote>{reason}</InlineNote>}

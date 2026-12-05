@@ -16,7 +16,7 @@ const request: DocumentOperation = {
   expectedAuthoringRevision: 'metadata',
 };
 
-function fixture(operate = vi.fn().mockResolvedValue({}), openDocument = vi.fn()) {
+function fixture(operate = vi.fn().mockResolvedValue({})) {
   const operations = {
     operate,
     setBusy: vi.fn(),
@@ -24,7 +24,7 @@ function fixture(operate = vi.fn().mockResolvedValue({}), openDocument = vi.fn()
     busy: false,
   } as unknown as DocumentTreeOperations;
 
-  return { operations, ...renderHook(() => useDocumentAuthoring(operations, openDocument)) };
+  return { operations, ...renderHook(() => useDocumentAuthoring(operations)) };
 }
 
 describe('workspace-owned authoring mutation', () => {
@@ -41,14 +41,11 @@ describe('workspace-owned authoring mutation', () => {
       .fn()
       .mockRejectedValueOnce(new Error('connection lost'))
       .mockResolvedValueOnce({});
-    const openDocument = vi.fn();
-    const f = fixture(operate, openDocument);
+    const f = fixture(operate);
     await act(() => f.result.current.run(request));
     expect(f.result.current.request).toEqual(request);
     expect(f.result.current.documentId).toBe('original');
     expect(f.operations.setBusy).toHaveBeenLastCalledWith(true);
-    act(() => f.result.current.openPending());
-    expect(openDocument).toHaveBeenCalledWith('original');
     await act(() => f.result.current.resume());
     expect(operate).toHaveBeenNthCalledWith(1, request);
     expect(operate).toHaveBeenNthCalledWith(2, request);

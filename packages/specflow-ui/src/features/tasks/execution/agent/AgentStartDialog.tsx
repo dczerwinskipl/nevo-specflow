@@ -161,6 +161,10 @@ export function AgentStartDialog({
         status: 'ready',
         catalogue: startCatalogueFromProviders(providers.data.items),
         providers: providers.data.items,
+        limits: {
+          queryKey: [{ specId: subject.specId }],
+          read: (signal) => managedSessionsApi.providerLimits({ specId: subject.specId }, signal),
+        },
       }
     : providers.isError
       ? { status: 'error' }

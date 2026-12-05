@@ -2035,3 +2035,62 @@ describe('automatic account limits refresh in the Session store', () => {
     expect(f.telemetry.read(s, 'account-a').limits.observedAt).toBe('2026-10-31T12:00:30.000Z');
   });
 });
+
+describe('account limits read without a Session', () => {
+  it('projects the shared reading of an account no Session is bound to, with its freshness', () => {
+    const f = sharedFixture();
+    expect(f.telemetry.accountLimits('antigravity', 'account-g')).toEqual({
+      status: 'unavailable',
+      freshness: 'unknown',
+      reason: 'NOT_OBSERVED',
+      refreshable: false,
+    });
+    const gemini = {
+      windowId: 'gemini-5h',
+      scope: 'model' as const,
+      modelGroup: 'Gemini Models',
+      unit: 'percent' as const,
+      used: '0.4',
+      windowSeconds: 18000,
+    };
+    f.telemetry.accountObservations(
+      'antigravity',
+      'account-g',
+      [
+        {
+          kind: 'measurement',
+          metric: 'limits',
+          sampleId: 'read',
+          windowUpdate: true,
+          value: { windows: [gemini] },
+        },
+      ],
+      '2026-10-31T12:00:00.000Z',
+    );
+    expect(f.telemetry.accountLimits('antigravity', 'account-g')).toEqual({
+      status: 'available',
+      freshness: 'fresh',
+      observedAt: '2026-10-31T12:00:00.000Z',
+      staleAt: '2026-10-31T12:05:00.000Z',
+      source: 'provider-reported',
+      refreshable: false,
+      value: { windows: [gemini] },
+    });
+    // Another account (or provider) never sees it.
+    expect(f.telemetry.accountLimits('antigravity', 'account-h').status).toBe('unavailable');
+    expect(f.telemetry.accountLimits('claude', 'account-g').status).toBe('unavailable');
+    // Stale after five minutes; a failed automatic read explains it, the values stay.
+    f.setTime('2026-10-31T12:06:00.000Z');
+    expect(f.telemetry.accountLimits('antigravity', 'account-g')).toMatchObject({
+      freshness: 'stale',
+      value: { windows: [gemini] },
+    });
+    expect(f.telemetry.accountLimits('antigravity', 'account-g').reason).toBeUndefined();
+    f.telemetry.accountRefreshFailed('antigravity', 'account-g');
+    expect(f.telemetry.accountLimits('antigravity', 'account-g')).toMatchObject({
+      freshness: 'stale',
+      reason: 'REFRESH_FAILED',
+      value: { windows: [gemini] },
+    });
+  });
+});

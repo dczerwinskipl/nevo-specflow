@@ -76,6 +76,7 @@ export function SessionStartColumn({
           configurationUnavailable={catalogue.configurationUnavailable}
           refreshing={catalogue.refreshing}
           onRefresh={catalogue.refresh}
+          limits={catalogue.limits}
           onStart={onStart}
         />
       )}

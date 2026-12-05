@@ -104,6 +104,13 @@ describe('message catalogues', () => {
       'managedSession.workInspector.question.answer',
       // "{{verb}} · {{subject}}": a running tool's live line, its operation then what it acts on.
       'managedSession.workSummary.live.toolOn',
+      // A limit window's short length ("5 h", "7 d", "30 min"), the same units in both languages.
+      'sessions.limits.windowShortHours',
+      'sessions.limits.windowShortDays',
+      'sessions.limits.windowShortMinutes',
+      // "{{group}} · {{window}}" / "{{group}}, {{window}}": a model group's limit window.
+      'sessions.limits.groupWindow',
+      'sessions.limits.spokenGroupWindow',
     ]);
     const identical = plKeys.filter(
       (key) =>

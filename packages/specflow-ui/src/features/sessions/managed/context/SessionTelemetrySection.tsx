@@ -1,19 +1,22 @@
 import type { TFunction } from 'i18next';
-import { useCallback, useId, useRef, type CSSProperties } from 'react';
+import { useCallback, useId, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Button, Collapsible, InlineNote, Progress, Typography, cn } from '@nevo/ui';
+import type { TelemetrySnapshot } from '@nevo/specflow-contracts/sessions';
+import { useNow } from '../../../../shared/operations/panel/relativeTime';
+import { StaleMark } from '../../shared/StaleMark';
 import {
-  Badge,
-  Button,
-  Collapsible,
-  InlineNote,
-  Progress,
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-  Typography,
-} from '@nevo/ui';
-import type { TelemetryLimitWindow, TelemetrySnapshot } from '@nevo/specflow-contracts/sessions';
+  LimitResetTime,
+  formatResetTime,
+  limitFillStyle,
+  limitValueClassName,
+  limitWindowName,
+} from '../../limits/limitPresentation';
+import {
+  limitToneOfPercentage,
+  selectLimitWindows,
+  type LimitTone,
+} from '../../limits/limitWindows';
 import { isLimitsRefreshOffered, isTelemetryVisible } from './sessionTelemetry';
 import type { LimitsRefreshControl } from './sessionContextTypes';
 
@@ -41,14 +44,15 @@ type MoneyReading = TelemetrySnapshot['cost']['session'];
  *   "how full is the model's context window", the other is "how much of a provider quota window
  *   is used") and must not read as one undifferentiated list of bars — they are two separate
  *   `<section>`s ("Zużycie sesji" / "Limity dostawcy"), each with its own heading.
- * - The two rate-limit windows most relevant to the user (ranked by usage, same as before) render
- *   as two full-width stacked rows (label + value header, then the bar), so at a ~330 px
- *   Secondary each bar keeps the full column width.
+ * - Provider limits follow the agent picker's window rule (`selectLimitWindows`): for each window
+ *   length the most used window, shortest first, a model group's window named with its group; the
+ *   rest is counted as "+N more". Each renders as a full-width stacked row (label + value header,
+ *   then the bar, then its reset time whenever it is known), so at a ~330 px Secondary each bar
+ *   keeps the full column width. The value text takes the bar's tier colour, as on the picker.
  *
  * Every percentage shown here is unambiguously a "how much is USED" figure, never "how much is
- * left": `limitWindowPercentage`/`formatContextOccupancy` both compute `used / limit` (or, for
- * `unit: 'percent'`, read `LimitWindow.used` directly — the schema has no `remaining`-as-percent
- * reading), and the visible value text spells that out ("43% zajęte" / "43% used", "47%
+ * left": `usedShare`/`formatContextOccupancy` both compute the used share (a remaining-only percent
+ * window as 100 − remaining), and the visible value text spells that out ("43% zajęte" / "43% used", "47%
  * wykorzystane" / "47% used") instead of a bare, directionless "43%".
  *
  * "Zużycie sesji" is session-scoped by its title: `TelemetrySnapshot.usage`/
@@ -84,6 +88,7 @@ export function SessionTelemetrySection({
   limitsRefresh?: LimitsRefreshControl;
 }) {
   const { t, i18n } = useTranslation();
+  const now = useNow();
   const usageTitleId = useId();
   const limitsTitleId = useId();
   const limitsHeading = useRef<HTMLHeadingElement | null>(null);
@@ -128,7 +133,7 @@ export function SessionTelemetrySection({
     : formatTokensStat(snapshot.usage.session, t, i18n.language);
   const tokenBreakdown = formatTokenBreakdown(snapshot.usage.session, t, i18n.language);
   const contextStat = formatContextOccupancy(snapshot.context);
-  const limits = formatLimitWindows(snapshot.limits, t, i18n.language);
+  const limits = formatLimitWindows(snapshot.limits, t, i18n.language, now);
   const limitsMasked =
     snapshot.limits.status === 'unavailable' && snapshot.limits.reason === 'NOT_AUTHORIZED';
   const refreshOffered = isLimitsRefreshOffered(snapshot, canRefresh);
@@ -196,6 +201,9 @@ export function SessionTelemetrySection({
             <LimitRow
               label={t('sessions.context.sessionDetails.contextWindowTitle')}
               percentage={contextStat.percentage}
+              tone={limitToneOfPercentage(contextStat.percentage)}
+              // Occupancy is not a quota: only its bar steps by tier, its value stays plain.
+              valueTone={false}
               valueText={t('sessions.context.sessionDetails.contextOccupancyValue', {
                 value: new Intl.NumberFormat(i18n.language).format(contextStat.percentage),
               })}
@@ -272,8 +280,10 @@ export function SessionTelemetrySection({
                   key={window.id}
                   label={window.label}
                   percentage={window.percentage}
+                  tone={window.tone}
                   valueText={window.valueText}
                   stale={window.stale}
+                  reset={window.reset}
                 />
               ))}
             </div>
@@ -399,9 +409,9 @@ function StatCell({
 /**
  * A limit-type value (context-window occupancy, a rate-limit window): the canonical DS `Progress`
  * composition (label + bar + value), the same grammar `Progress.stories.tsx`'s `WithMetadata`
- * story already establishes for this component, with the fill colour stepped by usage threshold
- * (see `progressTone`). Falls back to a plain value line — never a bar — when no percentage can
- * be honestly computed (graceful degradation; see `limitWindowPercentage`).
+ * story already establishes for this component, with the fill and the value's colour stepped by
+ * usage tier (`LimitTone`, shared with the agent picker). A window without a used share is not
+ * shown at all (`selectLimitWindows`), never as a fake or zero bar.
  *
  * `scopeCaption` (context-window occupancy only, see `formatContextWindowScope`): this row sits
  * inside a section titled "Zużycie sesji" (session-wide), which is
@@ -414,15 +424,24 @@ function StatCell({
 function LimitRow({
   label,
   percentage,
+  tone,
+  valueTone = true,
   valueText,
   stale,
   scopeCaption,
+  reset,
 }: {
   label: string;
-  percentage?: number;
-  valueText?: string;
+  percentage: number;
+  /** The usage tier: the bar's fill and, with `valueTone`, the value's colour. */
+  tone: LimitTone;
+  /** The value takes the tier colour (a provider limit, as on the agent picker). */
+  valueTone?: boolean;
+  valueText: string;
   stale: boolean;
   scopeCaption?: string;
+  /** When the window resets (a provider limit), shown whenever it is known. */
+  reset?: string;
 }) {
   const labelId = useId();
 
@@ -436,77 +455,29 @@ function LimitRow({
           </Typography>
           {stale && <StaleMark />}
         </span>
-        {valueText && (
-          <Typography variant="body-sm" className="ml-auto tabular-nums text-content-primary">
-            {valueText}
-          </Typography>
-        )}
+        <Typography
+          variant="body-sm"
+          className={cn(
+            'ml-auto tabular-nums',
+            valueTone ? limitValueClassName[tone] : 'text-content-primary',
+          )}
+        >
+          {valueText}
+        </Typography>
       </div>
-      {percentage !== undefined && (
-        <Progress
-          value={percentage}
-          max={100}
-          aria-labelledby={labelId}
-          style={progressFillStyle(progressTone(percentage))}
-        />
-      )}
+      <Progress
+        value={percentage}
+        max={100}
+        aria-labelledby={labelId}
+        style={limitFillStyle(tone)}
+      />
+      {reset && <LimitResetTime time={reset} />}
       {scopeCaption && (
         <Typography variant="body-sm" className="text-content-muted">
           {scopeCaption}
         </Typography>
       )}
     </div>
-  );
-}
-
-/**
- * Usage threshold tiers (a product default — see module header: `Reading`/`LimitWindow` have
- * no server-provided tone/threshold field today, so this is a hardcoded client-side cutoff, not a
- * value read from the telemetry contract. Revisit if the contract documents one).
- */
-type ProgressTone = 'default' | 'attention' | 'danger';
-
-function progressTone(percentage: number): ProgressTone {
-  if (percentage >= 90) {
-    return 'danger';
-  }
-
-  if (percentage >= 70) {
-    return 'attention';
-  }
-
-  return 'default';
-}
-
-/** `Progress`'s fill colour is the themeable `--color-progress-fill` CSS custom property
- * (`design-system.css`); overriding it on this one instance reuses the DS's existing
- * warning/danger convention (`StatusIndicator`'s `bg-status-attention`/`bg-status-danger`) without
- * modifying the shared `Progress` component, which has no `tone`/variant prop of its own. */
-function progressFillStyle(tone: ProgressTone): CSSProperties | undefined {
-  if (tone === 'default') {
-    return undefined;
-  }
-
-  return {
-    '--color-progress-fill':
-      tone === 'danger' ? 'var(--color-status-danger)' : 'var(--color-status-attention)',
-  } as CSSProperties;
-}
-
-function StaleMark() {
-  const { t } = useTranslation();
-
-  return (
-    <TooltipProvider delayDuration={400}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Badge tone="neutral" size="compact" className="cursor-default">
-            {t('sessions.context.sessionDetails.stale')}
-          </Badge>
-        </TooltipTrigger>
-        <TooltipContent>{t('sessions.context.sessionDetails.staleExplanation')}</TooltipContent>
-      </Tooltip>
-    </TooltipProvider>
   );
 }
 
@@ -722,97 +693,39 @@ function formatContextWindowScope(
   return undefined;
 }
 
-/** `undefined` when a window's usage cannot be expressed as a percentage (missing `used`, or
- * missing `limit` for a non-`percent` unit) — such a window is still shown, just without a
- * computed ratio (and therefore without a `Progress` bar — never a fake/zero one), and never
- * sorted ahead of one that does have a real percentage. Always a "used" fraction: for
- * `unit: 'percent'` the schema's only percent-shaped field is `used` itself (there is no
- * `remaining`-as-percent reading), and for every other unit this is explicitly `used / limit`,
- * never `remaining / limit`. */
-function limitWindowPercentage(window: TelemetryLimitWindow): number | undefined {
-  if (window.unit === 'percent') {
-    const used = Number(window.used);
-
-    return Number.isFinite(used) ? used : undefined;
-  }
-
-  if (window.used === undefined || window.limit === undefined) {
-    return undefined;
-  }
-
-  const used = Number(window.used);
-  const limit = Number(window.limit);
-  if (!Number.isFinite(used) || !Number.isFinite(limit) || limit <= 0) {
-    return undefined;
-  }
-
-  return (used / limit) * 100;
-}
-
-/** A full-word duration label ("5 godzin" / "7 dni") for the common hour/day-aligned provider
- * windows, instead of an abbreviated "5h". Falls back to abbreviated/generic wording for a window
- * that isn't an exact hour or day multiple (a rarer case). */
-function formatLimitWindowLabel(seconds: number | undefined, t: TFunction): string | undefined {
-  if (seconds === undefined || seconds <= 0) {
-    return undefined;
-  }
-
-  if (seconds % 86400 === 0) {
-    return t('sessions.context.sessionDetails.rateLimitWindowDays', { count: seconds / 86400 });
-  }
-
-  if (seconds % 3600 === 0) {
-    return t('sessions.context.sessionDetails.rateLimitWindowHours', { count: seconds / 3600 });
-  }
-
-  return t('sessions.context.sessionDetails.rateLimitWindow', {
-    window: `${Math.round(seconds / 60)}m`,
-  });
-}
-
 interface LimitRowData {
   id: string;
   label: string;
-  percentage?: number;
-  valueText?: string;
+  percentage: number;
+  tone: LimitTone;
+  valueText: string;
   stale: boolean;
+  reset?: string;
 }
 
+/** The limit rows by the picker's rule (`selectLimitWindows`), with every known reset time. */
 function formatLimitWindows(
   reading: TelemetrySnapshot['limits'],
   t: TFunction,
   locale: string,
+  now: number,
 ): { windows: LimitRowData[]; extra: number } | undefined {
-  if (reading.status === 'unavailable' || !reading.value?.windows.length) {
+  const selection = selectLimitWindows(reading, now);
+  if (!selection) {
     return undefined;
   }
 
-  const windows = reading.value.windows;
-  const ranked = windows
-    .map((window) => ({ window, percentage: limitWindowPercentage(window) }))
-    .sort((a, b) => (b.percentage ?? -1) - (a.percentage ?? -1));
+  const windows = selection.shown.map((entry): LimitRowData => ({
+    id: entry.window.windowId,
+    label: limitWindowName(entry.window, 'full', t),
+    percentage: entry.percentage,
+    tone: entry.tone,
+    valueText: t('sessions.context.sessionDetails.rateLimitUsedPercent', {
+      value: new Intl.NumberFormat(locale).format(entry.percentage),
+    }),
+    stale: entry.stale,
+    ...(entry.resetsAt ? { reset: formatResetTime(entry.resetsAt, locale, now) } : {}),
+  }));
 
-  const shown = ranked.slice(0, 2);
-  const extra = ranked.length - shown.length;
-  const stale = reading.freshness === 'stale';
-
-  const rowsData = shown.map(({ window, percentage }): LimitRowData => {
-    const label = formatLimitWindowLabel(window.windowSeconds, t) ?? window.windowId;
-    const valueText =
-      percentage !== undefined
-        ? t('sessions.context.sessionDetails.rateLimitUsedPercent', {
-            value: new Intl.NumberFormat(locale).format(Math.round(percentage)),
-          })
-        : window.used !== undefined && window.limit !== undefined
-          ? t('sessions.context.sessionDetails.rateLimitUsedOfLimit', {
-              used: window.used,
-              limit: window.limit,
-              unit: window.unit,
-            })
-          : undefined;
-
-    return { id: window.windowId, label, percentage, valueText, stale };
-  });
-
-  return { windows: rowsData, extra };
+  return { windows, extra: selection.hidden };
 }

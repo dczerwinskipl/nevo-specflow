@@ -8,6 +8,7 @@ import {
   AgentPicker,
   ModelEffortPicker,
   SessionProviderIcon,
+  type ProviderLimitsSource,
   type StartCatalogue,
 } from '../../../sessions';
 import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
@@ -20,6 +21,8 @@ export type AgentCatalogue =
       readonly status: 'ready';
       readonly catalogue: StartCatalogue;
       readonly providers: readonly ProviderDescriptor[];
+      /** Where the picker reads the providers' account limits for this start; none shows none. */
+      readonly limits?: ProviderLimitsSource;
     };
 
 /** What the owner picked for a fresh Session: the provider, its model and the model's effort. */
@@ -201,6 +204,7 @@ export function AgentSession({
                 catalogue={ready.catalogue}
                 providerId={choice.providerId}
                 labelledBy={labelId}
+                limits={ready.limits}
                 onSelect={(providerId) => {
                   setOwnChoice(true);
                   const next = ready.providers.find(

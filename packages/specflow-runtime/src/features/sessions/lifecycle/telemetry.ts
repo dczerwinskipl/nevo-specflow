@@ -1,8 +1,11 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import type {
+  ProviderLimits,
   RefreshTelemetry,
   RefreshTelemetryReceipt,
   TelemetryGroup,
+  TelemetryLimitsUsage,
+  TelemetryReading,
   TelemetrySnapshot,
 } from '@nevo/specflow-contracts/sessions';
 import type { SessionStore } from '../persistence/store';
@@ -17,6 +20,7 @@ import { SessionError } from '../errors';
 import type { MeasurementFact } from '../persistence/protocol';
 import {
   createLimitsRefreshScheduler,
+  LIMITS_PICKER_LEASE_MS,
   type LimitsReadOutcome,
   type LimitsRefreshPlan,
 } from './limits-refresh';
@@ -44,6 +48,27 @@ export class TelemetryRateLimited extends Error {
     super('Telemetry refresh is rate limited.');
     this.retryAfterSeconds = retryAfterSeconds;
   }
+}
+
+/**
+ * The one reason projection of the Session and picker reads: an unavailable reading of a group the
+ * driver declares it never reports is `NOT_SUPPORTED`, of one it reports `NOT_OBSERVED`. A stored
+ * reading (also stale or `REFRESH_FAILED`) is never replaced by it.
+ */
+function explainUnobserved<R extends Pick<TelemetryReading<unknown>, 'status' | 'reason'>>(
+  driver: SessionDriver | undefined,
+  group: TelemetryGroup,
+  reading: R,
+): R {
+  if (
+    driver?.telemetryGroups &&
+    reading.status === 'unavailable' &&
+    (reading.reason === 'NOT_SUPPORTED' || reading.reason === 'NOT_OBSERVED')
+  ) {
+    reading.reason = driver.telemetryGroups.includes(group) ? 'NOT_OBSERVED' : 'NOT_SUPPORTED';
+  }
+
+  return reading;
 }
 
 /** Read-only provider refresh and materialized reads; never dispatches a Turn. */
@@ -85,6 +110,11 @@ export function createSessionTelemetryService(
     }
   >();
   const shutdown = new AbortController();
+  /**
+   * Open agent pickers: when each provider's picker lease ends. An authorized limits read renews
+   * the lease of every provider it shows; at most one entry per enabled provider, kept in memory.
+   */
+  const pickerLeases = new Map<string, number>();
   let stopped = false;
   let migrationStatus: 'running' | 'completed' | 'failed' = 'running';
   const migration = (async () => {
@@ -126,21 +156,14 @@ export function createSessionTelemetryService(
       sessionId,
       expectedScope: driver?.contextScope?.(),
     });
-    if (driver?.telemetryGroups) {
-      for (const group of ['cost', 'usage', 'context', 'limits'] as const) {
-        const readings =
-          group === 'usage' || group === 'cost'
-            ? [result[group].session, result[group].turn?.reading]
-            : [result[group]];
-        for (const reading of readings) {
-          if (
-            reading?.status === 'unavailable' &&
-            (reading.reason === 'NOT_SUPPORTED' || reading.reason === 'NOT_OBSERVED')
-          ) {
-            reading.reason = driver.telemetryGroups.includes(group)
-              ? 'NOT_OBSERVED'
-              : 'NOT_SUPPORTED';
-          }
+    for (const group of ['cost', 'usage', 'context', 'limits'] as const) {
+      const readings =
+        group === 'usage' || group === 'cost'
+          ? [result[group].session, result[group].turn?.reading]
+          : [result[group]];
+      for (const reading of readings) {
+        if (reading) {
+          explainUnobserved(driver, group, reading);
         }
       }
     }
@@ -151,6 +174,53 @@ export function createSessionTelemetryService(
     result.context.refreshable = false;
 
     return { ...result, migration: { status: migrationStatus } };
+  }
+
+  /**
+   * The shared account limits of each enabled provider's current account, without a Session (the
+   * agent picker): the reading a Session of that account shows, under the same freshness and
+   * failure rules, never refreshable from here. It reads the store only: no provider is asked
+   * (the current account is the one of the provider's last check), and reading is no viewer of
+   * the automatic refresh. Authorization is the caller's.
+   */
+  async function providerLimits(
+    options: { viewer?: boolean } = {},
+  ): Promise<ProviderLimits['items']> {
+    if (options.viewer && !stopped) {
+      const now = Date.now();
+      let opened = false;
+      for (const providerId of providers()) {
+        opened ||= (pickerLeases.get(providerId) ?? 0) <= now;
+        pickerLeases.set(providerId, now + LIMITS_PICKER_LEASE_MS);
+      }
+
+      if (opened) {
+        scheduler.wake(); // A newly open picker: its accounts may be due now.
+      }
+    }
+
+    const accounts = providers().map((providerId) => {
+      // An empty scope: the provider has no checked account now. As the Session read, the stored
+      // account reading is projected whatever the provider can read now.
+      const account = driverFor(providerId)?.contextScope?.();
+
+      return { providerId, account: account === '' ? undefined : account };
+    });
+    const readings = await store.call<(TelemetryReading<TelemetryLimitsUsage> | undefined)[]>({
+      op: 'provider-limits-read',
+      accounts,
+    });
+
+    return accounts.map(({ providerId }, index) => {
+      const limits: TelemetryReading<TelemetryLimitsUsage> = readings[index] ?? {
+        status: 'unavailable',
+        freshness: 'unknown',
+        reason: 'NOT_OBSERVED',
+        refreshable: false,
+      };
+
+      return { providerId, limits: explainUnobserved(driverFor(providerId), 'limits', limits) };
+    });
   }
 
   async function within<T>(run: () => Promise<T>, signal: AbortSignal): Promise<T> {
@@ -405,14 +475,20 @@ export function createSessionTelemetryService(
           ? [{ providerId, account }]
           : [];
       }),
-    plan: (providerId, account) =>
-      store.call<LimitsRefreshPlan>({
+    plan: async (providerId, account) => {
+      const plan = await store.call<LimitsRefreshPlan>({
         op: 'provider-limits-plan',
         providerId,
         account,
         // An open telemetry view of a Session makes its account's cadence the active one.
         watched: [...watches.keys()],
-      }),
+      });
+      // An open agent picker makes the provider's current account eligible, at the active cadence,
+      // even without a Session; once its lease ends the store's own rules apply again.
+      const leased = (pickerLeases.get(providerId) ?? 0) > Date.now();
+
+      return leased ? { ...plan, eligible: true, active: true } : plan;
+    },
     read: refreshAccount,
   });
   scheduler.start();
@@ -775,6 +851,7 @@ export function createSessionTelemetryService(
   return {
     migrationStatus: () => migrationStatus,
     snapshot,
+    providerLimits,
     refresh,
     watch,
     async close() {

@@ -75,8 +75,9 @@ export function CreateAgentStepSection({
     : undefined;
 
   return (
-    <section className={cn('grid gap-4', createControlWidth)} aria-labelledby={headingId}>
-      <div className="grid gap-1">
+    // The agent tiles take the form's full width (owner, #261); the intro keeps its measure.
+    <section className="grid w-full gap-4" aria-labelledby={headingId}>
+      <div className={cn('grid gap-1', createControlWidth)}>
         <Typography as="h2" id={headingId} variant="title-md">
           {t('create.agentStep.title')}
         </Typography>

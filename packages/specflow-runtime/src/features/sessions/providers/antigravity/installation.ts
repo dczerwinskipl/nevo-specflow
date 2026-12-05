@@ -119,8 +119,17 @@ async function outsideWorkspace(workspace: string, target: string) {
 }
 
 export async function inspectAntigravityInstallation(
-  /** `executable` is the one executable discovery resolved and verified (`antigravityExecutable`). */
-  options: { workspace: string; homeRoot: string; executable: string; signal: AbortSignal },
+  /**
+   * `executable` is the one executable discovery resolved and verified (`antigravityExecutable`);
+   * `version` is the version that executable reported, carried with the installation it describes.
+   */
+  options: {
+    workspace: string;
+    homeRoot: string;
+    executable: string;
+    version?: string;
+    signal: AbortSignal;
+  },
   dependencies: {
     account?: typeof inspectAntigravityAccount;
     platform?: string;
@@ -191,6 +200,7 @@ export async function inspectAntigravityInstallation(
   return {
     ...account,
     executable,
+    ...(options.version !== undefined ? { version: options.version } : {}),
     sha256,
     fingerprint,
     platform,

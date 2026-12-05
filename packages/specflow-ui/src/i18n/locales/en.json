@@ -1634,7 +1634,6 @@
         "rateLimitWindowDays_many": "{{count}} days",
         "rateLimitWindowDays_other": "{{count}} days",
         "rateLimitUsedPercent": "{{value}}% used",
-        "rateLimitUsedOfLimit": "{{used}}/{{limit}} {{unit}}",
         "moreLimitWindows": "+{{value}} more",
         "stale": "Stale",
         "staleExplanation": "Observed earlier and not yet confirmed current. May be out of date."
@@ -1702,6 +1701,17 @@
       "associatedTasks_few": "Associated with {{count}} tasks",
       "associatedTasks_many": "Associated with {{count}} tasks",
       "attempt": "Attempt {{attempt}}"
+    },
+    "limits": {
+      "windowShortHours": "{{count}} h",
+      "windowShortDays": "{{count}} d",
+      "windowShortMinutes": "{{count}} min",
+      "groupWindow": "{{group}} · {{window}}",
+      "percent": "{{value}}%",
+      "spokenWindow": "Limit {{window}}: {{value}}% used",
+      "spokenGroupWindow": "{{group}}, {{window}}",
+      "spokenResets": ", resets {{time}}",
+      "spokenStale": ", out of date"
     }
   },
   "apiErrors": {

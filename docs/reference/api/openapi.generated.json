@@ -19433,6 +19433,903 @@
         }
       }
     },
+    "/api/session-providers/limits": {
+      "get": {
+        "operationId": "getSessionProvidersLimits",
+        "summary": "Read the account limits of the agent providers",
+        "tags": [
+          "Session Providers"
+        ],
+        "description": "Read the shared account limits (quota windows) of each enabled provider's current account without a Session, for choosing an agent: the same reading a Session of that account shows, with its availability, freshness, observation and stale times. Authorized like the provider catalogue read for the same start (session.create project-wide, or spec.start-session plus session.create for a Specification); limit values additionally require session.view-provider-limits at that start's scope, and without it every reading is unavailable NOT_AUTHORIZED with no values, timestamps or window IDs. A provider without account limits reads NOT_SUPPORTED; no reading of the current account yet reads NOT_OBSERVED. Reads stored state only and never asks a provider itself. A read whose caller sees the values counts as an open agent picker for 2 minutes: the Runtime's automatic refresh then reads those providers' current accounts at the active 5-minute cadence, also without a Session (an account without a reading promptly); read at least every minute while the picker is open. Cache-Control: no-store.",
+        "parameters": [
+          {
+            "schema": {
+              "$ref": "#/components/schemas/SpecId"
+            },
+            "in": "query",
+            "name": "specId",
+            "required": false
+          }
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "items"
+                  ],
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "providerId",
+                          "limits"
+                        ],
+                        "properties": {
+                          "providerId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "limits": {
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "freshness",
+                                  "refreshable",
+                                  "status"
+                                ],
+                                "properties": {
+                                  "freshness": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "fresh"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "stale"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "unknown"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "observedAt": {
+                                    "type": "string",
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$"
+                                  },
+                                  "staleAt": {
+                                    "type": "string",
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$"
+                                  },
+                                  "reason": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "NOT_SUPPORTED"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "NOT_OBSERVED"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "NOT_AUTHORIZED"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "AUTHENTICATION_REQUIRED"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_UNAVAILABLE"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "REFRESH_FAILED"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "BASELINE_MISSING"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "source": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "provider-reported"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "runtime-aggregate"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "estimated"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "refreshable": {
+                                    "type": "boolean"
+                                  },
+                                  "status": {
+                                    "type": "string",
+                                    "enum": [
+                                      "unavailable"
+                                    ]
+                                  }
+                                },
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "required": [
+                                  "freshness",
+                                  "refreshable",
+                                  "status",
+                                  "value"
+                                ],
+                                "properties": {
+                                  "freshness": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "fresh"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "stale"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "unknown"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "observedAt": {
+                                    "type": "string",
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$"
+                                  },
+                                  "staleAt": {
+                                    "type": "string",
+                                    "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$"
+                                  },
+                                  "reason": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "NOT_SUPPORTED"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "NOT_OBSERVED"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "NOT_AUTHORIZED"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "AUTHENTICATION_REQUIRED"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "PROVIDER_UNAVAILABLE"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "REFRESH_FAILED"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "BASELINE_MISSING"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "source": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "provider-reported"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "runtime-aggregate"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "estimated"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "refreshable": {
+                                    "type": "boolean"
+                                  },
+                                  "status": {
+                                    "anyOf": [
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "available"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "partial"
+                                        ]
+                                      }
+                                    ]
+                                  },
+                                  "value": {
+                                    "type": "object",
+                                    "required": [
+                                      "windows"
+                                    ],
+                                    "properties": {
+                                      "windows": {
+                                        "type": "array",
+                                        "items": {
+                                          "anyOf": [
+                                            {
+                                              "anyOf": [
+                                                {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "windowId",
+                                                    "scope",
+                                                    "used",
+                                                    "unit"
+                                                  ],
+                                                  "properties": {
+                                                    "windowId": {
+                                                      "type": "string",
+                                                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,255}$"
+                                                    },
+                                                    "scope": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "account"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "model"
+                                                          ]
+                                                        }
+                                                      ]
+                                                    },
+                                                    "modelId": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 256
+                                                    },
+                                                    "modelGroup": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 128,
+                                                      "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
+                                                      "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
+                                                    },
+                                                    "used": {
+                                                      "type": "string",
+                                                      "pattern": "^(0|[1-9][0-9]{0,15})(\\.[0-9]{1,12})?$",
+                                                      "description": "Exact nonnegative decimal text with up to 12 fractional digits; never silently convert via JS binary float or round unsupported native values."
+                                                    },
+                                                    "remaining": {
+                                                      "type": "string",
+                                                      "pattern": "^(0|[1-9][0-9]{0,15})(\\.[0-9]{1,12})?$",
+                                                      "description": "Exact nonnegative decimal text with up to 12 fractional digits; never silently convert via JS binary float or round unsupported native values."
+                                                    },
+                                                    "limit": {
+                                                      "type": "string",
+                                                      "pattern": "^(0|[1-9][0-9]{0,15})(\\.[0-9]{1,12})?$",
+                                                      "description": "Exact nonnegative decimal text with up to 12 fractional digits; never silently convert via JS binary float or round unsupported native values."
+                                                    },
+                                                    "windowSeconds": {
+                                                      "type": "integer",
+                                                      "minimum": 1,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "resetsAt": {
+                                                      "type": "string",
+                                                      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$"
+                                                    },
+                                                    "unit": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "tokens"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "requests"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "credits"
+                                                          ]
+                                                        }
+                                                      ]
+                                                    }
+                                                  },
+                                                  "additionalProperties": false
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "windowId",
+                                                    "scope",
+                                                    "remaining",
+                                                    "unit"
+                                                  ],
+                                                  "properties": {
+                                                    "windowId": {
+                                                      "type": "string",
+                                                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,255}$"
+                                                    },
+                                                    "scope": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "account"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "model"
+                                                          ]
+                                                        }
+                                                      ]
+                                                    },
+                                                    "modelId": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 256
+                                                    },
+                                                    "modelGroup": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 128,
+                                                      "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
+                                                      "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
+                                                    },
+                                                    "used": {
+                                                      "type": "string",
+                                                      "pattern": "^(0|[1-9][0-9]{0,15})(\\.[0-9]{1,12})?$",
+                                                      "description": "Exact nonnegative decimal text with up to 12 fractional digits; never silently convert via JS binary float or round unsupported native values."
+                                                    },
+                                                    "remaining": {
+                                                      "type": "string",
+                                                      "pattern": "^(0|[1-9][0-9]{0,15})(\\.[0-9]{1,12})?$",
+                                                      "description": "Exact nonnegative decimal text with up to 12 fractional digits; never silently convert via JS binary float or round unsupported native values."
+                                                    },
+                                                    "limit": {
+                                                      "type": "string",
+                                                      "pattern": "^(0|[1-9][0-9]{0,15})(\\.[0-9]{1,12})?$",
+                                                      "description": "Exact nonnegative decimal text with up to 12 fractional digits; never silently convert via JS binary float or round unsupported native values."
+                                                    },
+                                                    "windowSeconds": {
+                                                      "type": "integer",
+                                                      "minimum": 1,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "resetsAt": {
+                                                      "type": "string",
+                                                      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$"
+                                                    },
+                                                    "unit": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "tokens"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "requests"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "credits"
+                                                          ]
+                                                        }
+                                                      ]
+                                                    }
+                                                  },
+                                                  "additionalProperties": false
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "windowId",
+                                                    "scope",
+                                                    "limit",
+                                                    "unit"
+                                                  ],
+                                                  "properties": {
+                                                    "windowId": {
+                                                      "type": "string",
+                                                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,255}$"
+                                                    },
+                                                    "scope": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "account"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "model"
+                                                          ]
+                                                        }
+                                                      ]
+                                                    },
+                                                    "modelId": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 256
+                                                    },
+                                                    "modelGroup": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 128,
+                                                      "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
+                                                      "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
+                                                    },
+                                                    "used": {
+                                                      "type": "string",
+                                                      "pattern": "^(0|[1-9][0-9]{0,15})(\\.[0-9]{1,12})?$",
+                                                      "description": "Exact nonnegative decimal text with up to 12 fractional digits; never silently convert via JS binary float or round unsupported native values."
+                                                    },
+                                                    "remaining": {
+                                                      "type": "string",
+                                                      "pattern": "^(0|[1-9][0-9]{0,15})(\\.[0-9]{1,12})?$",
+                                                      "description": "Exact nonnegative decimal text with up to 12 fractional digits; never silently convert via JS binary float or round unsupported native values."
+                                                    },
+                                                    "limit": {
+                                                      "type": "string",
+                                                      "pattern": "^(0|[1-9][0-9]{0,15})(\\.[0-9]{1,12})?$",
+                                                      "description": "Exact nonnegative decimal text with up to 12 fractional digits; never silently convert via JS binary float or round unsupported native values."
+                                                    },
+                                                    "windowSeconds": {
+                                                      "type": "integer",
+                                                      "minimum": 1,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "resetsAt": {
+                                                      "type": "string",
+                                                      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$"
+                                                    },
+                                                    "unit": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "tokens"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "requests"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "credits"
+                                                          ]
+                                                        }
+                                                      ]
+                                                    }
+                                                  },
+                                                  "additionalProperties": false
+                                                }
+                                              ]
+                                            },
+                                            {
+                                              "anyOf": [
+                                                {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "windowId",
+                                                    "scope",
+                                                    "used",
+                                                    "unit"
+                                                  ],
+                                                  "properties": {
+                                                    "windowId": {
+                                                      "type": "string",
+                                                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,255}$"
+                                                    },
+                                                    "scope": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "account"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "model"
+                                                          ]
+                                                        }
+                                                      ]
+                                                    },
+                                                    "modelId": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 256
+                                                    },
+                                                    "modelGroup": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 128,
+                                                      "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
+                                                      "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
+                                                    },
+                                                    "used": {
+                                                      "type": "string",
+                                                      "pattern": "^(?:(?:0|[1-9][0-9]?)(?:\\.[0-9]{1,12})?|100(?:\\.0{1,12})?)$"
+                                                    },
+                                                    "remaining": {
+                                                      "type": "string",
+                                                      "pattern": "^(?:(?:0|[1-9][0-9]?)(?:\\.[0-9]{1,12})?|100(?:\\.0{1,12})?)$"
+                                                    },
+                                                    "limit": {
+                                                      "type": "string",
+                                                      "pattern": "^(?:(?:0|[1-9][0-9]?)(?:\\.[0-9]{1,12})?|100(?:\\.0{1,12})?)$"
+                                                    },
+                                                    "windowSeconds": {
+                                                      "type": "integer",
+                                                      "minimum": 1,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "resetsAt": {
+                                                      "type": "string",
+                                                      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$"
+                                                    },
+                                                    "unit": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "percent"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "additionalProperties": false
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "windowId",
+                                                    "scope",
+                                                    "remaining",
+                                                    "unit"
+                                                  ],
+                                                  "properties": {
+                                                    "windowId": {
+                                                      "type": "string",
+                                                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,255}$"
+                                                    },
+                                                    "scope": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "account"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "model"
+                                                          ]
+                                                        }
+                                                      ]
+                                                    },
+                                                    "modelId": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 256
+                                                    },
+                                                    "modelGroup": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 128,
+                                                      "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
+                                                      "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
+                                                    },
+                                                    "used": {
+                                                      "type": "string",
+                                                      "pattern": "^(?:(?:0|[1-9][0-9]?)(?:\\.[0-9]{1,12})?|100(?:\\.0{1,12})?)$"
+                                                    },
+                                                    "remaining": {
+                                                      "type": "string",
+                                                      "pattern": "^(?:(?:0|[1-9][0-9]?)(?:\\.[0-9]{1,12})?|100(?:\\.0{1,12})?)$"
+                                                    },
+                                                    "limit": {
+                                                      "type": "string",
+                                                      "pattern": "^(?:(?:0|[1-9][0-9]?)(?:\\.[0-9]{1,12})?|100(?:\\.0{1,12})?)$"
+                                                    },
+                                                    "windowSeconds": {
+                                                      "type": "integer",
+                                                      "minimum": 1,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "resetsAt": {
+                                                      "type": "string",
+                                                      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$"
+                                                    },
+                                                    "unit": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "percent"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "additionalProperties": false
+                                                },
+                                                {
+                                                  "type": "object",
+                                                  "required": [
+                                                    "windowId",
+                                                    "scope",
+                                                    "limit",
+                                                    "unit"
+                                                  ],
+                                                  "properties": {
+                                                    "windowId": {
+                                                      "type": "string",
+                                                      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{0,255}$"
+                                                    },
+                                                    "scope": {
+                                                      "anyOf": [
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "account"
+                                                          ]
+                                                        },
+                                                        {
+                                                          "type": "string",
+                                                          "enum": [
+                                                            "model"
+                                                          ]
+                                                        }
+                                                      ]
+                                                    },
+                                                    "modelId": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 256
+                                                    },
+                                                    "modelGroup": {
+                                                      "type": "string",
+                                                      "minLength": 1,
+                                                      "maxLength": 128,
+                                                      "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
+                                                      "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
+                                                    },
+                                                    "used": {
+                                                      "type": "string",
+                                                      "pattern": "^(?:(?:0|[1-9][0-9]?)(?:\\.[0-9]{1,12})?|100(?:\\.0{1,12})?)$"
+                                                    },
+                                                    "remaining": {
+                                                      "type": "string",
+                                                      "pattern": "^(?:(?:0|[1-9][0-9]?)(?:\\.[0-9]{1,12})?|100(?:\\.0{1,12})?)$"
+                                                    },
+                                                    "limit": {
+                                                      "type": "string",
+                                                      "pattern": "^(?:(?:0|[1-9][0-9]?)(?:\\.[0-9]{1,12})?|100(?:\\.0{1,12})?)$"
+                                                    },
+                                                    "windowSeconds": {
+                                                      "type": "integer",
+                                                      "minimum": 1,
+                                                      "maximum": 9007199254740991
+                                                    },
+                                                    "resetsAt": {
+                                                      "type": "string",
+                                                      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$"
+                                                    },
+                                                    "unit": {
+                                                      "type": "string",
+                                                      "enum": [
+                                                        "percent"
+                                                      ]
+                                                    }
+                                                  },
+                                                  "additionalProperties": false
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        },
+                                        "maxItems": 16
+                                      }
+                                    },
+                                    "additionalProperties": false
+                                  }
+                                },
+                                "additionalProperties": false
+                              }
+                            ]
+                          }
+                        },
+                        "additionalProperties": false
+                      },
+                      "maxItems": 32
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is invalid: a `session_error` with `code` `SESSION_INPUT_INVALID`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not authenticated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthenticationRequiredErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The principal lacks a required capability.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorizationForbiddenErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests: the source exceeded the Runtime default rate limit.",
+            "headers": {
+              "Retry-After": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the budget renews."
+              },
+              "x-ratelimit-limit": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "The budget of the time window."
+              },
+              "x-ratelimit-remaining": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "`0` on a refusal."
+              },
+              "x-ratelimit-reset": {
+                "schema": {
+                  "type": "string"
+                },
+                "description": "Seconds until the window resets."
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RateLimitedErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Temporarily unavailable: a `session_error` with `code` one of `SESSION_DISABLED`, `SESSION_STORE_BUSY`, `SESSION_STORE_UNAVAILABLE`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SessionError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/sessions": {
       "get": {
         "operationId": "getSessions",
@@ -25394,6 +26291,13 @@
                                                 "minLength": 1,
                                                 "maxLength": 256
                                               },
+                                              "modelGroup": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 128,
+                                                "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
+                                                "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
+                                              },
                                               "used": {
                                                 "type": "string",
                                                 "pattern": "^(0|[1-9][0-9]{0,15})(\\.[0-9]{1,12})?$",
@@ -25477,6 +26381,13 @@
                                                 "minLength": 1,
                                                 "maxLength": 256
                                               },
+                                              "modelGroup": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 128,
+                                                "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
+                                                "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
+                                              },
                                               "used": {
                                                 "type": "string",
                                                 "pattern": "^(0|[1-9][0-9]{0,15})(\\.[0-9]{1,12})?$",
@@ -25559,6 +26470,13 @@
                                                 "type": "string",
                                                 "minLength": 1,
                                                 "maxLength": 256
+                                              },
+                                              "modelGroup": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 128,
+                                                "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
+                                                "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
                                               },
                                               "used": {
                                                 "type": "string",
@@ -25647,6 +26565,13 @@
                                                 "minLength": 1,
                                                 "maxLength": 256
                                               },
+                                              "modelGroup": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 128,
+                                                "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
+                                                "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
+                                              },
                                               "used": {
                                                 "type": "string",
                                                 "pattern": "^(?:(?:0|[1-9][0-9]?)(?:\\.[0-9]{1,12})?|100(?:\\.0{1,12})?)$"
@@ -25711,6 +26636,13 @@
                                                 "minLength": 1,
                                                 "maxLength": 256
                                               },
+                                              "modelGroup": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 128,
+                                                "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
+                                                "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
+                                              },
                                               "used": {
                                                 "type": "string",
                                                 "pattern": "^(?:(?:0|[1-9][0-9]?)(?:\\.[0-9]{1,12})?|100(?:\\.0{1,12})?)$"
@@ -25774,6 +26706,13 @@
                                                 "type": "string",
                                                 "minLength": 1,
                                                 "maxLength": 256
+                                              },
+                                              "modelGroup": {
+                                                "type": "string",
+                                                "minLength": 1,
+                                                "maxLength": 128,
+                                                "pattern": "^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$",
+                                                "description": "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match."
                                               },
                                               "used": {
                                                 "type": "string",

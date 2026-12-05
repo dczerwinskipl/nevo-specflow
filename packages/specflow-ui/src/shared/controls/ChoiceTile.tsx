@@ -63,12 +63,44 @@ export interface ChoiceTileProps {
   /** Colour of the icon while the tile is available; the muted tone replaces it when not. */
   readonly iconClassName?: string;
   /**
-   * `compact`: one 72 px geometry for a short list of named choices (the start screen's agents): a
-   * 28 px mark centred on the left (greyed out while unavailable), the title over a one-line
-   * description, and the check slot. `meta` and `note` are not shown.
+   * `compact`: a short list of named choices (the agent picker): a 28 px mark centred on the left
+   * (greyed out while unavailable), the title over a one-line description and the check slot, 72 px
+   * high without `limits` in both layouts; from `stackAt` a column (see there). `meta` and `note` are not shown.
    */
   readonly size?: 'default' | 'compact';
+  /**
+   * `compact` only: facts below the header across the tile's width (the agent picker's provider
+   * limits). The header keeps one position with or without them.
+   */
+  readonly limits?: ReactNode;
+  /** The element that says `limits` to assistive technology; it also describes the radio. */
+  readonly limitsDescriptionId?: string;
+  /**
+   * `compact` only: from this container breakpoint (the group's multi-column one) the tile is a
+   * column: the mark beside the title with the check at its end, the description under both.
+   */
+  readonly stackAt?: 'lg' | '2xl';
 }
+
+/**
+ * Placement of a `compact` tile's parts: the row layout (the mark and the check centred on the
+ * title and description), then the column layout from `stackAt`. Static strings for Tailwind.
+ */
+const compactPlacement = {
+  none: { mark: '', description: '', check: '' },
+  // The column layout keeps the row layout's 72 px: the 28 px mark overhangs its title row by 2 px
+  // at each edge (`-my-0.5`), so the header row is the title's height, as in the row layout.
+  lg: {
+    mark: '@lg:row-span-1 @lg:-my-0.5',
+    description: '@lg:col-start-1 @lg:col-span-3',
+    check: '@lg:row-span-1',
+  },
+  '2xl': {
+    mark: '@2xl:row-span-1 @2xl:-my-0.5',
+    description: '@2xl:col-start-1 @2xl:col-span-3',
+    check: '@2xl:row-span-1',
+  },
+} as const;
 
 export function ChoiceTile({
   name,
@@ -84,6 +116,9 @@ export function ChoiceTile({
   blocked = false,
   iconClassName,
   size = 'default',
+  limits,
+  limitsDescriptionId,
+  stackAt,
 }: ChoiceTileProps) {
   const id = useId();
   const titleId = `${id}-title`;
@@ -99,7 +134,11 @@ export function ChoiceTile({
       disabled={disabled}
       aria-disabled={blocked || undefined}
       aria-labelledby={titleId}
-      aria-describedby={description ? descriptionId : undefined}
+      aria-describedby={
+        [description ? descriptionId : undefined, limits ? limitsDescriptionId : undefined]
+          .filter(Boolean)
+          .join(' ') || undefined
+      }
       onChange={() => {
         if (!blocked && !disabled) {
           onSelect();
@@ -114,44 +153,51 @@ export function ChoiceTile({
   );
 
   if (size === 'compact') {
+    const place = compactPlacement[stackAt ?? 'none'];
+
     return (
       <label
         aria-disabled={blocked || undefined}
         className={cn(
           choiceSurfaceClassName,
-          'grid grid-cols-[1.75rem_minmax(0,1fr)_var(--spacing-icon-md)] items-center gap-x-2.5 px-3.5 py-3.5',
+          'grid grid-cols-[1.75rem_minmax(0,1fr)_var(--spacing-icon-md)] content-start items-center gap-x-2.5 gap-y-0.5 px-3.5 py-3.5',
         )}
       >
         {radio}
         <span
           className={cn(
-            'flex size-7 items-center justify-center',
+            'col-start-1 row-span-2 row-start-1 flex size-7 items-center justify-center',
+            place.mark,
             unavailable ? 'text-content-muted opacity-60 grayscale' : iconClassName,
           )}
         >
           {icon}
         </span>
-        <span className="grid min-w-0 gap-0.5">
+        <span
+          id={titleId}
+          className={cn(
+            'col-start-2 row-start-1 truncate text-title-md',
+            unavailable ? 'text-content-secondary' : 'text-content-primary',
+          )}
+        >
+          {title}
+        </span>
+        {/* One line by contract: the consumer keeps the description short. */}
+        {description ? (
           <span
-            id={titleId}
+            id={descriptionId}
             className={cn(
-              'truncate text-title-md',
-              unavailable ? 'text-content-secondary' : 'text-content-primary',
+              'col-start-2 row-start-2 flex h-4 min-w-0 items-center gap-1.5 overflow-hidden text-body-sm whitespace-nowrap text-content-secondary',
+              place.description,
             )}
           >
-            {title}
+            {description}
           </span>
-          {/* One line by contract: the consumer keeps the description short. */}
-          {description ? (
-            <span
-              id={descriptionId}
-              className="flex h-4 items-center gap-1.5 overflow-hidden text-body-sm whitespace-nowrap text-content-secondary"
-            >
-              {description}
-            </span>
-          ) : null}
-        </span>
-        {check}
+        ) : null}
+        <span className={cn('col-start-3 row-span-2 row-start-1 flex', place.check)}>{check}</span>
+        {limits ? (
+          <span className="col-span-3 row-start-3 mt-3 block min-w-0">{limits}</span>
+        ) : null}
       </label>
     );
   }

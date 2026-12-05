@@ -7450,9 +7450,10 @@
       "read_when": [
         "enabling or reviewing the Antigravity Session adapter",
         "checking account binding, private configuration or file guards",
-        "changing Antigravity hooks, MCP questions, workspace discovery or Stop handling"
+        "changing Antigravity hooks, MCP questions, workspace discovery or Stop handling",
+        "changing how Antigravity plan limits are read (`agy usage --json`)"
       ],
-      "summary": "Antigravity adapter enablement, consumer keyring login, native modes, private profile, hook-enforced file and command permissions, private MCP questions and workspace discovery, Stop continuation, settlement and durable limits.",
+      "summary": "Antigravity adapter enablement, consumer keyring login, native modes, private profile, hook-enforced file and command permissions, private MCP questions and workspace discovery, Stop continuation, settlement and durable limits, and plan limits read with `agy usage --json`.",
       "related": [
         "reference.providers.compatibility",
         "reference.protocols.session-provider-driver",
@@ -7472,7 +7473,9 @@
         "providers",
         "sessions",
         "mcp",
-        "hooks"
+        "hooks",
+        "limits",
+        "telemetry"
       ]
     },
     {

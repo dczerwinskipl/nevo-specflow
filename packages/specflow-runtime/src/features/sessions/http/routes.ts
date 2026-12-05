@@ -40,7 +40,7 @@ import {
 } from './authorization';
 import { authorizeProviderCatalogue, authorizedProviderModes } from './catalogue-authorization';
 import { createSessionStreams } from './stream';
-import { registerTelemetryRoutes } from './telemetry';
+import { registerProviderLimitsRoute, registerTelemetryRoutes } from './telemetry';
 import { registerSessionManagementRoutes } from './management';
 import { agentStepReader, type AgentStepOrigins } from './agent-step';
 import { registerSessionErrorHandling } from './error-handling';
@@ -210,6 +210,12 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
             ],
           };
         },
+      );
+      registerProviderLimitsRoute(
+        feature,
+        () => options.projectId!,
+        (viewer) => coordinator().telemetry.providerLimits({ viewer }),
+        (sessionId) => sessionIdentity(coordinator(), sessionId),
       );
       feature.get(
         '/api/sessions/:sessionId',

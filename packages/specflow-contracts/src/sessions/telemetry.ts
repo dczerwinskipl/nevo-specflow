@@ -2,6 +2,7 @@ import { Type, type Static, type TSchema } from 'typebox';
 import { Value } from 'typebox/value';
 import { SessionIdSchema, SessionSequenceSchema, SessionUuidSchema, TurnIdSchema } from './model';
 import { utf8Bytes } from './commands';
+import { SpecIdSchema } from '../identifiers';
 
 const closed = { additionalProperties: false } as const;
 const identifier = Type.String({ minLength: 1, maxLength: 256 });
@@ -96,10 +97,26 @@ export const TelemetryMoneyUsageSchema = Type.Object(
   },
   closed,
 );
+/**
+ * A model group label: 1 to 128 UTF-16 code units, without control characters or invisible
+ * formatting characters (bidirectional controls, zero-width characters, soft hyphen, BOM), so a
+ * provider label can be shown as plain text. Written without the `u` flag, as JSON Schema does.
+ */
+export const TELEMETRY_MODEL_GROUP_PATTERN =
+  '^[^\\x00-\\x1F\\x7F-\\x9F\\u00AD\\u061C\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u206F\\uFEFF\\uFFF9-\\uFFFB]{1,128}$';
 const limitFields = <T extends TSchema>(measurement: T) => ({
   windowId: opaqueIdentifier,
   scope: Type.Union([Type.Literal('account'), Type.Literal('model')]),
   modelId: Type.Optional(identifier),
+  modelGroup: Type.Optional(
+    Type.String({
+      minLength: 1,
+      maxLength: 128,
+      pattern: TELEMETRY_MODEL_GROUP_PATTERN,
+      description:
+        "The provider's name of the model group whose models share this window (scope model), for example Antigravity's `Gemini Models`. A label to show, never an identifier to match.",
+    }),
+  ),
   used: Type.Optional(measurement),
   remaining: Type.Optional(measurement),
   limit: Type.Optional(measurement),
@@ -263,6 +280,36 @@ export const RefreshTelemetryReceiptSchema = Type.Object(
   closed,
 );
 
+/**
+ * Query of `GET /api/session-providers/limits`: the start the limits are read for, authorized as the
+ * provider catalogue read for that start. `specId` reads them for a Session started in that
+ * Specification, none for a standalone Session (or a Specification created with an agent).
+ */
+export const ProviderLimitsQuerySchema = Type.Object(
+  { specId: Type.Optional(SpecIdSchema) },
+  closed,
+);
+/**
+ * The shared account limits of each enabled provider's current account, read without a Session:
+ * the same reading a Session of that account shows. A provider absent from `items` has no limits
+ * to show (it is not enabled).
+ */
+export const ProviderLimitsSchema = Type.Object(
+  {
+    items: Type.Array(
+      Type.Object(
+        {
+          providerId: Type.String({ minLength: 1, maxLength: 128 }),
+          limits: telemetryReading(TelemetryLimitsUsageSchema),
+        },
+        closed,
+      ),
+      { maxItems: 32 },
+    ),
+  },
+  closed,
+);
+
 export type TelemetryGroup = Static<typeof TelemetryGroupSchema>;
 export type TelemetryCoverage = Static<typeof TelemetryCoverageSchema>;
 export type TelemetryTokenUsage = Static<typeof TelemetryTokenUsageSchema>;
@@ -273,6 +320,8 @@ export type TelemetryContextUsage = Static<typeof TelemetryContextUsageSchema>;
 export type TelemetrySnapshot = Static<typeof TelemetrySnapshotSchema>;
 export type RefreshTelemetry = Static<typeof RefreshTelemetrySchema>;
 export type RefreshTelemetryReceipt = Static<typeof RefreshTelemetryReceiptSchema>;
+export type ProviderLimitsQuery = Static<typeof ProviderLimitsQuerySchema>;
+export type ProviderLimits = Static<typeof ProviderLimitsSchema>;
 export type TelemetryReading<T> =
   | (Omit<TelemetrySnapshot['context'], 'value' | 'status'> & {
       status: 'unavailable';

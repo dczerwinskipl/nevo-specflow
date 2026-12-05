@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StoryLocalization } from '../../../../i18n/StoryLocalization';
 import { SessionTelemetrySection } from './SessionTelemetrySection';
@@ -13,6 +13,7 @@ import {
   limitsTelemetry,
 } from './sessionTelemetry.stories-support';
 import type { LimitsRefreshControl } from './sessionContextTypes';
+import { providerLimitsScenario } from '../../limits/providerLimits.stories-support';
 import type { TelemetrySnapshot } from '@nevo/specflow-contracts/sessions';
 
 afterEach(cleanup);
@@ -294,6 +295,81 @@ describe('SessionTelemetrySection', () => {
     for (const bar of defaultContainer.querySelectorAll<HTMLElement>('[role="progressbar"]')) {
       expect(bar.style.getPropertyValue('--color-progress-fill')).toBe('');
     }
+  });
+
+  it("chooses windows by the agent picker's rule: per length the most used, named by its group", () => {
+    // The picker's fixture: Gemini is the most used group for both lengths; Claude and GPT's
+    // windows are counted as more. A model window without its group name is never shown.
+    const antigravity = providerLimitsScenario('nearAndAtLimit').items.find(
+      (item) => item.providerId === 'antigravity',
+    )!.limits;
+    if (antigravity.status === 'unavailable') {
+      throw new Error('fixture');
+    }
+
+    renderSection({
+      ...fullTelemetrySnapshot,
+      limits: {
+        ...antigravity,
+        value: {
+          windows: [
+            ...antigravity.value.windows,
+            {
+              windowId: 'unnamed',
+              scope: 'model',
+              unit: 'percent',
+              used: '100',
+              windowSeconds: 3600,
+            },
+          ],
+        },
+      },
+    });
+
+    // The first bar is the context window's.
+    const limitBars = screen.getAllByRole('progressbar').slice(1);
+    expect(
+      limitBars.map(
+        (bar) => document.getElementById(bar.getAttribute('aria-labelledby') ?? '')?.textContent,
+      ),
+    ).toEqual(['Gemini Models · 5 hours', 'Gemini Models · 7 days']);
+    expect(screen.getByText('+2 more')).toBeTruthy();
+    // The full "used" value, coloured like the picker's percent; every known reset time shown.
+    expect(screen.getByText('100% used').className).toContain('text-status-danger');
+    expect(screen.getByText('65% used').className).toContain('text-content-primary');
+    expect(document.body.textContent?.match(/\d{2}:\d{2}/g)).toHaveLength(2);
+  });
+
+  it('marks provider limits stale once their staleAt passes, without a newer snapshot', async () => {
+    vi.useFakeTimers();
+    try {
+      const staleAt = new Date(Date.now() + 60_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
+      renderSection({
+        ...fullTelemetrySnapshot,
+        limits: { ...fullTelemetrySnapshot.limits, staleAt },
+      });
+      expect(screen.queryByText('Stale')).toBeNull();
+
+      await act(() => vi.advanceTimersByTimeAsync(90_000));
+      expect(screen.getAllByText('Stale')).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('never names a limit window by its id when its length is unknown', () => {
+    const hashId = 'f'.repeat(64);
+    renderSection({
+      ...fullTelemetrySnapshot,
+      limits: {
+        ...fullTelemetrySnapshot.limits,
+        status: 'available',
+        value: {
+          windows: [{ windowId: hashId, scope: 'account', unit: 'percent', used: '40' }],
+        },
+      } as TelemetrySnapshot['limits'],
+    });
+    expect(document.body.textContent).not.toContain(hashId);
   });
 
   it('renders nothing at all when every telemetry dimension is unavailable', () => {

@@ -11,6 +11,7 @@ import * as operationModule from './operation';
 import type { launchOwnedProcess } from '../process';
 import type { DriverFact } from '../../persistence/protocol';
 import { runAntigravityHook } from './hook-client';
+import { AntigravityUsageUnsupported, type readAntigravityLimits } from './telemetry';
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -22,7 +23,14 @@ afterEach(async () => {
   }
 });
 
-async function fixture(managedWrites = true, launch?: typeof launchOwnedProcess) {
+async function fixture(
+  managedWrites = true,
+  launch?: typeof launchOwnedProcess,
+  extra: Pick<NonNullable<Parameters<typeof createAntigravityDriver>[1]>, 'readLimits'> & {
+    /** The version the executable reports at each inspection. */
+    version?: () => string | undefined;
+  } = {},
+) {
   // Model Engine admission with a physical workspace, including aliased OS temp paths.
   const root = await realpath(await mkdtemp(join(tmpdir(), 'agy-')));
   roots.push(root);
@@ -45,8 +53,14 @@ async function fixture(managedWrites = true, launch?: typeof launchOwnedProcess)
       return Promise.reject(new SessionError('PROVIDER_AUTH_REQUIRED', 'Synthetic login expired.'));
     }
 
+    const version = extra.version?.();
+
     return inspectAntigravityInstallation(
-      { ...options, signal: new AbortController().signal },
+      {
+        ...options,
+        ...(version !== undefined ? { version } : {}),
+        signal: new AbortController().signal,
+      },
       {
         platform: 'win32',
         architecture: 'x64',
@@ -78,6 +92,7 @@ async function fixture(managedWrites = true, launch?: typeof launchOwnedProcess)
     probe,
     launch,
     helper: join(root, 'synthetic-hook.js'),
+    ...(extra.readLimits ? { readLimits: extra.readLimits } : {}),
   });
 
   return {
@@ -588,5 +603,111 @@ describe('controlled Antigravity driver invocation composition', () => {
       error: { code: 'SESSION_RECOVERY_REQUIRED' },
     });
     expect(await operation.settlement).toMatchObject({ process: 'stopped', source: 'not-started' });
+  });
+});
+
+describe('Antigravity account limits read', () => {
+  const windows = [
+    {
+      windowId: 'gemini-5h',
+      scope: 'model' as const,
+      modelGroup: 'Gemini Models',
+      unit: 'percent' as const,
+      used: '1',
+    },
+  ];
+
+  it('reads only with the checked installation of a CLI that has the usage command', async () => {
+    const readLimits = vi.fn<typeof readAntigravityLimits>(() => Promise.resolve(windows));
+    let version: string | undefined = '1.5.25';
+    const test = await fixture(true, undefined, { readLimits, version: () => version });
+    const telemetry = test.driver.telemetry!;
+    const signal = AbortSignal.timeout(5000);
+    // Before its check, nothing is offered and nothing is read; limits are a group of the provider
+    // (unobserved, not unsupported) as for Claude and Codex.
+    expect(test.driver.telemetryGroups).toEqual(['usage', 'limits']);
+    expect(telemetry.refreshableGroups).toEqual([]);
+    expect(telemetry.checkedBinding!()).toBeUndefined();
+    await expect(telemetry.binding(signal)).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+
+    await test.refresh();
+    expect(test.driver.telemetryGroups).toEqual(['usage', 'limits']);
+    expect(telemetry.refreshableGroups).toEqual(['limits']);
+    const binding = telemetry.checkedBinding!()!;
+    expect(binding).toEqual({
+      accountScope: 'fixture-account',
+      credentialGeneration: 'fixture-access-one',
+    });
+    // The automatic read is a window update with the checked installation; nothing is inspected.
+    await expect(telemetry.readLimits!(binding, signal)).resolves.toEqual([
+      {
+        kind: 'measurement',
+        metric: 'limits',
+        sampleId: 'antigravity-account-limits',
+        windowUpdate: true,
+        value: { windows },
+      },
+    ]);
+    expect(readLimits.mock.calls[0]![0].installation).toMatchObject({
+      accountScope: 'fixture-account',
+    });
+    await expect(
+      telemetry.readLimits!({ ...binding, accountScope: 'other' }, signal),
+    ).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+    await expect(telemetry.refresh({ groups: ['limits'], binding }, signal)).resolves.toHaveLength(
+      1,
+    );
+    expect(readLimits).toHaveBeenCalledTimes(2);
+
+    // A renewed access token of the same account renews the binding; another account never.
+    test.rotateToken();
+    await expect(telemetry.binding(signal)).resolves.toEqual({
+      accountScope: 'fixture-account',
+      credentialGeneration: 'fixture-access-two',
+    });
+    expect(telemetry.checkedBinding!()).toEqual({
+      accountScope: 'fixture-account',
+      credentialGeneration: 'fixture-access-two',
+    });
+    test.switchAccount();
+    await expect(telemetry.binding(signal)).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
+
+    // An older CLI is never asked, and has no limits group.
+    version = '1.5.21';
+    await test.driver.refresh!(signal, { recheck: true });
+    expect(test.driver.describe().readiness).toBe('ready');
+    expect(telemetry.refreshableGroups).toEqual([]);
+    expect(test.driver.telemetryGroups).toEqual(['usage']);
+    await expect(telemetry.readLimits!(telemetry.checkedBinding!()!, signal)).rejects.toMatchObject(
+      { code: 'CAPABILITY_UNSUPPORTED' },
+    );
+    expect(readLimits).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops asking a CLI that answers outside the contract without failing Antigravity', async () => {
+    const readLimits = vi.fn<typeof readAntigravityLimits>(() =>
+      Promise.reject(new AntigravityUsageUnsupported()),
+    );
+    const test = await fixture(true, undefined, { readLimits, version: () => '1.5.25' });
+    await test.refresh();
+    const telemetry = test.driver.telemetry!;
+    const signal = AbortSignal.timeout(5000);
+    await expect(telemetry.readLimits!(telemetry.checkedBinding!()!, signal)).rejects.toMatchObject(
+      { code: 'CAPABILITY_UNSUPPORTED' },
+    );
+    expect(telemetry.refreshableGroups).toEqual([]);
+    expect(test.driver.describe().readiness).toBe('ready');
+    // The stored readings stay visible: only the read stops.
+    expect(test.driver.telemetryGroups).toEqual(['usage', 'limits']);
+    // Also after a login renewal (the executable is the same).
+    test.rotateToken();
+    await telemetry.binding(signal);
+    expect(telemetry.refreshableGroups).toEqual([]);
+    expect(readLimits).toHaveBeenCalledOnce();
+    // A login that expires leaves Antigravity unchecked: limits stay unobserved, not unsupported.
+    test.expireLogin();
+    await test.driver.refresh!(signal, { recheck: true });
+    expect(test.driver.describe().readiness).toBe('authenticationRequired');
+    expect(test.driver.telemetryGroups).toEqual(['usage', 'limits']);
   });
 });

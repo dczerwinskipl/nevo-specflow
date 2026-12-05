@@ -26,6 +26,7 @@ import type { SessionAssociations } from '../reference-owner';
 import type { SessionScopeIdentity } from '../scope';
 import { authorizeSessionIdentity } from '../http/authorization';
 import { authorizeProviderCatalogue } from '../http/catalogue-authorization';
+import { registerProviderLimitsRoute } from '../http/telemetry';
 import type { SessionStreams } from '../http/stream';
 import { capabilityRefusal, sessionEventStream, sessionReadDocs } from '../http/route-docs';
 import { seededDemoConversation } from './seeded-conversation';
@@ -204,6 +205,24 @@ export function registerDemoManagedSessionReads(
 
       return { items: reads.providers() };
     },
+  );
+  // A demo provider runs no account: it has no limits reading, as its Sessions have none.
+  registerProviderLimitsRoute(
+    feature,
+    () => reads.projectId,
+    () =>
+      Promise.resolve(
+        reads.providers().map((provider) => ({
+          providerId: provider.providerId,
+          limits: {
+            status: 'unavailable' as const,
+            freshness: 'unknown' as const,
+            reason: 'NOT_OBSERVED' as const,
+            refreshable: false,
+          },
+        })),
+      ),
+    (sessionId) => reads.identity(sessionId),
   );
   feature.get(
     '/api/sessions/:sessionId',

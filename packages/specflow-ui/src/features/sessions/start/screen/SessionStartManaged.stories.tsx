@@ -15,6 +15,7 @@ import {
 } from '../catalogue/providerDescriptors.stories-support';
 import { providerDescriptor } from '../catalogue/startCatalogue.stories-support';
 import { catalogueReads, creates, ManagedStartPreview } from './sessionStart.stories-support';
+import { providerLimitsScenario } from '../../limits/providerLimits.stories-support';
 
 /**
  * A Specification's New Session on the managed (project) Runtime (`/specs/$specId/sessions/new`):
@@ -658,6 +659,75 @@ export const ManagedLongNameAndStatusEn: Story = {
       await expect(Math.round(label?.getBoundingClientRect().height ?? 0)).toBe(72);
     }
 
+    await expectNoHorizontalScroll();
+  },
+};
+
+/** The agent tiles' provider limits (issue #261), read while the picker is shown. */
+const limitsLoaded = (canvas: Canvas) => canvas.findAllByText('5 h');
+
+/**
+ * Typical usage: each tile shows its account's limits as two bars, one per window length ("5 h",
+ * "7 d"); Antigravity's are its most used model group's, named ("Gemini Models · 5 h"). Below the
+ * group's multi-column width the tiles are rows with the bars side by side.
+ */
+export const LimitsTypical: Story = {
+  args: { limits: providerLimitsScenario('typical') },
+  play: async ({ canvas }) => {
+    await settle();
+    await limitsLoaded(canvas);
+    await expect(canvas.getAllByText('Gemini Models · 5 h')).toHaveLength(1);
+  },
+};
+
+/**
+ * Near and at the limit: the percent takes its bar's tier colour, from 90% with the reset time on
+ * its line. An exhausted agent stays available and selectable.
+ */
+export const LimitsNearAndAtLimit: Story = {
+  args: { limits: providerLimitsScenario('nearAndAtLimit') },
+  play: async ({ canvas }) => {
+    await settle();
+    await limitsLoaded(canvas);
+    await userEvent.click(canvas.getByRole('radio', { name: 'Codex' }));
+    await expect(canvas.getByRole('radio', { name: 'Codex' })).toBeChecked();
+  },
+};
+
+/** Every shown window of Claude is stale: one mark for the tile. Antigravity has no data yet. */
+export const LimitsStaleAll: Story = {
+  args: { limits: providerLimitsScenario('staleAll') },
+  play: async ({ canvas }) => {
+    await limitsLoaded(canvas);
+    await expect(canvas.getAllByText('Nieaktualne')).toHaveLength(1);
+  },
+};
+
+/** Codex's five-hour window passed its reset time: only that window is marked. */
+export const LimitsStalePartial: Story = {
+  args: { limits: providerLimitsScenario('stalePartial') },
+  play: async ({ canvas }) => {
+    await limitsLoaded(canvas);
+    await expect(canvas.getAllByText('Nieaktualne')).toHaveLength(1);
+  },
+};
+
+/** No permission (Claude), no data (Codex), not supported (Antigravity): no limits on any tile. */
+export const LimitsHidden: Story = {
+  args: { limits: providerLimitsScenario('hidden') },
+  play: async ({ canvas }) => {
+    await agentLegend(canvas);
+    await expect(canvas.queryByText('5 h')).toBeNull();
+  },
+};
+
+/** Narrow 375 px: rows with the two bars side by side. */
+export const NarrowLimitsNearAndAtLimit: Story = {
+  ...LimitsNearAndAtLimit,
+  globals: mobile,
+  play: async ({ canvas }) => {
+    await settle(375, 812);
+    await limitsLoaded(canvas);
     await expectNoHorizontalScroll();
   },
 };

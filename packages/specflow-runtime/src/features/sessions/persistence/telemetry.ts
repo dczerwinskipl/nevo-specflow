@@ -745,12 +745,23 @@ export function createSessionTelemetry(
       return unavailable('NOT_OBSERVED');
     }
 
-    const shared = sharedLimits.read(s.snapshot.session.providerId, expectedScope);
+    return accountLimits(s.snapshot.session.providerId, expectedScope, data.limitsRefreshFailedAt);
+  }
+
+  /**
+   * The shared limits of an account as one reading, for a Session or without one (the agent
+   * picker). `sessionFailedAt`: the Session's own explicit refresh failed then.
+   */
+  function accountLimits(
+    provider: string,
+    account: string,
+    sessionFailedAt?: string,
+  ): TelemetryReading<TelemetryLimitsUsage> {
+    const shared = sharedLimits.read(provider, account);
     // This Session's explicit refresh, or the account's automatic one, whichever failed last.
-    const failures = [
-      data.limitsRefreshFailedAt,
-      sharedLimits.failedAt(s.snapshot.session.providerId, expectedScope),
-    ].filter((value): value is string => value !== undefined);
+    const failures = [sessionFailedAt, sharedLimits.failedAt(provider, account)].filter(
+      (value): value is string => value !== undefined,
+    );
     const failedAt = failures.sort().at(-1);
     if (!shared) {
       return failedAt ? unavailable('REFRESH_FAILED') : unavailable('NOT_OBSERVED');
@@ -1125,6 +1136,7 @@ export function createSessionTelemetry(
     observationFence,
     observationBinding,
     limitsRefreshPlan,
+    accountLimits,
     accountObservations,
     accountRefreshFailed,
     retireObservations,

@@ -268,6 +268,14 @@ export type StoreCommand =
     }
   /** Automatic account-limits refresh: its plan, a full read of the account and a failed read. */
   | { op: 'provider-limits-plan'; providerId: string; account: string; watched: string[] }
+  /**
+   * The shared limits reading of each provider's current account, in order (`undefined` for a
+   * provider without one); reads only, no Session needed.
+   */
+  | {
+      op: 'provider-limits-read';
+      accounts: { providerId: string; account: string | undefined }[];
+    }
   | {
       op: 'provider-limits-observe';
       providerId: string;

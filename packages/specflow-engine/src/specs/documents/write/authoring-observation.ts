@@ -23,7 +23,7 @@ function signature(stat: BigIntStats): string {
   return `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeNs}:${stat.ctimeNs}`;
 }
 
-/** Hash outside the project lock, at most the planned byte count plus one. */
+/** At most the planned byte count plus one; large documents are checked outside the lock. */
 export async function observeAuthoringDocument(
   fs: VerifiedFs,
   directory: string,

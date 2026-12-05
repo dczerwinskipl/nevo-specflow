@@ -93,8 +93,9 @@ describe('durable authoring declarations', () => {
     expect(git(project.root, 'status', '--porcelain')).toBe('');
   });
 
-  it('does not open the target content under the control lock during an authoring write', async () => {
+  it('does not open large target content under the control lock during an authoring write', async () => {
     const project = await writableProject();
+    await writeFile(join(project.dir, 'notes-1.md'), Buffer.alloc(4 * 1024 * 1024, 97));
     const document = (
       await readSpecificationDocumentTree(project.engine, project.specId)
     ).documents.find((entry) => entry.id === 'notes-1')!;

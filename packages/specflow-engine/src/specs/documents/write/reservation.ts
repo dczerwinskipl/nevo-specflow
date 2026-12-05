@@ -24,7 +24,7 @@ import type { DocumentChangeJournal } from '../changes/journal/model';
 import { isBarrierStage, isWriterStage } from '../changes/journal/stages';
 import { queueCapacityOf } from '../changes/queue-capacity';
 import { decodePlanWithEvidence, encodePlan } from '../changes/plan/codec';
-import { MANIFEST_MAX_BYTES } from '../limits';
+import { CONTENT_HASH_MAX_BYTES, MANIFEST_MAX_BYTES } from '../limits';
 import { WorkflowError } from '../../../workflow/errors';
 import type { LoadedDocumentContainer } from '../loaded-specification';
 import type { AdmittedDocumentChange } from './admission';
@@ -85,13 +85,14 @@ export async function reserveOnce(
   const { loaded, plan } = admitted;
   const encoded = encodePlan(plan);
   const directory = join(loaded.workspaceRoot, ...plan.directory.split('/'));
-  // The full content comparison belongs outside the Project Home control lock.
+  // Large-file hashes belong outside the control lock. Small hash revisions retain an exact
+  // bounded content comparison inside it, including on filesystems with coarse timestamps.
   const authoring =
     plan.action === 'authoring'
       ? await Promise.all(
-          plan.documents.map((document) =>
-            observeAuthoringDocument(rt.files.verified, directory, document),
-          ),
+          plan.documents
+            .filter((document) => document.bytes > CONTENT_HASH_MAX_BYTES)
+            .map((document) => observeAuthoringDocument(rt.files.verified, directory, document)),
         )
       : [];
 
@@ -109,6 +110,14 @@ export async function reserveOnce(
 
     if ((await readManifestSha256(rt, loaded)) !== admitted.manifestSha256) {
       return { kind: 'replan' };
+    }
+
+    if (plan.action === 'authoring') {
+      for (const document of plan.documents) {
+        if (document.bytes <= CONTENT_HASH_MAX_BYTES) {
+          await observeAuthoringDocument(rt.files.verified, directory, document);
+        }
+      }
     }
 
     for (const observation of authoring) {

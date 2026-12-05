@@ -5,7 +5,7 @@ import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { GIT_INSTANCE_SENTINEL_FILE, verifyGitInstance } from '../git-instance';
 import { PROJECT_HOME_MARKER_RELATIVE_PATH, type ResolvedProjectHome } from './home';
 
-interface PhysicalEntry {
+export interface PhysicalEntry {
   readonly path: string;
   readonly kind: 'missing' | 'directory' | 'file';
   readonly device?: number;
@@ -112,7 +112,7 @@ async function readOptionalText(path: string): Promise<string | undefined> {
   }
 }
 
-async function readPhysicalEntry(path: string): Promise<PhysicalEntry> {
+export async function readPhysicalEntry(path: string): Promise<PhysicalEntry> {
   try {
     const stat = await lstat(path);
     if (stat.isSymbolicLink() || (!stat.isFile() && !stat.isDirectory())) {

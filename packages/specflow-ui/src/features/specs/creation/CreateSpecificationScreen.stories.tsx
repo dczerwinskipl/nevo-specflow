@@ -1081,7 +1081,7 @@ export const WorkspaceSectionGeometryInTheForm: Story = {
         canvas.getByRole('radio', { name }).closest('label')!.getBoundingClientRect(),
       ) as [DOMRect, DOMRect, DOMRect];
     // One column wide enough (below the two-column threshold): three equal tiles on one row.
-    await settle(1080);
+    await settle(800);
     const [a, b, c] = tileRects();
     await expect(Math.abs(a.top - c.top)).toBeLessThan(1);
     await expect(Math.abs(a.width - b.width)).toBeLessThan(1);

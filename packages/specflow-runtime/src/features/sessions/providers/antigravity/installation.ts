@@ -183,6 +183,7 @@ export async function inspectAntigravityInstallation(
 
   const account = await (dependencies.account ?? inspectAntigravityAccount)({
     signal: options.signal,
+    ...(options.version !== undefined ? { version: options.version } : {}),
   });
   const sha256 = hash.digest('hex');
   const fingerprint = createHash('sha256')

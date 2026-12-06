@@ -113,4 +113,73 @@ describe('Antigravity native account binding (synthetic credentials only)', () =
     });
     expect(readCredential).toHaveBeenCalledTimes(2);
   });
+
+  it('accepts id_token_email without id_token for Antigravity CLI >= 1.5.25', async () => {
+    const emailFixture = (overrides: Record<string, unknown> = {}) =>
+      Buffer.from(
+        JSON.stringify({
+          auth_method: 'consumer',
+          token: {
+            access_token: 'synthetic-access',
+            refresh_token: 'synthetic-refresh',
+            token_type: 'Bearer',
+          },
+          id_token_email: 'User@Example.com',
+          writer_id: 'synthetic-writer',
+          ...overrides,
+        }),
+      );
+
+    const bytes = emailFixture();
+    const initial = await inspectAntigravityAccount(
+      { signal: new AbortController().signal, version: '1.5.25' },
+      { readCredential: () => bytes },
+    );
+    expect(initial.accountScope).toMatch(/^[a-f0-9]{64}$/);
+    expect(bytes.every((byte) => byte === 0)).toBe(true);
+    expect(JSON.stringify(initial)).not.toContain('example.com');
+
+    const normalized = await inspectAntigravityAccount(
+      { signal: new AbortController().signal, version: '1.6.0' },
+      {
+        readCredential: () =>
+          emailFixture({
+            id_token_email: 'user@example.com',
+            token: {
+              access_token: 'synthetic-rotated',
+              refresh_token: 'synthetic-refresh',
+              token_type: 'Bearer',
+            },
+          }),
+      },
+    );
+    expect(normalized.accountScope).toBe(initial.accountScope);
+    expect(normalized.authenticationFingerprint).not.toBe(initial.authenticationFingerprint);
+
+    const switched = await inspectAntigravityAccount(
+      { signal: new AbortController().signal, version: '1.5.25' },
+      { readCredential: () => emailFixture({ id_token_email: 'other@example.com' }) },
+    );
+    expect(switched.accountScope).not.toBe(initial.accountScope);
+
+    // Older CLI versions and unversioned callers still require id_token JWT.
+    for (const version of [undefined, '1.5.24', '1.4.99']) {
+      await expect(
+        inspectAntigravityAccount(
+          { signal: new AbortController().signal, ...(version ? { version } : {}) },
+          { readCredential: () => emailFixture() },
+        ),
+      ).rejects.toMatchObject({ code: 'PROVIDER_AUTH_REQUIRED' });
+    }
+
+    // Malformed email is rejected even on >= 1.5.25.
+    for (const badEmail of ['', 'not-an-email', 'a b@example.com']) {
+      await expect(
+        inspectAntigravityAccount(
+          { signal: new AbortController().signal, version: '1.5.25' },
+          { readCredential: () => emailFixture({ id_token_email: badEmail }) },
+        ),
+      ).rejects.toMatchObject({ code: 'PROVIDER_AUTH_REQUIRED' });
+    }
+  });
 });

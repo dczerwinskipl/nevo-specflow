@@ -85,6 +85,11 @@ Discovery never submits inference or edits user files.
 - Initialization must report the expected private home. Effective thread and Turn settings must
   preserve the selected workspace, sandbox, approval reviewer, native mode and model. Unknown
   lifecycle or tool protocols are refused.
+- Separate Specification Git worktrees (`supportsSessionWorkspaces: true`) are supported: each
+  invocation inspects and validates the target Specification worktree (`outsideProject`,
+  per-workspace `preflight` and installation fingerprint), launches `codex app-server` with that
+  worktree as `cwd` and untrusted project entry, and verifies `thread/start`, `thread/resume`,
+  `writableRoots` and patch targets against it.
 
 ## Authentication
 

@@ -48,7 +48,7 @@ async function fixture(
     temporaryRoot: join(root, 'temporary'),
     managedWrites,
   };
-  const inspect = () => {
+  const inspect = (_signal: AbortSignal, targetWorkspace: string = workspace) => {
     if (authRequired) {
       return Promise.reject(new SessionError('PROVIDER_AUTH_REQUIRED', 'Synthetic login expired.'));
     }
@@ -58,6 +58,7 @@ async function fixture(
     return inspectAntigravityInstallation(
       {
         ...options,
+        workspace: targetWorkspace,
         ...(version !== undefined ? { version } : {}),
         signal: new AbortController().signal,
       },
@@ -709,5 +710,250 @@ describe('Antigravity account limits read', () => {
     await test.driver.refresh!(signal, { recheck: true });
     expect(test.driver.describe().readiness).toBe('authenticationRequired');
     expect(test.driver.telemetryGroups).toEqual(['usage', 'limits']);
+  });
+});
+
+describe('Antigravity separate Specification worktrees', () => {
+  it('runs in a separate Specification worktree with per-workspace profile, cwd and init validation', async () => {
+    const worktreeRoot = await realpath(await mkdtemp(join(tmpdir(), 'agy-worktree-')));
+    roots.push(worktreeRoot);
+    const worktree = join(worktreeRoot, 'spec-worktree');
+    await mkdir(worktree);
+
+    let launchOptions: Parameters<typeof launchOwnedProcess>[0] | undefined;
+    const writes: string[] = [];
+    const input = Promise.withResolvers<void>();
+    const launch = vi.fn((options: Parameters<typeof launchOwnedProcess>[0]) => {
+      launchOptions = options;
+      let stopped = false;
+      let naturalExit = false;
+      const exit = Promise.withResolvers<{ code: number | null; signal: NodeJS.Signals | null }>();
+
+      return Promise.resolve({
+        done: exit.promise,
+        write: (line: string) => {
+          writes.push(line);
+          input.resolve();
+
+          return Promise.resolve();
+        },
+        async endInput() {
+          const configurationPath = options.environment.values.NEVO_ANTIGRAVITY_HOOK_CONFIG!;
+          expect(
+            await runAntigravityHook({
+              hook: 'stop',
+              configurationPath,
+              input: Buffer.from(
+                JSON.stringify({
+                  conversationId: 'worktree-native',
+                  workspacePaths: [options.cwd],
+                  executionNum: 1,
+                  terminationReason: 'model_stop',
+                  fullyIdle: true,
+                }),
+              ),
+              signal: options.signal,
+            }),
+          ).toEqual({ decision: 'stop' });
+          naturalExit = true;
+          exit.resolve({ code: 0, signal: null });
+        },
+        async dispose() {
+          stopped = true;
+          input.resolve();
+          exit.resolve({ code: 0, signal: null });
+          const cleanup = await options.scope.close();
+
+          return {
+            process: {
+              state: 'stopped' as const,
+              reason: naturalExit ? ('group-exited' as const) : ('tree-killed' as const),
+            },
+            cleanup,
+          };
+        },
+        async *lines() {
+          yield JSON.stringify({
+            event: 'init',
+            conversation_id: 'worktree-native',
+            init: {
+              cwd: worktree,
+              permission_mode: 'proceed-in-sandbox',
+              tools: ['view_file', 'write_to_file', 'run_command', 'call_mcp_tool'],
+            },
+          });
+          await input.promise;
+          if (stopped) {
+            return;
+          }
+
+          yield JSON.stringify({
+            event: 'result',
+            result: {
+              conversation_id: 'worktree-native',
+              status: 'SUCCESS',
+              response: 'done',
+            },
+          });
+        },
+      } as unknown as Awaited<ReturnType<typeof launchOwnedProcess>>);
+    });
+
+    const test = await fixture(true, launch);
+    expect(test.driver.supportsSessionWorkspaces).toBe(true);
+    await test.refresh();
+
+    const invocationId = randomUUID();
+    const facts: DriverFact[] = [];
+    const operation = test.driver.start(
+      {
+        sessionId: randomUUID(),
+        turnId: randomUUID(),
+        invocationId,
+        request: { requestId: randomUUID(), message: 'Inspect worktree' },
+        selection: {
+          providerId: 'antigravity',
+          mode: 'workspace-write',
+          providerModeId: 'accept-edits',
+          modelId: 'fixture-model',
+        },
+        executionContext: {
+          kind: 'workspace-write',
+          workspace: worktree,
+          temporaryRoot: worktree,
+          workspaceIdentity: 'worktree-identity',
+          specId: 'S1',
+          admission: { operationId: invocationId, scope: 'project', workspace: worktree },
+        },
+        providerContext: {
+          nativeSessionId: randomUUID(),
+          resume: false,
+          scope: test.driver.contextScope!(),
+        },
+        beforeDispatch: () => Promise.resolve(),
+      },
+      (fact) => {
+        facts.push(fact);
+
+        return Promise.resolve();
+      },
+      new AbortController().signal,
+    );
+
+    await operation.done;
+
+    expect(writes.length).toBeGreaterThan(0);
+    expect(launchOptions!.cwd).toBe(worktree);
+    const home = launchOptions!.environment.values.HOME!;
+    const settings = JSON.parse(
+      await readFile(join(home, '.gemini', 'antigravity-cli', 'settings.json'), 'utf8'),
+    ) as { trustedWorkspaces: string[] };
+    expect(settings.trustedWorkspaces).toEqual([worktree]);
+    const marker = JSON.parse(await readFile(join(home, '.specflow-profile.json'), 'utf8')) as {
+      workspace: string;
+    };
+    expect(marker.workspace).toBe(worktree);
+    expect(facts).toContainEqual(
+      expect.objectContaining({ kind: 'outcome', outcome: 'completed' }),
+    );
+  });
+
+  it('rejects a separate Specification worktree containing forbidden .agents customization files', async () => {
+    const worktreeRoot = await realpath(await mkdtemp(join(tmpdir(), 'agy-worktree-bad-')));
+    roots.push(worktreeRoot);
+    const worktree = join(worktreeRoot, 'spec-worktree');
+    await mkdir(join(worktree, '.agents'), { recursive: true });
+    await writeFile(join(worktree, '.agents', 'hooks.json'), '{}');
+
+    const launch = vi.fn<typeof launchOwnedProcess>();
+    const test = await fixture(true, launch);
+    await test.refresh();
+
+    const invocationId = randomUUID();
+    const facts: DriverFact[] = [];
+    const operation = test.driver.start(
+      {
+        sessionId: randomUUID(),
+        turnId: randomUUID(),
+        invocationId,
+        request: { requestId: randomUUID(), message: 'Inspect worktree' },
+        selection: {
+          providerId: 'antigravity',
+          mode: 'workspace-write',
+          providerModeId: 'accept-edits',
+          modelId: 'fixture-model',
+        },
+        executionContext: {
+          kind: 'workspace-write',
+          workspace: worktree,
+          temporaryRoot: worktree,
+          workspaceIdentity: 'worktree-identity',
+          specId: 'S1',
+          admission: { operationId: invocationId, scope: 'project', workspace: worktree },
+        },
+        providerContext: {
+          nativeSessionId: randomUUID(),
+          resume: false,
+          scope: test.driver.contextScope!(),
+        },
+        beforeDispatch: () => Promise.resolve(),
+      },
+      (fact) => {
+        facts.push(fact);
+
+        return Promise.resolve();
+      },
+      new AbortController().signal,
+    );
+
+    await operation.done;
+    expect(launch).not.toHaveBeenCalled();
+    const failedOutcome = facts.find((fact) => fact.kind === 'outcome');
+    expect(failedOutcome).toMatchObject({
+      kind: 'outcome',
+      outcome: 'failed',
+      error: { code: 'PROVIDER_UNAVAILABLE' },
+    });
+  });
+
+  it('rejects start when admission workspace does not match execution workspace', async () => {
+    const test = await fixture(true);
+    await test.refresh();
+    const invocationId = randomUUID();
+    expect(() =>
+      test.driver.start(
+        {
+          sessionId: randomUUID(),
+          turnId: randomUUID(),
+          invocationId,
+          request: { requestId: randomUUID(), message: 'Hello' },
+          selection: {
+            providerId: 'antigravity',
+            mode: 'workspace-write',
+            providerModeId: 'accept-edits',
+            modelId: 'fixture-model',
+          },
+          executionContext: {
+            kind: 'workspace-write',
+            workspace: join(test.workspace, '..', 'worktree-a'),
+            temporaryRoot: test.workspace,
+            workspaceIdentity: 'worktree-a',
+            admission: {
+              operationId: invocationId,
+              scope: 'project',
+              workspace: join(test.workspace, '..', 'worktree-b'),
+            },
+          },
+          providerContext: {
+            nativeSessionId: randomUUID(),
+            resume: false,
+            scope: test.driver.contextScope!(),
+          },
+          beforeDispatch: () => Promise.resolve(),
+        },
+        () => Promise.resolve(),
+        new AbortController().signal,
+      ),
+    ).toThrow(expect.objectContaining({ code: 'CAPABILITY_UNSUPPORTED' }));
   });
 });

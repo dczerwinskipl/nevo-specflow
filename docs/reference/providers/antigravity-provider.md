@@ -97,6 +97,11 @@ from model names.
   UTF-16 code units; longer homes are rejected before creation.
 - Workspace `.agents` hooks, MCP configuration, plugins, sidecars and project customizations are
   rejected, not deleted. Global user configuration is untouched; the updater is disabled.
+- Separate Specification Git worktrees (`supportsSessionWorkspaces: true`) are supported: each
+  invocation inspects and validates the target Specification worktree (`outsideWorkspace`,
+  `.agents` restrictions, per-workspace installation fingerprint and `.specflow-profile.json`
+  binding), launches the CLI and discovery/permission bridges against that worktree, and verifies
+  `init.cwd` against it.
 
 ## Native context and transcript
 

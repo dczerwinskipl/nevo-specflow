@@ -1,5 +1,6 @@
 import type {
   CreateSession,
+  ProviderDescriptor,
   StartTurn,
   RespondInteraction,
   SessionSnapshot,
@@ -528,9 +529,16 @@ export function createSessionCoordinator(
 
       return Promise.all(
         drivers.map(async (driver) => {
+          const withWorkspaceCapability = (descriptor: ProviderDescriptor): ProviderDescriptor => ({
+            ...descriptor,
+            capabilities: {
+              ...descriptor.capabilities,
+              sessionWorkspaces: !checkoutBound(driver),
+            },
+          });
           if (separate && checkoutBound(driver)) {
             return {
-              ...driver.describe(),
+              ...withWorkspaceCapability(driver.describe()),
               readiness: 'unavailable' as const,
               reasonCode: 'SPECIFICATION_WORKTREE_UNSUPPORTED' as const,
               reason:
@@ -543,10 +551,10 @@ export function createSessionCoordinator(
               await bounded((signal) => driver.refresh!(signal, options));
             }
 
-            return driver.describe();
+            return withWorkspaceCapability(driver.describe());
           } catch {
             return {
-              ...driver.describe(),
+              ...withWorkspaceCapability(driver.describe()),
               readiness: 'unavailable' as const,
               reason: 'Provider discovery could not be completed.',
             };

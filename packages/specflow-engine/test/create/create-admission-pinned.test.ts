@@ -293,7 +293,9 @@ describe('Create admission with checkouts pinned before the lock (real Git)', ()
 
   it('pins nothing when a configuration path is one it does not resolve, and Create proves with Git', async () => {
     const { engine, root } = await projectWithLinked(1);
-    git(root, 'config', 'core.excludesFile', '~nobody/global-ignore');
+    // Git expands its installation prefix on all platforms, but admission cannot pin it.
+    // A named user's home (e.g. ~nobody) can make Git for Windows fail before admission.
+    git(root, 'config', 'core.excludesFile', `%(prefix)/specflow-test-${randomUUID()}.ignore`);
     const outcomes: string[] = [];
     const onAdmission = (message: unknown) => {
       outcomes.push((message as { outcome: string }).outcome);

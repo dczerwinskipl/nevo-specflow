@@ -75,8 +75,18 @@ from model names.
   keyring-failure markers in the private profile are rejected. Environment projection excludes
   ambient authentication overrides.
 - Stable account scope derives from native OAuth identity metadata (affinity evidence, not JWT
-  validation); rotating token fingerprints are separate. The CLI alone performs login and refresh.
-  No credential is copied, exported, logged or returned.
+  validation); rotating token fingerprints are separate. Whenever `id_token` is present, Runtime
+  validates its consumer Google OAuth claims (`iss`, `aud`, `azp`, `sub`) and derives `accountScope`
+  from `sub`. Starting with Antigravity CLI `1.5.25`, the native keyring entry stores
+  `id_token_email` instead of `id_token`; for CLI versions `>= 1.5.25` when `id_token` is absent,
+  Runtime derives `accountScope` from the normalized `id_token_email` (an invalid `id_token` never
+  falls back to `id_token_email`). Unlike OAuth `sub`, an email address is not guaranteed immutable
+  (for example, on organizational accounts where an email may be renamed or reassigned). Upgrading
+  from a JWT-based keyring entry to an email-only `>= 1.5.25` entry therefore changes `accountScope`
+  for the same user: existing Antigravity Sessions cannot resume (`SESSION_RECOVERY_REQUIRED`),
+  private native history binds to a new account directory, and limit telemetry tracks the new scope
+  rather than silently migrating prior Sessions without proof of account equivalence. The CLI alone
+  performs login and refresh. No credential is copied, exported, logged or returned.
 - Installation and account identity are checked at discovery, launch, before native correlation and
   immediately before input. An account switch cannot resume the old account's context. The
   read-to-launch window is not atomic.

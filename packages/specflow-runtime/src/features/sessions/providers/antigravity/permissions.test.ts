@@ -305,4 +305,54 @@ describe('native Antigravity hook policy', () => {
     );
     expect(result.interaction?.kind).toBe('permission');
   });
+
+  it('admits Antigravity 1.5.25 file tool aliases (read_file, write_file, edit_file) with workspace confinement', async () => {
+    const f = await fixture();
+    const file = join(f.workspace, 'doc.md');
+    const read = await prepareAntigravityPermission(
+      f.hook('read_file', { Path: file, StartLine: 1, EndLine: 50, ByteOffset: 0 }),
+      f.context,
+    );
+    expect(read.decision).toEqual({ decision: 'allow' });
+    expect(read.fileAccess).toEqual({ path: file, create: false });
+
+    const write = await prepareAntigravityPermission(
+      f.hook('write_file', { Path: file, Content: '# Doc\n', Overwrite: true }),
+      f.context,
+    );
+    expect(write.decision).toEqual({ decision: 'allow' });
+    expect(write.fileAccess).toEqual({ path: file, create: true });
+
+    const edit = await prepareAntigravityPermission(
+      f.hook('edit_file', { Path: file, Target: '# Doc', Replacement: '# Updated' }),
+      f.context,
+    );
+    expect(edit.decision).toEqual({ decision: 'allow' });
+    expect(edit.fileAccess).toEqual({ path: file, create: false });
+
+    // Rejects ArtifactMetadata, outside-workspace paths, .agents customization targets, and undeclared legacy counterparts.
+    for (const bad of [
+      f.hook('write_file', {
+        Path: file,
+        Content: 'x',
+        ArtifactMetadata: { Summary: 'x', UserFacing: true, RequestFeedback: false },
+      }),
+      f.hook('read_file', { Path: join(f.outside, 'secret.txt') }),
+      f.hook('write_file', { Path: join(f.workspace, '.agents', 'hooks.json'), Content: '{}' }),
+      f.hook('edit_file', {
+        Path: join(f.workspace, '.agents', 'mcp_config.json'),
+        Target: '{}',
+        Replacement: '{}',
+      }),
+    ]) {
+      await expect(prepareAntigravityPermission(bad, f.context)).rejects.toThrow();
+    }
+
+    await expect(
+      prepareAntigravityPermission(f.hook('read_file', { Path: file }), {
+        ...f.context,
+        nativeTools: ['write_to_file'],
+      }),
+    ).rejects.toThrow('not declared by initialization');
+  });
 });

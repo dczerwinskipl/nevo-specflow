@@ -188,7 +188,10 @@ outstanding file operations per Turn.
   holds directory/target handles without delete sharing until the matching `PostToolUse` or proven
   tree termination. Existing hardlinked targets, outside-root and customization-control paths are
   denied. New targets are reserved atomically and only that reservation receives native
-  `Overwrite=true`. An interrupted reservation can leave an empty file or parent directories; it is
+  `Overwrite=true` (`write_to_file` and `write_file`). Modern CLI file-tool aliases (`read_file`,
+  `write_file`, `edit_file`) are admitted under the same workspace and schema guards when their
+  legacy counterparts (`view_file`, `write_to_file`, `replace_file_content`) are declared by `init`.
+  An interrupted reservation can leave an empty file or parent directories; it is
   an admitted partial effect, not rolled back.
 - **Native recursive listing/search** (`list_dir`, `find_by_name`, `grep_search`) is denied; use the
   workspace discovery tools below.

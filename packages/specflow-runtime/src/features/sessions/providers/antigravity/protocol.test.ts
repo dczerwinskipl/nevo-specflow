@@ -385,4 +385,44 @@ describe('Antigravity native stream protocol', () => {
     expect(chunks.map((fact) => fact.text).join('')).toBe(answer);
     expect(chunks.every((fact) => Buffer.byteLength(fact.text) <= 16384)).toBe(true);
   });
+
+  it('classifies modern file tool aliases (read_file, write_file, edit_file) and settles ERROR tool steps as failed', async () => {
+    const { facts, protocol, step, result } = fixture();
+    await protocol.frame(
+      step(2, {
+        step_type: 'tool',
+        state: 'ACTIVE',
+        tool_name: 'read_file',
+        tool_info: { name: 'read_file', parameters: { Path: '/workspace/a.txt' } },
+      }),
+    );
+    await protocol.frame(
+      step(2, {
+        step_type: 'tool',
+        state: 'ERROR',
+        tool_name: 'read_file',
+        tool_info: {
+          name: 'read_file',
+          parameters: { Path: '/workspace/a.txt' },
+          error: { type: 'TOOL_ERROR', message: 'tool call denied by pre-tool hook' },
+        },
+      }),
+    );
+    await protocol.frame(step(3, { step_type: 'tool', state: 'ACTIVE', tool_name: 'write_file' }));
+    await protocol.frame(step(3, { step_type: 'tool', state: 'DONE', tool_name: 'write_file' }));
+    await protocol.frame(step(4, { step_type: 'tool', state: 'ACTIVE', tool_name: 'edit_file' }));
+    await protocol.frame(step(4, { step_type: 'tool', state: 'DONE', tool_name: 'edit_file' }));
+    await protocol.frame(result({ status: 'SUCCESS', response: 'Recovered.' }));
+
+    expect(
+      facts.flatMap((fact) => (fact.kind === 'action-open' ? [[fact.title, fact.operation]] : [])),
+    ).toEqual([
+      ['read_file', 'read'],
+      ['write_file', 'write'],
+      ['edit_file', 'edit'],
+    ]);
+    expect(facts).toContainEqual({ kind: 'action-update', key: 'tool:2', state: 'failed' });
+    expect(facts).toContainEqual({ kind: 'work-update', key: 'step:2', state: 'failed' });
+    expect(facts).toContainEqual({ kind: 'outcome', outcome: 'completed' });
+  });
 });

@@ -11,12 +11,26 @@ const MAX_WAIT_BEFORE_ASYNC_MS = 30_000;
 /** Native file tools the hook admits, with the argument naming their target path. */
 export const antigravityFileTools: Readonly<Record<string, { path: string; writable: boolean }>> = {
   view_file: { path: 'AbsolutePath', writable: false },
+  read_file: { path: 'Path', writable: false },
   list_dir: { path: 'DirectoryPath', writable: false },
   find_by_name: { path: 'SearchDirectory', writable: false },
   grep_search: { path: 'SearchPath', writable: false },
   write_to_file: { path: 'TargetFile', writable: true },
+  write_file: { path: 'Path', writable: true },
   replace_file_content: { path: 'TargetFile', writable: true },
   multi_replace_file_content: { path: 'TargetFile', writable: true },
+  edit_file: { path: 'Path', writable: true },
+};
+
+/**
+ * Antigravity CLI >= 1.5.25 still lists the legacy file tool names in `init.tools` while newer
+ * models (such as Gemini 4 Neon) invoke their modern aliases (`read_file`, `write_file`,
+ * `edit_file`). Only these explicit pairs inherit initialization declaration.
+ */
+const nativeFileToolAliases: Readonly<Record<string, string>> = {
+  read_file: 'view_file',
+  write_file: 'write_to_file',
+  edit_file: 'replace_file_content',
 };
 
 export interface AntigravityPermissionContext {
@@ -173,7 +187,12 @@ export async function prepareAntigravityPermission(
   }
 
   const tool = record(body.toolCall);
-  if (typeof tool.name !== 'string' || !context.nativeTools.includes(tool.name)) {
+  const declaredByInit =
+    typeof tool.name === 'string' &&
+    (context.nativeTools.includes(tool.name) ||
+      (Object.hasOwn(nativeFileToolAliases, tool.name) &&
+        context.nativeTools.includes(nativeFileToolAliases[tool.name]!)));
+  if (!declaredByInit) {
     throw new Error('Native tool was not declared by initialization.');
   }
 
@@ -291,7 +310,7 @@ export async function prepareAntigravityPermission(
     decision: { decision: 'allow' },
     ...(interaction ? { interaction } : {}),
     ...(file && typeof target === 'string'
-      ? { fileAccess: { path: target, create: name === 'write_to_file' } }
+      ? { fileAccess: { path: target, create: name === 'write_to_file' || name === 'write_file' } }
       : {}),
     revalidate,
   };

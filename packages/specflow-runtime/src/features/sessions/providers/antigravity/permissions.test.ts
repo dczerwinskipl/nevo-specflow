@@ -355,4 +355,42 @@ describe('native Antigravity hook policy', () => {
       }),
     ).rejects.toThrow('not declared by initialization');
   });
+
+  it('admits Antigravity 1.5.25 run_command without Cwd/toolAction and with bounded NotificationTimeoutSeconds', async () => {
+    const f = await fixture();
+    const result = await prepareAntigravityPermission(
+      {
+        ...f.hook('run_command', {
+          CommandLine: 'nevo-specflow docs find persistence',
+          WaitMsBeforeAsync: 10000,
+          NotificationTimeoutSeconds: 30,
+          toolSummary: 'Find persistence docs',
+        }),
+        cwd: f.workspace,
+      },
+      f.context,
+    );
+    expect(result.interaction).toMatchObject({
+      kind: 'permission',
+      action: {
+        operation: 'command',
+        command: 'nevo-specflow docs find persistence',
+        cwd: '.',
+      },
+    });
+
+    await expect(
+      prepareAntigravityPermission(
+        {
+          ...f.hook('run_command', {
+            CommandLine: 'echo bad',
+            WaitMsBeforeAsync: 10000,
+            toolSummary: 'Bad cwd',
+          }),
+          cwd: f.outside,
+        },
+        f.context,
+      ),
+    ).rejects.toThrow();
+  });
 });

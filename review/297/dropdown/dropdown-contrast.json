@@ -1,0 +1,98 @@
+[
+  {
+    "stage": "main",
+    "theme": "dark",
+    "minimum": {
+      "primary": 11.474686734251453,
+      "secondary": 6.370577053985446
+    },
+    "colors": {
+      "primary": [
+        240,
+        240,
+        242
+      ],
+      "secondary": [
+        179,
+        181,
+        187
+      ]
+    },
+    "luminanceRange": [
+      0.012940417663440333,
+      0.03039979510289481
+    ]
+  },
+  {
+    "stage": "main",
+    "theme": "light",
+    "minimum": {
+      "primary": 12.546883790663152,
+      "secondary": 5.812252015109678
+    },
+    "colors": {
+      "primary": [
+        36,
+        39,
+        45
+      ],
+      "secondary": [
+        85,
+        90,
+        99
+      ]
+    },
+    "luminanceRange": [
+      0.8302351145688945,
+      0.9040987464751399
+    ]
+  },
+  {
+    "stage": "head",
+    "theme": "dark",
+    "minimum": {
+      "primary": 11.474686734251453,
+      "secondary": 6.370577053985446
+    },
+    "colors": {
+      "primary": [
+        240,
+        240,
+        242
+      ],
+      "secondary": [
+        179,
+        181,
+        187
+      ]
+    },
+    "luminanceRange": [
+      0.012245350194094097,
+      0.03039979510289481
+    ]
+  },
+  {
+    "stage": "head",
+    "theme": "light",
+    "minimum": {
+      "primary": 12.546883790663152,
+      "secondary": 5.812252015109678
+    },
+    "colors": {
+      "primary": [
+        36,
+        39,
+        45
+      ],
+      "secondary": [
+        85,
+        90,
+        99
+      ]
+    },
+    "luminanceRange": [
+      0.8302351145688945,
+      0.9131522310328714
+    ]
+  }
+]

@@ -2,6 +2,8 @@
 
 Aktualne zrzuty po poprawkach z review właściciela. Nie wykonano merge.
 
+**Aktualizacja: [poprawne porównanie otwartego dropdownu main / HEAD, oba motywy i cztery rozmiary](dropdown/README.md).** Para `long-branch-open` poniżej została zastąpiona identycznym otwartym stanem po animacji. Poprzedni before nie pokazywał otwartej listy.
+
 - Kafelki obok siebie: przed poprawką 74 / 90 px, po poprawce 90 / 90 px. Wyjaśnienie niedostępnego agenta pozostaje pod właściwym kafelkiem.
 - Back: wspólne stany linku i lokalnego przycisku — hover (kolor/podkreślenie), pressed (tło), focus klawiatury (obrys/podkreślenie).
 - Stopka: jeden klikalny powód blokady zamiast powodu plus drugiej instrukcji. Walidacja inline, opis dostępności Create i prowadzenie do pola pozostają aktywne.

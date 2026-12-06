@@ -335,7 +335,10 @@ export async function prepareAntigravityProfile(
   await json(join(cli, 'settings.json'), {
     toolPermission: 'proceed-in-sandbox',
     allowNonWorkspaceAccess: false,
-    enableTerminalSandbox: true,
+    // Every command requires an explicit one-shot host approval (no sandbox confinement is
+    // promised); Windows AppContainer terminal sandboxing fails with STATUS_DLL_INIT_FAILED
+    // (-1073741502) under SpecFlow's private USERPROFILE/TEMP directories.
+    enableTerminalSandbox: false,
     useG1Credits: false,
     permissions: {
       allow: [

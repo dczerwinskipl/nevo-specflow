@@ -138,13 +138,10 @@ export async function probeCodex(
       }
     }
 
-    const limits = rpcObject(await peer.request('account/rateLimits/read', {}, options.signal));
-    if (limits.ordinaryUsageAllowed === false) {
-      throw new SessionError(
-        'PROVIDER_UNAVAILABLE',
-        'Codex account usage is currently unavailable.',
-      );
-    }
+    // Verify the rate-limits RPC is reachable, but do not fail the probe when
+    // `ordinaryUsageAllowed` is false (e.g. a 100% 5-hour or weekly quota window):
+    // the provider remains ready and telemetry surfaces the active limit windows.
+    rpcObject(await peer.request('account/rateLimits/read', {}, options.signal));
 
     const boundary = await executionBoundary(options);
 

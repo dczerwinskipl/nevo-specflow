@@ -3297,7 +3297,7 @@
       "stop": "Zatrzymaj agenta",
       "stopping": "Zatrzymywanie…",
       "checkOutcome": "Sprawdź wynik",
-      "continue": "Kontynuuj",
+      "continue": "Wznów agenta",
       "retryStart": "Spróbuj uruchomić ponownie",
       "line": {
         "working": "Podejście {{attempt}} · agent pracuje od {{since}}",
@@ -3322,7 +3322,7 @@
       },
       "noResult": {
         "title": "Agent zatrzymał się bez zaproponowania wyniku.",
-        "body": "„Kontynuuj” pozwala mu pracować dalej w tej samej sesji. „Przejmij”, aby dokończyć krok samodzielnie."
+        "body": "„Wznów agenta” pozwala mu pracować dalej w tej samej sesji. „Przejmij”, aby dokończyć krok samodzielnie."
       },
       "applying": "Agent zaproponował wynik: {{result}}. SpecFlow go stosuje.",
       "refused": {
@@ -3334,7 +3334,7 @@
         "gate": "Warunek tego wyniku nie jest spełniony.",
         "tasksOpen": "Zadania są nadal otwarte.",
         "other": "SpecFlow go nie przyjął",
-        "next": "„Kontynuuj” pozwala agentowi to poprawić w tej samej sesji. „Przejmij”, aby poprawić to samodzielnie."
+        "next": "„Wznów agenta” pozwala agentowi to poprawić w tej samej sesji. „Przejmij”, aby poprawić to samodzielnie."
       },
       "changed": {
         "title_one": "Agent nie może kontynuować: od jego zatrzymania zmienił się {{count}} plik.",

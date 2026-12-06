@@ -3297,7 +3297,7 @@
       "stop": "Stop agent",
       "stopping": "Stopping…",
       "checkOutcome": "Check outcome",
-      "continue": "Continue",
+      "continue": "Resume agent",
       "retryStart": "Retry start",
       "line": {
         "working": "Attempt {{attempt}} · agent working since {{since}}",
@@ -3322,7 +3322,7 @@
       },
       "noResult": {
         "title": "The agent stopped without proposing a result.",
-        "body": "Continue lets it go on in the same session. Take over to finish the step yourself."
+        "body": "Resume agent lets it go on in the same session. Take over to finish the step yourself."
       },
       "applying": "The agent proposed {{result}}. SpecFlow is applying it.",
       "refused": {
@@ -3334,7 +3334,7 @@
         "gate": "A condition for this result is not met.",
         "tasksOpen": "Tasks are still open.",
         "other": "SpecFlow did not accept it",
-        "next": "Continue lets the agent fix this in the same session. Take over to fix it yourself."
+        "next": "Resume agent lets the agent fix this in the same session. Take over to fix it yourself."
       },
       "changed": {
         "title_one": "The agent cannot continue: {{count}} file changed since it stopped.",

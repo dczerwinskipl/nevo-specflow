@@ -205,11 +205,11 @@ describe('an agent that stopped', () => {
     const { container } = renderNow('stopped', { startAgentExecution: start });
 
     expect(screen.getByText('The agent stopped without proposing a result.')).toBeTruthy();
-    expect(actions(container)).toEqual(['Continue', 'Take over']);
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(actions(container)).toEqual(['Resume agent', 'Take over']);
+    fireEvent.click(screen.getByRole('button', { name: 'Resume agent' }));
     // The dialog asks for an optional note; Continue has the focus, so no note is one more press.
     const dialog = await screen.findByRole('dialog');
-    const confirm = within(dialog).getByRole('button', { name: 'Continue' });
+    const confirm = within(dialog).getByRole('button', { name: 'Resume agent' });
     await waitFor(() => expect(document.activeElement).toBe(confirm));
     expect(start).not.toHaveBeenCalled();
     fireEvent.click(confirm);
@@ -246,7 +246,7 @@ describe('an agent that stopped', () => {
     const start = vi.fn(never);
     renderNow('stopped', { startAgentExecution: start });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resume agent' }));
     const dialog = await screen.findByRole('dialog');
     fireEvent.change(within(dialog).getByLabelText('Note for the agent (optional)'), {
       target: { value: '  Run the tests one file at a time.  ' },
@@ -298,7 +298,7 @@ describe('an agent that stopped', () => {
     expect(
       within(screen.getByRole('alert')).getByRole('button', { name: 'Check again' }),
     ).toBeTruthy();
-    const button = screen.getByRole('button', { name: 'Continue' });
+    const button = screen.getByRole('button', { name: 'Resume agent' });
     expect(button.hasAttribute('disabled')).toBe(true);
     fireEvent.click(button);
     expect(start).not.toHaveBeenCalled();
@@ -321,9 +321,9 @@ describe('an agent that stopped', () => {
     );
     renderNow('stopped', { startAgentExecution: start });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resume agent' }));
     fireEvent.click(
-      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Continue' }),
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Resume agent' }),
     );
 
     // The dialog closes and the Now block says why, as before.
@@ -344,7 +344,9 @@ describe('an agent that stopped', () => {
       .closest('[role="status"]');
     expect(status?.textContent).toContain('Nothing needs fixing');
     expect(screen.queryByText(/Fix that/)).toBeNull();
-    expect(screen.getByRole('button', { name: 'Continue' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Resume agent' }).hasAttribute('disabled')).toBe(
+      true,
+    );
     // Dogfood round 5 D6: the page no longer waits for Check again.
     expect(needsPolling(projection)).toBe(true);
   });
@@ -362,9 +364,9 @@ describe('an agent that stopped', () => {
     renderNow('stopped', { startAgentExecution: start });
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     try {
-      fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Resume agent' }));
       fireEvent.click(
-        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Continue' }),
+        within(await screen.findByRole('dialog')).getByRole('button', { name: 'Resume agent' }),
       );
       expect(await screen.findByText('SpecFlow is still checking the agent')).toBeTruthy();
 
@@ -375,7 +377,9 @@ describe('an agent that stopped', () => {
       await waitFor(() =>
         expect(screen.queryByText('SpecFlow is still checking the agent')).toBeNull(),
       );
-      expect(screen.getByRole('button', { name: 'Continue' }).hasAttribute('disabled')).toBe(false);
+      expect(screen.getByRole('button', { name: 'Resume agent' }).hasAttribute('disabled')).toBe(
+        false,
+      );
     } finally {
       vi.useRealTimers();
     }
@@ -388,7 +392,9 @@ describe('an agent that stopped', () => {
     // A Session that is gone is never a link: the executor row says it is deleted.
     expect(screen.queryByRole('link')).toBeNull();
     expect(screen.getByText('Session deleted')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Continue' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: 'Resume agent' }).hasAttribute('disabled')).toBe(
+      true,
+    );
   });
 });
 
@@ -816,7 +822,7 @@ describe('taking over an agent that stopped', () => {
       'Kept so far: task.md, screens.md and 3 changed files',
     );
     expect(screen.getByText(/Take over to finish the step yourself/)).toBeTruthy();
-    expect(actions(container)).toEqual(['Continue', 'Take over']);
+    expect(actions(container)).toEqual(['Resume agent', 'Take over']);
   });
 
   it('names no files and does not claim there are none while the checkout is not read', async () => {

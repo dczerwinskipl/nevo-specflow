@@ -219,8 +219,8 @@ export const EndedWithoutResult: Story = {
     await expect(
       within(now).getByText('The agent stopped without proposing a result.'),
     ).toBeVisible();
-    await expect(actionsOf(now)).toEqual(['Continue', 'Take over']);
-    await expect(within(now).getByRole('button', { name: 'Continue' })).toBeEnabled();
+    await expect(actionsOf(now)).toEqual(['Resume agent', 'Take over']);
+    await expect(within(now).getByRole('button', { name: 'Resume agent' })).toBeEnabled();
   },
 };
 
@@ -237,7 +237,7 @@ export const ProposalRefused: Story = {
     ).toBeVisible();
     await expect(within(alert).getByText('specs/active/single-sign-on/notes.md')).toBeVisible();
     await expect(within(alert).getByText(/Give it a type or delete it/)).toBeVisible();
-    await expect(within(now).getByRole('button', { name: 'Continue' })).toBeEnabled();
+    await expect(within(now).getByRole('button', { name: 'Resume agent' })).toBeEnabled();
   },
 };
 
@@ -252,7 +252,7 @@ export const ContinueRefusedFilesChanged: Story = {
     ).toBeVisible();
     await expect(within(alert).getByText('src/auth/refresh.ts')).toBeVisible();
     await expect(within(alert).getByText(/never counts someone else’s edits/)).toBeVisible();
-    await expect(within(now).getByRole('button', { name: 'Continue' })).toBeDisabled();
+    await expect(within(now).getByRole('button', { name: 'Resume agent' })).toBeDisabled();
   },
 };
 
@@ -264,7 +264,7 @@ export const SessionGone: Story = {
     await expect(
       await within(now).findByText(/its session no longer exists/, {}, wait),
     ).toBeVisible();
-    await expect(within(now).getByRole('button', { name: 'Continue' })).toBeDisabled();
+    await expect(within(now).getByRole('button', { name: 'Resume agent' })).toBeDisabled();
   },
 };
 
@@ -667,9 +667,9 @@ export const ContinueWithNote: Story = {
     ] as const) {
       await settleViewport(width, height);
       const now = await findNow(canvasElement);
-      await userEvent.click(within(now).getByRole('button', { name: 'Continue' }));
+      await userEvent.click(within(now).getByRole('button', { name: 'Resume agent' }));
       const dialog = await within(document.body).findByRole('dialog', {}, wait);
-      const submit = within(dialog).getByRole('button', { name: 'Continue' });
+      const submit = within(dialog).getByRole('button', { name: 'Resume agent' });
       await waitFor(() => expect(submit).toHaveFocus());
       const field = within(dialog).getByLabelText('Note for the agent (optional)');
       await userEvent.type(field, 'Run the tests one file at a time.');

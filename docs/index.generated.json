@@ -5427,6 +5427,30 @@
       ]
     },
     {
+      "id": "ideas.specflow-ui.agent-configuration-288",
+      "type": "product",
+      "title": "Shared agent configuration proposal for 288",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/agent-configuration-288.md",
+      "read_when": [
+        "reviewing the shared agent configuration and model-effort alternatives for issue 288"
+      ],
+      "summary": "Unaccepted shared agent configuration proposal using existing provider cards, compact composer controls and two bounded model-effort alternatives in Create, New Session and Run with agent.",
+      "related": [
+        "product.specflow.ui.full-session",
+        "product.specflow.specification-creation",
+        "product.specflow.ui.create-archetypes",
+        "product.specflow.ui.interaction-model",
+        "design-system.implementation.theming",
+        "design-system.principles.information-hierarchy"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "ai"
+      ]
+    },
+    {
       "id": "ideas.specflow-ui.components.session-chat-v10-design",
       "type": "product",
       "title": "Session Chat V10 — open directions",

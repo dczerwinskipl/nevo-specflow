@@ -404,11 +404,12 @@ Every UI start is from a Specification: **New session** opens `/specs/:specId/se
   screen.
 - **Agent picker.** One radio card per catalogue provider, the first available one preselected.
   Every card has one header geometry in every state: the 28 px logo, the name over a one-line
-  status, and a fixed slot for the check mark (72 px without limits). The layout switches by the
+  status, and a fixed trailing alignment slot (72 px without limits). Selection uses the existing
+  fill and border without a check glyph (owner decision, 2026-12-06). The layout switches by the
   picker's container width, at the breakpoint where the cards go side by side (`@lg` for two or
   four agents, `@2xl` for three): below it a card is a row (the logo beside the name and status,
-  the check centred on them); from it a card is a column (the logo and name as its header with the
-  check at its end, the status under them). The header and the check keep their place whether or
+  the trailing slot centred on them); from it a card is a column (the logo and name as its header with the
+  trailing slot at its end, the status under them). The header and the slot keep their place whether or
   not the card shows limits. An unavailable agent is
   disabled, with a grey logo and a short status from a fixed vocabulary per reason code: **Sign-in
   needed**, **CLI not found**, **Needs setup**, **Turned off**, **Fails to start**, **Check

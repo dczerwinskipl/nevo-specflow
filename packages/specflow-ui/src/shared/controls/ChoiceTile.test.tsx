@@ -97,13 +97,13 @@ describe('ChoiceTile', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it('keeps the geometry stable: the check is always rendered, hidden when not selected', () => {
+  it('keeps alignment slots without check glyphs and retains the native selected state', () => {
     renderGroup();
-    const checks = document.querySelectorAll('label > span[aria-hidden="true"]');
-    expect([...checks].map((check) => check.classList.contains('invisible'))).toEqual([
-      false,
+    const slots = document.querySelectorAll('label > span[aria-hidden="true"]');
+    expect(slots).toHaveLength(3);
+    expect([...slots].every((slot) => slot.childElementCount === 0)).toBe(true);
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'New workspace' }).checked).toBe(
       true,
-      true,
-    ]);
+    );
   });
 });

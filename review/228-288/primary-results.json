@@ -1,0 +1,34 @@
+[
+  {
+    "variant": "sequential",
+    "width": 1440,
+    "height": 900,
+    "path": ".local/create-flow-228-288/videos/sequential-1440x900-primary.webm",
+    "order": "name/goal→archetype/documents→agent→workspace",
+    "create": "not invoked; prototype only"
+  },
+  {
+    "variant": "sequential",
+    "width": 844,
+    "height": 390,
+    "path": ".local/create-flow-228-288/videos/sequential-844x390-primary.webm",
+    "order": "name/goal→archetype/documents→agent→workspace",
+    "create": "not invoked; prototype only"
+  },
+  {
+    "variant": "compact",
+    "width": 1440,
+    "height": 900,
+    "path": ".local/create-flow-228-288/videos/compact-1440x900-primary.webm",
+    "order": "name/goal→agent→archetype/documents→workspace",
+    "create": "not invoked; prototype only"
+  },
+  {
+    "variant": "compact",
+    "width": 844,
+    "height": 390,
+    "path": ".local/create-flow-228-288/videos/compact-844x390-primary.webm",
+    "order": "name/goal→agent→archetype/documents→workspace",
+    "create": "not invoked; prototype only"
+  }
+]

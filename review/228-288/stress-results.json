@@ -1,0 +1,62 @@
+[
+  {
+    "variant": "sequential",
+    "kind": "container",
+    "cssViewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "overflow": false
+  },
+  {
+    "variant": "sequential",
+    "kind": "zoom-equivalent",
+    "cssViewport": {
+      "width": 720,
+      "height": 450
+    },
+    "deviceScaleFactor": 2,
+    "overflow": false
+  },
+  {
+    "variant": "sequential",
+    "kind": "navigation",
+    "cssViewport": {
+      "width": 844,
+      "height": 390
+    },
+    "deviceScaleFactor": 1,
+    "overflow": false
+  },
+  {
+    "variant": "compact",
+    "kind": "container",
+    "cssViewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "deviceScaleFactor": 1,
+    "overflow": false
+  },
+  {
+    "variant": "compact",
+    "kind": "zoom-equivalent",
+    "cssViewport": {
+      "width": 720,
+      "height": 450
+    },
+    "deviceScaleFactor": 2,
+    "overflow": false
+  },
+  {
+    "variant": "compact",
+    "kind": "navigation",
+    "cssViewport": {
+      "width": 844,
+      "height": 390
+    },
+    "deviceScaleFactor": 1,
+    "overflow": false
+  }
+]

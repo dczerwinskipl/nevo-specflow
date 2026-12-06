@@ -1,0 +1,42 @@
+{
+  "head": "3d6ff8db736981f6a74dd351a2e5028c5251b13d",
+  "story": "specflow-screens-create-flow-proposals--current-composition",
+  "captures": [
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "dark",
+      "before": "current-1440x900-dark-before-archetype.png",
+      "after": "current-1440x900-dark-after-archetype.png",
+      "beforeAgentHeadings": 0,
+      "afterAgentHeadings": 1
+    },
+    {
+      "width": 1440,
+      "height": 900,
+      "theme": "light",
+      "before": "current-1440x900-light-before-archetype.png",
+      "after": "current-1440x900-light-after-archetype.png",
+      "beforeAgentHeadings": 0,
+      "afterAgentHeadings": 1
+    },
+    {
+      "width": 844,
+      "height": 390,
+      "theme": "dark",
+      "before": "current-844x390-dark-before-archetype.png",
+      "after": "current-844x390-dark-after-archetype.png",
+      "beforeAgentHeadings": 0,
+      "afterAgentHeadings": 1
+    },
+    {
+      "width": 844,
+      "height": 390,
+      "theme": "light",
+      "before": "current-844x390-light-before-archetype.png",
+      "after": "current-844x390-light-after-archetype.png",
+      "beforeAgentHeadings": 0,
+      "afterAgentHeadings": 1
+    }
+  ]
+}

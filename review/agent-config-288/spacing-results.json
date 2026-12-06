@@ -1,0 +1,42 @@
+[
+  {
+    "width": 1100,
+    "cards": [
+      {
+        "columns": 2,
+        "rightDifference": 0,
+        "centerDifference": 0
+      },
+      {
+        "columns": 2,
+        "rightDifference": 0,
+        "centerDifference": 0
+      },
+      {
+        "columns": 2,
+        "rightDifference": 0,
+        "centerDifference": 0
+      }
+    ]
+  },
+  {
+    "width": 390,
+    "cards": [
+      {
+        "columns": 2,
+        "rightDifference": 0,
+        "centerDifference": 0
+      },
+      {
+        "columns": 2,
+        "rightDifference": 0,
+        "centerDifference": 0
+      },
+      {
+        "columns": 2,
+        "rightDifference": 0,
+        "centerDifference": 0
+      }
+    ]
+  }
+]

@@ -25,16 +25,16 @@ General component ownership, accessibility and authoring rules remain in
 `button`, an `aria-checked` radio, or a `label` containing one native radio). There is no
 `SelectableCard` component: the consumer owns semantics, layout and content. SpecFlow UI composes the
 single-choice case once in `shared/controls/ChoiceTile.tsx` (`ChoiceTileGroup` + `ChoiceTile`: native
-radio in a `label`, title/description wired with `aria-labelledby`/`aria-describedby`, always-rendered
-trailing alignment slot, `disabled` for a skipped option and `blocked` for one whose reason must stay readable);
+radio in a `label`, title/description wired with `aria-labelledby`/`aria-describedby`,
+`disabled` for a skipped option and `blocked` for one whose reason must stay readable);
 Create's workspace place and agent provider use it. A command tile that is a `button` (the Create method
 choice) is not a radio and keeps the recipe directly.
 
-- Display/layout is composition-owned. Use `choiceSurfaceTracksClassName` for the standard
-  icon / text / trailing alignment tracks (`var(--spacing-icon-md)` · `minmax(0,1fr)` ·
-  `var(--spacing-icon-md)`). Keep the trailing slot so selected and unselected cards keep the same
-  geometry. SpecFlow's `ChoiceTile` selection uses the existing selected fill and border, without
-  a check glyph (owner decision, 2026-12-06); native radio state and visible keyboard focus remain.
+- Display/layout is composition-owned. `choiceSurfaceTracksClassName` provides icon / text /
+  trailing-content tracks when that content exists. SpecFlow's `ChoiceTile` uses two tracks:
+  icon and flexible content, with no trailing check glyph, placeholder or reserved column
+  (owner decision, 2026-12-06). Selected and unselected cards use the same geometry; selection
+  uses the existing fill and border. Native radio state and visible keyboard focus remain.
 - Keyboard focus reuses the global focus ring (`focus-ring-within` for the label case); do not add
   local outline classes.
 - Disabled is token-only: `bg-surface-subtle` + `border-border-subtle`, no hover and no opacity. The

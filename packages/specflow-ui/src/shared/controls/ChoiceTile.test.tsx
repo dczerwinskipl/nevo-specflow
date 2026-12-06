@@ -97,11 +97,10 @@ describe('ChoiceTile', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  it('keeps alignment slots without check glyphs and retains the native selected state', () => {
+  it('has no trailing placeholder and retains the native selected state', () => {
     renderGroup();
     const slots = document.querySelectorAll('label > span[aria-hidden="true"]');
-    expect(slots).toHaveLength(3);
-    expect([...slots].every((slot) => slot.childElementCount === 0)).toBe(true);
+    expect(slots).toHaveLength(0);
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'New workspace' }).checked).toBe(
       true,
     );

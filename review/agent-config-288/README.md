@@ -2,6 +2,8 @@
 
 Poprawiona propozycja komponentu; wcześniejsze warianty pełnego Create A/B są odrzucone. Pełny layout Create pozostaje poza tą iteracją. Ten sam `SharedAgentConfiguration` jest importowany przez trzy hosty Storybooka — to dowód kompozycji, nie gotowa integracja produkcyjna.
 
+**Aktualizacja po uwadze o pustym miejscu:** usunięto także pusty trzeci tor siatki i placeholder po ptaszku, w obu wariantach współdzielonego kafelka. Status wykorzystuje pełną szerokość treści. [Desktop](spacing-provider-1100.png), [telefon](spacing-provider-390.png), [workspace](spacing-workspace-context.png), [pomiary](spacing-results.json). Dla wszystkich trzech providerów na desktopie i telefonie różnica prawej krawędzi statusu i procentów oraz środków nazwy i statusu wyniosła 0 px. [Niezależne review tej poprawki](review/spacing-followup.md) zastępuje wcześniejszą ocenę pozostawionego odstępu.
+
 ## Co poprawiono
 
 - Nazwa, logotyp i dostępność tworzą nagłówek karty. Przy braku miejsca cały nagłówek przechodzi do dwóch wierszy.
@@ -9,7 +11,7 @@ Poprawiona propozycja komponentu; wcześniejsze warianty pełnego Create A/B są
 - Odpowiadające sobie limity są wyrównane według długości okna, także przy długiej nazwie grupy i brakującym odczycie. Brak odczytu nie jest pokazywany jako 0%.
 - Procenty i zwykłe zużycie są neutralne; semantyczne kolory pasków oraz dotychczasowe progi 70% / 90% pozostają. Brandowe logotypy i znaczenie dostępności są zachowane. Nie zmieniono palety ani materiałów Glass.
 - Brak widocznej wyszukiwarki. Lista modeli ma ograniczoną wysokość, przewijanie i istniejące wyszukiwanie przez wpisywanie z klawiatury w `Menu`.
-- Zgodnie z ostatnią decyzją właściciela usunięto ptaszki ze współdzielonego `ChoiceTile` providera i workspace. Stan radio, podświetlenie, obramowanie, focus i geometria pozostają. Ptaszki opcji menu nie były objęte tym poleceniem.
+- Zgodnie z ostatnią decyzją właściciela usunięto ptaszki oraz rezerwowane dla nich miejsce ze współdzielonego `ChoiceTile` providera i workspace. Stan radio, podświetlenie, obramowanie i focus pozostają. Ptaszki opcji menu nie były objęte tym poleceniem.
 
 ## Komponent do oceny
 
@@ -61,4 +63,5 @@ Review obejmuje wszystkie sześć par host/wariant na desktopie, z motywami wska
 
 Wygląd kart i spokojniejsza prezentacja limitów oraz **osobne triggery Model / Effort** (rekomendacja) albo wspólny panel. Żaden wariant Model/Effort ani pełnego layoutu Create nie jest jeszcze zaakceptowany. Nie wykonano merge ani zmian issues.
 
-[Source / draft UX at `d8cabfe063`](https://github.com/dczerwinskipl/nevo-specflow/blob/d8cabfe0637fc10260889231359a78b3ce4f87c9/docs/ideas/specflow-ui/agent-configuration-288.md).
+
+[Source / draft UX at `ac6d78735d`](https://github.com/dczerwinskipl/nevo-specflow/blob/ac6d78735da1007958de781a7504c2da8912ef35/docs/ideas/specflow-ui/agent-configuration-288.md).

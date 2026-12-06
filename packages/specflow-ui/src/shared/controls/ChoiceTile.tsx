@@ -1,10 +1,10 @@
 import { useId, type ReactNode } from 'react';
-import { choiceSurfaceClassName, choiceSurfaceTracksClassName, cn } from '@nevo/ui';
+import { choiceSurfaceClassName, cn } from '@nevo/ui';
 
 /**
  * A single-choice group of tiles (native radios in `label` cards, the design system's choice
  * surface recipe). The product component the recipe leaves to the consumer: it wires the native
- * radio, its name/description to the tile text and the stable trailing geometry once, so each
+ * radio, its name/description to the tile text and its content geometry once, so each
  * choice of a form (workspace place, agent provider) only supplies content.
  */
 export function ChoiceTileGroup({
@@ -58,7 +58,7 @@ export interface ChoiceTileProps {
   readonly iconClassName?: string;
   /**
    * `compact`: a short list of named choices (the agent picker): a 28 px mark centred on the left
-   * (greyed out while unavailable), the title over a one-line description and the trailing alignment slot, 72 px
+   * (greyed out while unavailable), the title over a one-line description without a trailing slot, 72 px
    * high without `limits` in both layouts; from `stackAt` a column (see there). `meta` and `note` are not shown.
    */
   readonly size?: 'default' | 'compact';
@@ -71,28 +71,26 @@ export interface ChoiceTileProps {
   readonly limitsDescriptionId?: string;
   /**
    * `compact` only: from this container breakpoint (the group's multi-column one) the tile is a
-   * column: the mark beside the title with the alignment slot at its end, the description under both.
+   * column: the mark beside the title with the description under both.
    */
   readonly stackAt?: 'lg' | '2xl';
 }
 
 /**
- * Placement of a `compact` tile's parts: the row layout (the mark and the trailing slot centred on the
+ * Placement of a `compact` tile's parts: the row layout (the mark centred on the
  * title and description), then the column layout from `stackAt`. Static strings for Tailwind.
  */
 const compactPlacement = {
-  none: { mark: '', description: '', check: '' },
+  none: { mark: '', description: '' },
   // The column layout keeps the row layout's 72 px: the 28 px mark overhangs its title row by 2 px
   // at each edge (`-my-0.5`), so the header row is the title's height, as in the row layout.
   lg: {
     mark: '@lg:row-span-1 @lg:-my-0.5',
-    description: '@lg:col-start-1 @lg:col-span-3',
-    check: '@lg:row-span-1',
+    description: '@lg:col-start-1 @lg:col-span-2',
   },
   '2xl': {
     mark: '@2xl:row-span-1 @2xl:-my-0.5',
-    description: '@2xl:col-start-1 @2xl:col-span-3',
-    check: '@2xl:row-span-1',
+    description: '@2xl:col-start-1 @2xl:col-span-2',
   },
 } as const;
 
@@ -149,7 +147,7 @@ export function ChoiceTile({
         aria-disabled={blocked || undefined}
         className={cn(
           choiceSurfaceClassName,
-          'grid grid-cols-[1.75rem_minmax(0,1fr)_var(--spacing-icon-md)] content-start items-center gap-x-2.5 gap-y-0.5 px-3.5 py-3.5',
+          'grid grid-cols-[1.75rem_minmax(0,1fr)] content-start items-center gap-x-2.5 gap-y-0.5 px-3.5 py-3.5',
         )}
       >
         {radio}
@@ -183,12 +181,8 @@ export function ChoiceTile({
             {description}
           </span>
         ) : null}
-        <span
-          aria-hidden="true"
-          className={cn('col-start-3 row-span-2 row-start-1 flex', place.check)}
-        />
         {limits ? (
-          <span className="col-span-3 row-start-3 mt-3 block min-w-0">{limits}</span>
+          <span className="col-span-2 row-start-3 mt-3 block min-w-0">{limits}</span>
         ) : null}
       </label>
     );
@@ -197,7 +191,10 @@ export function ChoiceTile({
   return (
     <label
       aria-disabled={blocked || undefined}
-      className={cn(choiceSurfaceClassName, choiceSurfaceTracksClassName)}
+      className={cn(
+        choiceSurfaceClassName,
+        'grid grid-cols-[var(--spacing-icon-md)_minmax(0,1fr)] items-start gap-3',
+      )}
     >
       {radio}
       <span className={cn(unavailable ? 'text-content-muted' : iconClassName)}>{icon}</span>
@@ -225,7 +222,6 @@ export function ChoiceTile({
           <span className="mt-1 block text-body-sm text-content-secondary">{note}</span>
         ) : null}
       </span>
-      <span aria-hidden="true" />
     </label>
   );
 }

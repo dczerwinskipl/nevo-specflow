@@ -43,7 +43,8 @@ archetypes, documents, workspace cards or the surrounding Create flow during thi
 The owner subsequently requested: “Usuń ptaszki z kart które zaznaczamy… select jasny podświetleniem”.
 This is a specific approved visual change to the shared ChoiceTile used by provider and workspace
 cards: remove the visible selected check glyph; retain native checked semantics, selected fill and
-border, keyboard focus treatment, and trailing-slot geometry. Selection is shown through the
+border and keyboard focus treatment. The trailing placeholder and its grid column are removed,
+so the status can use the full content width. Selection is shown through the
 existing card highlight. This small shared production change does not constitute approval of either
 Model/Effort alternative or the full Create layout, and it must not be reported as production-zero.
 
@@ -88,8 +89,7 @@ ordering and entry-specific initialization must not be silently unified by extra
 
 ## Provider header and limits composition
 
-Reuse the actual ChoiceTile/ChoiceTileGroup surface, SessionProviderIcon, status glyph/text and fixed
-trailing geometry. The owner-approved check-glyph removal above applies to the shared card. The proposed header places status beside the name when the entire header has
+Reuse the actual ChoiceTile/ChoiceTileGroup surface, SessionProviderIcon, status glyph/text. The card has two icon/content tracks and no empty trailing column. The owner-approved check-glyph removal above applies to the shared card. The proposed header places status beside the name when the entire header has
 room. At constrained widths the **whole header** uses two rows. It must not squeeze the name/logo or
 allow each card to choose unrelated alignment because one status is longer.
 

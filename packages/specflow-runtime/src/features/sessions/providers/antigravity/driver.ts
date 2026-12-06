@@ -47,6 +47,8 @@ export function createAntigravityDriver(
     homeRoot: string;
     executable?: string;
     managedWrites?: boolean;
+    /** The Runtime log: why SpecFlow denied a native hook or could not settle an invocation. */
+    logRejection?: (reason: string) => void;
   },
   dependencies: {
     inspect?: (signal: AbortSignal, workspace?: string) => Promise<AntigravityInstallation>;
@@ -578,6 +580,7 @@ export function createAntigravityDriver(
         },
         signal,
         {
+          ...(options.logRejection ? { onRejected: options.logRejection } : {}),
           async beforeDispatch(operationSignal) {
             await invocation.beforeDispatch?.();
             operationSignal.throwIfAborted();
@@ -642,6 +645,7 @@ export function createAntigravityDriver(
                 },
                 emit,
                 signal: operationSignal,
+                ...(options.logRejection ? { onRejected: options.logRejection } : {}),
                 discovery: {
                   workspace,
                   temporaryRoot: options.homeRoot,

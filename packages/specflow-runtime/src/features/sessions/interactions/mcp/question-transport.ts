@@ -25,6 +25,8 @@ const { serverName, toolName } = McpQuestionEndpoint;
 export interface TransportInteraction {
   keyPrefix: string;
   interaction: Extract<DriverFact, { kind: 'interaction' }>['interaction'];
+  title?: string;
+  operation?: Extract<DriverFact, { kind: 'work-open' }>['operation'];
   response: ServerResponse;
   signal?: AbortSignal;
   revalidate?: (signal: AbortSignal) => Promise<void>;
@@ -201,6 +203,14 @@ export async function createMcpQuestionTransport(options: {
       entry.delivery.resolve({ deliveredKeys: [entry.key] });
     });
     try {
+      await options.emit({
+        kind: 'work-open',
+        key: entry.key,
+        workKind: 'interaction',
+        title:
+          request.title ?? (request.interaction.kind === 'permission' ? 'Permission' : 'Question'),
+        ...(request.operation ? { operation: request.operation } : {}),
+      });
       await options.emit({ kind: 'interaction', key: entry.key, interaction: request.interaction });
       if (request.signal?.aborted || closed || request.response.destroyed) {
         await expire(entry);

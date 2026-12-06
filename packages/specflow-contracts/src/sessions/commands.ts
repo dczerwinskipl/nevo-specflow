@@ -259,6 +259,8 @@ export const ProviderDescriptorSchema = Type.Object(
         resume: Type.Boolean(),
         modelOverride: Type.Boolean(),
         effortOverride: Type.Boolean(),
+        /** Whether the provider can run in a Specification's separate Git worktree. */
+        sessionWorkspaces: Type.Optional(Type.Boolean()),
       },
       closed,
     ),

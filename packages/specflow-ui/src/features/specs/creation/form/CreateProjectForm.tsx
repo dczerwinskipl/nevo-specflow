@@ -55,6 +55,7 @@ import {
   requestChoiceSnapshot,
 } from '../workspace/model/createRequest';
 import type { WorkspaceChoice } from '../workspace/model/workspaceChoice';
+import { activeTile } from '../workspace/model/workspaceTiles';
 import { useWorkspacePlace } from '../workspace/useWorkspacePlace';
 import type { FreshChoice } from '../../../tasks';
 import { useCreateAgents } from '../start/useCreateAgents';
@@ -180,8 +181,10 @@ export function CreateProjectForm({
     (initialChoice !== undefined && choiceSnapshot !== initialChoice);
 
   // The agent path: the agents that can start (one read, shared with the start screen) and the one
-  // the Specification's first step runs with, by default the first that can start.
-  const createAgents = useCreateAgents(agentPath);
+  // the Specification's first step runs with, by default the first that can start. When a separate
+  // worktree is selected, checkout-bound providers are marked unavailable before Create runs.
+  const tile = workspaceOptions ? activeTile(place.choice, workspaceOptions) : null;
+  const createAgents = useCreateAgents(agentPath, tile === 'new' || tile === 'existing');
   const { agents } = createAgents;
   const readyAgents = agents.status === 'ready' ? agents : undefined;
   const startable = readyAgents ? startableAgents(readyAgents.catalogue) : [];

@@ -1,3 +1,4 @@
+import { isAbsolute, resolve } from 'node:path';
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../../errors';
 import { ProviderTitles } from '../titles';
@@ -35,8 +36,12 @@ export function createCodexDriver(
     managedWrites?: boolean;
   },
   dependencies: {
-    inspect?: (signal: AbortSignal) => ReturnType<typeof inspectCodexInstallation>;
+    inspect?: (
+      signal: AbortSignal,
+      workspace?: string,
+    ) => ReturnType<typeof inspectCodexInstallation>;
     probe?: typeof probeCodex;
+    launch?: typeof launchOwnedProcess;
     readLimits?: typeof readCodexLimits;
   } = {},
 ): SessionDriver {
@@ -50,16 +55,20 @@ export function createCodexDriver(
   let resolution: ExecutableResolution | undefined;
   const inspect =
     dependencies.inspect ??
-    (async (signal: AbortSignal) => {
+    (async (signal: AbortSignal, workspace: string = options.workspace) => {
       resolution = undefined;
       const found = await locator.resolve(signal);
       resolution = found;
 
-      return inspectCodexInstallation({ ...options, executable: found.path, signal }).catch(
-        installationUnavailable,
-      );
+      return inspectCodexInstallation({
+        ...options,
+        workspace,
+        executable: found.path,
+        signal,
+      }).catch(installationUnavailable);
     });
   const probe = dependencies.probe ?? probeCodex;
+  const launch = dependencies.launch ?? launchOwnedProcess;
   let descriptor: ProviderDescriptor = {
     providerId: 'codex',
     title: ProviderTitles.codex,
@@ -415,6 +424,7 @@ export function createCodexDriver(
     },
     nativeContextMode: 'provider-assigned',
     supportsManagedWrites: options.managedWrites === true,
+    supportsSessionWorkspaces: true,
     describe: () => structuredClone(descriptor),
     refresh,
     contextScope: () => scope,
@@ -430,10 +440,13 @@ export function createCodexDriver(
       const context = invocation.executionContext;
       if (
         (context.kind !== 'read-only' && context.kind !== 'workspace-write') ||
-        context.workspace !== options.workspace ||
+        !isAbsolute(context.workspace) ||
+        context.workspace.includes('\0') ||
         context.kind !== invocation.selection.mode ||
         (context.kind === 'workspace-write' &&
-          (!options.managedWrites || context.admission.operationId !== invocation.invocationId))
+          (!options.managedWrites ||
+            context.admission.operationId !== invocation.invocationId ||
+            resolve(context.admission.workspace) !== resolve(context.workspace)))
       ) {
         throw new SessionError(
           'CAPABILITY_UNSUPPORTED',
@@ -441,6 +454,7 @@ export function createCodexDriver(
         );
       }
 
+      const workspace = context.workspace;
       let fingerprint: string | undefined;
       let launchAuthentication: string | undefined;
       let nativeHome: string | undefined;
@@ -489,7 +503,7 @@ export function createCodexDriver(
         },
         signal,
         {
-          workspace: options.workspace,
+          workspace,
           home() {
             if (!nativeHome) {
               throw new CodexRpcError('protocol');
@@ -498,7 +512,7 @@ export function createCodexDriver(
             return nativeHome;
           },
           async beforeInput(operationSignal) {
-            const current = await inspect(operationSignal);
+            const current = await inspect(operationSignal, workspace);
             if (
               current.fingerprint !== fingerprint ||
               current.accountScope !== invocation.providerContext?.scope
@@ -512,8 +526,26 @@ export function createCodexDriver(
             requireAuthentication(current.authenticationFingerprint);
           },
           async launch(operationSignal) {
-            const installation = await readyInstallation(operationSignal);
+            const base = await readyInstallation(operationSignal);
             validateSelection(invocation.selection);
+            let installation = base;
+            if (resolve(workspace) !== resolve(options.workspace)) {
+              const target = await inspect(operationSignal, workspace);
+              requireAuthentication(target.authenticationFingerprint);
+              if (
+                target.sha256 !== base.sha256 ||
+                target.home !== base.home ||
+                target.accountScope !== scope
+              ) {
+                throw new SessionError(
+                  'PROVIDER_UNAVAILABLE',
+                  'Codex installation changed before invocation.',
+                );
+              }
+
+              installation = target;
+            }
+
             if (installation.accountScope !== invocation.providerContext?.scope) {
               throw new SessionError(
                 'SESSION_RECOVERY_REQUIRED',
@@ -529,7 +561,7 @@ export function createCodexDriver(
               invocation.invocationId,
             );
 
-            return launchOwnedProcess({
+            return launch({
               ...installation,
               environment: withRuntimeEntries(
                 installation.environment,
@@ -538,8 +570,8 @@ export function createCodexDriver(
               secrets: [...installation.secrets, ...(invocation.runtimeEnvironment?.secrets ?? [])],
               invocationId: invocation.invocationId,
               scope: temporary,
-              cwd: options.workspace,
-              args: codexArguments(options.workspace, false, invocation.selection),
+              cwd: workspace,
+              args: codexArguments(workspace, false, invocation.selection),
               signal: operationSignal,
               ...(invocation.recordProcess ? { record: invocation.recordProcess } : {}),
             });

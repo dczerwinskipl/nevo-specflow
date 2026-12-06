@@ -143,7 +143,7 @@ export interface SessionDriver {
   /** The driver turns `Invocation.permissions` into its provider's native allowlist. */
   supportsPermissionAllowlist?: boolean;
   /**
-   * The driver runs a read-only invocation in the verified workspace its execution context names
+   * The driver runs invocations in the verified workspace its execution context names
    * (a Specification's worktree), not only in the Runtime's own checkout.
    */
   supportsSessionWorkspaces?: boolean;

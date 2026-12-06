@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { join, resolve } from 'node:path';
+import { isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../../errors';
@@ -49,7 +49,7 @@ export function createAntigravityDriver(
     managedWrites?: boolean;
   },
   dependencies: {
-    inspect?: (signal: AbortSignal) => Promise<AntigravityInstallation>;
+    inspect?: (signal: AbortSignal, workspace?: string) => Promise<AntigravityInstallation>;
     probe?: typeof probeAntigravity;
     launch?: typeof launchOwnedProcess;
     helper?: string;
@@ -70,13 +70,14 @@ export function createAntigravityDriver(
   let resolution: ExecutableResolution | undefined;
   const inspect =
     dependencies.inspect ??
-    (async (signal: AbortSignal) => {
+    (async (signal: AbortSignal, workspace: string = options.workspace) => {
       resolution = undefined;
       const found = await locator.resolve(signal);
       resolution = found;
 
       return inspectAntigravityInstallation({
         ...options,
+        workspace,
         executable: found.path,
         version: found.version,
         signal,
@@ -157,7 +158,11 @@ export function createAntigravityDriver(
     }
   }
 
-  function validateInit(init: AntigravityInit, questions = false) {
+  function validateInit(
+    init: AntigravityInit,
+    workspace: string = options.workspace,
+    questions = false,
+  ) {
     const normalize = (path: string) => resolve(path).toLowerCase();
     // Require the APIs used by this adapter, rather than a tested binary/hash.
     // Additional tools do not disable a compatible update: the hook still
@@ -168,7 +173,7 @@ export function createAntigravityDriver(
     }
 
     if (
-      normalize(init.cwd) !== normalize(options.workspace) ||
+      normalize(init.cwd) !== normalize(workspace) ||
       init.permissionMode !== 'proceed-in-sandbox' ||
       !requiredTools.every((tool) => init.tools.includes(tool))
     ) {
@@ -503,6 +508,7 @@ export function createAntigravityDriver(
     },
     nativeContextMode: 'provider-assigned',
     supportsManagedWrites: options.managedWrites === true,
+    supportsSessionWorkspaces: true,
     describe: () => structuredClone(descriptor),
     contextScope: () => scope,
     refresh,
@@ -521,7 +527,8 @@ export function createAntigravityDriver(
       const execution = invocation.executionContext;
       if (
         execution.kind !== 'workspace-write' ||
-        execution.workspace !== options.workspace ||
+        !isAbsolute(execution.workspace) ||
+        resolve(execution.admission.workspace) !== resolve(execution.workspace) ||
         !options.managedWrites ||
         execution.admission.operationId !== invocation.invocationId
       ) {
@@ -531,12 +538,13 @@ export function createAntigravityDriver(
         );
       }
 
+      const workspace = execution.workspace;
       let installation: AntigravityInstallation | undefined;
       let nativeSessionId: string | undefined;
       let nativeTools: readonly string[] = [];
       let dispatchAuthentication: string | undefined;
       async function revalidate(operationSignal: AbortSignal) {
-        const current = await inspect(operationSignal);
+        const current = await inspect(operationSignal, workspace);
         if (
           current.fingerprint !== installation?.fingerprint ||
           current.accountScope !== invocation.providerContext?.scope
@@ -576,14 +584,34 @@ export function createAntigravityDriver(
             await revalidate(operationSignal);
           },
           async beforeInput(init, operationSignal) {
-            validateInit(init, true);
+            validateInit(init, workspace, true);
             await revalidate(operationSignal);
             nativeSessionId = init.conversationId;
             nativeTools = Object.freeze([...init.tools]);
           },
           async launch(operationSignal) {
-            installation = await ready(operationSignal);
+            const base = await ready(operationSignal);
             validateSelection(invocation.selection);
+            if (resolve(workspace) === resolve(options.workspace)) {
+              installation = base;
+            } else {
+              const target = await inspect(operationSignal, workspace);
+              requireAuthentication(target.authenticationFingerprint);
+              if (
+                resolve(target.workspace) !== resolve(workspace) ||
+                target.sha256 !== base.sha256 ||
+                target.accountScope !== scope
+              ) {
+                throw new SessionError(
+                  'PROVIDER_UNAVAILABLE',
+                  'Antigravity changed before invocation.',
+                );
+              }
+
+              authentication.verified(target.authenticationFingerprint);
+              installation = target;
+            }
+
             if (installation.accountScope !== invocation.providerContext?.scope) {
               throw new SessionError(
                 'SESSION_RECOVERY_REQUIRED',
@@ -615,7 +643,7 @@ export function createAntigravityDriver(
                 emit,
                 signal: operationSignal,
                 discovery: {
-                  workspace: options.workspace,
+                  workspace,
                   temporaryRoot: options.homeRoot,
                   helper,
                   launch,
@@ -625,7 +653,7 @@ export function createAntigravityDriver(
                     ? {
                         nativeSessionId,
                         nativeTools,
-                        workspace: options.workspace,
+                        workspace,
                         writable: true,
                         // Every command requires an explicit, one-shot host grant.
                         // File tools use Runtime-held path identities instead.
@@ -674,7 +702,7 @@ export function createAntigravityDriver(
                 scope: temporary,
                 executable: installation.executable,
                 args: antigravityArguments(invocation.selection, invocation.providerContext),
-                cwd: options.workspace,
+                cwd: workspace,
                 environment,
                 signal: operationSignal,
                 maxFrameBytes: 1024 * 1024,

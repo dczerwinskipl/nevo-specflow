@@ -19162,6 +19162,9 @@
                               },
                               "effortOverride": {
                                 "type": "boolean"
+                              },
+                              "sessionWorkspaces": {
+                                "type": "boolean"
                               }
                             },
                             "additionalProperties": false

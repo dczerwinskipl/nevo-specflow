@@ -5594,6 +5594,28 @@
       ]
     },
     {
+      "id": "ideas.specflow-ui.create-flow-228-288",
+      "type": "product",
+      "title": "Create Specification composition alternatives for 228 and 288",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/create-flow-228-288.md",
+      "read_when": [
+        "reviewing the unaccepted Create Specification composition alternatives for issues 228 and 288"
+      ],
+      "summary": "Unaccepted A/B composition evidence and shared model/effort proposal. Links the existing owning creation contracts, records current selector differences and identifies implementation seams.",
+      "related": [
+        "product.specflow.specification-creation",
+        "product.specflow.ui.create-archetypes",
+        "product.specflow.ui.interaction-model",
+        "design-system.implementation.theming"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ]
+    },
+    {
       "id": "ideas.specflow-ui.data-loading-refresh-and-eventing",
       "type": "product",
       "title": "SpecFlow UI data loading, refresh, batching, and eventing",

@@ -1,0 +1,14 @@
+[
+  {
+    "variant": "paired",
+    "height": 44,
+    "coarse": true,
+    "tapSelect": "pass"
+  },
+  {
+    "variant": "combined",
+    "height": 44,
+    "coarse": true,
+    "tapSelect": "pass"
+  }
+]

@@ -162,8 +162,8 @@ describe('Antigravity native account binding (synthetic credentials only)', () =
     );
     expect(switched.accountScope).not.toBe(initial.accountScope);
 
-    // Older CLI versions and unversioned callers still require id_token JWT.
-    for (const version of [undefined, '1.5.24', '1.4.99']) {
+    // Older CLI versions, prereleases below 1.5.25, and unversioned callers still require id_token JWT.
+    for (const version of [undefined, '1.5.24', '1.4.99', '1.5.25-beta.1']) {
       await expect(
         inspectAntigravityAccount(
           { signal: new AbortController().signal, ...(version ? { version } : {}) },
@@ -171,6 +171,13 @@ describe('Antigravity native account binding (synthetic credentials only)', () =
         ),
       ).rejects.toMatchObject({ code: 'PROVIDER_AUTH_REQUIRED' });
     }
+
+    // Build metadata on 1.5.25 is >= 1.5.25 per semver precedence.
+    const buildMeta = await inspectAntigravityAccount(
+      { signal: new AbortController().signal, version: '1.5.25+build.1' },
+      { readCredential: () => emailFixture() },
+    );
+    expect(buildMeta.accountScope).toBe(initial.accountScope);
 
     // Malformed email is rejected even on >= 1.5.25.
     for (const badEmail of ['', 'not-an-email', 'a b@example.com']) {
@@ -181,5 +188,26 @@ describe('Antigravity native account binding (synthetic credentials only)', () =
         ),
       ).rejects.toMatchObject({ code: 'PROVIDER_AUTH_REQUIRED' });
     }
+
+    // Valid JWT still takes priority over id_token_email on >= 1.5.25, and switching
+    // from JWT sub to email-only produces a distinct accountScope (no silent aliasing).
+    const jwtBaseline = await inspect(fixture());
+    const jwtWithEmailOnNewCli = await inspectAntigravityAccount(
+      { signal: new AbortController().signal, version: '1.5.25' },
+      { readCredential: () => fixture({ id_token_email: 'user@example.com' }) },
+    );
+    expect(jwtWithEmailOnNewCli.accountScope).toBe(jwtBaseline.accountScope);
+    expect(initial.accountScope).not.toBe(jwtBaseline.accountScope);
+
+    // An invalid JWT is rejected even when a valid id_token_email is present on >= 1.5.25.
+    await expect(
+      inspectAntigravityAccount(
+        { signal: new AbortController().signal, version: '1.5.25' },
+        {
+          readCredential: () =>
+            fixture({ id_token: 'malformed', id_token_email: 'user@example.com' }),
+        },
+      ),
+    ).rejects.toMatchObject({ code: 'PROVIDER_AUTH_REQUIRED' });
   });
 });

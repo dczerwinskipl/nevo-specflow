@@ -1,5 +1,6 @@
 import { createHash, scryptSync } from 'node:crypto';
 import { SessionError } from '../../errors';
+import { compareVersions, semanticVersion } from '../executable/version';
 import {
   MAX_NATIVE_CREDENTIAL_BYTES,
   readAntigravityWindowsCredential,
@@ -11,7 +12,7 @@ const CONSUMER_AUDIENCE =
 
 // Antigravity CLI >= 1.5.25 stores `id_token_email` instead of the raw `id_token` JWT
 // in the native Windows consumer credential entry.
-const EMAIL_IDENTITY_MIN_VERSION = [1, 5, 25] as const;
+const EMAIL_IDENTITY_MIN_VERSION = '1.5.25';
 const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function supportsEmailIdentity(version?: string): boolean {
@@ -19,23 +20,9 @@ function supportsEmailIdentity(version?: string): boolean {
     return false;
   }
 
-  const match = /^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$/.exec(version.trim());
-  if (!match) {
-    return false;
-  }
+  const parsed = semanticVersion(version.trim());
 
-  const parsed = [Number(match[1]), Number(match[2]), Number(match[3])] as const;
-  for (let i = 0; i < EMAIL_IDENTITY_MIN_VERSION.length; i++) {
-    if (parsed[i]! > EMAIL_IDENTITY_MIN_VERSION[i]!) {
-      return true;
-    }
-
-    if (parsed[i]! < EMAIL_IDENTITY_MIN_VERSION[i]!) {
-      return false;
-    }
-  }
-
-  return true;
+  return parsed !== undefined && compareVersions(parsed, EMAIL_IDENTITY_MIN_VERSION) >= 0;
 }
 
 function resolveAccountIdentity(

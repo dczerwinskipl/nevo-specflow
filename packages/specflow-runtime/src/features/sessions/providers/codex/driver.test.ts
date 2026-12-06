@@ -1,12 +1,12 @@
 import { expect, it, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
+import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
 import { createCodexDriver } from './driver';
-import { codexArguments } from './installation';
+import { codexArguments, disabledCodexFeatures } from './installation';
 import { ProviderUnavailableError } from '../unavailable';
 import type { launchOwnedProcess } from '../process';
-import * as operationModule from './operation';
 
 function fixture(options: { write?: boolean; managed?: boolean; modes?: string[] } = {}) {
   let fingerprint = 'a'.repeat(64);
@@ -239,72 +239,166 @@ it('reads automatic account limits with the checked installation, without inspec
   ).rejects.toMatchObject({ code: 'PROVIDER_UNAVAILABLE' });
 });
 
-it('runs in a separate Specification worktree with per-workspace inspection, cwd and arguments', async () => {
-  const worktree = resolve('spec-worktree');
-  let capturedOperationOptions:
-    Parameters<typeof operationModule.createCodexOperation>[3] | undefined;
-  const spy = vi
-    .spyOn(operationModule, 'createCodexOperation')
-    .mockImplementationOnce((_invocation, _emit, _signal, options) => {
-      capturedOperationOptions = options;
+function worktreeCodexFixture(options: {
+  worktree: string;
+  reportedCwd?: string;
+  reportedWritableRoots?: string[];
+}) {
+  const mainWorkspace = resolve('workspace');
+  const home = resolve('private-native-home');
+  const sent: { id?: number | string; method?: string; params?: Record<string, unknown> }[] = [];
+  const inspect = vi.fn((_signal: AbortSignal, workspace: string = mainWorkspace) =>
+    Promise.resolve({
+      executable: resolve('codex.exe'),
+      home,
+      accountScope: 'account-scope',
+      authenticationFingerprint: 'synthetic-login',
+      secrets: [],
+      environment: { values: {}, sources: {} },
+      sha256: 'a'.repeat(64),
+      fingerprint: 'fp:' + resolve(workspace),
+      version: '9.0.0',
+      platform: 'win32' as const,
+      architecture: 'x64' as const,
+    }),
+  );
+  const probe = vi.fn(() =>
+    Promise.resolve({
+      models: [{ modelId: 'native-model', title: 'Native', efforts: ['low'] }],
+      modes: ['default', 'plan'],
+      boundary: { readOnly: true, write: true },
+    }),
+  );
+  const launch = vi.fn((launchOptions: Parameters<typeof launchOwnedProcess>[0]) => {
+    const incoming: string[] = [];
+    let ended = false;
+    let wake: (() => void) | undefined;
+    const push = (frame: unknown) => {
+      incoming.push(JSON.stringify(frame));
+      wake?.();
+    };
 
-      return {
-        done: Promise.resolve(),
-        respond: () => Promise.resolve({ deliveredKeys: [] }),
-      };
-    });
-  try {
-    const inspect = vi.fn((_signal: AbortSignal, workspace: string = resolve('workspace')) =>
-      Promise.resolve({
-        executable: resolve('codex.exe'),
-        home: resolve('private-native-home'),
-        accountScope: 'account-scope',
-        authenticationFingerprint: 'synthetic-login',
-        secrets: [],
-        environment: { values: {}, sources: {} },
-        sha256: 'a'.repeat(64),
-        fingerprint: 'fp:' + resolve(workspace),
-        version: '9.0.0',
-        platform: 'win32' as const,
-        architecture: 'x64' as const,
-      }),
-    );
-    const probe = vi.fn(() =>
-      Promise.resolve({
-        models: [{ modelId: 'native-model', title: 'Native', efforts: ['low'] }],
-        modes: ['default', 'plan'],
-        boundary: { readOnly: true, write: true },
-      }),
-    );
-    const launch = vi.fn(() =>
-      Promise.resolve({
-        write: () => Promise.resolve(),
-        lines: async function* () {
-          // empty
-        },
-        dispose: () => Promise.resolve({ process: { state: 'stopped' as const } }),
-      } as unknown as Awaited<ReturnType<typeof launchOwnedProcess>>),
-    );
-    const driver = createCodexDriver(
-      {
-        workspace: resolve('workspace'),
-        temporaryRoot: resolve('temporary'),
-        homeRoot: resolve('private-native-home'),
-        managedWrites: true,
+    const threadResponse = {
+      model: 'native-model',
+      cwd: options.reportedCwd ?? options.worktree,
+      approvalPolicy: 'on-request',
+      approvalsReviewer: 'user',
+      sandbox: {
+        type: 'workspaceWrite',
+        networkAccess: false,
+        writableRoots: options.reportedWritableRoots ?? [options.worktree],
+        excludeTmpdirEnvVar: true,
+        excludeSlashTmp: true,
       },
-      { inspect, probe, launch },
-    );
+      thread: { id: 'worktree-thread', ephemeral: false, turns: [] },
+    };
 
-    expect(driver.supportsSessionWorkspaces).toBe(true);
-    await driver.refresh!(signal());
+    return Promise.resolve({
+      write(line: string) {
+        const frame = JSON.parse(line) as (typeof sent)[number];
+        sent.push(frame);
+        if (frame.id !== undefined && frame.method) {
+          const responses: Record<string, unknown> = {
+            initialize: { userAgent: 'controlled-codex', codexHome: home },
+            'configRequirements/read': { requirements: null },
+            'experimentalFeature/list': {
+              data: [
+                ...disabledCodexFeatures.map((name) => ({ name, enabled: false })),
+                { name: 'code_mode_host', enabled: true },
+              ],
+            },
+            'mcpServerStatus/list': { data: [] },
+            'account/read': { account: { type: 'chatgpt' } },
+            'model/list': {
+              data: [
+                {
+                  model: 'native-model',
+                  displayName: 'Native',
+                  supportedReasoningEfforts: [{ reasoningEffort: 'low' }],
+                },
+              ],
+            },
+            'thread/start': threadResponse,
+            'thread/resume': threadResponse,
+            'turn/start': { turn: { id: 'native-turn', status: 'inProgress' } },
+          };
+          if (!(frame.method in responses)) {
+            throw new Error('Unexpected RPC: ' + frame.method);
+          }
 
+          push({ id: frame.id, result: responses[frame.method] });
+          if (frame.method === 'turn/start') {
+            push({
+              method: 'turn/started',
+              params: {
+                threadId: 'worktree-thread',
+                turn: { id: 'native-turn', status: 'inProgress' },
+              },
+            });
+            push({
+              method: 'turn/completed',
+              params: {
+                threadId: 'worktree-thread',
+                turn: { id: 'native-turn', status: 'completed' },
+              },
+            });
+            ended = true;
+            wake?.();
+          }
+        }
+
+        return Promise.resolve();
+      },
+      async *lines() {
+        while (!ended || incoming.length) {
+          if (incoming.length) {
+            yield incoming.shift()!;
+          } else {
+            await new Promise<void>((resolveWait) => {
+              wake = resolveWait;
+            });
+          }
+        }
+      },
+      async dispose() {
+        ended = true;
+        wake?.();
+        const cleanup = await launchOptions.scope.close();
+
+        return { process: { state: 'stopped' as const, reason: 'group-exited' as const }, cleanup };
+      },
+    } as unknown as Awaited<ReturnType<typeof launchOwnedProcess>>);
+  });
+
+  const driver = createCodexDriver(
+    {
+      workspace: mainWorkspace,
+      temporaryRoot: resolve('temporary'),
+      homeRoot: home,
+      managedWrites: true,
+    },
+    { inspect, probe, launch },
+  );
+
+  return { driver, inspect, launch, sent };
+}
+
+it('runs thread/start and thread/resume in a separate Specification worktree with full protocol verification', async () => {
+  const worktree = resolve('spec-worktree');
+  const f = worktreeCodexFixture({ worktree });
+  expect(f.driver.supportsSessionWorkspaces).toBe(true);
+  await f.driver.refresh!(signal());
+
+  const runTurn = async (resume: boolean) => {
     const invocationId = randomUUID();
-    driver.start(
+    const facts: DriverFact[] = [];
+    const beforeDispatch = vi.fn(() => Promise.resolve());
+    const operation = f.driver.start(
       {
         sessionId: randomUUID(),
         turnId: randomUUID(),
         invocationId,
-        request: { requestId: randomUUID(), message: 'Review worktree' },
+        request: { requestId: randomUUID(), message: resume ? 'Continue' : 'Review worktree' },
         selection: {
           providerId: 'codex',
           mode: 'workspace-write',
@@ -321,36 +415,114 @@ it('runs in a separate Specification worktree with per-workspace inspection, cwd
           admission: { operationId: invocationId, scope: 'project', workspace: worktree },
         },
         providerContext: {
-          nativeSessionId: randomUUID(),
-          resume: false,
-          scope: driver.contextScope!(),
+          nativeSessionId: resume ? 'worktree-thread' : randomUUID(),
+          resume,
+          scope: f.driver.contextScope!(),
         },
-        beforeDispatch: () => Promise.resolve(),
+        beforeDispatch,
       },
-      () => Promise.resolve(),
+      (fact) => {
+        facts.push(fact);
+
+        return Promise.resolve();
+      },
       signal(),
     );
 
-    expect(capturedOperationOptions?.workspace).toBe(worktree);
-    await capturedOperationOptions!.launch(signal());
-    expect(inspect).toHaveBeenCalledWith(expect.any(AbortSignal), worktree);
-    expect(launch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        cwd: worktree,
-        args: codexArguments(worktree, false, {
-          providerId: 'codex',
-          mode: 'workspace-write',
-          providerModeId: 'default',
-          modelId: 'native-model',
-          effort: 'low',
-        }),
+    await operation.done;
+    const settlement = await operation.settlement;
+
+    return { facts, beforeDispatch, settlement };
+  };
+
+  const first = await runTurn(false);
+  expect(first.beforeDispatch).toHaveBeenCalledOnce();
+  expect(first.settlement).toMatchObject({ process: 'stopped', source: 'native-result' });
+  expect(first.facts).toContainEqual({ kind: 'correlation', providerSessionId: 'worktree-thread' });
+  expect(first.facts.find((fact) => fact.kind === 'outcome')).toMatchObject({
+    kind: 'outcome',
+    outcome: 'completed',
+  });
+  expect(f.inspect).toHaveBeenCalledWith(expect.any(AbortSignal), worktree);
+  expect(f.launch).toHaveBeenCalledWith(
+    expect.objectContaining({
+      cwd: worktree,
+      args: codexArguments(worktree, false, {
+        providerId: 'codex',
+        mode: 'workspace-write',
+        providerModeId: 'default',
+        modelId: 'native-model',
+        effort: 'low',
       }),
-    );
-    await capturedOperationOptions!.beforeInput!(signal());
-    expect(inspect).toHaveBeenLastCalledWith(expect.any(AbortSignal), worktree);
-  } finally {
-    spy.mockRestore();
-  }
+    }),
+  );
+  const threadStart = f.sent.find((frame) => frame.method === 'thread/start');
+  expect(threadStart?.params).toMatchObject({ cwd: worktree });
+  const turnStart = f.sent.find((frame) => frame.method === 'turn/start');
+  expect(turnStart?.params).toMatchObject({ cwd: worktree });
+
+  const resumed = await runTurn(true);
+  expect(resumed.beforeDispatch).toHaveBeenCalledOnce();
+  expect(resumed.facts.find((fact) => fact.kind === 'outcome')).toMatchObject({
+    kind: 'outcome',
+    outcome: 'completed',
+  });
+  const threadResume = f.sent.find((frame) => frame.method === 'thread/resume');
+  expect(threadResume?.params).toMatchObject({ threadId: 'worktree-thread', cwd: worktree });
+});
+
+it.each([
+  ['mismatched cwd', { reportedCwd: resolve('workspace') }],
+  ['foreign writableRoots', { reportedWritableRoots: [resolve('other-worktree')] }],
+])('rejects Codex in a separate worktree when native thread reports %s', async (_label, extra) => {
+  const worktree = resolve('spec-worktree');
+  const f = worktreeCodexFixture({ worktree, ...extra });
+  await f.driver.refresh!(signal());
+
+  const invocationId = randomUUID();
+  const facts: DriverFact[] = [];
+  const beforeDispatch = vi.fn(() => Promise.resolve());
+  const operation = f.driver.start(
+    {
+      sessionId: randomUUID(),
+      turnId: randomUUID(),
+      invocationId,
+      request: { requestId: randomUUID(), message: 'Review worktree' },
+      selection: {
+        providerId: 'codex',
+        mode: 'workspace-write',
+        providerModeId: 'default',
+        modelId: 'native-model',
+        effort: 'low',
+      },
+      executionContext: {
+        kind: 'workspace-write',
+        workspace: worktree,
+        temporaryRoot: resolve('temporary'),
+        workspaceIdentity: 'worktree-id',
+        specId: 'S1',
+        admission: { operationId: invocationId, scope: 'project', workspace: worktree },
+      },
+      providerContext: {
+        nativeSessionId: randomUUID(),
+        resume: false,
+        scope: f.driver.contextScope!(),
+      },
+      beforeDispatch,
+    },
+    (fact) => {
+      facts.push(fact);
+
+      return Promise.resolve();
+    },
+    signal(),
+  );
+
+  await operation.done;
+  expect(beforeDispatch).not.toHaveBeenCalled();
+  expect(f.sent.some((frame) => frame.method === 'turn/start')).toBe(false);
+  const failed = facts.find((fact) => fact.kind === 'outcome');
+  expect(failed).toMatchObject({ kind: 'outcome', outcome: 'failed' });
 });
 
 it('rejects Codex start when admission workspace does not match execution workspace', async () => {

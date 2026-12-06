@@ -101,7 +101,9 @@ from model names.
   invocation inspects and validates the target Specification worktree (`outsideWorkspace`,
   `.agents` restrictions, per-workspace installation fingerprint and `.specflow-profile.json`
   binding), launches the CLI and discovery/permission bridges against that worktree, and verifies
-  `init.cwd` against it.
+  `init.cwd` against it. Provider discovery and readiness still run against the Runtime's primary
+  checkout, so a forbidden customization or invalid state in the primary checkout makes Antigravity
+  unavailable even for a separate worktree.
 
 ## Native context and transcript
 

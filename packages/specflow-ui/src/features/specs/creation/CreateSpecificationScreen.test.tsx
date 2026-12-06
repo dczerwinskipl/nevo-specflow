@@ -3,6 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { AppShell, AppWorkspaceProvider } from '@nevo/ui';
 import type { CreatedSpec } from '@nevo/specflow-contracts/specs';
 import type { ArchetypeCatalogue } from '@nevo/specflow-contracts/documents';
+import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
@@ -12,11 +13,13 @@ import { createSpecFlowAppServices } from '../../../services';
 import { TestServicesRouterContext } from '../../../../test-support/app/TestServicesRouterContext';
 import type { OperationsApi } from '../../../shared/operations/operationsApi';
 import { ApiError } from '../../../api';
+import type { ManagedSessionsApi } from '../../sessions/managed/api';
 import type { WorkspaceApi } from '../../workspaces/read-model';
 import { createSessionOperationStorage } from './operation/createOperationStorage';
 import type { CreateFailure } from './errors/createFailure';
 import { initialWorkspaceChoice } from './workspace/model/workspaceChoice';
 import { createOperationEventsUrl, type ProjectCreationApi } from './api/api.project';
+import { CreateProjectForm } from './form/CreateProjectForm';
 import { CreateSpecificationScreen } from './CreateSpecificationScreen';
 import {
   createOptionsWireFixture,
@@ -505,4 +508,114 @@ it('reports a failed archetype refresh with retained draft and a working Retry',
   await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   expect(name.value).toBe('Keep this draft');
   expect(archetypes).toHaveBeenCalledTimes(3);
+});
+
+it('blocks Create for a checkout-bound provider on New workspace and restores it on Current folder', async () => {
+  const provider = (
+    providerId: string,
+    title: string,
+    sessionWorkspaces: boolean,
+  ): ProviderDescriptor => ({
+    providerId,
+    title,
+    readiness: 'ready',
+    capabilities: {
+      questions: true,
+      permissions: true,
+      cancel: true,
+      resume: true,
+      modelOverride: true,
+      effortOverride: false,
+      sessionWorkspaces,
+    },
+    models: [{ modelId: 'default', title: 'Default', efforts: [] }],
+    modes: ['workspace-write'],
+    defaultModeId: 'default',
+    providerModes: [
+      {
+        modeId: 'default',
+        title: 'Agent',
+        nativeMode: 'default',
+        mode: 'workspace-write',
+        readiness: 'ready',
+      },
+    ],
+  });
+
+  const agentCatalogue: ArchetypeCatalogue = {
+    ...catalogue,
+    archetypes: catalogue.archetypes.map((item, index) =>
+      index === 0
+        ? { ...item, firstStep: { id: 'gather', title: 'Gather requirements', agent: true } }
+        : item,
+    ),
+  };
+
+  const onStarted = vi.fn();
+  const services = createSpecFlowAppServices({
+    runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
+    projectCreationApi: {
+      operationEventsUrl: createOperationEventsUrl,
+      archetypes: () => Promise.resolve(agentCatalogue),
+      createOptions: () => Promise.resolve(createOptionsWireFixture('default')),
+      agentAdmission: () => Promise.resolve({}),
+    } as Partial<ProjectCreationApi> as ProjectCreationApi,
+    managedSessionsApi: {
+      providers: () =>
+        Promise.resolve({
+          items: [
+            provider('claude', 'Claude Code', true),
+            provider('checkout-only', 'Checkout Only', false),
+          ],
+        }),
+      providerLimits: () => Promise.resolve({ items: [] }),
+    } as Partial<ManagedSessionsApi> as ManagedSessionsApi,
+    operationsApi: silentOperations,
+    workspaceApi: workspaceApiFixture(),
+  });
+
+  render(
+    <QueryClientProvider client={createSpecFlowQueryClient()}>
+      <TestServicesRouterContext services={services}>
+        <LocalizationProvider instance={createSpecFlowI18n('en')}>
+          <VisitStateProvider>
+            <AppWorkspaceProvider>
+              <AppShell navigation={<div>Nav</div>}>
+                <CreateProjectForm
+                  agentPath
+                  onStarted={onStarted}
+                  onBack={vi.fn()}
+                  onUseManual={vi.fn()}
+                />
+              </AppShell>
+            </AppWorkspaceProvider>
+          </VisitStateProvider>
+        </LocalizationProvider>
+      </TestServicesRouterContext>
+    </QueryClientProvider>,
+  );
+
+  const name = await screen.findByLabelText('Specification name');
+  fireEvent.change(name, { target: { value: 'Worktree guard test' } });
+
+  // Switch to Current folder so Checkout Only is selectable, then pick it.
+  const currentFolder = await screen.findByRole('radio', { name: /Current folder/i });
+  fireEvent.click(currentFolder);
+  const checkoutOnly = await screen.findByRole('radio', { name: /Checkout Only/i });
+  await waitFor(() => expect(checkoutOnly.getAttribute('aria-disabled')).not.toBe('true'));
+  fireEvent.click(checkoutOnly);
+
+  const footer = screen.getByRole('group', { name: 'Specification creation' });
+  const submit = within(footer).getByRole('button', { name: /Create/i });
+  await waitFor(() => expect(submit.getAttribute('aria-disabled')).not.toBe('true'));
+
+  // Switch to New workspace: Checkout Only becomes unavailable and Create is blocked.
+  fireEvent.click(screen.getByRole('radio', { name: /New workspace/i }));
+  await waitFor(() => expect(submit.getAttribute('aria-disabled')).toBe('true'));
+  fireEvent.click(submit);
+  expect(onStarted).not.toHaveBeenCalled();
+
+  // Switch back to Current folder: Checkout Only is usable again.
+  fireEvent.click(screen.getByRole('radio', { name: /Current folder/i }));
+  await waitFor(() => expect(submit.getAttribute('aria-disabled')).not.toBe('true'));
 });

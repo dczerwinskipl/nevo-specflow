@@ -89,7 +89,9 @@ Discovery never submits inference or edits user files.
   invocation inspects and validates the target Specification worktree (`outsideProject`,
   per-workspace `preflight` and installation fingerprint), launches `codex app-server` with that
   worktree as `cwd` and untrusted project entry, and verifies `thread/start`, `thread/resume`,
-  `writableRoots` and patch targets against it.
+  `writableRoots` and patch targets against it. Provider discovery and readiness still run against
+  the Runtime's primary checkout, so an invalid installation or configuration state in the primary
+  checkout makes Codex unavailable even for a separate worktree.
 
 ## Authentication
 

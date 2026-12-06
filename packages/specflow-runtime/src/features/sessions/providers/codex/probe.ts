@@ -29,12 +29,13 @@ async function closeProbe(peer: CodexPeer) {
 
 async function executionBoundary(
   options: Awaited<ReturnType<typeof inspectCodexInstallation>> & { signal: AbortSignal },
+  launch: typeof launchOwnedProcess,
 ) {
   const invocationId = randomUUID();
   const scope = await createInvocationScope(join(options.home, 'probe-temporary'), invocationId);
   const workspace = join(scope.directory, 'boundary');
   await mkdir(workspace);
-  const owner = await launchOwnedProcess({
+  const owner = await launch({
     ...options,
     invocationId,
     scope,
@@ -66,10 +67,11 @@ export async function probeCodex(
     temporaryRoot: string;
     signal: AbortSignal;
   },
+  launch: typeof launchOwnedProcess = launchOwnedProcess,
 ) {
   const invocationId = randomUUID();
   const scope = await createInvocationScope(options.temporaryRoot, invocationId);
-  const owner = await launchOwnedProcess({
+  const owner = await launch({
     ...options,
     scope,
     invocationId,
@@ -143,7 +145,7 @@ export async function probeCodex(
     // the provider remains ready and telemetry surfaces the active limit windows.
     rpcObject(await peer.request('account/rateLimits/read', {}, options.signal));
 
-    const boundary = await executionBoundary(options);
+    const boundary = await executionBoundary(options, launch);
 
     return { models, modes, boundary };
   } finally {

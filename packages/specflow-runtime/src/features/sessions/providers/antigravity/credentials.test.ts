@@ -113,4 +113,101 @@ describe('Antigravity native account binding (synthetic credentials only)', () =
     });
     expect(readCredential).toHaveBeenCalledTimes(2);
   });
+
+  it('accepts id_token_email without id_token for Antigravity CLI >= 1.5.25', async () => {
+    const emailFixture = (overrides: Record<string, unknown> = {}) =>
+      Buffer.from(
+        JSON.stringify({
+          auth_method: 'consumer',
+          token: {
+            access_token: 'synthetic-access',
+            refresh_token: 'synthetic-refresh',
+            token_type: 'Bearer',
+          },
+          id_token_email: 'User@Example.com',
+          writer_id: 'synthetic-writer',
+          ...overrides,
+        }),
+      );
+
+    const bytes = emailFixture();
+    const initial = await inspectAntigravityAccount(
+      { signal: new AbortController().signal, version: '1.5.25' },
+      { readCredential: () => bytes },
+    );
+    expect(initial.accountScope).toMatch(/^[a-f0-9]{64}$/);
+    expect(bytes.every((byte) => byte === 0)).toBe(true);
+    expect(JSON.stringify(initial)).not.toContain('example.com');
+
+    const normalized = await inspectAntigravityAccount(
+      { signal: new AbortController().signal, version: '1.6.0' },
+      {
+        readCredential: () =>
+          emailFixture({
+            id_token_email: 'user@example.com',
+            token: {
+              access_token: 'synthetic-rotated',
+              refresh_token: 'synthetic-refresh',
+              token_type: 'Bearer',
+            },
+          }),
+      },
+    );
+    expect(normalized.accountScope).toBe(initial.accountScope);
+    expect(normalized.authenticationFingerprint).not.toBe(initial.authenticationFingerprint);
+
+    const switched = await inspectAntigravityAccount(
+      { signal: new AbortController().signal, version: '1.5.25' },
+      { readCredential: () => emailFixture({ id_token_email: 'other@example.com' }) },
+    );
+    expect(switched.accountScope).not.toBe(initial.accountScope);
+
+    // Older CLI versions, prereleases below 1.5.25, and unversioned callers still require id_token JWT.
+    for (const version of [undefined, '1.5.24', '1.4.99', '1.5.25-beta.1']) {
+      await expect(
+        inspectAntigravityAccount(
+          { signal: new AbortController().signal, ...(version ? { version } : {}) },
+          { readCredential: () => emailFixture() },
+        ),
+      ).rejects.toMatchObject({ code: 'PROVIDER_AUTH_REQUIRED' });
+    }
+
+    // Build metadata on 1.5.25 is >= 1.5.25 per semver precedence.
+    const buildMeta = await inspectAntigravityAccount(
+      { signal: new AbortController().signal, version: '1.5.25+build.1' },
+      { readCredential: () => emailFixture() },
+    );
+    expect(buildMeta.accountScope).toBe(initial.accountScope);
+
+    // Malformed email is rejected even on >= 1.5.25.
+    for (const badEmail of ['', 'not-an-email', 'a b@example.com']) {
+      await expect(
+        inspectAntigravityAccount(
+          { signal: new AbortController().signal, version: '1.5.25' },
+          { readCredential: () => emailFixture({ id_token_email: badEmail }) },
+        ),
+      ).rejects.toMatchObject({ code: 'PROVIDER_AUTH_REQUIRED' });
+    }
+
+    // Valid JWT still takes priority over id_token_email on >= 1.5.25, and switching
+    // from JWT sub to email-only produces a distinct accountScope (no silent aliasing).
+    const jwtBaseline = await inspect(fixture());
+    const jwtWithEmailOnNewCli = await inspectAntigravityAccount(
+      { signal: new AbortController().signal, version: '1.5.25' },
+      { readCredential: () => fixture({ id_token_email: 'user@example.com' }) },
+    );
+    expect(jwtWithEmailOnNewCli.accountScope).toBe(jwtBaseline.accountScope);
+    expect(initial.accountScope).not.toBe(jwtBaseline.accountScope);
+
+    // An invalid JWT is rejected even when a valid id_token_email is present on >= 1.5.25.
+    await expect(
+      inspectAntigravityAccount(
+        { signal: new AbortController().signal, version: '1.5.25' },
+        {
+          readCredential: () =>
+            fixture({ id_token: 'malformed', id_token_email: 'user@example.com' }),
+        },
+      ),
+    ).rejects.toMatchObject({ code: 'PROVIDER_AUTH_REQUIRED' });
+  });
 });

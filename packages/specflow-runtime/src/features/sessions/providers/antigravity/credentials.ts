@@ -1,5 +1,6 @@
 import { createHash, scryptSync } from 'node:crypto';
 import { SessionError } from '../../errors';
+import { compareVersions, semanticVersion } from '../executable/version';
 import {
   MAX_NATIVE_CREDENTIAL_BYTES,
   readAntigravityWindowsCredential,
@@ -8,6 +9,59 @@ import {
 // Public OAuth client identifier embedded in the native Antigravity consumer profile.
 const CONSUMER_AUDIENCE =
   '1071006060591-tmhssin2h21lcre235vtolojh4g403ep.apps.googleusercontent.com';
+
+// Antigravity CLI >= 1.5.25 stores `id_token_email` instead of the raw `id_token` JWT
+// in the native Windows consumer credential entry.
+const EMAIL_IDENTITY_MIN_VERSION = '1.5.25';
+const SIMPLE_EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+function supportsEmailIdentity(version?: string): boolean {
+  if (!version) {
+    return false;
+  }
+
+  const parsed = semanticVersion(version.trim());
+
+  return parsed !== undefined && compareVersions(parsed, EMAIL_IDENTITY_MIN_VERSION) >= 0;
+}
+
+function resolveAccountIdentity(
+  stored: Record<string, unknown>,
+  version?: string,
+): readonly string[] {
+  if (stored.id_token !== undefined) {
+    const jwt = boundedString(stored.id_token, MAX_NATIVE_CREDENTIAL_BYTES).split('.');
+    if (jwt.length !== 3 || jwt.some((part) => !/^[A-Za-z0-9_-]+$/.test(part))) {
+      throw new Error('Unsupported native identity token.');
+    }
+
+    const claims = object(
+      JSON.parse(Buffer.from(jwt[1]!, 'base64url').toString('utf8')) as unknown,
+    );
+    if (
+      !['accounts.google.com', 'https://accounts.google.com'].includes(String(claims.iss)) ||
+      claims.aud !== CONSUMER_AUDIENCE ||
+      (claims.azp !== undefined && claims.azp !== CONSUMER_AUDIENCE)
+    ) {
+      throw new Error('Unsupported native identity profile.');
+    }
+
+    const subject = boundedString(claims.sub, 255);
+
+    return ['antigravity:consumer', 'https://accounts.google.com', subject];
+  }
+
+  if (supportsEmailIdentity(version)) {
+    const email = boundedString(stored.id_token_email, 255).trim().toLowerCase();
+    if (!SIMPLE_EMAIL_RE.test(email)) {
+      throw new Error('Unsupported native identity email.');
+    }
+
+    return ['antigravity:consumer', 'email', email];
+  }
+
+  throw new Error('Unsupported native identity token.');
+}
 
 export interface AntigravityAccount {
   accountScope: string;
@@ -43,7 +97,7 @@ function boundedString(value: unknown, maximum: number): string {
  * before dispatch; same-account token rotation changes only the auth fingerprint.
  */
 export function inspectAntigravityAccount(
-  options: { signal: AbortSignal },
+  options: { signal: AbortSignal; version?: string },
   dependencies: Dependencies = { readCredential: readAntigravityWindowsCredential },
 ): Promise<AntigravityAccount> {
   try {
@@ -73,29 +127,11 @@ export function inspectAntigravityAccount(
 
       // Require the refresh-capable native source; never copy or use its refresh token.
       boundedString(token.refresh_token, MAX_NATIVE_CREDENTIAL_BYTES);
-      const jwt = boundedString(stored.id_token, MAX_NATIVE_CREDENTIAL_BYTES).split('.');
-      if (jwt.length !== 3 || jwt.some((part) => !/^[A-Za-z0-9_-]+$/.test(part))) {
-        throw new Error('Unsupported native identity token.');
-      }
-
-      const claims = object(
-        JSON.parse(Buffer.from(jwt[1]!, 'base64url').toString('utf8')) as unknown,
-      );
-      if (
-        !['accounts.google.com', 'https://accounts.google.com'].includes(String(claims.iss)) ||
-        claims.aud !== CONSUMER_AUDIENCE ||
-        (claims.azp !== undefined && claims.azp !== CONSUMER_AUDIENCE)
-      ) {
-        throw new Error('Unsupported native identity profile.');
-      }
-
-      const subject = boundedString(claims.sub, 255);
+      const identity = resolveAccountIdentity(stored, options.version);
       options.signal.throwIfAborted();
 
       return Promise.resolve({
-        accountScope: createHash('sha256')
-          .update(JSON.stringify(['antigravity:consumer', 'https://accounts.google.com', subject]))
-          .digest('hex'),
+        accountScope: createHash('sha256').update(JSON.stringify(identity)).digest('hex'),
         authenticationFingerprint: scryptSync(
           accessToken,
           'nevo:antigravity:auth-fingerprint',

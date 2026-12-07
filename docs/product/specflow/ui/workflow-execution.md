@@ -555,8 +555,10 @@ When the start goes through, the dialog closes and the agent's Session opens, as
 browser history, so Back returns to the Specification or Task, whose Now block shows the agent's
 attempt. A start whose answer was lost and that turned out to have started an attempt already
 (nothing new is sent) opens nothing: the Now block shows that attempt with its Session. A start
-answered after the owner left the screen, or after they closed this dialog while it was being
-sent, opens nothing either (the attempt still starts; the Now block shows it with its Session).
+answered after the owner left the screen, switched to another Task or Specification, or closed this
+dialog while it was being sent opens nothing either (the attempt still starts; the Now block shows
+it with its Session). The dialog disappearing because the start moved the step on is not such an
+opt-out: the Session still opens.
 
 ### While the agent works
 
@@ -630,11 +632,13 @@ Every other subject in the same checkout shows one note above its own content in
   permissions (never a separate chat Turn), and is recorded on that Turn in the attempt journal.
   The dialog closes when the Continue is answered. A Continue that went through opens the agent's
   Session as Run with agent does (Back returns to the Now block); a refusal is shown in the Now
-  block as before and opens nothing.
+  block as before and opens nothing. Closing the dialog while the Continue is sent, leaving the
+  screen or switching to another subject opens nothing (the Continue itself still goes through).
   The Activity history lists each note under its attempt ("Your note for the agent: …").
 - **Did not start** (its Session could not be created): "Attempt 2 · the agent did not start"; an
   attention note says it has done nothing yet. The main action reads **Retry start** instead of
-  Continue; a Retry start that went through opens the Session as Continue does.
+  Continue; a Retry start that went through opens the Session as Continue does, unless the owner left
+  the screen or switched to another subject meanwhile.
 - **Result refused when it was applied**: "… the agent's result was not accepted"; a danger note
   (alert) "The agent proposed <result>, and SpecFlow did not accept it:" with one bullet per reason
   in plain words (a changed file the agent did not list; a file without a document type, "Give it a

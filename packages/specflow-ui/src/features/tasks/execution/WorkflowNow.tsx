@@ -23,6 +23,7 @@ import { CheckoutHoldNote } from './agent/CheckoutHoldNote';
 import { offersAgent } from './agent/agentOption';
 import type { AgentStartOutcome } from './agent/useAgentStart';
 import { useOpenSession } from './agent/useOpenSession';
+import { useStartedSessionIntent } from './agent/startedSessionIntent';
 import { ReturnStepDialog } from './ReturnStepDialog';
 import { StartTaskDialog, type PinPreview } from './StartTaskDialog';
 import type { NowLinks } from './StartBlockerLines';
@@ -126,13 +127,17 @@ export function WorkflowNow({
   const { actions, position } = projection;
   const agentNow = useAgentAttemptNow({ subject, projection, links, headingId });
   // A start the owner sent opens the agent's Session; an earlier attempt it turned out to be (no
-  // Session named) stays here, where the Now block shows that attempt and its Session.
+  // Session named) stays here, where the Now block shows that attempt and its Session. Closing the
+  // dialog while it is sent, leaving or switching the subject withdraws it.
   const openSession = useOpenSession();
-  const openStarted = (result: AgentStartOutcome) => {
-    if (result.kind !== 'earlier-attempt') {
-      openSession?.(result.sessionId);
-    }
-  };
+  const startIntent = useStartedSessionIntent<AgentStartOutcome>(
+    `${subject.specId}:${subject.taskId ?? ''}`,
+    (result) => {
+      if (result.kind !== 'earlier-attempt') {
+        openSession?.(result.sessionId);
+      }
+    },
+  );
 
   const finish = actions.finish;
   const attemptKey = finish ? attemptKeyOf(finish) : '';
@@ -735,7 +740,7 @@ export function WorkflowNow({
           step={{ id: next.step.id, title: next.step.title }}
           archetype={next.agent.launch?.archetype}
           open
-          onStarted={openStarted}
+          intent={startIntent}
           onOpenChange={(open) => !open && setDialog(undefined)}
         />
       ) : null}
@@ -746,7 +751,7 @@ export function WorkflowNow({
           archetype={hand.agent.launch?.archetype}
           handOver={{ attempt: hand.attempt }}
           open
-          onStarted={openStarted}
+          intent={startIntent}
           onOpenChange={(open) => !open && setDialog(undefined)}
         />
       ) : null}

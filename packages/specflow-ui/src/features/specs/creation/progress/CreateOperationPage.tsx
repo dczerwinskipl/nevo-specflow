@@ -4,7 +4,12 @@ import { Alert, Button, InlineNote, Separator, Typography } from '@nevo/ui';
 import type { CreatedSpec } from '@nevo/specflow-contracts/specs';
 import { productIcons } from '../../../../shared/product-icons';
 import { useNotify } from '../../../../shared/notifications/notifications';
-import { AgentBlocker, AgentStartDialog } from '../../../tasks';
+import {
+  AgentBlocker,
+  AgentStartDialog,
+  useStartedSessionIntent,
+  type AgentStartOutcome,
+} from '../../../tasks';
 import { FlowParentBack } from '../../../../app/navigation/ApplicationLocation';
 import { useMessage } from '../../../../i18n/message';
 import { useAnnouncer } from '../../../../shared/a11y/useAnnouncer';
@@ -138,6 +143,15 @@ export function CreateOperationPage({
     created?.uncommitted && agentResult?.status === 'started' && onOpenSession
       ? agentResult.sessionId
       : undefined;
+  // Run with agent… after a refused first step: the started agent's Session opens, or the
+  // Specification for an earlier attempt; closing the dialog while it is sent withdraws it.
+  const startIntent = useStartedSessionIntent<AgentStartOutcome>(operationId, (result) => {
+    if ('sessionId' in result && onOpenSession) {
+      onOpenSession(result.sessionId);
+    } else if (created) {
+      onOpen(created);
+    }
+  });
   // The step that runs now: the subtitle names it instead of a generic line.
   const runningStep = working ? createRunningStepTitle(progress.steps, firstStepTitle) : undefined;
 
@@ -464,13 +478,7 @@ export function CreateOperationPage({
               ...(ownDraft.agent.effort ? { effort: ownDraft.agent.effort } : {}),
             }
           }
-          onStarted={(result) => {
-            if ('sessionId' in result && onOpenSession) {
-              onOpenSession(result.sessionId);
-            } else {
-              onOpen(created);
-            }
-          }}
+          intent={startIntent}
         />
       )}
     </CreateShell>

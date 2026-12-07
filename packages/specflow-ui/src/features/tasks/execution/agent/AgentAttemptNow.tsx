@@ -2,7 +2,11 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { CircleStop } from 'lucide-react';
 import { Button, InlineNote, Typography, type StatusTone } from '@nevo/ui';
-import type { AgentAttemptView, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type {
+  AgentAttemptView,
+  AgentStepExecutionResult,
+  WorkflowActionProjection,
+} from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
 import { useCheckoutGitState } from '../../../git/read-model';
@@ -30,6 +34,7 @@ import { AttemptCommitNote } from './AttemptCommitNote';
 import { TakeOverDialog } from './TakeOverDialog';
 import { ContinueDialog } from './ContinueDialog';
 import { useOpenSession } from './useOpenSession';
+import { useStartedSessionIntent } from './startedSessionIntent';
 import {
   useConfirmationAttemptCommit,
   useFinishedAttemptCommit,
@@ -316,14 +321,15 @@ function useAgentAttemptNowParts({
   const { position, agentAttempt: view, actions } = projection;
   const attemptCommit = useFinishedAttemptCommit(subject, projection);
   const confirmationCommit = useConfirmationAttemptCommit(subject, projection);
-  // A Continue or Retry start that went through opens the Session the agent now works in. Per call,
-  // so a start that settles after the owner left this screen does not take them anywhere.
+  // A Continue or Retry start that went through opens the Session the agent now works in. Closing
+  // the Continue dialog while it is sent, leaving or switching the subject withdraws it.
   const openSession = useOpenSession();
-  const openStarted = {
-    onSuccess: (result: { readonly sessionId: string }) => openSession?.(result.sessionId),
-  };
+  const continueIntent = useStartedSessionIntent<AgentStepExecutionResult>(
+    `${subject.specId}:${subject.taskId ?? ''}`,
+    (result) => openSession?.(result.sessionId),
+  );
   const { t, i18n } = useTranslation();
-  const commands = useAgentAttemptCommands(subject, headingId);
+  const commands = useAgentAttemptCommands(subject, headingId, continueIntent);
   const titles = useAgentTitles(subject.specId);
   const sessionFacts = useSessionFacts(subject.specId, view?.sessionId ?? '');
   // Task titles for the kept documents ("Kept so far: Sign-in screen: task.md"): the Tasks of the
@@ -931,7 +937,7 @@ function useAgentAttemptNowParts({
               onClick={() => {
                 // A missing Turn is retried as it was; a Continue asks for an optional note first.
                 if (missing) {
-                  commands.continueAttempt.mutate(sent, openStarted);
+                  commands.continueAttempt.mutate(sent);
                 } else {
                   commands.continueAttempt.reset();
                   setContinuingWithNote(true);
@@ -957,7 +963,14 @@ function useAgentAttemptNowParts({
           <>
             <ContinueDialog
               open={continuingWithNote}
-              onOpenChange={setContinuingWithNote}
+              onOpenChange={(open) => {
+                // The owner closed it while the Continue is sent: it is not followed.
+                if (!open) {
+                  continueIntent.cancel();
+                }
+
+                setContinuingWithNote(open);
+              }}
               stepTitle={stepTitle}
               attempt={attempt}
               {...(sessionFacts.providerModeTitle
@@ -969,7 +982,7 @@ function useAgentAttemptNowParts({
               onContinue={(note) =>
                 commands.continueAttempt.mutate(
                   { ...sent, ...(note !== undefined ? { note } : {}) },
-                  { ...openStarted, onSettled: () => setContinuingWithNote(false) },
+                  { onSettled: () => setContinuingWithNote(false) },
                 )
               }
             />

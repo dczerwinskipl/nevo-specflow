@@ -3,7 +3,12 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { POLL_MS } from './usePolling';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AgentOption, AgentStepExecutionCheck } from '@nevo/specflow-contracts/workflow';
+import type {
+  AgentOption,
+  AgentStepExecutionCheck,
+  AgentStepExecutionResult,
+  WorkflowActionProjection,
+} from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowQueryClient } from '../../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { createSpecFlowAppServices } from '../../../../services';
@@ -18,6 +23,7 @@ import { refusal } from '../ProjectWorkflowExecution.stories-support';
 import { ApiError } from '../../../../api';
 import { agentOptions, ownerWorkOption } from './agentStart.stories-support';
 import { WorkflowNow } from '../WorkflowNow';
+import { agentAttemptProjection } from './agentAttempt.stories-support';
 
 afterEach(cleanup);
 
@@ -75,23 +81,79 @@ function renderNow(
   // Where a start that went through takes the owner (the agent's Session).
   const { history, pushed: opened } = pushedLocations();
 
-  const rendered = render(
-    <QueryClientProvider client={createSpecFlowQueryClient()}>
+  const client = createSpecFlowQueryClient();
+  const tree = (
+    projection = taskWorkflowProjection(scenario, { agent: projected }),
+    taskId = TASK,
+  ) => (
+    <QueryClientProvider client={client}>
       <TestServicesRouterContext services={services} history={history}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
           <WorkflowNow
-            subject={{ specId: SPEC, taskId: TASK }}
-            projection={taskWorkflowProjection(scenario, { agent: projected })}
+            subject={{ specId: SPEC, taskId }}
+            projection={projection}
             headingId="now"
             links={{}}
             artifactOptions={[]}
           />
         </LocalizationProvider>
       </TestServicesRouterContext>
-    </QueryClientProvider>,
+    </QueryClientProvider>
+  );
+  const rendered = render(tree());
+
+  return {
+    ...rendered,
+    opened,
+    /** Every start sent has settled, its own callbacks included (TanStack marks it last). */
+    startsSettled: () =>
+      waitFor(() =>
+        expect(
+          client
+            .getMutationCache()
+            .getAll()
+            .map((mutation) => mutation.state.status),
+        ).toEqual(['success']),
+      ),
+    /** The same screen with another projection (the workflow moved on) or another Task. */
+    rerenderWith: (projection?: WorkflowActionProjection, taskId?: string) =>
+      rendered.rerender(tree(projection, taskId)),
+  };
+}
+
+/** A start that answers only when the test says so, with the started attempt's Session `s1`. */
+function pendingStart() {
+  let resolve: (result: AgentStepExecutionResult) => void = () => undefined;
+  const startAgent = vi.fn<WorkflowExecutionApi['startAgentExecution']>(
+    () => new Promise((next) => (resolve = next)),
   );
 
-  return { ...rendered, opened };
+  return {
+    startAgent,
+    answer: () =>
+      act(() =>
+        resolve({
+          kind: 'started',
+          subject: { kind: 'task', specId: SPEC, taskId: TASK },
+          attemptId: 'a1',
+          step: 'implement',
+          attempt: 2,
+          sessionId: 's1',
+          turnId: 't1',
+          session: 'fresh',
+        }),
+      ),
+  };
+}
+
+/** Opens Run with agent and sends the start with the preselected agent; the dialog stays open. */
+async function sendStart(startAgent: ReturnType<typeof vi.fn>) {
+  const dialog = await openDialog();
+  await within(dialog).findByRole('radio', { name: /Claude/ });
+  fireEvent.click(footerOf(dialog)[1]!);
+  await waitFor(() => expect(startAgent).toHaveBeenCalledTimes(1));
+
+  return dialog;
 }
 
 async function openDialog() {
@@ -191,36 +253,66 @@ describe('Run with agent dialog', () => {
   });
 
   it('opens nothing for a start answered after the owner left the screen', async () => {
-    let answer: (
-      result: Awaited<ReturnType<WorkflowExecutionApi['startAgentExecution']>>,
-    ) => void = () => undefined;
-    const startAgent = vi.fn<WorkflowExecutionApi['startAgentExecution']>(
-      () => new Promise((resolve) => (answer = resolve)),
-    );
-    const { opened, unmount } = renderNow(agentOptions.fresh, {
+    const { startAgent, answer } = pendingStart();
+    const { opened, unmount, startsSettled } = renderNow(agentOptions.fresh, {
       checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.fresh)),
       startAgentExecution: startAgent,
     });
 
-    const dialog = await openDialog();
-    await within(dialog).findByRole('radio', { name: /Claude/ });
-    fireEvent.click(footerOf(dialog)[1]!);
-    await waitFor(() => expect(startAgent).toHaveBeenCalledTimes(1));
+    await sendStart(startAgent);
     unmount();
-    await act(async () => {
-      answer({
-        kind: 'started',
-        subject: { kind: 'task', specId: SPEC, taskId: TASK },
-        attemptId: 'a1',
-        step: 'implement',
-        attempt: 2,
-        sessionId: 's1',
-        turnId: 't1',
-        session: 'fresh',
-      });
-      // Long enough for the start's refresh and its callbacks to run.
-      await new Promise((resolve) => setTimeout(resolve, 200));
+    answer();
+
+    await startsSettled();
+    expect(opened).toEqual([]);
+  });
+
+  it('opens the Session when the start moved the workflow on and the dialog went with it', async () => {
+    const { startAgent, answer } = pendingStart();
+    const { opened, rerenderWith } = renderNow(agentOptions.fresh, {
+      checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.fresh)),
+      startAgentExecution: startAgent,
     });
+
+    await sendStart(startAgent);
+    // The refreshed projection shows the agent working: Run with agent and its dialog are gone,
+    // not because the owner closed them.
+    rerenderWith(agentAttemptProjection('working'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    answer();
+
+    await waitFor(() => expect(opened).toEqual(['/sessions/s1?collection=current']));
+  });
+
+  it('opens nothing when the owner closed the dialog while the start was sent', async () => {
+    const { startAgent, answer } = pendingStart();
+    const { opened, startsSettled } = renderNow(agentOptions.fresh, {
+      checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.fresh)),
+      startAgentExecution: startAgent,
+    });
+
+    const dialog = await sendStart(startAgent);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    answer();
+
+    await startsSettled();
+    expect(opened).toEqual([]);
+  });
+
+  it('opens nothing when the owner switched to another Task while the start was sent', async () => {
+    const { startAgent, answer } = pendingStart();
+    const { opened, rerenderWith, startsSettled } = renderNow(agentOptions.fresh, {
+      checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.fresh)),
+      startAgentExecution: startAgent,
+    });
+
+    await sendStart(startAgent);
+    // The same screen, another Task (the Now block is not remounted).
+    rerenderWith(undefined, 't-05');
+    answer();
+
+    await startsSettled();
     expect(opened).toEqual([]);
   });
 

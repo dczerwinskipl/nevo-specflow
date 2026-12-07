@@ -116,8 +116,9 @@ function renderNow(
   // Where a Continue that went through takes the owner (the agent's Session).
   const { history, pushed: opened } = pushedLocations();
 
+  const client = createSpecFlowQueryClient();
   const rendered = render(
-    <QueryClientProvider client={createSpecFlowQueryClient()}>
+    <QueryClientProvider client={client}>
       <TestServicesRouterContext services={services} history={history}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
           <WorkflowNow
@@ -132,7 +133,20 @@ function renderNow(
     </QueryClientProvider>,
   );
 
-  return { ...rendered, opened };
+  return {
+    ...rendered,
+    opened,
+    /** Every command sent has settled, its own callbacks included (TanStack marks it last). */
+    commandsSettled: () =>
+      waitFor(() =>
+        expect(
+          client
+            .getMutationCache()
+            .getAll()
+            .map((mutation) => mutation.state.status),
+        ).toEqual(['success']),
+      ),
+  };
 }
 
 /** The buttons in the executor group, beside the agent and its Session (Stop agent). */
@@ -239,6 +253,26 @@ describe('an agent that stopped', () => {
     );
     // The Session the agent works in opens as a new entry: Back returns to the Task.
     await waitFor(() => expect(opened).toEqual([`/sessions/${SESSION_ID}?collection=current`]));
+  });
+
+  it('opens nothing when the owner closed the Continue dialog while the Continue was sent', async () => {
+    let answer: (result: typeof continued) => void = () => undefined;
+    const start = vi.fn(() => new Promise<typeof continued>((resolve) => (answer = resolve)));
+    const { opened, commandsSettled } = renderNow('stopped', { startAgentExecution: start });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resume agent' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Note for the agent (optional)'), {
+      target: { value: 'Run the tests one file at a time.' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Continue with the note' }));
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    act(() => answer(continued));
+
+    await commandsSettled();
+    expect(opened).toEqual([]);
   });
 
   it('says in the Continue dialog which work mode the continued Turn inherits', async () => {

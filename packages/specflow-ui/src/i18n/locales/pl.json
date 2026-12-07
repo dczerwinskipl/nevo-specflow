@@ -2993,6 +2993,7 @@
       "feedbackRequired": "Uwagi (wymagane)",
       "feedbackOptional": "Uwagi (opcjonalne)",
       "feedbackNeeded": "Ten wynik wymaga uwag dla następnego kroku.",
+      "feedbackTooLong": "Uwagi mogą mieć maksymalnie {{max}} znaków (obecnie {{current}}). Dłuższą notatkę zapisz jako dokument i dołącz ją poniżej.",
       "feedbackHint": "Widoczne dla osoby, która wykona następny krok.",
       "artifacts": "Artefakty (opcjonalne)",
       "artifactsHint": "Dokumenty, które pokazują wynik, na przykład notatka z przeglądu.",

@@ -2993,6 +2993,7 @@
       "feedbackRequired": "Feedback (required)",
       "feedbackOptional": "Feedback (optional)",
       "feedbackNeeded": "This result needs feedback for the next step.",
+      "feedbackTooLong": "Feedback cannot exceed {{max}} characters (currently {{current}}). Save long notes as a document and attach it below.",
       "feedbackHint": "Shown to whoever works on the next step.",
       "artifacts": "Artifacts (optional)",
       "artifactsHint": "Documents that show the result, such as a review note.",

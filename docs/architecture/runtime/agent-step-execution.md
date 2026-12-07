@@ -319,23 +319,38 @@ and the attempt's journal, without Git.
 ## Provider permissions (D20)
 
 The Turn's allowlist is the archetype's `providers[].permissions.allow` for the chosen provider,
-else `defaultAgentAllowlist` (for Claude: `Bash(nevo-specflow <command> *)` for every command of the
-table; other providers none). `planPermissionAllowlist` applies only rules
+else `defaultAgentAllowlist` (for Claude, Antigravity and Codex: `Bash(nevo-specflow <command> *)`
+for every command of the table; other providers none). `planPermissionAllowlist` applies only rules
 `partitionAgentPermissionRules` accepts and reports ignored ones in the Turn; a driver without
 `supportsPermissionAllowlist` gets none and the Turn says so.
 
-Claude: setting sources are off, so no owner or project permission is merged, and SpecFlow adds no
-Bash rule: the Session's native work mode decides each Bash call (ADR 0026 D20, owner decision
-2026-11-26; in `auto` Claude's classifier). Scoped read-tool rules become native `allow` rules. Of
-the commands Claude itself asks about, one is approved by the host only when it
-consists of allowlisted product CLI calls alone (`judgeAgentCliCommand`: parsed as the shell splits
-it, calls joined by `&&`, `;`, `|` or new lines, an optional leading absolute `cd`, literal words,
-file redirections and quoted here-documents only; the `cd` folder and read files inside the
-worktree, outputs only into its scratch folder, relative paths only after the absolute `cd`,
-`command-paths.ts`; ADR 0026 D20), and only while `nevo-specflow` on `PATH`
-can only be the installed CLI (no relative or empty `PATH` entry, no entry or resolved executable
-inside the workspace; `cli-path.ts`). Each approval is recorded in the Turn; anything else goes to
-the owner.
+Every supported driver judges candidate shell commands fail-closed through `judgeAgentCliCommand`
+(parsed for the provider's confirmed shell flavour — POSIX sh/Git Bash or a strict PowerShell
+subset that refuses typographic quotes, Unicode dashes, here-documents, input redirection, quote
+doubling and ambiguous backslash-quote sequences — joined by `&&`, `;`, `|` or new lines, with an
+optional leading absolute `cd` and literal words only), checks paths with
+`commandPathsInsideWorkspace` using the same shell flavour (so Git Bash `/c/...` drive mapping is
+never applied to PowerShell; `cd` and read files stay inside the worktree, outputs go only into its
+scratch folder, relative paths require the leading absolute `cd`; `command-paths.ts`), and verifies
+`nevo-specflow` on `PATH` via `productCliGuard` (no relative or empty `PATH` entry, no entry or
+resolved executable inside the workspace; `cli-path.ts`).
+
+Provider behavior differs for commands that are **not** allowlisted or when CLI trust fails:
+
+- **Claude:** setting sources are off, so no owner or project permission is merged, and SpecFlow
+  adds no Bash rule: the Session's native work mode decides each Bash call (ADR 0026 D20, owner
+  decision 2026-11-26; in `auto` Claude's classifier). Scoped read-tool rules become native `allow`
+  rules. Of the commands Claude itself asks about, allowlisted product CLI calls are approved by the
+  host and recorded in the Turn; anything else goes to the owner.
+- **Antigravity:** allowlisted product CLI calls on `/hooks/pre-tool-use` (`run_command`) are
+  returned with `{ decision: 'auto_approve' }` after workspace revalidation and `productCliGuard`
+  verification. Any other command, or any allowlisted command when CLI trust fails (with a one-time
+  warning in the Turn), is escalated to the owner as a one-shot permission interaction.
+- **Codex:** allowlisted product CLI calls on `item/commandExecution/requestApproval` are answered
+  with `{ decision: 'accept' }` when `cwd` and command paths stay inside the worktree and
+  `productCliGuard` succeeds. Any other command, or any allowlisted command when CLI trust fails
+  (with a one-time warning in the Turn), is declined (`{ decision: 'decline' }`) because Codex does
+  not expose an owner host-shell approval prompt.
 
 ## Redaction
 

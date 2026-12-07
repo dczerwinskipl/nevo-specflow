@@ -3015,6 +3015,7 @@
       "to": "Wróć do",
       "reasonRequired": "Powód (wymagany)",
       "reasonOptional": "Powód (opcjonalny)",
+      "reasonTooLong": "Powód może mieć maksymalnie {{max}} znaków (obecnie {{current}}).",
       "reasonHint": "Przekazywany wcześniejszemu krokowi jako uwagi.",
       "submit": "Wróć do: {{step}}"
     },

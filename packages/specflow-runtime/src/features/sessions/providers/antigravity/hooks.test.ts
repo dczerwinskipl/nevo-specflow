@@ -31,6 +31,7 @@ async function fixture(
   nativeFileAccess = false,
   extra: {
     allowlist?: readonly string[];
+    commandShell?: Parameters<typeof createAntigravityQuestionBridge>[0]['commandShell'];
     productCli?: Parameters<typeof createAntigravityQuestionBridge>[0]['productCli'];
   } = {},
 ) {
@@ -75,6 +76,7 @@ async function fixture(
         return Promise.resolve();
       },
       ...(extra.allowlist ? { allowlist: extra.allowlist } : {}),
+      ...(extra.commandShell ? { commandShell: extra.commandShell } : {}),
       ...(extra.productCli ? { productCli: extra.productCli } : {}),
       permissionContext: () => context,
     },
@@ -455,7 +457,8 @@ describe('controlled native hook HTTP/helper boundary', () => {
         identity: { real: '/usr/local/bin/nevo-specflow', size: 1, mtimeMs: 1, sha256: 'abc' },
       });
     const f = await fixture(true, false, false, {
-      allowlist: ['Bash(nevo-specflow docs find *)'],
+      allowlist: ['Bash(nevo-specflow docs find *)', 'Bash(nevo-specflow specs documents save *)'],
+      commandShell: process.platform === 'win32' ? 'powershell' : 'posix',
       productCli: trusted,
     });
     const allowed = f.body(1);
@@ -464,21 +467,40 @@ describe('controlled native hook HTTP/helper boundary', () => {
     expect(f.facts.some((entry) => entry.kind === 'interaction')).toBe(false);
     expect(f.facts.some((entry) => entry.kind === 'text')).toBe(false);
 
-    // Non-allowlisted shell command still asks the owner.
-    const other = f.body(2);
-    other.toolCall.args.CommandLine = 'nevo-specflow docs find persistence; echo pwned';
-    const native = f.post('pre-tool-use', other);
-    const fact = await f.permission();
-    await f.bridge.respond(fact.key, {
-      requestId: randomUUID(),
-      kind: 'permission',
-      decision: 'deny',
-    });
-    await expect(native).resolves.toEqual({ decision: 'deny' });
+    // Non-allowlisted shell command, outside-workspace file, or PowerShell smart quotes ask the owner.
+    let expectedInteractions = 0;
+    for (const [step, commandLine] of [
+      [2, 'nevo-specflow docs find persistence; echo pwned'],
+      [
+        3,
+        `cd ${f.workspace}; nevo-specflow specs documents save S doc --expected-revision r --content-file ../outside.md`,
+      ],
+      ...(process.platform === 'win32'
+        ? [[4, 'nevo-specflow docs find \u201cpersistence\u201d'] as const]
+        : []),
+    ] as const) {
+      expectedInteractions++;
+      const other = f.body(step);
+      other.toolCall.args.CommandLine = commandLine;
+      const native = f.post('pre-tool-use', other);
+      const fact = await vi.waitFor(() => {
+        const interactions = f.facts.filter((entry) => entry.kind === 'interaction');
+        expect(interactions).toHaveLength(expectedInteractions);
+
+        return interactions.at(-1)!;
+      });
+      await f.bridge.respond(fact.key, {
+        requestId: randomUUID(),
+        kind: 'permission',
+        decision: 'deny',
+      });
+      await expect(native).resolves.toEqual({ decision: 'deny' });
+    }
 
     // Untrusted productCli fails closed to the owner and emits a one-time warning.
     const untrusted = await fixture(true, false, false, {
       allowlist: ['Bash(nevo-specflow docs find *)'],
+      commandShell: process.platform === 'win32' ? 'powershell' : 'posix',
       productCli: () =>
         Promise.resolve({ trusted: false as const, reason: 'PATH has a relative entry.' }),
     });

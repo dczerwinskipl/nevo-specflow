@@ -3015,6 +3015,7 @@
       "to": "Return to",
       "reasonRequired": "Reason (required)",
       "reasonOptional": "Reason (optional)",
+      "reasonTooLong": "Reason cannot exceed {{max}} characters (currently {{current}}).",
       "reasonHint": "Handed to the earlier step as its feedback.",
       "submit": "Return to {{step}}"
     },

@@ -1,4 +1,4 @@
-import { judgeAgentCliCommand } from '@nevo/specflow-contracts/documents';
+import { judgeAgentCliCommand, type AgentShellFlavour } from '@nevo/specflow-contracts/documents';
 import type { RespondInteraction } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
@@ -39,6 +39,7 @@ export function createCodexOperation(
     home(): string;
     launch(signal: AbortSignal): Promise<Process>;
     beforeInput?(signal: AbortSignal): Promise<void>;
+    commandShell?: AgentShellFlavour;
     productCli?: () => Promise<ProductCliTrust>;
   },
 ): ProviderOperation {
@@ -175,25 +176,29 @@ export function createCodexOperation(
               typeof message.params.command === 'string' ? message.params.command : undefined;
             const requestCwd =
               typeof message.params.cwd === 'string' ? message.params.cwd : undefined;
+            const shell = options.commandShell;
             const judgement =
-              invocation.permissions && command
-                ? judgeAgentCliCommand(command, invocation.permissions.allow, {
-                    shell: process.platform === 'win32' ? 'powershell' : 'posix',
-                  })
+              invocation.permissions && command && shell
+                ? judgeAgentCliCommand(command, invocation.permissions.allow, { shell })
                 : undefined;
             if (
               command &&
+              shell &&
               judgement?.kind === 'allowlisted' &&
               (!requestCwd ||
                 (await commandPathsInsideWorkspace(
                   { cd: requestCwd, inputs: [], outputs: [] },
                   options.workspace,
                   process.platform,
+                  undefined,
+                  shell,
                 ))) &&
               (await commandPathsInsideWorkspace(
                 judgement.paths,
                 options.workspace,
                 process.platform,
+                undefined,
+                shell,
               ))
             ) {
               const trust: ProductCliTrust = options.productCli

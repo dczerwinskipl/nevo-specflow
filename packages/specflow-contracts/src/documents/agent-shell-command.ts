@@ -54,6 +54,18 @@ const EXPANDING: Readonly<Record<string, string>> = {
 };
 // eslint-disable-next-line no-control-regex -- control characters are exactly what is refused
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/;
+/** PowerShell treats typographic quotes as quote delimiters and Unicode dashes as `-`. */
+const POWERSHELL_TYPOGRAPHIC =
+  /[\u2013\u2014\u2015\u2018\u2019\u201A\u201B\u201C\u201D\u201E\u201F]/;
+/** Additional unquoted characters that alter PowerShell or Windows `.cmd` parsing. */
+const POWERSHELL_SPECIAL: Readonly<Record<string, string>> = {
+  '@': 'a PowerShell "@" splatting or subexpression operator',
+  ',': 'a PowerShell "," array operator',
+  '#': 'a PowerShell "#" comment',
+  '%': 'a "%" operator or Windows environment expansion',
+  '^': 'a "^" Windows escape character',
+  '!': 'a "!" operator',
+};
 
 type Token =
   | { readonly kind: 'word'; readonly value: string }
@@ -66,6 +78,10 @@ export type AgentShellFlavour = 'posix' | 'powershell';
 function tokenize(command: string, shell: AgentShellFlavour = 'posix'): Token[] {
   if (CONTROL.test(command)) {
     refuse('It contains a control character.');
+  }
+
+  if (shell === 'powershell' && POWERSHELL_TYPOGRAPHIC.test(command)) {
+    refuse('It contains typographic quotes or dashes that PowerShell interprets specially.');
   }
 
   const tokens: Token[] = [];
@@ -107,12 +123,23 @@ function tokenize(command: string, shell: AgentShellFlavour = 'posix'): Token[] 
           refuse('A single quote is not closed.');
         }
 
+        if (
+          shell === 'powershell' &&
+          (command[close + 1] === "'" ||
+            (close === index + 1 &&
+              close + 1 < command.length &&
+              !METACHARACTERS.has(command[close + 1]!)))
+        ) {
+          refuse('Escaped or adjacent single quotes are not allowed in PowerShell mode.');
+        }
+
         value += command.slice(index + 1, close);
         index = close + 1;
         continue;
       }
 
       if (character === '"') {
+        const open = index;
         index++;
         for (;;) {
           if (index >= command.length) {
@@ -121,6 +148,16 @@ function tokenize(command: string, shell: AgentShellFlavour = 'posix'): Token[] 
 
           const inner = command[index]!;
           if (inner === '"') {
+            if (
+              shell === 'powershell' &&
+              (command[index + 1] === '"' ||
+                (index === open + 1 &&
+                  index + 1 < command.length &&
+                  !METACHARACTERS.has(command[index + 1]!)))
+            ) {
+              refuse('Escaped or adjacent double quotes are not allowed in PowerShell mode.');
+            }
+
             index++;
             break;
           }
@@ -129,6 +166,10 @@ function tokenize(command: string, shell: AgentShellFlavour = 'posix'): Token[] 
             refuse(
               `It has ${inner === '$' ? 'a "$" expansion' : 'a backtick'} inside double quotes.`,
             );
+          }
+
+          if (inner === '\\' && shell === 'powershell' && command[index + 1] === '"') {
+            refuse('A backslash before a double quote is ambiguous on Windows.');
           }
 
           if (inner === '\\' && shell === 'posix') {
@@ -173,9 +214,20 @@ function tokenize(command: string, shell: AgentShellFlavour = 'posix'): Token[] 
         continue;
       }
 
+      if (character === '\\' && shell === 'powershell' && command[index + 1] === '"') {
+        refuse('A backslash before a double quote is ambiguous on Windows.');
+      }
+
       const expanding = EXPANDING[character];
       if (expanding) {
         refuse(`It has ${expanding}.`);
+      }
+
+      if (shell === 'powershell') {
+        const special = POWERSHELL_SPECIAL[character];
+        if (special) {
+          refuse(`It has ${special}.`);
+        }
       }
 
       // An unquoted tilde anywhere: bash expands it at a word's start and after `=` or `:` in
@@ -270,6 +322,10 @@ function tokenize(command: string, shell: AgentShellFlavour = 'posix'): Token[] 
         case '>':
         case '>>':
         case '<':
+          if (operator === '<' && shell === 'powershell') {
+            refuse('Input redirection "<" is not supported in PowerShell.');
+          }
+
           tokens.push({
             kind: 'redirection',
             redirection: { kind: 'file', fd, operator, target: readTarget().value },
@@ -290,6 +346,10 @@ function tokenize(command: string, shell: AgentShellFlavour = 'posix'): Token[] 
         }
 
         case '<<': {
+          if (shell === 'powershell') {
+            refuse('Here-documents "<<" are not supported in PowerShell.');
+          }
+
           const delimiter = readTarget();
           // Only a quoted delimiter keeps the body literal; an unquoted one expands it.
           if (!/^(?:'[^']*'|"[^"$`\\]*")$/.test(delimiter.raw) || delimiter.value === '') {

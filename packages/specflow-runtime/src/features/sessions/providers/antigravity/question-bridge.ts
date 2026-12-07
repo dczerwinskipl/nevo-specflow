@@ -1,6 +1,6 @@
 import type { ServerResponse } from 'node:http';
 import { createHash } from 'node:crypto';
-import { judgeAgentCliCommand } from '@nevo/specflow-contracts/documents';
+import { judgeAgentCliCommand, type AgentShellFlavour } from '@nevo/specflow-contracts/documents';
 import type { EmitFact, Invocation } from '../driver';
 import { SessionError } from '../../errors';
 import { createMcpQuestionTransport } from '../../interactions/mcp/question-transport';
@@ -43,6 +43,7 @@ export async function createAntigravityQuestionBridge(
     signal: AbortSignal;
     onRejected?: (reason: string) => void;
     allowlist?: readonly string[];
+    commandShell?: AgentShellFlavour;
     productCli?: () => Promise<ProductCliTrust>;
     permissionContext?: () => AntigravityPermissionContext | undefined;
     discovery?: Pick<
@@ -286,16 +287,22 @@ export async function createAntigravityQuestionBridge(
 
       if (
         options.allowlist &&
+        options.commandShell &&
         permission.interaction.kind === 'permission' &&
         permission.interaction.action?.operation === 'command'
       ) {
         const command = permission.interaction.action.command;
-        const judgement = judgeAgentCliCommand(command, options.allowlist, {
-          shell: process.platform === 'win32' ? 'powershell' : 'posix',
-        });
+        const shell = options.commandShell;
+        const judgement = judgeAgentCliCommand(command, options.allowlist, { shell });
         if (
           judgement.kind === 'allowlisted' &&
-          (await commandPathsInsideWorkspace(judgement.paths, context.workspace, process.platform))
+          (await commandPathsInsideWorkspace(
+            judgement.paths,
+            context.workspace,
+            process.platform,
+            undefined,
+            shell,
+          ))
         ) {
           await permission.revalidate();
           assertCurrent();

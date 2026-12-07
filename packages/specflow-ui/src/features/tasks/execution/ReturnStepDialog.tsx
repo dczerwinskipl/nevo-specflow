@@ -116,7 +116,7 @@ function ReturnForm({
             />
             {reasonTooLong ? (
               <Field.Error role="alert">
-                {t('workflowExecution.finish.feedbackTooLong', {
+                {t('workflowExecution.return.reasonTooLong', {
                   max: TASK_STATUS_REASON_MAX_LENGTH,
                   current: reasonLength,
                 })}

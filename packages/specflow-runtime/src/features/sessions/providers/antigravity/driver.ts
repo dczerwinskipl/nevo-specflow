@@ -653,6 +653,9 @@ export function createAntigravityDriver(
                 ...(invocation.permissions
                   ? {
                       allowlist: invocation.permissions.allow,
+                      // Antigravity's native run_command executes in PowerShell on Windows and
+                      // POSIX sh on Linux/macOS.
+                      commandShell: process.platform === 'win32' ? 'powershell' : 'posix',
                       productCli: () =>
                         checkProductCli
                           ? checkProductCli()

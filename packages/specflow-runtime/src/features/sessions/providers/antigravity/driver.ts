@@ -512,6 +512,7 @@ export function createAntigravityDriver(
     nativeContextMode: 'provider-assigned',
     supportsManagedWrites: options.managedWrites === true,
     supportsSessionWorkspaces: true,
+    supportsPermissionAllowlist: true,
     describe: () => structuredClone(descriptor),
     contextScope: () => scope,
     refresh,

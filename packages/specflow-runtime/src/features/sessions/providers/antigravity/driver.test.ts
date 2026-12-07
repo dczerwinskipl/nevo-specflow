@@ -807,6 +807,7 @@ describe('Antigravity separate Specification worktrees', () => {
 
     const test = await fixture(true, launch);
     expect(test.driver.supportsSessionWorkspaces).toBe(true);
+    expect(test.driver.supportsPermissionAllowlist).toBe(true);
     await test.refresh();
 
     const invocationId = randomUUID();

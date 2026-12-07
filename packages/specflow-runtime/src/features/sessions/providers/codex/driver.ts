@@ -426,6 +426,7 @@ export function createCodexDriver(
     nativeContextMode: 'provider-assigned',
     supportsManagedWrites: options.managedWrites === true,
     supportsSessionWorkspaces: true,
+    supportsPermissionAllowlist: true,
     describe: () => structuredClone(descriptor),
     refresh,
     contextScope: () => scope,

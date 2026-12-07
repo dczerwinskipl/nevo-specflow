@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Check, Copy } from 'lucide-react';
+import { Check, Copy, X } from 'lucide-react';
 import {
   ContextMenu,
   ContextMenuContent,
@@ -92,8 +92,8 @@ function CopyButton({
         <TooltipTrigger asChild>
           <IconButton
             aria-label={t('managedSession.copy.action')}
-            className={cn('shrink-0', className)}
-            icon={status === 'copied' ? Check : Copy}
+            className={cn('shrink-0', status === 'copied' && 'text-status-success', className)}
+            icon={status === 'copied' ? Check : status === 'failed' ? X : Copy}
             size="xs"
             variant="ghost"
             onClick={onCopy}

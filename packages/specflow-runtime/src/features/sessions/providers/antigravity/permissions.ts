@@ -200,12 +200,13 @@ export async function prepareAntigravityPermission(
   const fields = Object.keys(args);
   const step = body.stepIdx as number;
   if (tool.name === 'call_mcp_tool') {
-    const expected = ['Arguments', 'ServerName', 'ToolName', 'toolAction', 'toolSummary'];
+    const allowed = ['Arguments', 'ServerName', 'ToolName', 'toolAction', 'toolSummary'];
     if (
-      fields.length !== expected.length ||
-      !fields.every((key) => expected.includes(key)) ||
-      typeof args.toolAction !== 'string' ||
-      typeof args.toolSummary !== 'string'
+      !fields.every((key) => allowed.includes(key)) ||
+      typeof args.ServerName !== 'string' ||
+      typeof args.ToolName !== 'string' ||
+      (args.toolAction !== undefined && typeof args.toolAction !== 'string') ||
+      (args.toolSummary !== undefined && typeof args.toolSummary !== 'string')
     ) {
       throw new Error('Native MCP inventory mismatch.');
     }

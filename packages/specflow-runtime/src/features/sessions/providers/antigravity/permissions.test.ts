@@ -98,14 +98,12 @@ describe('native Antigravity hook policy', () => {
     for (const changes of [
       { ServerName: 'external' },
       { ToolName: 'other' },
-      { toolAction: undefined },
+      { toolAction: 123 },
+      { toolSummary: 123 },
       { unknown: true },
       { Arguments: { question: '' } },
     ]) {
       const changed = { ...args, ...changes };
-      if (changed.toolAction === undefined) {
-        delete (changed as Record<string, unknown>).toolAction;
-      }
 
       await expect(
         prepareAntigravityPermission(f.hook('call_mcp_tool', changed), f.context),
@@ -392,5 +390,40 @@ describe('native Antigravity hook policy', () => {
         f.context,
       ),
     ).rejects.toThrow();
+  });
+
+  it('admits Antigravity 1.5.25 call_mcp_tool without toolAction or toolSummary', async () => {
+    const f = await fixture();
+    const askUser = await prepareAntigravityPermission(
+      f.hook('call_mcp_tool', {
+        ServerName: 'specflow-interactions',
+        ToolName: 'ask_user',
+        Arguments: { question: 'Proceed?' },
+      }),
+      f.context,
+    );
+    expect(askUser.decision).toEqual({ decision: 'allow' });
+
+    const discovery = await prepareAntigravityPermission(
+      f.hook('call_mcp_tool', {
+        ServerName: 'specflow-discovery',
+        ToolName: 'list_directory',
+        Arguments: { path: '.' },
+      }),
+      { ...f.context, discoveryEnabled: true },
+    );
+    expect(discovery.decision).toEqual({ decision: 'allow' });
+
+    await expect(
+      prepareAntigravityPermission(
+        f.hook('call_mcp_tool', {
+          ServerName: 'specflow-interactions',
+          ToolName: 'ask_user',
+          Arguments: { question: 'Proceed?' },
+          extraField: 'nope',
+        }),
+        f.context,
+      ),
+    ).rejects.toThrow('Native MCP inventory mismatch.');
   });
 });

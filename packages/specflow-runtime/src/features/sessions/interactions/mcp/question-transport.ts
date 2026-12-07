@@ -79,6 +79,7 @@ export async function createMcpQuestionTransport(options: {
   };
   onQuestion?: () => void;
   onClose?: () => void;
+  onRejected?: (reason: string) => void;
 }) {
   options.signal.throwIfAborted();
   const binding = Object.freeze({
@@ -131,6 +132,9 @@ export async function createMcpQuestionTransport(options: {
   }
 
   function fail(error: unknown) {
+    options.onRejected?.(
+      `MCP question transport failed: ${error instanceof Error ? error.message : 'unknown error'}`,
+    );
     done.reject(error);
     void close().catch(() => undefined);
   }
@@ -396,6 +400,9 @@ export async function createMcpQuestionTransport(options: {
     // the session would lose correlation with pending canonical interactions.
     // End the Invocation rather than silently replaying restarted client IDs.
     if (envelope.method === 'initialize' && transport.sessionId !== undefined) {
+      options.onRejected?.(
+        'MCP question transport closing after duplicate initialize request (409).',
+      );
       response.once('finish', () => {
         void close().catch(fail);
       });

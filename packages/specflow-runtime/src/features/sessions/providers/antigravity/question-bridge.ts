@@ -79,6 +79,7 @@ export async function createAntigravityQuestionBridge(
     emit: options.emit,
     signal: options.signal,
     onQuestion: nativeBusy,
+    onRejected: options.onRejected,
     onClose: () => {
       discovery?.cancel();
       idle.reject(expired());

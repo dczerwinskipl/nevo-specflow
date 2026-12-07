@@ -202,14 +202,23 @@ export function AgentStartDialog({
     catalogue.status === 'ready'
       ? catalogue.providers.find((provider) => provider.providerId === choice.providerId)
       : undefined;
-  const modelRequired =
-    chosen === undefined && option?.kind === 'available' && option.modelRequired === true;
+  // What the role's settings leave for the owner to choose (#317). Independent of whether the start
+  // can run now: a blocker (a busy checkout, the agent limit) keeps these, so the dialog never says
+  // the agent was preselected from settings that name none.
+  const modelRequired = chosen === undefined && option?.modelRequired === true;
+  // The agent settings name no agent for the role: nothing is preselected and the owner picks the
+  // agent (and its model) for this start; Start waits for it.
+  const agentUnassigned = chosen === undefined && option?.providerRequired === true;
   const modelUnassigned =
     fresh &&
-    chosenProvider !== undefined &&
-    // A provider that lists no models runs its own default: nothing to choose.
-    chosenProvider.models.length > 0 &&
-    (modelRequired || !chosenProvider.models.some((model) => model.modelId === choice.modelId));
+    (chosenProvider === undefined
+      ? // The catalogue is loading or could not be read: a model the settings do not name cannot
+        // be chosen yet, so Start waits (the Runtime would refuse it anyway).
+        modelRequired
+      : // A provider that lists no models runs its own default: nothing to choose.
+        chosenProvider.models.length > 0 &&
+        (modelRequired ||
+          !chosenProvider.models.some((model) => model.modelId === choice.modelId)));
   // No model yet, but the agent settings' effort stays the suggestion for the one the owner picks.
   const pickerChoice: FreshChoice = modelUnassigned
     ? {
@@ -241,6 +250,7 @@ export function AgentStartDialog({
   const canStart =
     !start.isPending &&
     !modelUnassigned &&
+    !agentUnassigned &&
     refusedOption === undefined &&
     ((option?.kind === 'available' && (!fresh || chosenReady)) || (pickable && chosenReady));
   const otherRefusal = start.isError && !refusedOption;
@@ -374,6 +384,8 @@ export function AgentStartDialog({
                   catalogue={catalogue}
                   choice={pickerChoice}
                   modelUnassigned={modelUnassigned}
+                  agentUnassigned={agentUnassigned}
+                  preselected={option.providerRequired !== true}
                   workMode={sameAsLaunch ? workModeTitle : undefined}
                   onChoice={choose}
                 />

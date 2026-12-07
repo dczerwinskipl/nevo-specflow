@@ -269,6 +269,12 @@ export const AgentUnavailableOptionSchema = Type.Object({
   /** The launch that would be used once the blocker is resolved, when one resolves. */
   launch: Type.Optional(AgentLaunchSchema),
   independent: Type.Optional(Type.Literal(true)),
+  /**
+   * What the launch leaves for the owner to choose, as on the available option: a blocker of the
+   * start now (a busy checkout, the agent limit, a pending commit) does not change it.
+   */
+  providerRequired: Type.Optional(Type.Literal(true)),
+  modelRequired: Type.Optional(Type.Literal(true)),
 });
 
 export const AgentOptionSchema = Type.Union([
@@ -287,11 +293,18 @@ export const AgentOptionSchema = Type.Union([
      */
     baseline: Type.Optional(Type.Literal('unchecked')),
     /**
-     * The provider does not offer the model the agent settings configure: no model is assigned
-     * (`launch.model` is empty) and the owner chooses one of the provider's models
-     * (`GET /api/session-providers`) before the start; a start without one is refused.
+     * No model is assigned (`launch.model` is empty): the agent settings name the provider of a
+     * fresh Session without a model, or a model the provider does not offer. The owner chooses one
+     * of the provider's models (`GET /api/session-providers`) before the start; a start without one
+     * is refused.
      */
     modelRequired: Type.Optional(Type.Literal(true)),
+    /**
+     * The agent settings name no preferred agent for the role, so none is assigned:
+     * `launch.provider` and `launch.model` are empty (with `modelRequired`). The owner chooses an
+     * agent and its model before the start; a start without them is refused.
+     */
+    providerRequired: Type.Optional(Type.Literal(true)),
     /**
      * The provider work mode a fresh Session of this launch runs in, with its title: Claude's `auto`
      * when the provider lists it as ready for the model (`providerModes[].modelIds`), otherwise

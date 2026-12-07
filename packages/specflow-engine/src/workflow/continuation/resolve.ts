@@ -72,6 +72,14 @@ export type LaunchResolution =
       readonly reason: LaunchBlocker;
       readonly archetype?: string;
       readonly provider?: string;
+      /**
+       * A fresh Session the archetype leaves partly unassigned: `provider-not-chosen` (no preferred
+       * provider: `provider` and `model` empty) or `model-missing` (the provider is listed without a
+       * model, "model not chosen yet": `model` empty, the configured effort kept as the
+       * suggestion). The archetype's choice is a suggestion: a person can start this launch once
+       * they choose what is empty. Never continued automatically: nothing is guessed.
+       */
+      readonly unassigned?: AgentLaunch;
     };
 
 /** How an agent step would be launched, independent of whether it may start on its own. */
@@ -115,12 +123,35 @@ export function resolveAgentLaunch(
 
   const provider = archetype.preferredProvider;
   if (provider === undefined) {
-    return { kind: 'unresolved', reason: 'provider-not-chosen', archetype: archetype.id };
+    return {
+      kind: 'unresolved',
+      reason: 'provider-not-chosen',
+      archetype: archetype.id,
+      unassigned: { archetype: archetype.id, provider: '', model: '', session: { mode: 'fresh' } },
+    };
   }
 
   const entry = providerOf(archetype, provider);
   if (!entry?.model) {
-    return { kind: 'unresolved', reason: 'model-missing', archetype: archetype.id, provider };
+    return {
+      kind: 'unresolved',
+      reason: 'model-missing',
+      archetype: archetype.id,
+      provider,
+      // A preferred provider the archetype does not list at all is a definition to fix, not a
+      // model to choose.
+      ...(entry
+        ? {
+            unassigned: {
+              archetype: archetype.id,
+              provider,
+              model: '',
+              ...(entry.effort !== undefined ? { effort: entry.effort } : {}),
+              session: { mode: 'fresh' as const },
+            },
+          }
+        : {}),
+    };
   }
 
   return {
@@ -162,6 +193,12 @@ export type ContinuationDecision =
       readonly suggestion?: AgentLaunch;
       /** For an owner action: what the owner has to choose before an agent can start. */
       readonly blocker?: LaunchBlocker;
+      /**
+       * `provider-not-chosen` / `model-missing` for a fresh Session: what a person can start once
+       * they choose the provider and/or model the archetype leaves empty. The decision itself
+       * stays attention.
+       */
+      readonly unassigned?: AgentLaunch;
     };
 
 export interface ContinuationInput {
@@ -221,5 +258,6 @@ export function resolveContinuation(input: ContinuationInput): ContinuationDecis
     ...(configuration ? {} : { blocker: resolution.reason }),
     ...(resolution.archetype !== undefined ? { archetype: resolution.archetype } : {}),
     ...(resolution.provider !== undefined ? { provider: resolution.provider } : {}),
+    ...(resolution.unassigned ? { unassigned: resolution.unassigned } : {}),
   };
 }

@@ -31,6 +31,7 @@ function renderNow(
   api: Pick<WorkflowExecutionApi, 'checkAgentExecution' | 'startAgentExecution'>,
   claudeReady = true,
   scenario: 'ready-agent' | 'hand-agent' = 'ready-agent',
+  providersFail = false,
 ) {
   stubLayoutApis();
   const defaults = createSpecFlowAppServices();
@@ -39,15 +40,17 @@ function renderNow(
     managedSessionsApi: {
       ...defaults.managedSessionsApi,
       providers: () =>
-        Promise.resolve({
-          items: claudeReady
-            ? managedProviders
-            : managedProviders.map((provider) =>
-                provider.providerId === 'claude'
-                  ? { ...provider, readiness: 'authenticationRequired' as const }
-                  : provider,
-              ),
-        }),
+        providersFail
+          ? Promise.reject(new Error('The agents could not be listed.'))
+          : Promise.resolve({
+              items: claudeReady
+                ? managedProviders
+                : managedProviders.map((provider) =>
+                    provider.providerId === 'claude'
+                      ? { ...provider, readiness: 'authenticationRequired' as const }
+                      : provider,
+                  ),
+            }),
     },
     workflowExecutionApi: {
       start: vi.fn(never),
@@ -345,6 +348,135 @@ describe('Run with agent dialog', () => {
         expect.objectContaining({ provider: 'claude', model: 'claude-sonnet', effort: 'high' }),
       ),
     );
+  });
+
+  // #317 (dogfood): an independent review whose role names its provider but no model offered Run
+  // with agent with no agent to pick. The picker now asks for the model; nothing is preselected.
+  it('lets the owner choose the model for an independent step whose role names none', async () => {
+    const startAgent = vi.fn(never);
+    const unassigned: AgentOption = {
+      kind: 'available',
+      launch: { ...agentOptions.independent.launch!, model: '' },
+      independent: true,
+      modelRequired: true,
+      baseline: 'unchecked',
+    };
+    renderNow(unassigned, {
+      checkAgentExecution: () => Promise.resolve(checkOf(unassigned)),
+      startAgentExecution: startAgent,
+    });
+
+    const dialog = await openDialog();
+    expect(within(dialog).queryByText(/No agent is chosen/)).toBeNull();
+    expect(await within(dialog).findByText(/done independently/)).toBeTruthy();
+    const radio = await within(dialog).findByRole('radio', { name: /Claude/ });
+    expect((radio as HTMLInputElement).checked).toBe(true);
+    const trigger = within(dialog).getByRole('button', { name: /Choose a model/ });
+    expect(within(dialog).getByText(/No model Claude offers is set for the Reviewer/)).toBeTruthy();
+    expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Claude Sonnet/ }));
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(footerOf(dialog)[1]!);
+    await waitFor(() =>
+      expect(startAgent).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        expect.objectContaining({ provider: 'claude', model: 'claude-sonnet' }),
+      ),
+    );
+  });
+
+  // #317: the agent settings are a suggestion; a role that names no agent lets the owner pick one.
+  it('lets the owner choose the agent when the role names none, preselecting nothing', async () => {
+    const startAgent = vi.fn(never);
+    const noAgent: AgentOption = {
+      kind: 'available',
+      launch: { archetype: 'reviewer', provider: '', model: '', session: { mode: 'fresh' } },
+      independent: true,
+      providerRequired: true,
+      modelRequired: true,
+      baseline: 'unchecked',
+    };
+    renderNow(noAgent, {
+      checkAgentExecution: () => Promise.resolve(checkOf(noAgent)),
+      startAgentExecution: startAgent,
+    });
+
+    const dialog = await openDialog();
+    expect(within(dialog).queryByText(/No agent is chosen/)).toBeNull();
+    const radios = await within(dialog).findAllByRole('radio');
+    expect(radios.some((radio) => (radio as HTMLInputElement).checked)).toBe(false);
+    expect(within(dialog).getByText(/settings name no agent. Choose one/)).toBeTruthy();
+    expect(within(dialog).queryByText(/Preselected from/)).toBeNull();
+    expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Claude/ }));
+    await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
+    expect(within(dialog).queryByText(/settings name no agent/)).toBeNull();
+    fireEvent.click(footerOf(dialog)[1]!);
+    await waitFor(() =>
+      expect(startAgent).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        expect.objectContaining({ provider: 'claude', model: expect.any(String) as string }),
+      ),
+    );
+    const body = (startAgent.mock.calls[0] as unknown as [unknown, Record<string, unknown>])[1];
+    expect(body.model).not.toBe('');
+  });
+
+  // #317 review: a blocker of the start now never makes the role's settings look complete.
+  it('keeps a role without an agent unassigned while the checkout is busy', async () => {
+    const busy: AgentOption = {
+      kind: 'unavailable',
+      reason: 'checkout-busy',
+      detail: 'Another agent works in this checkout.',
+      launch: { archetype: 'reviewer', provider: '', model: '', session: { mode: 'fresh' } },
+      independent: true,
+      providerRequired: true,
+      modelRequired: true,
+    };
+    renderNow(busy, {
+      checkAgentExecution: () => Promise.resolve(checkOf(busy)),
+      startAgentExecution: never,
+    });
+
+    const dialog = await openDialog();
+    expect(await within(dialog).findByText(/settings name no agent. Choose one/)).toBeTruthy();
+    expect(within(dialog).queryByText(/Preselected from/)).toBeNull();
+    const radios = await within(dialog).findAllByRole('radio');
+    expect(radios.some((radio) => (radio as HTMLInputElement).checked)).toBe(false);
+    expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('never starts without a model the settings do not name while the agents cannot be listed', async () => {
+    const startAgent = vi.fn(never);
+    const unassigned: AgentOption = {
+      kind: 'available',
+      launch: { archetype: 'reviewer', provider: 'claude', model: '', session: { mode: 'fresh' } },
+      independent: true,
+      modelRequired: true,
+      baseline: 'unchecked',
+    };
+    renderNow(
+      unassigned,
+      {
+        checkAgentExecution: () => Promise.resolve(checkOf(unassigned)),
+        startAgentExecution: startAgent,
+      },
+      true,
+      'ready-agent',
+      true,
+    );
+
+    const dialog = await openDialog();
+    expect(await within(dialog).findByText(/leave the choice to you/)).toBeTruthy();
+    // Never "the attempt starts with … from the settings": they name no model.
+    expect(within(dialog).queryByText(/starts with/)).toBeNull();
+    expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(footerOf(dialog)[1]!);
+    expect(startAgent).not.toHaveBeenCalled();
   });
 
   it('says a refused start even when another agent could be picked', async () => {

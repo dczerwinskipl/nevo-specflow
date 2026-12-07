@@ -5,7 +5,12 @@ import { loadDefinitions } from '../../specs/definitions/loader';
 import { MemoryDefinitionSource } from '../../specs/definitions/test-support';
 import { closeBlockers } from '../close/blockers';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../definitions/catalogue';
-import { inspectActions, type ActionDependencies, type ActionProjection } from './actions';
+import {
+  inspectActions,
+  withAttemptCommitWait,
+  type ActionDependencies,
+  type ActionProjection,
+} from './actions';
 import {
   SPEC,
   agent,
@@ -190,6 +195,126 @@ describe('Specification positions', () => {
     expect((await project(byAgent, specification)).position).toMatchObject({
       kind: 'ready',
       next: { agent: { kind: 'available' } },
+    });
+  });
+
+  // #317 (dogfood): an independent reviewer whose preferred provider has no model offered Run with
+  // agent but no agent to pick. The owner now chooses the provider's model for a fresh Session.
+  it('an independent step whose preferred provider has no model: the owner chooses the model', async () => {
+    const withoutModel: ExecutionCatalogue = {
+      ...catalogue,
+      archetype: (id) => {
+        const archetype = catalogue.archetype(id);
+        const preferred = archetype?.preferredProvider;
+
+        return archetype && preferred
+          ? {
+              ...archetype,
+              independent: true,
+              providers: archetype.providers.map((entry) =>
+                entry.provider === preferred ? { provider: preferred } : entry,
+              ),
+            }
+          : archetype;
+      },
+    };
+    const dependencies = memoryDependencies(withoutModel);
+    await work(dependencies, specification, {}, owner);
+    const projection = await project(dependencies, specification);
+
+    expect(projection.position).toMatchObject({
+      kind: 'ready',
+      next: {
+        human: true,
+        agent: {
+          kind: 'available',
+          independent: true,
+          modelRequired: true,
+          launch: { model: '', session: { mode: 'fresh' } },
+        },
+      },
+    });
+  });
+
+  it('a step whose role names no preferred agent: the owner chooses the agent and its model', async () => {
+    const withoutPreference: ExecutionCatalogue = {
+      ...catalogue,
+      archetype: (id) => {
+        const archetype = catalogue.archetype(id);
+        if (!archetype) {
+          return archetype;
+        }
+
+        const { preferredProvider: _preferred, ...rest } = archetype;
+
+        return { ...rest, independent: true };
+      },
+    };
+    const dependencies = memoryDependencies(withoutPreference);
+    await work(dependencies, specification, {}, owner);
+    const projection = await project(dependencies, specification);
+
+    expect(projection.position).toMatchObject({
+      kind: 'ready',
+      next: {
+        agent: {
+          kind: 'available',
+          independent: true,
+          providerRequired: true,
+          modelRequired: true,
+          launch: { provider: '', model: '', session: { mode: 'fresh' } },
+        },
+      },
+    });
+    // A pending attempt commit blocks the start, but the agent stays unassigned: what the role
+    // leaves to the owner is independent of what blocks the start now.
+    expect(
+      withAttemptCommitWait(projection, {
+        reason: 'attempt-commit-pending',
+        attemptId: 'a-1',
+        subject: { specId: SPEC },
+        step: 'specification',
+        attempt: 1,
+        stepTitle: 'Specification',
+      }).position,
+    ).toMatchObject({
+      next: {
+        agent: {
+          kind: 'unavailable',
+          reason: 'attempt-commit-pending',
+          providerRequired: true,
+          modelRequired: true,
+          launch: { provider: '' },
+        },
+      },
+    });
+  });
+
+  // The dogfood path on the shipped definitions: an agent finished into the independent review, whose
+  // reviewer names codex without a model. Nothing continues on its own; the owner picks the model.
+  it('after an agent finished into an independent review without a model, the owner chooses it', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    for (let index = 0; index < 3; index += 1) {
+      await work(dependencies, specification);
+    }
+
+    await work(dependencies, specification, { tasks: [] });
+    expect((await project(dependencies, specification)).position).toMatchObject({
+      kind: 'ready',
+      next: {
+        step: { id: 'breakdown-review' },
+        agent: {
+          kind: 'available',
+          independent: true,
+          modelRequired: true,
+          launch: {
+            archetype: 'reviewer',
+            provider: 'codex',
+            model: '',
+            session: { mode: 'fresh' },
+          },
+        },
+      },
     });
   });
 

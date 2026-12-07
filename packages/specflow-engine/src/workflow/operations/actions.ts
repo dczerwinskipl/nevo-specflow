@@ -184,11 +184,18 @@ export type AgentOption =
        */
       readonly baseline?: 'unchecked';
       /**
-       * The provider does not offer the model the definitions configure, so no model is assigned
-       * (`launch.model` is empty): the owner chooses one of the provider's models before the start.
-       * Only the Runtime sets it.
+       * No model is assigned (`launch.model` is empty): the owner chooses one of the provider's
+       * models before the start. The Engine sets it when the archetype names no model for the
+       * provider of a fresh Session; the Runtime when the provider does not offer the configured
+       * model.
        */
       readonly modelRequired?: true;
+      /**
+       * The archetype names no preferred provider, so no agent is assigned (`launch.provider` and
+       * `launch.model` are empty, with `modelRequired`): the owner chooses the agent and its model
+       * before the start. Set by the Engine.
+       */
+      readonly providerRequired?: true;
       /**
        * The provider work mode a fresh Session would run in (Claude: `auto` when the model has
        * it, else `acceptEdits`), with its title. Only the Runtime sets it.
@@ -225,6 +232,12 @@ export type AgentOption =
       /** The launch once the blocker is resolved (a Runtime reason over a resolved launch). */
       readonly launch?: AgentLaunch;
       readonly independent?: true;
+      /**
+       * What the launch leaves for the owner to choose (as on the available option); a blocker of
+       * the start now does not change it.
+       */
+      readonly providerRequired?: true;
+      readonly modelRequired?: true;
     };
 
 /**
@@ -738,6 +751,8 @@ export function withAttemptCommitWait<P extends ActionProjection>(
           ...(waiting.code !== undefined ? { detail: waiting.code } : {}),
           launch: agent.launch,
           ...(agent.independent ? { independent: true as const } : {}),
+          ...(agent.providerRequired ? { providerRequired: true as const } : {}),
+          ...(agent.modelRequired ? { modelRequired: true as const } : {}),
         }
       : agent;
   const heldActions: WorkflowActions = {
@@ -930,12 +945,14 @@ function agentOptionOf(
   decision: ContinuationDecision,
   catalogue: Pick<ExecutionCatalogue, 'archetype'>,
 ): AgentOption {
-  const available = (launch: AgentLaunch): AgentOption => ({
+  const available = (launch: AgentLaunch, unassigned = false): AgentOption => ({
     kind: 'available',
     launch,
     ...(catalogue.archetype(launch.archetype)?.independent === true
       ? { independent: true as const }
       : {}),
+    ...(unassigned && launch.provider === '' ? { providerRequired: true as const } : {}),
+    ...(unassigned ? { modelRequired: true as const } : {}),
   });
   if (decision.kind === 'continue') {
     return available(decision.launch);
@@ -948,6 +965,13 @@ function agentOptionOf(
 
     if (decision.suggestion) {
       return available(decision.suggestion);
+    }
+
+    // The archetype's agent is a suggestion: where it leaves the provider or the model of a fresh
+    // Session empty, the owner chooses them for this start instead of being told no agent is
+    // chosen (#317, dogfood: an independent review step offered an agent but none could be picked).
+    if (decision.unassigned) {
+      return available(decision.unassigned, true);
     }
 
     const reason = decision.blocker ?? decision.reason;

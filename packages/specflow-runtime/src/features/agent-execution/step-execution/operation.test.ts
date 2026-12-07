@@ -310,7 +310,8 @@ function fakes(
     lastAttemptJournal: () => Promise.resolve(ended ?? attempt?.journal),
   };
   const sessions: AgentStepSessions = {
-    available: () => options.providerUnchecked !== true,
+    // No provider is called '' (an agent role that names none, #317).
+    available: (provider) => options.providerUnchecked !== true && provider !== '',
     runsInvocation: (invocationId) => options.slots?.live.includes(invocationId) ?? true,
     provider: () =>
       options.providerUnchecked
@@ -932,6 +933,92 @@ describe('Hand to agent', () => {
         model: 'opus',
       }),
     ).resolves.toMatchObject({ kind: 'started' });
+  });
+
+  // #317: the agent settings name the provider but no model; the Engine already asks for one.
+  it("keeps a model the agent settings do not name as the owner's choice, and starts with it", async () => {
+    const withoutModel = {
+      subject,
+      position: {
+        kind: 'ready',
+        next: {
+          step: { id: 'breakdown', title: 'Break it down' },
+          human: true,
+          agent: {
+            kind: 'available',
+            launch: { ...launch, model: '', effort: 'high' },
+            independent: true,
+            modelRequired: true,
+          },
+        },
+      },
+      actions: {},
+    } as unknown as ActionProjection;
+    const { execution, calls } = fakes({ models: ['opus', 'sonnet'], before: withoutModel });
+
+    const projected = await execution.decorate(subject, withoutModel);
+    expect(projected.position.kind === 'ready' && projected.position.next.agent).toEqual({
+      kind: 'available',
+      launch: { ...launch, model: '', effort: 'high' },
+      independent: true,
+      modelRequired: true,
+      baseline: 'unchecked',
+    });
+    await expect(
+      execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000f5')),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+    expect(calls).not.toContain('engine.start new');
+    await expect(
+      execution.startAgentStepExecution({
+        ...request('00000000-0000-4000-8000-0000000000f6'),
+        model: 'sonnet',
+      }),
+    ).resolves.toMatchObject({ kind: 'started', session: 'fresh' });
+    expect(calls).toContain('session.validate controlled sonnet');
+  });
+
+  // #317: the agent settings name no agent for the role; the owner chooses one and its model.
+  it('judges no provider while none is chosen, and starts with the agent the owner chose', async () => {
+    const noAgent = {
+      subject,
+      position: {
+        kind: 'ready',
+        next: {
+          step: { id: 'breakdown', title: 'Break it down' },
+          human: true,
+          agent: {
+            kind: 'available',
+            launch: { ...launch, provider: '', model: '' },
+            providerRequired: true,
+            modelRequired: true,
+          },
+        },
+      },
+      actions: {},
+    } as unknown as ActionProjection;
+    const { execution, calls } = fakes({ models: ['opus', 'sonnet'], before: noAgent });
+
+    // Not "provider not ready": there is no provider to judge yet.
+    expect((await execution.check(subject)).agent).toMatchObject({
+      kind: 'available',
+      providerRequired: true,
+      launch: { provider: '', model: '' },
+    });
+    await expect(
+      execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000f7')),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+      message: expect.stringMatching(/Choose an agent/) as string,
+    });
+    expect(calls).not.toContain('engine.start new');
+    await expect(
+      execution.startAgentStepExecution({
+        ...request('00000000-0000-4000-8000-0000000000f8'),
+        provider: 'controlled',
+        model: 'opus',
+      }),
+    ).resolves.toMatchObject({ kind: 'started', session: 'fresh' });
+    expect(calls).toContain('session.validate controlled opus');
   });
 
   it('proposes the alias that runs the configured model, with its effort, and starts with it', async () => {

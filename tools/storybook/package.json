@@ -37,7 +37,7 @@
     "@vitest/browser-playwright": "5.1.2",
     "chromatic": "18.15.3",
     "playwright": "1.65.1",
-    "storybook": "10.6.9",
+    "storybook": "11.0.2",
     "tailwindcss": "4.3.5",
     "vite": "8.4.0",
     "vitest": "5.1.2"

@@ -7,8 +7,10 @@ import { AGENT_COMMANDS } from './agent-commands';
  * In-workspace reads need no rule: they do not prompt. Only Claude Code has a host-side allowlist;
  * a provider without one has no default.
  */
+const ALLOWLIST_PROVIDERS = new Set(['claude', 'antigravity', 'codex']);
+
 export function defaultAgentAllowlist(provider: string): readonly string[] {
-  if (provider !== 'claude') {
+  if (!ALLOWLIST_PROVIDERS.has(provider)) {
     return [];
   }
 

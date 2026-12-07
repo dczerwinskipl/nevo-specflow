@@ -229,13 +229,22 @@ it. The tiles are a data-driven list (`start/entryPoints.ts`): a later way to st
 idea") is one more entry and its own form. Wide: two columns; narrow: stacked; the icon is
 vertically centred in the tile.
 
+**Shared agent configuration (#288, owner acceptance 2026-12-06).** The Agent section uses the same
+provider cards and paired compact Model/Effort controls as New Session and Run with agent. Their
+presentation, catalogue capabilities and distinct entry policies are owned by
+[Starting a Session](ui/full-session.md#starting-a-session). Create retains its initial provider/model,
+omitted default effort, Runtime-owned work mode and existing submission/admission rules. Sharing the
+component does not choose an archetype, alter the workflow or change Create semantics. The full-form
+composition is a separate #228 acceptance boundary: the previous complete A/B mock layouts were
+rejected, and are not an implementation target for #288.
+
 - **No agent can start.** The **With an agent** tile is disabled and greyed out, with one short line
   under it naming each agent and what stops it, then **How to fix** (the Session start screen's
   diagnosis panel) and **Check again**. Manually stays usable.
 - **Manually** is the project Create form described above.
 - **With an agent** is the same form with one extra **Agent** section in the right column above
   the workspace: what happens right after Create, **First step: …** (the archetype's first workflow
-  step, from the catalogue) and the agent and model picker of Run with agent (a new Session; no work
+  step, from the catalogue) and the shared agent configuration of Run with agent (a new Session; no work
   mode to choose, nothing is said to be preselected), with the sentence naming the work mode the
   agent's Session starts in (**The agent works in the Auto mode.**, the Runtime's `workModeFor`
   rule, as Run with agent says it). Other agents that cannot start show their state only in their

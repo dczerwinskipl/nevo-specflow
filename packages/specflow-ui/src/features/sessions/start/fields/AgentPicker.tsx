@@ -1,13 +1,18 @@
-import { useId, type Ref } from 'react';
+import { useId, useMemo, type Ref } from 'react';
 import { cn } from '@nevo/ui';
 import { useMessage } from '../../../../i18n/message';
 import { ChoiceTile, ChoiceTileGroup } from '../../../../shared/controls/ChoiceTile';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { SessionProviderIcon } from '../../shared/SessionProviderIcon';
 import { AgentTileLimits, type AgentTileStackAt } from '../../limits/AgentTileLimits';
-import { selectLimitWindows, type LimitsReading } from '../../limits/limitWindows';
+import {
+  selectLimitWindows,
+  type LimitsReading,
+  type LimitWindowSelection,
+} from '../../limits/limitWindows';
 import { useProviderLimits, type ProviderLimitsSource } from '../../limits/useProviderLimits';
 import type { StartCatalogue, StartProvider } from '../catalogue/startCatalogue';
+import { useAgentLimitLayout, type AgentLimitLayout } from '../../limits/useAgentLimitLayout';
 import { AgentStatusGlyph, agentStatusText } from '../diagnostics/agentStatus';
 
 /**
@@ -66,6 +71,20 @@ function AgentTiles({
 }: AgentTilesProps & { readings?: ReadonlyMap<string, LimitsReading> | undefined }) {
   const now = useNow();
   const { providers } = catalogue;
+  const revision = useMemo(() => ({ providers, readings, now }), [providers, readings, now]);
+  const { root, layout } = useAgentLimitLayout(revision);
+  const selections = providers.map((provider) => {
+    const reading = readings?.get(provider.id);
+
+    return provider.available && reading ? selectLimitWindows(reading, now) : undefined;
+  });
+  const windowSeconds = [
+    ...new Set(
+      selections.flatMap(
+        (selection) => selection?.shown.map((entry) => entry.window.windowSeconds) ?? [],
+      ),
+    ),
+  ].sort((a, b) => a - b);
   // No agent is listed: the availability note under the picker says why and offers a recheck.
   if (providers.length === 0) {
     return null;
@@ -81,20 +100,24 @@ function AgentTiles({
 
   return (
     <div ref={groupRef} className="contents">
-      <ChoiceTileGroup aria-labelledby={labelledBy} columns={columns} describedBy={describedBy}>
-        {providers.map((provider) => (
-          <AgentTile
-            key={provider.id}
-            provider={provider}
-            demo={catalogue.demo}
-            checked={providerId === provider.id}
-            onSelect={() => onSelect(provider.id)}
-            reading={readings?.get(provider.id)}
-            now={now}
-            stackAt={stackAt}
-          />
-        ))}
-      </ChoiceTileGroup>
+      <div ref={root} className="@container min-w-0">
+        <ChoiceTileGroup aria-labelledby={labelledBy} columns={columns} describedBy={describedBy}>
+          {providers.map((provider, index) => (
+            <AgentTile
+              key={provider.id}
+              provider={provider}
+              demo={catalogue.demo}
+              checked={providerId === provider.id}
+              onSelect={() => onSelect(provider.id)}
+              selection={selections[index]}
+              windowSeconds={windowSeconds}
+              layout={layout}
+              now={now}
+              stackAt={stackAt}
+            />
+          ))}
+        </ChoiceTileGroup>
+      </div>
     </div>
   );
 }
@@ -104,7 +127,9 @@ function AgentTile({
   demo,
   checked,
   onSelect,
-  reading,
+  selection,
+  windowSeconds,
+  layout,
   now,
   stackAt,
 }: {
@@ -112,14 +137,15 @@ function AgentTile({
   demo: boolean;
   checked: boolean;
   onSelect: () => void;
-  reading: LimitsReading | undefined;
+  selection: LimitWindowSelection | undefined;
+  windowSeconds: readonly number[];
+  layout: AgentLimitLayout;
   now: number;
   stackAt: AgentTileStackAt | undefined;
 }) {
   const text = useMessage();
   const limitsId = useId();
   // An unavailable agent shows no limits: its status and the note under the picker say enough.
-  const selection = provider.available && reading ? selectLimitWindows(reading, now) : undefined;
 
   return (
     <ChoiceTile
@@ -143,9 +169,17 @@ function AgentTile({
           <AgentTileLimits
             selection={selection}
             now={now}
-            stackAt={stackAt}
+            windowSeconds={windowSeconds}
+            layout={layout}
             descriptionId={limitsId}
           />
+        ) : !provider.available && provider.diagnosis?.detail ? (
+          <span
+            id={limitsId}
+            className="block min-w-0 text-body-sm text-content-secondary wrap-anywhere"
+          >
+            {provider.diagnosis.detail}
+          </span>
         ) : undefined
       }
       limitsDescriptionId={limitsId}

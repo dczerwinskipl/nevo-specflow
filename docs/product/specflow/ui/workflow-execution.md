@@ -488,7 +488,12 @@ Title "Run with agent: <step title>". The description says what happens: the age
 what the step needs and proposes a result); decisions that need you stay with you. The dialog checks
 the start when it opens ("Checking whether an agent can run this step…"); a check that did not
 finish says so ("SpecFlow could not check the agent. The check did not finish, so nothing was
-started.") with **Check again** inside the alert. Then, in order:
+started.") with **Check again** inside the alert.
+
+On a short viewport the provider set scrolls inside the existing dialog body; it must not push the
+footer outside the viewport. The compact Model/Effort menus remain reachable without clipping, and
+Escape closes an open menu before the dialog. This changes neither admission nor the dialog's
+action order. Then, in order:
 
 1. **What blocks the start**, only when something does: one attention alert per precondition with
    what, why and what to do, and **Check again** at the bottom of the alert. The footer stays
@@ -526,8 +531,9 @@ started.") with **Check again** inside the alert. Then, in order:
    - **An agent cannot run this step now**: the step changed since it was opened, or no agent does
      it; check again to read it once more.
 2. **Session.** The workflow decides new or continued; the dialog never offers that choice:
-   - **New session**: the start screen's agent tiles (with each agent's account limits, full-session.md
-     "Starting a Session") and the model picker, preselected from the
+   - **New session**: the shared provider cards and separate compact Model/Effort triggers
+     ([Starting a Session](full-session.md#starting-a-session)), with each agent's own account limits.
+     The visual component is the same as New Session and Create; the choice is preselected from the
      agent role's settings ("Your choice applies to this attempt only"). While the agents load it
      says so; when they cannot be listed it says the attempt starts with the preselected agent.
    - **Continues <Session title>** (a link): read-only, with its model and why ("the workflow

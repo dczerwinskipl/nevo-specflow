@@ -191,6 +191,12 @@ export type AgentOption =
        */
       readonly modelRequired?: true;
       /**
+       * The archetype names no preferred provider, so no agent is assigned (`launch.provider` and
+       * `launch.model` are empty, with `modelRequired`): the owner chooses the agent and its model
+       * before the start. Set by the Engine.
+       */
+      readonly providerRequired?: true;
+      /**
        * The provider work mode a fresh Session would run in (Claude: `auto` when the model has
        * it, else `acceptEdits`), with its title. Only the Runtime sets it.
        */
@@ -931,13 +937,14 @@ function agentOptionOf(
   decision: ContinuationDecision,
   catalogue: Pick<ExecutionCatalogue, 'archetype'>,
 ): AgentOption {
-  const available = (launch: AgentLaunch, modelRequired = false): AgentOption => ({
+  const available = (launch: AgentLaunch, unassigned = false): AgentOption => ({
     kind: 'available',
     launch,
     ...(catalogue.archetype(launch.archetype)?.independent === true
       ? { independent: true as const }
       : {}),
-    ...(modelRequired ? { modelRequired: true as const } : {}),
+    ...(unassigned && launch.provider === '' ? { providerRequired: true as const } : {}),
+    ...(unassigned ? { modelRequired: true as const } : {}),
   });
   if (decision.kind === 'continue') {
     return available(decision.launch);
@@ -952,11 +959,11 @@ function agentOptionOf(
       return available(decision.suggestion);
     }
 
-    // The archetype names the provider of a fresh Session but no model for it: the owner chooses
-    // one of the provider's models for this start instead of being told no agent is chosen
-    // (#317, dogfood: an independent review step offered an agent but none could be picked).
-    if (decision.withoutModel) {
-      return available(decision.withoutModel, true);
+    // The archetype's agent is a suggestion: where it leaves the provider or the model of a fresh
+    // Session empty, the owner chooses them for this start instead of being told no agent is
+    // chosen (#317, dogfood: an independent review step offered an agent but none could be picked).
+    if (decision.unassigned) {
+      return available(decision.unassigned, true);
     }
 
     const reason = decision.blocker ?? decision.reason;

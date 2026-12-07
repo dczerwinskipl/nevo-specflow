@@ -135,6 +135,7 @@ export function AgentSession({
   catalogue,
   choice,
   modelUnassigned = false,
+  agentUnassigned = false,
   workMode,
   preselected = true,
   onChoice,
@@ -152,6 +153,11 @@ export function AgentSession({
    * model") and says why; the configured id is never shown.
    */
   readonly modelUnassigned?: boolean;
+  /**
+   * The role's settings name no agent: nothing is preselected and the owner picks the agent and
+   * its model for this start.
+   */
+  readonly agentUnassigned?: boolean;
   /** The work mode the Session of this choice runs in (the Runtime's `workMode` title). */
   readonly workMode?: string | undefined;
   /**
@@ -265,9 +271,16 @@ export function AgentSession({
             </Typography>
           ) : (
             <Typography as="p" variant="body-sm" className="text-content-secondary">
-              {t('workflowExecution.agent.session.catalogueFailed', { agent: agentLine, role })}
+              {agentUnassigned
+                ? t('workflowExecution.agent.session.catalogueFailedUnassigned')
+                : t('workflowExecution.agent.session.catalogueFailed', { agent: agentLine, role })}
             </Typography>
           )}
+          {agentUnassigned && ready ? (
+            <Typography as="p" variant="body-sm" className="text-content-primary" role="status">
+              {t('workflowExecution.agent.session.agentUnassigned', { role })}
+            </Typography>
+          ) : null}
           {modelUnassigned && provider ? (
             <Typography as="p" variant="body-sm" className="text-content-primary" role="status">
               {t('workflowExecution.agent.session.modelUnassigned', {
@@ -282,7 +295,7 @@ export function AgentSession({
             <Typography as="p" variant="body-sm" className="text-content-secondary">
               {independent
                 ? t(
-                    ownChoice
+                    ownChoice || !preselected
                       ? 'workflowExecution.agent.session.independentOwn'
                       : 'workflowExecution.agent.session.independent',
                     { step, role },

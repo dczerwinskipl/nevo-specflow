@@ -385,6 +385,44 @@ describe('Run with agent dialog', () => {
     );
   });
 
+  // #317: the agent settings are a suggestion; a role that names no agent lets the owner pick one.
+  it('lets the owner choose the agent when the role names none, preselecting nothing', async () => {
+    const startAgent = vi.fn(never);
+    const noAgent: AgentOption = {
+      kind: 'available',
+      launch: { archetype: 'reviewer', provider: '', model: '', session: { mode: 'fresh' } },
+      independent: true,
+      providerRequired: true,
+      modelRequired: true,
+      baseline: 'unchecked',
+    };
+    renderNow(noAgent, {
+      checkAgentExecution: () => Promise.resolve(checkOf(noAgent)),
+      startAgentExecution: startAgent,
+    });
+
+    const dialog = await openDialog();
+    expect(within(dialog).queryByText(/No agent is chosen/)).toBeNull();
+    const radios = await within(dialog).findAllByRole('radio');
+    expect(radios.some((radio) => (radio as HTMLInputElement).checked)).toBe(false);
+    expect(within(dialog).getByText(/settings name no agent. Choose one/)).toBeTruthy();
+    expect(within(dialog).queryByText(/Preselected from/)).toBeNull();
+    expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Claude/ }));
+    await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
+    expect(within(dialog).queryByText(/settings name no agent/)).toBeNull();
+    fireEvent.click(footerOf(dialog)[1]!);
+    await waitFor(() =>
+      expect(startAgent).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        expect.objectContaining({ provider: 'claude', model: expect.any(String) as string }),
+      ),
+    );
+    const body = (startAgent.mock.calls[0] as unknown as [unknown, Record<string, unknown>])[1];
+    expect(body.model).not.toBe('');
+  });
+
   it('says a refused start even when another agent could be picked', async () => {
     renderNow(agentOptions.fresh, {
       checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.fresh)),

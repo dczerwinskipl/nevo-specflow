@@ -125,7 +125,12 @@ describe('resolveContinuation', () => {
         archetypes: () => withoutPreference,
         finishing,
       }),
-    ).toMatchObject({ kind: 'attention', reason: 'provider-not-chosen' });
+    ).toMatchObject({
+      kind: 'attention',
+      reason: 'provider-not-chosen',
+      // The archetype's agent is a suggestion: a person can still choose one for a fresh Session.
+      unassigned: { archetype: 'reviewer', provider: '', model: '', session: { mode: 'fresh' } },
+    });
     expect(
       resolveContinuation({
         transition: transition(),
@@ -163,7 +168,7 @@ describe('resolveContinuation', () => {
         ...(blocker === 'model-missing'
           ? {
               provider: 'codex',
-              withoutModel: {
+              unassigned: {
                 archetype: 'reviewer',
                 provider: 'codex',
                 model: '',
@@ -195,7 +200,7 @@ describe('resolveContinuation', () => {
     expect(decision).toMatchObject({
       kind: 'attention',
       reason: 'model-missing',
-      withoutModel: {
+      unassigned: {
         archetype: 'reviewer',
         provider: 'codex',
         model: '',
@@ -214,7 +219,7 @@ describe('resolveContinuation', () => {
         archetypes,
         finishing: { provider: 'antigravity', sessionId: 's' },
       }),
-    ).not.toHaveProperty('withoutModel');
+    ).not.toHaveProperty('unassigned');
     expect(
       resolveContinuation({
         transition: transition({ continuation: 'owner-action' }),
@@ -228,7 +233,7 @@ describe('resolveContinuation', () => {
         next: review,
         archetypes: () => ({ ...reviewer, preferredProvider: 'gemini' }),
       }),
-    ).not.toHaveProperty('withoutModel');
+    ).not.toHaveProperty('unassigned');
   });
 
   it('waits for the owner on an owner-action transition and prefills what would start', () => {

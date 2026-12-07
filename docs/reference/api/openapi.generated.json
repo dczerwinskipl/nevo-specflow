@@ -4647,6 +4647,12 @@
                                   true
                                 ]
                               },
+                              "providerRequired": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              },
                               "workMode": {
                                 "type": "object",
                                 "required": [
@@ -5336,6 +5342,12 @@
                                 ]
                               },
                               "modelRequired": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              },
+                              "providerRequired": {
                                 "type": "boolean",
                                 "enum": [
                                   true
@@ -7840,6 +7852,12 @@
                                   true
                                 ]
                               },
+                              "providerRequired": {
+                                "type": "boolean",
+                                "enum": [
+                                  true
+                                ]
+                              },
                               "workMode": {
                                 "type": "object",
                                 "required": [
@@ -9353,6 +9371,12 @@
                             ]
                           },
                           "modelRequired": {
+                            "type": "boolean",
+                            "enum": [
+                              true
+                            ]
+                          },
+                          "providerRequired": {
                             "type": "boolean",
                             "enum": [
                               true
@@ -13086,6 +13110,12 @@
                           true
                         ]
                       },
+                      "providerRequired": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      },
                       "workMode": {
                         "type": "object",
                         "required": [
@@ -13975,6 +14005,12 @@
                         ]
                       },
                       "modelRequired": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      },
+                      "providerRequired": {
                         "type": "boolean",
                         "enum": [
                           true
@@ -15470,6 +15506,12 @@
                         ]
                       },
                       "modelRequired": {
+                        "type": "boolean",
+                        "enum": [
+                          true
+                        ]
+                      },
+                      "providerRequired": {
                         "type": "boolean",
                         "enum": [
                           true
@@ -30882,6 +30924,12 @@
                                         true
                                       ]
                                     },
+                                    "providerRequired": {
+                                      "type": "boolean",
+                                      "enum": [
+                                        true
+                                      ]
+                                    },
                                     "workMode": {
                                       "type": "object",
                                       "required": [
@@ -32836,6 +32884,12 @@
                                           ]
                                         },
                                         "modelRequired": {
+                                          "type": "boolean",
+                                          "enum": [
+                                            true
+                                          ]
+                                        },
+                                        "providerRequired": {
                                           "type": "boolean",
                                           "enum": [
                                             true
@@ -54111,6 +54165,12 @@
                                 true
                               ]
                             },
+                            "providerRequired": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            },
                             "workMode": {
                               "type": "object",
                               "required": [
@@ -61774,6 +61834,12 @@
                               ]
                             },
                             "modelRequired": {
+                              "type": "boolean",
+                              "enum": [
+                                true
+                              ]
+                            },
+                            "providerRequired": {
                               "type": "boolean",
                               "enum": [
                                 true

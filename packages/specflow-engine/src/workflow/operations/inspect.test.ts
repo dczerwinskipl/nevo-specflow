@@ -90,6 +90,33 @@ describe('attention derived from the state', () => {
     expect((await inspectExecution(withModel, SPEC)).attention).toEqual([]);
   });
 
+  it('says a role without a preferred agent can still be run by choosing one, never carrying it', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    await work(dependencies, specification, {}, agent('antigravity', 'session-g'));
+    const withoutPreference = memoryDependencies({
+      ...catalogue,
+      archetype: (id) => {
+        const archetype = catalogue.archetype(id);
+        if (!archetype || id !== 'spec-writer') {
+          return archetype;
+        }
+
+        const { preferredProvider: _preferred, ...rest } = archetype;
+
+        return { ...rest, independent: true };
+      },
+    });
+    Object.assign(withoutPreference, { store: dependencies.store });
+
+    const [item] = (await inspectExecution(withoutPreference, SPEC)).attention;
+    expect(item).toMatchObject({
+      reason: 'provider-not-chosen',
+      action: 'configure-archetype',
+      message: expect.stringContaining('names no preferred agent. Run it with an agent') as string,
+    });
+    expect(item).not.toHaveProperty('unassigned');
+  });
+
   it('asks the owner to review a run whose pinned workflow changed, and says so', async () => {
     const dependencies = memoryDependencies(catalogue);
     await work(dependencies, specification, {}, agent('antigravity', 'session-g'));

@@ -204,6 +204,10 @@ export function AgentStartDialog({
       : undefined;
   const modelRequired =
     chosen === undefined && option?.kind === 'available' && option.modelRequired === true;
+  // The agent settings name no agent for the role: nothing is preselected and the owner picks the
+  // agent (and its model) for this start; Start waits for it (#317).
+  const agentUnassigned =
+    chosen === undefined && option?.kind === 'available' && option.providerRequired === true;
   const modelUnassigned =
     fresh &&
     chosenProvider !== undefined &&
@@ -241,6 +245,7 @@ export function AgentStartDialog({
   const canStart =
     !start.isPending &&
     !modelUnassigned &&
+    !agentUnassigned &&
     refusedOption === undefined &&
     ((option?.kind === 'available' && (!fresh || chosenReady)) || (pickable && chosenReady));
   const otherRefusal = start.isError && !refusedOption;
@@ -374,6 +379,8 @@ export function AgentStartDialog({
                   catalogue={catalogue}
                   choice={pickerChoice}
                   modelUnassigned={modelUnassigned}
+                  agentUnassigned={agentUnassigned}
+                  preselected={option.kind !== 'available' || option.providerRequired !== true}
                   workMode={sameAsLaunch ? workModeTitle : undefined}
                   onChoice={choose}
                 />

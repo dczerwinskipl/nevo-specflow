@@ -512,7 +512,10 @@ started.") with **Check again** inside the alert. Then, in order:
      Session section then shows "Agent and model not chosen", never a preselected picker. A role that
      names its agent but no model for it is not this blocker: the picker preselects that agent and
      asks "Choose a model" (as for a model the agent does not offer), and **Run with agent** waits
-     for the owner's choice.
+     for the owner's choice. Neither is a role that names no agent at all: the picker preselects
+     nothing, says "The <role> settings name no agent. Choose one and its model for this start."
+     and never "Preselected from …", and **Run with agent** waits for a choice. The role's settings
+     are a suggestion for the owner; only automatic continuation needs them.
    - **The agent is not ready**: the Runtime's own words about which agent and why. For a new
      session the picker marks it and choosing a ready agent enables **Run with agent**; a continued
      session has no picker and stays blocked.

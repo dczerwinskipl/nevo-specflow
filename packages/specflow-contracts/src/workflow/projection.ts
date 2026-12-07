@@ -294,6 +294,12 @@ export const AgentOptionSchema = Type.Union([
      */
     modelRequired: Type.Optional(Type.Literal(true)),
     /**
+     * The agent settings name no preferred agent for the role, so none is assigned:
+     * `launch.provider` and `launch.model` are empty (with `modelRequired`). The owner chooses an
+     * agent and its model before the start; a start without them is refused.
+     */
+    providerRequired: Type.Optional(Type.Literal(true)),
+    /**
      * The provider work mode a fresh Session of this launch runs in, with its title: Claude's `auto`
      * when the provider lists it as ready for the model (`providerModes[].modelIds`), otherwise
      * `acceptEdits`. Absent for a continued Session (it keeps its own) or while no model is assigned.

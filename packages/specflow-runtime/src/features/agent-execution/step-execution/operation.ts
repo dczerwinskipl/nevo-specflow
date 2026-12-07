@@ -458,7 +458,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     const max = dependencies.maxConcurrentAgents;
     const facts: AgentRuntimeFacts = {
       sessions: dependencies.sessions() !== undefined,
-      provider: providerFacts(option.launch.provider),
+      // No agent assigned yet (`providerRequired`): the owner's choice is judged at the start.
+      ...(option.launch.provider !== '' ? { provider: providerFacts(option.launch.provider) } : {}),
       ...(workspaceId !== undefined ? { busy: await engine.busyWriter(workspaceId) } : {}),
       ...(max !== undefined ? { agents: await agentSlots(max) } : {}),
     };
@@ -1539,6 +1540,10 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         invalid(
           'This step continues the Session that did the step before; its agent and model stay as they are.',
         );
+      }
+
+      if (!chosen.provider) {
+        invalid('Choose an agent and its model: the agent settings name no agent for this step.');
       }
 
       if (!chosen.model) {

@@ -26,7 +26,9 @@ const fresh: AgentLaunch = {
 
 /** The step each case is about: an independent facet is a Review, the others are Implementation. */
 export function stepOfAgentCase(agentCase: AgentCase): { id: string; title: string } {
-  return agentCase === 'independent' || agentCase === 'independent-model-unassigned'
+  return agentCase === 'independent' ||
+    agentCase === 'independent-model-unassigned' ||
+    agentCase === 'independent-agent-unassigned'
     ? { id: 'review', title: 'Review' }
     : { id: 'implement', title: 'Implementation' };
 }
@@ -36,6 +38,7 @@ export type AgentCase =
   | 'reuse'
   | 'independent'
   | 'independent-model-unassigned'
+  | 'independent-agent-unassigned'
   | 'dirty'
   | 'dirty-taken-over'
   | 'no-agent'
@@ -86,6 +89,15 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
     modelRequired: true,
     baseline: 'unchecked',
   },
+  // #317: the role names no preferred agent at all: nothing is preselected, the owner picks one.
+  'independent-agent-unassigned': {
+    kind: 'available',
+    launch: { archetype: 'reviewer', provider: '', model: '', session: { mode: 'fresh' } },
+    independent: true,
+    providerRequired: true,
+    modelRequired: true,
+    baseline: 'unchecked',
+  },
   dirty: {
     kind: 'unavailable',
     reason: 'dirty-baseline',
@@ -106,7 +118,9 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
     },
     launch: fresh,
   },
-  'no-agent': { kind: 'unavailable', reason: 'provider-not-chosen' },
+  // The role is not defined (any more): no agent can be resolved. A role that names no preferred
+  // agent is not this case: the owner chooses one (#317).
+  'no-agent': { kind: 'unavailable', reason: 'archetype-missing' },
   'provider-not-ready': {
     kind: 'unavailable',
     reason: 'provider-not-ready',

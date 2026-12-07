@@ -231,6 +231,37 @@ describe('Specification positions', () => {
     });
   });
 
+  it('a step whose role names no preferred agent: the owner chooses the agent and its model', async () => {
+    const withoutPreference: ExecutionCatalogue = {
+      ...catalogue,
+      archetype: (id) => {
+        const archetype = catalogue.archetype(id);
+        if (!archetype) {
+          return archetype;
+        }
+
+        const { preferredProvider: _preferred, ...rest } = archetype;
+
+        return { ...rest, independent: true };
+      },
+    };
+    const dependencies = memoryDependencies(withoutPreference);
+    await work(dependencies, specification, {}, owner);
+
+    expect((await project(dependencies, specification)).position).toMatchObject({
+      kind: 'ready',
+      next: {
+        agent: {
+          kind: 'available',
+          independent: true,
+          providerRequired: true,
+          modelRequired: true,
+          launch: { provider: '', model: '', session: { mode: 'fresh' } },
+        },
+      },
+    });
+  });
+
   // The dogfood path on the shipped definitions: an agent finished into the independent review, whose
   // reviewer names codex without a model. Nothing continues on its own; the owner picks the model.
   it('after an agent finished into an independent review without a model, the owner chooses it', async () => {

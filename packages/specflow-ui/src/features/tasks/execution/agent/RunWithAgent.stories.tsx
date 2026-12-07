@@ -281,3 +281,17 @@ export const IndependentModelUnassigned: Story = {
     await expectFooter(dialog, false);
   },
 };
+
+/** #317: the role names no agent: nothing is preselected and Run with agent waits for a choice. */
+export const IndependentAgentUnassigned: Story = {
+  args: { scenario: 'agent-independent-agent-unassigned' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDialog(canvasElement);
+    await expect(within(dialog).queryByText(/No agent is chosen/)).toBeNull();
+    await expect(
+      await within(dialog).findByText(/settings name no agent. Choose one/, {}, wait),
+    ).toBeVisible();
+    await expect(within(dialog).queryByText(/Preselected from/)).toBeNull();
+    await expectFooter(dialog, false);
+  },
+};

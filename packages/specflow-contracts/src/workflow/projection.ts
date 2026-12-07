@@ -269,6 +269,12 @@ export const AgentUnavailableOptionSchema = Type.Object({
   /** The launch that would be used once the blocker is resolved, when one resolves. */
   launch: Type.Optional(AgentLaunchSchema),
   independent: Type.Optional(Type.Literal(true)),
+  /**
+   * What the launch leaves for the owner to choose, as on the available option: a blocker of the
+   * start now (a busy checkout, the agent limit, a pending commit) does not change it.
+   */
+  providerRequired: Type.Optional(Type.Literal(true)),
+  modelRequired: Type.Optional(Type.Literal(true)),
 });
 
 export const AgentOptionSchema = Type.Union([

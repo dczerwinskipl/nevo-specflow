@@ -176,6 +176,36 @@ describe('the agent option with the Runtime reasons', () => {
     ).toMatchObject({ reason: 'checkout-busy' });
   });
 
+  // #317: what the role leaves to the owner is not a blocker, and a blocker never hides it.
+  it.each<[string, AgentRuntimeFacts]>([
+    ['a busy checkout', { ...ready, busy: { detail: 'Busy.' } }],
+    ['the agent limit', { ...ready, agents: { running: 2, max: 2 } }],
+    [
+      'a dirty baseline',
+      { ...ready, baseline: { reason: 'dirty-baseline', paths: ['a'], count: 1 } },
+    ],
+  ])('keeps an unassigned agent and model under %s', (_name, facts) => {
+    const unassigned: AgentOption = {
+      kind: 'available',
+      launch: { ...launch, provider: '', model: '' },
+      independent: true,
+      providerRequired: true,
+      modelRequired: true,
+    };
+    expect(withRuntimeReasons(unassigned, facts)).toMatchObject({
+      kind: 'unavailable',
+      launch: { provider: '', model: '' },
+      independent: true,
+      providerRequired: true,
+      modelRequired: true,
+    });
+    expect(withRuntimeReasons({ ...available, modelRequired: true }, facts)).toMatchObject({
+      kind: 'unavailable',
+      modelRequired: true,
+    });
+    expect(withRuntimeReasons(available, facts)).not.toHaveProperty('modelRequired');
+  });
+
   it("keeps the definitions' own reason and an available option as they are", () => {
     const missing: AgentOption = { kind: 'unavailable', reason: 'model-missing' };
     expect(withRuntimeReasons(missing, { sessions: false })).toBe(missing);

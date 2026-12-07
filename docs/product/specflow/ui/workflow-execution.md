@@ -514,7 +514,10 @@ started.") with **Check again** inside the alert. Then, in order:
      asks "Choose a model" (as for a model the agent does not offer), and **Run with agent** waits
      for the owner's choice. Neither is a role that names no agent at all: the picker preselects
      nothing, says "The <role> settings name no agent. Choose one and its model for this start."
-     and never "Preselected from …", and **Run with agent** waits for a choice. The role's settings
+     and never "Preselected from …", and **Run with agent** waits for a choice. A blocker of the
+     start (a busy checkout, the agent limit) does not change that, and while the agents cannot be
+     listed a role without an agent or a model says the start cannot be prepared and never offers
+     **Run with agent**. The role's settings
      are a suggestion for the owner; only automatic continuation needs them.
    - **The agent is not ready**: the Runtime's own words about which agent and why. For a new
      session the picker marks it and choosing a ready agent enables **Run with agent**; a continued

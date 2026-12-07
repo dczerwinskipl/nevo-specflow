@@ -232,6 +232,12 @@ export type AgentOption =
       /** The launch once the blocker is resolved (a Runtime reason over a resolved launch). */
       readonly launch?: AgentLaunch;
       readonly independent?: true;
+      /**
+       * What the launch leaves for the owner to choose (as on the available option); a blocker of
+       * the start now does not change it.
+       */
+      readonly providerRequired?: true;
+      readonly modelRequired?: true;
     };
 
 /**
@@ -745,6 +751,8 @@ export function withAttemptCommitWait<P extends ActionProjection>(
           ...(waiting.code !== undefined ? { detail: waiting.code } : {}),
           launch: agent.launch,
           ...(agent.independent ? { independent: true as const } : {}),
+          ...(agent.providerRequired ? { providerRequired: true as const } : {}),
+          ...(agent.modelRequired ? { modelRequired: true as const } : {}),
         }
       : agent;
   const heldActions: WorkflowActions = {

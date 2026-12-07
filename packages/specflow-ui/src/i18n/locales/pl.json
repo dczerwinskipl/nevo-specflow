@@ -2755,7 +2755,7 @@
         "independent": "Krok {{step}} jest wykonywany niezależnie: zawsze startuje w nowej sesji, nigdy w tej, która napisała zmianę. Wstępnie wybrane z ustawień roli „{{role}}”.",
         "independentOwn": "Krok {{step}} jest wykonywany niezależnie: zawsze startuje w nowej sesji, nigdy w tej, która napisała zmianę.",
         "catalogueFailed": "Nie udało się wyświetlić listy agentów, więc próba wystartuje z agentem {{agent}} z ustawień roli „{{role}}”.",
-        "catalogueFailedUnassigned": "Nie udało się wyświetlić listy agentów, więc nie można wybrać agenta dla tego startu. Zamknij okno i spróbuj ponownie.",
+        "catalogueFailedUnassigned": "Nie udało się wyświetlić listy agentów i ich modeli, a ustawienia roli „{{role}}” zostawiają wybór Tobie, więc nie można przygotować tego startu. Zamknij okno i spróbuj ponownie.",
         "loadingAgents": "Wczytywanie agentów…",
         "chooseModel": "Wybierz model",
         "agentUnassigned": "Ustawienia roli „{{role}}” nie wskazują agenta. Wybierz agenta i model dla tego startu.",

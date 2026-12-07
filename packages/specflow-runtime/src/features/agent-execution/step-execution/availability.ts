@@ -74,9 +74,21 @@ export interface AgentRuntimeFacts {
 type Unavailable = Extract<AgentOption, { kind: 'unavailable' }>;
 type Available = Extract<AgentOption, { kind: 'available' }>;
 
-const launchOf = (option: AgentOption): Pick<Unavailable, 'launch' | 'independent'> =>
+/**
+ * What an available option keeps when a Runtime reason blocks it: its launch and what that launch
+ * leaves for the owner to choose (no agent or no model assigned). Whether the start can run now and
+ * what is assigned are independent: a blocker never makes the role's settings look complete.
+ */
+const launchOf = (
+  option: AgentOption,
+): Pick<Unavailable, 'launch' | 'independent' | 'providerRequired' | 'modelRequired'> =>
   option.kind === 'available'
-    ? { launch: option.launch, ...(option.independent ? { independent: true as const } : {}) }
+    ? {
+        launch: option.launch,
+        ...(option.independent ? { independent: true as const } : {}),
+        ...(option.providerRequired ? { providerRequired: true as const } : {}),
+        ...(option.modelRequired ? { modelRequired: true as const } : {}),
+      }
     : {};
 
 /**

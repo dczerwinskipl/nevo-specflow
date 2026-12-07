@@ -5,7 +5,12 @@ import { loadDefinitions } from '../../specs/definitions/loader';
 import { MemoryDefinitionSource } from '../../specs/definitions/test-support';
 import { closeBlockers } from '../close/blockers';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../definitions/catalogue';
-import { inspectActions, type ActionDependencies, type ActionProjection } from './actions';
+import {
+  inspectActions,
+  withAttemptCommitWait,
+  type ActionDependencies,
+  type ActionProjection,
+} from './actions';
 import {
   SPEC,
   agent,
@@ -247,8 +252,9 @@ describe('Specification positions', () => {
     };
     const dependencies = memoryDependencies(withoutPreference);
     await work(dependencies, specification, {}, owner);
+    const projection = await project(dependencies, specification);
 
-    expect((await project(dependencies, specification)).position).toMatchObject({
+    expect(projection.position).toMatchObject({
       kind: 'ready',
       next: {
         agent: {
@@ -257,6 +263,28 @@ describe('Specification positions', () => {
           providerRequired: true,
           modelRequired: true,
           launch: { provider: '', model: '', session: { mode: 'fresh' } },
+        },
+      },
+    });
+    // A pending attempt commit blocks the start, but the agent stays unassigned: what the role
+    // leaves to the owner is independent of what blocks the start now.
+    expect(
+      withAttemptCommitWait(projection, {
+        reason: 'attempt-commit-pending',
+        attemptId: 'a-1',
+        subject: { specId: SPEC },
+        step: 'specification',
+        attempt: 1,
+        stepTitle: 'Specification',
+      }).position,
+    ).toMatchObject({
+      next: {
+        agent: {
+          kind: 'unavailable',
+          reason: 'attempt-commit-pending',
+          providerRequired: true,
+          modelRequired: true,
+          launch: { provider: '' },
         },
       },
     });

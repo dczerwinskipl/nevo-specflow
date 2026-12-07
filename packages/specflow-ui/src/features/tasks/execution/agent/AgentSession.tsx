@@ -271,8 +271,8 @@ export function AgentSession({
             </Typography>
           ) : (
             <Typography as="p" variant="body-sm" className="text-content-secondary">
-              {agentUnassigned
-                ? t('workflowExecution.agent.session.catalogueFailedUnassigned')
+              {agentUnassigned || modelUnassigned
+                ? t('workflowExecution.agent.session.catalogueFailedUnassigned', { role })
                 : t('workflowExecution.agent.session.catalogueFailed', { agent: agentLine, role })}
             </Typography>
           )}

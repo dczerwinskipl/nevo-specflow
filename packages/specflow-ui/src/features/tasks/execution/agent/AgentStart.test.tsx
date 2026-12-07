@@ -31,6 +31,7 @@ function renderNow(
   api: Pick<WorkflowExecutionApi, 'checkAgentExecution' | 'startAgentExecution'>,
   claudeReady = true,
   scenario: 'ready-agent' | 'hand-agent' = 'ready-agent',
+  providersFail = false,
 ) {
   stubLayoutApis();
   const defaults = createSpecFlowAppServices();
@@ -39,15 +40,17 @@ function renderNow(
     managedSessionsApi: {
       ...defaults.managedSessionsApi,
       providers: () =>
-        Promise.resolve({
-          items: claudeReady
-            ? managedProviders
-            : managedProviders.map((provider) =>
-                provider.providerId === 'claude'
-                  ? { ...provider, readiness: 'authenticationRequired' as const }
-                  : provider,
-              ),
-        }),
+        providersFail
+          ? Promise.reject(new Error('The agents could not be listed.'))
+          : Promise.resolve({
+              items: claudeReady
+                ? managedProviders
+                : managedProviders.map((provider) =>
+                    provider.providerId === 'claude'
+                      ? { ...provider, readiness: 'authenticationRequired' as const }
+                      : provider,
+                  ),
+            }),
     },
     workflowExecutionApi: {
       start: vi.fn(never),
@@ -421,6 +424,59 @@ describe('Run with agent dialog', () => {
     );
     const body = (startAgent.mock.calls[0] as unknown as [unknown, Record<string, unknown>])[1];
     expect(body.model).not.toBe('');
+  });
+
+  // #317 review: a blocker of the start now never makes the role's settings look complete.
+  it('keeps a role without an agent unassigned while the checkout is busy', async () => {
+    const busy: AgentOption = {
+      kind: 'unavailable',
+      reason: 'checkout-busy',
+      detail: 'Another agent works in this checkout.',
+      launch: { archetype: 'reviewer', provider: '', model: '', session: { mode: 'fresh' } },
+      independent: true,
+      providerRequired: true,
+      modelRequired: true,
+    };
+    renderNow(busy, {
+      checkAgentExecution: () => Promise.resolve(checkOf(busy)),
+      startAgentExecution: never,
+    });
+
+    const dialog = await openDialog();
+    expect(await within(dialog).findByText(/settings name no agent. Choose one/)).toBeTruthy();
+    expect(within(dialog).queryByText(/Preselected from/)).toBeNull();
+    const radios = await within(dialog).findAllByRole('radio');
+    expect(radios.some((radio) => (radio as HTMLInputElement).checked)).toBe(false);
+    expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('never starts without a model the settings do not name while the agents cannot be listed', async () => {
+    const startAgent = vi.fn(never);
+    const unassigned: AgentOption = {
+      kind: 'available',
+      launch: { archetype: 'reviewer', provider: 'claude', model: '', session: { mode: 'fresh' } },
+      independent: true,
+      modelRequired: true,
+      baseline: 'unchecked',
+    };
+    renderNow(
+      unassigned,
+      {
+        checkAgentExecution: () => Promise.resolve(checkOf(unassigned)),
+        startAgentExecution: startAgent,
+      },
+      true,
+      'ready-agent',
+      true,
+    );
+
+    const dialog = await openDialog();
+    expect(await within(dialog).findByText(/leave the choice to you/)).toBeTruthy();
+    // Never "the attempt starts with … from the settings": they name no model.
+    expect(within(dialog).queryByText(/starts with/)).toBeNull();
+    expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(footerOf(dialog)[1]!);
+    expect(startAgent).not.toHaveBeenCalled();
   });
 
   it('says a refused start even when another agent could be picked', async () => {

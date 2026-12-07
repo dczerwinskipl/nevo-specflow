@@ -54,7 +54,6 @@ export async function createAntigravityQuestionBridge(
 ) {
   const nativeCalls = new Set<string>();
   const distrustReported = new Set<string>();
-  let autoApprovedCalls = 0;
   let admittedNativeCalls = 0;
   const fileAccess = new Map<string, NativeFileAccess>();
   const acquireFileAccess = dependencies.acquireFileAccess ?? acquireWindowsFileAccess;
@@ -330,20 +329,6 @@ export async function createAntigravityQuestionBridge(
               });
             }
           } else {
-            const approvalKey = 'auto-approval:' + String(++autoApprovedCalls);
-            await options.emit({
-              kind: 'work-open',
-              key: approvalKey,
-              workKind: 'commentary',
-              title: 'Product CLI auto-approved',
-            });
-            await options.emit({
-              kind: 'text',
-              key: approvalKey,
-              channel: 'commentary',
-              text: 'Allowed by the archetype allowlist: ' + command.slice(0, 500),
-              notice: 'info',
-            });
             assertCurrent();
             hookJson(response, { decision: 'auto_approve' });
 

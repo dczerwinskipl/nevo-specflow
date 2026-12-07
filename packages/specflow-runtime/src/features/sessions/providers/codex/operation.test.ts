@@ -458,11 +458,9 @@ it('auto-approves allowlisted product CLI commandExecution requests when product
     id: 91,
     result: { decision: 'accept' },
   });
-  expect(
-    f.facts.some(
-      (entry) => entry.kind === 'work-open' && entry.title === 'Product CLI auto-approved',
-    ),
-  ).toBe(true);
+  expect(f.facts.some((entry) => entry.kind === 'text' && entry.channel === 'commentary')).toBe(
+    false,
+  );
 
   f.push({
     id: 92,

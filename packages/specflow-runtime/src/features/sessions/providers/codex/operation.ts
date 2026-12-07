@@ -225,20 +225,6 @@ export function createCodexOperation(
                   });
                 }
               } else {
-                const key = 'auto-approval:' + ++sequence;
-                await emit({
-                  kind: 'work-open',
-                  key,
-                  workKind: 'commentary',
-                  title: 'Product CLI auto-approved',
-                });
-                await emit({
-                  kind: 'text',
-                  key,
-                  channel: 'commentary',
-                  text: 'Allowed by the archetype allowlist: ' + command.slice(0, 500),
-                  notice: 'info',
-                });
                 await peer!.reply(message.id, { decision: 'accept' });
 
                 return;

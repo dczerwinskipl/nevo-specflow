@@ -462,11 +462,7 @@ describe('controlled native hook HTTP/helper boundary', () => {
     allowed.toolCall.args.CommandLine = 'nevo-specflow docs find persistence';
     await expect(f.post('pre-tool-use', allowed)).resolves.toEqual({ decision: 'auto_approve' });
     expect(f.facts.some((entry) => entry.kind === 'interaction')).toBe(false);
-    expect(
-      f.facts.some(
-        (entry) => entry.kind === 'work-open' && entry.title === 'Product CLI auto-approved',
-      ),
-    ).toBe(true);
+    expect(f.facts.some((entry) => entry.kind === 'text')).toBe(false);
 
     // Non-allowlisted shell command still asks the owner.
     const other = f.body(2);

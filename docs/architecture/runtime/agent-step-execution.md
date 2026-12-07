@@ -326,14 +326,15 @@ for every command of the table; other providers none). `planPermissionAllowlist`
 
 Every supported driver judges candidate shell commands fail-closed through `judgeAgentCliCommand`
 (parsed for the provider's confirmed shell flavour — POSIX sh/Git Bash or a strict PowerShell
-subset that refuses typographic quotes, Unicode dashes, here-documents, input redirection, quote
-doubling and ambiguous backslash-quote sequences — joined by `&&`, `;`, `|` or new lines, with an
-optional leading absolute `cd` and literal words only), checks paths with
-`commandPathsInsideWorkspace` using the same shell flavour (so Git Bash `/c/...` drive mapping is
-never applied to PowerShell; `cd` and read files stay inside the worktree, outputs go only into its
-scratch folder, relative paths require the leading absolute `cd`; `command-paths.ts`), and verifies
-`nevo-specflow` on `PATH` via `productCliGuard` (no relative or empty `PATH` entry, no entry or
-resolved executable inside the workspace; `cli-path.ts`).
+subset that refuses typographic quotes, Unicode dashes, `%` anywhere for Windows `.cmd` shim
+safety, here-documents, input redirection, quote doubling and ambiguous backslash-quote sequences —
+joined by `&&`, `;`, `|` or new lines, with an optional leading absolute `cd` and literal words
+only), checks paths with `commandPathsInsideWorkspace` using the same shell flavour (so Git Bash
+`/c/...` drive mapping is never applied to PowerShell; `cd` and read files stay inside the
+worktree, outputs go only into its scratch folder, relative paths require the leading absolute
+`cd`; `command-paths.ts`), and verifies `nevo-specflow` on `PATH` via `productCliGuard` (no
+relative or empty `PATH` entry, no entry or resolved executable inside the workspace;
+`cli-path.ts`). When a provider cannot confirm its command shell, auto-approval fails closed.
 
 Provider behavior differs for commands that are **not** allowlisted or when CLI trust fails:
 
@@ -346,11 +347,14 @@ Provider behavior differs for commands that are **not** allowlisted or when CLI 
   returned with `{ decision: 'auto_approve' }` after workspace revalidation and `productCliGuard`
   verification. Any other command, or any allowlisted command when CLI trust fails (with a one-time
   warning in the Turn), is escalated to the owner as a one-shot permission interaction.
-- **Codex:** allowlisted product CLI calls on `item/commandExecution/requestApproval` are answered
-  with `{ decision: 'accept' }` when `cwd` and command paths stay inside the worktree and
-  `productCliGuard` succeeds. Any other command, or any allowlisted command when CLI trust fails
-  (with a one-time warning in the Turn), is declined (`{ decision: 'decline' }`) because Codex does
-  not expose an owner host-shell approval prompt.
+- **Codex:** in `workspace-write` mode on platforms with a confirmed shell (POSIX; Windows fails
+  closed because Codex does not confirm which shell interprets `commandExecution/requestApproval`),
+  allowlisted product CLI calls with no `additionalPermissions`, no `networkApprovalContext`, and
+  `'accept'` in `availableDecisions` (when present) are answered with `{ decision: 'accept' }` when
+  `cwd` and command paths stay inside the worktree and `productCliGuard` succeeds. Any other
+  command, or any allowlisted command when CLI trust fails (with a one-time warning in the Turn),
+  is declined (`{ decision: 'decline' }`) because Codex does not expose an owner host-shell
+  approval prompt.
 
 ## Redaction
 

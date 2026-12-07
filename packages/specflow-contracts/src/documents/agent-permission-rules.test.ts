@@ -145,6 +145,8 @@ describe('judgeAgentCliCommand', () => {
     'nevo-specflow tasks list S,T',
     'nevo-specflow tasks list S #comment',
     'nevo-specflow tasks list %PATH%',
+    'nevo-specflow workflow finish S --feedback "leak %PATH%"',
+    "nevo-specflow workflow finish S --feedback 'leak %PATH%'",
     'nevo-specflow tasks list ^S',
     "nevo-specflow specs documents save S d --stdin <<'EOF'\nhi\nEOF",
     'nevo-specflow tasks list S < in.txt',

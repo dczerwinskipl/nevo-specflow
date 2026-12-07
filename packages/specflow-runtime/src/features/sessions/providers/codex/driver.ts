@@ -514,8 +514,9 @@ export function createCodexDriver(
 
             return nativeHome;
           },
-          // Codex executes shell commands in PowerShell on Windows and POSIX sh on Linux/macOS.
-          commandShell: process.platform === 'win32' ? 'powershell' : 'posix',
+          // Codex's shell is POSIX sh on Linux/macOS; on Windows Codex does not confirm whether
+          // `commandExecution/requestApproval` runs under PowerShell, cmd.exe or bash, so fail closed.
+          ...(process.platform === 'win32' ? {} : { commandShell: 'posix' as const }),
           productCli: () =>
             checkProductCli
               ? checkProductCli()

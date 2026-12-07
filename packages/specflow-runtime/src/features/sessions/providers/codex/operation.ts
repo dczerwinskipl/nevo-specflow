@@ -177,8 +177,20 @@ export function createCodexOperation(
             const requestCwd =
               typeof message.params.cwd === 'string' ? message.params.cwd : undefined;
             const shell = options.commandShell;
+            const availableDecisions = message.params.availableDecisions;
+            const acceptAvailable =
+              availableDecisions === undefined ||
+              (Array.isArray(availableDecisions) && availableDecisions.includes('accept'));
+            const noExtraPermissions =
+              message.params.additionalPermissions == null &&
+              message.params.networkApprovalContext == null;
             const judgement =
-              invocation.permissions && command && shell
+              invocation.selection.mode === 'workspace-write' &&
+              invocation.permissions &&
+              command &&
+              shell &&
+              acceptAvailable &&
+              noExtraPermissions
                 ? judgeAgentCliCommand(command, invocation.permissions.allow, { shell })
                 : undefined;
             if (

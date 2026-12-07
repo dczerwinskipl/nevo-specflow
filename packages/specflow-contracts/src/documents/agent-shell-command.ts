@@ -84,6 +84,12 @@ function tokenize(command: string, shell: AgentShellFlavour = 'posix'): Token[] 
     refuse('It contains typographic quotes or dashes that PowerShell interprets specially.');
   }
 
+  // On Windows, `nevo-specflow` may execute through a `.cmd` shim where `cmd.exe` expands `%VAR%`
+  // even inside quoted arguments. Refuse `%` anywhere in PowerShell mode.
+  if (shell === 'powershell' && command.includes('%')) {
+    refuse('It contains "%" which Windows .cmd shims expand even inside quotes.');
+  }
+
   const tokens: Token[] = [];
   /** Here-documents whose bodies start after the current line: their delimiters, in order. */
   const pendingBodies: string[] = [];

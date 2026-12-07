@@ -416,6 +416,28 @@ describe('controlled native hook HTTP/helper boundary', () => {
     expect(f.facts).toEqual([]);
   });
 
+  it('opens interaction work before admitting a run_command permission interaction', async () => {
+    const f = await fixture();
+    const native = f.post('pre-tool-use', f.body());
+    const fact = await f.permission();
+    expect(f.facts).toEqual([
+      {
+        kind: 'work-open',
+        key: fact.key,
+        workKind: 'interaction',
+        title: 'run_command',
+        operation: 'command',
+      },
+      fact,
+    ]);
+    await f.bridge.respond(fact.key, {
+      requestId: randomUUID(),
+      kind: 'permission',
+      decision: 'allow',
+    });
+    await expect(native).resolves.toEqual({ decision: 'auto_approve' });
+  });
+
   it('expires a disconnected permission without replaying its answer', async () => {
     const f = await fixture();
     const abort = new AbortController();

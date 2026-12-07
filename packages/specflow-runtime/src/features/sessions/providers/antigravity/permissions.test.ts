@@ -98,14 +98,12 @@ describe('native Antigravity hook policy', () => {
     for (const changes of [
       { ServerName: 'external' },
       { ToolName: 'other' },
-      { toolAction: undefined },
+      { toolAction: 123 },
+      { toolSummary: 123 },
       { unknown: true },
       { Arguments: { question: '' } },
     ]) {
       const changed = { ...args, ...changes };
-      if (changed.toolAction === undefined) {
-        delete (changed as Record<string, unknown>).toolAction;
-      }
 
       await expect(
         prepareAntigravityPermission(f.hook('call_mcp_tool', changed), f.context),
@@ -354,5 +352,78 @@ describe('native Antigravity hook policy', () => {
         nativeTools: ['write_to_file'],
       }),
     ).rejects.toThrow('not declared by initialization');
+  });
+
+  it('admits Antigravity 1.5.25 run_command without Cwd/toolAction and with bounded NotificationTimeoutSeconds', async () => {
+    const f = await fixture();
+    const result = await prepareAntigravityPermission(
+      {
+        ...f.hook('run_command', {
+          CommandLine: 'nevo-specflow docs find persistence',
+          WaitMsBeforeAsync: 10000,
+          NotificationTimeoutSeconds: 30,
+          toolSummary: 'Find persistence docs',
+        }),
+        cwd: f.workspace,
+      },
+      f.context,
+    );
+    expect(result.interaction).toMatchObject({
+      kind: 'permission',
+      action: {
+        operation: 'command',
+        command: 'nevo-specflow docs find persistence',
+        cwd: '.',
+      },
+    });
+
+    await expect(
+      prepareAntigravityPermission(
+        {
+          ...f.hook('run_command', {
+            CommandLine: 'echo bad',
+            WaitMsBeforeAsync: 10000,
+            toolSummary: 'Bad cwd',
+          }),
+          cwd: f.outside,
+        },
+        f.context,
+      ),
+    ).rejects.toThrow();
+  });
+
+  it('admits Antigravity 1.5.25 call_mcp_tool without toolAction or toolSummary', async () => {
+    const f = await fixture();
+    const askUser = await prepareAntigravityPermission(
+      f.hook('call_mcp_tool', {
+        ServerName: 'specflow-interactions',
+        ToolName: 'ask_user',
+        Arguments: { question: 'Proceed?' },
+      }),
+      f.context,
+    );
+    expect(askUser.decision).toEqual({ decision: 'allow' });
+
+    const discovery = await prepareAntigravityPermission(
+      f.hook('call_mcp_tool', {
+        ServerName: 'specflow-discovery',
+        ToolName: 'list_directory',
+        Arguments: { path: '.' },
+      }),
+      { ...f.context, discoveryEnabled: true },
+    );
+    expect(discovery.decision).toEqual({ decision: 'allow' });
+
+    await expect(
+      prepareAntigravityPermission(
+        f.hook('call_mcp_tool', {
+          ServerName: 'specflow-interactions',
+          ToolName: 'ask_user',
+          Arguments: { question: 'Proceed?' },
+          extraField: 'nope',
+        }),
+        f.context,
+      ),
+    ).rejects.toThrow('Native MCP inventory mismatch.');
   });
 });

@@ -200,12 +200,13 @@ export async function prepareAntigravityPermission(
   const fields = Object.keys(args);
   const step = body.stepIdx as number;
   if (tool.name === 'call_mcp_tool') {
-    const expected = ['Arguments', 'ServerName', 'ToolName', 'toolAction', 'toolSummary'];
+    const allowed = ['Arguments', 'ServerName', 'ToolName', 'toolAction', 'toolSummary'];
     if (
-      fields.length !== expected.length ||
-      !fields.every((key) => expected.includes(key)) ||
-      typeof args.toolAction !== 'string' ||
-      typeof args.toolSummary !== 'string'
+      !fields.every((key) => allowed.includes(key)) ||
+      typeof args.ServerName !== 'string' ||
+      typeof args.ToolName !== 'string' ||
+      (args.toolAction !== undefined && typeof args.toolAction !== 'string') ||
+      (args.toolSummary !== undefined && typeof args.toolSummary !== 'string')
     ) {
       throw new Error('Native MCP inventory mismatch.');
     }
@@ -257,6 +258,7 @@ export async function prepareAntigravityPermission(
         'CommandLine',
         'Cwd',
         'WaitMsBeforeAsync',
+        'NotificationTimeoutSeconds',
         'toolSummary',
         'toolAction',
         'BypassSandbox',
@@ -266,24 +268,35 @@ export async function prepareAntigravityPermission(
   ) {
     if (
       typeof args.CommandLine !== 'string' ||
-      typeof args.Cwd !== 'string' ||
+      (args.Cwd !== undefined && typeof args.Cwd !== 'string') ||
+      (args.Cwd === undefined &&
+        body.cwd !== undefined &&
+        (typeof body.cwd !== 'string' ||
+          !isAbsolute(body.cwd) ||
+          relative(resolve(body.cwd), resolve(context.workspace)) !== '')) ||
       !args.CommandLine.trim() ||
       Buffer.byteLength(args.CommandLine) > 7000 ||
       (args.BypassSandbox !== undefined && args.BypassSandbox !== false) ||
       (args.IsDaemon !== undefined && args.IsDaemon !== false) ||
       typeof args.toolSummary !== 'string' ||
-      typeof args.toolAction !== 'string' ||
+      (args.toolAction !== undefined && typeof args.toolAction !== 'string') ||
       typeof args.WaitMsBeforeAsync !== 'number' ||
       !Number.isSafeInteger(args.WaitMsBeforeAsync) ||
       args.WaitMsBeforeAsync < 1 ||
-      args.WaitMsBeforeAsync > MAX_WAIT_BEFORE_ASYNC_MS
+      args.WaitMsBeforeAsync > MAX_WAIT_BEFORE_ASYNC_MS ||
+      (args.NotificationTimeoutSeconds !== undefined &&
+        (typeof args.NotificationTimeoutSeconds !== 'number' ||
+          !Number.isSafeInteger(args.NotificationTimeoutSeconds) ||
+          args.NotificationTimeoutSeconds < 1 ||
+          args.NotificationTimeoutSeconds > 3600))
     ) {
       throw new Error('Unsupported native background command.');
     }
 
-    target = args.Cwd;
+    const commandCwd = typeof args.Cwd === 'string' ? args.Cwd : context.workspace;
+    target = commandCwd;
     directory = true;
-    const cwd = relative(context.workspace, args.Cwd).split(sep).join('/') || '.';
+    const cwd = relative(context.workspace, commandCwd).split(sep).join('/') || '.';
     interaction = {
       kind: 'permission',
       prompt:

@@ -773,28 +773,34 @@ describe('Antigravity separate Specification worktrees', () => {
           };
         },
         async *lines() {
-          yield JSON.stringify({
-            event: 'init',
-            conversation_id: 'worktree-native',
-            init: {
-              cwd: worktree,
-              permission_mode: 'proceed-in-sandbox',
-              tools: ['view_file', 'write_to_file', 'run_command', 'call_mcp_tool'],
-            },
-          });
-          await input.promise;
-          if (stopped) {
-            return;
-          }
-
-          yield JSON.stringify({
-            event: 'result',
-            result: {
+          try {
+            yield JSON.stringify({
+              event: 'init',
               conversation_id: 'worktree-native',
-              status: 'SUCCESS',
-              response: 'done',
-            },
-          });
+              init: {
+                cwd: worktree,
+                permission_mode: 'proceed-in-sandbox',
+                tools: ['view_file', 'write_to_file', 'run_command', 'call_mcp_tool'],
+              },
+            });
+            await input.promise;
+            if (stopped) {
+              return;
+            }
+
+            yield JSON.stringify({
+              event: 'result',
+              result: {
+                conversation_id: 'worktree-native',
+                status: 'SUCCESS',
+                response: 'done',
+              },
+            });
+          } finally {
+            // Mirrors owned-process.ts: stdout EOF disposes the owned process and closes its scope
+            // during graceful drain before reader.next() returns { done: true }.
+            await options.scope.close();
+          }
         },
       } as unknown as Awaited<ReturnType<typeof launchOwnedProcess>>);
     });

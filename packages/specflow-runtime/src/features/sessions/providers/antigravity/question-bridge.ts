@@ -38,6 +38,7 @@ export async function createAntigravityQuestionBridge(
     invocation: Pick<Invocation, 'sessionId' | 'turnId' | 'invocationId'>;
     emit: EmitFact;
     signal: AbortSignal;
+    onRejected?: (reason: string) => void;
     permissionContext?: () => AntigravityPermissionContext | undefined;
     discovery?: Pick<
       Parameters<typeof createAntigravityDiscovery>[0],
@@ -78,6 +79,7 @@ export async function createAntigravityQuestionBridge(
     emit: options.emit,
     signal: options.signal,
     onQuestion: nativeBusy,
+    onRejected: options.onRejected,
     onClose: () => {
       discovery?.cancel();
       idle.reject(expired());
@@ -280,6 +282,11 @@ export async function createAntigravityQuestionBridge(
         const answer = await transport.requestInteraction({
           keyPrefix: 'antigravity-permission',
           interaction: permission.interaction,
+          title:
+            permission.interaction.action?.operation === 'command' ? 'run_command' : 'Permission',
+          ...(permission.interaction.action?.operation === 'command'
+            ? { operation: 'command' as const }
+            : {}),
           response,
           revalidate: async (signal) => {
             signal.throwIfAborted();
@@ -303,12 +310,27 @@ export async function createAntigravityQuestionBridge(
         });
         response.writeHead(200, { 'content-type': 'application/json' });
         response.end(answer);
-      } catch {
+      } catch (error) {
+        options.onRejected?.(
+          `Antigravity interaction failed on ${route}: ${error instanceof Error ? error.message : 'unknown error'}`,
+        );
         if (!response.destroyed && !response.headersSent) {
           hookJson(response, { decision: 'deny' });
         }
       }
-    } catch {
+    } catch (error) {
+      const toolCall =
+        envelope.toolCall && typeof envelope.toolCall === 'object'
+          ? (envelope.toolCall as Record<string, unknown>)
+          : undefined;
+      const toolName = typeof toolCall?.name === 'string' ? toolCall.name : 'none';
+      const argKeys =
+        toolCall?.args && typeof toolCall.args === 'object' && !Array.isArray(toolCall.args)
+          ? Object.keys(toolCall.args).join(',')
+          : '';
+      options.onRejected?.(
+        `Antigravity hook denied on ${route} (tool=${toolName}, argKeys=[${argKeys}]): ${error instanceof Error ? error.message : 'unknown error'}`,
+      );
       if (!response.destroyed && !response.headersSent) {
         hookJson(response, { decision: 'deny' });
       }

@@ -33,7 +33,6 @@ export function antigravityArguments(
     '--output-format',
     'stream-json',
     '--disable-slash-commands',
-    '--sandbox',
     '--mode',
     mode.nativeMode,
   ];

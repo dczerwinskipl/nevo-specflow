@@ -169,6 +169,7 @@ export function createSessionsFeature(
             executable: antigravity.executable,
             // File hooks hold native path identities; commands need one-shot host approval.
             managedWrites: effects !== undefined,
+            logRejection: (reason) => app.log.warn({ provider: 'antigravity' }, reason),
           }),
         );
       }

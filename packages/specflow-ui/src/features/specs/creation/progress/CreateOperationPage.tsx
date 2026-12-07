@@ -132,6 +132,12 @@ export function CreateOperationPage({
     created?.firstStep?.step.title ?? ownDraft?.agent?.firstStepTitle ?? undefined;
   const agentResult = created?.firstStep;
   const agentNotStarted = agentResult?.status === 'not-started' ? agentResult : undefined;
+  // Files left uncommitted keep the page open although the agent started: its Session is offered
+  // beside the Specification, as the page would otherwise have opened it.
+  const stayedSession =
+    created?.uncommitted && agentResult?.status === 'started' && onOpenSession
+      ? agentResult.sessionId
+      : undefined;
   // The step that runs now: the subtitle names it instead of a generic line.
   const runningStep = working ? createRunningStepTitle(progress.steps, firstStepTitle) : undefined;
 
@@ -389,9 +395,14 @@ export function CreateOperationPage({
                 {`${t('workflowExecution.now.runWithAgent')}…`}
               </Button>
             )}
+            {stayedSession !== undefined && onOpenSession && (
+              <Button onClick={() => onOpenSession(stayedSession)}>
+                {t('create.page.openSession')}
+              </Button>
+            )}
             {created && (
               <Button
-                variant={agentNotStarted ? 'secondary' : 'primary'}
+                variant={agentNotStarted || stayedSession !== undefined ? 'secondary' : 'primary'}
                 onClick={() => onOpen(created)}
               >
                 {t('create.page.openSpecification')}

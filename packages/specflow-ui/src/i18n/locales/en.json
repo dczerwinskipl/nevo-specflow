@@ -1093,6 +1093,7 @@
         "workingNew": "Preparing a new workspace and the specification.",
         "completedUncommitted": "Done, but the files are not committed yet.",
         "agentStarted": "The agent started {{step}}. Opening its session…",
+        "agentStartedUncommitted": "The agent started {{step}}, but the files are not committed yet.",
         "agentNotStarted": "The specification exists. The agent is not running.",
         "unconfirmed": {
           "busy": "SpecFlow was busy or recovering from a stop and did not confirm the result.",
@@ -1103,6 +1104,7 @@
       },
       "leaveNote": "You can leave this page. Creation continues on the server, and you can return to check its status from the specification list.",
       "openSpecification": "Open specification",
+      "openSession": "Open session",
       "backToForm": "Back to form",
       "tryAgain": "Try again",
       "backToCreate": "Back to Create",

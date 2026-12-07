@@ -258,7 +258,10 @@ vertically centred in the tile.
   name, goal, archetype, workspace and agent. Leaving Create altogether still asks first.
 - **Progress.** The checklist ends with **Starting the agent on <step>**. The Runtime owns the start
   ([ADR 0026, D22](../../architecture/decisions/0026-agent-step-execution.md#d22--create-can-start-the-first-step-with-an-agent-supersedes-dogfood-d5)),
-  so the page says it can be left. When the agent started, its Session opens with a toast.
+  so the page says it can be left. When the agent started, its Session opens with a toast. When the
+  specification files stay uncommitted (Git disabled), the page stays instead, so the note about them
+  is read first, and offers **Open session** (main: the agent is already working) beside **Open
+  specification**.
 - **The agent did not start.** The page stays: the specification exists, the agent row reads **The
   agent did not start <step>** with an attention marker, the alert says why and how to fix it (the
   Run with agent blocker copy), and the actions are **Run with agent…** (the existing dialog, with

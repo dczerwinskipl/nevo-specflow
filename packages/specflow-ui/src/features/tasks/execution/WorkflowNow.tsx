@@ -21,6 +21,8 @@ import { agentUnavailableWhy, blockerKeyOf } from './agent/agentBlockerKey';
 import { useAgentAttemptNow } from './agent/AgentAttemptNow';
 import { CheckoutHoldNote } from './agent/CheckoutHoldNote';
 import { offersAgent } from './agent/agentOption';
+import type { AgentStartOutcome } from './agent/useAgentStart';
+import { useOpenSession } from './agent/useOpenSession';
 import { ReturnStepDialog } from './ReturnStepDialog';
 import { StartTaskDialog, type PinPreview } from './StartTaskDialog';
 import type { NowLinks } from './StartBlockerLines';
@@ -123,6 +125,15 @@ export function WorkflowNow({
   const commands = useWorkflowCommands(subject);
   const { actions, position } = projection;
   const agentNow = useAgentAttemptNow({ subject, projection, links, headingId });
+  // A start the owner sent opens the agent's Session; an earlier attempt it turned out to be (no
+  // Session named) stays here, where the Now block shows that attempt and its Session.
+  const openSession = useOpenSession();
+  const openStarted = (result: AgentStartOutcome) => {
+    if (result.kind !== 'earlier-attempt') {
+      openSession?.(result.sessionId);
+    }
+  };
+
   const finish = actions.finish;
   const attemptKey = finish ? attemptKeyOf(finish) : '';
   const [dialog, setDialog] = useState<'start' | 'finish' | 'return' | 'agent' | 'hand'>();
@@ -724,6 +735,7 @@ export function WorkflowNow({
           step={{ id: next.step.id, title: next.step.title }}
           archetype={next.agent.launch?.archetype}
           open
+          onStarted={openStarted}
           onOpenChange={(open) => !open && setDialog(undefined)}
         />
       ) : null}
@@ -734,6 +746,7 @@ export function WorkflowNow({
           archetype={hand.agent.launch?.archetype}
           handOver={{ attempt: hand.attempt }}
           open
+          onStarted={openStarted}
           onOpenChange={(open) => !open && setDialog(undefined)}
         />
       ) : null}

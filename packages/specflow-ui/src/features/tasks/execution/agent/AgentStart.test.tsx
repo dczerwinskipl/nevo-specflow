@@ -9,6 +9,7 @@ import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { createSpecFlowAppServices } from '../../../../services';
 import { TestServicesRouterContext } from '../../../../../test-support/app/TestServicesRouterContext';
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
+import { pushedLocations } from '../../../../../test-support/app/pushedLocations';
 import { managedProviders } from '../../../sessions/start/catalogue/providerDescriptors.stories-support';
 import { fakeTaskAuthoringApi } from '../../authoring/authoring.test-support';
 import type { WorkflowExecutionApi } from '../api';
@@ -71,9 +72,12 @@ function renderNow(
     },
   });
 
-  return render(
+  // Where a start that went through takes the owner (the agent's Session).
+  const { history, pushed: opened } = pushedLocations();
+
+  const rendered = render(
     <QueryClientProvider client={createSpecFlowQueryClient()}>
-      <TestServicesRouterContext services={services}>
+      <TestServicesRouterContext services={services} history={history}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
           <WorkflowNow
             subject={{ specId: SPEC, taskId: TASK }}
@@ -86,6 +90,8 @@ function renderNow(
       </TestServicesRouterContext>
     </QueryClientProvider>,
   );
+
+  return { ...rendered, opened };
 }
 
 async function openDialog() {
@@ -133,7 +139,7 @@ describe('Run with agent entry', () => {
 });
 
 describe('Run with agent dialog', () => {
-  it('reads the check when it opens and starts a new Session with the chosen agent', async () => {
+  it('reads the check when it opens, starts a new Session with the chosen agent and opens it', async () => {
     const check = vi.fn(() => Promise.resolve(checkOf(agentOptions.fresh)));
     const startAgent = vi.fn(() =>
       Promise.resolve({
@@ -147,7 +153,10 @@ describe('Run with agent dialog', () => {
         session: 'fresh' as const,
       }),
     );
-    renderNow(agentOptions.fresh, { checkAgentExecution: check, startAgentExecution: startAgent });
+    const { opened } = renderNow(agentOptions.fresh, {
+      checkAgentExecution: check,
+      startAgentExecution: startAgent,
+    });
     expect(check).not.toHaveBeenCalled();
 
     const dialog = await openDialog();
@@ -177,6 +186,42 @@ describe('Run with agent dialog', () => {
     });
     expect(typeof body.requestId).toBe('string');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    // Its Session opens as a new entry: Back returns to the Task.
+    await waitFor(() => expect(opened).toEqual(['/sessions/s1?collection=current']));
+  });
+
+  it('opens nothing for a start answered after the owner left the screen', async () => {
+    let answer: (
+      result: Awaited<ReturnType<WorkflowExecutionApi['startAgentExecution']>>,
+    ) => void = () => undefined;
+    const startAgent = vi.fn<WorkflowExecutionApi['startAgentExecution']>(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    const { opened, unmount } = renderNow(agentOptions.fresh, {
+      checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.fresh)),
+      startAgentExecution: startAgent,
+    });
+
+    const dialog = await openDialog();
+    await within(dialog).findByRole('radio', { name: /Claude/ });
+    fireEvent.click(footerOf(dialog)[1]!);
+    await waitFor(() => expect(startAgent).toHaveBeenCalledTimes(1));
+    unmount();
+    await act(async () => {
+      answer({
+        kind: 'started',
+        subject: { kind: 'task', specId: SPEC, taskId: TASK },
+        attemptId: 'a1',
+        step: 'implement',
+        attempt: 2,
+        sessionId: 's1',
+        turnId: 't1',
+        session: 'fresh',
+      });
+      // Long enough for the start's refresh and its callbacks to run.
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
+    expect(opened).toEqual([]);
   });
 
   it('continues the earlier Session in its own work mode: no picker, nothing but the step is sent', async () => {
@@ -567,7 +612,10 @@ describe('Run with agent dialog', () => {
     const startAgent = vi.fn<WorkflowExecutionApi['startAgentExecution']>(() =>
       Promise.reject(lostAnswer),
     );
-    renderNow(agentOptions.fresh, { checkAgentExecution: check, startAgentExecution: startAgent });
+    const { opened } = renderNow(agentOptions.fresh, {
+      checkAgentExecution: check,
+      startAgentExecution: startAgent,
+    });
     const bodies = () => startAgent.mock.calls.map(([, body]) => body);
 
     const dialog = await openDialog();
@@ -588,6 +636,8 @@ describe('Run with agent dialog', () => {
     fireEvent.click(footerOf(dialog)[1]!);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(startAgent).toHaveBeenCalledTimes(2);
+    // No Session is named for that attempt: the owner stays on the Now block, which shows it.
+    expect(opened).toEqual([]);
   });
 
   it('starts a new request for another choice when the lost one started nothing', async () => {

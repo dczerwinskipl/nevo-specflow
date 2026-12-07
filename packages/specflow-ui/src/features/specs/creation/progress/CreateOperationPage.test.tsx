@@ -101,6 +101,7 @@ function renderPage(
   const onOpen = vi.fn();
   const onBackToForm = vi.fn();
   const onBackToSpecifications = vi.fn();
+  const onOpenSession = vi.fn();
   const client = {
     post: http.post ?? vi.fn(),
     get: http.get ?? vi.fn(),
@@ -129,6 +130,7 @@ function renderPage(
                   onOpen={open}
                   onBackToForm={onBackToForm}
                   onBackToSpecifications={onBackToSpecifications}
+                  onOpenSession={onOpenSession}
                 />
               </AppShell>
             </AppWorkspaceProvider>
@@ -144,6 +146,7 @@ function renderPage(
     onOpen,
     onBackToForm,
     onBackToSpecifications,
+    onOpenSession,
     rerender: () => view.rerender(tree),
     /** As a route does: a new `onOpen` function on every render. */
     rerenderWithNewOnOpen: () => view.rerender(treeWith((value) => void onOpen(value))),
@@ -528,6 +531,36 @@ describe('CreateOperationPage', () => {
     expect(onOpen).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Open specification' }));
     expect(onOpen).toHaveBeenCalledWith(uncommitted);
+  });
+
+  it('created but not committed while the agent started: stays, and offers its Session beside the specification', async () => {
+    store({ target: { kind: 'existing', workspaceId: created.workspaceId } });
+    const startedUncommitted: CreatedSpec = {
+      ...created,
+      uncommitted: true,
+      firstStep: {
+        status: 'started',
+        step: { id: 'gather', title: 'Gather requirements' },
+        sessionId: 'session-1',
+        attemptId: 'attempt-1',
+      },
+    };
+    const { onOpen, onOpenSession } = renderPage({
+      post: vi.fn().mockResolvedValue(startedUncommitted),
+      get: vi.fn().mockRejectedValue(httpError(404, 'CREATE_NOT_FOUND')),
+    });
+    await screen.findByText('The specification files are not committed');
+    // The page stays, so it never says the Session is being opened.
+    expect(screen.queryByText(/Opening its session/)).toBeNull();
+    const actions = screen
+      .getAllByRole('button')
+      .map((button) => button.textContent)
+      .filter((label) => label === 'Open session' || label === 'Open specification');
+    expect(actions).toEqual(['Open session', 'Open specification']);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open session' }));
+    expect(onOpenSession).toHaveBeenCalledWith('session-1');
+    expect(onOpen).not.toHaveBeenCalled();
   });
 
   it('success: the button opens the specification at once', async () => {

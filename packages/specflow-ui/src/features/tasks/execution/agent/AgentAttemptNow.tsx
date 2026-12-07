@@ -1,5 +1,4 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { useRouter } from '@tanstack/react-router';
 import { Trans, useTranslation } from 'react-i18next';
 import { CircleStop } from 'lucide-react';
 import { Button, InlineNote, Typography, type StatusTone } from '@nevo/ui';
@@ -30,6 +29,7 @@ import { useSessionFacts } from './useSessionFacts';
 import { AttemptCommitNote } from './AttemptCommitNote';
 import { TakeOverDialog } from './TakeOverDialog';
 import { ContinueDialog } from './ContinueDialog';
+import { useOpenSession } from './useOpenSession';
 import {
   useConfirmationAttemptCommit,
   useFinishedAttemptCommit,
@@ -75,24 +75,12 @@ function OpenSessionButton({
   readonly sessionId: string;
   readonly label: string;
 }) {
-  const router = useRouter({ warn: false });
-  if (!router) {
+  const openSession = useOpenSession();
+  if (!openSession) {
     return null;
   }
 
-  return (
-    <Button
-      onClick={() =>
-        void router.navigate({
-          to: '/sessions/$sessionId',
-          params: { sessionId },
-          search: { collection: 'current' },
-        })
-      }
-    >
-      {label}
-    </Button>
-  );
+  return <Button onClick={() => openSession(sessionId)}>{label}</Button>;
 }
 
 /** What an agent's attempt (or its result waiting for the owner) adds to the Now block. */
@@ -328,6 +316,12 @@ function useAgentAttemptNowParts({
   const { position, agentAttempt: view, actions } = projection;
   const attemptCommit = useFinishedAttemptCommit(subject, projection);
   const confirmationCommit = useConfirmationAttemptCommit(subject, projection);
+  // A Continue or Retry start that went through opens the Session the agent now works in. Per call,
+  // so a start that settles after the owner left this screen does not take them anywhere.
+  const openSession = useOpenSession();
+  const openStarted = {
+    onSuccess: (result: { readonly sessionId: string }) => openSession?.(result.sessionId),
+  };
   const { t, i18n } = useTranslation();
   const commands = useAgentAttemptCommands(subject, headingId);
   const titles = useAgentTitles(subject.specId);
@@ -937,7 +931,7 @@ function useAgentAttemptNowParts({
               onClick={() => {
                 // A missing Turn is retried as it was; a Continue asks for an optional note first.
                 if (missing) {
-                  commands.continueAttempt.mutate(sent);
+                  commands.continueAttempt.mutate(sent, openStarted);
                 } else {
                   commands.continueAttempt.reset();
                   setContinuingWithNote(true);
@@ -975,7 +969,7 @@ function useAgentAttemptNowParts({
               onContinue={(note) =>
                 commands.continueAttempt.mutate(
                   { ...sent, ...(note !== undefined ? { note } : {}) },
-                  { onSettled: () => setContinuingWithNote(false) },
+                  { ...openStarted, onSettled: () => setContinuingWithNote(false) },
                 )
               }
             />

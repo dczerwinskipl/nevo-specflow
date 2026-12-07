@@ -629,6 +629,7 @@ export function createAntigravityDriver(
               invocation.invocationId,
             );
             let launched = false;
+            let bridge: Awaited<ReturnType<typeof createAntigravityQuestionBridge>> | undefined;
             try {
               const helper =
                 dependencies.helper ??
@@ -637,7 +638,7 @@ export function createAntigravityDriver(
                     ? import.meta.resolve('@nevo/specflow-runtime/antigravity-hook')
                     : new URL('./antigravity-hook.js', import.meta.url),
                 );
-              const bridge = await createAntigravityQuestionBridge({
+              bridge = await createAntigravityQuestionBridge({
                 invocation: {
                   sessionId: invocation.sessionId,
                   turnId: invocation.turnId,
@@ -666,7 +667,6 @@ export function createAntigravityDriver(
                       }
                     : undefined,
               });
-              temporary.defer('listener', () => bridge.close());
               const configurationPath = await temporary.temporaryFile(
                 'hook-client.json',
                 JSON.stringify(bridge.nativeHookClientConfiguration),
@@ -721,6 +721,7 @@ export function createAntigravityDriver(
               return { owner, interactions: bridge };
             } finally {
               if (!launched) {
+                await bridge?.close().catch(() => undefined);
                 await temporary.close();
               }
             }

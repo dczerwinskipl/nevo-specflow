@@ -117,11 +117,43 @@ describe('judgeAgentCliCommand', () => {
       paths: { cd: 'C:\\work\\repo', outputs: [], inputs: [] },
     });
     expect(
+      judgeAgentCliCommand(
+        'cd D:\\repos\\git\\nevo-worktrees\\spec-1; nevo-specflow workflow finish S --step requirements --attempt 3 --feedback "Updated overview.md"',
+        rules,
+        { shell: 'powershell' },
+      ),
+    ).toEqual({
+      kind: 'allowlisted',
+      paths: { cd: 'D:\\repos\\git\\nevo-worktrees\\spec-1', outputs: [], inputs: [] },
+    });
+    expect(
       judge('nevo-specflow workflow finish S --step b --attempt 1 --tasks-file=C:/w/t.yaml'),
     ).toEqual({
       kind: 'allowlisted',
       paths: { outputs: [], inputs: ['C:/w/t.yaml'] },
     });
+  });
+
+  it.each([
+    'nevo-specflow workflow finish S --feedback \u201cquoted\u201d',
+    'nevo-specflow workflow finish S --feedback \u2018quoted\u2019',
+    'nevo-specflow workflow finish S \u2014feedback ok',
+    'nevo-specflow workflow finish S --feedback "trailing\\"',
+    'nevo-specflow workflow finish S --feedback ""nested""',
+    "nevo-specflow workflow finish S --feedback ''nested''",
+    'nevo-specflow tasks list @splat',
+    'nevo-specflow tasks list S,T',
+    'nevo-specflow tasks list S #comment',
+    'nevo-specflow tasks list %PATH%',
+    'nevo-specflow workflow finish S --feedback "leak %PATH%"',
+    "nevo-specflow workflow finish S --feedback 'leak %PATH%'",
+    'nevo-specflow tasks list ^S',
+    "nevo-specflow specs documents save S d --stdin <<'EOF'\nhi\nEOF",
+    'nevo-specflow tasks list S < in.txt',
+  ])('refuses ambiguous PowerShell syntax fail-closed: %j', (command) => {
+    expect(judgeAgentCliCommand(command, rules, { shell: 'powershell' }).kind).toBe(
+      'not-allowlisted',
+    );
   });
 
   it.each([

@@ -1,5 +1,5 @@
 import { AGENT_COMMANDS } from './agent-commands';
-import { parseAgentShellCommand } from './agent-shell-command';
+import { parseAgentShellCommand, type AgentShellFlavour } from './agent-shell-command';
 
 /**
  * The provider permission allowlist of an agent step execution Turn (D20). The rules an archetype lists per
@@ -235,8 +235,9 @@ function fileOptionValues(argv: readonly string[]): string[] | undefined {
 export function judgeAgentCliCommand(
   command: string,
   rules: readonly string[],
+  options?: { readonly shell?: AgentShellFlavour },
 ): AgentCliCommandJudgement {
-  const parsed = parseAgentShellCommand(command);
+  const parsed = parseAgentShellCommand(command, options);
   if (parsed.kind === 'refused') {
     return { kind: 'not-allowlisted', reason: parsed.reason };
   }

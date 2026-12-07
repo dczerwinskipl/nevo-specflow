@@ -14,6 +14,9 @@ function fixture(
     replyFails?: boolean;
     homeMismatch?: boolean;
     resume?: boolean;
+    permissions?: Invocation['permissions'];
+    commandShell?: Parameters<typeof createCodexOperation>[3]['commandShell'];
+    productCli?: Parameters<typeof createCodexOperation>[3]['productCli'];
   } = {},
 ) {
   const workspace = resolve('codex-owned-workspace');
@@ -49,6 +52,7 @@ function fixture(
       nativeSessionId: options.resume ? 'native-thread' : 'reservation',
       resume: options.resume === true,
     },
+    ...(options.permissions ? { permissions: options.permissions } : {}),
     beforeDispatch,
   };
   const operation = createCodexOperation(
@@ -66,6 +70,8 @@ function fixture(
     {
       workspace,
       home: () => resolve('private-home'),
+      ...(options.commandShell ? { commandShell: options.commandShell } : {}),
+      ...(options.productCli ? { productCli: options.productCli } : {}),
       beforeInput() {
         if (options.beforeInputFails) {
           throw new Error('changed installation');
@@ -427,4 +433,148 @@ it('treats an effective native policy escalation as unknown rather than successf
   await f.operation.done;
   expect(await f.operation.settlement).toMatchObject({ source: 'unverified', process: 'stopped' });
   expect(f.facts.at(-1)).toMatchObject({ kind: 'lost' });
+});
+
+it('auto-approves allowlisted product CLI commandExecution requests when productCli is trusted and declines otherwise', async () => {
+  let trusted = true;
+  const f = fixture({
+    permissions: {
+      allow: ['Bash(nevo-specflow docs find *)', 'Bash(nevo-specflow specs documents save *)'],
+    },
+    commandShell: process.platform === 'win32' ? 'powershell' : 'posix',
+    productCli: () =>
+      trusted
+        ? Promise.resolve({
+            trusted: true as const,
+            identity: { real: '/usr/local/bin/nevo-specflow', size: 1, mtimeMs: 1, sha256: 'abc' },
+          })
+        : Promise.resolve({ trusted: false as const, reason: 'CLI binary changed mid-Turn.' }),
+  });
+  await f.ready();
+  f.push({
+    id: 91,
+    method: 'item/commandExecution/requestApproval',
+    params: {
+      threadId: 'native-thread',
+      turnId: 'native-turn',
+      itemId: 'cmd-1',
+      command: 'nevo-specflow docs find persistence',
+    },
+  });
+  await vi.waitFor(() => expect(f.sent.some((frame) => frame.id === 91)).toBe(true));
+  expect(f.sent.find((frame) => frame.id === 91)).toMatchObject({
+    id: 91,
+    result: { decision: 'accept' },
+  });
+  expect(f.facts.some((entry) => entry.kind === 'text' && entry.channel === 'commentary')).toBe(
+    false,
+  );
+
+  // Non-allowlisted command, outside-workspace file/cwd, additionalPermissions, networkApprovalContext,
+  // or missing 'accept' in availableDecisions are all declined fail-closed.
+  for (const [id, params] of [
+    [92, { command: 'rm -rf /' }],
+    [
+      93,
+      {
+        command:
+          'nevo-specflow specs documents save S doc --expected-revision r --content-file ../outside.md',
+      },
+    ],
+    [94, { command: 'nevo-specflow docs find persistence', cwd: resolve('outside-workspace') }],
+    [
+      95,
+      {
+        command: 'nevo-specflow docs find persistence',
+        additionalPermissions: { network: { enabled: true } },
+      },
+    ],
+    [
+      96,
+      {
+        command: 'nevo-specflow docs find persistence',
+        networkApprovalContext: { host: 'example.com' },
+      },
+    ],
+    [
+      97,
+      {
+        command: 'nevo-specflow docs find persistence',
+        availableDecisions: ['decline'],
+      },
+    ],
+  ] as const) {
+    f.push({
+      id,
+      method: 'item/commandExecution/requestApproval',
+      params: { threadId: 'native-thread', turnId: 'native-turn', itemId: `cmd-${id}`, ...params },
+    });
+    await vi.waitFor(() => expect(f.sent.some((frame) => frame.id === id)).toBe(true));
+    expect(f.sent.find((frame) => frame.id === id)).toMatchObject({
+      id,
+      result: { decision: 'decline' },
+    });
+  }
+
+  // Once productCli trust fails mid-Turn, even allowlisted commands are declined with a one-time notice.
+  trusted = false;
+  f.push({
+    id: 98,
+    method: 'item/commandExecution/requestApproval',
+    params: {
+      threadId: 'native-thread',
+      turnId: 'native-turn',
+      itemId: 'cmd-98',
+      command: 'nevo-specflow docs find persistence',
+    },
+  });
+  await vi.waitFor(() => expect(f.sent.some((frame) => frame.id === 98)).toBe(true));
+  expect(f.sent.find((frame) => frame.id === 98)).toMatchObject({
+    id: 98,
+    result: { decision: 'decline' },
+  });
+  expect(
+    f.facts.some(
+      (entry) => entry.kind === 'work-open' && entry.title === 'Product CLI approval off',
+    ),
+  ).toBe(true);
+
+  f.push({
+    method: 'turn/completed',
+    params: { threadId: 'native-thread', turn: { id: 'native-turn', status: 'completed' } },
+  });
+  await f.operation.done;
+});
+
+it('fails closed on Codex commandExecution/requestApproval when commandShell is unconfirmed', async () => {
+  const f = fixture({
+    permissions: { allow: ['Bash(nevo-specflow docs find *)'] },
+    productCli: () =>
+      Promise.resolve({
+        trusted: true as const,
+        identity: { real: '/usr/local/bin/nevo-specflow', size: 1, mtimeMs: 1, sha256: 'abc' },
+      }),
+  });
+  await f.ready();
+  f.push({
+    id: 99,
+    method: 'item/commandExecution/requestApproval',
+    params: {
+      threadId: 'native-thread',
+      turnId: 'native-turn',
+      itemId: 'cmd-99',
+      command: 'nevo-specflow docs find persistence',
+    },
+  });
+  await vi.waitFor(() => expect(f.sent.some((frame) => frame.id === 99)).toBe(true));
+  expect(f.sent.find((frame) => frame.id === 99)).toMatchObject({
+    id: 99,
+    result: { decision: 'decline' },
+  });
+
+  f.push({
+    method: 'turn/completed',
+    params: { threadId: 'native-thread', turn: { id: 'native-turn', status: 'completed' } },
+  });
+  await f.operation.done;
 });

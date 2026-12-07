@@ -20,6 +20,7 @@ import {
   TextArea,
   Typography,
 } from '@nevo/ui';
+import { TASK_STATUS_REASON_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
 import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import {
   closableInFinishDialog,
@@ -113,7 +114,9 @@ export function FinishStepDialog({
   const focusArtifactPicker = useRef(false);
   const selected = finish.transitions.find((transition) => transition.id === draft.transitionId);
   const feedbackRequired = selected?.feedback === 'required';
-  const feedbackMissing = feedbackRequired && draft.feedback.trim() === '';
+  const feedbackLength = draft.feedback.trim().length;
+  const feedbackMissing = feedbackRequired && feedbackLength === 0;
+  const feedbackTooLong = feedbackLength > TASK_STATUS_REASON_MAX_LENGTH;
   const gates = selected?.gates ?? [];
   const gatesUnmet = gates.some((gate) => gate.status === 'unsatisfied');
   // The Engine says whether the result can be taken now; the gates are shown, not re-evaluated. A
@@ -126,7 +129,8 @@ export function FinishStepDialog({
     closableInFinishDialog(selected) &&
     stillOpenAfterFinish(selected, draft.droppedDrafts).length === 0 &&
     !gatesUnmet;
-  const blocked = !selected || feedbackMissing || (unavailable !== undefined && !closedHere);
+  const blocked =
+    !selected || feedbackMissing || feedbackTooLong || (unavailable !== undefined && !closedHere);
   // Why Finish is disabled, next to it: the detail stays where the form shows it.
   const blockedReason = (() => {
     if (!selected) {
@@ -135,6 +139,13 @@ export function FinishStepDialog({
 
     if (feedbackMissing) {
       return t('workflowExecution.finish.blocked.feedback');
+    }
+
+    if (feedbackTooLong) {
+      return t('workflowExecution.finish.feedbackTooLong', {
+        max: TASK_STATUS_REASON_MAX_LENGTH,
+        current: feedbackLength,
+      });
     }
 
     if (gatesUnmet) {
@@ -263,7 +274,7 @@ export function FinishStepDialog({
                 {t('workflowExecution.finish.documentChangePending')}
               </Typography>
             ) : null}
-            <Field invalid={feedbackMissing}>
+            <Field invalid={feedbackMissing || feedbackTooLong}>
               <Field.Label>
                 {feedbackRequired
                   ? t('workflowExecution.finish.feedbackRequired')
@@ -279,6 +290,13 @@ export function FinishStepDialog({
               {feedbackMissing ? (
                 <Field.Error role="alert">
                   {t('workflowExecution.finish.feedbackNeeded')}
+                </Field.Error>
+              ) : feedbackTooLong ? (
+                <Field.Error role="alert">
+                  {t('workflowExecution.finish.feedbackTooLong', {
+                    max: TASK_STATUS_REASON_MAX_LENGTH,
+                    current: feedbackLength,
+                  })}
                 </Field.Error>
               ) : (
                 <Field.Description>{t('workflowExecution.finish.feedbackHint')}</Field.Description>

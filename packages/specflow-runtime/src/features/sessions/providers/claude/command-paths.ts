@@ -3,6 +3,7 @@ import { posix, win32 } from 'node:path';
 
 import {
   AGENT_SCRATCH_DIRECTORY,
+  type AgentShellFlavour,
   type AllowlistedCliPaths,
 } from '@nevo/specflow-contracts/documents';
 
@@ -28,6 +29,7 @@ export async function commandPathsInsideWorkspace(
   workspace: string,
   platform: NodeJS.Platform,
   files: { realpath(path: string): Promise<string> } = { realpath },
+  shell: AgentShellFlavour = 'posix',
 ): Promise<boolean> {
   if (paths.cd === undefined && paths.outputs.length === 0 && paths.inputs.length === 0) {
     return true;
@@ -41,14 +43,19 @@ export async function commandPathsInsideWorkspace(
       return path;
     }
 
-    const drive = /^\/([a-zA-Z])(?=\/|$)(.*)$/.exec(path);
-    if (drive) {
-      const rest = drive[2] ?? '';
+    // Only Git Bash (`posix` on Windows) maps `/c/work` to `C:\work`; PowerShell resolves
+    // leading `/` or `\` against the current drive root, so refuse them fail-closed.
+    if (shell === 'posix') {
+      const drive = /^\/([a-zA-Z])(?=\/|$)(.*)$/.exec(path);
+      if (drive) {
+        const rest = drive[2] ?? '';
 
-      return `${drive[1]!.toUpperCase()}:${rest === '' ? '\\' : rest}`;
+        return `${drive[1]!.toUpperCase()}:${rest === '' ? '\\' : rest}`;
+      }
     }
 
-    // `/x` (not a drive) and `\x` are relative to the current drive's root, outside the worktree.
+    // `/x` (not a drive, or any leading `/` or `\` in PowerShell) is relative to the current
+    // drive's root, outside the worktree.
     return /^[/\\](?![/\\])/.test(path) ? undefined : path;
   };
 

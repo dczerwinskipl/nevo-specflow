@@ -15,6 +15,7 @@ import {
   TextArea,
   Typography,
 } from '@nevo/ui';
+import { TASK_STATUS_REASON_MAX_LENGTH } from '@nevo/specflow-contracts/documents';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { focusInitial } from './focusInitial';
 import { WorkflowRefusalAlert } from './WorkflowRefusalAlert';
@@ -61,7 +62,9 @@ function ReturnForm({
   const [reason, setReason] = useState('');
   const target = targets.find((candidate) => candidate.step === step);
   const reasonRequired = target?.feedback === 'required';
-  const blocked = !target || (reasonRequired && reason.trim() === '');
+  const reasonLength = reason.trim().length;
+  const reasonTooLong = reasonLength > TASK_STATUS_REASON_MAX_LENGTH;
+  const blocked = !target || (reasonRequired && reasonLength === 0) || reasonTooLong;
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -99,7 +102,7 @@ function ReturnForm({
               ))}
             </RadioGroup>
           </div>
-          <Field>
+          <Field invalid={reasonTooLong}>
             <Field.Label>
               {reasonRequired
                 ? t('workflowExecution.return.reasonRequired')
@@ -111,7 +114,16 @@ function ReturnForm({
               aria-required={reasonRequired || undefined}
               onChange={(event) => setReason(event.target.value)}
             />
-            <Field.Description>{t('workflowExecution.return.reasonHint')}</Field.Description>
+            {reasonTooLong ? (
+              <Field.Error role="alert">
+                {t('workflowExecution.return.reasonTooLong', {
+                  max: TASK_STATUS_REASON_MAX_LENGTH,
+                  current: reasonLength,
+                })}
+              </Field.Error>
+            ) : (
+              <Field.Description>{t('workflowExecution.return.reasonHint')}</Field.Description>
+            )}
           </Field>
         </form>
       </DialogBody>

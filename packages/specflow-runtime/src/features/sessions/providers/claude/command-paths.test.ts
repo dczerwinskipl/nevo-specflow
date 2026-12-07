@@ -154,4 +154,28 @@ describe('commandPathsInsideWorkspace', () => {
   it('fails closed when the worktree itself cannot be resolved', async () => {
     expect(await posix({ cd: '/work/repo' }, files({}, ['/work']))).toBe(false);
   });
+
+  it('does not apply Git Bash /c/... drive translation in PowerShell mode on Windows', async () => {
+    const powershell = (paths: Paths) =>
+      commandPathsInsideWorkspace(of(paths), windowsRoot, 'win32', files(), 'powershell');
+    // Git Bash maps `/c/work/repo` to `C:\work\repo`, but PowerShell treats `/c/...` as current-drive root.
+    expect(await windows({ cd: '/c/work/repo' })).toBe(true);
+    expect(await powershell({ cd: '/c/work/repo' })).toBe(false);
+    expect(await powershell({ outputs: ['/c/work/repo/.nevo/local/scratch/out.json'] })).toBe(
+      false,
+    );
+    expect(
+      await powershell({
+        cd: 'C:\\work\\repo',
+        inputs: ['.nevo/local/scratch/doc.md'],
+        outputs: ['.nevo/local/scratch/out.json'],
+      }),
+    ).toBe(true);
+    expect(
+      await powershell({
+        cd: 'C:\\work\\repo',
+        inputs: ['..\\outside.md'],
+      }),
+    ).toBe(false);
+  });
 });

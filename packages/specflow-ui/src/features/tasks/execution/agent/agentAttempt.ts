@@ -4,6 +4,7 @@ import type {
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
 import type { UnavailableAgent } from './agentOption';
+import { workflowRefusalOf } from '../refusal';
 
 /**
  * Where an agent's attempt stands in the Now block, from the projection's `agentAttempt` alone (the
@@ -54,6 +55,49 @@ export function providerChecking(option: AgentOption | undefined): boolean {
 /** Why Continue is refused now, when it is: the option's unavailable form. */
 export function continueRefusal(view: AgentAttemptView): UnavailableAgent | undefined {
   return view.continue.kind === 'unavailable' ? view.continue : undefined;
+}
+
+/**
+ * Why a Continue the start refused was refused, when the answer names the agent's reason: the
+ * projection does not read the checkout (its baseline), the start does.
+ */
+export function answeredContinueRefusal(error: unknown): UnavailableAgent | undefined {
+  const answered = error ? workflowRefusalOf(error).agent : undefined;
+
+  return answered?.kind === 'unavailable' ? answered : undefined;
+}
+
+/**
+ * The active agent attempt the owner can continue, as the Now block offers it: its agent stopped
+ * (Continue) or its Turn never got its Session (Retry start). Nothing while the agent works, is
+ * stopping or may still run, or while a Return waits for it. Continue may still be refused
+ * (`continueRefusal`) or wait for a proposal being applied (`stage.proposal`).
+ */
+export interface ContinuableAttempt {
+  readonly view: AgentAttemptView;
+  readonly stage: Extract<AgentAttemptStage, { readonly stage: 'stopped' | 'session-missing' }>;
+  readonly step: { readonly id: string; readonly title: string };
+  readonly attempt: number;
+}
+
+export function continuableAttemptOf(
+  projection: Pick<WorkflowActionProjection, 'position' | 'agentAttempt'>,
+): ContinuableAttempt | undefined {
+  const { position, agentAttempt: view } = projection;
+  if (!view || position.kind !== 'active' || view.returnRequest?.state === 'requested') {
+    return undefined;
+  }
+
+  const stage = agentStageOf(view);
+
+  return stage.stage === 'stopped' || stage.stage === 'session-missing'
+    ? {
+        view,
+        stage,
+        step: { id: position.step.id, title: position.step.title },
+        attempt: position.attempt.number,
+      }
+    : undefined;
 }
 
 /**

@@ -1,6 +1,7 @@
 import { specificationWorkSections } from '../../features/specs/extensions/specificationWorkSections';
 import { specificationAttentionItems } from '../../features/specs/extensions/specificationAttentionItems';
 import { specsOverviewPanels } from '../../features/specs/extensions/specsOverviewPanels';
+import { sessionWorkflowNotices } from '../../features/sessions/extensions/sessionWorkflowNotices';
 import { specsUiModule } from '../../features/specs/uiModule';
 import { creationUiModule } from '../../features/specs/creation/uiModule';
 import { gitUiModule } from '../../features/git/uiModule';
@@ -14,7 +15,12 @@ import type { UiModule } from './contracts';
 /** Compose typed, feature-owned UI contributions at the application boundary. */
 export function createSpecFlowUiRegistry(modules: readonly UiModule[]): UiRegistry {
   const registry = createUiRegistry(
-    [specificationWorkSections, specificationAttentionItems, specsOverviewPanels],
+    [
+      specificationWorkSections,
+      specificationAttentionItems,
+      specsOverviewPanels,
+      sessionWorkflowNotices,
+    ],
     modules,
   );
 

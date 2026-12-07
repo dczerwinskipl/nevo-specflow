@@ -3409,6 +3409,12 @@
         }
       }
     },
+    "sessionNotice": {
+      "showStep": "Show the step",
+      "withNote": "To give the agent a note, write it below and send it.",
+      "elsewhere": "This step goes on in another session.",
+      "openElsewhere": "Open that session"
+    },
     "confirmation": {
       "line": "Waiting for your confirmation · the agent finished {{at}}",
       "applies": "Confirming {{what}}.",

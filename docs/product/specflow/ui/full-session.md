@@ -373,6 +373,13 @@ RESULT                        Copy    the original output, verbatim, no gutter
     became unknown, stays listed as Queued: it is never sent by itself while the outcome is unknown,
     and the next Continue after the check carries it.
   - Take over stays the explicit action on the Specification.
+- **Workflow step notice.** In a Session made for a workflow step (`session.agentStep`, of a
+  Specification the association names), the workflow adds one notice above the Composer about that
+  step ([Continue from the agent's Session](workflow-execution.md#continue-from-the-agents-session)):
+  **Resume agent** (or **Retry start**) when this Session's attempt stopped, or a way to the other
+  Session the step goes on in. The Session screen only places it (the `sessionWorkflowNotices`
+  extension point); the notice reads the step's workflow itself and shows nothing otherwise, never
+  for a standalone or archived Session.
 - Model and effort are one picker; effort appears only when the provider allows the override. A
   provider without models or without the model override renders no picker.
 - **Refused vs unknown outcome.** A definitely refused Send (any 4xx, including a start's 409

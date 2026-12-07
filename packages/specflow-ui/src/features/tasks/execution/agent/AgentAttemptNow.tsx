@@ -18,21 +18,21 @@ import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 import { workflowRefusalOf } from '../refusal';
 import { TextAction } from '../../../../shared/actions';
 import { KeptDocuments } from './KeptDocuments';
-import { AgentBlocker, Paths } from './AgentBlocker';
 import { SessionLink } from './AgentSession';
 import {
   agentStageOf,
+  answeredContinueRefusal,
   continueRefusal,
   needsPolling,
   ownRefusal,
   providerChecking,
 } from './agentAttempt';
-import type { UnavailableAgent } from './agentOption';
 import { usePolling } from './usePolling';
 import { useSessionFacts } from './useSessionFacts';
 import { AttemptCommitNote } from './AttemptCommitNote';
 import { TakeOverDialog } from './TakeOverDialog';
 import { ContinueDialog } from './ContinueDialog';
+import { ContinueRefused } from './ContinueRefused';
 import { useOpenSession } from './useOpenSession';
 import { useStartedSessionIntent } from './startedSessionIntent';
 import {
@@ -219,61 +219,6 @@ function RefusalReasons({
         </li>
       )}
     </ul>
-  );
-}
-
-function ContinueRefused({
-  refusal,
-  specId,
-  step,
-  onCheckAgain,
-}: {
-  /** Why Continue is refused: the projection's, or the one a refused Continue answered with. */
-  readonly refusal: UnavailableAgent;
-  readonly specId: string;
-  readonly step: string;
-  readonly onCheckAgain: () => void;
-}) {
-  const { t } = useTranslation();
-  const own = ownRefusal(refusal);
-
-  if (own === 'baseline-changed') {
-    return (
-      <InlineNote tone="attention" role="alert">
-        <span className={STRONG}>
-          {t('workflowExecution.agentAttempt.changed.title', {
-            count: refusal.count ?? refusal.paths?.length ?? 0,
-          })}
-        </span>
-        <Paths option={refusal} />
-        <span className="mt-1 block">{t('workflowExecution.agentAttempt.changed.body')}</span>
-        <div className="mt-2">
-          <Button size="sm" variant="secondary" leadingIcon="refresh" onClick={onCheckAgain}>
-            {t('workflowExecution.agent.checkAgain')}
-          </Button>
-        </div>
-      </InlineNote>
-    );
-  }
-
-  if (own === 'session-gone') {
-    return (
-      <InlineNote tone="attention" role="alert">
-        <span className={STRONG}>{t('workflowExecution.agentAttempt.gone.title')}</span>{' '}
-        {t('workflowExecution.agentAttempt.gone.body')}
-      </InlineNote>
-    );
-  }
-
-  return (
-    <AgentBlocker
-      option={refusal}
-      specId={specId}
-      step={step}
-      role={undefined}
-      checking={false}
-      onCheckAgain={onCheckAgain}
-    />
   );
 }
 
@@ -859,10 +804,7 @@ function useAgentAttemptNowParts({
       const continuing = commands.continueAttempt.isPending;
       // The projection does not read the checkout: a Continue the start refused (its baseline)
       // answers with the reason, shown here in place of a generic refusal.
-      const answered = commands.continueAttempt.isError
-        ? workflowRefusalOf(commands.continueAttempt.error).agent
-        : undefined;
-      const answeredRefusal = answered?.kind === 'unavailable' ? answered : undefined;
+      const answeredRefusal = answeredContinueRefusal(commands.continueAttempt.error);
       const shownRefusal = refusal ?? answeredRefusal;
       const { work } = view;
       const docNames = work.documents.map((path) => path.split('/').at(-1) ?? path);

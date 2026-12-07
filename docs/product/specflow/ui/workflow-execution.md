@@ -661,6 +661,37 @@ Every other subject in the same checkout shows one note above its own content in
   Specification's own documents are named, not linked) and counts the other changed files; **See the
   attempt** opens the Task or Specification history and does not scroll to the attempt.
 
+### Continue from the agent's Session
+
+The agent's Session is where the owner works with it, so a stopped attempt is continued there too
+(#316), without going back to the Specification or Task. Above the Session's Composer, one compact
+notice reads the subject's workflow projection (the Task's when the Session was made for a Task's
+step, else the Specification's) and offers what the Now block offers, with the same command and
+eligibility:
+
+- **This Session's attempt stopped** (the projection's active attempt works in this Session, no
+  Turn runs in it): "<step> · Attempt 2 · the agent stopped without a result · <time>" (or "… the
+  agent's result was not accepted", or "… the agent did not start"), with **Resume agent** (or
+  **Retry start**) and **Show the step** (the Specification Overview or the Task, where the reasons,
+  the kept work and Take over are). Resume agent continues the attempt the owner was shown
+  (`expected` step and attempt) without a note; while a Composer message would continue it, the
+  line under it says a note is written and sent below (the Composer's send continues the same
+  attempt with the message). While the Composer's own send is in flight, Resume agent waits. A
+  Continue that went through stays in this Session (it continues here); one whose answer names
+  another Session opens that Session, unless the owner left meanwhile.
+- **Continue refused**: the same explanation as the Now block (files changed since the agent
+  stopped, with **Check again**; its Session gone; any other blocker), with Resume agent disabled.
+  A Continue refused when sent shows its reason the same way.
+- **The step goes on in another Session** (the active attempt of the same step works elsewhere):
+  "<step> · This step goes on in another session." with **Open that session**; no action here.
+- **Nothing** while the agent works or waits for the owner (the Session's own question or
+  permission prompt answers it), while it is stopping, while its outcome is unknown (the Session's
+  unknown-outcome alert), while its result is being applied or a Return waits for it, once the
+  attempt is over, and for a standalone or archived Session or an archived Specification (whose
+  workflow is not read). The notice reads the projection again when a Turn starts or ends in the
+  Session, and polls as the Now block does only for this Session's attempt while no Turn runs. A provider stop cause (for example a
+  quota) is the Turn outcome's own message in the conversation; the notice does not repeat it.
+
 ### The attempt commit
 
 When an agent attempt finishes, SpecFlow commits its work as one commit on the specification's

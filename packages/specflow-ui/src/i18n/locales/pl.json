@@ -3409,6 +3409,12 @@
         }
       }
     },
+    "sessionNotice": {
+      "showStep": "Pokaż krok",
+      "withNote": "Aby przekazać agentowi uwagę, napisz ją poniżej i wyślij.",
+      "elsewhere": "Ten krok jest kontynuowany w innej sesji.",
+      "openElsewhere": "Otwórz tamtą sesję"
+    },
     "confirmation": {
       "line": "Czeka na Twoje potwierdzenie · agent skończył {{at}}",
       "applies": "Potwierdzenie {{what}}.",

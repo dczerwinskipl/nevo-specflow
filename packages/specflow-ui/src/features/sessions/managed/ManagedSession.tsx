@@ -88,6 +88,7 @@ import { transcriptItems } from './conversation/transcriptItems';
 import { TurnOutcomeEvent } from './conversation/TurnOutcomeEvent';
 import { AgentIdentity } from './conversation/AgentIdentity';
 import { ComposerNotice } from './conversation/ComposerNotice';
+import { SessionWorkflowNotices } from './conversation/SessionWorkflowNotices';
 import { AttemptMessageStatus, UndeliveredAttemptMessages } from './conversation/AttemptMessages';
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
 import type { ManagedSessionsApi } from './api';
@@ -257,7 +258,10 @@ function ManagedSessionConversation({
   onComposerFocused,
   reviewChanges,
   workspaceChanges,
+  workflowSpecification,
 }: {
+  /** The Specification of a Session made for a workflow step (`ManagedSession`'s own prop). */
+  workflowSpecification?: WorkflowSpecification;
   /** Opens the Session's Specification's workspace changes, when there are any to show. */
   reviewChanges?: () => void;
   /** How many files the Specification's workspace has uncommitted now, when the Runtime reports it. */
@@ -918,6 +922,31 @@ function ManagedSessionConversation({
                         />
                       </ComposerNotice>
                     )}
+                    {/* The workflow step the Session was made for: what its workflow offers here
+                        (continue the step), contributed by the workflow's owner. */}
+                    {workflowSpecification && snapshot.session.agentStep && !archived ? (
+                      <SessionWorkflowNotices
+                        sessionId={sessionId}
+                        specId={workflowSpecification.specId}
+                        collection={workflowSpecification.collection}
+                        step={{
+                          stepId: snapshot.session.agentStep.stepId,
+                          ...(snapshot.session.agentStep.taskId !== undefined
+                            ? { taskId: snapshot.session.agentStep.taskId }
+                            : {}),
+                        }}
+                        {...(snapshot.activeTurn
+                          ? { runningTurnId: snapshot.activeTurn.turnId }
+                          : {})}
+                        messageContinuesAttempt={
+                          !!agentAttempt &&
+                          !snapshot.activeTurn &&
+                          !state.pending &&
+                          !!snapshot.session.capabilities.message
+                        }
+                        composerBusy={state.commandBusy}
+                      />
+                    ) : null}
                     {state.pendingUnreadable ? (
                       <ComposerNotice>
                         <Alert tone="attention" title={t('managedSession.savedRequestUnreadable')}>
@@ -1299,6 +1328,12 @@ function sendFailureKey(failure: string) {
   return `managedSession.sendFailure.${known}` as const;
 }
 
+/** The Specification a Session belongs to, as its association reads it. */
+interface WorkflowSpecification {
+  readonly specId: string;
+  readonly collection: 'current' | 'archive';
+}
+
 /** A Session the route passes no Context for: no Specification and no note. */
 const standaloneContext: SessionContextViewModel = { scope: { kind: 'standalone' } };
 
@@ -1315,8 +1350,15 @@ export function ManagedSession({
   onGoToSpecifications,
   onReviewChanges,
   workspaceChanges,
+  workflowSpecification,
   namingPending = false,
 }: {
+  /**
+   * The Specification the Session belongs to (the route reads its association). A Session made for
+   * one of its workflow steps (`session.agentStep`) shows that step's notices above the Composer
+   * (`sessionWorkflowNotices`, contributed by the workflow's owner). Absent: none.
+   */
+  workflowSpecification?: WorkflowSpecification;
   /**
    * This view deleted the Session (full-session.md "Session actions"); the route composition leaves
    * it (replace navigation, toast, focus). `ManagedSession` itself stays router-agnostic.
@@ -1729,6 +1771,7 @@ export function ManagedSession({
                 : undefined
             }
             workspaceChanges={workspaceNow?.count}
+            {...(workflowSpecification ? { workflowSpecification } : {})}
           />
           {sessionActions.dialogs}
         </AppWorkspace.Primary>

@@ -1,3 +1,4 @@
+import { judgeAgentCliCommand } from '@nevo/specflow-contracts/documents';
 import type { RespondInteraction } from '@nevo/specflow-contracts/sessions';
 import type { DriverFact } from '../../persistence/protocol';
 import { SessionError } from '../../errors';
@@ -7,6 +8,8 @@ import {
   type Invocation,
   type ProviderOperation,
 } from '../driver';
+import type { ProductCliTrust } from '../claude/cli-path';
+import { commandPathsInsideWorkspace } from '../claude/command-paths';
 import type { launchOwnedProcess } from '../process';
 import { ProviderProcessError } from '../process';
 import { createCodexRpc, CodexRpcError, rpcObject, type RpcId } from './rpc';
@@ -36,6 +39,7 @@ export function createCodexOperation(
     home(): string;
     launch(signal: AbortSignal): Promise<Process>;
     beforeInput?(signal: AbortSignal): Promise<void>;
+    productCli?: () => Promise<ProductCliTrust>;
   },
 ): ProviderOperation {
   const context = invocation.providerContext;
@@ -52,6 +56,7 @@ export function createCodexOperation(
   let dispatched = false;
   let sequence = 0;
   let limitOrdinal = 0;
+  const distrustReported = new Set<string>();
   let pendingOutcome: Extract<DriverFact, { kind: 'outcome' }> | undefined;
   let lost = false;
   const settlement = Promise.withResolvers<Awaited<NonNullable<ProviderOperation['settlement']>>>();
@@ -165,10 +170,94 @@ export function createCodexOperation(
           }
 
           seen.set(message.id, hash);
+          if (message.method === 'item/commandExecution/requestApproval') {
+            const command =
+              typeof message.params.command === 'string' ? message.params.command : undefined;
+            const requestCwd =
+              typeof message.params.cwd === 'string' ? message.params.cwd : undefined;
+            const judgement =
+              invocation.permissions && command
+                ? judgeAgentCliCommand(command, invocation.permissions.allow)
+                : undefined;
+            if (
+              command &&
+              judgement?.kind === 'allowlisted' &&
+              (!requestCwd ||
+                (await commandPathsInsideWorkspace(
+                  { cd: requestCwd, inputs: [], outputs: [] },
+                  options.workspace,
+                  process.platform,
+                ))) &&
+              (await commandPathsInsideWorkspace(
+                judgement.paths,
+                options.workspace,
+                process.platform,
+              ))
+            ) {
+              const trust: ProductCliTrust = options.productCli
+                ? await options.productCli()
+                : {
+                    trusted: false,
+                    reason: 'SpecFlow has no product CLI trust information for this Turn.',
+                  };
+              if (!trust.trusted) {
+                if (!distrustReported.has(trust.reason)) {
+                  const key =
+                    'auto-approval-off' +
+                    (distrustReported.size ? ':' + String(distrustReported.size) : '');
+                  distrustReported.add(trust.reason);
+                  await emit({
+                    kind: 'work-open',
+                    key,
+                    workKind: 'commentary',
+                    title: 'Product CLI approval off',
+                  });
+                  await emit({
+                    kind: 'text',
+                    key,
+                    channel: 'commentary',
+                    text:
+                      'Allowlisted product CLI commands are not approved automatically in this Turn: ' +
+                      trust.reason,
+                    notice: 'warning',
+                  });
+                }
+              } else {
+                const key = 'auto-approval:' + ++sequence;
+                await emit({
+                  kind: 'work-open',
+                  key,
+                  workKind: 'commentary',
+                  title: 'Product CLI auto-approved',
+                });
+                await emit({
+                  kind: 'text',
+                  key,
+                  channel: 'commentary',
+                  text: 'Allowed by the archetype allowlist: ' + command.slice(0, 500),
+                  notice: 'info',
+                });
+                await peer!.reply(message.id, { decision: 'accept' });
+
+                return;
+              }
+            }
+
+            await peer!.reply(message.id, { decision: 'decline' });
+            await emit({
+              kind: 'text',
+              key: 'permission-policy:' + ++sequence,
+              channel: 'commentary',
+              text: 'Codex requested permissions beyond the managed execution policy; the request was denied.',
+              notice: 'warning',
+            });
+
+            return;
+          }
+
           if (
-            message.method === 'item/commandExecution/requestApproval' ||
-            (message.method === 'item/fileChange/requestApproval' &&
-              (invocation.selection.mode !== 'workspace-write' || message.params.grantRoot != null))
+            message.method === 'item/fileChange/requestApproval' &&
+            (invocation.selection.mode !== 'workspace-write' || message.params.grantRoot != null)
           ) {
             await peer!.reply(message.id, { decision: 'decline' });
             await emit({

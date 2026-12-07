@@ -16,6 +16,7 @@ import {
   type ExecutableResolution,
 } from '../executable';
 import { projectProviderEnvironment, withRuntimeEntries } from '../process';
+import { productCliGuard, withAbsolutePath, type ProductCliTrust } from '../claude/cli-path';
 import { installationUnavailable, ProviderUnavailableError } from '../unavailable';
 import { codexExecutable } from './executable';
 import { admitProvider } from '../compatibility/admission';
@@ -458,6 +459,7 @@ export function createCodexDriver(
       let fingerprint: string | undefined;
       let launchAuthentication: string | undefined;
       let nativeHome: string | undefined;
+      let checkProductCli: (() => Promise<ProductCliTrust>) | undefined;
       let dispatched = false;
       const beforeDispatch = invocation.beforeDispatch;
 
@@ -511,6 +513,13 @@ export function createCodexDriver(
 
             return nativeHome;
           },
+          productCli: () =>
+            checkProductCli
+              ? checkProductCli()
+              : Promise.resolve({
+                  trusted: false,
+                  reason: 'SpecFlow has no product CLI trust information for this Turn.',
+                }),
           async beforeInput(operationSignal) {
             const current = await inspect(operationSignal, workspace);
             if (
@@ -561,12 +570,25 @@ export function createCodexDriver(
               invocation.invocationId,
             );
 
+            const mergedEnvironment = withRuntimeEntries(
+              installation.environment,
+              invocation.runtimeEnvironment?.values,
+            );
+            const environment = {
+              ...mergedEnvironment,
+              values: withAbsolutePath(mergedEnvironment.values, process.platform),
+            };
+            checkProductCli = productCliGuard({
+              pathValue: Object.entries(environment.values).find(
+                ([name]) => name.toUpperCase() === 'PATH',
+              )?.[1],
+              platform: process.platform,
+              workspace,
+            });
+
             return launch({
               ...installation,
-              environment: withRuntimeEntries(
-                installation.environment,
-                invocation.runtimeEnvironment?.values,
-              ),
+              environment,
               secrets: [...installation.secrets, ...(invocation.runtimeEnvironment?.secrets ?? [])],
               invocationId: invocation.invocationId,
               scope: temporary,

@@ -25,7 +25,15 @@ afterEach(async () => {
     await cleanup();
   }
 });
-async function fixture(active = true, created = false, nativeFileAccess = false) {
+async function fixture(
+  active = true,
+  created = false,
+  nativeFileAccess = false,
+  extra: {
+    allowlist?: readonly string[];
+    productCli?: Parameters<typeof createAntigravityQuestionBridge>[0]['productCli'];
+  } = {},
+) {
   const accesses: { created: boolean; close: ReturnType<typeof vi.fn> }[] = [];
   const acquireFileAccess = vi.fn(() => {
     const access = { created, close: vi.fn() };
@@ -66,6 +74,8 @@ async function fixture(active = true, created = false, nativeFileAccess = false)
 
         return Promise.resolve();
       },
+      ...(extra.allowlist ? { allowlist: extra.allowlist } : {}),
+      ...(extra.productCli ? { productCli: extra.productCli } : {}),
       permissionContext: () => context,
     },
     nativeFileAccess ? {} : { acquireFileAccess },
@@ -436,6 +446,61 @@ describe('controlled native hook HTTP/helper boundary', () => {
       decision: 'allow',
     });
     await expect(native).resolves.toEqual({ decision: 'auto_approve' });
+  });
+
+  it('auto-approves allowlisted product CLI commands when productCli is trusted, and asks the owner otherwise', async () => {
+    const trusted = () =>
+      Promise.resolve({
+        trusted: true as const,
+        identity: { real: '/usr/local/bin/nevo-specflow', size: 1, mtimeMs: 1, sha256: 'abc' },
+      });
+    const f = await fixture(true, false, false, {
+      allowlist: ['Bash(nevo-specflow docs find *)'],
+      productCli: trusted,
+    });
+    const allowed = f.body(1);
+    allowed.toolCall.args.CommandLine = 'nevo-specflow docs find persistence';
+    await expect(f.post('pre-tool-use', allowed)).resolves.toEqual({ decision: 'auto_approve' });
+    expect(f.facts.some((entry) => entry.kind === 'interaction')).toBe(false);
+    expect(
+      f.facts.some(
+        (entry) => entry.kind === 'work-open' && entry.title === 'Product CLI auto-approved',
+      ),
+    ).toBe(true);
+
+    // Non-allowlisted shell command still asks the owner.
+    const other = f.body(2);
+    other.toolCall.args.CommandLine = 'nevo-specflow docs find persistence; echo pwned';
+    const native = f.post('pre-tool-use', other);
+    const fact = await f.permission();
+    await f.bridge.respond(fact.key, {
+      requestId: randomUUID(),
+      kind: 'permission',
+      decision: 'deny',
+    });
+    await expect(native).resolves.toEqual({ decision: 'deny' });
+
+    // Untrusted productCli fails closed to the owner and emits a one-time warning.
+    const untrusted = await fixture(true, false, false, {
+      allowlist: ['Bash(nevo-specflow docs find *)'],
+      productCli: () =>
+        Promise.resolve({ trusted: false as const, reason: 'PATH has a relative entry.' }),
+    });
+    const call = untrusted.body(1);
+    call.toolCall.args.CommandLine = 'nevo-specflow docs find persistence';
+    const pending = untrusted.post('pre-tool-use', call);
+    const interaction = await untrusted.permission();
+    expect(
+      untrusted.facts.some(
+        (entry) => entry.kind === 'work-open' && entry.title === 'Product CLI approval off',
+      ),
+    ).toBe(true);
+    await untrusted.bridge.respond(interaction.key, {
+      requestId: randomUUID(),
+      kind: 'permission',
+      decision: 'allow',
+    });
+    await expect(pending).resolves.toEqual({ decision: 'auto_approve' });
   });
 
   it('expires a disconnected permission without replaying its answer', async () => {

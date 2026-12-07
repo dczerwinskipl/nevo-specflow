@@ -16,6 +16,7 @@ import {
   type ExecutableResolution,
 } from '../executable';
 import { projectProviderEnvironment, withRuntimeEntries } from '../process';
+import { productCliGuard, withAbsolutePath, type ProductCliTrust } from '../claude/cli-path';
 import { installationUnavailable, ProviderUnavailableError } from '../unavailable';
 import { antigravityExecutable } from './executable';
 import { admitProvider } from '../compatibility/admission';
@@ -630,6 +631,7 @@ export function createAntigravityDriver(
             );
             let launched = false;
             let bridge: Awaited<ReturnType<typeof createAntigravityQuestionBridge>> | undefined;
+            let checkProductCli: (() => Promise<ProductCliTrust>) | undefined;
             try {
               const helper =
                 dependencies.helper ??
@@ -647,6 +649,19 @@ export function createAntigravityDriver(
                 emit,
                 signal: operationSignal,
                 ...(options.logRejection ? { onRejected: options.logRejection } : {}),
+                ...(invocation.permissions
+                  ? {
+                      allowlist: invocation.permissions.allow,
+                      productCli: () =>
+                        checkProductCli
+                          ? checkProductCli()
+                          : Promise.resolve({
+                              trusted: false,
+                              reason:
+                                'SpecFlow has no product CLI trust information for this Turn.',
+                            }),
+                    }
+                  : {}),
                 discovery: {
                   workspace,
                   temporaryRoot: options.homeRoot,
@@ -660,7 +675,8 @@ export function createAntigravityDriver(
                         nativeTools,
                         workspace,
                         writable: true,
-                        // Every command requires an explicit, one-shot host grant.
+                        // Every command requires an explicit, one-shot host grant unless allowed
+                        // by the invocation's verified product CLI allowlist (D20).
                         // File tools use Runtime-held path identities instead.
                         commandsAllowed: true,
                         discoveryEnabled: true,
@@ -688,7 +704,7 @@ export function createAntigravityDriver(
                 discoveryPermissionRules: bridge.discoveryPermissionRules,
                 hooks,
               });
-              const environment = withRuntimeEntries(
+              const mergedEnvironment = withRuntimeEntries(
                 {
                   values: {
                     ...profile.environment.values,
@@ -701,6 +717,17 @@ export function createAntigravityDriver(
                 },
                 invocation.runtimeEnvironment?.values,
               );
+              const environment = {
+                ...mergedEnvironment,
+                values: withAbsolutePath(mergedEnvironment.values, process.platform),
+              };
+              checkProductCli = productCliGuard({
+                pathValue: Object.entries(environment.values).find(
+                  ([name]) => name.toUpperCase() === 'PATH',
+                )?.[1],
+                platform: process.platform,
+                workspace,
+              });
               const owner = await launch({
                 invocationId: invocation.invocationId,
                 scope: temporary,

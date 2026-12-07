@@ -17,8 +17,18 @@ export interface SessionWorkflowNoticeContext {
   readonly runningTurnId?: string;
   /** A message written in the Composer continues the Session's open agent attempt. */
   readonly messageContinuesAttempt: boolean;
-  /** The Composer's own command is being sent: another action on the attempt waits for it. */
+  /**
+   * The Composer's own send is in flight, kept for a retry, or the last Turn's outcome is unknown:
+   * another command on the attempt waits until it is settled.
+   */
   readonly composerBusy: boolean;
+  /** The caller may manage the Session (start its Turns); without it the Session is view-only. */
+  readonly canManage: boolean;
+  /**
+   * A command on the Session's agent attempt starts: the Composer sends nothing until the returned
+   * release is called (once, when the command settled), so the two never continue it twice.
+   */
+  readonly holdComposer: () => () => void;
 }
 
 /**

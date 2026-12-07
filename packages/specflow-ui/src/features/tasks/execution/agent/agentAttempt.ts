@@ -68,6 +68,33 @@ export function answeredContinueRefusal(error: unknown): UnavailableAgent | unde
 }
 
 /**
+ * Why Continue is refused, as the Now block and the agent's Session show it: the projection's
+ * reason, else the one a refused Continue answered with. A shown refusal disables Continue.
+ */
+export function shownContinueRefusal(
+  view: AgentAttemptView,
+  continueError: unknown,
+): { readonly shown?: UnavailableAgent; readonly answered?: UnavailableAgent } {
+  const answered = answeredContinueRefusal(continueError);
+  const shown = continueRefusal(view) ?? answered;
+
+  return { ...(shown ? { shown } : {}), ...(answered ? { answered } : {}) };
+}
+
+/**
+ * Check again after a refused Continue: the subject is read again, then the refusal a Continue
+ * answered with is dropped (as after the provider check passes): what still refuses is said again by
+ * the new read, or by the next Continue, which verifies it anew.
+ */
+export async function checkContinueAgain(commands: {
+  readonly refresh: () => Promise<unknown>;
+  readonly continueAttempt: { readonly reset: () => void };
+}) {
+  await commands.refresh();
+  commands.continueAttempt.reset();
+}
+
+/**
  * The active agent attempt the owner can continue, as the Now block offers it: its agent stopped
  * (Continue) or its Turn never got its Session (Retry start). Nothing while the agent works, is
  * stopping or may still run, or while a Return waits for it. Continue may still be refused

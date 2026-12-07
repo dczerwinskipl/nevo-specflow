@@ -389,6 +389,17 @@ describe('an agent that stopped', () => {
     expect(screen.queryByText(/Refresh the page to see why/)).toBeNull();
     // A refused Continue opens nothing: the reason stays in the Now block.
     expect(opened).toEqual([]);
+    // The shown refusal holds Continue until Check again reads the step anew.
+    expect(screen.getByRole('button', { name: 'Resume agent' }).hasAttribute('disabled')).toBe(
+      true,
+    );
+    fireEvent.click(within(screen.getByRole('alert')).getByRole('button', { name: 'Check again' }));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Resume agent' }).hasAttribute('disabled')).toBe(
+        false,
+      ),
+    );
+    expect(screen.queryByText('.scratch/tasks/a.md')).toBeNull();
   });
 
   it('says a provider the Runtime is still checking passes by itself, and reads again on its own', () => {

@@ -1,10 +1,29 @@
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineNote } from '@nevo/ui';
 import { AgentBlocker, Paths } from './AgentBlocker';
 import { ownRefusal } from './agentAttempt';
+import { agentUnavailableWhy } from './agentBlockerKey';
 import type { UnavailableAgent } from './agentOption';
 
 const STRONG = 'font-medium text-content-primary';
+
+/** Why Continue is refused, in one line: the summary the agent's Session shows before the details. */
+export function continueRefusedSummary(
+  t: TFunction,
+  refusal: UnavailableAgent,
+  step: string,
+): string {
+  const own = ownRefusal(refusal);
+
+  return own === 'baseline-changed'
+    ? t('workflowExecution.sessionNotice.blocked.changed', {
+        count: refusal.count ?? refusal.paths?.length ?? 0,
+      })
+    : own === 'session-gone'
+      ? t('workflowExecution.sessionNotice.blocked.gone')
+      : agentUnavailableWhy(refusal, t, step);
+}
 
 /**
  * Why Continue is refused, in the Now block and in the agent's Session (workflow-execution.md "After
@@ -21,7 +40,8 @@ export function ContinueRefused({
   readonly refusal: UnavailableAgent;
   readonly specId: string;
   readonly step: string;
-  readonly onCheckAgain: () => void;
+  /** Absent where Check again is offered beside the explanation (the agent's Session). */
+  readonly onCheckAgain?: (() => void) | undefined;
 }) {
   const { t } = useTranslation();
   const own = ownRefusal(refusal);
@@ -36,11 +56,13 @@ export function ContinueRefused({
         </span>
         <Paths option={refusal} />
         <span className="mt-1 block">{t('workflowExecution.agentAttempt.changed.body')}</span>
-        <div className="mt-2">
-          <Button size="sm" variant="secondary" leadingIcon="refresh" onClick={onCheckAgain}>
-            {t('workflowExecution.agent.checkAgain')}
-          </Button>
-        </div>
+        {onCheckAgain ? (
+          <div className="mt-2">
+            <Button size="sm" variant="secondary" leadingIcon="refresh" onClick={onCheckAgain}>
+              {t('workflowExecution.agent.checkAgain')}
+            </Button>
+          </div>
+        ) : null}
       </InlineNote>
     );
   }

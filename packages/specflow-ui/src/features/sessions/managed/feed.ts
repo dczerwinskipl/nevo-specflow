@@ -26,6 +26,12 @@ export interface FeedState {
   historyBusy: boolean;
   historyError: boolean;
   commandBusy: boolean;
+  /**
+   * Another view's command on the Session's agent attempt is in flight (the workflow step notice's
+   * Resume agent, `holdAttempt`): the Composer sends nothing meanwhile, so the two never race to
+   * continue the same attempt.
+   */
+  attemptHeld: boolean;
   commandError: boolean;
   /**
    * Why the last Send was not delivered, said in the Composer: `unconfirmed` while the exact
@@ -215,12 +221,15 @@ export function createSessionFeed(
   // One request id per unknown Turn, kept only across an unconfirmed attempt.
   let reconcileAttempt: { turnId: string; requestId: string } | undefined;
   let reconcileToken = 0;
+  // Commands of other views on the agent attempt in flight (`holdAttempt`).
+  let holds = 0;
 
   let state: FeedState = {
     connection: 'loading',
     historyBusy: false,
     historyError: false,
     commandBusy: false,
+    attemptHeld: false,
     commandError: false,
     away: false,
     detached: false,
@@ -437,7 +446,7 @@ export function createSessionFeed(
    * would not inherit by itself (the catalogue default), so what is shown is what is sent.
    */
   async function send(workModeDefault?: FeedState['workModeOverride']) {
-    if (state.commandBusy) {
+    if (state.commandBusy || state.attemptHeld) {
       return;
     }
 
@@ -692,6 +701,25 @@ export function createSessionFeed(
       return () => workListeners.delete(listener);
     },
     connect,
+    /**
+     * Another view sends a command on the Session's agent attempt: the Composer sends nothing until
+     * every hold is released (each release acts once).
+     */
+    holdAttempt() {
+      holds += 1;
+      notify({ ...state, attemptHeld: true });
+      let released = false;
+
+      return () => {
+        if (released) {
+          return;
+        }
+
+        released = true;
+        holds -= 1;
+        notify({ ...state, attemptHeld: holds > 0 });
+      };
+    },
     disconnect() {
       generation++;
       controller?.abort();

@@ -519,6 +519,8 @@ function ManagedSessionConversation({
   const canSend =
     !!snapshot &&
     !state.commandBusy &&
+    // The workflow step notice's Resume agent is being sent: the Composer waits for it.
+    !state.attemptHeld &&
     (!!state.pending ||
       (agentAttempt
         ? !!snapshot.session.capabilities.message
@@ -944,7 +946,14 @@ function ManagedSessionConversation({
                           !state.pending &&
                           !!snapshot.session.capabilities.message
                         }
-                        composerBusy={state.commandBusy}
+                        composerBusy={
+                          state.commandBusy ||
+                          !!state.pending ||
+                          state.pendingUnreadable ||
+                          unknownTurn
+                        }
+                        canManage={snapshot.session.capabilities.manage}
+                        holdComposer={() => feed.holdAttempt()}
                       />
                     ) : null}
                     {state.pendingUnreadable ? (

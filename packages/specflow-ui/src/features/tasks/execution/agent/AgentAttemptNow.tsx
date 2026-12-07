@@ -21,11 +21,13 @@ import { KeptDocuments } from './KeptDocuments';
 import { SessionLink } from './AgentSession';
 import {
   agentStageOf,
-  answeredContinueRefusal,
+  checkContinueAgain,
+  continuableAttemptOf,
   continueRefusal,
   needsPolling,
   ownRefusal,
   providerChecking,
+  shownContinueRefusal,
 } from './agentAttempt';
 import { usePolling } from './usePolling';
 import { useSessionFacts } from './useSessionFacts';
@@ -637,6 +639,200 @@ function useAgentAttemptNowParts({
     };
   }
 
+  // The agent stopped or never got its Turn: Continue or Retry start, as the agent's Session offers it.
+  const continuable = continuableAttemptOf(projection);
+  if (continuable) {
+    const missing = continuable.stage.stage === 'session-missing';
+    const proposal = continuable.stage.stage === 'stopped' ? continuable.stage.proposal : undefined;
+    const exit = position.exits.find((candidate) => candidate.id === proposal?.transition);
+    const result = exit ? transitionLabel(exit) : proposal ? humanizeId(proposal.transition) : '';
+    const text = missing
+      ? t('workflowExecution.agentAttempt.line.sessionMissing', { attempt })
+      : proposal?.state === 'refused'
+        ? t('workflowExecution.agentAttempt.line.refused', { attempt })
+        : proposal?.state === 'pending'
+          ? t('workflowExecution.agentAttempt.line.applying', { attempt })
+          : t('workflowExecution.agentAttempt.line.stopped', {
+              attempt,
+              at: when(view.turn.endedAt ?? view.turn.boundAt, true),
+            });
+    const explanation = missing ? (
+      <InlineNote tone="attention">
+        <span className={STRONG}>{t('workflowExecution.agentAttempt.missing.title')}</span>{' '}
+        {t('workflowExecution.agentAttempt.missing.body')}
+      </InlineNote>
+    ) : proposal?.state === 'refused' && proposal.refusal ? (
+      <InlineNote tone="danger" role="alert">
+        <span className={STRONG}>
+          {t('workflowExecution.agentAttempt.refused.title', { result })}
+        </span>
+        <RefusalReasons refusal={proposal.refusal} />
+        <span className="mt-1 block">{t('workflowExecution.agentAttempt.refused.next')}</span>
+      </InlineNote>
+    ) : proposal?.state === 'pending' ? (
+      <InlineNote tone="info" icon="loader">
+        {t('workflowExecution.agentAttempt.applying', { result })}
+      </InlineNote>
+    ) : refusal ? null : (
+      <InlineNote tone="attention">
+        <span className={STRONG}>{t('workflowExecution.agentAttempt.noResult.title')}</span>{' '}
+        {t('workflowExecution.agentAttempt.noResult.body')}
+      </InlineNote>
+    );
+    const continuing = commands.continueAttempt.isPending;
+    // The projection does not read the checkout: a Continue the start refused (its baseline)
+    // answers with the reason, shown here in place of a generic refusal.
+    const { shown: shownRefusal, answered: answeredRefusal } = shownContinueRefusal(
+      view,
+      commands.continueAttempt.error,
+    );
+    const { work } = view;
+    const docNames = work.documents.map((path) => path.split('/').at(-1) ?? path);
+    const filePaths = [...new Set([...(work.changed?.paths ?? []), ...work.declared])].filter(
+      (path) => !work.documents.includes(path) && !work.mixed.includes(path),
+    );
+    const kept =
+      docNames.length > 0 || filePaths.length > 0 ? (
+        <Typography as="p" variant="body-sm" className="text-content-secondary">
+          {t('workflowExecution.agentAttempt.keptLead')}{' '}
+          <KeptDocuments
+            paths={work.documents}
+            openDocument={links.document}
+            taskTitle={taskTitle}
+          />
+          {filePaths.length > 0
+            ? t(
+                docNames.length > 0
+                  ? 'workflowExecution.agentAttempt.keptFiles'
+                  : 'workflowExecution.agentAttempt.keptFilesOnly',
+                { count: filePaths.length },
+              )
+            : null}
+          {links.attempt ? (
+            <>
+              {/* A separator, so the last kept file name and the link never read as one. */}
+              <span aria-hidden="true" className="text-content-muted">
+                {' · '}
+              </span>
+              <TextAction onClick={links.attempt}>
+                {t('workflowExecution.agentAttempt.seeAttempt')}
+              </TextAction>
+            </>
+          ) : null}
+        </Typography>
+      ) : null;
+    const canTakeOver = view.takeOver.kind === 'available';
+
+    return {
+      executor: line(
+        text,
+        view,
+        missing ? 'danger' : proposal?.state === 'pending' ? 'info' : 'attention',
+      ),
+      note: (
+        <div className="grid gap-2">
+          {explanation}
+          {returnRequest?.state === 'refused' ? (
+            <InlineNote tone="attention">
+              {t('workflowExecution.agentAttempt.returnRefused', {
+                target: returnTarget,
+                reason: returnRequest.refusal?.message ?? '',
+                code: returnRequest.refusal?.code ?? '',
+              })}
+            </InlineNote>
+          ) : null}
+          {shownRefusal ? (
+            <ContinueRefused
+              refusal={shownRefusal}
+              specId={subject.specId}
+              step={stepTitle}
+              onCheckAgain={() => void checkContinueAgain(commands)}
+            />
+          ) : null}
+          {kept}
+          {failed && !answeredRefusal ? <WorkflowRefusalAlert error={failed} /> : null}
+        </div>
+      ),
+      actions: (
+        <>
+          <Button
+            onClick={() => {
+              // A missing Turn is retried as it was; a Continue asks for an optional note first.
+              if (missing) {
+                commands.continueAttempt.mutate(sent);
+              } else {
+                commands.continueAttempt.reset();
+                setContinuingWithNote(true);
+              }
+            }}
+            // A shown refusal (the projection's or the one a Continue answered with) disables it.
+            disabled={shownRefusal !== undefined || continuing || proposal?.state === 'pending'}
+            aria-busy={continuing}
+          >
+            {continuing
+              ? t('workflowExecution.agent.submitting')
+              : missing
+                ? t('workflowExecution.agentAttempt.retryStart')
+                : t('workflowExecution.agentAttempt.continue')}
+          </Button>
+          {canTakeOver ? (
+            <Button variant="secondary" onClick={() => setTakingOver(true)}>
+              {t('workflowExecution.agentAttempt.takeOver')}
+            </Button>
+          ) : null}
+        </>
+      ),
+      dialogs: (
+        <>
+          <ContinueDialog
+            open={continuingWithNote}
+            onOpenChange={(open) => {
+              // The owner closed it while the Continue is sent: it is not followed.
+              if (!open) {
+                continueIntent.cancel();
+              }
+
+              setContinuingWithNote(open);
+            }}
+            stepTitle={stepTitle}
+            attempt={attempt}
+            {...(sessionFacts.providerModeTitle
+              ? { workMode: sessionFacts.providerModeTitle }
+              : {})}
+            pending={continuing}
+            // Answered or refused, the Now block says what happened, as for a Continue without a
+            // note (a refusal's reason is shown there, with Check again).
+            onContinue={(note) =>
+              commands.continueAttempt.mutate(
+                { ...sent, ...(note !== undefined ? { note } : {}) },
+                { onSettled: () => setContinuingWithNote(false) },
+              )
+            }
+          />
+          {canTakeOver ? (
+            <TakeOverDialogFor
+              specId={subject.specId}
+              attemptId={view.attemptId}
+              sessionId={view.sessionId}
+              gone={ownRefusal(view.continue) === 'session-gone'}
+              openedAt={takeOverOpenedAt}
+              onOpenChange={setTakingOver}
+              stepTitle={stepTitle}
+              nextAttempt={attempt + 1}
+              pending={commands.takeOver.isPending}
+              error={commands.takeOver.error}
+              onConfirm={() =>
+                commands.takeOver.mutate(sent, { onSuccess: () => setTakingOver(false) })
+              }
+            />
+          ) : null}
+        </>
+      ),
+      keepsMenu: true,
+      showHandoff: true,
+    };
+  }
+
   switch (stage.stage) {
     case 'working': {
       // A pending question or permission: the agent does nothing until the owner answers it, so
@@ -763,193 +959,8 @@ function useAgentAttemptNowParts({
         showHandoff: true,
       };
     case 'session-missing':
-    case 'stopped': {
-      const missing = stage.stage === 'session-missing';
-      const proposal = stage.stage === 'stopped' ? stage.proposal : undefined;
-      const exit = position.exits.find((candidate) => candidate.id === proposal?.transition);
-      const result = exit ? transitionLabel(exit) : proposal ? humanizeId(proposal.transition) : '';
-      const text = missing
-        ? t('workflowExecution.agentAttempt.line.sessionMissing', { attempt })
-        : proposal?.state === 'refused'
-          ? t('workflowExecution.agentAttempt.line.refused', { attempt })
-          : proposal?.state === 'pending'
-            ? t('workflowExecution.agentAttempt.line.applying', { attempt })
-            : t('workflowExecution.agentAttempt.line.stopped', {
-                attempt,
-                at: when(view.turn.endedAt ?? view.turn.boundAt, true),
-              });
-      const explanation = missing ? (
-        <InlineNote tone="attention">
-          <span className={STRONG}>{t('workflowExecution.agentAttempt.missing.title')}</span>{' '}
-          {t('workflowExecution.agentAttempt.missing.body')}
-        </InlineNote>
-      ) : proposal?.state === 'refused' && proposal.refusal ? (
-        <InlineNote tone="danger" role="alert">
-          <span className={STRONG}>
-            {t('workflowExecution.agentAttempt.refused.title', { result })}
-          </span>
-          <RefusalReasons refusal={proposal.refusal} />
-          <span className="mt-1 block">{t('workflowExecution.agentAttempt.refused.next')}</span>
-        </InlineNote>
-      ) : proposal?.state === 'pending' ? (
-        <InlineNote tone="info" icon="loader">
-          {t('workflowExecution.agentAttempt.applying', { result })}
-        </InlineNote>
-      ) : refusal ? null : (
-        <InlineNote tone="attention">
-          <span className={STRONG}>{t('workflowExecution.agentAttempt.noResult.title')}</span>{' '}
-          {t('workflowExecution.agentAttempt.noResult.body')}
-        </InlineNote>
-      );
-      const continuing = commands.continueAttempt.isPending;
-      // The projection does not read the checkout: a Continue the start refused (its baseline)
-      // answers with the reason, shown here in place of a generic refusal.
-      const answeredRefusal = answeredContinueRefusal(commands.continueAttempt.error);
-      const shownRefusal = refusal ?? answeredRefusal;
-      const { work } = view;
-      const docNames = work.documents.map((path) => path.split('/').at(-1) ?? path);
-      const filePaths = [...new Set([...(work.changed?.paths ?? []), ...work.declared])].filter(
-        (path) => !work.documents.includes(path) && !work.mixed.includes(path),
-      );
-      const kept =
-        docNames.length > 0 || filePaths.length > 0 ? (
-          <Typography as="p" variant="body-sm" className="text-content-secondary">
-            {t('workflowExecution.agentAttempt.keptLead')}{' '}
-            <KeptDocuments
-              paths={work.documents}
-              openDocument={links.document}
-              taskTitle={taskTitle}
-            />
-            {filePaths.length > 0
-              ? t(
-                  docNames.length > 0
-                    ? 'workflowExecution.agentAttempt.keptFiles'
-                    : 'workflowExecution.agentAttempt.keptFilesOnly',
-                  { count: filePaths.length },
-                )
-              : null}
-            {links.attempt ? (
-              <>
-                {/* A separator, so the last kept file name and the link never read as one. */}
-                <span aria-hidden="true" className="text-content-muted">
-                  {' · '}
-                </span>
-                <TextAction onClick={links.attempt}>
-                  {t('workflowExecution.agentAttempt.seeAttempt')}
-                </TextAction>
-              </>
-            ) : null}
-          </Typography>
-        ) : null;
-      const canTakeOver = view.takeOver.kind === 'available';
-
-      return {
-        executor: line(
-          text,
-          view,
-          missing ? 'danger' : proposal?.state === 'pending' ? 'info' : 'attention',
-        ),
-        note: (
-          <div className="grid gap-2">
-            {explanation}
-            {returnRequest?.state === 'refused' ? (
-              <InlineNote tone="attention">
-                {t('workflowExecution.agentAttempt.returnRefused', {
-                  target: returnTarget,
-                  reason: returnRequest.refusal?.message ?? '',
-                  code: returnRequest.refusal?.code ?? '',
-                })}
-              </InlineNote>
-            ) : null}
-            {shownRefusal ? (
-              <ContinueRefused
-                refusal={shownRefusal}
-                specId={subject.specId}
-                step={stepTitle}
-                onCheckAgain={() => void commands.refresh()}
-              />
-            ) : null}
-            {kept}
-            {failed && !answeredRefusal ? <WorkflowRefusalAlert error={failed} /> : null}
-          </div>
-        ),
-        actions: (
-          <>
-            <Button
-              onClick={() => {
-                // A missing Turn is retried as it was; a Continue asks for an optional note first.
-                if (missing) {
-                  commands.continueAttempt.mutate(sent);
-                } else {
-                  commands.continueAttempt.reset();
-                  setContinuingWithNote(true);
-                }
-              }}
-              disabled={refusal !== undefined || continuing || proposal?.state === 'pending'}
-              aria-busy={continuing}
-            >
-              {continuing
-                ? t('workflowExecution.agent.submitting')
-                : missing
-                  ? t('workflowExecution.agentAttempt.retryStart')
-                  : t('workflowExecution.agentAttempt.continue')}
-            </Button>
-            {canTakeOver ? (
-              <Button variant="secondary" onClick={() => setTakingOver(true)}>
-                {t('workflowExecution.agentAttempt.takeOver')}
-              </Button>
-            ) : null}
-          </>
-        ),
-        dialogs: (
-          <>
-            <ContinueDialog
-              open={continuingWithNote}
-              onOpenChange={(open) => {
-                // The owner closed it while the Continue is sent: it is not followed.
-                if (!open) {
-                  continueIntent.cancel();
-                }
-
-                setContinuingWithNote(open);
-              }}
-              stepTitle={stepTitle}
-              attempt={attempt}
-              {...(sessionFacts.providerModeTitle
-                ? { workMode: sessionFacts.providerModeTitle }
-                : {})}
-              pending={continuing}
-              // Answered or refused, the Now block says what happened, as for a Continue without a
-              // note (a refusal's reason is shown there, with Check again).
-              onContinue={(note) =>
-                commands.continueAttempt.mutate(
-                  { ...sent, ...(note !== undefined ? { note } : {}) },
-                  { onSettled: () => setContinuingWithNote(false) },
-                )
-              }
-            />
-            {canTakeOver ? (
-              <TakeOverDialogFor
-                specId={subject.specId}
-                attemptId={view.attemptId}
-                sessionId={view.sessionId}
-                gone={ownRefusal(view.continue) === 'session-gone'}
-                openedAt={takeOverOpenedAt}
-                onOpenChange={setTakingOver}
-                stepTitle={stepTitle}
-                nextAttempt={attempt + 1}
-                pending={commands.takeOver.isPending}
-                error={commands.takeOver.error}
-                onConfirm={() =>
-                  commands.takeOver.mutate(sent, { onSuccess: () => setTakingOver(false) })
-                }
-              />
-            ) : null}
-          </>
-        ),
-        keepsMenu: true,
-        showHandoff: true,
-      };
-    }
+    case 'stopped':
+      // Offered above (`continuableAttemptOf`); unreachable here.
+      return undefined;
   }
 }

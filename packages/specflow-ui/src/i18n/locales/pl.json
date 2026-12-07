@@ -2228,7 +2228,7 @@
     },
     "composerPlaceholder": "Napisz do {{agent}}…",
     "composerPlaceholderWorking": "Dodaj instrukcję dla {{agent}}…",
-    "continueAttempt": "Kontynuuj",
+    "continueAttempt": "Wznów z wiadomością",
     "attemptMessage": {
       "state": {
         "queued": "W kolejce",
@@ -3410,10 +3410,25 @@
       }
     },
     "sessionNotice": {
+      "state": {
+        "stopped": "Podejście {{attempt}} · Przerwane",
+        "refused": "Podejście {{attempt}} · Wynik nieprzyjęty",
+        "missing": "Podejście {{attempt}} · Nie uruchomiło się"
+      },
+      "withMessage": "Możesz też wznowić wiadomością.",
       "showStep": "Pokaż krok",
-      "withNote": "Aby przekazać agentowi uwagę, napisz ją poniżej i wyślij.",
-      "elsewhere": "Ten krok jest kontynuowany w innej sesji.",
-      "openElsewhere": "Otwórz tamtą sesję"
+      "blocked": {
+        "title": "Nie można wznowić agenta",
+        "changed_one": "Od zatrzymania zmienił się {{count}} plik.",
+        "changed_few": "Od zatrzymania zmieniły się {{count}} pliki.",
+        "changed_many": "Od zatrzymania zmieniło się {{count}} plików.",
+        "changed_other": "Od zatrzymania zmieniło się {{count}} pliku.",
+        "gone": "Jego sesja już nie istnieje.",
+        "details": "Szczegóły blokady"
+      },
+      "elsewhere": "Krok jest kontynuowany w innej sesji.",
+      "chatHere": "Wiadomość wysłana tutaj rozpocznie zwykłą rozmowę i nie wznowi kroku.",
+      "openElsewhere": "Przejdź do sesji"
     },
     "confirmation": {
       "line": "Czeka na Twoje potwierdzenie · agent skończył {{at}}",

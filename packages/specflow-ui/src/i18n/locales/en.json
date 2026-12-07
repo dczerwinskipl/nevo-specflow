@@ -2228,7 +2228,7 @@
     },
     "composerPlaceholder": "Message {{agent}}…",
     "composerPlaceholderWorking": "Add an instruction for {{agent}}…",
-    "continueAttempt": "Continue",
+    "continueAttempt": "Resume with a message",
     "attemptMessage": {
       "state": {
         "queued": "Queued",
@@ -3410,10 +3410,25 @@
       }
     },
     "sessionNotice": {
+      "state": {
+        "stopped": "Attempt {{attempt}} · Interrupted",
+        "refused": "Attempt {{attempt}} · Result not accepted",
+        "missing": "Attempt {{attempt}} · Did not start"
+      },
+      "withMessage": "You can also resume with a message.",
       "showStep": "Show the step",
-      "withNote": "To give the agent a note, write it below and send it.",
+      "blocked": {
+        "title": "The agent cannot resume",
+        "changed_one": "{{count}} file changed since it stopped.",
+        "changed_few": "{{count}} files changed since it stopped.",
+        "changed_many": "{{count}} files changed since it stopped.",
+        "changed_other": "{{count}} files changed since it stopped.",
+        "gone": "Its session no longer exists.",
+        "details": "Blocker details"
+      },
       "elsewhere": "This step goes on in another session.",
-      "openElsewhere": "Open that session"
+      "chatHere": "A message sent here starts an ordinary conversation; it does not resume the step.",
+      "openElsewhere": "Go to the session"
     },
     "confirmation": {
       "line": "Waiting for your confirmation · the agent finished {{at}}",

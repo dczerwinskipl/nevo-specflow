@@ -1,32 +1,38 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from '@tanstack/react-router';
-import { Button, InlineNote } from '@nevo/ui';
+import { Button } from '@nevo/ui';
 import type {
   AgentStepExecutionResult,
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
 import type { SessionWorkflowNoticeContext } from '../../../sessions';
+import { TextAction } from '../../../../shared/actions';
 import { useSpecificationActions } from '../../read-model';
 import { useTaskActions } from '../../authoring/useTaskAuthoring';
 import type { WorkflowSubjectRef } from '../../execution/api';
-import { formatWhen } from '../../execution/presentation';
 import { workflowRefusalOf } from '../../execution/refusal';
 import { WorkflowRefusalAlert } from '../../execution/WorkflowRefusalAlert';
 import {
-  answeredContinueRefusal,
+  checkContinueAgain,
   continuableAttemptOf,
-  continueRefusal,
   needsPolling,
+  ownRefusal,
   providerChecking,
+  shownContinueRefusal,
 } from '../../execution/agent/agentAttempt';
-import { ContinueRefused } from '../../execution/agent/ContinueRefused';
+import { ContinueRefused, continueRefusedSummary } from '../../execution/agent/ContinueRefused';
 import { useAgentAttemptCommands } from '../../execution/agent/useAgentAttemptCommands';
 import { useOpenSession } from '../../execution/agent/useOpenSession';
 import { useStartedSessionIntent } from '../../execution/agent/startedSessionIntent';
 import { usePolling } from '../../execution/agent/usePolling';
+import { SessionNoticeLayout } from './SessionNoticeLayout';
 
-const STRONG = 'font-medium text-content-primary';
+/**
+ * How often an old Session reads where its step goes on (only while it says so): that work ends
+ * without anything happening in this Session, and nothing else reads it again here.
+ */
+export const ELSEWHERE_POLL_MS = 30_000;
 
 /** The workflow projection of the Session's subject: its Task's, else its Specification's. */
 function useSubjectProjection(specId: string, taskId: string | undefined, enabled: boolean) {
@@ -36,13 +42,30 @@ function useSubjectProjection(specId: string, taskId: string | undefined, enable
   return taskId === undefined ? specification : task;
 }
 
+/** The step's active attempt works in another Session than this one. */
+function goesOnElsewhere(
+  projection: WorkflowActionProjection | undefined,
+  sessionId: string,
+  stepId: string,
+): boolean {
+  const view = projection?.agentAttempt;
+
+  return (
+    projection?.position.kind === 'active' &&
+    view !== undefined &&
+    view.sessionId !== sessionId &&
+    view.step === stepId
+  );
+}
+
 /**
  * Above the Composer of a Session made for a workflow step (workflow-execution.md "Continue from
  * the agent's Session"): when the step's active attempt works in this Session and its agent
- * stopped, what the Now block offers for it here, from the same projection and with the same
- * command: Resume agent (or Retry start when its Turn never started), or why it is refused. When
- * the step's active attempt works in another Session, a way there and no action. Nothing while the
+ * stopped, the action the Now block offers for it, from the same projection and with the same
+ * command: Resume agent (or Retry start when its Turn never started); when Continue is refused, why,
+ * with what resolves it. When the step goes on in another Session, the way there. Nothing while the
  * agent works, may still run or its result is applied, and nothing for an attempt that is over.
+ * The Turn's own outcome stays in the conversation; this notice does not repeat it.
  */
 export function StepContinueNotice({
   sessionId,
@@ -52,8 +75,10 @@ export function StepContinueNotice({
   runningTurnId,
   messageContinuesAttempt,
   composerBusy,
+  canManage,
+  holdComposer,
 }: SessionWorkflowNoticeContext) {
-  const { t, i18n } = useTranslation();
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const { taskId } = step;
   const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
@@ -80,11 +105,19 @@ export function StepContinueNotice({
       }
     },
   );
-  const commands = useAgentAttemptCommands(subject, undefined, continueIntent);
-  // As in the Now block: the attempt is read again while it changes by itself, and a Continue
-  // refused only while the provider was being checked gives way to the next read. Only for this
-  // Session's attempt while no Turn runs here: a Turn starting or ending reads it again above, and
-  // another Session's attempt is only a link.
+  // While Resume agent is sent, the Composer holds: a message would continue the same attempt.
+  const commands = useAgentAttemptCommands(subject, undefined, continueIntent, holdComposer);
+  // A Turn started here (this Resume, or a message from the Composer): an earlier answer's refusal
+  // or failure belongs to the past and must not come back when the agent stops again.
+  const { reset: resetContinue, isPending: continuePending } = commands.continueAttempt;
+  useEffect(() => {
+    if (runningTurnId !== undefined && !continuePending) {
+      resetContinue();
+    }
+  }, [runningTurnId, continuePending, resetContinue]);
+  // As in the Now block: this Session's attempt is read again while it changes by itself (only
+  // while no Turn runs here: a Turn starting or ending reads it above), and a Continue refused only
+  // while the provider was being checked gives way to the next read.
   const continueChecking =
     commands.continueAttempt.isError &&
     providerChecking(workflowRefusalOf(commands.continueAttempt.error).agent);
@@ -99,6 +132,10 @@ export function StepContinueNotice({
       commands.continueAttempt.reset();
     }
   });
+  // Where the step goes on is read again slowly while this Session says so: that work ends
+  // elsewhere, and only this one query is read.
+  const elsewhere = current && goesOnElsewhere(projection, sessionId, step.stepId);
+  usePolling(elsewhere, () => refetch(), ELSEWHERE_POLL_MS);
 
   const view = projection?.agentAttempt;
   if (!current || !projection || !view || projection.position.kind !== 'active') {
@@ -107,24 +144,27 @@ export function StepContinueNotice({
 
   const stepTitle = projection.position.step.title;
   if (view.sessionId !== sessionId) {
-    // The step goes on in another Session (a later attempt): the way there, no action here.
-    if (view.step !== step.stepId) {
+    if (!elsewhere) {
       return null;
     }
 
     return (
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
-        <InlineNote tone="info" className="flex-1 basis-60">
-          <span className={STRONG}>{stepTitle}</span>
-          {' · '}
-          {t('workflowExecution.sessionNotice.elsewhere')}
-        </InlineNote>
-        {openSession ? (
-          <Button size="sm" variant="secondary" onClick={() => openSession(view.sessionId)}>
-            {t('workflowExecution.sessionNotice.openElsewhere')}
-          </Button>
-        ) : null}
-      </div>
+      <SessionNoticeLayout
+        label={stepTitle}
+        title={stepTitle}
+        meta={[
+          t('workflowExecution.sessionNotice.elsewhere'),
+          // Verified: with no open attempt here, a message starts the Session's own Turn.
+          ...(canManage ? [t('workflowExecution.sessionNotice.chatHere')] : []),
+        ]}
+        actions={
+          openSession ? (
+            <Button size="sm" onClick={() => openSession(view.sessionId)}>
+              {t('workflowExecution.sessionNotice.openElsewhere')}
+            </Button>
+          ) : undefined
+        }
+      />
     );
   }
 
@@ -137,24 +177,10 @@ export function StepContinueNotice({
 
   const { attempt } = continuable;
   const missing = continuable.stage.stage === 'session-missing';
-  const refusal = continueRefusal(view);
-  const answeredRefusal = answeredContinueRefusal(commands.continueAttempt.error);
-  const shownRefusal = refusal ?? answeredRefusal;
+  const { shown: refusal, answered } = shownContinueRefusal(view, commands.continueAttempt.error);
   const failed =
-    commands.continueAttempt.isError && !answeredRefusal
-      ? commands.continueAttempt.error
-      : undefined;
+    commands.continueAttempt.isError && !answered ? commands.continueAttempt.error : undefined;
   const continuing = commands.continueAttempt.isPending;
-  const line = missing
-    ? t('workflowExecution.agentAttempt.line.sessionMissing', { attempt })
-    : proposal?.state === 'refused'
-      ? t('workflowExecution.agentAttempt.line.refused', { attempt })
-      : t('workflowExecution.agentAttempt.line.stopped', {
-          attempt,
-          at: formatWhen(t, view.turn.endedAt ?? view.turn.boundAt, i18n.language, {
-            timeOnlyToday: true,
-          }),
-        });
   // The Now block keeps what this notice leaves out: the reasons, the kept work, Take over.
   const showStep = () =>
     void (taskId === undefined
@@ -164,50 +190,86 @@ export function StepContinueNotice({
           params: { specId, taskId },
           search: { collection },
         }));
+  const showStepLabel = t('workflowExecution.sessionNotice.showStep');
+
+  if (refusal) {
+    // Blocked: the summary, the full reason behind a disclosure, the actions that resolve it.
+    return (
+      <SessionNoticeLayout
+        label={stepTitle}
+        title={t('workflowExecution.sessionNotice.blocked.title')}
+        meta={[continueRefusedSummary(t, refusal, stepTitle)]}
+        actions={
+          <>
+            {canManage && ownRefusal(refusal) !== 'session-gone' ? (
+              <Button
+                size="sm"
+                variant="secondary"
+                onClick={() => void checkContinueAgain(commands)}
+              >
+                {t('workflowExecution.agent.checkAgain')}
+              </Button>
+            ) : null}
+            <Button size="sm" variant="secondary" onClick={showStep}>
+              {showStepLabel}
+            </Button>
+          </>
+        }
+        details={{
+          trigger: t('workflowExecution.sessionNotice.blocked.details'),
+          content: <ContinueRefused refusal={refusal} specId={specId} step={stepTitle} />,
+        }}
+      />
+    );
+  }
+
+  const state = t(
+    missing
+      ? 'workflowExecution.sessionNotice.state.missing'
+      : proposal?.state === 'refused'
+        ? 'workflowExecution.sessionNotice.state.refused'
+        : 'workflowExecution.sessionNotice.state.stopped',
+    { attempt },
+  );
 
   return (
-    <section aria-label={stepTitle} className="grid gap-3 px-4 py-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <InlineNote tone={missing ? 'danger' : 'attention'} className="flex-1 basis-60">
-          <span className={STRONG}>{stepTitle}</span>
-          {' · '}
-          {line}
-        </InlineNote>
-        <div className="flex flex-wrap gap-2">
-          <Button
-            size="sm"
-            onClick={() =>
-              commands.continueAttempt.mutate({ step: view.step, attempt: view.attempt })
-            }
-            // A Composer message continuing the same attempt is being sent: one at a time.
-            disabled={refusal !== undefined || continuing || composerBusy}
-            aria-busy={continuing}
-          >
-            {continuing
-              ? t('workflowExecution.agent.submitting')
-              : missing
-                ? t('workflowExecution.agentAttempt.retryStart')
-                : t('workflowExecution.agentAttempt.continue')}
-          </Button>
-          <Button size="sm" variant="secondary" onClick={showStep}>
-            {t('workflowExecution.sessionNotice.showStep')}
-          </Button>
-        </div>
-      </div>
-      {shownRefusal ? (
-        <ContinueRefused
-          refusal={shownRefusal}
-          specId={specId}
-          step={stepTitle}
-          onCheckAgain={() => void commands.refresh()}
-        />
-      ) : null}
-      {failed ? <WorkflowRefusalAlert error={failed} /> : null}
-      {!missing && !shownRefusal && messageContinuesAttempt ? (
-        <p className="text-body-sm text-content-secondary">
-          {t('workflowExecution.sessionNotice.withNote')}
-        </p>
-      ) : null}
-    </section>
+    <SessionNoticeLayout
+      label={stepTitle}
+      title={stepTitle}
+      meta={[
+        state,
+        ...(canManage && !missing && messageContinuesAttempt
+          ? [t('workflowExecution.sessionNotice.withMessage')]
+          : []),
+      ]}
+      alert={failed ? <WorkflowRefusalAlert error={failed} /> : undefined}
+      actions={
+        <>
+          <TextAction className="text-body-sm" onClick={showStep}>
+            {showStepLabel}
+          </TextAction>
+          {/* View-only: the Session's own bar says so; nothing here acts on the attempt. */}
+          {canManage ? (
+            <Button
+              size="sm"
+              // Waiting for the Composer's own send it is not the action to take: no strong fill.
+              variant={composerBusy && !continuing ? 'secondary' : 'primary'}
+              onClick={() =>
+                commands.continueAttempt.mutate({ step: view.step, attempt: view.attempt })
+              }
+              // One continue at a time: the Composer's own send, kept request or unknown outcome.
+              disabled={continuing || composerBusy}
+              aria-busy={continuing}
+            >
+              {continuing
+                ? t('workflowExecution.agent.submitting')
+                : missing
+                  ? t('workflowExecution.agentAttempt.retryStart')
+                  : t('workflowExecution.agentAttempt.continue')}
+            </Button>
+          ) : null}
+        </>
+      }
+    />
   );
 }

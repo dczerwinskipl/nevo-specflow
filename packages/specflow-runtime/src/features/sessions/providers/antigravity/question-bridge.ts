@@ -291,7 +291,9 @@ export async function createAntigravityQuestionBridge(
         permission.interaction.action?.operation === 'command'
       ) {
         const command = permission.interaction.action.command;
-        const judgement = judgeAgentCliCommand(command, options.allowlist);
+        const judgement = judgeAgentCliCommand(command, options.allowlist, {
+          shell: process.platform === 'win32' ? 'powershell' : 'posix',
+        });
         if (
           judgement.kind === 'allowlisted' &&
           (await commandPathsInsideWorkspace(judgement.paths, context.workspace, process.platform))

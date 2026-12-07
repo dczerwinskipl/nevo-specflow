@@ -60,8 +60,10 @@ type Token =
   | { readonly kind: 'operator'; readonly value: '&&' | ';' | '|' | '\n' }
   | { readonly kind: 'redirection'; readonly redirection: ShellRedirection };
 
+export type AgentShellFlavour = 'posix' | 'powershell';
+
 /** Splits `command` into words, operators and redirections; throws a `Refusal` outside the subset. */
-function tokenize(command: string): Token[] {
+function tokenize(command: string, shell: AgentShellFlavour = 'posix'): Token[] {
   if (CONTROL.test(command)) {
     refuse('It contains a control character.');
   }
@@ -129,7 +131,7 @@ function tokenize(command: string): Token[] {
             );
           }
 
-          if (inner === '\\') {
+          if (inner === '\\' && shell === 'posix') {
             const escaped = command[index + 1];
             if (escaped === undefined) {
               refuse('A double quote is not closed.');
@@ -156,7 +158,7 @@ function tokenize(command: string): Token[] {
         continue;
       }
 
-      if (character === '\\') {
+      if (character === '\\' && shell === 'posix') {
         const escaped = command[index + 1];
         if (escaped === undefined) {
           refuse('It ends with a backslash.');
@@ -317,9 +319,12 @@ function tokenize(command: string): Token[] {
 }
 
 /** Parses `command` into its simple commands; anything outside the subset is refused with a reason. */
-export function parseAgentShellCommand(command: string): ShellParse {
+export function parseAgentShellCommand(
+  command: string,
+  options?: { readonly shell?: AgentShellFlavour },
+): ShellParse {
   try {
-    const tokens = tokenize(command);
+    const tokens = tokenize(command, options?.shell ?? 'posix');
     const commands: ShellCommand[] = [];
     let argv: string[] = [];
     let redirections: ShellRedirection[] = [];

@@ -177,7 +177,9 @@ export function createCodexOperation(
               typeof message.params.cwd === 'string' ? message.params.cwd : undefined;
             const judgement =
               invocation.permissions && command
-                ? judgeAgentCliCommand(command, invocation.permissions.allow)
+                ? judgeAgentCliCommand(command, invocation.permissions.allow, {
+                    shell: process.platform === 'win32' ? 'powershell' : 'posix',
+                  })
                 : undefined;
             if (
               command &&

@@ -117,6 +117,16 @@ describe('judgeAgentCliCommand', () => {
       paths: { cd: 'C:\\work\\repo', outputs: [], inputs: [] },
     });
     expect(
+      judgeAgentCliCommand(
+        'cd D:\\repos\\git\\nevo-worktrees\\spec-1; nevo-specflow workflow finish S --step requirements --attempt 3 --feedback "Updated overview.md"',
+        rules,
+        { shell: 'powershell' },
+      ),
+    ).toEqual({
+      kind: 'allowlisted',
+      paths: { cd: 'D:\\repos\\git\\nevo-worktrees\\spec-1', outputs: [], inputs: [] },
+    });
+    expect(
       judge('nevo-specflow workflow finish S --step b --attempt 1 --tasks-file=C:/w/t.yaml'),
     ).toEqual({
       kind: 'allowlisted',

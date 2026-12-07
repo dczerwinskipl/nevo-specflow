@@ -1093,6 +1093,7 @@
         "workingNew": "Przygotowujemy nowe środowisko pracy i specyfikację.",
         "completedUncommitted": "Gotowe, ale pliki nie mają jeszcze commita.",
         "agentStarted": "Agent zaczął krok {{step}}. Otwieranie jego sesji…",
+        "agentStartedUncommitted": "Agent zaczął krok {{step}}, ale pliki nie mają jeszcze commita.",
         "agentNotStarted": "Specyfikacja istnieje. Agent nie pracuje.",
         "unconfirmed": {
           "busy": "SpecFlow był zajęty albo wznawiał pracę po zatrzymaniu i nie potwierdził wyniku.",
@@ -1103,6 +1104,7 @@
       },
       "leaveNote": "Możesz opuścić tę stronę. Tworzenie trwa dalej na serwerze, a jego stan sprawdzisz, wracając z listy specyfikacji.",
       "openSpecification": "Otwórz specyfikację",
+      "openSession": "Otwórz sesję",
       "backToForm": "Wróć do formularza",
       "tryAgain": "Spróbuj ponownie",
       "backToCreate": "Wróć do tworzenia",

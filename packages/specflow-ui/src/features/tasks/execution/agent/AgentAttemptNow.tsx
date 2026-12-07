@@ -1,9 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { useRouter } from '@tanstack/react-router';
 import { Trans, useTranslation } from 'react-i18next';
 import { CircleStop } from 'lucide-react';
 import { Button, InlineNote, Typography, type StatusTone } from '@nevo/ui';
-import type { AgentAttemptView, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type {
+  AgentAttemptView,
+  AgentStepExecutionResult,
+  WorkflowActionProjection,
+} from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
 import { useSpecificationWorkspace } from '../../../specs/read-model';
 import { useCheckoutGitState } from '../../../git/read-model';
@@ -30,6 +33,8 @@ import { useSessionFacts } from './useSessionFacts';
 import { AttemptCommitNote } from './AttemptCommitNote';
 import { TakeOverDialog } from './TakeOverDialog';
 import { ContinueDialog } from './ContinueDialog';
+import { useOpenSession } from './useOpenSession';
+import { useStartedSessionIntent } from './startedSessionIntent';
 import {
   useConfirmationAttemptCommit,
   useFinishedAttemptCommit,
@@ -75,24 +80,12 @@ function OpenSessionButton({
   readonly sessionId: string;
   readonly label: string;
 }) {
-  const router = useRouter({ warn: false });
-  if (!router) {
+  const openSession = useOpenSession();
+  if (!openSession) {
     return null;
   }
 
-  return (
-    <Button
-      onClick={() =>
-        void router.navigate({
-          to: '/sessions/$sessionId',
-          params: { sessionId },
-          search: { collection: 'current' },
-        })
-      }
-    >
-      {label}
-    </Button>
-  );
+  return <Button onClick={() => openSession(sessionId)}>{label}</Button>;
 }
 
 /** What an agent's attempt (or its result waiting for the owner) adds to the Now block. */
@@ -328,8 +321,15 @@ function useAgentAttemptNowParts({
   const { position, agentAttempt: view, actions } = projection;
   const attemptCommit = useFinishedAttemptCommit(subject, projection);
   const confirmationCommit = useConfirmationAttemptCommit(subject, projection);
+  // A Continue or Retry start that went through opens the Session the agent now works in. Closing
+  // the Continue dialog while it is sent, leaving or switching the subject withdraws it.
+  const openSession = useOpenSession();
+  const continueIntent = useStartedSessionIntent<AgentStepExecutionResult>(
+    `${subject.specId}:${subject.taskId ?? ''}`,
+    (result) => openSession?.(result.sessionId),
+  );
   const { t, i18n } = useTranslation();
-  const commands = useAgentAttemptCommands(subject, headingId);
+  const commands = useAgentAttemptCommands(subject, headingId, continueIntent);
   const titles = useAgentTitles(subject.specId);
   const sessionFacts = useSessionFacts(subject.specId, view?.sessionId ?? '');
   // Task titles for the kept documents ("Kept so far: Sign-in screen: task.md"): the Tasks of the
@@ -963,7 +963,14 @@ function useAgentAttemptNowParts({
           <>
             <ContinueDialog
               open={continuingWithNote}
-              onOpenChange={setContinuingWithNote}
+              onOpenChange={(open) => {
+                // The owner closed it while the Continue is sent: it is not followed.
+                if (!open) {
+                  continueIntent.cancel();
+                }
+
+                setContinuingWithNote(open);
+              }}
               stepTitle={stepTitle}
               attempt={attempt}
               {...(sessionFacts.providerModeTitle

@@ -43,6 +43,16 @@ describe('createPageStatus', () => {
       message('create.page.status.completedUncommitted'),
     );
   });
+
+  it('says the agent started, and opens its Session only when the files are committed', () => {
+    const firstStep = { title: 'Gather requirements', started: true };
+    expect(createPageStatus({ ...completed, firstStep })).toEqual(
+      message('create.page.status.agentStarted', { step: 'Gather requirements' }),
+    );
+    expect(createPageStatus({ ...completed, firstStep, uncommitted: true })).toEqual(
+      message('create.page.status.agentStartedUncommitted', { step: 'Gather requirements' }),
+    );
+  });
 });
 
 describe('createPageStatus of an unconfirmed result', () => {

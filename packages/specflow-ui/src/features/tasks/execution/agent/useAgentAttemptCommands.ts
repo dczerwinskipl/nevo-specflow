@@ -1,11 +1,13 @@
 import { useRef } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
+import type { AgentStepExecutionResult } from '@nevo/specflow-contracts/workflow';
 import { useAppServices } from '../../../../app/useAppServices';
 import { invalidateAfterTaskChange } from '../../authoring/queries';
 import type { WorkflowSubjectRef } from '../api';
 import { commitResultKey } from '../commitResult';
 import { workflowRefusalOf } from '../refusal';
 import { newId } from '../../../../shared/ids/newId';
+import type { StartedSessionIntent } from './startedSessionIntent';
 
 /**
  * One idempotency key per request, tied to its payload. A request whose answer was lost is sent
@@ -48,8 +50,14 @@ export interface RejectRequest {
  * What the owner can do about an agent's attempt of one subject: stop it, continue it, check the
  * outcome of a Turn that may still run, retry the commit of its work, and confirm or reject its
  * result. Every command refreshes the subject afterwards (a refusal usually means the position moved).
+ * `continueIntent` (the screen's): what a Continue or Retry start that answered does, settled at
+ * mutation level before the refresh, whether or not the control that sent it is still shown.
  */
-export function useAgentAttemptCommands(subject: WorkflowSubjectRef, headingId?: string) {
+export function useAgentAttemptCommands(
+  subject: WorkflowSubjectRef,
+  headingId?: string,
+  continueIntent?: StartedSessionIntent<AgentStepExecutionResult>,
+) {
   const { workflowExecutionApi, managedSessionsApi } = useAppServices();
   const queryClient = useQueryClient();
   const { specId, taskId } = subject;
@@ -100,6 +108,9 @@ export function useAgentAttemptCommands(subject: WorkflowSubjectRef, headingId?:
         expected,
         ...(note !== undefined ? { message: note } : {}),
       }),
+    onMutate: () => continueIntent?.arm(),
+    onSuccess: (result, _request, token) => continueIntent?.settle(token, result),
+    onError: (_error, _request, token) => continueIntent?.release(token),
     onSettled: (_result, error) => {
       continueKey.settled(error ?? undefined);
 

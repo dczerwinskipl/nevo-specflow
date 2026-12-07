@@ -16,6 +16,7 @@ import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { createSpecFlowAppServices } from '../../../../services';
 import { TestServicesRouterContext } from '../../../../../test-support/app/TestServicesRouterContext';
 import { stubLayoutApis } from '../../../../../test-support/app/stubLayoutApis';
+import { pushedLocations } from '../../../../../test-support/app/pushedLocations';
 import { fakeTaskAuthoringApi } from '../../authoring/authoring.test-support';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { CheckoutGitState } from '@nevo/specflow-contracts/documents';
@@ -41,6 +42,17 @@ afterEach(cleanup);
 
 const never = () => new Promise<never>(() => undefined);
 const settled = { postActions: [] };
+/** The Runtime's answer to a Continue (or Retry start) that went through. */
+const continued = {
+  kind: 'continued' as const,
+  subject: { kind: 'task' as const, specId: SPEC, taskId: TASK },
+  attemptId: ATTEMPT_ID,
+  step: 'implement',
+  attempt: 2,
+  sessionId: SESSION_ID,
+  turnId: 't2',
+  session: 'reuse' as const,
+};
 
 function renderNow(
   attempt: AttemptCase,
@@ -101,9 +113,13 @@ function renderNow(
       ? { specId: SPEC }
       : { specId: SPEC, taskId: TASK };
 
-  return render(
-    <QueryClientProvider client={createSpecFlowQueryClient()}>
-      <TestServicesRouterContext services={services}>
+  // Where a Continue that went through takes the owner (the agent's Session).
+  const { history, pushed: opened } = pushedLocations();
+
+  const client = createSpecFlowQueryClient();
+  const rendered = render(
+    <QueryClientProvider client={client}>
+      <TestServicesRouterContext services={services} history={history}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
           <WorkflowNow
             subject={subject}
@@ -116,6 +132,21 @@ function renderNow(
       </TestServicesRouterContext>
     </QueryClientProvider>,
   );
+
+  return {
+    ...rendered,
+    opened,
+    /** Every command sent has settled, its own callbacks included (TanStack marks it last). */
+    commandsSettled: () =>
+      waitFor(() =>
+        expect(
+          client
+            .getMutationCache()
+            .getAll()
+            .map((mutation) => mutation.state.status),
+        ).toEqual(['success']),
+      ),
+  };
 }
 
 /** The buttons in the executor group, beside the agent and its Session (Stop agent). */
@@ -200,9 +231,9 @@ describe('an agent working on a step', () => {
 });
 
 describe('an agent that stopped', () => {
-  it('continues the same attempt, choosing no agent (the Session keeps its own)', async () => {
-    const start = vi.fn(never);
-    const { container } = renderNow('stopped', { startAgentExecution: start });
+  it('continues the same attempt, choosing no agent (the Session keeps its own), and opens its Session', async () => {
+    const start = vi.fn(() => Promise.resolve(continued));
+    const { container, opened } = renderNow('stopped', { startAgentExecution: start });
 
     expect(screen.getByText('The agent stopped without proposing a result.')).toBeTruthy();
     expect(actions(container)).toEqual(['Resume agent', 'Take over']);
@@ -220,6 +251,28 @@ describe('an agent that stopped', () => {
         { requestId: expect.any(String) as string, expected: { step: 'implement', attempt: 2 } },
       ),
     );
+    // The Session the agent works in opens as a new entry: Back returns to the Task.
+    await waitFor(() => expect(opened).toEqual([`/sessions/${SESSION_ID}?collection=current`]));
+  });
+
+  it('opens nothing when the owner closed the Continue dialog while the Continue was sent', async () => {
+    let answer: (result: typeof continued) => void = () => undefined;
+    const start = vi.fn(() => new Promise<typeof continued>((resolve) => (answer = resolve)));
+    const { opened, commandsSettled } = renderNow('stopped', { startAgentExecution: start });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resume agent' }));
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByLabelText('Note for the agent (optional)'), {
+      target: { value: 'Run the tests one file at a time.' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Continue with the note' }));
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    act(() => answer(continued));
+
+    await commandsSettled();
+    expect(opened).toEqual([]);
   });
 
   it('says in the Continue dialog which work mode the continued Turn inherits', async () => {
@@ -265,13 +318,14 @@ describe('an agent that stopped', () => {
     );
   });
 
-  it('starts a Session that was never created with Retry start', async () => {
-    const start = vi.fn(never);
-    renderNow('session-missing', { startAgentExecution: start });
+  it('starts a Session that was never created with Retry start, and opens it', async () => {
+    const start = vi.fn(() => Promise.resolve(continued));
+    const { opened } = renderNow('session-missing', { startAgentExecution: start });
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry start' }));
 
     await waitFor(() => expect(start).toHaveBeenCalledOnce());
+    await waitFor(() => expect(opened).toEqual([`/sessions/${SESSION_ID}?collection=current`]));
   });
 
   it('lists why the result was not accepted, one reason per line', () => {
@@ -319,7 +373,7 @@ describe('an agent that stopped', () => {
         }),
       ),
     );
-    renderNow('stopped', { startAgentExecution: start });
+    const { opened } = renderNow('stopped', { startAgentExecution: start });
 
     fireEvent.click(screen.getByRole('button', { name: 'Resume agent' }));
     fireEvent.click(
@@ -333,6 +387,8 @@ describe('an agent that stopped', () => {
     );
     expect(screen.getByText('.scratch/tasks/a.md')).toBeTruthy();
     expect(screen.queryByText(/Refresh the page to see why/)).toBeNull();
+    // A refused Continue opens nothing: the reason stays in the Now block.
+    expect(opened).toEqual([]);
   });
 
   it('says a provider the Runtime is still checking passes by itself, and reads again on its own', () => {

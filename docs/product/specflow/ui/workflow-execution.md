@@ -551,6 +551,15 @@ started.") with **Check again** inside the alert. Then, in order:
    never included." (the specification's branch when its name is not known). A branch name is never
    broken inside.
 
+When the start goes through, the dialog closes and the agent's Session opens, as a new entry in the
+browser history, so Back returns to the Specification or Task, whose Now block shows the agent's
+attempt. A start whose answer was lost and that turned out to have started an attempt already
+(nothing new is sent) opens nothing: the Now block shows that attempt with its Session. A start
+answered after the owner left the screen, switched to another Task or Specification, or closed this
+dialog while it was being sent opens nothing either (the attempt still starts; the Now block shows
+it with its Session). The dialog disappearing because the start moved the step on is not such an
+opt-out: the Session still opens.
+
 ### While the agent works
 
 The Now block reads the attempt again every few seconds while the agent works, is stopping, may still
@@ -621,11 +630,15 @@ Every other subject in the same checkout shows one note above its own content in
   written); Continue has the initial focus, so without a note it is one more press. The note goes
   into the attempt's own Turn after SpecFlow's continuation message, with the attempt's scope and
   permissions (never a separate chat Turn), and is recorded on that Turn in the attempt journal.
-  The dialog closes when the Continue is answered; a refusal is shown in the Now block as before.
+  The dialog closes when the Continue is answered. A Continue that went through opens the agent's
+  Session as Run with agent does (Back returns to the Now block); a refusal is shown in the Now
+  block as before and opens nothing. Closing the dialog while the Continue is sent, leaving the
+  screen or switching to another subject opens nothing (the Continue itself still goes through).
   The Activity history lists each note under its attempt ("Your note for the agent: …").
 - **Did not start** (its Session could not be created): "Attempt 2 · the agent did not start"; an
   attention note says it has done nothing yet. The main action reads **Retry start** instead of
-  Continue.
+  Continue; a Retry start that went through opens the Session as Continue does, unless the owner left
+  the screen or switched to another subject meanwhile.
 - **Result refused when it was applied**: "… the agent's result was not accepted"; a danger note
   (alert) "The agent proposed <result>, and SpecFlow did not accept it:" with one bullet per reason
   in plain words (a changed file the agent did not list; a file without a document type, "Give it a
@@ -782,8 +795,8 @@ history, and Back returns to the history. It is not a route.
   need, then check again. The agent then goes on from what you committed. Repository may count
   more files: SpecFlow commits the step's own workflow files itself when it hands the step over.",
   and the primary is disabled.
-- After the hand, Now is the agent's attempt as for Run with agent. The Task history shows the
-  owner's attempt with the line "Handed to the agent"; the agent's attempt lists "Handed to the
+- After the hand, the agent's Session opens and Now is the agent's attempt, as for Run with agent.
+  The Task history shows the owner's attempt with the line "Handed to the agent"; the agent's attempt lists "Handed to the
   agent" as its first event instead of "Started".
 - **What an attempt changed** reads the same in the Task history and the Activity history. The
   Engine groups everything the attempt itself changed, committed or not (the files SpecFlow wrote

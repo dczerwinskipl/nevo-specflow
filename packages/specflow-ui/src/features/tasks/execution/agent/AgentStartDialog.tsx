@@ -29,6 +29,7 @@ import {
 } from './AgentSession';
 import { NO_AGENT_REASONS, archetypeTitle, optionOfRefusal } from './agentOption';
 import { useAgentStart, type AgentStartOutcome } from './useAgentStart';
+import type { StartedSessionIntent } from './startedSessionIntent';
 import { agentStartProgressLabel, agentStartProgressSteps } from './agentStartProgress';
 import { OperationProgress } from '../../../../shared/operations/progress/OperationProgress';
 import { useOperationProgress } from '../../../../shared/operations/progress/useOperationProgress';
@@ -57,8 +58,11 @@ export interface AgentStartDialogProps {
    * its first-step start was refused); absent: the agent role's settings.
    */
   readonly initialChoice?: FreshChoice | undefined;
-  /** The attempt started (after the dialog closed). */
-  readonly onStarted?: ((result: AgentStartOutcome) => void) | undefined;
+  /**
+   * The screen's intent to follow the start (open its Session): settled when the start answers,
+   * even if this dialog is gone by then; closing the dialog while the start is sent withdraws it.
+   */
+  readonly intent?: StartedSessionIntent<AgentStartOutcome> | undefined;
 }
 
 /** The Session section's mode: the workflow decides it, from the option and its launch. */
@@ -91,11 +95,11 @@ export function AgentStartDialog({
   open,
   onOpenChange,
   initialChoice,
-  onStarted,
+  intent,
 }: AgentStartDialogProps) {
   const { t } = useTranslation();
   const { managedSessionsApi, specificationApi, operationsApi } = useAppServices();
-  const { check, start, progressUrl } = useAgentStart(subject, step.id, open, handOver);
+  const { check, start, progressUrl } = useAgentStart(subject, step.id, open, handOver, intent);
   // What the start is doing while it runs: the Runtime's stages, not a bare "Starting…".
   const startProgress = useOperationProgress({
     api: operationsApi,
@@ -290,6 +294,15 @@ export function AgentStartDialog({
     }
   });
 
+  // The owner closing the dialog (Cancel, Esc, outside): a start still being sent is not followed.
+  const close = (next: boolean) => {
+    if (!next) {
+      intent?.cancel();
+    }
+
+    onOpenChange(next);
+  };
+
   const submit = () => {
     start.mutate(
       fresh && catalogue.status === 'ready'
@@ -300,16 +313,14 @@ export function AgentStartDialog({
           }
         : {},
       {
-        onSuccess: (result) => {
-          onOpenChange(false);
-          onStarted?.(result);
-        },
+        // Following the start is the intent's (settled by the start itself); this only closes.
+        onSuccess: () => onOpenChange(false),
       },
     );
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={close}>
       <DialogContent closeLabel={t('common.close')} onOpenAutoFocus={focusInitial}>
         <DialogHeader>
           <DialogTitle>{copy.title}</DialogTitle>
@@ -394,7 +405,7 @@ export function AgentStartDialog({
           </div>
         </DialogBody>
         <DialogFooter>
-          <Button data-initial-focus="" variant="secondary" onClick={() => onOpenChange(false)}>
+          <Button data-initial-focus="" variant="secondary" onClick={() => close(false)}>
             {t('common.cancel')}
           </Button>
           <Button

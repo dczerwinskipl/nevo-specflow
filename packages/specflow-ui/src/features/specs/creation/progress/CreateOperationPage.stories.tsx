@@ -53,6 +53,7 @@ type Server =
   | 'refuses-path'
   | 'commit-failed'
   | 'agent-started'
+  | 'agent-started-uncommitted'
   | 'agent-not-started';
 type Stream =
   'steps' | 'unavailable' | 'commit-steps' | 'commit-steps-existing' | 'agent-steps' | 'restarted';
@@ -206,8 +207,10 @@ function inspect(server: Server): Promise<CreateOperationInspection> {
     case 'completed':
       return Promise.resolve(createdSpec);
     case 'agent-started':
+    case 'agent-started-uncommitted':
       return Promise.resolve({
         ...createdSpec,
+        ...(server === 'agent-started-uncommitted' ? { uncommitted: true } : {}),
         firstStep: {
           status: 'started',
           step: firstStepRef,
@@ -1004,6 +1007,29 @@ export const AgentPathStarted: Story = {
     await waitFor(() => expect(args.onOpenSession).toHaveBeenCalledWith('session-1'), {
       timeout: 4000,
     });
+    await expect(args.onOpen).not.toHaveBeenCalled();
+  },
+};
+
+/**
+ * The agent started, but Git is disabled and the files stay uncommitted: the page stays so the owner
+ * reads what to do about them, and offers the agent's Session beside the Specification.
+ */
+export const AgentPathStartedUncommitted: Story = {
+  args: {
+    request: newWorkspace,
+    facts: newWorkspaceFacts,
+    agent: true,
+    server: 'agent-started-uncommitted',
+    onOpen: fn(),
+    onOpenSession: fn(),
+  },
+  play: async ({ canvas, args }) => {
+    await expect(
+      await canvas.findByText('Pliki specyfikacji nie mają commita'),
+    ).toBeInTheDocument();
+    canvas.getByRole('button', { name: 'Otwórz sesję' }).click();
+    await expect(args.onOpenSession).toHaveBeenCalledWith('session-1');
     await expect(args.onOpen).not.toHaveBeenCalled();
   },
 };

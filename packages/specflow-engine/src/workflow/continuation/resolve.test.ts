@@ -160,10 +160,76 @@ describe('resolveContinuation', () => {
         reason: 'owner-action',
         blocker,
         archetype: 'reviewer',
-        ...(blocker === 'model-missing' ? { provider: 'codex' } : {}),
+        ...(blocker === 'model-missing'
+          ? {
+              provider: 'codex',
+              withoutModel: {
+                archetype: 'reviewer',
+                provider: 'codex',
+                model: '',
+                session: { mode: 'fresh' },
+              },
+            }
+          : {}),
       });
     },
   );
+
+  // #317: the archetype names its provider without a model ("model not chosen yet"). The owner can
+  // still start a fresh Session by choosing the model; nothing continues on its own.
+  it('offers the provider of a fresh Session without a model for a person to choose one', () => {
+    const withoutModel: AgentArchetype = {
+      ...reviewer,
+      independent: true,
+      providers: [
+        { provider: 'codex', effort: 'high' },
+        { provider: 'claude', model: 'opus' },
+      ],
+    };
+    const decision = resolveContinuation({
+      transition: transition(),
+      next: review,
+      archetypes: () => withoutModel,
+      finishing: { provider: 'antigravity', sessionId: 's-1' },
+    });
+    expect(decision).toMatchObject({
+      kind: 'attention',
+      reason: 'model-missing',
+      withoutModel: {
+        archetype: 'reviewer',
+        provider: 'codex',
+        model: '',
+        effort: 'high',
+        session: { mode: 'fresh' },
+      },
+    });
+    expect(decision.kind === 'continue').toBe(false);
+  });
+
+  it('offers no model choice to continue a Session, nor for a provider the archetype does not list', () => {
+    expect(
+      resolveContinuation({
+        transition: transition({ session: 'reuse' as const }),
+        next: review,
+        archetypes,
+        finishing: { provider: 'antigravity', sessionId: 's' },
+      }),
+    ).not.toHaveProperty('withoutModel');
+    expect(
+      resolveContinuation({
+        transition: transition({ continuation: 'owner-action' }),
+        next: review,
+        archetypes: () => ({ ...reviewer, preferredProvider: 'gemini' }),
+      }),
+    ).toMatchObject({ reason: 'owner-action', blocker: 'model-missing' });
+    expect(
+      resolveContinuation({
+        transition: transition({ continuation: 'owner-action' }),
+        next: review,
+        archetypes: () => ({ ...reviewer, preferredProvider: 'gemini' }),
+      }),
+    ).not.toHaveProperty('withoutModel');
+  });
 
   it('waits for the owner on an owner-action transition and prefills what would start', () => {
     expect(

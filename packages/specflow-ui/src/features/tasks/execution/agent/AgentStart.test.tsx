@@ -347,6 +347,44 @@ describe('Run with agent dialog', () => {
     );
   });
 
+  // #317 (dogfood): an independent review whose role names its provider but no model offered Run
+  // with agent with no agent to pick. The picker now asks for the model; nothing is preselected.
+  it('lets the owner choose the model for an independent step whose role names none', async () => {
+    const startAgent = vi.fn(never);
+    const unassigned: AgentOption = {
+      kind: 'available',
+      launch: { ...agentOptions.independent.launch!, model: '' },
+      independent: true,
+      modelRequired: true,
+      baseline: 'unchecked',
+    };
+    renderNow(unassigned, {
+      checkAgentExecution: () => Promise.resolve(checkOf(unassigned)),
+      startAgentExecution: startAgent,
+    });
+
+    const dialog = await openDialog();
+    expect(within(dialog).queryByText(/No agent is chosen/)).toBeNull();
+    expect(await within(dialog).findByText(/done independently/)).toBeTruthy();
+    const radio = await within(dialog).findByRole('radio', { name: /Claude/ });
+    expect((radio as HTMLInputElement).checked).toBe(true);
+    const trigger = within(dialog).getByRole('button', { name: /Choose a model/ });
+    expect(within(dialog).getByText(/No model Claude offers is set for the Reviewer/)).toBeTruthy();
+    expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+    fireEvent.click(trigger);
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: /Claude Sonnet/ }));
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(footerOf(dialog)[1]!);
+    await waitFor(() =>
+      expect(startAgent).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        expect.objectContaining({ provider: 'claude', model: 'claude-sonnet' }),
+      ),
+    );
+  });
+
   it('says a refused start even when another agent could be picked', async () => {
     renderNow(agentOptions.fresh, {
       checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.fresh)),

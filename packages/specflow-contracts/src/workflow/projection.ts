@@ -287,9 +287,10 @@ export const AgentOptionSchema = Type.Union([
      */
     baseline: Type.Optional(Type.Literal('unchecked')),
     /**
-     * The provider does not offer the model the agent settings configure: no model is assigned
-     * (`launch.model` is empty) and the owner chooses one of the provider's models
-     * (`GET /api/session-providers`) before the start; a start without one is refused.
+     * No model is assigned (`launch.model` is empty): the agent settings name the provider of a
+     * fresh Session without a model, or a model the provider does not offer. The owner chooses one
+     * of the provider's models (`GET /api/session-providers`) before the start; a start without one
+     * is refused.
      */
     modelRequired: Type.Optional(Type.Literal(true)),
     /**

@@ -72,6 +72,13 @@ export type LaunchResolution =
       readonly reason: LaunchBlocker;
       readonly archetype?: string;
       readonly provider?: string;
+      /**
+       * `model-missing` for a fresh Session: the archetype names its provider but no model for it
+       * ("model not chosen yet"). The launch a person can start once they choose one of the
+       * provider's models (`model` empty, the configured effort kept as the suggestion). Never
+       * continued automatically: no model is guessed.
+       */
+      readonly withoutModel?: AgentLaunch;
     };
 
 /** How an agent step would be launched, independent of whether it may start on its own. */
@@ -120,7 +127,25 @@ export function resolveAgentLaunch(
 
   const entry = providerOf(archetype, provider);
   if (!entry?.model) {
-    return { kind: 'unresolved', reason: 'model-missing', archetype: archetype.id, provider };
+    return {
+      kind: 'unresolved',
+      reason: 'model-missing',
+      archetype: archetype.id,
+      provider,
+      // A preferred provider the archetype does not list at all is a definition to fix, not a
+      // model to choose.
+      ...(entry
+        ? {
+            withoutModel: {
+              archetype: archetype.id,
+              provider,
+              model: '',
+              ...(entry.effort !== undefined ? { effort: entry.effort } : {}),
+              session: { mode: 'fresh' as const },
+            },
+          }
+        : {}),
+    };
   }
 
   return {
@@ -162,6 +187,11 @@ export type ContinuationDecision =
       readonly suggestion?: AgentLaunch;
       /** For an owner action: what the owner has to choose before an agent can start. */
       readonly blocker?: LaunchBlocker;
+      /**
+       * `model-missing` for a fresh Session: what a person can start once they choose the
+       * provider's model (`model` empty). The decision itself stays attention.
+       */
+      readonly withoutModel?: AgentLaunch;
     };
 
 export interface ContinuationInput {
@@ -221,5 +251,6 @@ export function resolveContinuation(input: ContinuationInput): ContinuationDecis
     ...(configuration ? {} : { blocker: resolution.reason }),
     ...(resolution.archetype !== undefined ? { archetype: resolution.archetype } : {}),
     ...(resolution.provider !== undefined ? { provider: resolution.provider } : {}),
+    ...(resolution.withoutModel ? { withoutModel: resolution.withoutModel } : {}),
   };
 }

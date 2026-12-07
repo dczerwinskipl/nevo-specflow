@@ -184,9 +184,10 @@ export type AgentOption =
        */
       readonly baseline?: 'unchecked';
       /**
-       * The provider does not offer the model the definitions configure, so no model is assigned
-       * (`launch.model` is empty): the owner chooses one of the provider's models before the start.
-       * Only the Runtime sets it.
+       * No model is assigned (`launch.model` is empty): the owner chooses one of the provider's
+       * models before the start. The Engine sets it when the archetype names no model for the
+       * provider of a fresh Session; the Runtime when the provider does not offer the configured
+       * model.
        */
       readonly modelRequired?: true;
       /**
@@ -930,12 +931,13 @@ function agentOptionOf(
   decision: ContinuationDecision,
   catalogue: Pick<ExecutionCatalogue, 'archetype'>,
 ): AgentOption {
-  const available = (launch: AgentLaunch): AgentOption => ({
+  const available = (launch: AgentLaunch, modelRequired = false): AgentOption => ({
     kind: 'available',
     launch,
     ...(catalogue.archetype(launch.archetype)?.independent === true
       ? { independent: true as const }
       : {}),
+    ...(modelRequired ? { modelRequired: true as const } : {}),
   });
   if (decision.kind === 'continue') {
     return available(decision.launch);
@@ -948,6 +950,13 @@ function agentOptionOf(
 
     if (decision.suggestion) {
       return available(decision.suggestion);
+    }
+
+    // The archetype names the provider of a fresh Session but no model for it: the owner chooses
+    // one of the provider's models for this start instead of being told no agent is chosen
+    // (#317, dogfood: an independent review step offered an agent but none could be picked).
+    if (decision.withoutModel) {
+      return available(decision.withoutModel, true);
     }
 
     const reason = decision.blocker ?? decision.reason;

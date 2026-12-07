@@ -257,7 +257,8 @@ title), created in `auto` when the provider runs the model in auto, else `accept
 Session keeps its own mode (the option's `workMode`, by the catalogue's title, which Run with agent
 and Continue show). While the Turn waits on a pending question or permission of its Session,
 `agentAttempt.turn.waitingForOwner` names it (`kind`, `interactionId`). A configured model the
-provider does not list is reported as `modelRequired` with an empty model. After a step returned
+provider does not list is reported as `modelRequired` with an empty model, as is a fresh Session
+whose provider the archetype lists without a model (the Engine's option already says so). After a step returned
 (for example a review that requested changes), `handoff` on the projection names the step that
 finished, its transition, label, result and feedback.
 

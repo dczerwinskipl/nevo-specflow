@@ -193,6 +193,44 @@ describe('Specification positions', () => {
     });
   });
 
+  // #317 (dogfood): an independent reviewer whose preferred provider has no model offered Run with
+  // agent but no agent to pick. The owner now chooses the provider's model for a fresh Session.
+  it('an independent step whose preferred provider has no model: the owner chooses the model', async () => {
+    const withoutModel: ExecutionCatalogue = {
+      ...catalogue,
+      archetype: (id) => {
+        const archetype = catalogue.archetype(id);
+        const preferred = archetype?.preferredProvider;
+
+        return archetype && preferred
+          ? {
+              ...archetype,
+              independent: true,
+              providers: archetype.providers.map((entry) =>
+                entry.provider === preferred ? { provider: preferred } : entry,
+              ),
+            }
+          : archetype;
+      },
+    };
+    const dependencies = memoryDependencies(withoutModel);
+    await work(dependencies, specification, {}, owner);
+    const projection = await project(dependencies, specification);
+
+    expect(projection.position).toMatchObject({
+      kind: 'ready',
+      next: {
+        human: true,
+        agent: {
+          kind: 'available',
+          independent: true,
+          modelRequired: true,
+          launch: { model: '', session: { mode: 'fresh' } },
+        },
+      },
+    });
+  });
+
   it('active producing step: lists the drafts it produced earlier, so a person can keep them (D06)', async () => {
     const dependencies = memoryDependencies(catalogue);
     await runToBreakdown(dependencies);

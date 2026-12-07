@@ -934,6 +934,48 @@ describe('Hand to agent', () => {
     ).resolves.toMatchObject({ kind: 'started' });
   });
 
+  // #317: the agent settings name the provider but no model; the Engine already asks for one.
+  it("keeps a model the agent settings do not name as the owner's choice, and starts with it", async () => {
+    const withoutModel = {
+      subject,
+      position: {
+        kind: 'ready',
+        next: {
+          step: { id: 'breakdown', title: 'Break it down' },
+          human: true,
+          agent: {
+            kind: 'available',
+            launch: { ...launch, model: '', effort: 'high' },
+            independent: true,
+            modelRequired: true,
+          },
+        },
+      },
+      actions: {},
+    } as unknown as ActionProjection;
+    const { execution, calls } = fakes({ models: ['opus', 'sonnet'], before: withoutModel });
+
+    const projected = await execution.decorate(subject, withoutModel);
+    expect(projected.position.kind === 'ready' && projected.position.next.agent).toEqual({
+      kind: 'available',
+      launch: { ...launch, model: '', effort: 'high' },
+      independent: true,
+      modelRequired: true,
+      baseline: 'unchecked',
+    });
+    await expect(
+      execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000f5')),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+    expect(calls).not.toContain('engine.start new');
+    await expect(
+      execution.startAgentStepExecution({
+        ...request('00000000-0000-4000-8000-0000000000f6'),
+        model: 'sonnet',
+      }),
+    ).resolves.toMatchObject({ kind: 'started', session: 'fresh' });
+    expect(calls).toContain('session.validate controlled sonnet');
+  });
+
   it('proposes the alias that runs the configured model, with its effort, and starts with it', async () => {
     const withEffort = {
       subject,

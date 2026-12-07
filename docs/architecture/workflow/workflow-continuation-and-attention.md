@@ -52,6 +52,12 @@ off) agent configuration is not the owner's problem, so it is `owner-action` wit
 | `tasks-stuck`         | The Specification waits, but no open Task can progress without the owner.     |
 | `task-escalated`      | Tasks escalated, no declared transition (`taskIds`). Wins over `tasks-stuck`. |
 
+`model-missing` for a fresh Session whose provider the archetype lists without a model ("model not
+chosen yet") never continues on its own, but it does not stop a person from starting the agent: the
+decision carries `withoutModel`, the fresh launch with an empty model, and the step's agent option is
+`available` with `modelRequired: true`, so the owner chooses one of the provider's models for that
+start. An independent archetype still always gets a fresh Session.
+
 `tasks-stuck` always names the Tasks to resolve (`taskIds`, with `blocking: [{taskId, cause}]`,
 `blockingTasks` in `tasks/tasks.ts`): each draft, each Task on hold, each broken Task, and each
 `ready` Task with a direct dependency that was cancelled or ended without completing. A Task that

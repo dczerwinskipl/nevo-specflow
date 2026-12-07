@@ -265,3 +265,19 @@ export const RefusedOnSubmit: Story = {
     await expectFooter(dialog, false);
   },
 };
+
+/**
+ * #317: an independent review whose role names its agent but no model: the agent is preselected
+ * and the picker asks for the model; Run with agent waits for it.
+ */
+export const IndependentModelUnassigned: Story = {
+  args: { scenario: 'agent-independent-model-unassigned' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDialog(canvasElement);
+    await expect(within(dialog).queryByText(/No agent is chosen/)).toBeNull();
+    await expect(await within(dialog).findByRole('radio', { name: /Claude/ }, wait)).toBeChecked();
+    await expect(within(dialog).getByRole('button', { name: /Choose a model/ })).toBeVisible();
+    await expect(within(dialog).getByText(/done independently/)).toBeVisible();
+    await expectFooter(dialog, false);
+  },
+};

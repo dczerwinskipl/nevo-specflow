@@ -26,7 +26,7 @@ const fresh: AgentLaunch = {
 
 /** The step each case is about: an independent facet is a Review, the others are Implementation. */
 export function stepOfAgentCase(agentCase: AgentCase): { id: string; title: string } {
-  return agentCase === 'independent'
+  return agentCase === 'independent' || agentCase === 'independent-model-unassigned'
     ? { id: 'review', title: 'Review' }
     : { id: 'implement', title: 'Implementation' };
 }
@@ -35,6 +35,7 @@ export type AgentCase =
   | 'fresh'
   | 'reuse'
   | 'independent'
+  | 'independent-model-unassigned'
   | 'dirty'
   | 'dirty-taken-over'
   | 'no-agent'
@@ -74,6 +75,15 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
     kind: 'available',
     launch: { ...fresh, archetype: 'reviewer' },
     independent: true,
+    baseline: 'unchecked',
+  },
+  // #317: an independent review whose role names its agent but no model for it: the picker asks
+  // for the model (the Engine said "no agent is chosen" before).
+  'independent-model-unassigned': {
+    kind: 'available',
+    launch: { ...fresh, archetype: 'reviewer', model: '' },
+    independent: true,
+    modelRequired: true,
     baseline: 'unchecked',
   },
   dirty: {

@@ -231,6 +231,34 @@ describe('Specification positions', () => {
     });
   });
 
+  // The dogfood path on the shipped definitions: an agent finished into the independent review, whose
+  // reviewer names codex without a model. Nothing continues on its own; the owner picks the model.
+  it('after an agent finished into an independent review without a model, the owner chooses it', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    for (let index = 0; index < 3; index += 1) {
+      await work(dependencies, specification);
+    }
+
+    await work(dependencies, specification, { tasks: [] });
+    expect((await project(dependencies, specification)).position).toMatchObject({
+      kind: 'ready',
+      next: {
+        step: { id: 'breakdown-review' },
+        agent: {
+          kind: 'available',
+          independent: true,
+          modelRequired: true,
+          launch: {
+            archetype: 'reviewer',
+            provider: 'codex',
+            model: '',
+            session: { mode: 'fresh' },
+          },
+        },
+      },
+    });
+  });
+
   it('active producing step: lists the drafts it produced earlier, so a person can keep them (D06)', async () => {
     const dependencies = memoryDependencies(catalogue);
     await runToBreakdown(dependencies);

@@ -377,7 +377,8 @@ The kernel's continuation decides fresh or continued Session. An archetype decla
 `session: reuse` into its step. The owner may change provider and model only for a fresh Session;
 the launch is recorded on the attempt.
 
-A configured model the provider does not list is **not assigned** (owner decision 2026-11-25): the
+A configured model the provider does not list (and, for a fresh Session, a provider the archetype
+lists without a model, #317) is **not assigned** (owner decision 2026-11-25): the
 projection and the check report the option `available` with an empty `launch.model` and
 `modelRequired: true`, never the unknown id, and a start without the owner's choice from the
 provider's list is refused. A fresh Session runs in the provider's `auto` work mode when the provider

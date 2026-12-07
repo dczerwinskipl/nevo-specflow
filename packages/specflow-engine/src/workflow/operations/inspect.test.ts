@@ -57,7 +57,10 @@ describe('attention derived from the state', () => {
         reason: 'model-missing',
         actor: 'owner',
         action: 'configure-archetype',
-        message: '"Review the breakdown" cannot continue: choose a model of codex for "reviewer".',
+        // The shipped reviewer names codex without a model: the owner can still run it and choose
+        // the model (#317), and the item says so instead of pointing at the definitions alone.
+        message:
+          '"Review the breakdown" cannot continue on its own: "reviewer" names no model of codex. Run it with an agent and choose the model there, or set one for "reviewer".',
         archetype: 'reviewer',
         provider: 'codex',
       },

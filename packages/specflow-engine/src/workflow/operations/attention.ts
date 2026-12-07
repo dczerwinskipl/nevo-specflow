@@ -418,12 +418,22 @@ function fromDecision(
   decision: Extract<ContinuationDecision, { kind: 'attention' }>,
   definition: WorkflowDefinition,
 ): AttentionItem {
-  const { kind: _kind, reason, ...fields } = decision;
+  const { kind: _kind, reason, withoutModel, ...fields } = decision;
   const title = findStep(definition, decision.step)?.title;
+  // The archetype names the provider of a fresh Session without a model: nothing continues on its
+  // own, but the owner can run the agent from the step and choose the model for that start (#317),
+  // so the reason does not send them to the definitions alone.
+  const unassigned =
+    withoutModel !== undefined
+      ? {
+          message: `${quoted(title ?? decision.step)}cannot continue on its own: "${withoutModel.archetype}" names no model of ${withoutModel.provider}. Run it with an agent and choose the model there, or set one for "${withoutModel.archetype}".`,
+        }
+      : {};
 
   return item(subject, reason, {
     ...fields,
     ...(title !== undefined ? { stepTitle: title } : {}),
+    ...unassigned,
   });
 }
 

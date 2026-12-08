@@ -74,8 +74,9 @@ function roleOf(t: TFunction, next: StartableStep): string {
 }
 
 /**
- * Who does the next step and where, in one quiet line: the agent's role and its Session ("Reviewer ·
- * Independent review · New session"), "Reviewer (new session) or you" when the owner may do it too;
+ * Who does the next step and where, in one quiet line, the same in the notice and the preview: the
+ * agent's role and its Session ("Reviewer · Independent review · New session"), "Reviewer (new
+ * session) or you" when the owner may do it too (an independent review says so after its Session);
  * the owner alone.
  */
 export function whoLine(t: TFunction, next: StartableStep, sessionId: string): string {
@@ -93,7 +94,9 @@ export function whoLine(t: TFunction, next: StartableStep, sessionId: string): s
   }[where];
   // An unavailable option says so too: its dialog explains why it cannot start yet.
   if (next.agent.independent) {
-    return t('workflowExecution.sessionNotice.next.whoIndependent', { role, session });
+    return next.human
+      ? t('workflowExecution.sessionNotice.next.whoIndependentOrYou', { role, session })
+      : t('workflowExecution.sessionNotice.next.whoIndependent', { role, session });
   }
 
   if (!next.human) {
@@ -108,23 +111,6 @@ export function whoLine(t: TFunction, next: StartableStep, sessionId: string): s
   }[where];
 
   return t('workflowExecution.sessionNotice.next.whoAgent', { role, session: sessionInline });
-}
-
-/**
- * How the next step runs in the notice's few words, only where that changes what the owner expects
- * ("Independent review", "Agent or you", "You do this step"); `undefined` for an agent's ordinary
- * step. The role, its Session and the purpose are in the preview.
- */
-export function modeLine(t: TFunction, next: StartableStep): [string] | undefined {
-  if (!offersAgent(next.agent)) {
-    return [t('workflowExecution.sessionNotice.next.modeYou')];
-  }
-
-  if (next.agent.independent) {
-    return [t('workflowExecution.sessionNotice.next.modeIndependent')];
-  }
-
-  return next.human ? [t('workflowExecution.sessionNotice.next.modeAgentOrYou')] : undefined;
 }
 
 /**

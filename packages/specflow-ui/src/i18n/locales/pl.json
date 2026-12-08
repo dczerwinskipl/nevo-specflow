@@ -3440,6 +3440,7 @@
         "whoAgent": "{{role}} ({{session}}) lub Ty",
         "whoAgentOnly": "{{role}} · {{session}}",
         "whoIndependent": "{{role}} · Niezależne review · {{session}}",
+        "whoIndependentOrYou": "{{role}} · Niezależne review · {{session}} · lub Ty",
         "whoYou": "Ten krok wykonujesz Ty.",
         "roleFallback": "Agent",
         "session": {
@@ -3479,9 +3480,6 @@
         "then": "Dalej:",
         "openPreview": "{{step}} – podgląd następnego kroku",
         "runAgent": "Uruchom agenta",
-        "modeIndependent": "Niezależne review",
-        "modeAgentOrYou": "Agent lub Ty",
-        "modeYou": "Wykonujesz Ty",
         "heldPending": "Czeka na zapis pracy innego agenta",
         "heldFailed": "Nie zapisano pracy innego agenta – ponów zapis w jego kroku"
       },
@@ -3489,6 +3487,8 @@
         "title": "Następny krok",
         "purpose": "Cel kroku",
         "openStep": "Otwórz krok",
+        "previous": "Poprzedni krok",
+        "previousResult": "{{step}} – wynik: {{result}}",
         "notNext": "{{step}} nie jest już następnym krokiem workflow.",
         "execution": {
           "title": "Wykonanie",

@@ -3440,6 +3440,7 @@
         "whoAgent": "{{role}} ({{session}}) or you",
         "whoAgentOnly": "{{role}} · {{session}}",
         "whoIndependent": "{{role}} · Independent review · {{session}}",
+        "whoIndependentOrYou": "{{role}} · Independent review · {{session}} · or you",
         "whoYou": "You do this step.",
         "roleFallback": "Agent",
         "session": {
@@ -3479,9 +3480,6 @@
         "then": "Next:",
         "openPreview": "{{step}} – preview the next step",
         "runAgent": "Run agent",
-        "modeIndependent": "Independent review",
-        "modeAgentOrYou": "Agent or you",
-        "modeYou": "You do this step",
         "heldPending": "Waiting for another agent’s work to be saved",
         "heldFailed": "Another agent’s work was not saved – retry it from its step"
       },
@@ -3489,6 +3487,8 @@
         "title": "Next step",
         "purpose": "Purpose",
         "openStep": "Open the step",
+        "previous": "Previous step",
+        "previousResult": "{{step}} – result: {{result}}",
         "notNext": "{{step}} is no longer the workflow’s next step.",
         "execution": {
           "title": "How it runs",

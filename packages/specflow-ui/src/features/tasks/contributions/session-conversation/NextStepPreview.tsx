@@ -11,7 +11,6 @@ import {
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { TextAction } from '../../../../shared/actions';
 import { translateNow } from '../../../../i18n/message';
-import { usePolling } from '../../execution/agent/usePolling';
 import { executionLine, movedOnLine, nextStepOffer, whoLine } from './nextStep';
 import {
   sessionAttemptEnd,
@@ -19,7 +18,6 @@ import {
   useSubjectProjection,
   type SessionAttempt,
 } from './sessionStepState';
-import { ELSEWHERE_POLL_MS } from './StepContinueNotice';
 import { useNextStepStart } from './useNextStepStart';
 
 /**
@@ -85,9 +83,8 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
   const offer =
     sessionAttemptEnd(projection, attempt) === 'handoff' ? nextStepOffer(projection) : undefined;
   const current = offer?.next.step.id === root.nextStepId ? offer : undefined;
-  const settling = current?.held === 'attempt-commit-pending';
-  usePolling(settling, () => refetch());
-  usePolling(!settling, () => refetch(), ELSEWHERE_POLL_MS);
+  // No reading of its own: the Session's notice under it reads this same projection again (the
+  // preview opens only from it, within the Session), and the cache it shares brings the changes.
   const start = useNextStepStart({
     place: 'next-step-preview',
     sessionId,
@@ -106,10 +103,14 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
     <AppContent className="h-full w-full" data-next-step-preview="">
       <ScrollArea className="min-h-0 w-full flex-1" contentClassName="grid gap-5 px-4 pt-4 pb-6">
         <div className="grid gap-1">
-          <Typography as="h2" variant="title-sm" className="text-content-primary">
+          <Typography
+            as="h2"
+            variant="title-sm"
+            className="text-content-primary [overflow-wrap:anywhere]"
+          >
             {current?.title ?? root.nextStepTitle}
           </Typography>
-          <Typography as="p" variant="body-sm" className={quiet}>
+          <Typography as="p" variant="body-sm" className={`${quiet} [overflow-wrap:anywhere]`}>
             {current
               ? whoLine(t, current.next, sessionId)
               : t('workflowExecution.sessionNotice.preview.notNext', {
@@ -143,6 +144,21 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
             {movedOnLine(t, projection, attempt)}
           </Typography>
         )}
+        {current && projection.handoff?.kind === 'transition' ? (
+          // The whole of what the notice cuts on a narrow screen, where nothing hovers.
+          <PreviewSection title={t('workflowExecution.sessionNotice.preview.previous')}>
+            <Typography
+              as="p"
+              variant="body-md"
+              className="text-content-primary [overflow-wrap:anywhere]"
+            >
+              {t('workflowExecution.sessionNotice.preview.previousResult', {
+                step: projection.handoff.from.title,
+                result: projection.handoff.label ?? projection.handoff.transition,
+              })}
+            </Typography>
+          </PreviewSection>
+        ) : null}
         {current?.held ? (
           <Typography as="p" variant="body-sm" className={`flex items-center gap-2 ${quiet}`}>
             {current.held === 'attempt-commit-pending' ? <Spinner size="sm" /> : null}

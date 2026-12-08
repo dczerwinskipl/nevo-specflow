@@ -733,12 +733,15 @@ workflow took the result:
   Done"): **Review result** leads to the Now block itself, where Confirm and Reject are, with the
   effects the owner reads before deciding. They are not repeated in the notice.
 - **The step is done and the workflow moved on**: three short lines and one action. "Implementation
-  · Done" (the step and the result as the workflow definition names them, in the success colour),
-  "Next: Review ›" (the step's name opens its preview, below), and one quiet line only where the way
-  the step runs changes what the owner expects: "Independent review", "Agent or you", "You do this
-  step" (none for an agent's ordinary step). Role, step and result names come from the project's
-  configuration and are not translated. **Run agent** (primary, at its own width, beside the lines
-  at every width) opens the same start dialog as the Now block whenever the step's executors
+  · Done" (the step and the result as the workflow definition names them, in the quiet colour: a
+  configured result says nothing of success, "Changes required" is one too), "Next: Review ›" (the
+  step's name opens its preview, below), and who does it and where: "Reviewer · Independent review
+  · New session", "Implementer (new session) or you", "… · New session · or you" for an
+  independent review the owner may do too, "You do this step." Role, step and result names come
+  from the project's configuration and are not translated. **Run agent** (primary) sits beside the
+  lines at its own width where the notice is wide enough (24rem of the notice's own width, so also
+  a Session beside an open preview), and under them at the full width in a narrower notice (a
+  phone), so the lines keep the whole width. It opens the same start dialog as the Now block whenever the step's executors
   include an agent: an agent that cannot start yet (none chosen for the role, a dirty checkout…) is
   explained by the dialog before anything is sent, and where the owner may choose one the dialog
   lets them. A step only the owner does gets no button: its preview leads to the step. A start held
@@ -751,10 +754,11 @@ workflow took the result:
 - **The whole workflow is completed** (or abandoned): "Task workflow completed" with **Open the
   Task**; for a Specification, "Close the Specification from its page." (Close stays there).
 
-**Long names.** The notice keeps its height for long configured names: the step and its result
-each keep to their own line, cut with an ellipsis (both in full on hover), and the next step's name
-wraps beside "Next:" to two lines at most (in full in its preview, its tooltip and its accessible
-name).
+**Long names.** Long configured names stay bounded: the step and its result each keep to their own
+line, cut with an ellipsis (both in full on hover, and in the preview's **Previous step**, where
+nothing hovers), the next step's name wraps beside "Next:" to two lines at most (in full in its
+preview, its tooltip and its accessible name), and the who line to two lines. A name without spaces
+(an identifier) breaks anywhere and never widens the notice.
 
 **The next step's preview.** The step's name in the notice opens the step in the existing secondary
 tabs, the way "Show what the agent received" opens the brief: a "Next step" tab beside the Session
@@ -766,11 +770,13 @@ receives: a new Session does not see this conversation and gets the step's brief
 purpose, the Task, the previous step's hand-off with its result and files, and the Task's context;
 for a Specification's step, the purpose, the hand-off and the Specification's documents; a reused
 Session keeps its conversation; "You can also do it yourself from the step." when the owner
-may), **Open the step**, and **Run agent** with the notice's own dialog, availability and
+may), **Previous step** ("Implementation – result: Done", in full), **Open the step**, and
+**Run agent** with the notice's own dialog, availability and
 following of the start (the started Session opens). The preview keeps the step it was opened for:
 once the workflow moved on, it says "Review is no longer the workflow's next step." with where the
 workflow is now, and offers no start. While a commit holds starts, it says so instead of Run agent;
-a viewer gets no Run agent.
+a viewer gets no Run agent. It reads nothing of its own: the Session's notice under it reads the
+same projection again, and the preview shows it from the shared cache.
 
 **A message continues the conversation.** Once the step's attempt is over, the Composer says
 "Continue the conversation with Claude…": a message is a conversation with this Session's agent and

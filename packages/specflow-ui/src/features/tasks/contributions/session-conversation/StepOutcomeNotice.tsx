@@ -1,18 +1,11 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Button,
-  Icon,
-  Spinner,
-  cn,
-  useSecondaryNavigation,
-  useWorkspaceCapabilities,
-} from '@nevo/ui';
+import { Button, Icon, Spinner, useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { SessionWorkflowNoticeContext } from '../../../sessions';
 import { TextAction } from '../../../../shared/actions';
 import { useOpenSession } from '../../execution/agent/useOpenSession';
-import { modeLine, nextStepOffer, type NextStepStart } from './nextStep';
+import { nextStepOffer, whoLine, type NextStepStart } from './nextStep';
 import { nextStepPreviewStack, type NextStepPreviewRoot } from './NextStepPreview';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
 import { sessionAttemptEnd, useShowStep } from './sessionStepState';
@@ -20,19 +13,12 @@ import { sessionAttemptEnd, useShowStep } from './sessionStepState';
 /**
  * What already happened, in one line where it fits ("Implementation · Done"): a long step name is
  * cut to its own line so the result after it stays readable on a narrow screen; the whole of both on
- * hover.
+ * hover, and in the next step's preview (a touch screen has no hover). In the quiet colour: a result
+ * the project configured says nothing of success ("Changes required" is one too).
  */
-function StepLead({
-  step,
-  what,
-  className,
-}: {
-  readonly step: string;
-  readonly what: string;
-  readonly className?: string;
-}) {
+function StepLead({ step, what }: { readonly step: string; readonly what: string }) {
   return (
-    <span className={cn('flex min-w-0 flex-wrap gap-x-1', className)} title={`${step} · ${what}`}>
+    <span className="flex min-w-0 flex-wrap gap-x-1" title={`${step} · ${what}`}>
       <span className="flex min-w-0 max-w-full">
         <span className="truncate">{step}</span>
         <span className="shrink-0">&nbsp;·</span>
@@ -43,14 +29,49 @@ function StepLead({
 }
 
 /**
+ * A name and its chevron, which keeps to the name's last word; a word too long for a line (an
+ * identifier without spaces) breaks anywhere instead, the chevron after it.
+ */
+function nameWithChevron(name: string) {
+  const words = name.split(' ');
+  const last = words.at(-1) ?? '';
+  const chevron = (
+    <Icon
+      name="chevron-right"
+      size="sm"
+      aria-hidden="true"
+      className="ml-0.5 inline align-[-0.2em]"
+    />
+  );
+
+  return (
+    <>
+      {words.slice(0, -1).join(' ')}
+      {words.length > 1 ? ' ' : ''}
+      {last.length <= 24 ? (
+        <span className="whitespace-nowrap">
+          {last}
+          {chevron}
+        </span>
+      ) : (
+        <>
+          {last}
+          {chevron}
+        </>
+      )}
+    </>
+  );
+}
+
+/**
  * Above the Composer of a Session whose step attempt is over (workflow-execution.md "Continue from
  * the agent's Session", What comes next), from the projection alone, short:
  * - the agent finished, its work is being saved (or was not saved): nothing to do yet here;
  * - the agent finished and its result waits for the owner's confirmation: Review result leads to the
  *   Now block, where Confirm and Reject are (they apply effects the owner reads there first);
- * - the step is done: "Next: Review ›" (its name opens the step's preview, where its role, Session,
- *   purpose and how it runs are), one short line ("Independent review"), and Run agent when an
- *   agent may start it now, or why not;
+ * - the step is done: "Next: Review ›" (its name opens the step's preview, where its purpose, how it
+ *   runs and the previous step's whole result are), who does it and where ("Reviewer · Independent
+ *   review · New session"), and Run agent when an agent may start it now, or why not;
  * - the next step already runs, waits, is blocked, or the workflow is completed (or abandoned).
  * Nothing starts without the owner's click; what the owner does themselves is in the Now block.
  */
@@ -92,7 +113,8 @@ export function StepOutcomeNotice({
     </Button>
   );
   const quietShowStep = (
-    <TextAction className="text-body-sm" onClick={showStep}>
+    // A quiet way on keeps its own width, under the lines too.
+    <TextAction className="w-auto! justify-self-start text-body-sm" onClick={showStep}>
       {showStepLabel}
     </TextAction>
   );
@@ -168,13 +190,7 @@ export function StepOutcomeNotice({
   }
 
   // The step and the result its definition names ("Implementation · Done"), as configured.
-  const lead = (
-    <StepLead
-      step={handoff.from.title}
-      what={handoff.label ?? handoff.transition}
-      className="text-status-success"
-    />
-  );
+  const lead = <StepLead step={handoff.from.title} what={handoff.label ?? handoff.transition} />;
 
   const offer = nextStepOffer(projection);
   if (offer) {
@@ -209,26 +225,12 @@ export function StepOutcomeNotice({
             aria-label={t('workflowExecution.sessionNotice.next.openPreview', { step: title })}
             onClick={openPreview}
           >
-            <span className="line-clamp-2 [overflow-wrap:anywhere]">
-              {title.split(' ').slice(0, -1).join(' ')}
-              {title.includes(' ') ? ' ' : ''}
-              {/* The chevron keeps to the name's last word. */}
-              <span className="whitespace-nowrap">
-                {title.split(' ').at(-1)}
-                <Icon
-                  name="chevron-right"
-                  size="sm"
-                  aria-hidden="true"
-                  className="ml-0.5 inline align-[-0.2em]"
-                />
-              </span>
-            </span>
+            <span className="line-clamp-2 [overflow-wrap:anywhere]">{nameWithChevron(title)}</span>
           </TextAction>
         </span>
       ),
-      // One short line: why a start is held (it comes back by itself, or after a retry), else how
-      // the step runs when that is worth saying here; the role, its Session and the purpose are in
-      // the preview.
+      // One short line: why a start is held (it comes back by itself, or after a retry), else who
+      // does the step and where; the purpose and how it runs are in the preview.
       meta:
         held === 'attempt-commit-pending'
           ? [
@@ -239,7 +241,7 @@ export function StepOutcomeNotice({
             ]
           : held === 'attempt-commit-failed'
             ? [t('workflowExecution.sessionNotice.next.heldFailed')]
-            : (modeLine(t, next) ?? []),
+            : [whoLine(t, next, sessionId)],
       actions: canRun ? (
         <Button size="sm" onClick={() => onRun(offer.start)}>
           {t('workflowExecution.sessionNotice.next.runAgent')}

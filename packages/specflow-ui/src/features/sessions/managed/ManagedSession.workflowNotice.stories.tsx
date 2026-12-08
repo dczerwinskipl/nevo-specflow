@@ -95,6 +95,7 @@ type Next =
   | 'independent-review'
   | 'long-purpose'
   | 'long-names'
+  | 'unbroken-names'
   | 'manual'
   | 'start-unavailable'
   | 'agent-not-chosen'
@@ -111,6 +112,23 @@ const REVIEW_PURPOSE_LONG =
   'rotates the token, and the audit log records each exchange without the token itself.';
 
 const LONG_STEP = 'Implementacja endpointu wymiany tokenów, ciasteczka sesji i dziennika audytu';
+
+/** Names as long as a project's configuration may make them: the step, its result, the next. */
+function withNames(step: string, result: string, next: string): WorkflowActionProjection {
+  const base = nextWith(undefined, REVIEW_PURPOSE_LONG);
+  if (base.position.kind !== 'ready' || base.handoff?.kind !== 'transition') {
+    return base;
+  }
+
+  return {
+    ...base,
+    handoff: { ...base.handoff, from: { ...base.handoff.from, title: step }, label: result },
+    position: {
+      ...base.position,
+      next: { ...base.position.next, step: { ...base.position.next.step, title: next } },
+    },
+  };
+}
 
 /** The finished projection with another option or purpose for the next step (Review). */
 function nextWith(agent?: AgentOption, purpose?: string): WorkflowActionProjection {
@@ -164,33 +182,19 @@ function projectionAfter(next: Next): WorkflowActionProjection {
       return finished;
     case 'long-purpose':
       return nextWith(undefined, REVIEW_PURPOSE_LONG);
-    case 'long-names': {
-      // Names as long as a project's configuration may make them: the step, its result, the next.
-      const base = nextWith(undefined, REVIEW_PURPOSE_LONG);
-      if (base.position.kind !== 'ready' || base.handoff?.kind !== 'transition') {
-        return base;
-      }
-
-      return {
-        ...base,
-        handoff: {
-          ...base.handoff,
-          from: { ...base.handoff.from, title: LONG_STEP },
-          label: 'Gotowe do niezależnego przeglądu bezpieczeństwa i zgodności',
-        },
-        position: {
-          ...base.position,
-          next: {
-            ...base.position.next,
-            step: {
-              ...base.position.next.step,
-              title: 'Niezależny przegląd bezpieczeństwa i zgodności z kryteriami akceptacji',
-            },
-          },
-        },
-      };
-    }
-
+    case 'long-names':
+      return withNames(
+        LONG_STEP,
+        'Gotowe do niezależnego przeglądu bezpieczeństwa i zgodności',
+        'Niezależny przegląd bezpieczeństwa i zgodności z kryteriami akceptacji',
+      );
+    case 'unbroken-names':
+      // Identifiers used as names: no space to wrap at.
+      return withNames(
+        'implementacja_endpointu_wymiany_tokenow_ciasteczka_sesji_i_dziennika_audytu',
+        'gotowe_do_niezaleznego_przegladu_bezpieczenstwa_i_zgodnosci',
+        'niezalezny_przeglad_bezpieczenstwa_i_zgodnosci_z_kryteriami_akceptacji',
+      );
     case 'manual':
       return nextWith({ kind: 'unavailable', reason: 'not-an-executor' });
     case 'start-unavailable': {
@@ -581,7 +585,7 @@ export const NextReadyAgent: Story = {
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
     await expect(notice).toHaveTextContent('Implementation · Done');
     await expect(notice).toHaveTextContent('Dalej: Review');
-    await expect(notice).toHaveTextContent('Agent lub Ty');
+    await expect(notice).toHaveTextContent(/\(nowa sesja\) lub Ty/);
     await expect(within(notice).getByRole('button', { name: 'Uruchom agenta' })).toBeVisible();
     // A message continues this Session's conversation: the Composer says so.
     await expect(await canvas.findByPlaceholderText(/^Kontynuuj rozmowę z .+…$/)).toBeVisible();
@@ -617,12 +621,13 @@ export const NextIndependentReview: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(notice).toHaveTextContent('Niezależne review');
-    await expect(notice).not.toHaveTextContent('Nowa sesja');
+    // Who does it and where, in the notice; the purpose and how it runs are in the preview.
+    await expect(notice).toHaveTextContent('Reviewer · Niezależne review · Nowa sesja');
+    await expect(notice).not.toHaveTextContent('nie widzi tej rozmowy');
   },
 };
 
-/** The same on a phone: the action stays beside the lines. */
+/** The same on a phone: the action goes under the lines, at the full width. */
 export const NextIndependentReviewMobile: Story = {
   ...NextIndependentReview,
   args: { ...NextIndependentReview.args, owner: 'workflow-step-story-next-independent-mobile' },
@@ -640,7 +645,8 @@ export const NextStepPreview: Story = {
   play: async ({ canvasElement }) => {
     const preview = await openPreview(canvasElement);
     await expect(preview.getByRole('heading', { name: 'Review', level: 2 })).toBeVisible();
-    await expect(preview.getByText('Reviewer · Niezależne review · Nowa sesja')).toBeVisible();
+    await expect(preview.getByText(/^Reviewer · Niezależne review · Nowa sesja/)).toBeVisible();
+    await expect(preview.getByText('Poprzedni krok')).toBeVisible();
     await expect(preview.getByText('Cel kroku')).toBeVisible();
     await expect(preview.getByText(/nie widzi tej rozmowy/)).toBeVisible();
     await expect(preview.getByRole('button', { name: 'Uruchom agenta' })).toBeVisible();
@@ -699,7 +705,10 @@ export const NextStepPreviewBackKeepsPlace: Story = {
   },
 };
 
-/** Long step and result names wrap; the action keeps its width beside them. */
+/**
+ * Long configured names: the step and its result keep to a line each, the next step's name to two;
+ * the action beside them where the notice is wide enough.
+ */
 export const NextLongNames: Story = {
   args: {
     next: 'long-names',
@@ -714,11 +723,27 @@ export const NextLongNames: Story = {
   },
 };
 
-/** The same on a phone. */
+/** The same on a phone: the action under the lines, which keep the whole width. */
 export const NextLongNamesMobile: Story = {
   ...NextLongNames,
   args: { ...NextLongNames.args, owner: 'workflow-step-story-next-long-names-mobile' },
   globals: NARROW_VIEWPORT,
+};
+
+/** Names without a space (identifiers): cut the same way, never wider than the notice. */
+export const NextUnbrokenNamesMobile: Story = {
+  ...NextLongNames,
+  args: {
+    ...NextLongNames.args,
+    next: 'unbroken-names',
+    owner: 'workflow-step-story-next-unbroken-names-mobile',
+  },
+  globals: NARROW_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(notice.scrollWidth).toBeLessThanOrEqual(notice.clientWidth);
+  },
 };
 
 /** The owner does the next step: the way to it, no Run with agent. */
@@ -732,7 +757,7 @@ export const NextManual: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(notice).toHaveTextContent('Wykonujesz Ty');
+    await expect(notice).toHaveTextContent('Ten krok wykonujesz Ty.');
     await expect(
       within(notice)
         .getAllByRole('button')

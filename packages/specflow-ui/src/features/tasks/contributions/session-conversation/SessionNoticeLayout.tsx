@@ -26,20 +26,27 @@ export function SessionNoticeLayout({
   readonly meta?: readonly ReactNode[];
   readonly actions?: ReactNode;
   /**
-   * The actions stay beside the lines at every width, at their own width at the end edge (a notice
-   * of short lines and one action); the lines wrap instead, the title to two lines at most (a long
-   * configured name is cut there; the full one is where the notice leads).
+   * A notice of short lines and one action, decided by the notice's own width (not the viewport's):
+   * where the lines have room, the action sits beside them at its own width at the end edge; in a
+   * narrow column (a phone, a Session beside a wide Secondary) it goes under them at the full width,
+   * so the lines keep the whole width. The title keeps to two lines at most (a long configured name
+   * is cut there; the full one is where the notice leads).
    */
   readonly actionsBeside?: boolean;
   readonly alert?: ReactNode;
   readonly details?: { readonly trigger: string; readonly content: ReactNode };
 }) {
   return (
-    <section aria-label={label} className="grid gap-2 px-4 py-3">
+    <section
+      aria-label={label}
+      className={cn('grid gap-2 px-4 py-3', actionsBeside && '@container')}
+    >
       <div
         className={cn(
-          'flex items-center justify-between gap-x-4 gap-y-2',
-          !actionsBeside && 'flex-wrap',
+          'flex justify-between gap-x-4 gap-y-2',
+          // 24rem: "Run agent" beside three lines that still read whole at their usual length (a
+          // Session beside an open preview); a phone's notice is narrower.
+          actionsBeside ? 'flex-col @sm:flex-row @sm:items-center' : 'flex-wrap items-center',
         )}
       >
         <div className={cn('grid min-w-0 flex-1 gap-0.5', !actionsBeside && 'basis-56')}>
@@ -65,13 +72,28 @@ export function SessionNoticeLayout({
             </p>
           ) : null}
           {meta.map((line, index) => (
-            <p key={index} className="text-body-sm text-content-secondary">
+            <p
+              key={index}
+              className={cn(
+                'text-body-sm text-content-secondary',
+                // A role's configured name may be long too.
+                actionsBeside && 'line-clamp-2 [overflow-wrap:anywhere]',
+              )}
+            >
               {line}
             </p>
           ))}
         </div>
         {actions ? (
-          <div className={cn('flex items-center gap-2', actionsBeside ? 'shrink-0' : 'flex-wrap')}>
+          <div
+            className={cn(
+              'gap-2',
+              // Under the lines, a button takes the full width.
+              actionsBeside
+                ? 'grid @sm:flex @sm:shrink-0 @sm:items-center [&>*]:w-full @sm:[&>*]:w-auto'
+                : 'flex flex-wrap items-center',
+            )}
+          >
             {actions}
           </div>
         ) : null}

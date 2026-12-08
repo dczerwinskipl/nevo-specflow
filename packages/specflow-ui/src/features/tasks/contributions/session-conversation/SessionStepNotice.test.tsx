@@ -522,9 +522,9 @@ describe('after this Session’s attempt ended', () => {
 
     expect(await screen.findByTitle('Implementation · Done')).toBeTruthy();
     expect(previewLink()).toBeTruthy();
-    expect(screen.getByText('Independent review')).toBeTruthy();
-    // The role, its Session and the purpose are in the preview, not here.
-    expect(screen.queryByText(/Reviewer|New session|Review of the change/)).toBeNull();
+    expect(screen.getByText('Reviewer · Independent review · New session · or you')).toBeTruthy();
+    // The purpose and how it runs are in the preview, not here.
+    expect(screen.queryByText(/Review of the change|does not see this conversation/)).toBeNull();
     expect(buttons()).toEqual(['Review', 'Run agent']);
   });
 
@@ -562,14 +562,16 @@ describe('after this Session’s attempt ended', () => {
   it('says who does a next step an agent or the owner may do', async () => {
     renderNotice(nextWith(agentOptions.fresh));
 
-    expect(await screen.findByText('Agent or you')).toBeTruthy();
+    await screen.findByTitle('Implementation · Done');
+    expect(screen.getByText('Implementer (new session) or you')).toBeTruthy();
   });
 
   it('leaves a step only the owner does to the step: no Run with agent', async () => {
     const { read } = renderNotice(nextWith({ kind: 'unavailable', reason: 'not-an-executor' }));
 
     await read();
-    expect(await screen.findByText('You do this step')).toBeTruthy();
+    await screen.findByTitle('Implementation · Done');
+    expect(screen.getByText('You do this step.')).toBeTruthy();
     expect(buttons()).toEqual(['Review']);
   });
 
@@ -992,7 +994,9 @@ describe('the next step’s preview', () => {
     fireEvent.click(await screen.findByRole('button', { name: /preview the next step/ }));
     const step = await preview();
     expect(step.getByRole('heading', { name: 'Review', level: 2 })).toBeTruthy();
-    expect(step.getByText('Reviewer · Independent review · New session')).toBeTruthy();
+    expect(step.getByText('Reviewer · Independent review · New session · or you')).toBeTruthy();
+    // The whole of what the notice may cut: the previous step and its result.
+    expect(step.getByText('Implementation – result: Done')).toBeTruthy();
     expect(step.getByText('Review of the change.')).toBeTruthy();
     // Independent: no conversation, but the brief with the hand-off and the Task's context.
     expect(step.getByText(/does not see this conversation/).textContent).toMatch(
@@ -1042,6 +1046,48 @@ describe('the next step’s preview', () => {
 
     await waitFor(() => expect(pushed).toEqual(['/sessions/s-review?collection=current']));
     expect(start).toHaveBeenCalledOnce();
+  });
+
+  it('never opens the agent’s Session once the owner closed the dialog while the start was sent', async () => {
+    let answer: (result: AgentStepExecutionResult) => void = () => undefined;
+    const start = vi.fn(
+      () =>
+        new Promise<AgentStepExecutionResult>((resolve) => {
+          answer = resolve;
+        }),
+    );
+    const { pushed } = renderNotice(finished(), {
+      startAgentExecution: start,
+      checkAgentExecution: () =>
+        Promise.resolve({ position: { step: 'review' }, agent: agentOptions.independent }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: /preview the next step/ }));
+    fireEvent.click((await preview()).getByRole('button', { name: 'Run agent' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByRole('radio', { name: /Claude/ });
+    const cancel = within(dialog).getByRole('button', { name: 'Cancel' });
+    fireEvent.click(within(cancel.parentElement!).getAllByRole('button')[1]!);
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
+    // The dialog is modal while the start is sent: closing it is the only way away from it.
+    fireEvent.click(cancel);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    await act(async () => {
+      answer({
+        kind: 'started',
+        subject: { kind: 'task', specId: SPEC, taskId: TASK },
+        attemptId: 'a-review',
+        step: 'review',
+        attempt: 1,
+        sessionId: 's-review',
+        turnId: 't1',
+        session: 'fresh',
+      });
+      await Promise.resolve();
+    });
+
+    expect(pushed).toEqual([]);
   });
 
   it('keeps its step when the workflow moves on, says so and offers no start', async () => {

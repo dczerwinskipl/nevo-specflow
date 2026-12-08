@@ -1,6 +1,5 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from '@tanstack/react-router';
 import { Button } from '@nevo/ui';
 import type {
   AgentStepExecutionResult,
@@ -8,8 +7,6 @@ import type {
 } from '@nevo/specflow-contracts/workflow';
 import type { SessionWorkflowNoticeContext } from '../../../sessions';
 import { TextAction } from '../../../../shared/actions';
-import { useSpecificationActions } from '../../read-model';
-import { useTaskActions } from '../../authoring/useTaskAuthoring';
 import type { WorkflowSubjectRef } from '../../execution/api';
 import { workflowRefusalOf } from '../../execution/refusal';
 import { WorkflowRefusalAlert } from '../../execution/WorkflowRefusalAlert';
@@ -27,36 +24,13 @@ import { useStartedSessionIntent } from '../../execution/agent/startedSessionInt
 import { usePolling } from '../../execution/agent/usePolling';
 import { useCheckContinueAgain } from '../../execution/agent/useCheckContinueAgain';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
+import { goesOnElsewhere, useShowStep, useSubjectProjection } from './sessionStepState';
 
 /**
  * How often an old Session reads where its step goes on (only while it says so): that work ends
  * without anything happening in this Session, and nothing else reads it again here.
  */
 export const ELSEWHERE_POLL_MS = 30_000;
-
-/** The workflow projection of the Session's subject: its Task's, else its Specification's. */
-function useSubjectProjection(specId: string, taskId: string | undefined, enabled: boolean) {
-  const specification = useSpecificationActions(specId, enabled && taskId === undefined);
-  const task = useTaskActions(specId, taskId ?? '', enabled && taskId !== undefined);
-
-  return taskId === undefined ? specification : task;
-}
-
-/** The step's active attempt works in another Session than this one. */
-function goesOnElsewhere(
-  projection: WorkflowActionProjection | undefined,
-  sessionId: string,
-  stepId: string,
-): boolean {
-  const view = projection?.agentAttempt;
-
-  return (
-    projection?.position.kind === 'active' &&
-    view !== undefined &&
-    view.sessionId !== sessionId &&
-    view.step === stepId
-  );
-}
 
 /**
  * Above the Composer of a Session made for a workflow step (workflow-execution.md "Continue from
@@ -80,7 +54,7 @@ export function StepContinueNotice({
   blockComposer,
 }: SessionWorkflowNoticeContext) {
   const { t } = useTranslation();
-  const navigate = useNavigate();
+  const showStep = useShowStep(specId, step.taskId, collection);
   const { taskId } = step;
   const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
   // An archived Specification's workflow offers nothing: its projection is not read.
@@ -197,14 +171,6 @@ export function StepContinueNotice({
     commands.continueAttempt.isError && !answered ? commands.continueAttempt.error : undefined;
   const continuing = commands.continueAttempt.isPending;
   // The Now block keeps what this notice leaves out: the reasons, the kept work, Take over.
-  const showStep = () =>
-    void (taskId === undefined
-      ? navigate({ to: '/specs/$specId', params: { specId }, search: { collection } })
-      : navigate({
-          to: '/specs/$specId/tasks/$taskId',
-          params: { specId, taskId },
-          search: { collection },
-        }));
   const showStepLabel = t('workflowExecution.sessionNotice.showStep');
 
   if (refusal) {

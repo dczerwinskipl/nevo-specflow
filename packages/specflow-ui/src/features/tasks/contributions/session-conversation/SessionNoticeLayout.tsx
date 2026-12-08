@@ -1,39 +1,102 @@
 import type { ReactNode } from 'react';
-import { Collapsible } from '@nevo/ui';
+import { Collapsible, cn } from '@nevo/ui';
 
 /**
- * The one shape of a workflow notice above the agent Session's Composer: a title, quiet lines under
- * it, the actions beside them (under them where it is narrow), an optional alert (a command that
- * failed) and optional details behind a disclosure. No icon: every line starts at the same inset as the Composer's text.
+ * The one shape of a workflow notice above the agent Session's Composer: an optional quiet lead
+ * line (what already happened), a title, quiet lines under it, the actions beside them (under them
+ * where it is narrow), an optional alert (a command that failed) and optional details behind a
+ * disclosure. Every line starts at the same inset as the Composer's text.
  */
 export function SessionNoticeLayout({
   label,
+  lead,
   title,
   meta = [],
   actions,
+  actionsBeside = false,
   alert,
   details,
 }: {
   /** The region's accessible name (the step it is about). */
   readonly label: string;
-  readonly title: ReactNode;
+  /** A quiet line above the title: what already happened, before what comes next. */
+  readonly lead?: ReactNode;
+  /** Absent for a notice of quiet lines only. */
+  readonly title?: ReactNode;
   readonly meta?: readonly ReactNode[];
   readonly actions?: ReactNode;
+  /**
+   * A notice of short lines and one action, decided by the notice's own width (not the viewport's):
+   * where the lines have room, the action sits beside them at its own width at the end edge; in a
+   * narrow column (a phone, a Session beside a wide Secondary) it goes under them at the full width,
+   * so the lines keep the whole width. The title keeps to two lines at most (a long configured name
+   * is cut there; the full one is where the notice leads).
+   */
+  readonly actionsBeside?: boolean;
   readonly alert?: ReactNode;
   readonly details?: { readonly trigger: string; readonly content: ReactNode };
 }) {
   return (
-    <section aria-label={label} className="grid gap-2 px-4 py-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="grid min-w-0 flex-1 basis-56 gap-0.5">
-          <p className="text-label-md text-content-primary">{title}</p>
+    <section
+      aria-label={label}
+      className={cn('grid gap-2 px-4 py-3', actionsBeside && '@container')}
+    >
+      <div
+        className={cn(
+          'flex justify-between gap-x-4 gap-y-2',
+          // 24rem: "Run agent" beside three lines that still read whole at their usual length (a
+          // Session beside an open preview); a phone's notice is narrower.
+          actionsBeside ? 'flex-col @sm:flex-row @sm:items-center' : 'flex-wrap items-center',
+        )}
+      >
+        <div className={cn('grid min-w-0 flex-1 gap-0.5', !actionsBeside && 'basis-56')}>
+          {lead ? (
+            <p
+              className={cn(
+                'text-body-sm text-content-secondary',
+                // Beside the actions the lead bounds its own parts (a step and its result).
+                actionsBeside ? 'min-w-0' : 'flex items-center gap-1.5',
+              )}
+            >
+              {lead}
+            </p>
+          ) : null}
+          {title ? (
+            <p
+              className={cn(
+                'text-label-md text-content-primary',
+                actionsBeside && 'line-clamp-2 [overflow-wrap:anywhere]',
+              )}
+            >
+              {title}
+            </p>
+          ) : null}
           {meta.map((line, index) => (
-            <p key={index} className="text-body-sm text-content-secondary">
+            <p
+              key={index}
+              className={cn(
+                'text-body-sm text-content-secondary',
+                // A role's configured name may be long too.
+                actionsBeside && 'line-clamp-2 [overflow-wrap:anywhere]',
+              )}
+            >
               {line}
             </p>
           ))}
         </div>
-        {actions ? <div className="flex flex-wrap items-center gap-2">{actions}</div> : null}
+        {actions ? (
+          <div
+            className={cn(
+              'gap-2',
+              // Under the lines, a button takes the full width.
+              actionsBeside
+                ? 'grid @sm:flex @sm:shrink-0 @sm:items-center [&>*]:w-full @sm:[&>*]:w-auto'
+                : 'flex flex-wrap items-center',
+            )}
+          >
+            {actions}
+          </div>
+        ) : null}
       </div>
       {alert}
       {details ? (

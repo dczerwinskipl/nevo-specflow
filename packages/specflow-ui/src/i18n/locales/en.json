@@ -2228,6 +2228,7 @@
     },
     "composerPlaceholder": "Message {{agent}}…",
     "composerPlaceholderWorking": "Add an instruction for {{agent}}…",
+    "composerPlaceholderContinue": "Continue the conversation with {{agent}}…",
     "continueAttempt": "Resume with a message",
     "attemptMessage": {
       "state": {
@@ -3429,7 +3430,75 @@
       "elsewhere": "This step goes on in another session.",
       "chatHere": "A message sent here starts an ordinary conversation; it does not resume the step.",
       "openElsewhere": "Go to the session",
-      "composerBlocked": "Resume is blocked — see above."
+      "composerBlocked": "Resume is blocked — see above.",
+      "next": {
+        "agentFinished": "The agent finished",
+        "saving": "Saving the result",
+        "saveFailed": "The result was not saved",
+        "confirm": "Result to confirm: {{result}}",
+        "reviewResult": "Review result",
+        "whoAgent": "{{role}} ({{session}}) or you",
+        "whoAgentOnly": "{{role}} · {{session}}",
+        "whoIndependent": "{{role}} · Independent review · {{session}}",
+        "whoIndependentOrYou": "{{role}} · Independent review · {{session}} · or you",
+        "whoYou": "You do this step.",
+        "roleFallback": "Agent",
+        "session": {
+          "fresh": "New session",
+          "here": "In this session",
+          "reuse": "In its earlier session"
+        },
+        "blocked": "Next: {{step}} cannot start yet",
+        "blockedNone": "The workflow cannot go on yet",
+        "waiting": "The workflow waits at {{step}}",
+        "active": "Next: {{step}} is in progress",
+        "nextConfirm": "Next: {{step}} waits for your confirmation",
+        "completedTask": "Task workflow completed",
+        "completedSpecification": "Specification workflow completed",
+        "closeSpecification": "Close the Specification from its page.",
+        "abandonedTask": "Task workflow abandoned",
+        "abandonedSpecification": "Specification workflow abandoned",
+        "openTask": "Open the Task",
+        "openSpecification": "Open the Specification",
+        "stale": {
+          "laterAttempt": "A later attempt of {{step}} is in progress (attempt {{attempt}}).",
+          "laterAttemptConfirm": "A later attempt of {{step}} (attempt {{attempt}}) waits for your confirmation.",
+          "returned": "{{step}} was returned and runs again.",
+          "again": "{{step}} runs again in a new attempt.",
+          "at": "The workflow moved on — now at {{step}}.",
+          "next": "The workflow moved on — next: {{step}}.",
+          "confirm": "The workflow moved on — {{step}} waits for your confirmation.",
+          "blocked": "The workflow moved on and cannot go on yet.",
+          "completed": "The workflow moved on and is completed.",
+          "abandoned": "The workflow moved on and was abandoned."
+        },
+        "sessionInline": {
+          "fresh": "new session",
+          "here": "this session",
+          "reuse": "its earlier session"
+        },
+        "then": "Next:",
+        "openPreview": "{{step}} – preview the next step",
+        "runAgent": "Run agent",
+        "heldPending": "Waiting for another agent’s work to be saved",
+        "heldFailed": "Another agent’s work was not saved – retry it from its step"
+      },
+      "preview": {
+        "title": "Next step",
+        "purpose": "Purpose",
+        "openStep": "Open the step",
+        "previous": "Previous step",
+        "previousResult": "{{step}} – result: {{result}}",
+        "notNext": "{{step}} is no longer the workflow’s next step.",
+        "execution": {
+          "title": "How it runs",
+          "fresh": "{{role}} does not see this conversation. It receives the step’s brief: its purpose, the Task, the previous step’s hand-off (its result and files) and the Task’s context.",
+          "freshSpecification": "{{role}} does not see this conversation. It receives the step’s brief: its purpose, the previous step’s hand-off (its result and files) and the Specification’s documents.",
+          "here": "{{role}} sees this conversation and receives the step’s brief.",
+          "reuse": "{{role}} sees the conversation of its earlier session and receives the step’s brief.",
+          "orYou": "You can also do it yourself from the step."
+        }
+      }
     },
     "confirmation": {
       "line": "Waiting for your confirmation · the agent finished {{at}}",

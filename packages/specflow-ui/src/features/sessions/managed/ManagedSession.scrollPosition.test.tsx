@@ -27,14 +27,15 @@ function installConversationGeometry() {
   const entries = () => [...scroller.querySelectorAll<HTMLElement>('[data-entry-id]')];
   const scrollHeight = () => entries().length * ENTRY_PX + 200;
   let top = 0;
+  let client = CLIENT_PX;
   Object.defineProperties(scroller, {
     scrollHeight: { configurable: true, get: scrollHeight },
-    clientHeight: { configurable: true, get: () => CLIENT_PX },
+    clientHeight: { configurable: true, get: () => client },
     scrollTop: {
       configurable: true,
       get: () => top,
       set: (value: number) => {
-        top = Math.min(Math.max(0, value), scrollHeight() - CLIENT_PX);
+        top = Math.min(Math.max(0, value), scrollHeight() - client);
       },
     },
   });
@@ -54,7 +55,7 @@ function installConversationGeometry() {
     this: HTMLElement,
   ) {
     if (this === scroller) {
-      return rect(0, CLIENT_PX);
+      return rect(0, client);
     }
 
     const index = entries().indexOf(this);
@@ -69,7 +70,18 @@ function installConversationGeometry() {
       scroller.scrollTop = value;
       scroller.dispatchEvent(new Event('scroll'));
     },
-    distanceFromBottom: () => scrollHeight() - CLIENT_PX - top,
+    distanceFromBottom: () => scrollHeight() - client - top,
+    /**
+     * The scroller's box changes (its range with it): the browser clamps the view to the new end,
+     * and reports that move only when `reported` (after the layout handled the change, or never).
+     */
+    resize(height: number, reported: boolean) {
+      client = height;
+      scroller.scrollTop = top;
+      if (reported) {
+        scroller.dispatchEvent(new Event('scroll'));
+      }
+    },
   };
 }
 
@@ -81,9 +93,13 @@ const deliver = () =>
     }
   });
 
+let conversationShown = true;
+
 const latestPill = () => screen.queryByRole('button', { name: 'Return to latest messages' });
 
 beforeEach(() => {
+  conversationShown = true;
+  HTMLElement.prototype.checkVisibility = () => conversationShown;
   Element.prototype.scrollIntoView = () => undefined;
   window.scrollTo = () => undefined;
   vi.stubGlobal('matchMedia', (query: string) => ({
@@ -109,6 +125,23 @@ async function renderLongConversation() {
   const snapshot = longConversationSnapshot();
   const live = liveFixtureApi(snapshot);
   installWorkspaceWidth(1400);
+  // Layout observers that really stop when disconnected: a layout change reaches only the live ones.
+  const observers = new Set<ResizeObserverCallback>();
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly callback: ResizeObserverCallback) {}
+      observe() {
+        observers.add(this.callback);
+      }
+      unobserve() {
+        /* Every target of one observer changes together here. */
+      }
+      disconnect() {
+        observers.delete(this.callback);
+      }
+    },
+  );
   render(
     <LocalizationProvider instance={createSpecFlowI18n('en')}>
       <QueryClientProvider
@@ -130,7 +163,20 @@ async function renderLongConversation() {
   // Following the latest message, as on arrival.
   geometry.scrollTo(geometry.scroller.scrollHeight);
 
-  return { snapshot, live, geometry };
+  return {
+    snapshot,
+    live,
+    geometry,
+    /** A layout change the policy follows (the scroller's box, the content's size). */
+    layoutChanged: () =>
+      act(async () => {
+        for (const callback of observers) {
+          callback([], {} as ResizeObserver);
+        }
+
+        await Promise.resolve();
+      }),
+  };
 }
 
 describe('N02 the conversation keeps the reader’s position', () => {
@@ -161,5 +207,49 @@ describe('N02 the conversation keeps the reader’s position', () => {
 
     expect(screen.getByText('A new answer at the bottom.')).toBeTruthy();
     expect(geometry.distanceFromBottom()).toBe(0);
+  });
+
+  it('Back from a screen over the Session puts the reader where they were, though the range first came back short', async () => {
+    const { geometry, layoutChanged } = await renderLongConversation();
+    geometry.scrollTo(1500);
+    const range = geometry.scroller.scrollHeight;
+
+    // A screen covers the conversation; meanwhile its scroller's range shrinks under the view.
+    conversationShown = false;
+    await layoutChanged();
+    // Back: the conversation is shown before the Composer's space returns, so the browser clamps
+    // the view to the short range's end and reports that move.
+    conversationShown = true;
+    geometry.resize(range - 1000, false);
+    await layoutChanged();
+    geometry.scroller.dispatchEvent(new Event('scroll'));
+    expect(geometry.scroller.scrollTop).toBe(1000);
+
+    // The space returns: the reader is back where they were, still reading.
+    geometry.resize(CLIENT_PX, false);
+    await layoutChanged();
+    expect(geometry.scroller.scrollTop).toBe(1500);
+    expect(geometry.distanceFromBottom()).toBeGreaterThan(0);
+  });
+
+  it('a range that shrinks under a shown conversation, landing the view at the latest message, follows it', async () => {
+    const { snapshot, live, geometry, layoutChanged } = await renderLongConversation();
+    const range = geometry.scroller.scrollHeight;
+    geometry.scrollTo(range - CLIENT_PX - 200);
+
+    // A soft keyboard closes: the range shrinks and the view lands at its end.
+    geometry.resize(CLIENT_PX + 300, false);
+    await layoutChanged();
+    geometry.scroller.dispatchEvent(new Event('scroll'));
+    expect(geometry.distanceFromBottom()).toBe(0);
+
+    live.push(nextAnswer(snapshot, 1, 'A new answer after the keyboard closed.'));
+    await deliver();
+    await layoutChanged();
+
+    expect(screen.getByText('A new answer after the keyboard closed.')).toBeTruthy();
+    expect(geometry.distanceFromBottom()).toBe(0);
+    // Following again: no "Return to latest" while the view is at the latest.
+    expect(latestPill()).toBeNull();
   });
 });

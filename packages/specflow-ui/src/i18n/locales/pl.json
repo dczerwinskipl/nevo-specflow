@@ -2228,6 +2228,7 @@
     },
     "composerPlaceholder": "Napisz do {{agent}}…",
     "composerPlaceholderWorking": "Dodaj instrukcję dla {{agent}}…",
+    "composerPlaceholderContinue": "Kontynuuj rozmowę z {{agent}}…",
     "continueAttempt": "Wznów z wiadomością",
     "attemptMessage": {
       "state": {
@@ -3429,7 +3430,75 @@
       "elsewhere": "Krok jest kontynuowany w innej sesji.",
       "chatHere": "Wiadomość wysłana tutaj rozpocznie zwykłą rozmowę i nie wznowi kroku.",
       "openElsewhere": "Przejdź do sesji",
-      "composerBlocked": "Wznowienie zablokowane — powód wyżej."
+      "composerBlocked": "Wznowienie zablokowane — powód wyżej.",
+      "next": {
+        "agentFinished": "Agent zakończył pracę",
+        "saving": "Zapisywanie wyniku",
+        "saveFailed": "Nie zapisano wyniku",
+        "confirm": "Wynik do potwierdzenia: {{result}}",
+        "reviewResult": "Przejrzyj wynik",
+        "whoAgent": "{{role}} ({{session}}) lub Ty",
+        "whoAgentOnly": "{{role}} · {{session}}",
+        "whoIndependent": "{{role}} · Niezależne review · {{session}}",
+        "whoIndependentOrYou": "{{role}} · Niezależne review · {{session}} · lub Ty",
+        "whoYou": "Ten krok wykonujesz Ty.",
+        "roleFallback": "Agent",
+        "session": {
+          "fresh": "Nowa sesja",
+          "here": "W tej sesji",
+          "reuse": "W jego wcześniejszej sesji"
+        },
+        "blocked": "Dalej: {{step}} — nie można jeszcze zacząć",
+        "blockedNone": "Workflow nie może jeszcze iść dalej",
+        "waiting": "Workflow czeka na kroku {{step}}",
+        "active": "Dalej: {{step}} — w toku",
+        "nextConfirm": "Dalej: {{step}} czeka na potwierdzenie",
+        "completedTask": "Workflow zadania zakończony",
+        "completedSpecification": "Workflow specyfikacji zakończony",
+        "closeSpecification": "Zamknij specyfikację na jej stronie.",
+        "abandonedTask": "Workflow zadania porzucony",
+        "abandonedSpecification": "Workflow specyfikacji porzucony",
+        "openTask": "Otwórz zadanie",
+        "openSpecification": "Otwórz specyfikację",
+        "stale": {
+          "laterAttempt": "Trwa późniejsze podejście do kroku {{step}} (podejście {{attempt}}).",
+          "laterAttemptConfirm": "Późniejsze podejście do kroku {{step}} (podejście {{attempt}}) czeka na potwierdzenie.",
+          "returned": "Krok {{step}} został zwrócony i zostanie wykonany ponownie.",
+          "again": "Krok {{step}} zostanie wykonany ponownie w nowym podejściu.",
+          "at": "Workflow poszedł dalej — teraz: {{step}}.",
+          "next": "Workflow poszedł dalej — następny krok: {{step}}.",
+          "confirm": "Workflow poszedł dalej — {{step}} czeka na potwierdzenie.",
+          "blocked": "Workflow poszedł dalej i nie może jeszcze iść naprzód.",
+          "completed": "Workflow poszedł dalej i jest ukończony.",
+          "abandoned": "Workflow poszedł dalej i został porzucony."
+        },
+        "sessionInline": {
+          "fresh": "nowa sesja",
+          "here": "ta sesja",
+          "reuse": "jego wcześniejsza sesja"
+        },
+        "then": "Dalej:",
+        "openPreview": "{{step}} – podgląd następnego kroku",
+        "runAgent": "Uruchom agenta",
+        "heldPending": "Czeka na zapis pracy innego agenta",
+        "heldFailed": "Nie zapisano pracy innego agenta – ponów zapis w jego kroku"
+      },
+      "preview": {
+        "title": "Następny krok",
+        "purpose": "Cel kroku",
+        "openStep": "Otwórz krok",
+        "previous": "Poprzedni krok",
+        "previousResult": "{{step}} – wynik: {{result}}",
+        "notNext": "{{step}} nie jest już następnym krokiem workflow.",
+        "execution": {
+          "title": "Wykonanie",
+          "fresh": "{{role}} nie widzi tej rozmowy. Dostaje brief kroku: jego cel, zadanie, przekazanie z poprzedniego kroku (wynik i pliki) oraz kontekst zadania.",
+          "freshSpecification": "{{role}} nie widzi tej rozmowy. Dostaje brief kroku: jego cel, przekazanie z poprzedniego kroku (wynik i pliki) oraz listę dokumentów specyfikacji.",
+          "here": "{{role}} widzi tę rozmowę i dostaje brief kroku.",
+          "reuse": "{{role}} widzi rozmowę ze swojej wcześniejszej sesji i dostaje brief kroku.",
+          "orYou": "Możesz też wykonać go samodzielnie w widoku kroku."
+        }
+      }
     },
     "confirmation": {
       "line": "Czeka na Twoje potwierdzenie · agent skończył {{at}}",

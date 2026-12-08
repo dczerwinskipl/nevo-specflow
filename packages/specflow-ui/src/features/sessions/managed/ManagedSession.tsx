@@ -938,6 +938,8 @@ function ManagedSessionConversation({
                         collection={workflowSpecification.collection}
                         step={{
                           stepId: snapshot.session.agentStep.stepId,
+                          title: snapshot.session.agentStep.stepTitle,
+                          attempt: snapshot.session.agentStep.attempt,
                           ...(snapshot.session.agentStep.taskId !== undefined
                             ? { taskId: snapshot.session.agentStep.taskId }
                             : {}),
@@ -1131,7 +1133,12 @@ function ManagedSessionConversation({
                                 t(
                                   agentWorking && !unknownTurn
                                     ? 'managedSession.composerPlaceholderWorking'
-                                    : 'managedSession.composerPlaceholder',
+                                    : // A workflow step's Session whose attempt is over: a message
+                                      // continues the conversation, never the step (the notice
+                                      // above offers what comes next).
+                                      snapshot.session.agentStep && !agentAttempt
+                                      ? 'managedSession.composerPlaceholderContinue'
+                                      : 'managedSession.composerPlaceholder',
                                   {
                                     agent:
                                       snapshot.session.providerTitle ??

@@ -2228,7 +2228,7 @@
     },
     "composerPlaceholder": "Napisz do {{agent}}…",
     "composerPlaceholderWorking": "Dodaj instrukcję dla {{agent}}…",
-    "composerPlaceholderContinue": "Kontynuuj rozmowę z {{agent}}…",
+    "composerPlaceholderContinue": "Rozmowa z {{agent}} – nie wznawia kroku…",
     "continueAttempt": "Wznów z wiadomością",
     "attemptMessage": {
       "state": {
@@ -3441,11 +3441,18 @@
         "details": "Szczegóły blokady"
       },
       "elsewhere": "Krok jest kontynuowany w innej sesji.",
-      "chatHere": "Wiadomość wysłana tutaj rozpocznie zwykłą rozmowę i nie wznowi kroku.",
       "openElsewhere": "Przejdź do sesji",
       "composerBlocked": "Wznowienie zablokowane — powód wyżej.",
       "next": {
         "agentFinished": "Agent zakończył pracę",
+        "alsoApproves_one": "Zatwierdzi również {{count}} zadanie.",
+        "alsoApproves_few": "Zatwierdzi również {{count}} zadania.",
+        "alsoApproves_many": "Zatwierdzi również {{count}} zadań.",
+        "alsoApproves_other": "Zatwierdzi również {{count}} zadania.",
+        "alsoRecords_one": "Zapisze też decyzję o {{count}} zadaniu.",
+        "alsoRecords_few": "Zapisze też decyzje o {{count}} zadaniach.",
+        "alsoRecords_many": "Zapisze też decyzje o {{count}} zadaniach.",
+        "alsoRecords_other": "Zapisze też decyzje o {{count}} zadania.",
         "saving": "Zapisywanie wyniku",
         "saveFailed": "Nie zapisano wyniku",
         "confirmLabel": "Wynik do potwierdzenia:",
@@ -3501,6 +3508,12 @@
           "reuse": "Domyślnie {{role}} kontynuuje swoją wcześniejszą sesję: widzi tamtą rozmowę i dostaje brief kroku.",
           "orYou": "Możesz też wykonać go samodzielnie w widoku kroku."
         }
+      },
+      "history": {
+        "label": "{{step}}, próba {{attempt}}",
+        "ended": "Próba {{attempt}} zakończona",
+        "nextHere": "Dalej w tej sesji: {{step}}",
+        "nextAttemptHere": "Dalej w tej sesji: {{step}}, próba {{attempt}}"
       },
       "result": {
         "title": "Wynik",

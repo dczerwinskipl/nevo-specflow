@@ -33,7 +33,6 @@ import { CommitResultNote } from './CommitResultNote';
 import { useLatestCommitResult } from './commitResult';
 import { useViewer } from './useViewer';
 import { WorkflowRefusalAlert } from './WorkflowRefusalAlert';
-import { productIcons } from '../../../shared/product-icons';
 import { CommitPanel } from '../../git';
 import { uncommittedArtifacts, useCheckoutGitState } from '../../git/read-model';
 
@@ -381,7 +380,7 @@ export function WorkflowNow({
     <Button
       key="hand-to-agent"
       variant="secondary"
-      leadingIcon={productIcons.agent}
+      leadingIcon="circle-play"
       onClick={() => setDialog('hand')}
       disabled={busy}
     >
@@ -408,7 +407,14 @@ export function WorkflowNow({
     (showStart ? (
       // The busy pattern: the pending label until the new position is read, never a stale one.
       <>
-        <Button key="start" onClick={startNow} disabled={busy} aria-busy={starting}>
+        <Button
+          key="start"
+          // Play: the step starts (as every start of a step or of its agent).
+          leadingIcon="circle-play"
+          onClick={startNow}
+          disabled={busy}
+          aria-busy={starting}
+        >
           {starting ? t('workflowExecution.now.starting') : startLabel}
         </Button>
         {/* The one secondary: only when the step's executors include an agent. */}
@@ -416,7 +422,7 @@ export function WorkflowNow({
           <Button
             key="run-with-agent"
             variant="secondary"
-            leadingIcon={productIcons.agent}
+            leadingIcon="circle-play"
             onClick={() => setDialog('agent')}
             disabled={busy}
           >

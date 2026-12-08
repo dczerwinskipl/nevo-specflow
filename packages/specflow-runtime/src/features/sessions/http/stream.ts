@@ -8,7 +8,7 @@ import { createStreamWakeup } from './wakeup';
 import { authorizeSession, authorizedIdentity } from './authorization';
 import { effectiveEvent } from './projection';
 import type { AgentTurnAdmission } from '../effects/engine';
-import type { AgentStepOf } from './agent-step';
+import type { AgentStepOf, StepAttemptsOf } from './agent-step';
 import { telemetryAccess } from './telemetry';
 
 /**
@@ -77,6 +77,7 @@ export function createSessionStreams<RawServer extends RawServerBase>(
       suppliedAfter?: string,
       agentStepOf?: AgentStepOf,
       attemptMessaging?: AgentTurnAdmission['attemptMessaging'],
+      stepAttemptsOf?: StepAttemptsOf,
     ) {
       const header = request.headers['last-event-id'];
       if (
@@ -106,6 +107,9 @@ export function createSessionStreams<RawServer extends RawServerBase>(
        */
       let agentAttempt: ReturnType<NonNullable<typeof attemptMessaging>> | undefined;
       let agentAttemptReadAt = 0;
+      /** The Session's step attempts: an attempt ends with a Turn or the Session's change. */
+      let stepAttempts: ReturnType<StepAttemptsOf> | undefined;
+      let stepAttemptsReadAt = 0;
       const initialAccess = telemetryAccess(request, identity).accessRevision;
       const admission = admit(principal);
       if (!admission) {
@@ -179,6 +183,22 @@ export function createSessionStreams<RawServer extends RawServerBase>(
               const origin = await agentStep;
               if (origin) {
                 projected.session.agentStep = origin;
+                if (stepAttemptsOf) {
+                  if (
+                    stepAttempts === undefined ||
+                    event.kind === 'turn' ||
+                    event.kind === 'session' ||
+                    Date.now() - stepAttemptsReadAt > 2000
+                  ) {
+                    stepAttemptsReadAt = Date.now();
+                    stepAttempts = stepAttemptsOf(request, identity);
+                  }
+
+                  const attempts = await stepAttempts;
+                  if (attempts) {
+                    projected.session.stepAttempts = attempts;
+                  }
+                }
               }
             }
 

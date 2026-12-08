@@ -637,7 +637,10 @@ export function createSessionFeed(
     }
   }
 
-  /** Reads the Session's open agent attempt again (its waiting messages), nothing else. */
+  /**
+   * Reads the Session's agent attempts again, nothing else: the open one (its waiting messages) and
+   * the step attempts with the Turns that finished them.
+   */
   async function refreshAttempt() {
     try {
       const fresh = await api.snapshot(sessionId);
@@ -650,6 +653,12 @@ export function createSessionFeed(
         session.agentAttempt = fresh.session.agentAttempt;
       } else {
         delete session.agentAttempt;
+      }
+
+      if (fresh.session.stepAttempts) {
+        session.stepAttempts = fresh.session.stepAttempts;
+      } else {
+        delete session.stepAttempts;
       }
 
       notify({ ...state, snapshot: { ...state.snapshot, session } });
@@ -772,6 +781,11 @@ export function createSessionFeed(
       return () => workListeners.delete(listener);
     },
     connect,
+    /**
+     * Reads the Session's agent attempts again (`stepAttempts`, `agentAttempt`): a view that needs
+     * the Turn that finished an attempt the last read did not know as ended yet.
+     */
+    refreshAttempts: () => void refreshAttempt(),
     /**
      * Another view sends a command on the Session's agent attempt: the Composer sends nothing until
      * every hold is released (each release acts once).

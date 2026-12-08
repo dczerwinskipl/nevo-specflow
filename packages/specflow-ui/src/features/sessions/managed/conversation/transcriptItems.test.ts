@@ -1,6 +1,6 @@
 import type { ConversationEntry } from '@nevo/specflow-contracts/sessions';
 import { describe, expect, it } from 'vitest';
-import { transcriptItems, type TranscriptItem } from './transcriptItems';
+import { transcriptItems, withAttemptEnds, type TranscriptItem } from './transcriptItems';
 
 let ordinal = 0;
 const entry = (
@@ -38,6 +38,8 @@ const shape = (items: TranscriptItem[]) =>
         })`;
       case 'outcome':
         return `outcome(${item.outcome})`;
+      case 'attempt-end':
+        return `end(${item.attemptId})`;
       default:
         return item.entry.notice ? `notice(${item.entry.notice.severity})` : item.entry.kind;
     }
@@ -200,5 +202,63 @@ describe('transcriptItems', () => {
       'agent',
       'stage(0c+0w:live)',
     ]);
+  });
+});
+
+describe('withAttemptEnds', () => {
+  const brief = (turnId: string) => entry(turnId, 'request', { origin: origin() });
+  const turns = () =>
+    transcriptItems(
+      [
+        brief('t1'),
+        entry('t1', 'answer'),
+        entry('t1', 'outcome', said('completed')),
+        // The owner wrote on in the same Session after the attempt ended.
+        entry('t2', 'request'),
+        entry('t2', 'answer'),
+      ],
+      { hasOlder: false },
+    );
+
+  it('places an ended attempt after the last item of the Turn that finished it, before what followed', () => {
+    expect(
+      shape(withAttemptEnds(turns(), [{ attemptId: 'a1', finishedTurnId: 't1' }], undefined)),
+    ).toEqual(['brief', 'agent', 'answer', 'end(a1)', 'request', 'agent', 'answer']);
+  });
+
+  it('keeps each earlier attempt at its own Turn when a later one ended in the same Session', () => {
+    const items = withAttemptEnds(
+      turns(),
+      [
+        { attemptId: 'a1', finishedTurnId: 't1' },
+        { attemptId: 'a2', finishedTurnId: 't2' },
+      ],
+      undefined,
+    );
+
+    expect(shape(items)).toEqual([
+      'brief',
+      'agent',
+      'answer',
+      'end(a1)',
+      'request',
+      'agent',
+      'answer',
+      'end(a2)',
+    ]);
+  });
+
+  it('places nothing for an open attempt, a running Turn or a Turn outside the loaded history', () => {
+    const items = withAttemptEnds(
+      turns(),
+      [
+        { attemptId: 'open' },
+        { attemptId: 'running', finishedTurnId: 't2' },
+        { attemptId: 'older', finishedTurnId: 't0' },
+      ],
+      't2',
+    );
+
+    expect(shape(items)).toEqual(['brief', 'agent', 'answer', 'request', 'agent', 'answer']);
   });
 });

@@ -2228,7 +2228,7 @@
     },
     "composerPlaceholder": "Message {{agent}}…",
     "composerPlaceholderWorking": "Add an instruction for {{agent}}…",
-    "composerPlaceholderContinue": "Continue the conversation with {{agent}}…",
+    "composerPlaceholderContinue": "Chat with {{agent}} – it does not resume the step…",
     "continueAttempt": "Resume with a message",
     "attemptMessage": {
       "state": {
@@ -3441,11 +3441,18 @@
         "details": "Blocker details"
       },
       "elsewhere": "This step goes on in another session.",
-      "chatHere": "A message sent here starts an ordinary conversation; it does not resume the step.",
       "openElsewhere": "Go to the session",
       "composerBlocked": "Resume is blocked — see above.",
       "next": {
         "agentFinished": "The agent finished",
+        "alsoApproves_one": "It also approves {{count}} task.",
+        "alsoApproves_few": "It also approves {{count}} tasks.",
+        "alsoApproves_many": "It also approves {{count}} tasks.",
+        "alsoApproves_other": "It also approves {{count}} tasks.",
+        "alsoRecords_one": "It also records a decision on {{count}} task.",
+        "alsoRecords_few": "It also records decisions on {{count}} tasks.",
+        "alsoRecords_many": "It also records decisions on {{count}} tasks.",
+        "alsoRecords_other": "It also records decisions on {{count}} tasks.",
         "saving": "Saving the result",
         "saveFailed": "The result was not saved",
         "confirmLabel": "Result to confirm:",
@@ -3501,6 +3508,12 @@
           "reuse": "By default, {{role}} continues its earlier session, sees that conversation and receives the step’s brief.",
           "orYou": "You can also do it yourself from the step."
         }
+      },
+      "history": {
+        "label": "{{step}}, attempt {{attempt}}",
+        "ended": "Attempt {{attempt}} ended",
+        "nextHere": "Then here: {{step}}",
+        "nextAttemptHere": "Then here: {{step}}, attempt {{attempt}}"
       },
       "result": {
         "title": "Result",

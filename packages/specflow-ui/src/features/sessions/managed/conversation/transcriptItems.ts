@@ -50,7 +50,17 @@ export type TranscriptItem =
   /** Who answers from here on, before the first agent output of a Turn. */
   | { type: 'agent'; id: string; turnId: string }
   | TranscriptStage
-  | TurnOutcomeItem;
+  | TurnOutcomeItem
+  /** What the workflow says of a step attempt, at the end of the Turn that finished it. */
+  | AttemptEndItem;
+
+/** An ended step attempt of the Session, placed after the last item of its finishing Turn. */
+export interface AttemptEndItem {
+  type: 'attempt-end';
+  id: string;
+  turnId: string;
+  attemptId: string;
+}
 
 /** Operations that may change the workspace (`ToolOperation`, the Runtime's own classification). */
 const changingOperations: readonly ToolOperation[] = ['edit', 'write', 'command', 'test'];
@@ -316,4 +326,40 @@ function placeLive(
   } else {
     items.splice(lastIndex + 1, 0, ...(introduced ? [] : [agent]), liveStage);
   }
+}
+
+/** The Turn an item belongs to; none for an entry outside any Turn. */
+function turnOf(item: TranscriptItem): string | undefined {
+  return item.type === 'entry' || item.type === 'brief' ? item.entry.turnId : item.turnId;
+}
+
+/**
+ * Places each ended step attempt of the Session right after the last loaded item of the Turn that
+ * finished it (`finishedTurnId`), so what the owner writes later stays below it. An attempt whose
+ * Turn is not in the loaded history (older than the window, or still running) has no place yet: it
+ * appears once that Turn is loaded, never by paging for it.
+ */
+export function withAttemptEnds(
+  items: readonly TranscriptItem[],
+  attempts: readonly { readonly attemptId: string; readonly finishedTurnId?: string }[],
+  runningTurnId: string | undefined,
+): TranscriptItem[] {
+  const after = new Map<number, AttemptEndItem[]>();
+  for (const { attemptId, finishedTurnId } of attempts) {
+    if (finishedTurnId === undefined || finishedTurnId === runningTurnId) {
+      continue;
+    }
+
+    const last = items.findLastIndex((item) => turnOf(item) === finishedTurnId);
+    if (last >= 0) {
+      after.set(last, [
+        ...(after.get(last) ?? []),
+        { type: 'attempt-end', id: `attempt-end-${attemptId}`, turnId: finishedTurnId, attemptId },
+      ]);
+    }
+  }
+
+  return after.size === 0
+    ? [...items]
+    : items.flatMap((item, index) => [item, ...(after.get(index) ?? [])]);
 }

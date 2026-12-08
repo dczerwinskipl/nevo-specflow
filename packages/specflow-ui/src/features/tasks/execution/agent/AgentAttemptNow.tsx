@@ -701,6 +701,8 @@ function useAgentAttemptNowParts({
       actions: (
         <>
           <Button
+            // Play: the agent resumes (as every agent start and resume).
+            leadingIcon="circle-play"
             onClick={() => {
               // A missing Turn is retried as it was; a Continue asks for an optional note first.
               if (missing) {

@@ -721,9 +721,10 @@ and optional details folded away; at most one icon.
   was lost) is still retried: it was sent before, and its retry runs it at most once. Once the
   refusal is gone (Check again, or a new read), the Composer resumes with a message again.
 - **The step goes on in another Session** (the active attempt of the same step works elsewhere):
-  the step title, "This step goes on in another session.", and **Go to the session**. A message sent
-  in this Session then starts an ordinary conversation Turn (with no open attempt here, the Runtime
-  does not route it to the step), and the notice says so. While this state is shown, the notice
+  nothing to do here, so a flat entry in the conversation (below), not a notice above the Composer:
+  the step title, "This step goes on in another session.", and **Go to the session** (a secondary
+  action). A message sent in this Session then starts an ordinary conversation Turn (with no open
+  attempt here, the Runtime does not route it to the step), and the Composer's placeholder says so. While this state is shown, the notice
   reads the projection again every 30 seconds (only that one query, not while the tab is hidden),
   so it gives way once the step ends or comes back here.
 - **View-only** (the Session's `manage` capability is off): the step title and its state with Open
@@ -738,10 +739,26 @@ and optional details folded away; at most one icon.
   provider stop cause (for example a quota) is the Turn outcome's own message in the conversation;
   the notice does not repeat it.
 
-**What comes next.** Once this Session's attempt is over, the same notice place says how it ended
-and what comes next, from the projection alone (no model call, no sequence written into the UI);
-nothing starts without the owner's click. One component picks the state, so the Session never
-shows two notices. Four states are worded apart, and "done" or "completed" is never said before the
+**What comes next.** Once this Session's attempt is over, the notice says how it ended and what
+comes next, from the projection alone (no model call, no sequence written into the UI); nothing
+starts without the owner's click. One component picks the state, so the Session never shows two
+notices for its latest attempt.
+
+**Where the notice shows.** Above the Composer only while the owner has something to do there: the
+agent can be resumed (or cannot, with Check again), its result waits for confirmation, its work is
+being saved or was not saved, or the next step can be started from this Session (the owner manages
+it and a start is available, or a commit holds the start). Everything else, which no click here
+changes, is a flat entry in the conversation at the end of the Turn that finished the attempt: the
+step goes on in another Session, a later attempt or the workflow moved on, the next step runs, waits
+or is blocked, the workflow is completed, a step only the owner does, and a viewer's way to the
+step. The entry has the notice's lines without its surface and shadow; the conversation goes on
+under it, and the Composer's space is the conversation's again. The Runtime names, for each agent
+attempt that worked in the Session, the Turn that finished it (`stepAttempts`, from the attempt's
+own journal: its last Turn once it ended; no new record). When that Turn is not loaded yet (older
+history), the entry appears once the history is read that far; nothing pages history to show it.
+Once the owner continues the Session for another step (or the step again), the earlier attempt's
+entry stays at the end of its Turn, as it was then ("Implementation · Done", "Then here: Review"),
+and only the latest attempt has the notice that acts. Four states are worded apart, and "done" or "completed" is never said before the
 workflow took the result:
 
 - **The agent finished, its work is being saved** ("Implementation · The agent finished", "Saving
@@ -749,7 +766,10 @@ workflow took the result:
   was not saved" and **Open the Task** (Retry commit is in the Now block).
 - **The agent finished, its result waits for the owner's confirmation** ("Implementation · The
   agent finished", "Result to confirm: Design approved ›", one short line "Confirming moves to
-  Review." or "Confirming completes the workflow."): **Reject** and **Confirm** (primary, last), the
+  Review." or "Confirming completes the workflow.", and one more only when Confirm does more than
+  that: "It also approves 3 tasks." for the drafts it approves, "It also records a decision on 1
+  task." for the Task decisions it records, from the projection's `confirms` (what the Now block's
+  note says, without its list; the result's preview has the details)): **Reject** and **Confirm** (primary, last), the
   Now block's own actions with the same rules, Reject dialog, stale protection (Confirm names the
   step, the attempt and the digest of what it applies as shown) and disabled state while the
   attempt commit runs or failed. While the commit runs the line says "Saving the result" and no
@@ -766,10 +786,11 @@ workflow took the result:
   workflow's preferred one primary and last: **Run in a new session** when only a new session can
   start; otherwise **New session** and **Continue here** (this session) or **Earlier** (another
   session of the run; the tooltip says "Run the step in the earlier session", and the accessible
-  name is the visible label). Every button that starts a step (these four, in the notice and the
-  preview) leads with the start mark, a circled play (`circle-play`); what only opens something
-  (Open the Task, Go to the session) has no icon. The start dialog's Session choice keeps its own
-  labels. Only starts that
+  name is the visible label). Every button that starts or resumes an agent's work (these four, in the notice and the
+  preview, **Resume agent** in the notice and the Now block, the Now block's step starts and **Run
+  with agent**, and the start and continue dialogs' submit) leads with the start mark, a circled
+  play (`circle-play`); what only opens something (Open the Task, Go to the session), Confirm and
+  Reject have no icon. The start dialog's Session choice keeps its own labels. Only starts that
   are available are offered. When the preferred session cannot be continued now (the dialog says
   why), **New session** is primary and another session that can be continued is offered beside it
   (with none, **Run in a new session** alone); when no new session may start, the notice continues
@@ -820,8 +841,8 @@ a viewer gets none. It reads nothing of its own: the Session's notice under it r
 same projection again, and the preview shows it from the shared cache.
 
 **A message continues the conversation.** Once the step's attempt is over, the Composer says
-"Continue the conversation with Claude…": a message is a conversation with this Session's agent and
-never starts the next step.
+"Chat with Claude – it does not resume the step…": a message is a conversation with this Session's
+agent and never resumes the step or starts the next one. The notice itself does not repeat it.
 
 **The notice stays current without a global poll.** What finishes by itself is read again as the
 Now block polls: this attempt's own commit, the commit of its result waiting for confirmation, and

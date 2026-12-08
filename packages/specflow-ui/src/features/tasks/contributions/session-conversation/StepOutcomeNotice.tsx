@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Button, Icon, Spinner, useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
@@ -15,7 +16,12 @@ import { nextStepPreviewStack, type NextStepPreviewRoot } from './NextStepPrevie
 import { NextStepStartButtons } from './NextStepStartButtons';
 import { resultPreviewStack, type ResultPreviewRoot } from './ResultPreview';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
-import { openSubjectLabel, sessionAttemptEnd, useShowStep } from './sessionStepState';
+import {
+  openSubjectLabel,
+  sessionAttemptEnd,
+  useShowStep,
+  type NoticePlacement,
+} from './sessionStepState';
 
 /**
  * What already happened, in one line where it fits ("Implementation · Done"): a long step name is
@@ -23,7 +29,7 @@ import { openSubjectLabel, sessionAttemptEnd, useShowStep } from './sessionStepS
  * hover, and in the next step's preview (a touch screen has no hover). In the quiet colour: a result
  * the project configured says nothing of success ("Changes required" is one too).
  */
-function StepLead({ step, what }: { readonly step: string; readonly what: string }) {
+export function StepLead({ step, what }: { readonly step: string; readonly what: string }) {
   return (
     <span className="flex min-w-0 flex-wrap gap-x-1" title={`${step} · ${what}`}>
       <span className="flex min-w-0 max-w-full">
@@ -102,6 +108,57 @@ function nameWithChevron(name: string) {
 }
 
 /**
+ * What Confirm does besides moving the run on, from the projection's `confirms` (what the Now
+ * block's note says in full): "It also approves 3 tasks." and the agent's Task decisions it records,
+ * as one line; none when Confirm does nothing more.
+ */
+function confirmAlsoLines(
+  t: TFunction,
+  confirmation: Extract<WorkflowActionProjection['position'], { kind: 'awaiting-confirmation' }>,
+): string[] {
+  const drafts = confirmation.confirms.approvesDrafts?.length ?? 0;
+  const decisions = confirmation.confirms.taskDecisions?.length ?? 0;
+  const parts = [
+    drafts > 0 ? t('workflowExecution.sessionNotice.next.alsoApproves', { count: drafts }) : '',
+    decisions > 0
+      ? t('workflowExecution.sessionNotice.next.alsoRecords', { count: decisions })
+      : '',
+  ].filter(Boolean);
+
+  return parts.length > 0 ? [parts.join(' ')] : [];
+}
+
+/**
+ * Where an outcome notice belongs (workflow-execution.md "Continue from the agent's Session"):
+ * above the Composer (`composer`) while the owner can act on it here or it settles by itself (a
+ * result to confirm, the attempt's commit, a next step to start here); else (`history`) a flat
+ * entry at the end of the Turn that finished the attempt: what became of it, read on demand.
+ * `undefined`: nothing to say.
+ */
+export function outcomePlacement(
+  projection: WorkflowActionProjection,
+  end: ReturnType<typeof sessionAttemptEnd>,
+  canManage: boolean,
+): NoticePlacement | undefined {
+  if (end === 'confirmation' || end === 'commit') {
+    return 'composer';
+  }
+
+  if (end !== 'handoff' || projection.handoff?.kind !== 'transition') {
+    return undefined;
+  }
+
+  const offer = nextStepOffer(projection);
+  if (offer) {
+    return offer.held !== undefined || (canManage && offer.canRun) ? 'composer' : 'history';
+  }
+
+  return projection.position.kind === 'ready' || projection.position.kind === 'not-started'
+    ? undefined
+    : 'history';
+}
+
+/**
  * Above the Composer of a Session whose step attempt is over (workflow-execution.md "Continue from
  * the agent's Session", What comes next), from the projection alone, short:
  * - the agent finished, its work is being saved (or was not saved): nothing to do yet here;
@@ -118,10 +175,13 @@ function nameWithChevron(name: string) {
 export function StepOutcomeNotice({
   context,
   projection,
+  placement,
   onRun,
 }: {
   readonly context: SessionWorkflowNoticeContext;
   readonly projection: WorkflowActionProjection;
+  /** Where this one renders: only the notice that belongs there ({@link outcomePlacement}). */
+  readonly placement: NoticePlacement;
   /** Run with agent: the Session's notice opens the start dialog for this step (and keeps it). */
   readonly onRun: (next: NextStepStart) => void;
 }) {
@@ -147,7 +207,7 @@ export function StepOutcomeNotice({
     stepId: session.stepId,
     attempt: session.attempt,
   });
-  if (!end) {
+  if (!end || outcomePlacement(projection, end, canManage) !== placement) {
     return null;
   }
 
@@ -243,6 +303,9 @@ export function StepOutcomeNotice({
             ) : (
               t('workflowExecution.sessionNotice.next.saveFailed')
             ),
+            // What else Confirm does, one short line only when it does more (the preview has the
+            // drafts and decisions themselves).
+            ...(!commitWaits ? confirmAlsoLines(t, position) : []),
           ],
           // Secondary left, primary right, as every start in this notice.
           actions: !commitWaits ? (

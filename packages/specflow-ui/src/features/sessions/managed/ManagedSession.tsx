@@ -84,16 +84,20 @@ import type {
 
 import { WorkBlock } from './WorkBlock';
 import { liveActivity } from './workBlockModel';
-import { transcriptItems } from './conversation/transcriptItems';
+import { transcriptItems, withAttemptEnds } from './conversation/transcriptItems';
 import { TurnOutcomeEvent } from './conversation/TurnOutcomeEvent';
 import { AgentIdentity } from './conversation/AgentIdentity';
 import { ComposerNotice } from './conversation/ComposerNotice';
-import { SessionWorkflowNotices } from './conversation/SessionWorkflowNotices';
+import {
+  SessionWorkflowHistoryEntries,
+  SessionWorkflowNotices,
+} from './conversation/SessionWorkflowNotices';
 import { AttemptMessageStatus, UndeliveredAttemptMessages } from './conversation/AttemptMessages';
 import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
 import type { ManagedSessionsApi } from './api';
 import { newId } from '../../../shared/ids/newId';
 import { sessionTitleOf } from '../shared/agentStepTitle';
+import type { SessionWorkflowNoticeContext } from '../extensions/sessionWorkflowNotices';
 import {
   useWorkspaceChangesAfterTurn,
   type WorkspaceChangesSource,
@@ -545,6 +549,36 @@ function ManagedSessionConversation({
     !messageWhileWorking;
   const archived = !!snapshot?.session.archivedAt;
   const viewOnly = isViewOnlySession(snapshot, !!state.pending);
+  // The workflow step the Session was made for: what its workflow says above the Composer and at
+  // the end of the Turns that finished its attempts, contributed by the workflow's owner.
+  const agentStep = snapshot?.session.agentStep;
+  const workflowNotice: SessionWorkflowNoticeContext | undefined =
+    snapshot && workflowSpecification && agentStep && !archived
+      ? {
+          sessionId,
+          specId: workflowSpecification.specId,
+          collection: workflowSpecification.collection,
+          step: {
+            stepId: agentStep.stepId,
+            title: agentStep.stepTitle,
+            attempt: agentStep.attempt,
+            ...(agentStep.taskId !== undefined ? { taskId: agentStep.taskId } : {}),
+          },
+          attempts: snapshot.session.stepAttempts ?? [],
+          refreshAttempts: feed.refreshAttempts,
+          ...(snapshot.activeTurn ? { runningTurnId: snapshot.activeTurn.turnId } : {}),
+          messageContinuesAttempt:
+            !!agentAttempt &&
+            !snapshot.activeTurn &&
+            !state.pending &&
+            !!snapshot.session.capabilities.message,
+          composerBusy:
+            state.commandBusy || !!state.pending || state.pendingUnreadable || unknownTurn,
+          canManage: snapshot.session.capabilities.manage,
+          holdComposer: () => feed.holdAttempt(),
+          blockComposer: feed.blockAttempt,
+        }
+      : undefined;
   // After a Restore the Composer comes back with the `session` change; focus follows it there.
   const editorRef = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -707,12 +741,26 @@ function ManagedSessionConversation({
                       viewOnly={viewOnly}
                     />
                   )}
-                  {transcriptItems(snapshot.entries, {
-                    activeTurn: snapshot.activeTurn,
-                    currentActivity: snapshot.currentActivity,
-                    hasOlder: snapshot.history.hasOlder,
-                  }).map((item) => {
+                  {withAttemptEnds(
+                    transcriptItems(snapshot.entries, {
+                      activeTurn: snapshot.activeTurn,
+                      currentActivity: snapshot.currentActivity,
+                      hasOlder: snapshot.history.hasOlder,
+                    }),
+                    workflowNotice ? (snapshot.session.stepAttempts ?? []) : [],
+                    snapshot.activeTurn?.turnId,
+                  ).map((item) => {
                     switch (item.type) {
+                      case 'attempt-end':
+                        // What the workflow says of an ended step attempt, flat at the end of the
+                        // Turn that finished it (`sessionWorkflowNotices`' history entries).
+                        return workflowNotice ? (
+                          <SessionWorkflowHistoryEntries
+                            key={item.id}
+                            {...workflowNotice}
+                            attemptId={item.attemptId}
+                          />
+                        ) : null;
                       case 'brief':
                         return (
                           <article
@@ -931,39 +979,7 @@ function ManagedSessionConversation({
                     )}
                     {/* The workflow step the Session was made for: what its workflow offers here
                         (continue the step), contributed by the workflow's owner. */}
-                    {workflowSpecification && snapshot.session.agentStep && !archived ? (
-                      <SessionWorkflowNotices
-                        sessionId={sessionId}
-                        specId={workflowSpecification.specId}
-                        collection={workflowSpecification.collection}
-                        step={{
-                          stepId: snapshot.session.agentStep.stepId,
-                          title: snapshot.session.agentStep.stepTitle,
-                          attempt: snapshot.session.agentStep.attempt,
-                          ...(snapshot.session.agentStep.taskId !== undefined
-                            ? { taskId: snapshot.session.agentStep.taskId }
-                            : {}),
-                        }}
-                        {...(snapshot.activeTurn
-                          ? { runningTurnId: snapshot.activeTurn.turnId }
-                          : {})}
-                        messageContinuesAttempt={
-                          !!agentAttempt &&
-                          !snapshot.activeTurn &&
-                          !state.pending &&
-                          !!snapshot.session.capabilities.message
-                        }
-                        composerBusy={
-                          state.commandBusy ||
-                          !!state.pending ||
-                          state.pendingUnreadable ||
-                          unknownTurn
-                        }
-                        canManage={snapshot.session.capabilities.manage}
-                        holdComposer={() => feed.holdAttempt()}
-                        blockComposer={feed.blockAttempt}
-                      />
-                    ) : null}
+                    {workflowNotice ? <SessionWorkflowNotices {...workflowNotice} /> : null}
                     {state.pendingUnreadable ? (
                       <ComposerNotice>
                         <Alert tone="attention" title={t('managedSession.savedRequestUnreadable')}>

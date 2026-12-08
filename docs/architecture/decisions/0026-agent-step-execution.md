@@ -392,7 +392,11 @@ step execution", or untitled) is named so at read time in the Specification Over
 committed attempt records that name its Session; nothing is migrated. Every Session read (the list,
 the single Session, its live projection and the Overview's Sessions) carries the same facts as
 `agentStep` (`stepId`, `stepTitle`, `attempt`, `taskId`, `taskTitle`) for a caller who may view
-the Specification, so a client words the Session's lines without parsing its title.
+the Specification, so a client words the Session's lines without parsing its title. The single
+Session and its live projection also carry `stepAttempts` for that caller: each agent attempt that
+worked in the Session (step, attempt, Task) with `finishedTurnId`, the last Turn of its attempt
+journal once the attempt ended, so a client places what the attempt ended with after that Turn. It
+is derived from the run's attempt records and journals at read time; nothing new is stored.
 
 ### D19 — Stop, Return, Take over
 

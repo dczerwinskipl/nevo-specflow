@@ -1,5 +1,6 @@
 import type { TFunction } from 'i18next';
 import { useNavigate } from '@tanstack/react-router';
+import type { SessionStepAttempt } from '@nevo/specflow-contracts/sessions';
 import type { WorkflowActionProjection, WorkflowActor } from '@nevo/specflow-contracts/workflow';
 import { useSpecificationActions } from '../../read-model';
 import { useTaskActions } from '../../authoring/useTaskAuthoring';
@@ -12,6 +13,24 @@ export function useSubjectProjection(specId: string, taskId: string | undefined,
   const task = useTaskActions(specId, taskId ?? '', enabled && taskId !== undefined);
 
   return taskId === undefined ? specification : task;
+}
+
+/**
+ * Where a Session's workflow notice shows: above the Composer while the owner can act on it here
+ * (or it settles by itself), else flat in the transcript at the end of the Turn that finished the
+ * attempt it speaks of.
+ */
+export type NoticePlacement = 'composer' | 'history';
+
+/**
+ * The Session's latest step attempt of the subject it was made for (`stepAttempts`, oldest first):
+ * the one whose finishing Turn the Session's current notice ends once nothing is left to do here.
+ */
+export function latestSessionAttempt(
+  attempts: readonly SessionStepAttempt[],
+  taskId: string | undefined,
+): SessionStepAttempt | undefined {
+  return attempts.findLast((attempt) => attempt.taskId === taskId);
 }
 
 /** The step's active attempt works in another Session than this one. */

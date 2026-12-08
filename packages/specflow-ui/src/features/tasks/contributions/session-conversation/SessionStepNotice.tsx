@@ -1,46 +1,41 @@
 import { useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
-import type { SessionWorkflowNoticeContext } from '../../../sessions';
+import type {
+  SessionWorkflowHistoryContext,
+  SessionWorkflowNoticeContext,
+} from '../../../sessions';
 import { TextAction } from '../../../../shared/actions';
 import { usePolling } from '../../execution/agent/usePolling';
+import { EarlierAttemptEntry } from './EarlierAttemptEntry';
 import { movedOnLine } from './nextStep';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
-import { ELSEWHERE_POLL_MS, StepContinueNotice } from './StepContinueNotice';
-import { StepOutcomeNotice } from './StepOutcomeNotice';
+import { ELSEWHERE_POLL_MS, ElsewhereNotice, StepContinueNotice } from './StepContinueNotice';
+import { outcomePlacement, StepOutcomeNotice } from './StepOutcomeNotice';
 import { useNextStepStart } from './useNextStepStart';
 import {
-  sessionAttemptEnd,
+  goesOnElsewhere,
+  latestSessionAttempt,
   openSubjectLabel,
+  sessionAttemptEnd,
   sessionStepState,
   useShowStep,
   useSubjectProjection,
+  type NoticePlacement,
   type SessionAttempt,
+  type SessionStepState,
 } from './sessionStepState';
 
-/**
- * The workflow's one notice above the Composer of a Session made for a workflow step
- * (workflow-execution.md "Continue from the agent's Session"): it reads the step's projection and
- * picks what the Session shows, so a Session never shows two of them. While an agent attempt of the
- * step is open (here, or in another Session), the Continue notice; once this Session's attempt is
- * over, its outcome and what comes next; once the workflow moved past it, one quiet line. Nothing
- * before the projection is read, and nothing for an archived Specification (whose workflow is not
- * read).
- */
-export function SessionStepNotice(context: SessionWorkflowNoticeContext) {
-  const { t } = useTranslation();
+/** What the workflow says of the Session's step now: its projection and the state it is in. */
+function useSessionStep(
+  context: SessionWorkflowNoticeContext,
+  /** A Turn running here keeps the Continue notice's state (the notice above the Composer). */
+  runningKeepsContinue: boolean,
+) {
   const { sessionId, specId, collection, step, runningTurnId } = context;
   const current = collection === 'current';
   const read = useSubjectProjection(specId, step.taskId, current);
   const projection: WorkflowActionProjection | undefined = current ? read.data : undefined;
-  const { refetch } = read;
-  // A Turn of this Session started or ended: the step's state may have changed with it.
-  useEffect(() => {
-    if (current) {
-      void refetch({ cancelRefetch: false });
-    }
-  }, [current, runningTurnId, refetch]);
-  const showStep = useShowStep(specId, step.taskId, collection);
   const attempt: SessionAttempt = {
     sessionId,
     specId,
@@ -49,7 +44,57 @@ export function SessionStepNotice(context: SessionWorkflowNoticeContext) {
     attempt: step.attempt,
   };
   // While a Turn runs here the Session shows the work itself; the Continue notice keeps its state.
-  const state = runningTurnId !== undefined ? 'continue' : sessionStepState(projection, attempt);
+  // The history keeps what it says while the owner writes on in an ordinary conversation.
+  const state =
+    runningKeepsContinue && runningTurnId !== undefined
+      ? 'continue'
+      : sessionStepState(projection, attempt);
+
+  return { read, current, projection, attempt, state };
+}
+
+/** Where the Session's notice belongs now; `undefined`: nothing to say. */
+function placementOf(
+  state: SessionStepState,
+  projection: WorkflowActionProjection | undefined,
+  context: SessionWorkflowNoticeContext,
+  attempt: SessionAttempt,
+): NoticePlacement | undefined {
+  if (state === 'continue') {
+    return projection && goesOnElsewhere(projection, context.sessionId, context.step.stepId)
+      ? 'history'
+      : 'composer';
+  }
+
+  if (!projection || state === 'none') {
+    return undefined;
+  }
+
+  return state === 'stale'
+    ? 'history'
+    : outcomePlacement(projection, sessionAttemptEnd(projection, attempt), context.canManage);
+}
+
+/**
+ * The workflow's one notice above the Composer of a Session made for a workflow step
+ * (workflow-execution.md "Continue from the agent's Session"): it reads the step's projection and
+ * shows the state the owner can act on here: while an agent attempt of the step is open here, the
+ * Continue notice; once this Session's attempt is over, a result to confirm, its commit, or the next
+ * step to start. What leaves nothing to do here (the step goes on elsewhere, the workflow moved on,
+ * the next step runs, is blocked or the workflow ended) is the flat entry at the end of the Turn
+ * that finished the attempt ({@link SessionStepHistoryEntry}), not a notice here. Nothing before the
+ * projection is read, and nothing for an archived Specification (whose workflow is not read).
+ */
+export function SessionStepNotice(context: SessionWorkflowNoticeContext) {
+  const { sessionId, specId, step, runningTurnId, attempts, refreshAttempts } = context;
+  const { read, current, projection, attempt, state } = useSessionStep(context, true);
+  const { refetch } = read;
+  // A Turn of this Session started or ended: the step's state may have changed with it.
+  useEffect(() => {
+    if (current) {
+      void refetch({ cancelRefetch: false });
+    }
+  }, [current, runningTurnId, refetch]);
   // What finishes by itself is read again until it did: this attempt's own commit (or its result's,
   // while that waits for confirmation), or the commit a next step's start waits for.
   const end = state === 'ended' && projection ? sessionAttemptEnd(projection, attempt) : undefined;
@@ -61,12 +106,23 @@ export function SessionStepNotice(context: SessionWorkflowNoticeContext) {
       projection?.actions.start?.unavailable?.reason === 'attempt-commit-pending');
   usePolling(settling, () => refetch());
   // Anything else changes when someone acts, possibly in another Session or tab: while this notice
-  // offers or describes what comes next, it is read again slowly (only this one query).
+  // (or the Session's latest entry) offers or describes what comes next, it is read again slowly.
   usePolling(
     !settling && projection !== undefined && (state === 'ended' || state === 'stale'),
     () => refetch(),
     ELSEWHERE_POLL_MS,
   );
+  // The notice moves into the transcript: the Turn that finished the attempt must be known. An
+  // attempt that ended after the Session's last read is read again, once for each such state.
+  const placement = placementOf(state, projection, context, attempt);
+  const latest = latestSessionAttempt(attempts, step.taskId);
+  const anchorMissing = placement === 'history' && latest?.finishedTurnId === undefined;
+  const position = projection?.position.kind;
+  useEffect(() => {
+    if (anchorMissing) {
+      refreshAttempts();
+    }
+  }, [anchorMissing, refreshAttempts, position, state]);
   // Run with agent belongs to this notice, not to the outcome it is offered in: the projection may
   // change while its dialog is open or its start is sent, and neither may be lost or redirected.
   const start = useNextStepStart({
@@ -83,24 +139,16 @@ export function SessionStepNotice(context: SessionWorkflowNoticeContext) {
       return <StepContinueNotice {...context} />;
     }
 
-    if (!projection || state === 'none') {
+    if (!projection || state !== 'ended') {
       return null;
     }
 
-    if (state === 'ended') {
-      return <StepOutcomeNotice context={context} projection={projection} onRun={start.run} />;
-    }
-
-    // The workflow moved past this Session's attempt: where it is now, and the way to it.
     return (
-      <SessionNoticeLayout
-        label={step.title}
-        meta={[movedOnLine(t, projection, attempt)]}
-        actions={
-          <TextAction className="text-body-sm" onClick={showStep}>
-            {openSubjectLabel(t, step.taskId)}
-          </TextAction>
-        }
+      <StepOutcomeNotice
+        context={context}
+        projection={projection}
+        placement="composer"
+        onRun={start.run}
       />
     );
   };
@@ -110,5 +158,63 @@ export function SessionStepNotice(context: SessionWorkflowNoticeContext) {
       {notice()}
       {start.dialog}
     </>
+  );
+}
+
+/**
+ * What the workflow says of one ended attempt of the Session, flat at the end of the Turn that
+ * finished it: for the Session's latest attempt of its subject, the Session's notice once nothing is
+ * left to do here (where the step goes on, where the workflow moved, the next step's state); for an
+ * earlier one, what it ended with and what ran here after it. It reads nothing the notice above the
+ * Composer does not read already, and is read again with it.
+ */
+export function SessionStepHistoryEntry(context: SessionWorkflowHistoryContext) {
+  const { t } = useTranslation();
+  const { sessionId, specId, collection, step, attempts, attemptId } = context;
+  const { projection, attempt, state } = useSessionStep(context, false);
+  const showStep = useShowStep(specId, step.taskId, collection);
+  const index = attempts.findIndex((candidate) => candidate.attemptId === attemptId);
+  const own = attempts[index];
+  if (!own || own.taskId !== step.taskId) {
+    return null;
+  }
+
+  if (latestSessionAttempt(attempts, step.taskId)?.attemptId !== attemptId) {
+    const next = attempts.slice(index + 1).find((candidate) => candidate.taskId === step.taskId);
+
+    return next ? <EarlierAttemptEntry context={context} attempt={own} next={next} /> : null;
+  }
+
+  if (!projection || placementOf(state, projection, context, attempt) !== 'history') {
+    return null;
+  }
+
+  if (state === 'continue') {
+    return <ElsewhereNotice projection={projection} sessionId={sessionId} stepId={step.stepId} />;
+  }
+
+  if (state === 'ended') {
+    return (
+      <StepOutcomeNotice
+        context={context}
+        projection={projection}
+        placement="history"
+        // Nothing starts from the history: a start is the notice's above the Composer.
+        onRun={() => undefined}
+      />
+    );
+  }
+
+  // The workflow moved past this Session's attempt: where it is now, and the way to it.
+  return (
+    <SessionNoticeLayout
+      label={step.title}
+      meta={[movedOnLine(t, projection, attempt)]}
+      actions={
+        <TextAction className="text-body-sm" onClick={showStep}>
+          {openSubjectLabel(t, step.taskId)}
+        </TextAction>
+      }
+    />
   );
 }

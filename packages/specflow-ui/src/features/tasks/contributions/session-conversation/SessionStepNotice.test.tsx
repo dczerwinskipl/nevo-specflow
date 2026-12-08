@@ -42,7 +42,8 @@ import {
   resultAttemptHistory,
   resultTask,
 } from './resultPreview.stories-support';
-import { SessionStepNotice } from './SessionStepNotice';
+import type { SessionStepAttempt } from '@nevo/specflow-contracts/sessions';
+import { SessionStepHistoryEntry, SessionStepNotice } from './SessionStepNotice';
 
 afterEach(() => {
   cleanup();
@@ -96,8 +97,13 @@ function renderNotice(
     readonly rejectResult?: WorkflowExecutionApi['rejectResult'];
     /** The workspace's width: 1400 splits (the preview is a tab), 600 stacks (a screen). */
     readonly width?: number;
+    readonly history?: WorkflowExecutionApi['history'];
+    /** The Session's step attempts (`stepAttempts`): by default Implementation 2, ended here. */
+    readonly attempts?: readonly SessionStepAttempt[];
   } = {},
 ) {
+  const attempts = options.attempts ?? [sessionAttempt()];
+  const refreshAttempts = vi.fn();
   stubLayoutApis();
   installWorkspaceWidth(options.width ?? 1400);
   const startAgentExecution = options.startAgentExecution ?? vi.fn(never);
@@ -125,10 +131,25 @@ function renderNotice(
       ...(options.confirmResult ? { confirmResult: options.confirmResult } : {}),
       ...(options.rejectResult ? { rejectResult: options.rejectResult } : {}),
       ...(confirming ? { history: () => Promise.resolve(resultAttemptHistory()) } : {}),
+      ...(options.history ? { history: options.history } : {}),
     },
   });
   const { history, pushed } = pushedLocations();
   const client = createSpecFlowQueryClient();
+  const context = (runningTurnId: string | undefined) => ({
+    sessionId: options.sessionId ?? SESSION_ID,
+    specId: SPEC,
+    collection: options.collection ?? ('current' as const),
+    step: { stepId: 'implement', title: 'Implementation', attempt: 2, taskId: TASK },
+    attempts,
+    refreshAttempts,
+    ...(runningTurnId ? { runningTurnId } : {}),
+    messageContinuesAttempt: true,
+    composerBusy: options.composerBusy ?? false,
+    canManage: options.canManage ?? true,
+    holdComposer,
+    blockComposer,
+  });
   const tree = (runningTurnId: string | undefined) => (
     <QueryClientProvider client={client}>
       <TestServicesRouterContext services={services} history={history}>
@@ -139,23 +160,23 @@ function renderNotice(
                 <AppWorkspace.Primary header={<WorkspaceHeader title="Session" />}>
                   <TabProbe />
                   <div data-testid="notice">
-                    <SessionStepNotice
-                      sessionId={options.sessionId ?? SESSION_ID}
-                      specId={SPEC}
-                      collection={options.collection ?? 'current'}
-                      step={{
-                        stepId: 'implement',
-                        title: 'Implementation',
-                        attempt: 2,
-                        taskId: TASK,
-                      }}
-                      {...(runningTurnId ? { runningTurnId } : {})}
-                      messageContinuesAttempt
-                      composerBusy={options.composerBusy ?? false}
-                      canManage={options.canManage ?? true}
-                      holdComposer={holdComposer}
-                      blockComposer={blockComposer}
-                    />
+                    {/* The transcript's entries at the end of each finishing Turn, then the
+                        notice above the Composer, as the Session places them. */}
+                    {attempts.flatMap((item) =>
+                      item.finishedTurnId === undefined
+                        ? []
+                        : [
+                            <div key={item.attemptId} data-testid="history">
+                              <SessionStepHistoryEntry
+                                {...context(runningTurnId)}
+                                attemptId={item.attemptId}
+                              />
+                            </div>,
+                          ],
+                    )}
+                    <div data-testid="composer">
+                      <SessionStepNotice {...context(runningTurnId)} />
+                    </div>
                   </div>
                 </AppWorkspace.Primary>
               </AppWorkspace>
@@ -180,6 +201,11 @@ function renderNotice(
     release,
     blockComposer,
     unblock,
+    refreshAttempts,
+    /** The notice above the Composer alone. */
+    composer: () => rendered.getByTestId('composer'),
+    /** The transcript's entries alone. */
+    history: () => rendered.queryAllByTestId('history'),
     /** The Task's projection has been read and rendered. */
     read: () =>
       waitFor(() =>
@@ -191,6 +217,20 @@ function renderNotice(
 }
 
 const attempt = (c: AttemptCase) => agentAttemptProjection(c);
+
+/** One step attempt of the Session: by default Implementation 2, ended in Turn `turn-2`. */
+function sessionAttempt(overrides: Partial<SessionStepAttempt> = {}): SessionStepAttempt {
+  return {
+    attemptId: ATTEMPT_ID,
+    stepId: 'implement',
+    stepTitle: 'Implementation',
+    attempt: 2,
+    taskId: TASK,
+    finishedTurnId: 'turn-2',
+    ...overrides,
+  };
+}
+
 const resume = () => screen.queryByRole('button', { name: 'Resume agent' });
 
 describe('the Session of a step whose agent stopped', () => {
@@ -391,11 +431,15 @@ describe('the notice is not shown', () => {
 });
 
 describe('a step that goes on in another Session', () => {
-  it('leads there, says what a message here does, and offers no action on the attempt', async () => {
-    const { pushed } = renderNotice(attempt('stopped'), { sessionId: 's-earlier' });
+  it('says so once, flat at the end of this Session’s attempt, with the way there and no action', async () => {
+    const { pushed, composer, history } = renderNotice(attempt('stopped'), {
+      sessionId: 's-earlier',
+    });
 
     expect(await screen.findByText('This step goes on in another session.')).toBeTruthy();
-    expect(screen.getByText(/starts an ordinary conversation/)).toBeTruthy();
+    // Nothing to do here: not above the Composer, whose placeholder says what a message does.
+    expect(within(history()[0]!).getByText('This step goes on in another session.')).toBeTruthy();
+    expect(composer().textContent).toBe('');
     expect(resume()).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Go to the session' }));
 
@@ -743,6 +787,28 @@ describe('after this Session’s attempt ended', () => {
     await waitFor(() => expect(document.querySelector('[data-result-preview]')).toBeNull());
   });
 
+  it('says in one more line what else Confirm does, only when it does more', async () => {
+    const base = awaitingAcceptance();
+    const waiting = base.position.kind === 'awaiting-confirmation' ? base.position : undefined;
+    const { composer } = renderNotice({
+      ...base,
+      position: {
+        ...waiting!,
+        confirms: {
+          approvesDrafts: ['t-05', 't-06', 't-07'],
+          taskDecisions: [{ taskId: 't-02', status: 'on-hold' }],
+        },
+      },
+    });
+
+    expect(await within(composer()).findByText('Confirming moves to Review.')).toBeTruthy();
+    expect(
+      within(composer()).getByText(
+        'It also approves 3 tasks. It also records a decision on 1 task.',
+      ),
+    ).toBeTruthy();
+  });
+
   it('says in the preview that Reject keeps the drafts Confirm would approve', async () => {
     const base = awaitingAcceptance();
     const waiting = base.position.kind === 'awaiting-confirmation' ? base.position : undefined;
@@ -996,6 +1062,85 @@ async function expectStale(line: string) {
   expect(screen.queryByTitle(/ · Done$|The agent finished/)).toBeNull();
   expect(screen.queryByText(/^Next:/)).toBeNull();
 }
+
+describe('where the Session’s notice shows', () => {
+  it('keeps what the owner can act on above the Composer, never in the transcript', async () => {
+    const { composer, history } = renderNotice(awaitingAcceptance());
+
+    expect(await within(composer()).findByRole('button', { name: 'Confirm' })).toBeTruthy();
+    expect(history().every((entry) => entry.textContent === '')).toBe(true);
+  });
+
+  it('puts what leaves nothing to do here at the end of the Turn that finished the attempt', async () => {
+    const { composer, history } = renderNotice({
+      ...finished(),
+      position: { kind: 'terminal', outcome: 'completed' },
+    });
+
+    expect(await within(history()[0]!).findByText('Task workflow completed')).toBeTruthy();
+    expect(composer().textContent).toBe('');
+  });
+
+  it('reads the Session’s attempts again when the attempt’s finishing Turn is not known yet', async () => {
+    const { refreshAttempts, history } = renderNotice(
+      { ...finished(), position: { kind: 'terminal', outcome: 'completed' } },
+      { attempts: [sessionAttempt({ finishedTurnId: undefined })] },
+    );
+
+    await waitFor(() => expect(refreshAttempts).toHaveBeenCalledTimes(1));
+    // No place yet: nothing shows until the Turn is known (and loaded).
+    expect(history()).toEqual([]);
+  });
+
+  it('keeps an earlier attempt’s notice where it was once the next step ran in this Session', async () => {
+    const earlier = sessionAttempt({
+      attemptId: '1b2c3d4e-0000-4000-8000-000000000001',
+      finishedTurnId: 'turn-1',
+    });
+    const review = sessionAttempt({ stepId: 'review', stepTitle: 'Review', attempt: 1 });
+    const { history } = renderNotice(
+      {
+        ...finished(),
+        position: {
+          kind: 'active',
+          step: {
+            id: 'review',
+            title: 'Review',
+            kind: 'work',
+            purpose: 'Review of the change.',
+            executors: ['agent'],
+          },
+          attempt: { number: 1, startedAt: '2026-11-14T09:20:00Z', actor: agentActor },
+          exits: [],
+        },
+      },
+      {
+        attempts: [earlier, { ...review, finishedTurnId: undefined }],
+        history: () =>
+          Promise.resolve({
+            subject: { kind: 'task', specId: SPEC, taskId: TASK },
+            items: [
+              {
+                kind: 'attempt',
+                sequence: 2,
+                step: 'implement',
+                stepTitle: 'Implementation',
+                attempt: 2,
+                startedAt: '2026-11-14T08:00:00Z',
+                endedAt: '2026-11-14T09:00:00Z',
+                outcome: { kind: 'transition', transition: 'done', artifacts: [] },
+                transitionLabel: 'Done',
+              },
+            ],
+          }),
+      },
+    );
+
+    expect(history()).toHaveLength(1);
+    expect(await within(history()[0]!).findByTitle('Implementation · Done')).toBeTruthy();
+    expect(within(history()[0]!).getByText('Then here: Review')).toBeTruthy();
+  });
+});
 
 describe('a Session the workflow moved past', () => {
   it('says where the workflow is now, in one line, with no action', async () => {

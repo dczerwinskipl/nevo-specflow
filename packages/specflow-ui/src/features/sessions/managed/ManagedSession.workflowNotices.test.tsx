@@ -14,6 +14,7 @@ import { NotificationProvider } from '../../../shared/notifications/notification
 import { installWorkspaceWidth } from '../../../test-support/workspaceWidth.test-support';
 import {
   sessionWorkflowNotices,
+  type SessionWorkflowHistoryContext,
   type SessionWorkflowNoticeContext,
 } from '../extensions/sessionWorkflowNotices';
 import { ManagedSession } from './ManagedSession';
@@ -21,6 +22,7 @@ import { fixtureSessionId } from './managedSession.stories-support';
 import {
   attemptStoppedSnapshot,
   attemptWorkingSnapshot,
+  resumedSnapshot,
   transcriptApi,
 } from './managedSession.transcript.stories-support';
 
@@ -66,13 +68,22 @@ function ProbeNotice(context: SessionWorkflowNoticeContext) {
   );
 }
 
+/** A contributed history entry that names the attempt it ends. */
+function ProbeHistoryEntry(context: SessionWorkflowHistoryContext) {
+  return <p data-testid="probe-history">{context.attemptId}</p>;
+}
+
 const modules = createUiRegistry(
   [sessionWorkflowNotices],
   [
     {
       id: 'probe',
       contributions: [
-        contributeTo(sessionWorkflowNotices, { id: 'probe', Component: ProbeNotice }),
+        contributeTo(sessionWorkflowNotices, {
+          id: 'probe',
+          Component: ProbeNotice,
+          HistoryEntry: ProbeHistoryEntry,
+        }),
       ],
     },
   ],
@@ -130,7 +141,45 @@ describe('notices about the workflow step a Session was made for', () => {
       messageContinuesAttempt: true,
       composerBusy: false,
       canManage: true,
+      attempts: [],
     });
+  });
+
+  it('places an ended attempt’s entry at the end of the Turn that finished it, before later Turns', async () => {
+    const served = resumedSnapshot();
+    const [first] = served.entries;
+    const later = served.entries.find((entry) => entry.turnId !== first!.turnId)!;
+    const attemptId = '5d1c1a52-8f3e-4a6b-9a0e-3b7f2c9d1e44';
+    renderSession(
+      {
+        ...served,
+        session: {
+          ...served.session,
+          agentStep: { ...served.session.agentStep!, taskId: 't-1' },
+          stepAttempts: [
+            {
+              attemptId,
+              stepId: 'design',
+              stepTitle: 'Design the solution',
+              attempt: 1,
+              taskId: 't-1',
+              finishedTurnId: first!.turnId,
+            },
+          ],
+        },
+      },
+      specification,
+    );
+
+    const entry = await screen.findByTestId('probe-history');
+    expect(entry.textContent).toBe(attemptId);
+    const laterEntry = document.querySelector(`[data-entry-id="${later.id}"]`)!;
+    expect(
+      entry.compareDocumentPosition(laterEntry) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // Flat in the transcript, not on the Composer's notice surface.
+    expect(entry.closest('[data-composer-notice]')).toBeNull();
+    expect(entry.closest('[data-workflow-history-entry]')).not.toBeNull();
   });
 
   it('names the running Turn, while a message no longer continues the attempt', async () => {
@@ -203,14 +252,14 @@ describe('notices about the workflow step a Session was made for', () => {
     );
 
     const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
-    expect(editor.placeholder).toMatch(/^Continue the conversation with .+…$/);
+    expect(editor.placeholder).toMatch(/^Chat with .+ – it does not resume the step…$/);
   });
 
   it('keeps the attempt’s own placeholder while it is open', async () => {
     renderSession(stopped(), specification);
 
     const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
-    expect(editor.placeholder).not.toMatch(/Continue the conversation/);
+    expect(editor.placeholder).not.toMatch(/does not resume the step/);
   });
 
   it('while the notice says the agent cannot resume: typing stays, a new message is not sent', async () => {

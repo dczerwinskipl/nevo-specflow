@@ -2,7 +2,6 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, InlineNote, Separator, Typography } from '@nevo/ui';
 import type { CreatedSpec } from '@nevo/specflow-contracts/specs';
-import { productIcons } from '../../../../shared/product-icons';
 import { useNotify } from '../../../../shared/notifications/notifications';
 import {
   AgentBlocker,
@@ -405,7 +404,7 @@ export function CreateOperationPage({
 
           <div className="flex flex-col gap-3 @lg:flex-row">
             {created && agentNotStarted && (
-              <Button leadingIcon={productIcons.agent} onClick={() => setRunWithAgent(true)}>
+              <Button leadingIcon="circle-play" onClick={() => setRunWithAgent(true)}>
                 {`${t('workflowExecution.now.runWithAgent')}…`}
               </Button>
             )}

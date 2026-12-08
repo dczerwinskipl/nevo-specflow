@@ -2,7 +2,7 @@ import { useState, type ComponentProps, type ReactNode } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-router';
-import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
+import type { ConversationEntry, SessionSnapshot } from '@nevo/specflow-contracts/sessions';
 import type {
   AgentOption,
   SessionOptions,
@@ -121,7 +121,9 @@ type Next =
   | 'agent-not-chosen'
   | 'commit-pending'
   | 'confirmation'
+  | 'confirmation-effects'
   | 'next-active'
+  | 'review-here-completed'
   | 'completed'
   | 'stale'
   | 'stale-after-return';
@@ -454,6 +456,44 @@ function projectionAfter(next: Next): WorkflowActionProjection {
           sessionId: 's-review-1',
         },
       };
+    case 'confirmation-effects': {
+      // Confirm also approves the drafts the agent wrote and records its Task decision.
+      const waiting = projectionAfter('confirmation');
+
+      return waiting.position.kind === 'awaiting-confirmation'
+        ? {
+            ...waiting,
+            position: {
+              ...waiting.position,
+              confirms: {
+                approvesDrafts: ['t-05', 't-06', 't-07'],
+                taskDecisions: [{ taskId: 't-02', status: 'on-hold' as const }],
+              },
+            },
+          }
+        : waiting;
+    }
+
+    case 'review-here-completed':
+      // The owner continued this Session for Review, which ended the workflow here.
+      return {
+        ...finished,
+        handoff: {
+          kind: 'transition',
+          from: {
+            step: 'review',
+            attempt: 1,
+            title: 'Review',
+            at: '2026-11-14T10:10:00Z',
+            actor: agentActor,
+          },
+          transition: 'approved',
+          label: 'Approved',
+          result: 'approved',
+          artifacts: [],
+        },
+        position: { kind: 'terminal', outcome: 'completed' },
+      };
     case 'completed':
       return { ...finished, position: { kind: 'terminal', outcome: 'completed' } };
     case 'stale':
@@ -593,7 +633,141 @@ function stepSession(served: SessionSnapshot, manage: boolean): SessionSnapshot 
       ...(served.session.agentAttempt
         ? { agentAttempt: { ...served.session.agentAttempt, messages: [] } }
         : {}),
+      // Its attempt, finished by its last Turn: what the workflow says of it once nothing is left
+      // to do here sits at the end of that Turn.
+      stepAttempts: [
+        {
+          attemptId: openAttemptId,
+          stepId: 'implement',
+          stepTitle: 'Implementation',
+          attempt: 2,
+          taskId: TASK,
+          finishedTurnId: served.entries.at(-1)!.turnId,
+        },
+      ],
     },
+  };
+}
+
+/** Entries of one more Turn of a served Session, after its last entry. */
+function laterTurn(
+  served: SessionSnapshot,
+  turnId: string,
+  parts: readonly (Pick<ConversationEntry, 'kind'> & {
+    readonly origin?: ConversationEntry['origin'];
+    readonly text: string;
+  })[],
+): ConversationEntry[] {
+  const last = served.entries.at(-1)!;
+
+  return parts.map(({ text, ...part }, index) => ({
+    id: `${turnId}-${index}`,
+    ordinal: last.ordinal + index + 1,
+    revision: 1,
+    turnId,
+    createdAt: last.createdAt,
+    text: { text, complete: true },
+    ...part,
+  }));
+}
+
+/**
+ * The step went on in another Session after the agent stopped here, and the owner wrote on in this
+ * one: the flat entry stays at the end of the attempt's Turn, the later conversation under it.
+ */
+function elsewhereLaterSession(): SessionSnapshot {
+  const served = stoppedSession();
+  const { agentAttempt: _open, ...session } = served.session;
+  const attemptTurn = served.entries.at(-1)!.turnId;
+
+  return {
+    ...served,
+    entries: [
+      ...served.entries,
+      ...laterTurn(served, 'turn-owner-later', [
+        { kind: 'request', text: 'Czy wymiana tokenów obsługuje odświeżanie po wygaśnięciu?' },
+        {
+          kind: 'answer',
+          text: 'Tak: odświeżenie rotuje token i zapisuje wpis w dzienniku audytu.',
+        },
+      ]),
+    ],
+    session: {
+      ...session,
+      stepAttempts: session.stepAttempts!.map((attempt) => ({
+        ...attempt,
+        finishedTurnId: attemptTurn,
+      })),
+    },
+  };
+}
+
+/**
+ * The owner continued this Session for Review after Implementation: each attempt's entry stays at
+ * the end of its own Turn (Implementation's says what ran here next).
+ */
+function reviewHereSession(): SessionSnapshot {
+  const served = finishedSession();
+  const brief = served.entries.find((entry) => entry.origin?.kind === 'specflow-step-brief')!;
+  const implementationTurn = served.entries.at(-1)!.turnId;
+
+  return {
+    ...served,
+    entries: [
+      ...served.entries,
+      ...laterTurn(served, 'turn-review', [
+        {
+          kind: 'request',
+          text: 'Review of the change.',
+          origin: {
+            ...brief.origin!,
+            step: { id: 'review', title: 'Review' },
+            attempt: 1,
+          },
+        },
+        {
+          kind: 'answer',
+          text: '**Approved.** Every acceptance criterion has a test; the cookie flags are right.',
+        },
+      ]),
+    ],
+    session: {
+      ...served.session,
+      stepAttempts: [
+        { ...served.session.stepAttempts![0]!, finishedTurnId: implementationTurn },
+        {
+          attemptId: '7a3e4c5d-1111-4a2b-9c3d-5e6f7a8b9c0d',
+          stepId: 'review',
+          stepTitle: 'Review',
+          attempt: 1,
+          taskId: TASK,
+          finishedTurnId: 'turn-review',
+        },
+      ],
+    },
+  };
+}
+
+/** The Task's history: Implementation (attempt 2) ended with Done, then Review with Approved. */
+function reviewHereHistory() {
+  const attempt = (step: string, stepTitle: string, number: number, label: string) => ({
+    kind: 'attempt' as const,
+    sequence: number,
+    step,
+    stepTitle,
+    attempt: number,
+    startedAt: '2026-11-14T08:00:00Z',
+    endedAt: '2026-11-14T09:10:00Z',
+    outcome: { kind: 'transition' as const, transition: label.toLowerCase(), artifacts: [] },
+    transitionLabel: label,
+  });
+
+  return {
+    subject: { kind: 'task' as const, specId: SPEC, taskId: TASK },
+    items: [
+      attempt('review', 'Review', 1, 'Approved'),
+      attempt('implement', 'Implementation', 2, 'Done'),
+    ],
   };
 }
 
@@ -601,9 +775,12 @@ function stepSession(served: SessionSnapshot, manage: boolean): SessionSnapshot 
 function WorkflowEnvironment({
   projection,
   checked = projection,
+  history,
   children,
 }: {
   projection: WorkflowActionProjection;
+  /** The Task's workflow history, when the story reads it. */
+  history?: ReturnType<typeof reviewHereHistory>;
   /** What the dialog's check reads, when it differs from what the notice showed. */
   checked?: WorkflowActionProjection;
   children: ReactNode;
@@ -650,6 +827,7 @@ function WorkflowEnvironment({
               : defaults.workflowExecutionApi.checkAgentExecution({ specId: SPEC, taskId: TASK }),
           startAgentExecution: () => new Promise(() => undefined),
           ...(confirming ? { history: () => Promise.resolve(resultAttemptHistory()) } : {}),
+          ...(history ? { history: () => Promise.resolve(history) } : {}),
         },
       }),
     );
@@ -685,6 +863,7 @@ const meta = {
         <WorkflowEnvironment
           projection={args.next ? nextProjection(args.next) : projectionOf(args.notice)}
           {...(args.checked ? { checked: nextProjection(args.checked) } : {})}
+          {...(args.next === 'review-here-completed' ? { history: reviewHereHistory() } : {})}
         >
           <Story />
         </WorkflowEnvironment>
@@ -783,15 +962,21 @@ export const ViewOnly: Story = {
   },
 };
 
-/** The step goes on in another Session: the way there, and what a message here does. */
+/**
+ * The step goes on in another Session: said once, flat at the end of the Turn that finished this
+ * Session's attempt, with the way there; the Composer says what a message here does.
+ */
 export const OtherSession: Story = {
   tags: ['contract'],
   args: { notice: 'elsewhere', owner: 'workflow-step-story-elsewhere' },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText('Krok jest kontynuowany w innej sesji.')).toBeVisible();
-    await expect(canvas.getByText(/rozpocznie zwykłą rozmowę/)).toBeVisible();
+    const said = await canvas.findByText('Krok jest kontynuowany w innej sesji.');
+    await expect(said).toBeVisible();
+    // In the transcript, not on the Composer's notice surface.
+    await expect(said.closest('[data-workflow-history-entry]')).not.toBeNull();
+    await expect(said.closest('[data-composer-notice]')).toBeNull();
     await expect(canvas.getByRole('button', { name: 'Przejdź do sesji' })).toBeVisible();
     await expect(canvas.queryByRole('button', { name: 'Wznów agenta' })).toBeNull();
   },
@@ -816,7 +1001,9 @@ export const NextReadyAgent: Story = {
       within(notice).getByRole('button', { name: 'Uruchom w nowej sesji' }),
     ).toBeVisible();
     // A message continues this Session's conversation: the Composer says so.
-    await expect(await canvas.findByPlaceholderText(/^Kontynuuj rozmowę z .+…$/)).toBeVisible();
+    await expect(
+      await canvas.findByPlaceholderText(/^Rozmowa z .+ – nie wznawia kroku…$/),
+    ).toBeVisible();
   },
 };
 
@@ -948,7 +1135,7 @@ export const NextStepPreviewBackKeepsPlace: Story = {
     readerScrollsTo(scroller, scroller.scrollHeight - scroller.clientHeight - 150);
     await nextFrames();
     const reading = firstVisibleEntry(scroller);
-    const editor = await canvas.findByPlaceholderText(/^Kontynuuj rozmowę z .+…$/);
+    const editor = await canvas.findByPlaceholderText(/^Rozmowa z .+ – nie wznawia kroku…$/);
     await userEvent.type(editor, 'Szkic wiadomości');
 
     const before = scroller.scrollTop;
@@ -1104,6 +1291,31 @@ export const Confirmation: Story = {
   },
 };
 
+/** Confirm does more than move the run on: one short line says what else, nothing more. */
+export const ConfirmationEffects: Story = {
+  args: {
+    next: 'confirmation-effects',
+    owner: 'workflow-step-story-next-confirm-effects',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(notice).toHaveTextContent('Potwierdzenie przechodzi do: Review.');
+    await expect(notice).toHaveTextContent(
+      'Zatwierdzi również 3 zadania. Zapisze też decyzję o 1 zadaniu.',
+    );
+  },
+};
+
+/** The same at 375 px. */
+export const ConfirmationEffectsMobile: Story = {
+  ...ConfirmationEffects,
+  args: { ...ConfirmationEffects.args, owner: 'workflow-step-story-next-confirm-effects-375' },
+  globals: NARROW_VIEWPORT,
+};
+
 /** The same at 375 px: Reject and Confirm in one row under the lines, at equal widths. */
 export const ConfirmationMobile: Story = {
   ...Confirmation,
@@ -1194,6 +1406,54 @@ export const Completed: Story = {
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
     await expect(notice).toHaveTextContent('Workflow zadania zakończony');
     await expect(within(notice).getByRole('button', { name: 'Otwórz zadanie' })).toBeVisible();
+  },
+};
+
+/**
+ * The step went on in another Session, and the owner wrote on here: the flat entry stays at the end
+ * of the attempt's Turn, the later conversation under it, nothing above the Composer.
+ */
+export const OtherSessionLaterMessage: Story = {
+  args: {
+    notice: 'elsewhere',
+    owner: 'workflow-step-story-elsewhere-later',
+    api: transcriptApi(elsewhereLaterSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const said = await canvas.findByText('Krok jest kontynuowany w innej sesji.');
+    const later = canvas.getByText(/Czy wymiana tokenów obsługuje/);
+    await expect(
+      said.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await expect(canvasElement.querySelector('[data-composer-notice]')?.textContent ?? '').toBe('');
+    await expect(
+      await canvas.findByPlaceholderText(/^Rozmowa z .+ – nie wznawia kroku…$/),
+    ).toBeVisible();
+  },
+};
+
+/**
+ * The owner continued this Session for Review, which completed the workflow: Implementation's entry
+ * stays at the end of its Turn (and says Review ran here next), Review's at the end of its own.
+ */
+export const EarlierAttemptHere: Story = {
+  args: {
+    next: 'review-here-completed',
+    owner: 'workflow-step-story-review-here',
+    api: transcriptApi(reviewHereSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText('Dalej w tej sesji: Review')).toBeVisible();
+    await expect(await canvas.findByTitle('Implementation · Done')).toBeVisible();
+    await expect(await canvas.findByText('Workflow zadania zakończony')).toBeVisible();
+    await expect(canvas.getByTitle('Review · Approved')).toBeVisible();
+    await expect(
+      canvasElement.querySelectorAll('[data-workflow-history-entry]:not(:empty)'),
+    ).toHaveLength(2);
   },
 };
 

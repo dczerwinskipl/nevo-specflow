@@ -26,6 +26,7 @@ import {
   type InvocationCapabilities,
   type InvocationCapabilityBinding,
   type SessionCoordinator,
+  type SessionStepAttempts,
 } from '../sessions';
 import type { FirstStepStarter, ProjectIdSource } from '../specs';
 import { workflowFailure } from '../workflow';
@@ -41,6 +42,7 @@ import { createEngineBrokerDocuments } from './broker/documents';
 import type { BrokerEndpoint } from './broker/endpoint';
 import { createBrokerServer } from './broker/server';
 import { createAgentStepEngine } from './step-execution/engine-port';
+import { sessionStepAttempts } from './step-execution/session-titles';
 import { createEngineBrokerWorkflow } from './broker/workflow';
 import { createCapabilityRegistry } from './capability/registry';
 import { redactCapabilities } from './capability/redaction';
@@ -90,6 +92,8 @@ export function createAgentExecutionFeature(
   readonly capabilities: InvocationCapabilities;
   readonly settleAgentAttempt: AgentAttemptSettlement;
   readonly agentTurns: AgentTurnAdmission;
+  /** The agent step attempts of a Session with their finishing Turns (`stepAttempts`). */
+  readonly stepAttempts: SessionStepAttempts;
   readonly agentAvailability: ReturnType<typeof createAgentStepExecution>['decorate'];
   /** Agent step execution, Continue and Stop (the owner routes call it). */
   readonly agentStepExecution: ReturnType<typeof createAgentStepExecution>;
@@ -319,6 +323,13 @@ export function createAgentExecutionFeature(
     capabilities,
     settleAgentAttempt,
     agentTurns,
+    stepAttempts: async (specId, sessionId) =>
+      sessionStepAttempts(
+        await openWorkflow(engine, workflowOptions()),
+        (await openAttempts()).journal,
+        specId,
+        sessionId,
+      ),
     agentAvailability: (subject, projection) => agentStepExecution.decorate(subject, projection),
     agentStepExecution,
     firstStepStarter,

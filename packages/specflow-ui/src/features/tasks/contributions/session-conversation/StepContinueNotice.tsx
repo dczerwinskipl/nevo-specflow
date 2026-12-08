@@ -137,29 +137,10 @@ export function StepContinueNotice({
   }
 
   const stepTitle = projection.position.step.title;
+  // The step going on in another Session is nothing to act on here: the flat entry at the end of
+  // this Session's attempt says so (`ElsewhereNotice`).
   if (view.sessionId !== sessionId) {
-    if (!elsewhere) {
-      return null;
-    }
-
-    return (
-      <SessionNoticeLayout
-        label={stepTitle}
-        title={stepTitle}
-        meta={[
-          t('workflowExecution.sessionNotice.elsewhere'),
-          // Verified: with no open attempt here, a message starts the Session's own Turn.
-          ...(canManage ? [t('workflowExecution.sessionNotice.chatHere')] : []),
-        ]}
-        actions={
-          openSession ? (
-            <Button size="sm" onClick={() => openSession(view.sessionId)}>
-              {t('workflowExecution.sessionNotice.openElsewhere')}
-            </Button>
-          ) : undefined
-        }
-      />
-    );
+    return null;
   }
 
   // While a Turn runs here the Session shows the agent's work itself.
@@ -242,6 +223,7 @@ export function StepContinueNotice({
           {canManage ? (
             <Button
               size="sm"
+              leadingIcon="circle-play"
               // Waiting for the Composer's own send it is not the action to take: no strong fill.
               variant={composerBusy && !continuing ? 'secondary' : 'primary'}
               onClick={() =>
@@ -259,6 +241,49 @@ export function StepContinueNotice({
             </Button>
           ) : null}
         </>
+      }
+    />
+  );
+}
+
+/**
+ * The step this Session worked on goes on in another Session: said once, flat at the end of the
+ * Turn that finished this Session's attempt, with the way there. The Composer's own placeholder
+ * says that a message here is an ordinary conversation.
+ */
+export function ElsewhereNotice({
+  projection,
+  sessionId,
+  stepId,
+}: {
+  readonly projection: WorkflowActionProjection;
+  readonly sessionId: string;
+  readonly stepId: string;
+}) {
+  const { t } = useTranslation();
+  const openSession = useOpenSession();
+  const view = projection.agentAttempt;
+  if (
+    !view ||
+    projection.position.kind !== 'active' ||
+    !goesOnElsewhere(projection, sessionId, stepId)
+  ) {
+    return null;
+  }
+
+  const stepTitle = projection.position.step.title;
+
+  return (
+    <SessionNoticeLayout
+      label={stepTitle}
+      title={stepTitle}
+      meta={[t('workflowExecution.sessionNotice.elsewhere')]}
+      actions={
+        openSession ? (
+          <Button size="sm" variant="secondary" onClick={() => openSession(view.sessionId)}>
+            {t('workflowExecution.sessionNotice.openElsewhere')}
+          </Button>
+        ) : undefined
       }
     />
   );

@@ -3917,6 +3917,45 @@
                 },
                 "additionalProperties": false
               },
+              "stepAttempts": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "attemptId",
+                    "stepId",
+                    "stepTitle",
+                    "attempt"
+                  ],
+                  "properties": {
+                    "attemptId": {
+                      "type": "string",
+                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                    },
+                    "stepId": {
+                      "type": "string",
+                      "maxLength": 128
+                    },
+                    "stepTitle": {
+                      "type": "string",
+                      "maxLength": 512
+                    },
+                    "attempt": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "taskId": {
+                      "type": "string",
+                      "maxLength": 128
+                    },
+                    "finishedTurnId": {
+                      "$ref": "#/components/schemas/TurnId"
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "maxItems": 50
+              },
               "agentAttempt": {
                 "type": "object",
                 "required": [
@@ -23580,6 +23619,45 @@
                             }
                           },
                           "additionalProperties": false
+                        },
+                        "stepAttempts": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "attemptId",
+                              "stepId",
+                              "stepTitle",
+                              "attempt"
+                            ],
+                            "properties": {
+                              "attemptId": {
+                                "type": "string",
+                                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                              },
+                              "stepId": {
+                                "type": "string",
+                                "maxLength": 128
+                              },
+                              "stepTitle": {
+                                "type": "string",
+                                "maxLength": 512
+                              },
+                              "attempt": {
+                                "type": "integer",
+                                "minimum": 1
+                              },
+                              "taskId": {
+                                "type": "string",
+                                "maxLength": 128
+                              },
+                              "finishedTurnId": {
+                                "$ref": "#/components/schemas/TurnId"
+                              }
+                            },
+                            "additionalProperties": false
+                          },
+                          "maxItems": 50
                         },
                         "agentAttempt": {
                           "type": "object",

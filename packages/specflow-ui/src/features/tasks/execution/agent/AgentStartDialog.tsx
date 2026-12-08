@@ -327,11 +327,15 @@ export function AgentStartDialog({
         }[reuseName(sessionOptions, entry, viewedSessionId)]
       : '';
   const role = roleName ?? t('workflowExecution.agent.roleFallback');
+  // The role as the definitions name it ("Reviewer"), in the reasons that are about its settings.
+  const settingsRole = archetypeName || role;
   const unavailableWhy = (entry: SessionReuseOption): string =>
     ({
-      'session-policy': t('workflowExecution.agent.session.unavailable.sessionPolicy', { role }),
+      'session-policy': t('workflowExecution.agent.session.unavailable.sessionPolicy', {
+        role: settingsRole,
+      }),
       'provider-not-allowed': t('workflowExecution.agent.session.unavailable.providerNotAllowed', {
-        role,
+        role: settingsRole,
       }),
       'session-missing': t('workflowExecution.agent.session.gone'),
       'session-busy': t('workflowExecution.agent.session.unavailable.sessionBusy'),

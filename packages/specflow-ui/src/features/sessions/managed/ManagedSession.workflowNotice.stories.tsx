@@ -30,7 +30,7 @@ import {
 } from '../../tasks/execution/agent/agentAttempt.stories-support';
 import { SESSION_ID, agentOptions } from '../../tasks/execution/agent/agentStart.stories-support';
 import { ManagedSession } from './ManagedSession';
-import { fixtureSessionId } from './managedSession.stories-support';
+import { fixtureSessionId, providerFixture } from './managedSession.stories-support';
 import type { SessionContextViewModel } from './context/sessionContextTypes';
 import {
   Environment,
@@ -567,6 +567,21 @@ function WorkflowEnvironment({
         taskAuthoringApi: {
           ...defaults.taskAuthoringApi,
           taskActions: () => Promise.resolve(projection),
+        },
+        // The start dialog's agents: Claude with Opus 5.5, the model this Session runs.
+        managedSessionsApi: {
+          ...defaults.managedSessionsApi,
+          providers: () =>
+            Promise.resolve({
+              items: [
+                {
+                  ...providerFixture('claude'),
+                  title: 'Claude',
+                  models: [{ modelId: 'claude-opus-5-5', title: 'Opus 5.5', efforts: ['high'] }],
+                },
+              ],
+            }),
+          providerLimits: () => Promise.resolve({ items: [] }),
         },
         workflowExecutionApi: {
           ...defaults.workflowExecutionApi,

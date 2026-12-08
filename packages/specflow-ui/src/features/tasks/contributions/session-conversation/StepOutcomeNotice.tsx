@@ -49,7 +49,8 @@ function whoLine(t: TFunction, next: StartableStep, sessionId: string): string {
     reuse: t('workflowExecution.sessionNotice.next.session.reuse'),
     fresh: t('workflowExecution.sessionNotice.next.session.fresh'),
   }[where];
-  if (agent.kind === 'available' && agent.independent) {
+  // An unavailable option says so too: its dialog explains why it cannot start yet.
+  if (agent.independent) {
     return t('workflowExecution.sessionNotice.next.whoIndependent', { role, session });
   }
 

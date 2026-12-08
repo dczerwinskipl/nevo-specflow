@@ -3451,8 +3451,8 @@
           "reuse": "W jego wcześniejszej sesji"
         },
         "blocked": "Dalej: {{step}} — nie można jeszcze zacząć",
-        "blockedNone": "Przepływ nie może jeszcze iść dalej",
-        "waiting": "Przepływ czeka na kroku {{step}}",
+        "blockedNone": "Workflow nie może jeszcze iść dalej",
+        "waiting": "Workflow czeka na kroku {{step}}",
         "active": "Dalej: {{step}} — w toku",
         "nextConfirm": "Dalej: {{step}} czeka na potwierdzenie",
         "startWaitsForCommit": "Praca agenta w tej specyfikacji nie jest jeszcze zatwierdzona, więc żaden agent nie może teraz zacząć kroku {{step}}.",
@@ -3468,12 +3468,12 @@
           "laterAttemptConfirm": "Późniejsze podejście do kroku {{step}} (podejście {{attempt}}) czeka na potwierdzenie.",
           "returned": "Krok {{step}} został zwrócony i zostanie wykonany ponownie.",
           "again": "Krok {{step}} zostanie wykonany ponownie w nowym podejściu.",
-          "at": "Przepływ poszedł dalej — teraz: {{step}}.",
-          "next": "Przepływ poszedł dalej — następny krok: {{step}}.",
-          "confirm": "Przepływ poszedł dalej — {{step}} czeka na potwierdzenie.",
-          "blocked": "Przepływ poszedł dalej i nie może jeszcze iść naprzód.",
-          "completed": "Przepływ poszedł dalej i jest ukończony.",
-          "abandoned": "Przepływ poszedł dalej i został porzucony."
+          "at": "Workflow poszedł dalej — teraz: {{step}}.",
+          "next": "Workflow poszedł dalej — następny krok: {{step}}.",
+          "confirm": "Workflow poszedł dalej — {{step}} czeka na potwierdzenie.",
+          "blocked": "Workflow poszedł dalej i nie może jeszcze iść naprzód.",
+          "completed": "Workflow poszedł dalej i jest ukończony.",
+          "abandoned": "Workflow poszedł dalej i został porzucony."
         },
         "sessionInline": {
           "fresh": "nowa sesja",

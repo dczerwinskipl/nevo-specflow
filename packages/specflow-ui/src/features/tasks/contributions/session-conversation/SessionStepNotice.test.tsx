@@ -770,13 +770,28 @@ describe('after this Session’s attempt ended', () => {
     fireEvent.click(footer[1]!);
     await waitFor(() => expect(start).toHaveBeenCalledOnce());
     // The workflow moved past this Session before the start answered: the outcome is gone.
+    // …and to another next step: the dialog keeps the step it was opened for.
+    const movedOn = handedOffFrom({ step: 'review', attempt: 1, title: 'Review' });
     taskActions.mockImplementation(() =>
-      Promise.resolve(handedOffFrom({ step: 'review', attempt: 1, title: 'Review' })),
+      Promise.resolve(
+        movedOn.position.kind === 'ready'
+          ? {
+              ...movedOn,
+              position: {
+                ...movedOn.position,
+                next: {
+                  ...movedOn.position.next,
+                  step: { ...movedOn.position.next.step, id: 'breakdown', title: 'Breakdown' },
+                },
+              },
+            }
+          : movedOn,
+      ),
     );
     await act(() =>
       client.invalidateQueries({ queryKey: taskAuthoringKeys.taskActions(SPEC, TASK) }),
     );
-    expect(await screen.findByText('The workflow moved on — next: Review.')).toBeTruthy();
+    expect(await screen.findByText('The workflow moved on — next: Breakdown.')).toBeTruthy();
     expect(screen.getByRole('dialog')).toBe(dialog);
     expect(within(dialog).getByRole('heading', { name: /Review/ })).toBeTruthy();
 

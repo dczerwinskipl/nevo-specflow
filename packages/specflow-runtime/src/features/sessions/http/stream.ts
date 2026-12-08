@@ -14,7 +14,9 @@ import { telemetryAccess } from './telemetry';
 /**
  * A subscriber further behind than this many events takes one fresh snapshot (`resync-required`)
  * instead of the replay: the client applies and renders every replayed event, so a long backlog
- * (a Turn's streamed text and Work after the stream was away) would build up slowly.
+ * (a Turn's streamed text and Work after the stream was away) would build up slowly. An open
+ * stream that falls this far behind resyncs too; the new snapshot starts at the latest event, so it
+ * cannot loop.
  */
 export const replayEventLimit = 200;
 

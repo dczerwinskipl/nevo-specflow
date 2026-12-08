@@ -88,19 +88,50 @@ export const ContinuesSession: Story = {
     await expect(within(dialog).getByText('Continues')).toBeVisible();
     await expect(within(dialog).getByText('Implement token exchange')).toBeVisible();
     await expect(within(dialog).getByText(/Claude Sonnet · high/)).toBeVisible();
-    await expect(within(dialog).queryByRole('radio')).toBeNull();
+    // The choice of a new Session or this one; the preferred one is selected, no agent picker.
+    await expect(within(dialog).getByRole('radio', { name: 'Earlier session' })).toBeChecked();
+    await expect(within(dialog).queryByRole('radio', { name: /Claude/ })).toBeNull();
     await expectFooter(dialog, true);
   },
 };
 
-/** An independent step (a review) always starts in a new Session and says why. */
-export const IndependentStep: Story = {
-  args: { scenario: 'agent-independent' },
+/** The reviewer's own Session policy: the author's Session is not offered, a new one starts. */
+export const ReviewStep: Story = {
+  args: { scenario: 'agent-review' },
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
     await expect(within(dialog).getByText('Run with agent: Review')).toBeVisible();
-    await expect(await within(dialog).findByText(/done independently/, {}, wait)).toBeVisible();
+    await expect(within(dialog).queryByRole('radiogroup', { name: 'Session' })).toBeNull();
+    await expect(await within(dialog).findByRole('radio', { name: /Claude/ }, wait)).toBeChecked();
     await expectFooter(dialog, true);
+  },
+};
+
+/** Three choices: a new Session, the run's latest one and the group's earlier one (preferred). */
+export const ThreeSessionChoices: Story = {
+  args: { scenario: 'agent-three-options' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDialog(canvasElement);
+    const choice = within(dialog).getByRole('radiogroup', { name: 'Session' });
+    await expect(
+      within(choice)
+        .getAllByRole('radio')
+        .map((segment) => segment.textContent),
+    ).toEqual(['New session', 'Latest session', 'Earlier session']);
+    await expect(within(choice).getByRole('radio', { name: 'Earlier session' })).toBeChecked();
+    await userEvent.click(within(choice).getByRole('radio', { name: 'New session' }));
+    await expect(await within(dialog).findByRole('radio', { name: /Claude/ }, wait)).toBeChecked();
+    await expectFooter(dialog, true);
+  },
+};
+
+/** The group's Session is busy: said, Run with agent waits; a new Session only by choice. */
+export const PreferredSessionBusy: Story = {
+  args: { scenario: 'agent-reuse-busy' },
+  play: async ({ canvasElement }) => {
+    const dialog = await openDialog(canvasElement);
+    await expect(within(dialog).getByText(/A turn is running in this session now/)).toBeVisible();
+    await expectFooter(dialog, false);
   },
 };
 
@@ -175,7 +206,7 @@ export const SessionUnavailable: Story = {
   args: { scenario: 'agent-session-gone' },
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
-    await expect(within(dialog).getByText('This session no longer exists.')).toBeVisible();
+    await expect(within(dialog).getByText(/This session no longer exists\./)).toBeVisible();
     await expectFooter(dialog, false);
   },
 };
@@ -267,24 +298,23 @@ export const RefusedOnSubmit: Story = {
 };
 
 /**
- * #317: an independent review whose role names its agent but no model: the agent is preselected
+ * #317: a review whose role names its agent but no model: the agent is preselected
  * and the picker asks for the model; Run with agent waits for it.
  */
-export const IndependentModelUnassigned: Story = {
-  args: { scenario: 'agent-independent-model-unassigned' },
+export const ReviewModelUnassigned: Story = {
+  args: { scenario: 'agent-review-model-unassigned' },
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
     await expect(within(dialog).queryByText(/No agent is chosen/)).toBeNull();
     await expect(await within(dialog).findByRole('radio', { name: /Claude/ }, wait)).toBeChecked();
     await expect(within(dialog).getByRole('button', { name: /Choose a model/ })).toBeVisible();
-    await expect(within(dialog).getByText(/done independently/)).toBeVisible();
     await expectFooter(dialog, false);
   },
 };
 
 /** #317: the role names no agent: nothing is preselected and Run with agent waits for a choice. */
-export const IndependentAgentUnassigned: Story = {
-  args: { scenario: 'agent-independent-agent-unassigned' },
+export const ReviewAgentUnassigned: Story = {
+  args: { scenario: 'agent-review-agent-unassigned' },
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
     await expect(within(dialog).queryByText(/No agent is chosen/)).toBeNull();

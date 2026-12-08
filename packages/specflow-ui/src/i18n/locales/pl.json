@@ -2749,21 +2749,33 @@
         "newSession": "Nowa sesja",
         "label": "Sesja",
         "continues": "Kontynuuje",
-        "continuesWhy": "{{model}}. Ten krok kontynuuje sesję podaną wyżej, sesję wcześniejszego kroku, więc agent zachowuje to, czego się tam nauczył. Jego agent i model pozostają bez zmian.",
+        "continuesWhy": "{{model}}. Agent kontynuuje sesję kroku „{{step}}”, więc zachowuje to, czego się tam nauczył. Jego agent i model pozostają bez zmian.",
         "earlier": "wcześniejszą sesję",
         "gone": "Ta sesja już nie istnieje.",
         "notChosen": "Nie wybrano agenta ani modelu",
         "model": "Model",
         "preselected": "Wstępnie wybrane z ustawień roli „{{role}}”. Twój wybór dotyczy tylko tej próby.",
-        "independent": "Krok {{step}} jest wykonywany niezależnie: zawsze startuje w nowej sesji, nigdy w tej, która napisała zmianę. Wstępnie wybrane z ustawień roli „{{role}}”.",
-        "independentOwn": "Krok {{step}} jest wykonywany niezależnie: zawsze startuje w nowej sesji, nigdy w tej, która napisała zmianę.",
         "catalogueFailed": "Nie udało się wyświetlić listy agentów, więc próba wystartuje z agentem {{agent}} z ustawień roli „{{role}}”.",
         "catalogueFailedUnassigned": "Nie udało się wyświetlić listy agentów i ich modeli, a ustawienia roli „{{role}}” zostawiają wybór Tobie, więc nie można przygotować tego startu. Zamknij okno i spróbuj ponownie.",
         "loadingAgents": "Wczytywanie agentów…",
         "chooseModel": "Wybierz model",
         "agentUnassigned": "Ustawienia roli „{{role}}” nie wskazują agenta. Wybierz agenta i model dla tego startu.",
         "modelUnassigned": "Dla roli „{{role}}” nie ustawiono modelu, który oferuje {{provider}}. Wybierz model dla tego startu.",
-        "workMode": "Agent pracuje w trybie „{{mode}}”."
+        "workMode": "Agent pracuje w trybie „{{mode}}”.",
+        "agentAndModel": "Agent i model",
+        "option": {
+          "fresh": "Nowa sesja",
+          "here": "Kontynuuj tutaj",
+          "latest": "Ostatnia sesja",
+          "earlier": "Wcześniejsza sesja"
+        },
+        "unavailable": {
+          "sessionPolicy": "Ustawienia roli „{{role}}” nie pozwalają temu krokowi kontynuować tej sesji: pracował w niej agent innej roli.",
+          "providerNotAllowed": "Ustawienia roli „{{role}}” nie obejmują agenta tej sesji.",
+          "sessionBusy": "W tej sesji trwa teraz tura. Można ją kontynuować, gdy tura się zakończy.",
+          "providerNotReady": "Agent tej sesji nie może teraz działać.",
+          "freshInstead": "Wybierz „Nowa sesja”, aby zamiast tego uruchomić krok w nowej sesji."
+        }
       },
       "commit": "Gdy agent skończy, SpecFlow zacommituje jego pracę na <code>{{branch}}</code> jako jeden commit; zmiany innych osób nigdy nie są dołączane.",
       "commitNoBranch": "Gdy agent skończy, SpecFlow zacommituje jego pracę na gałęzi specyfikacji jako jeden commit; zmiany innych osób nigdy nie są dołączane.",
@@ -3417,7 +3429,6 @@
         "missing": "Podejście {{attempt}} · Nie uruchomiło się"
       },
       "withMessage": "Możesz też wznowić wiadomością.",
-      "showStep": "Pokaż krok",
       "blocked": {
         "title": "Nie można wznowić agenta",
         "changed_one": "Od zatrzymania zmienił się {{count}} plik.",
@@ -3437,17 +3448,8 @@
         "saveFailed": "Nie zapisano wyniku",
         "confirm": "Wynik do potwierdzenia: {{result}}",
         "reviewResult": "Przejrzyj wynik",
-        "whoAgent": "{{role}} ({{session}}) lub Ty",
-        "whoAgentOnly": "{{role}} · {{session}}",
-        "whoIndependent": "{{role}} · Niezależne review · {{session}}",
-        "whoIndependentOrYou": "{{role}} · Niezależne review · {{session}} · lub Ty",
         "whoYou": "Ten krok wykonujesz Ty.",
         "roleFallback": "Agent",
-        "session": {
-          "fresh": "Nowa sesja",
-          "here": "W tej sesji",
-          "reuse": "W jego wcześniejszej sesji"
-        },
         "blocked": "Dalej: {{step}} — nie można jeszcze zacząć",
         "blockedNone": "Workflow nie może jeszcze iść dalej",
         "waiting": "Workflow czeka na kroku {{step}}",
@@ -3472,21 +3474,19 @@
           "completed": "Workflow poszedł dalej i jest ukończony.",
           "abandoned": "Workflow poszedł dalej i został porzucony."
         },
-        "sessionInline": {
-          "fresh": "nowa sesja",
-          "here": "ta sesja",
-          "reuse": "jego wcześniejsza sesja"
-        },
         "then": "Dalej:",
         "openPreview": "{{step}} – podgląd następnego kroku",
-        "runAgent": "Uruchom agenta",
         "heldPending": "Czeka na zapis pracy innego agenta",
-        "heldFailed": "Nie zapisano pracy innego agenta – ponów zapis w jego kroku"
+        "heldFailed": "Nie zapisano pracy innego agenta – ponów zapis w jego kroku",
+        "runFresh": "Uruchom w nowej sesji",
+        "newSession": "Nowa sesja",
+        "continueHere": "Kontynuuj tutaj",
+        "continueEarlier": "Kontynuuj wcześniejszą sesję",
+        "whoAgentOrManual": "{{role}} lub ręcznie"
       },
       "preview": {
         "title": "Następny krok",
         "purpose": "Cel kroku",
-        "openStep": "Otwórz krok",
         "previous": "Poprzedni krok",
         "previousResult": "{{step}} – wynik: {{result}}",
         "notNext": "{{step}} nie jest już następnym krokiem workflow.",

@@ -1,4 +1,9 @@
-import type { AgentLaunch, AgentOption } from '@nevo/specflow-contracts/workflow';
+import type {
+  AgentLaunch,
+  AgentOption,
+  SessionOptions,
+  SessionReuseOption,
+} from '@nevo/specflow-contracts/workflow';
 
 /*
  * The Runtime's answers about an agent for the step "Implementation" of the story Task, one per case
@@ -7,6 +12,9 @@ import type { AgentLaunch, AgentOption } from '@nevo/specflow-contracts/workflow
 
 export const SESSION_ID = 's-7f3a';
 export const SESSION_TITLE = 'Implement token exchange';
+/** An earlier Session of the same Task's workflow (the step group's), not the one in view. */
+export const EARLIER_SESSION_ID = 's-41b0';
+export const EARLIER_SESSION_TITLE = 'Review · attempt 1';
 
 /**
  * Another Task of the same Specification, whose agent holds the checkout or left files behind: never
@@ -21,14 +29,44 @@ const fresh: AgentLaunch = {
   provider: 'claude',
   model: 'claude-sonnet',
   effort: 'high',
-  session: { mode: 'fresh' },
 };
 
-/** The step each case is about: an independent facet is a Review, the others are Implementation. */
+/** A Session the start could continue (ADR 0030), as the Runtime resolves it. */
+export function reuseOption(
+  sessionId: string,
+  source: SessionReuseOption['source'],
+  extra: Partial<SessionReuseOption> = {},
+): SessionReuseOption {
+  return {
+    sessionId,
+    source,
+    origin: { step: 'implement', stepTitle: 'Implementation', attempt: 2 },
+    available: true,
+    launch: { ...fresh, model: 'claude-sonnet', effort: 'high' },
+    ...extra,
+  };
+}
+
+/** Only a new Session: no Session of the run can be continued (or there is none yet). */
+export const onlyFresh: SessionOptions = {
+  preferred: { kind: 'fresh' },
+  canStartFresh: true,
+  canReuseCurrent: false,
+  reuse: [],
+};
+
+/** The reviewer's own policy refuses the author's Session: it is listed, never offered. */
+const authorRefused = reuseOption(SESSION_ID, 'current', {
+  available: false,
+  reason: 'session-policy',
+});
+
+/** The step each case is about: a review's cases are a Review, the others are Implementation. */
 export function stepOfAgentCase(agentCase: AgentCase): { id: string; title: string } {
-  return agentCase === 'independent' ||
-    agentCase === 'independent-model-unassigned' ||
-    agentCase === 'independent-agent-unassigned'
+  return agentCase === 'review' ||
+    agentCase === 'review-model-unassigned' ||
+    agentCase === 'review-agent-unassigned' ||
+    agentCase === 'fresh-or-earlier'
     ? { id: 'review', title: 'Review' }
     : { id: 'implement', title: 'Implementation' };
 }
@@ -36,9 +74,13 @@ export function stepOfAgentCase(agentCase: AgentCase): { id: string; title: stri
 export type AgentCase =
   | 'fresh'
   | 'reuse'
-  | 'independent'
-  | 'independent-model-unassigned'
-  | 'independent-agent-unassigned'
+  | 'fresh-or-current'
+  | 'fresh-or-earlier'
+  | 'three-options'
+  | 'reuse-busy'
+  | 'review'
+  | 'review-model-unassigned'
+  | 'review-agent-unassigned'
   | 'dirty'
   | 'dirty-taken-over'
   | 'no-agent'
@@ -65,35 +107,111 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
   fresh: {
     kind: 'available',
     launch: fresh,
+    session: onlyFresh,
     baseline: 'unchecked',
     // The Runtime names the work mode a new Session of this launch runs in.
     workMode: { providerModeId: 'acceptEdits', title: 'Accept edits' },
   },
+  // The step's group continues the Session in view (and it is the run's latest one).
   reuse: {
     kind: 'available',
-    launch: { ...fresh, session: { mode: 'reuse', sessionId: SESSION_ID } },
+    launch: fresh,
+    session: {
+      preferred: { kind: 'reuse', sessionId: SESSION_ID },
+      canStartFresh: true,
+      canReuseCurrent: true,
+      reuse: [reuseOption(SESSION_ID, 'current')],
+    },
     baseline: 'unchecked',
   },
-  independent: {
+  // No group: a new Session is preferred, the latest one may be continued.
+  'fresh-or-current': {
+    kind: 'available',
+    launch: fresh,
+    session: {
+      preferred: { kind: 'fresh' },
+      canStartFresh: true,
+      canReuseCurrent: true,
+      reuse: [reuseOption(SESSION_ID, 'current')],
+    },
+    baseline: 'unchecked',
+  },
+  // A re-review: the reviewer's own earlier Session is preferred; the author's is never its own.
+  'fresh-or-earlier': {
     kind: 'available',
     launch: { ...fresh, archetype: 'reviewer' },
-    independent: true,
+    session: {
+      preferred: { kind: 'reuse', sessionId: EARLIER_SESSION_ID },
+      canStartFresh: true,
+      canReuseCurrent: false,
+      reuse: [
+        authorRefused,
+        reuseOption(EARLIER_SESSION_ID, 'group', {
+          origin: { step: 'review', stepTitle: 'Review', attempt: 1 },
+        }),
+      ],
+    },
     baseline: 'unchecked',
   },
-  // #317: an independent review whose role names its agent but no model for it: the picker asks
-  // for the model (the Engine said "no agent is chosen" before).
-  'independent-model-unassigned': {
+  // A second implementation after a review: the review's Session is the latest, the group's is the
+  // implementation's earlier one; the owner may choose either, or a new Session.
+  'three-options': {
+    kind: 'available',
+    launch: fresh,
+    session: {
+      preferred: { kind: 'reuse', sessionId: EARLIER_SESSION_ID },
+      canStartFresh: true,
+      canReuseCurrent: true,
+      reuse: [
+        reuseOption(SESSION_ID, 'current', {
+          origin: { step: 'review', stepTitle: 'Review', attempt: 1 },
+        }),
+        reuseOption(EARLIER_SESSION_ID, 'group', {
+          origin: { step: 'implement', stepTitle: 'Implementation', attempt: 1 },
+        }),
+      ],
+    },
+    baseline: 'unchecked',
+  },
+  // The group's Session is preferred but a Turn runs in it now: no silent new Session.
+  'reuse-busy': {
+    kind: 'available',
+    launch: fresh,
+    session: {
+      preferred: { kind: 'reuse', sessionId: EARLIER_SESSION_ID },
+      canStartFresh: true,
+      canReuseCurrent: false,
+      reuse: [
+        reuseOption(EARLIER_SESSION_ID, 'group', {
+          available: false,
+          reason: 'session-busy',
+          detail: 'A Turn is running in this Session now; it can be continued once it ends.',
+        }),
+      ],
+    },
+    baseline: 'unchecked',
+  },
+  // The reviewer (`own`): the author's Session is not its own, so a new one is the only choice.
+  review: {
+    kind: 'available',
+    launch: { ...fresh, archetype: 'reviewer' },
+    session: { ...onlyFresh, reuse: [authorRefused] },
+    baseline: 'unchecked',
+  },
+  // #317: a review whose role names its agent but no model for it: the picker asks for the model
+  // (the Engine said "no agent is chosen" before).
+  'review-model-unassigned': {
     kind: 'available',
     launch: { ...fresh, archetype: 'reviewer', model: '' },
-    independent: true,
+    session: { ...onlyFresh, reuse: [authorRefused] },
     modelRequired: true,
     baseline: 'unchecked',
   },
   // #317: the role names no preferred agent at all: nothing is preselected, the owner picks one.
-  'independent-agent-unassigned': {
+  'review-agent-unassigned': {
     kind: 'available',
-    launch: { archetype: 'reviewer', provider: '', model: '', session: { mode: 'fresh' } },
-    independent: true,
+    launch: { archetype: 'reviewer', provider: '', model: '' },
+    session: { ...onlyFresh, reuse: [authorRefused] },
     providerRequired: true,
     modelRequired: true,
     baseline: 'unchecked',
@@ -135,10 +253,17 @@ export const agentOptions: Record<AgentCase, AgentOption> = {
     modelRequired: true,
     baseline: 'unchecked',
   },
+  // The group's Session no longer exists: said, and a new Session only by the owner's choice.
   'session-gone': {
-    kind: 'unavailable',
-    reason: 'session-unavailable',
-    launch: { ...fresh, session: { mode: 'reuse', sessionId: SESSION_ID } },
+    kind: 'available',
+    launch: fresh,
+    session: {
+      preferred: { kind: 'reuse', sessionId: SESSION_ID },
+      canStartFresh: true,
+      canReuseCurrent: false,
+      reuse: [reuseOption(SESSION_ID, 'current', { available: false, reason: 'session-missing' })],
+    },
+    baseline: 'unchecked',
   },
   // Another Task of this Specification has an agent working in the same worktree: named by the
   // Task it works on and its Session (whose title names the step), never by a Session id.

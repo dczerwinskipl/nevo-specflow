@@ -2749,21 +2749,33 @@
         "newSession": "New session",
         "label": "Session",
         "continues": "Continues",
-        "continuesWhy": "{{model}}. This step continues the session named above, the one of an earlier step, so the agent keeps what it learned there. Its agent and model stay as they are.",
+        "continuesWhy": "{{model}}. The agent continues the session of {{step}}, so it keeps what it learned there. Its agent and model stay as they are.",
         "earlier": "the earlier session",
         "gone": "This session no longer exists.",
         "notChosen": "Agent and model not chosen",
         "model": "Model",
         "preselected": "Preselected from the {{role}} settings. Your choice applies to this attempt only.",
-        "independent": "{{step}} is done independently: it always starts in a new session, never in the one that wrote the change. Preselected from the {{role}} settings.",
-        "independentOwn": "{{step}} is done independently: it always starts in a new session, never in the one that wrote the change.",
         "catalogueFailed": "The agents could not be listed, so the attempt starts with {{agent}} from the {{role}} settings.",
         "catalogueFailedUnassigned": "The agents and their models could not be listed, and the {{role}} settings leave the choice to you, so this start cannot be prepared. Close the dialog and try again.",
         "loadingAgents": "Loading the agents…",
         "chooseModel": "Choose a model",
         "agentUnassigned": "The {{role}} settings name no agent. Choose one and its model for this start.",
         "modelUnassigned": "No model {{provider}} offers is set for the {{role}}. Choose one for this start.",
-        "workMode": "The agent works in the {{mode}} mode."
+        "workMode": "The agent works in the {{mode}} mode.",
+        "agentAndModel": "Agent and model",
+        "option": {
+          "fresh": "New session",
+          "here": "Continue here",
+          "latest": "Latest session",
+          "earlier": "Earlier session"
+        },
+        "unavailable": {
+          "sessionPolicy": "The {{role}} settings do not let this step continue this session: an agent of another role worked in it.",
+          "providerNotAllowed": "The {{role}} settings do not include the agent of this session.",
+          "sessionBusy": "A turn is running in this session now. It can be continued once the turn ends.",
+          "providerNotReady": "The agent of this session cannot run now.",
+          "freshInstead": "Choose New session to start the step in a new session instead."
+        }
       },
       "commit": "When the agent finishes, SpecFlow commits its work on <code>{{branch}}</code> as one commit; changes of others are never included.",
       "commitNoBranch": "When the agent finishes, SpecFlow commits its work on the specification’s branch as one commit; changes of others are never included.",
@@ -3417,7 +3429,6 @@
         "missing": "Attempt {{attempt}} · Did not start"
       },
       "withMessage": "You can also resume with a message.",
-      "showStep": "Show the step",
       "blocked": {
         "title": "The agent cannot resume",
         "changed_one": "{{count}} file changed since it stopped.",
@@ -3437,17 +3448,8 @@
         "saveFailed": "The result was not saved",
         "confirm": "Result to confirm: {{result}}",
         "reviewResult": "Review result",
-        "whoAgent": "{{role}} ({{session}}) or you",
-        "whoAgentOnly": "{{role}} · {{session}}",
-        "whoIndependent": "{{role}} · Independent review · {{session}}",
-        "whoIndependentOrYou": "{{role}} · Independent review · {{session}} · or you",
         "whoYou": "You do this step.",
         "roleFallback": "Agent",
-        "session": {
-          "fresh": "New session",
-          "here": "In this session",
-          "reuse": "In its earlier session"
-        },
         "blocked": "Next: {{step}} cannot start yet",
         "blockedNone": "The workflow cannot go on yet",
         "waiting": "The workflow waits at {{step}}",
@@ -3472,21 +3474,19 @@
           "completed": "The workflow moved on and is completed.",
           "abandoned": "The workflow moved on and was abandoned."
         },
-        "sessionInline": {
-          "fresh": "new session",
-          "here": "this session",
-          "reuse": "its earlier session"
-        },
         "then": "Next:",
         "openPreview": "{{step}} – preview the next step",
-        "runAgent": "Run agent",
         "heldPending": "Waiting for another agent’s work to be saved",
-        "heldFailed": "Another agent’s work was not saved – retry it from its step"
+        "heldFailed": "Another agent’s work was not saved – retry it from its step",
+        "runFresh": "Run in a new session",
+        "newSession": "New session",
+        "continueHere": "Continue here",
+        "continueEarlier": "Continue the earlier session",
+        "whoAgentOrManual": "{{role}} or manually"
       },
       "preview": {
         "title": "Next step",
         "purpose": "Purpose",
-        "openStep": "Open the step",
         "previous": "Previous step",
         "previousResult": "{{step}} – result: {{result}}",
         "notNext": "{{step}} is no longer the workflow’s next step.",

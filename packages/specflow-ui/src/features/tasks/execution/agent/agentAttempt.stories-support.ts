@@ -56,7 +56,6 @@ const launch: AgentLaunch = {
   archetype: 'implementer',
   provider: 'claude',
   model: 'claude-sonnet',
-  session: { mode: 'reuse', sessionId: SESSION_ID },
 };
 
 const ended = { state: 'ended' as const, endedAt: '2026-11-13T12:10:00Z' };
@@ -288,7 +287,7 @@ export function finishedAttemptProjection(
     | { readonly reason: 'attempt-commit-pending' }
     | { readonly reason: 'attempt-commit-failed'; readonly code: string },
 ): WorkflowActionProjection {
-  const base = taskWorkflowProjection('ready-agent', { agent: agentOptions.independent });
+  const base = taskWorkflowProjection('ready-agent', { agent: agentOptions.review });
   // While the commit waits, the Engine shows every action that writes unavailable and names the
   // attempt (`attemptCommit`), as the projection of a held Specification does.
   const held = hold

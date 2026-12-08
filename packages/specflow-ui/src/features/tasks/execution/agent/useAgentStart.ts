@@ -13,8 +13,14 @@ import { providerChecking } from './agentAttempt';
 import { POLL_MS } from './usePolling';
 import type { StartedSessionIntent } from './startedSessionIntent';
 
-/** What the owner chose for a fresh Session; a continued Session names nothing. */
-export type AgentChoice = Pick<AgentStepExecutionRequest, 'provider' | 'model' | 'effort'>;
+/**
+ * What the owner chose: where a new attempt works (ADR 0030) and, for a new Session, its agent; a
+ * Continue of the active attempt names nothing.
+ */
+export type AgentChoice = Pick<
+  AgentStepExecutionRequest,
+  'provider' | 'model' | 'effort' | 'session'
+>;
 
 /**
  * What a start answered: the Runtime's result, or `earlier-attempt` when a request whose answer was
@@ -26,7 +32,8 @@ function sameChoice(request: AgentStepExecutionRequest, choice: AgentChoice): bo
   return (
     request.provider === choice.provider &&
     request.model === choice.model &&
-    request.effort === choice.effort
+    request.effort === choice.effort &&
+    JSON.stringify(request.session ?? null) === JSON.stringify(choice.session ?? null)
   );
 }
 

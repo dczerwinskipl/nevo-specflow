@@ -5,10 +5,16 @@ import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow
 import type { SessionWorkflowNoticeContext } from '../../../sessions';
 import { TextAction } from '../../../../shared/actions';
 import { useOpenSession } from '../../execution/agent/useOpenSession';
-import { nextStepOffer, whoLine, type NextStepStart } from './nextStep';
+import {
+  nextStepActionLabel,
+  nextStepActions,
+  nextStepOffer,
+  whoLine,
+  type NextStepStart,
+} from './nextStep';
 import { nextStepPreviewStack, type NextStepPreviewRoot } from './NextStepPreview';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
-import { sessionAttemptEnd, useShowStep } from './sessionStepState';
+import { openSubjectLabel, sessionAttemptEnd, useShowStep } from './sessionStepState';
 
 /**
  * What already happened, in one line where it fits ("Implementation · Done"): a long step name is
@@ -106,7 +112,7 @@ export function StepOutcomeNotice({
 
   const { position, attemptCommit, handoff } = projection;
   const label = session.title;
-  const showStepLabel = t('workflowExecution.sessionNotice.showStep');
+  const showStepLabel = openSubjectLabel(t, taskId);
   const showStepButton = (text: string = showStepLabel) => (
     <Button size="sm" variant="secondary" onClick={showStep}>
       {text}
@@ -241,11 +247,21 @@ export function StepOutcomeNotice({
             ]
           : held === 'attempt-commit-failed'
             ? [t('workflowExecution.sessionNotice.next.heldFailed')]
-            : [whoLine(t, next, sessionId)],
+            : [whoLine(t, next)],
+      // At most two: a new Session and the Session to continue, the preferred one primary.
       actions: canRun ? (
-        <Button size="sm" onClick={() => onRun(offer.start)}>
-          {t('workflowExecution.sessionNotice.next.runAgent')}
-        </Button>
+        <>
+          {nextStepActions(next, sessionId).map((action) => (
+            <Button
+              key={action.kind}
+              size="sm"
+              variant={action.primary ? 'primary' : 'secondary'}
+              onClick={() => onRun({ ...offer.start, session: action.selection })}
+            >
+              {nextStepActionLabel(t, action)}
+            </Button>
+          ))}
+        </>
       ) : held === 'attempt-commit-failed' ? (
         showStepButton()
       ) : undefined,
@@ -281,11 +297,7 @@ export function StepOutcomeNotice({
 
   if (position.kind === 'terminal') {
     const forTask = taskId !== undefined;
-    const open = showStepButton(
-      forTask
-        ? t('workflowExecution.sessionNotice.next.openTask')
-        : t('workflowExecution.sessionNotice.next.openSpecification'),
-    );
+    const open = showStepButton();
 
     return position.outcome === 'completed'
       ? notice({

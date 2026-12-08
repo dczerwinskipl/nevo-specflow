@@ -1,3 +1,4 @@
+import type { TFunction } from 'i18next';
 import { useNavigate } from '@tanstack/react-router';
 import type { WorkflowActionProjection, WorkflowActor } from '@nevo/specflow-contracts/workflow';
 import { useSpecificationActions } from '../../read-model';
@@ -153,6 +154,16 @@ export function sessionStepState(
   }
 
   return 'stale';
+}
+
+/**
+ * The way to the subject's Now block, named by what it opens ("Open the Task", "Open the
+ * Specification"), the same in every notice of the Session and in the next step's preview.
+ */
+export function openSubjectLabel(t: TFunction, taskId: string | undefined): string {
+  return taskId === undefined
+    ? t('workflowExecution.sessionNotice.next.openSpecification')
+    : t('workflowExecution.sessionNotice.next.openTask');
 }
 
 /**

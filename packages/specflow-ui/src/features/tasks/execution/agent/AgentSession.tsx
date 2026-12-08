@@ -3,7 +3,7 @@ import { Link, useRouter } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
 import { Typography, cn } from '@nevo/ui';
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
-import type { AgentLaunch } from '@nevo/specflow-contracts/workflow';
+import type { AgentLaunch, SessionReuseOption } from '@nevo/specflow-contracts/workflow';
 import {
   AgentPicker,
   ModelEffortPicker,
@@ -32,8 +32,8 @@ export interface FreshChoice {
   readonly effort?: string;
 }
 
-/** The Session the attempt runs in (D18): the workflow decides fresh or continued, not the dialog. */
-export type SessionMode = 'fresh' | 'reuse' | 'gone' | 'not-chosen';
+/** A new Session's agent: chosen (from the role's settings or by the owner), or not yet. */
+export type SessionMode = 'fresh' | 'not-chosen';
 
 /** A link to the Session where a router exists (the dialog is also shown without one). */
 export function SessionLink({
@@ -63,56 +63,81 @@ export function SessionLink({
   );
 }
 
-function ContinuedSession({
-  gone,
-  launch,
+/**
+ * A Session the attempt would continue (ADR 0030): its title (a link while it exists), the agent it
+ * runs and the step whose Session it is; when it cannot be continued now, why, and never another
+ * Session in its place.
+ */
+export function ContinuedSession({
+  option,
   sessionTitle,
   catalogue,
-  workMode,
+  unavailable,
+  labelled = true,
 }: {
-  readonly gone: boolean;
-  readonly launch: AgentLaunch | undefined;
+  readonly option: SessionReuseOption;
   readonly sessionTitle: string | undefined;
   readonly catalogue: AgentCatalogue;
-  /** The work mode the continued Session runs in (the Runtime's `workMode` title). */
-  readonly workMode: string | undefined;
+  /** Why it cannot be continued now, in the owner's words; absent while it can. */
+  readonly unavailable?: string | undefined;
+  /** The section names itself ("Session"); not under the dialog's own Session choice. */
+  readonly labelled?: boolean;
 }) {
   const { t } = useTranslation();
-  const sessionId = launch?.session.mode === 'reuse' ? launch.session.sessionId : undefined;
+  const { launch, sessionId } = option;
+  const gone = option.reason === 'session-missing';
   const title = sessionTitle ?? t('workflowExecution.agent.session.earlier');
   const provider =
     catalogue.status === 'ready'
-      ? catalogue.providers.find((candidate) => candidate.providerId === launch?.provider)
+      ? catalogue.providers.find((candidate) => candidate.providerId === launch.provider)
       : undefined;
   const model =
-    provider?.models.find((candidate) => candidate.modelId === launch?.model)?.title ??
-    launch?.model;
-  const modelLine = [model, launch?.effort].filter(Boolean).join(' · ');
+    provider?.models.find((candidate) => candidate.modelId === launch.model)?.title ?? launch.model;
+  const modelLine = [model, launch.effort].filter(Boolean).join(' · ');
 
   return (
     <div className="grid gap-2">
-      <Typography as="p" variant="label-sm">
-        {t('workflowExecution.agent.session.label')}
-      </Typography>
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body-md">
-        <SessionProviderIcon providerId={launch?.provider} />
+      {labelled ? (
+        <Typography as="p" variant="label-sm">
+          {t('workflowExecution.agent.session.label')}
+        </Typography>
+      ) : null}
+      <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-body-md">
+        <SessionProviderIcon providerId={launch.provider} />
         <span className="text-content-primary">
           {t('workflowExecution.agent.session.continues')}
         </span>
-        {gone || !sessionId ? (
-          <span className="text-content-muted line-through">{title}</span>
+        {gone ? (
+          <span className="min-w-0 text-content-muted line-through [overflow-wrap:anywhere]">
+            {title}
+          </span>
         ) : (
-          <SessionLink sessionId={sessionId} title={title} />
+          <SessionLink
+            sessionId={sessionId}
+            title={title}
+            className="min-w-0 [overflow-wrap:anywhere]"
+          />
         )}
       </p>
-      <Typography as="p" variant="body-sm" className="text-content-secondary">
-        {gone
-          ? t('workflowExecution.agent.session.gone')
-          : t('workflowExecution.agent.session.continuesWhy', { model: modelLine })}
-      </Typography>
-      {workMode && !gone ? (
+      {unavailable ? (
+        <Typography as="p" variant="body-sm" className="text-content-primary" role="status">
+          {unavailable}
+        </Typography>
+      ) : (
+        <Typography
+          as="p"
+          variant="body-sm"
+          className="text-content-secondary [overflow-wrap:anywhere]"
+        >
+          {t('workflowExecution.agent.session.continuesWhy', {
+            model: modelLine,
+            step: option.origin.stepTitle,
+          })}
+        </Typography>
+      )}
+      {option.workMode && !unavailable ? (
         <Typography as="p" variant="body-sm" className="text-content-secondary">
-          {t('workflowExecution.agent.session.workMode', { mode: workMode })}
+          {t('workflowExecution.agent.session.workMode', { mode: option.workMode.title })}
         </Typography>
       ) : null}
     </div>
@@ -120,18 +145,14 @@ function ContinuedSession({
 }
 
 /**
- * The Session section of the dialog: a new Session (the start screen's agent tiles and the
- * Composer's model picker, preselected from the agent role's settings), the one the workflow
- * continues (read-only), or that no agent and model are chosen yet. An independent step says why it
- * always starts a new Session.
+ * A new Session's agent in the dialog: the start screen's agent tiles and the Composer's model
+ * picker, preselected from the agent role's settings, or that no agent and model are chosen yet.
  */
 export function AgentSession({
   mode,
-  independent,
-  step,
+  heading,
   role,
   launch,
-  sessionTitle,
   catalogue,
   choice,
   modelUnassigned = false,
@@ -141,11 +162,10 @@ export function AgentSession({
   onChoice,
 }: {
   readonly mode: SessionMode;
-  readonly independent: boolean;
-  readonly step: string;
+  /** The section's name; "New session" by default (the dialog's Session choice names it). */
+  readonly heading?: string;
   readonly role: string;
   readonly launch: AgentLaunch | undefined;
-  readonly sessionTitle?: string;
   readonly catalogue: AgentCatalogue;
   readonly choice: FreshChoice;
   /**
@@ -171,17 +191,6 @@ export function AgentSession({
   const labelId = useId();
   /** The owner picked the agent or model in this dialog: the choice is no longer the settings'. */
   const [ownChoice, setOwnChoice] = useState(false);
-  if (mode === 'reuse' || mode === 'gone') {
-    return (
-      <ContinuedSession
-        gone={mode === 'gone'}
-        launch={launch}
-        sessionTitle={sessionTitle}
-        catalogue={catalogue}
-        workMode={workMode}
-      />
-    );
-  }
 
   const ready = catalogue.status === 'ready' ? catalogue : undefined;
   const provider = ready?.providers.find((candidate) => candidate.providerId === choice.providerId);
@@ -195,7 +204,7 @@ export function AgentSession({
   return (
     <div className="grid gap-3">
       <Typography as="p" variant="label-sm" id={labelId}>
-        {t('workflowExecution.agent.session.newSession')}
+        {heading ?? t('workflowExecution.agent.session.newSession')}
       </Typography>
       {mode === 'not-chosen' ? (
         <p className="flex items-center gap-2 text-body-md text-content-muted">
@@ -291,16 +300,9 @@ export function AgentSession({
           ) : null}
           {/* "Preselected from the … settings" only while the choice is still the settings' one:
               once the owner picks the agent or model, it is theirs. */}
-          {(ready && preselected && !modelUnassigned && !ownChoice) || independent ? (
+          {ready && preselected && !modelUnassigned && !ownChoice ? (
             <Typography as="p" variant="body-sm" className="text-content-secondary">
-              {independent
-                ? t(
-                    ownChoice || !preselected
-                      ? 'workflowExecution.agent.session.independentOwn'
-                      : 'workflowExecution.agent.session.independent',
-                    { step, role },
-                  )
-                : t('workflowExecution.agent.session.preselected', { role })}
+              {t('workflowExecution.agent.session.preselected', { role })}
             </Typography>
           ) : null}
         </>

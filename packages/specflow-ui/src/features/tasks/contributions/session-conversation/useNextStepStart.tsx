@@ -47,6 +47,8 @@ export function useNextStepStart({
         subject={taskId === undefined ? { specId } : { specId, taskId }}
         step={{ id: starting.id, title: starting.title }}
         archetype={starting.archetype}
+        {...(starting.session ? { initialSession: starting.session } : {})}
+        viewedSessionId={sessionId}
         open
         intent={intent}
         onOpenChange={(open) => !open && setStarting(undefined)}

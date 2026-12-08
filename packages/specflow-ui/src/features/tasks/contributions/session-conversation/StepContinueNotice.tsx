@@ -24,7 +24,12 @@ import { useStartedSessionIntent } from '../../execution/agent/startedSessionInt
 import { usePolling } from '../../execution/agent/usePolling';
 import { useCheckContinueAgain } from '../../execution/agent/useCheckContinueAgain';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
-import { goesOnElsewhere, useShowStep, useSubjectProjection } from './sessionStepState';
+import {
+  goesOnElsewhere,
+  openSubjectLabel,
+  useShowStep,
+  useSubjectProjection,
+} from './sessionStepState';
 
 /**
  * How often an old Session reads where its step goes on (only while it says so): that work ends
@@ -171,7 +176,7 @@ export function StepContinueNotice({
     commands.continueAttempt.isError && !answered ? commands.continueAttempt.error : undefined;
   const continuing = commands.continueAttempt.isPending;
   // The Now block keeps what this notice leaves out: the reasons, the kept work, Take over.
-  const showStepLabel = t('workflowExecution.sessionNotice.showStep');
+  const showStepLabel = openSubjectLabel(t, taskId);
 
   if (refusal) {
     // Blocked: the summary, the full reason behind a disclosure, the actions that resolve it.

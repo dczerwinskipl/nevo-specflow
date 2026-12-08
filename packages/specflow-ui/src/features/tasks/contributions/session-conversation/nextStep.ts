@@ -1,6 +1,7 @@
 import type { TFunction } from 'i18next';
-import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type { SessionSelection, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { archetypeTitle, offersAgent } from '../../execution/agent/agentOption';
+import { reuseSelection, sameSelection, shownReuse } from '../../execution/agent/sessionChoice';
 import type { SessionAttempt } from './sessionStepState';
 
 /** The step the workflow offers next (`ready` / `not-started`), as the projection names it. */
@@ -14,6 +15,8 @@ export interface NextStepStart {
   readonly id: string;
   readonly title: string;
   readonly archetype: string | undefined;
+  /** The Session choice the clicked action preselects in the dialog (ADR 0030). */
+  readonly session?: SessionSelection;
 }
 
 /**
@@ -53,16 +56,56 @@ export function nextStepOffer(projection: WorkflowActionProjection): NextStepOff
   };
 }
 
-type SessionPlace = 'here' | 'reuse' | 'fresh';
+/**
+ * A way to start the next step from the Session's notice and the next step's preview, with the
+ * Session choice it preselects in the start dialog: only a new Session (`run-fresh`), or a new
+ * Session and one to continue (`here`: the Session the owner looks at; `earlier`: another one). The
+ * workflow's preferred choice is the primary one; with three choices the dialog has the third.
+ */
+export interface NextStepAction {
+  readonly kind: 'run-fresh' | 'fresh' | 'here' | 'earlier';
+  readonly selection: SessionSelection;
+  readonly primary: boolean;
+}
 
-/** Where the agent works: this Session, its own earlier Session, or a new one. */
-function placeOf(next: StartableStep, sessionId: string): SessionPlace {
-  const launch = next.agent.launch;
-  if (launch?.session.mode !== 'reuse') {
-    return 'fresh';
+const FRESH: SessionSelection = { kind: 'fresh' };
+
+export function nextStepActions(next: StartableStep, sessionId: string): readonly NextStepAction[] {
+  const options = next.agent.session;
+  const shown = options ? shownReuse(options) : [];
+  if (!options || shown.length === 0) {
+    return [{ kind: 'run-fresh', selection: FRESH, primary: true }];
   }
 
-  return launch.session.sessionId === sessionId ? 'here' : 'reuse';
+  // The preferred Session, else the one the owner looks at, else the run's latest one.
+  const reuse =
+    shown.find((entry) => sameSelection(options.preferred, reuseSelection(entry))) ??
+    shown.find((entry) => entry.sessionId === sessionId) ??
+    shown[0]!;
+  const freshPreferred = options.preferred.kind === 'fresh';
+  const continued: NextStepAction = {
+    kind: reuse.sessionId === sessionId ? 'here' : 'earlier',
+    selection: reuseSelection(reuse),
+    primary: !freshPreferred,
+  };
+  const fresh: NextStepAction = { kind: 'fresh', selection: FRESH, primary: freshPreferred };
+
+  // The primary one last, as in every footer and notice.
+  return freshPreferred ? [continued, fresh] : [fresh, continued];
+}
+
+export function nextStepActionLabel(t: TFunction, action: NextStepAction): string {
+  // Literal keys, so the catalogue check sees each of them.
+  switch (action.kind) {
+    case 'run-fresh':
+      return t('workflowExecution.sessionNotice.next.runFresh');
+    case 'fresh':
+      return t('workflowExecution.sessionNotice.next.newSession');
+    case 'here':
+      return t('workflowExecution.sessionNotice.next.continueHere');
+    case 'earlier':
+      return t('workflowExecution.sessionNotice.next.continueEarlier');
+  }
 }
 
 /** The agent role's name from the project's configuration (not translated), or "Agent". */
@@ -74,50 +117,25 @@ function roleOf(t: TFunction, next: StartableStep): string {
 }
 
 /**
- * Who does the next step and where, in one quiet line, the same in the notice and the preview: the
- * agent's role and its Session ("Reviewer · Independent review · New session"), "Reviewer (new
- * session) or you" when the owner may do it too (an independent review says so after its Session);
- * the owner alone.
+ * Who does the next step, in one quiet line, the same in the notice and the preview: the agent's
+ * role ("Reviewer"), "Reviewer or manually" when the owner may do it too, the owner alone. Where the
+ * agent works is the actions' choice, not this line's.
  */
-export function whoLine(t: TFunction, next: StartableStep, sessionId: string): string {
+export function whoLine(t: TFunction, next: StartableStep): string {
   if (!offersAgent(next.agent)) {
     return t('workflowExecution.sessionNotice.next.whoYou');
   }
 
   const role = roleOf(t, next);
-  const where = placeOf(next, sessionId);
-  // Literal keys, so the catalogue check sees each of them.
-  const session = {
-    here: t('workflowExecution.sessionNotice.next.session.here'),
-    reuse: t('workflowExecution.sessionNotice.next.session.reuse'),
-    fresh: t('workflowExecution.sessionNotice.next.session.fresh'),
-  }[where];
-  // An unavailable option says so too: its dialog explains why it cannot start yet.
-  if (next.agent.independent) {
-    return next.human
-      ? t('workflowExecution.sessionNotice.next.whoIndependentOrYou', { role, session })
-      : t('workflowExecution.sessionNotice.next.whoIndependent', { role, session });
-  }
 
-  if (!next.human) {
-    return t('workflowExecution.sessionNotice.next.whoAgentOnly', { role, session });
-  }
-
-  // In the sentence's middle ("Reviewer (new session) or you").
-  const sessionInline = {
-    here: t('workflowExecution.sessionNotice.next.sessionInline.here'),
-    reuse: t('workflowExecution.sessionNotice.next.sessionInline.reuse'),
-    fresh: t('workflowExecution.sessionNotice.next.sessionInline.fresh'),
-  }[where];
-
-  return t('workflowExecution.sessionNotice.next.whoAgent', { role, session: sessionInline });
+  return next.human ? t('workflowExecution.sessionNotice.next.whoAgentOrManual', { role }) : role;
 }
 
 /**
- * How the next step runs, in a sentence or two, as the start really hands it over (D18): every
- * agent start gets the step's brief, which carries the previous step's hand-off (its result, the
- * files it names and the workflow's context); a new Session, independent or not, never carries this
- * conversation; a reused Session keeps its own. The owner's own part, when they may do it too.
+ * How the next step runs, in a sentence or two, as the workflow prefers to start it (D18, ADR
+ * 0030): every agent start gets the step's brief, which carries the previous step's hand-off (its
+ * result, the files it names and the workflow's context); a new Session never carries this
+ * conversation; a continued Session keeps its own. The owner's own part, when they may do it too.
  */
 export function executionLine(
   t: TFunction,
@@ -132,9 +150,9 @@ export function executionLine(
   }
 
   const role = roleOf(t, next);
-  // The who line above names the role, independence and the Session: this says what the agent sees
-  // and receives (an independent step always starts a new Session).
-  const where = next.agent.independent ? 'fresh' : placeOf(next, sessionId);
+  const preferred = next.agent.session?.preferred ?? FRESH;
+  const where =
+    preferred.kind === 'fresh' ? 'fresh' : preferred.sessionId === sessionId ? 'here' : 'reuse';
   const agent = {
     here: t('workflowExecution.sessionNotice.preview.execution.here', { role }),
     reuse: t('workflowExecution.sessionNotice.preview.execution.reuse', { role }),

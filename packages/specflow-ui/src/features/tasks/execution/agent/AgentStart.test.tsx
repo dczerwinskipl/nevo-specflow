@@ -21,7 +21,7 @@ import type { WorkflowExecutionApi } from '../api';
 import { SPEC, TASK, taskWorkflowProjection } from '../projections.stories-support';
 import { refusal } from '../ProjectWorkflowExecution.stories-support';
 import { ApiError } from '../../../../api';
-import { agentOptions, ownerWorkOption } from './agentStart.stories-support';
+import { SESSION_ID, agentOptions, ownerWorkOption } from './agentStart.stories-support';
 import { WorkflowNow } from '../WorkflowNow';
 import { agentAttemptProjection } from './agentAttempt.stories-support';
 
@@ -318,9 +318,13 @@ describe('Run with agent dialog', () => {
 
   it('continues the earlier Session in its own work mode: no picker, nothing but the step is sent', async () => {
     const startAgent = vi.fn(never);
-    const reuse = {
+    const session = agentOptions.reuse.session!;
+    const reuse: AgentOption = {
       ...agentOptions.reuse,
-      workMode: { providerModeId: 'manual', title: 'Manual' },
+      session: {
+        ...session,
+        reuse: [{ ...session.reuse[0]!, workMode: { providerModeId: 'manual', title: 'Manual' } }],
+      },
     };
     renderNow(reuse, {
       checkAgentExecution: () => Promise.resolve(checkOf(reuse)),
@@ -330,23 +334,115 @@ describe('Run with agent dialog', () => {
     const dialog = await openDialog();
     expect(within(dialog).getByText('Continues')).toBeTruthy();
     expect(within(dialog).getByText('The agent works in the Manual mode.')).toBeTruthy();
-    expect(within(dialog).queryByRole('radio')).toBeNull();
+    expect(within(dialog).queryByRole('radio', { name: /Claude/ })).toBeNull();
     fireEvent.click(footerOf(dialog)[1]!);
     await waitFor(() => expect(startAgent).toHaveBeenCalledTimes(1));
     const body = (startAgent.mock.calls[0] as unknown as [unknown, Record<string, unknown>])[1];
+    expect(body.session).toEqual({ kind: 'reuse', sessionId: SESSION_ID });
     expect(body.provider).toBeUndefined();
     expect(body.model).toBeUndefined();
   });
 
-  it('says an independent step always starts in a new Session', async () => {
-    renderNow(agentOptions.independent, {
-      checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.independent)),
-      startAgentExecution: never,
+  it("offers no Session choice when only a new Session can start (the author's is not the reviewer's)", async () => {
+    const startAgent = vi.fn(never);
+    renderNow(agentOptions.review, {
+      checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.review)),
+      startAgentExecution: startAgent,
     });
 
     const dialog = await openDialog();
-    expect(await within(dialog).findByText(/done independently/)).toBeTruthy();
-    expect(within(dialog).getByText(/Reviewer agent settings/)).toBeTruthy();
+    expect(await within(dialog).findByText(/Reviewer agent settings/)).toBeTruthy();
+    expect(within(dialog).queryByRole('radiogroup', { name: 'Session' })).toBeNull();
+    await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(footerOf(dialog)[1]!);
+    await waitFor(() =>
+      expect(startAgent).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        expect.objectContaining({ session: { kind: 'fresh' }, provider: 'claude' }),
+      ),
+    );
+  });
+
+  it('offers a new Session and both Sessions to continue, the preferred one selected', async () => {
+    const startAgent = vi.fn(never);
+    const three = agentOptions['three-options'];
+    renderNow(three, {
+      checkAgentExecution: () => Promise.resolve(checkOf(three)),
+      startAgentExecution: startAgent,
+    });
+
+    const dialog = await openDialog();
+    const choice = within(dialog).getByRole('radiogroup', { name: 'Session' });
+    const segments = within(choice).getAllByRole('radio');
+    expect(segments.map((segment) => segment.textContent)).toEqual([
+      'New session',
+      'Latest session',
+      'Earlier session',
+    ]);
+    expect(segments[2]!.getAttribute('aria-checked')).toBe('true');
+    expect(within(dialog).getByText(/continues the session of Implementation/)).toBeTruthy();
+
+    // The owner's deliberate choice of a new Session: its agent can be chosen, and it is sent.
+    fireEvent.click(segments[0]!);
+    expect(await within(dialog).findByText('Agent and model')).toBeTruthy();
+    await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(footerOf(dialog)[1]!);
+    await waitFor(() =>
+      expect(startAgent).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        expect.objectContaining({ session: { kind: 'fresh' }, provider: 'claude' }),
+      ),
+    );
+  });
+
+  it('says why the preferred Session cannot be continued, and never starts another in its place', async () => {
+    const startAgent = vi.fn(never);
+    const busy = agentOptions['reuse-busy'];
+    renderNow(busy, {
+      checkAgentExecution: () => Promise.resolve(checkOf(busy)),
+      startAgentExecution: startAgent,
+    });
+
+    const dialog = await openDialog();
+    expect(within(dialog).getByText(/A turn is running in this session now/)).toBeTruthy();
+    expect(within(dialog).getByText(/Choose New session/)).toBeTruthy();
+    expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
+
+    fireEvent.click(within(dialog).getByRole('radio', { name: 'New session' }));
+    await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
+  });
+
+  it('shows the Session a refused start chose as it is now: busy since the dialog opened', async () => {
+    const busy: AgentOption = {
+      kind: 'unavailable',
+      reason: 'session-unavailable',
+      launch: agentOptions.reuse.launch,
+      session: {
+        ...agentOptions.reuse.session!,
+        canReuseCurrent: false,
+        reuse: [
+          { ...agentOptions.reuse.session!.reuse[0]!, available: false, reason: 'session-busy' },
+        ],
+      },
+    };
+    const startAgent = vi.fn<WorkflowExecutionApi['startAgentExecution']>(() =>
+      Promise.reject(refusal('WORKFLOW_AGENT_UNAVAILABLE', { details: { agent: busy } })),
+    );
+    renderNow(agentOptions.reuse, {
+      checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.reuse)),
+      startAgentExecution: startAgent,
+    });
+
+    const dialog = await openDialog();
+    fireEvent.click(footerOf(dialog)[1]!);
+    await waitFor(() =>
+      expect(startAgent).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        expect.objectContaining({ session: { kind: 'reuse', sessionId: SESSION_ID } }),
+      ),
+    );
+    expect(await within(dialog).findByText(/A turn is running in this session now/)).toBeTruthy();
+    expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('lists the changed files, with Check again inside the alert and a disabled primary', async () => {
@@ -404,10 +500,15 @@ describe('Run with agent dialog', () => {
   });
 
   it('keeps a continued Session blocked while its agent is not ready', async () => {
-    const reuse = {
-      ...agentOptions['provider-not-ready'],
-      launch: agentOptions.reuse.launch,
-    } as AgentOption;
+    const session = agentOptions.reuse.session!;
+    const reuse: AgentOption = {
+      ...agentOptions.reuse,
+      session: {
+        ...session,
+        canReuseCurrent: false,
+        reuse: [{ ...session.reuse[0]!, available: false, reason: 'provider-not-ready' }],
+      },
+    };
     renderNow(
       agentOptions.reuse,
       {
@@ -418,8 +519,8 @@ describe('Run with agent dialog', () => {
     );
 
     const dialog = await openDialog();
-    expect(within(dialog).getByText(/not signed in on this machine/)).toBeTruthy();
-    expect(within(dialog).queryByRole('radio')).toBeNull();
+    expect(within(dialog).getByText(/The agent of this session cannot run now/)).toBeTruthy();
+    expect(within(dialog).queryByRole('radio', { name: /Claude/ })).toBeNull();
     expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -430,8 +531,7 @@ describe('Run with agent dialog', () => {
     });
 
     const dialog = await openDialog();
-    expect(within(dialog).getByText('The session to continue is gone')).toBeTruthy();
-    expect(within(dialog).getByText('This session no longer exists.')).toBeTruthy();
+    expect(within(dialog).getByText(/This session no longer exists\./)).toBeTruthy();
     expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -487,14 +587,13 @@ describe('Run with agent dialog', () => {
     );
   });
 
-  // #317 (dogfood): an independent review whose role names its provider but no model offered Run
-  // with agent with no agent to pick. The picker now asks for the model; nothing is preselected.
-  it('lets the owner choose the model for an independent step whose role names none', async () => {
+  // #317 (dogfood): a review whose role names its provider but no model offered Run with agent with
+  // no agent to pick. The picker now asks for the model; nothing is preselected.
+  it('lets the owner choose the model for a review whose role names none', async () => {
     const startAgent = vi.fn(never);
     const unassigned: AgentOption = {
       kind: 'available',
-      launch: { ...agentOptions.independent.launch!, model: '' },
-      independent: true,
+      launch: { ...agentOptions.review.launch!, model: '' },
       modelRequired: true,
       baseline: 'unchecked',
     };
@@ -505,7 +604,6 @@ describe('Run with agent dialog', () => {
 
     const dialog = await openDialog();
     expect(within(dialog).queryByText(/No agent is chosen/)).toBeNull();
-    expect(await within(dialog).findByText(/done independently/)).toBeTruthy();
     const radio = await within(dialog).findByRole('radio', { name: /Claude/ });
     expect((radio as HTMLInputElement).checked).toBe(true);
     const trigger = within(dialog).getByRole('button', { name: /Choose a model/ });
@@ -530,8 +628,7 @@ describe('Run with agent dialog', () => {
     const startAgent = vi.fn(never);
     const noAgent: AgentOption = {
       kind: 'available',
-      launch: { archetype: 'reviewer', provider: '', model: '', session: { mode: 'fresh' } },
-      independent: true,
+      launch: { archetype: 'reviewer', provider: '', model: '' },
       providerRequired: true,
       modelRequired: true,
       baseline: 'unchecked',
@@ -569,8 +666,7 @@ describe('Run with agent dialog', () => {
       kind: 'unavailable',
       reason: 'checkout-busy',
       detail: 'Another agent works in this checkout.',
-      launch: { archetype: 'reviewer', provider: '', model: '', session: { mode: 'fresh' } },
-      independent: true,
+      launch: { archetype: 'reviewer', provider: '', model: '' },
       providerRequired: true,
       modelRequired: true,
     };
@@ -591,8 +687,7 @@ describe('Run with agent dialog', () => {
     const startAgent = vi.fn(never);
     const unassigned: AgentOption = {
       kind: 'available',
-      launch: { archetype: 'reviewer', provider: 'claude', model: '', session: { mode: 'fresh' } },
-      independent: true,
+      launch: { archetype: 'reviewer', provider: 'claude', model: '' },
       modelRequired: true,
       baseline: 'unchecked',
     };

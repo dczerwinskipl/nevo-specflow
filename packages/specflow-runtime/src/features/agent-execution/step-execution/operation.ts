@@ -1625,13 +1625,6 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       }
 
       if (selection.kind === 'fresh') {
-        // The definitions resolve no new Session for this step (only a Session it continues).
-        if (next.agent.session?.canStartFresh === false) {
-          invalid(
-            'This step cannot start in a new Session: its agent settings resolve no agent for one. Continue a Session it may continue.',
-          );
-        }
-
         const chosen = chosenLaunch(next.agent.launch, request);
         if (!chosen.provider) {
           invalid('Choose an agent and its model: the agent settings name no agent for this step.');

@@ -249,9 +249,7 @@ export type SessionReuseOption = Static<typeof SessionReuseOptionSchema>;
  * nothing falls back to a new Session on its own), otherwise a new Session. `canStartFresh`: the
  * definitions let this start work in a new Session; it does not say whether the preselected agent is
  * ready (the owner may start a new Session with another ready agent the role allows, and the start
- * judges the agent chosen). It is false when the role's settings resolve no agent for a new Session
- * while a Session can be continued (the option's `launch` is then that Session's). `canReuseCurrent`:
- * the `current` reuse option is available.
+ * judges the agent chosen). `canReuseCurrent`: the `current` reuse option is available.
  */
 export const SessionOptionsSchema = Type.Object({
   preferred: SessionSelectionSchema,

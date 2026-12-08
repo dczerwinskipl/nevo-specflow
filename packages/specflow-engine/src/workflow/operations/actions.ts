@@ -1059,24 +1059,6 @@ function agentOptionOf(
     };
   }
 
-  // No new Session can be resolved from the definitions, but a Session that can be continued keeps
-  // its own agent: offered as automatic continuation would continue it (the projection and the
-  // continuation agree), with no new Session.
-  const continued =
-    session.reuse.find(
-      (entry) =>
-        entry.available &&
-        session.preferred.kind === 'reuse' &&
-        entry.sessionId === session.preferred.sessionId,
-    ) ?? session.reuse.find((entry) => entry.available);
-  if (continued) {
-    return {
-      kind: 'available',
-      launch: continued.launch,
-      session: { ...session, canStartFresh: false },
-    };
-  }
-
   return { kind: 'unavailable', reason: fresh.reason, session };
 }
 

@@ -225,42 +225,6 @@ describe('Specification positions', () => {
     });
   });
 
-  it("offers the group's Session, as continuation continues it, when no new Session can be resolved", async () => {
-    // The role prefers a provider it does not list: a new Session cannot start (a definition to
-    // fix), but the requirements' Session keeps its own agent.
-    const unlisted: ExecutionCatalogue = {
-      ...catalogue,
-      archetype: (id) => {
-        const archetype = catalogue.archetype(id);
-
-        return archetype?.id === 'spec-writer'
-          ? { ...archetype, preferredProvider: 'unlisted' }
-          : archetype;
-      },
-    };
-    const dependencies = memoryDependencies(unlisted);
-    const finished = await work(dependencies, specification, {}, claude);
-
-    expect(finished.continuation).toMatchObject({
-      kind: 'continue',
-      launch: { provider: 'claude', session: { kind: 'reuse', sessionId: 'session-a' } },
-    });
-    expect((await project(dependencies, specification)).position).toMatchObject({
-      kind: 'ready',
-      next: {
-        agent: {
-          kind: 'available',
-          launch: { archetype: 'spec-writer', provider: 'claude', model: 'claude-opus-5-5' },
-          session: {
-            preferred: { kind: 'reuse', sessionId: 'session-a' },
-            canStartFresh: false,
-            reuse: [{ sessionId: 'session-a', available: true }],
-          },
-        },
-      },
-    });
-  });
-
   // #317 (dogfood): an own reviewer whose preferred provider has no model offered Run with
   // agent but no agent to pick. The owner now chooses the provider's model for a fresh Session.
   it('an own step whose preferred provider has no model: the owner chooses the model', async () => {

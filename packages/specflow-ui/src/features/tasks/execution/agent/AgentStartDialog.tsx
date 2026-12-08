@@ -549,11 +549,7 @@ export function AgentStartDialog({
                         value={selection.kind === 'fresh' ? 'fresh' : selection.sessionId}
                         onValueChange={pickSession}
                       >
-                        <SegmentedControl.Item
-                          value="fresh"
-                          // The definitions resolve no agent for a new Session (only one to continue).
-                          disabled={!sessionOptions.canStartFresh && selection.kind !== 'fresh'}
-                        >
+                        <SegmentedControl.Item value="fresh">
                           {t('workflowExecution.agent.session.option.fresh')}
                         </SegmentedControl.Item>
                         {reuseChoices.map((entry) => (
@@ -577,11 +573,6 @@ export function AgentStartDialog({
                           </SegmentedControl.Item>
                         ) : null}
                       </SegmentedControl>
-                      {sessionOptions.canStartFresh ? null : (
-                        <Typography as="p" variant="body-sm" className="text-content-secondary">
-                          {t('workflowExecution.agent.session.unavailable.freshNotPossible')}
-                        </Typography>
-                      )}
                       {reuseChoices
                         .filter(
                           (entry) =>

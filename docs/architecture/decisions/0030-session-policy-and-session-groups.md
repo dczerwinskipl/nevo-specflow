@@ -76,7 +76,7 @@ definition that still names `session` on a transition or `independent` on an arc
    agent option, each reuse option with `{sessionId, source, origin, available, reason?, detail?,
 launch, workMode?}`; there is no `freshOnly` or `independent` flag. `canStartFresh` is the
    definitions' answer (the policy allows a new Session), not the preselected agent's readiness: with
-   that agent down, a new Session still starts with another ready agent the role allows. It is false only when the role's settings resolve no agent for a new Session (no model or provider to choose from) while a Session can be continued: the option then offers that Session, as automatic continuation continues it, and the start refuses a new one.
+   that agent down, a new Session still starts with another ready agent the role allows.
 5. **The start names its Session.** A new attempt's request carries `session: {kind: 'fresh'} |
 {kind: 'reuse', sessionId}` (required; refused with Continue, which always works in its own
    Session, and resuming an attempt never chooses again). The Runtime judges the chosen Session again

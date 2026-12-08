@@ -14,6 +14,7 @@ import { translateNow } from '../../../../i18n/message';
 import {
   executionLine,
   movedOnLine,
+  nextStepActionDescription,
   nextStepActionLabel,
   nextStepActions,
   nextStepOffer,
@@ -187,6 +188,7 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
                   key={action.kind}
                   size="sm"
                   variant={action.primary ? 'primary' : 'secondary'}
+                  title={nextStepActionDescription(t, action)}
                   onClick={() => start.run({ ...current.start, session: action.selection })}
                 >
                   {nextStepActionLabel(t, action)}

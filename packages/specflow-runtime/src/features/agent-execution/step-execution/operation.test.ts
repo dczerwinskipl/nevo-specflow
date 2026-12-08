@@ -116,6 +116,8 @@ function fakes(
     providerUnchecked?: boolean;
     /** Sessions a Turn runs in now (the owner's own chat in them, for one). */
     busy?: Set<string>;
+    /** Providers that are not ready (signed out, not installed). */
+    notReady?: readonly string[];
   } = {},
 ) {
   const live: {
@@ -312,7 +314,10 @@ function fakes(
   };
   const sessions: AgentStepSessions = {
     // No provider is called '' (an agent role that names none, #317).
-    available: (provider) => options.providerUnchecked !== true && provider !== '',
+    available: (provider) =>
+      options.providerUnchecked !== true &&
+      provider !== '' &&
+      options.notReady?.includes(provider) !== true,
     runsInvocation: (invocationId) => options.slots?.live.includes(invocationId) ?? true,
     provider: () =>
       options.providerUnchecked
@@ -1535,6 +1540,49 @@ describe('the Session a new agent attempt works in (ADR 0030)', () => {
     });
   });
 
+  it('offers a new Session with another ready agent while the preselected one is down and a Session can be continued', async () => {
+    // The preselected agent is down; the Session to continue runs Codex.
+    const projected = continuable('current') as unknown as {
+      position: { next: { agent: { session: { reuse: { launch: { provider: string } }[] } } } };
+    };
+    projected.position.next.agent.session.reuse[0]!.launch.provider = 'codex';
+    const codexSession = projected as unknown as ActionProjection;
+    const { calls, execution } = fakes({
+      before: codexSession,
+      existing: ['current'],
+      notReady: ['controlled'],
+    });
+
+    // The projection and the check: both choices, a new Session included.
+    const checked = (await execution.check(subject)).agent;
+    expect(checked).toMatchObject({
+      kind: 'available',
+      session: { canStartFresh: true, reuse: [{ sessionId: 'current', available: true }] },
+    });
+
+    // The owner starts the new Session with another agent the role allows, which is ready.
+    const result = await execution.startAgentStepExecution({
+      ...request(START),
+      provider: 'other',
+      model: 'x',
+    });
+    expect(result).toMatchObject({ kind: 'started', session: 'fresh' });
+    expect(calls).toContain('session.validate other x');
+  });
+
+  it('refuses a new Session with the preselected agent while it is down', async () => {
+    const { execution } = fakes({
+      before: continuable('current'),
+      existing: ['current'],
+      notReady: ['controlled'],
+    });
+
+    await expect(execution.startAgentStepExecution(request(START))).rejects.toMatchObject({
+      code: 'WORKFLOW_AGENT_UNAVAILABLE',
+      option: { reason: 'provider-not-ready' },
+    });
+  });
+
   it('starts a new Session although one could be continued', async () => {
     const { calls, execution } = fakes({
       before: continuable('current'),
@@ -1546,6 +1594,31 @@ describe('the Session a new agent attempt works in (ADR 0030)', () => {
     expect(result).toMatchObject({ sessionId: derivedId(START, 'session'), session: 'fresh' });
     expect(calls).toContain(`session.create ${derivedId(ATTEMPT, 'session-request')}`);
   });
+
+  it.each([
+    ['a new Session although one could be continued', undefined, derivedId(START, 'session')],
+    ['the Session the owner is in', 'current', 'current'],
+    ["an earlier Session of the step's group", 'group', 'group'],
+  ])(
+    "delivers the step's whole brief, as the Engine compiled it, into %s",
+    async (_name, reuse, sessionId) => {
+      const { calls, execution, messages, origins } = fakes({
+        before: continuable('current', 'group'),
+        existing: ['current', 'group'],
+      });
+
+      await execution.startAgentStepExecution(
+        reuse === undefined ? request(START) : reusing(START, reuse),
+      );
+
+      // One Turn, in the chosen Session, with the brief (its handoff included) and nothing else.
+      expect(calls.filter((call) => call.startsWith('session.start'))).toEqual([
+        `session.start ${sessionId}`,
+      ]);
+      expect(messages).toEqual(['started']);
+      expect(origins).toMatchObject([{ kind: 'specflow-step-brief' }]);
+    },
+  );
 
   it.each<[string, Parameters<typeof fakes>[0], string]>([
     ['no longer exists', { existing: [] }, 'session-missing'],

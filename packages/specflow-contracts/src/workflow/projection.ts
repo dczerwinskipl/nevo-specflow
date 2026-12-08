@@ -246,8 +246,10 @@ export type SessionReuseOption = Static<typeof SessionReuseOptionSchema>;
  * The Sessions a new agent attempt may work in, resolved for the step (ADR 0030): a new Session
  * (`canStartFresh`), and up to two existing ones (`reuse`). `preferred` is what the workflow prefers:
  * the step's session group's Session once the group has one (even when it cannot be continued now:
- * nothing falls back to a new Session on its own), otherwise a new Session. `canReuseCurrent`: the
- * `current` reuse option is available.
+ * nothing falls back to a new Session on its own), otherwise a new Session. `canStartFresh`: the
+ * definitions let this start work in a new Session; it does not say whether the preselected agent is
+ * ready (the owner may start a new Session with another ready agent the role allows, and the start
+ * judges the agent chosen). `canReuseCurrent`: the `current` reuse option is available.
  */
 export const SessionOptionsSchema = Type.Object({
   preferred: SessionSelectionSchema,

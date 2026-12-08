@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { Link, useRouter } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { Typography, cn } from '@nevo/ui';
+import { Icon, Typography, cn } from '@nevo/ui';
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import type { AgentLaunch, SessionReuseOption } from '@nevo/specflow-contracts/workflow';
 import {
@@ -12,6 +12,7 @@ import {
   type StartCatalogue,
 } from '../../../sessions';
 import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
+import { productIcons } from '../../../../shared/product-icons';
 
 /** How a fresh Session's agent is shown: the Runtime's catalogue, or why there is none. */
 export type AgentCatalogue =
@@ -64,9 +65,9 @@ export function SessionLink({
 }
 
 /**
- * A Session the attempt would continue (ADR 0030): its title (a link while it exists), the agent it
- * runs and the step whose Session it is; when it cannot be continued now, why, and never another
- * Session in its place.
+ * A Session the attempt would continue (ADR 0030), concretely: the agent it runs (its provider, model
+ * and effort), the Session itself (its title, a link while it exists) and what continuing it keeps;
+ * when it cannot be continued now, why, and never another Session in its place.
  */
 export function ContinuedSession({
   option,
@@ -84,13 +85,22 @@ export function ContinuedSession({
   readonly labelled?: boolean;
 }) {
   const { t } = useTranslation();
-  const { launch, sessionId } = option;
+  const { launch, sessionId, origin } = option;
   const gone = option.reason === 'session-missing';
-  const title = sessionTitle ?? t('workflowExecution.agent.session.earlier');
+  // The Session's own title; else the attempt that worked in it last ("Implementation · attempt 2").
+  const title =
+    sessionTitle ??
+    (origin.stepTitle
+      ? t('workflowExecution.agent.session.originTitle', {
+          step: origin.stepTitle,
+          attempt: origin.attempt,
+        })
+      : t('workflowExecution.agent.session.earlier'));
   const provider =
     catalogue.status === 'ready'
       ? catalogue.providers.find((candidate) => candidate.providerId === launch.provider)
       : undefined;
+  const providerTitle = provider?.title ?? agentDisplayName({ provider: launch.provider });
   const model =
     provider?.models.find((candidate) => candidate.modelId === launch.model)?.title ?? launch.model;
   const modelLine = [model, launch.effort].filter(Boolean).join(' · ');
@@ -102,11 +112,25 @@ export function ContinuedSession({
           {t('workflowExecution.agent.session.label')}
         </Typography>
       ) : null}
-      <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-body-md">
+      <div className="flex min-w-0 items-center gap-3">
         <SessionProviderIcon providerId={launch.provider} />
-        <span className="text-content-primary">
-          {t('workflowExecution.agent.session.continues')}
-        </span>
+        <div className="grid min-w-0">
+          <Typography as="p" variant="body-md" className="text-content-primary">
+            {providerTitle}
+          </Typography>
+          {modelLine ? (
+            <Typography as="p" variant="body-sm" className="text-content-secondary">
+              {modelLine}
+            </Typography>
+          ) : null}
+        </div>
+      </div>
+      <p className="flex min-w-0 items-center gap-2 text-body-sm">
+        <Icon
+          name={productIcons.session.item}
+          size="sm"
+          className="shrink-0 text-content-secondary"
+        />
         {gone ? (
           <span className="min-w-0 text-content-muted line-through [overflow-wrap:anywhere]">
             {title}
@@ -124,15 +148,8 @@ export function ContinuedSession({
           {unavailable}
         </Typography>
       ) : (
-        <Typography
-          as="p"
-          variant="body-sm"
-          className="text-content-secondary [overflow-wrap:anywhere]"
-        >
-          {t('workflowExecution.agent.session.continuesWhy', {
-            model: modelLine,
-            step: option.origin.stepTitle,
-          })}
+        <Typography as="p" variant="body-sm" className="text-content-secondary">
+          {t('workflowExecution.agent.session.keepsHistory')}
         </Typography>
       )}
       {option.workMode && !unavailable ? (

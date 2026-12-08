@@ -85,9 +85,12 @@ export const ContinuesSession: Story = {
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
     await expect(within(dialog).getByText('Session')).toBeVisible();
-    await expect(within(dialog).getByText('Continues')).toBeVisible();
+    // The Session it continues: its agent, model and effort, its title, and that it keeps history.
     await expect(within(dialog).getByText('Implement token exchange')).toBeVisible();
-    await expect(within(dialog).getByText(/Claude Sonnet · high/)).toBeVisible();
+    await expect(within(dialog).getByText(/Sonnet · high/)).toBeVisible();
+    await expect(
+      within(dialog).getByText('The agent keeps the history of this conversation.'),
+    ).toBeVisible();
     // The choice of a new Session or this one; the preferred one is selected, no agent picker.
     await expect(within(dialog).getByRole('radio', { name: 'Earlier session' })).toBeChecked();
     await expect(within(dialog).queryByRole('radio', { name: /Claude/ })).toBeNull();

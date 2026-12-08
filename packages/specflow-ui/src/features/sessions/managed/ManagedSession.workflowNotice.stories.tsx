@@ -759,11 +759,11 @@ export const NextReadyAgent: Story = {
   },
 };
 
-const openPreview = async (canvasElement: HTMLElement) => {
+const openPreview = async (canvasElement: HTMLElement, step = 'Review') => {
   const canvas = within(canvasElement);
   const notice = await canvas.findByRole('region', { name: 'Implementation' });
   await userEvent.click(
-    within(notice).getByRole('button', { name: 'Review – podgląd następnego kroku' }),
+    within(notice).getByRole('button', { name: `${step} – podgląd następnego kroku` }),
   );
   const preview = await waitFor(() => {
     const element = canvasElement.querySelector<HTMLElement>('[data-next-step-preview]');
@@ -831,6 +831,34 @@ export const NextStepPreview: Story = {
 export const NextStepPreviewMobile: Story = {
   ...NextStepPreview,
   args: { ...NextStepPreview.args, owner: 'workflow-step-story-next-preview-mobile' },
+  globals: NARROW_VIEWPORT,
+};
+
+/**
+ * The preview of a step with three Session choices: it says where the notice's primary start runs
+ * (the group's earlier Session) and offers the same two starts as the notice.
+ */
+export const NextStepPreviewThreeChoices: Story = {
+  args: {
+    next: 'session-three',
+    owner: 'workflow-step-story-next-preview-three',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const preview = await openPreview(canvasElement, 'Frontend');
+    await expect(preview.getByRole('heading', { name: 'Frontend', level: 2 })).toBeVisible();
+    await expect(preview.getByRole('button', { name: 'Nowa sesja' })).toBeVisible();
+    await expect(preview.getByRole('button', { name: 'Wcześniejsza sesja' })).toBeVisible();
+  },
+};
+
+export const NextStepPreviewThreeChoicesMobile: Story = {
+  ...NextStepPreviewThreeChoices,
+  args: {
+    ...NextStepPreviewThreeChoices.args,
+    owner: 'workflow-step-story-next-preview-three-mobile',
+  },
   globals: NARROW_VIEWPORT,
 };
 
@@ -1128,10 +1156,7 @@ export const SessionFreshOrEarlier: Story = {
   },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
-    await expect(await noticeButtons(canvasElement)).toEqual([
-      'Nowa sesja',
-      'Kontynuuj wcześniejszą sesję',
-    ]);
+    await expect(await noticeButtons(canvasElement)).toEqual(['Nowa sesja', 'Wcześniejsza sesja']);
   },
 };
 
@@ -1153,10 +1178,7 @@ export const SessionThreeChoices: Story = {
   },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
-    await expect(await noticeButtons(canvasElement)).toEqual([
-      'Nowa sesja',
-      'Kontynuuj wcześniejszą sesję',
-    ]);
+    await expect(await noticeButtons(canvasElement)).toEqual(['Nowa sesja', 'Wcześniejsza sesja']);
   },
 };
 
@@ -1172,9 +1194,7 @@ export const SessionThreeChoicesDialog: Story = {
   args: { ...SessionThreeChoices.args, owner: 'workflow-step-story-session-three-dialog' },
   play: async ({ canvasElement }) => {
     const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
-    await userEvent.click(
-      within(notice).getByRole('button', { name: 'Kontynuuj wcześniejszą sesję' }),
-    );
+    await userEvent.click(within(notice).getByRole('button', { name: 'Wcześniejsza sesja' }));
     const dialog = await within(document.body).findByRole('dialog');
     const choice = await within(dialog).findByRole('radiogroup', { name: 'Sesja' });
     await expect(
@@ -1183,6 +1203,10 @@ export const SessionThreeChoicesDialog: Story = {
         .map((segment) => segment.textContent),
     ).toEqual(['Nowa sesja', 'Kontynuuj tutaj', 'Wcześniejsza sesja']);
     await expect(within(choice).getByRole('radio', { name: 'Wcześniejsza sesja' })).toBeChecked();
+    // The summary names the Session it continues, which keeps its history.
+    await expect(
+      await within(dialog).findByText('Agent zachowa historię tej rozmowy.'),
+    ).toBeVisible();
   },
 };
 
@@ -1203,6 +1227,10 @@ export const SessionContinueHereDialog: Story = {
     await expect(
       await within(dialog).findByRole('radio', { name: 'Kontynuuj tutaj' }),
     ).toBeChecked();
+    // The summary is this Session's, not the group's earlier one.
+    await expect(
+      await within(dialog).findByText('Agent zachowa historię tej rozmowy.'),
+    ).toBeVisible();
   },
 };
 

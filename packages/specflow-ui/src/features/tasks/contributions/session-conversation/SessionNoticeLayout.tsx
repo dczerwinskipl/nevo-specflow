@@ -88,9 +88,10 @@ export function SessionNoticeLayout({
           <div
             className={cn(
               'gap-2',
-              // Under the lines, a button takes the full width.
+              // Under the lines, the buttons share one row at equal widths, and stack (each at the
+              // full width) only when their labels do not fit side by side.
               actionsBeside
-                ? 'grid @sm:flex @sm:shrink-0 @sm:items-center [&>*]:w-full @sm:[&>*]:w-auto'
+                ? 'flex flex-wrap @sm:shrink-0 @sm:flex-nowrap @sm:items-center [&>*]:min-w-fit [&>*]:flex-1 [&>*]:basis-0 @sm:[&>*]:flex-none @sm:[&>*]:basis-auto'
                 : 'flex flex-wrap items-center',
             )}
           >

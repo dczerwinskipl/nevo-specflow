@@ -493,7 +493,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
    * explicit check and the start; the projection never does and says `baseline: unchecked`.
    * `start`: what the option is judged for. `continue` the active attempt in its own Session; a new
    * attempt in the Session the owner chose (the start), or in any it may (the projection and the
-   * check: a provider that cannot run only rules out a new Session while another can be continued).
+   * check: a preselected agent that cannot run does not block a Session that can be continued).
    */
   async function judged(
     given: AgentOption,
@@ -516,13 +516,14 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       judgedOption.launch.provider !== '' && selection?.kind !== 'reuse'
         ? providerFacts(judgedOption.launch.provider)
         : undefined;
+    // The preselected agent of a new Session not being ready does not block a Session that can be
+    // continued: the option stays available, and the dialog's agent picker says which agents are
+    // ready. A new Session stays possible (`canStartFresh` is the definitions' word, not the default
+    // provider's readiness): the owner may start it with another ready agent the role allows.
     const continuable =
       selection === undefined && judgedOption.session?.reuse.some((entry) => entry.available);
     const freshBlocked = launchProvider?.ready === false && continuable === true;
-    const option: AvailableOption =
-      freshBlocked && judgedOption.session
-        ? { ...judgedOption, session: { ...judgedOption.session, canStartFresh: false } }
-        : judgedOption;
+    const option: AvailableOption = judgedOption;
     const workspaceId = await engine.workspaceIdOf(subject.specId);
     const max = dependencies.maxConcurrentAgents;
     const facts: AgentRuntimeFacts = {

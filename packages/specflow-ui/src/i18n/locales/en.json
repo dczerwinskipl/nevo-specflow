@@ -2748,9 +2748,9 @@
       "session": {
         "newSession": "New session",
         "label": "Session",
-        "continues": "Continues",
-        "continuesWhy": "{{model}}. The agent continues the session of {{step}}, so it keeps what it learned there. Its agent and model stay as they are.",
-        "earlier": "the earlier session",
+        "keepsHistory": "The agent keeps the history of this conversation.",
+        "originTitle": "{{step}} · attempt {{attempt}}",
+        "earlier": "Earlier session",
         "gone": "This session no longer exists.",
         "notChosen": "Agent and model not chosen",
         "model": "Model",
@@ -2774,6 +2774,7 @@
           "providerNotAllowed": "The {{role}} settings do not include the agent of this session.",
           "sessionBusy": "A turn is running in this session now. It can be continued once the turn ends.",
           "providerNotReady": "The agent of this session cannot run now.",
+          "notOffered": "This step can no longer continue this session: the workflow has moved on since it was chosen.",
           "freshInstead": "Choose New session to start the step in a new session instead.",
           "segment": "{{session}}: {{why}}"
         }
@@ -3483,6 +3484,7 @@
         "newSession": "New session",
         "continueHere": "Continue here",
         "continueEarlier": "Continue the earlier session",
+        "earlierSession": "Earlier session",
         "whoAgentOrManual": "{{role}} or manually"
       },
       "preview": {

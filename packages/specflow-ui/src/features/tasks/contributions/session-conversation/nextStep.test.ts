@@ -74,10 +74,10 @@ describe('the ways to start the next step (ADR 0030)', () => {
   it('names a Session other than the one in view as the earlier one', () => {
     expect(buttonsOf(agentOptions['fresh-or-earlier'])).toEqual([
       'New session',
-      'Continue the earlier session (primary)',
+      'Earlier session (primary)',
     ]);
     expect(buttonsOf(agentOptions['fresh-or-current'], 'another-session')).toEqual([
-      'Continue the earlier session',
+      'Earlier session',
       'New session (primary)',
     ]);
   });
@@ -136,5 +136,85 @@ describe('the ways to start the next step (ADR 0030)', () => {
       kind: 'reuse',
       sessionId: SESSION_ID,
     });
+  });
+});
+
+describe('the notice offers only starts that are available (ADR 0030)', () => {
+  const PREFERRED = 's-group';
+  const OTHER = 's-other';
+  const entry = (sessionId: string, available: boolean, source: 'current' | 'group') => ({
+    sessionId,
+    source,
+    origin: { step: 'implement', stepTitle: 'Implementation', attempt: 1 },
+    available,
+    ...(available ? {} : { reason: 'session-busy' as const }),
+    launch: { archetype: 'implementer', provider: 'claude', model: 'opus' },
+  });
+  const optionWith = (
+    preferred: 'fresh' | 'available' | 'unavailable',
+    other: boolean,
+    fresh: boolean,
+  ): AgentOption => ({
+    kind: 'available',
+    launch: { archetype: 'implementer', provider: 'claude', model: 'opus' },
+    baseline: 'unchecked',
+    session: {
+      preferred:
+        preferred === 'fresh' ? { kind: 'fresh' } : { kind: 'reuse', sessionId: PREFERRED },
+      canStartFresh: fresh,
+      canReuseCurrent: other,
+      reuse: [
+        ...(other ? [entry(OTHER, true, 'current')] : []),
+        ...(preferred === 'fresh' ? [] : [entry(PREFERRED, preferred === 'available', 'group')]),
+      ],
+    },
+  });
+  // [preferred, another Session to continue, a new Session can start] → the buttons, primary last.
+  it.each([
+    ['fresh', false, true, ['Run in a new session (primary)']],
+    ['fresh', false, false, ['Run in a new session (primary)']],
+    ['fresh', true, true, ['Earlier session', 'New session (primary)']],
+    ['fresh', true, false, ['Earlier session (primary)']],
+    ['available', false, true, ['New session', 'Earlier session (primary)']],
+    ['available', false, false, ['Earlier session (primary)']],
+    ['available', true, true, ['New session', 'Earlier session (primary)']],
+    ['available', true, false, ['Earlier session (primary)']],
+    ['unavailable', false, true, ['Run in a new session (primary)']],
+    ['unavailable', false, false, ['Run in a new session (primary)']],
+    ['unavailable', true, true, ['Run in a new session (primary)']],
+    ['unavailable', true, false, ['Earlier session (primary)']],
+  ] as const)(
+    'preferred %s, another Session to continue: %s, a new Session can start: %s',
+    (preferred, other, fresh, buttons) => {
+      const option = optionWith(preferred, other, fresh);
+      expect(buttonsOf(option, 'viewed-elsewhere')).toEqual(buttons);
+      // Every button but the dialog-explains fallback names a start that is available now.
+      const session = option.kind === 'available' ? option.session! : undefined;
+      for (const action of nextStepActions(stepWith(option), 'viewed-elsewhere')) {
+        if (action.selection.kind === 'reuse') {
+          const { sessionId } = action.selection;
+          expect(
+            session!.reuse.find((candidate) => candidate.sessionId === sessionId)?.available,
+          ).toBe(true);
+        }
+      }
+    },
+  );
+
+  it('continues the other Session, never a lost preferred one, when no new Session can start', () => {
+    const actions = nextStepActions(stepWith(optionWith('unavailable', true, false)), OTHER);
+    expect(actions).toEqual([
+      { kind: 'here', selection: { kind: 'reuse', sessionId: OTHER }, primary: true },
+    ]);
+  });
+
+  it('describes in the preview the start the notice offers first, which is available', () => {
+    const lost = stepWith(optionWith('unavailable', true, false));
+    expect(executionLine(t, lost, OTHER, true)).toBe(
+      executionLine(t, stepWith(agentOptions.reuse), SESSION_ID, true),
+    );
+    expect(executionLine(t, stepWith(optionWith('unavailable', true, true)), OTHER, true)).toBe(
+      executionLine(t, stepWith(optionWith('fresh', false, true)), OTHER, true),
+    );
   });
 });

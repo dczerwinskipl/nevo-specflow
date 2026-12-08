@@ -2748,9 +2748,9 @@
       "session": {
         "newSession": "Nowa sesja",
         "label": "Sesja",
-        "continues": "Kontynuuje",
-        "continuesWhy": "{{model}}. Agent kontynuuje sesję kroku „{{step}}”, więc zachowuje to, czego się tam nauczył. Jego agent i model pozostają bez zmian.",
-        "earlier": "wcześniejszą sesję",
+        "keepsHistory": "Agent zachowa historię tej rozmowy.",
+        "originTitle": "{{step}} · podejście {{attempt}}",
+        "earlier": "Wcześniejsza sesja",
         "gone": "Ta sesja już nie istnieje.",
         "notChosen": "Nie wybrano agenta ani modelu",
         "model": "Model",
@@ -2774,6 +2774,7 @@
           "providerNotAllowed": "Ustawienia roli „{{role}}” nie obejmują agenta tej sesji.",
           "sessionBusy": "W tej sesji trwa teraz tura. Można ją kontynuować, gdy tura się zakończy.",
           "providerNotReady": "Agent tej sesji nie może teraz działać.",
+          "notOffered": "Ten krok nie może już kontynuować tej sesji: przebieg poszedł dalej, odkąd została wybrana.",
           "freshInstead": "Wybierz „Nowa sesja”, aby zamiast tego uruchomić krok w nowej sesji.",
           "segment": "{{session}}: {{why}}"
         }
@@ -3483,6 +3484,7 @@
         "newSession": "Nowa sesja",
         "continueHere": "Kontynuuj tutaj",
         "continueEarlier": "Kontynuuj wcześniejszą sesję",
+        "earlierSession": "Wcześniejsza sesja",
         "whoAgentOrManual": "{{role}} lub ręcznie"
       },
       "preview": {

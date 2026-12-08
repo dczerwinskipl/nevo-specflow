@@ -35,7 +35,7 @@ import {
   type FreshChoice,
   type SessionMode,
 } from './AgentSession';
-import { initialSelection, reuseName, reuseOf, sameSelection, shownReuse } from './sessionChoice';
+import { initialSelection, reuseName, sameSelection, shownReuse } from './sessionChoice';
 import { NO_AGENT_REASONS, archetypeTitle, optionOfRefusal } from './agentOption';
 import { useAgentStart, type AgentStartOutcome } from './useAgentStart';
 import type { StartedSessionIntent } from './startedSessionIntent';
@@ -94,17 +94,41 @@ function reuseSelectionOf(entry: SessionReuseOption): SessionSelection {
   return { kind: 'reuse', sessionId: entry.sessionId };
 }
 
-/** The Sessions the dialog offers to continue: the shown ones, and the one the owner picked. */
+/**
+ * The Sessions the dialog offers to continue: the shown ones, and the one the owner chose. A chosen
+ * Session the Runtime no longer lists stays as it was chosen, unavailable (`withdrawn`): an explicit
+ * choice is never replaced by another one on its own.
+ */
 function offeredReuse(
   options: SessionOptions,
   picked: SessionSelection | undefined,
+  launch: SessionReuseOption['launch'] | undefined,
 ): readonly SessionReuseOption[] {
   const shown = shownReuse(options);
-
-  return options.reuse.filter(
+  const offered = options.reuse.filter(
     (entry) =>
       shown.includes(entry) || (picked?.kind === 'reuse' && picked.sessionId === entry.sessionId),
   );
+  if (
+    picked?.kind !== 'reuse' ||
+    launch === undefined ||
+    offered.some((entry) => entry.sessionId === picked.sessionId)
+  ) {
+    return offered;
+  }
+
+  return [...offered, withdrawn(picked.sessionId, launch)];
+}
+
+/** A chosen Session the Runtime no longer offers: shown as chosen, with why, never startable. */
+function withdrawn(sessionId: string, launch: SessionReuseOption['launch']): SessionReuseOption {
+  return {
+    sessionId,
+    source: 'group',
+    origin: { step: '', stepTitle: '', attempt: 0 },
+    available: false,
+    launch,
+  };
 }
 
 /**
@@ -180,20 +204,23 @@ export function AgentStartDialog({
     ? t('workflowExecution.agent.role', { name: archetypeName })
     : undefined;
   const mode = option ? sessionModeOf(option) : 'fresh';
-  // Where the attempt works (ADR 0030): the owner's pick, else the workflow's preferred Session. A
-  // Continue of the active attempt has no choice (its own Session).
+  // Where the attempt works (ADR 0030): an explicit choice (the action that opened the dialog, or
+  // the owner's pick) stays chosen whatever the Runtime says later, with why it cannot start; only a
+  // dialog opened without one (the Now block) starts from the workflow's preference. A Continue of
+  // the active attempt has no choice (its own Session).
   const [pickedSession, setPickedSession] = useState<SessionSelection | undefined>(initialSession);
   const sessionLabelId = useId();
   const sessionOptions = option?.session;
-  const reuseChoices = sessionOptions ? offeredReuse(sessionOptions, pickedSession) : [];
+  const reuseChoices = sessionOptions
+    ? offeredReuse(sessionOptions, pickedSession, launch ?? undefined)
+    : [];
   const selection: SessionSelection | undefined = sessionOptions
-    ? pickedSession !== undefined &&
-      (pickedSession.kind === 'fresh' ||
-        reuseChoices.some((entry) => sameSelection(pickedSession, reuseSelectionOf(entry))))
-      ? pickedSession
-      : initialSelection(sessionOptions)
+    ? (pickedSession ?? initialSelection(sessionOptions))
     : undefined;
-  const continued = sessionOptions && selection ? reuseOf(sessionOptions, selection) : undefined;
+  const continued =
+    selection?.kind === 'reuse'
+      ? reuseChoices.find((entry) => entry.sessionId === selection.sessionId)
+      : undefined;
   const fresh = mode === 'fresh' && continued === undefined;
 
   const providers = useQuery({
@@ -330,17 +357,22 @@ export function AgentStartDialog({
   // The role as the definitions name it ("Reviewer"), in the reasons that are about its settings.
   const settingsRole = archetypeName || role;
   const unavailableWhy = (entry: SessionReuseOption): string =>
-    ({
-      'session-policy': t('workflowExecution.agent.session.unavailable.sessionPolicy', {
-        role: settingsRole,
-      }),
-      'provider-not-allowed': t('workflowExecution.agent.session.unavailable.providerNotAllowed', {
-        role: settingsRole,
-      }),
-      'session-missing': t('workflowExecution.agent.session.gone'),
-      'session-busy': t('workflowExecution.agent.session.unavailable.sessionBusy'),
-      'provider-not-ready': t('workflowExecution.agent.session.unavailable.providerNotReady'),
-    })[entry.reason ?? 'session-missing'];
+    sessionOptions?.reuse.some((listed) => listed.sessionId === entry.sessionId) === false
+      ? t('workflowExecution.agent.session.unavailable.notOffered')
+      : {
+          'session-policy': t('workflowExecution.agent.session.unavailable.sessionPolicy', {
+            role: settingsRole,
+          }),
+          'provider-not-allowed': t(
+            'workflowExecution.agent.session.unavailable.providerNotAllowed',
+            {
+              role: settingsRole,
+            },
+          ),
+          'session-missing': t('workflowExecution.agent.session.gone'),
+          'session-busy': t('workflowExecution.agent.session.unavailable.sessionBusy'),
+          'provider-not-ready': t('workflowExecution.agent.session.unavailable.providerNotReady'),
+        }[entry.reason ?? 'session-missing'];
   const unavailableText = (entry: SessionReuseOption): string | undefined => {
     if (entry.available) {
       return undefined;

@@ -6,6 +6,7 @@ import type { SessionWorkflowNoticeContext } from '../../../sessions';
 import { TextAction } from '../../../../shared/actions';
 import { useOpenSession } from '../../execution/agent/useOpenSession';
 import {
+  nextStepActionDescription,
   nextStepActionLabel,
   nextStepActions,
   nextStepOffer,
@@ -256,6 +257,7 @@ export function StepOutcomeNotice({
               key={action.kind}
               size="sm"
               variant={action.primary ? 'primary' : 'secondary'}
+              title={nextStepActionDescription(t, action)}
               onClick={() => onRun({ ...offer.start, session: action.selection })}
             >
               {nextStepActionLabel(t, action)}

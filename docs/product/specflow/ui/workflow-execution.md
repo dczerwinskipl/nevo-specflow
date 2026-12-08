@@ -542,7 +542,11 @@ started.") with **Check again** inside the alert. Then, in order:
    the run's latest one when an earlier one is offered beside it. At most two sessions are offered:
    the run's latest one and the one the step's session group prefers. The workflow's preferred
    choice is selected when the dialog opens; a notice action preselects its own (**Continue here**
-   the session in view). A session the role may never continue is not listed. The preferred one is
+   the session in view). A session the owner chose (in the notice or in the dialog) stays selected:
+   when the check no longer offers it, or it becomes busy or gone while the dialog is open, it stays
+   as a disabled segment with its reason, the start is disabled, and **New session** is one click
+   away; the dialog never switches to another choice by itself. A session the role may never
+   continue is not listed. The preferred one is
    listed even when it cannot be continued now (gone, busy, not the role's own, its agent not
    ready): then it is a disabled segment with its reason under the control ("Earlier session: …"),
    and **New session** is selected, so the dialog never ends on a disabled start for it. **New
@@ -552,10 +556,12 @@ started.") with **Check again** inside the alert. Then, in order:
      "Starting a Session") and the model picker, preselected from the
      agent role's settings ("Your choice applies to this attempt only"). While the agents load it
      says so; when they cannot be listed it says the attempt starts with the preselected agent.
-   - **A session to continue** (its title, a link): read-only, with its agent and model and why
-     ("the session did <step> before, so the agent keeps what it learned there. Its agent and model
-     stay as they are."), and the session's own work mode ("The agent works in the
-     Auto mode.", the provider's title) when the provider still lists it. A new session states its
+   - **A session to continue**: read-only, the selected session itself: its agent (the provider's
+     icon and name) with "model · effort" under it, then the session icon and its title as a link
+     (its own title, else "Implementation · attempt 2"), then "The agent keeps the history of this
+     conversation." (or why it cannot be continued now), and the session's own work mode ("The
+     agent works in the Auto mode.", the provider's title) when the provider still lists it. The
+     summary always describes the selected segment. A new session states its
      mode the same way when the Runtime names it for the preselected agent and model.
 3. **Commit disclosure**, always once the check is read: an info note with the commit icon, "When
    the agent finishes, SpecFlow commits its work on `<branch>` as one commit; changes of others are
@@ -751,13 +757,16 @@ workflow took the result:
   from the project's configuration and are not translated. At most two starts (ADR 0030), the
   workflow's preferred one primary and last: **Run in a new session** when only a new session can
   start, and also when the preferred session cannot be continued now (the dialog says why);
-  otherwise **New session** and **Continue here** (this session) or **Continue the earlier
-  session** (another session of the run). A new session that cannot start now is not offered beside
-  a session that can be continued. Each opens the start dialog with its own choice selected;
+  otherwise **New session** and **Continue here** (this session) or **Earlier session** (another
+  session of the run; the tooltip says "Continue the earlier session"). Only starts that are
+  available are offered: when no new session may start, the notice continues the session that can
+  be continued. "A new session may start" is the definitions' answer, not the preselected agent's
+  readiness: a down agent is the dialog's to explain, where another agent can be picked. Each opens the start dialog with its own choice selected;
   a third choice is only in the dialog. The starts sit beside the
   lines at its own width where the notice is wide enough (24rem of the notice's own width, so also
-  a Session beside an open preview), and under them at the full width in a narrower notice (a
-  phone), so the lines keep the whole width. It opens the same start dialog as the Now block whenever the step's executors
+  a Session beside an open preview), and under them in a narrower notice (a phone), so the lines
+  keep the whole width: two starts share one row at equal widths (secondary left, primary right)
+  and stack only when their labels do not fit (320 px, long names). It opens the same start dialog as the Now block whenever the step's executors
   include an agent: an agent that cannot start yet (none chosen for the role, a dirty checkout…) is
   explained by the dialog before anything is sent, and where the owner may choose one the dialog
   lets them. A step only the owner does gets no button: its preview leads to the step. A start held

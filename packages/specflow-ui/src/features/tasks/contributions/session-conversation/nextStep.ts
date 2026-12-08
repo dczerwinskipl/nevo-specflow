@@ -1,12 +1,7 @@
 import type { TFunction } from 'i18next';
 import type { SessionSelection, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { archetypeTitle, offersAgent } from '../../execution/agent/agentOption';
-import {
-  availableReuse,
-  preferredUsable,
-  reuseSelection,
-  sameSelection,
-} from '../../execution/agent/sessionChoice';
+import { availableReuse, reuseSelection } from '../../execution/agent/sessionChoice';
 import type { SessionAttempt } from './sessionStepState';
 
 /** The step the workflow offers next (`ready` / `not-started`), as the projection names it. */
@@ -77,37 +72,44 @@ const FRESH: SessionSelection = { kind: 'fresh' };
 
 export function nextStepActions(next: StartableStep, sessionId: string): readonly NextStepAction[] {
   const options = next.agent.session;
+  const run: NextStepAction = { kind: 'run-fresh', selection: FRESH, primary: true };
+  // What can start now, before any preference: a new Session, and the Sessions to continue.
   const available = options ? availableReuse(options) : [];
-  // Only a new Session: none can be continued now, or the preferred one cannot (said in the dialog;
-  // starting a new one instead is the owner's explicit choice, never a fallback of its own).
-  if (
-    !options ||
-    available.length === 0 ||
-    (options.preferred.kind === 'reuse' && !preferredUsable(options))
-  ) {
-    return [{ kind: 'run-fresh', selection: FRESH, primary: true }];
+  const fresh = options === undefined || options.canStartFresh;
+  // Nothing to continue: a new Session (when it cannot start either, its dialog says why).
+  if (!options || available.length === 0) {
+    return [run];
+  }
+
+  const preferred = options.preferred;
+  const preferredReuse =
+    preferred.kind === 'reuse'
+      ? available.find((entry) => entry.sessionId === preferred.sessionId)
+      : undefined;
+  // The preferred Session cannot be continued now: a new Session is the owner's explicit choice
+  // (decision 5), the other Session stays in the dialog. Without a new Session, the other one.
+  if (preferred.kind === 'reuse' && preferredReuse === undefined && fresh) {
+    return [run];
   }
 
   // The preferred Session, else the one the owner looks at, else the run's latest one.
   const reuse =
-    available.find((entry) => sameSelection(options.preferred, reuseSelection(entry))) ??
-    available.find((entry) => entry.sessionId === sessionId) ??
-    available[0]!;
-  const freshPreferred = options.preferred.kind === 'fresh' && options.canStartFresh;
+    preferredReuse ?? available.find((entry) => entry.sessionId === sessionId) ?? available[0]!;
+  const freshPreferred = preferred.kind === 'fresh' && fresh;
   const continued: NextStepAction = {
     kind: reuse.sessionId === sessionId ? 'here' : 'earlier',
     selection: reuseSelection(reuse),
     primary: !freshPreferred,
   };
   // A new Session that cannot start now is not offered beside one that can be continued.
-  if (!options.canStartFresh) {
+  if (!fresh) {
     return [continued];
   }
 
-  const fresh: NextStepAction = { kind: 'fresh', selection: FRESH, primary: freshPreferred };
+  const newSession: NextStepAction = { kind: 'fresh', selection: FRESH, primary: freshPreferred };
 
   // The primary one last, as in every footer and notice.
-  return freshPreferred ? [continued, fresh] : [fresh, continued];
+  return freshPreferred ? [continued, newSession] : [newSession, continued];
 }
 
 export function nextStepActionLabel(t: TFunction, action: NextStepAction): string {
@@ -120,8 +122,18 @@ export function nextStepActionLabel(t: TFunction, action: NextStepAction): strin
     case 'here':
       return t('workflowExecution.sessionNotice.next.continueHere');
     case 'earlier':
-      return t('workflowExecution.sessionNotice.next.continueEarlier');
+      return t('workflowExecution.sessionNotice.next.earlierSession');
   }
+}
+
+/** The whole meaning of a shortened label: its tooltip and accessible description (the name stays the visible label). */
+export function nextStepActionDescription(
+  t: TFunction,
+  action: NextStepAction,
+): string | undefined {
+  return action.kind === 'earlier'
+    ? t('workflowExecution.sessionNotice.next.continueEarlier')
+    : undefined;
 }
 
 /** The agent role's name from the project's configuration (not translated), or "Agent". */
@@ -166,11 +178,11 @@ export function executionLine(
   }
 
   const role = roleOf(t, next);
-  // A preferred Session that cannot be continued now is not how the step starts from here.
-  const options = next.agent.session;
-  const preferred = options && preferredUsable(options) ? options.preferred : FRESH;
+  // How the notice's primary start runs: always a start that is available now.
+  const primary =
+    nextStepActions(next, sessionId).find((action) => action.primary)?.selection ?? FRESH;
   const where =
-    preferred.kind === 'fresh' ? 'fresh' : preferred.sessionId === sessionId ? 'here' : 'reuse';
+    primary.kind === 'fresh' ? 'fresh' : primary.sessionId === sessionId ? 'here' : 'reuse';
   const agent = {
     here: t('workflowExecution.sessionNotice.preview.execution.here', { role }),
     reuse: t('workflowExecution.sessionNotice.preview.execution.reuse', { role }),

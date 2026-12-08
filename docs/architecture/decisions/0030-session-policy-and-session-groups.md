@@ -74,7 +74,9 @@ definition that still names `session` on a transition or `independent` on an arc
    work mode). The projection, the explicit check and the start use this same resolution. Clients get
    `SessionOptions {preferred, canStartFresh, canReuseCurrent, reuse: SessionReuseOption[]}` on the
    agent option, each reuse option with `{sessionId, source, origin, available, reason?, detail?,
-launch, workMode?}`; there is no `freshOnly` or `independent` flag.
+launch, workMode?}`; there is no `freshOnly` or `independent` flag. `canStartFresh` is the
+   definitions' answer (the policy allows a new Session), not the preselected agent's readiness: with
+   that agent down, a new Session still starts with another ready agent the role allows.
 5. **The start names its Session.** A new attempt's request carries `session: {kind: 'fresh'} |
 {kind: 'reuse', sessionId}` (required; refused with Continue, which always works in its own
    Session, and resuming an attempt never chooses again). The Runtime judges the chosen Session again
@@ -94,12 +96,15 @@ launch, workMode?}`; there is no `freshOnly` or `independent` flag.
    agent's attempt) or an owner action (after a person's), never a new Session in its place.
 8. **UI.** The Session's notice and the next step's preview show at most two starts: "Run in a new
    session" when only a new Session can start, or when the preferred Session cannot be continued
-   now; otherwise "New session" and "Continue here" (the Session in view) or "Continue the earlier
-   session", the preferred one primary. The clicked action preselects its choice in the existing
+   now; otherwise "New session" and "Continue here" (the Session in view) or "Earlier session", the
+   preferred one primary. Only available starts are offered: with no new Session possible, the notice
+   continues the Session that can be continued. The clicked action preselects its choice in the existing
    start dialog, which lists every choice in a `SegmentedControl`; the Now block's Run with agent
    opens it with the preferred choice. A preferred Session that cannot be continued is a disabled
    segment with its reason and "New session" is selected instead: the owner's explicit start, never
-   a dead end and never an automatic substitute. The info line is the role's name, with "or
+   a dead end and never an automatic substitute. A Session the owner chose explicitly (in the notice
+   or the dialog) is never replaced: when it is no longer offered or can no longer be continued, it
+   stays selected, disabled with its reason, and the owner changes the choice deliberately. The info line is the role's name, with "or
    manually" when a person may do the step.
 
 ## Consequences

@@ -4,6 +4,8 @@ import type {
   AgentOption,
   AgentWorkLeftBy,
   CheckoutHold,
+  SessionOptions,
+  SessionReuseOption,
 } from '@nevo/specflow-engine';
 
 /**
@@ -81,11 +83,11 @@ type Available = Extract<AgentOption, { kind: 'available' }>;
  */
 const launchOf = (
   option: AgentOption,
-): Pick<Unavailable, 'launch' | 'independent' | 'providerRequired' | 'modelRequired'> =>
+): Pick<Unavailable, 'launch' | 'session' | 'providerRequired' | 'modelRequired'> =>
   option.kind === 'available'
     ? {
         launch: option.launch,
-        ...(option.independent ? { independent: true as const } : {}),
+        ...(option.session ? { session: option.session } : {}),
         ...(option.providerRequired ? { providerRequired: true as const } : {}),
         ...(option.modelRequired ? { modelRequired: true as const } : {}),
       }
@@ -200,12 +202,7 @@ export function withOfferedModel(
     | undefined,
 ): Available {
   const configured = option.launch.model;
-  if (
-    option.launch.session.mode !== 'fresh' ||
-    !configured ||
-    !offered?.length ||
-    offered.some((model) => model.modelId === configured)
-  ) {
+  if (!configured || !offered?.length || offered.some((model) => model.modelId === configured)) {
     return option;
   }
 
@@ -242,17 +239,16 @@ export function sessionWorkMode(
   return mode ? { providerModeId: mode.modeId, title: mode.title } : undefined;
 }
 
-/** The provider, model and effort a start uses: the owner's choice only for a fresh Session (D18). */
+/**
+ * The provider, model and effort a new Session's start uses: the owner's choice over the agent
+ * settings' (D18). A continued Session keeps its own; the start refuses a choice for it.
+ */
 export function chosenLaunch(
   launch: AgentLaunch,
   choice: { readonly provider?: string; readonly model?: string; readonly effort?: string },
-): AgentLaunch | 'not-for-a-continued-session' {
+): AgentLaunch {
   if (choice.provider === undefined && choice.model === undefined && choice.effort === undefined) {
     return launch;
-  }
-
-  if (launch.session.mode !== 'fresh') {
-    return 'not-for-a-continued-session';
   }
 
   const provider = choice.provider ?? launch.provider;
@@ -265,5 +261,86 @@ export function chosenLaunch(
     // Another provider has none of this one's models: it needs its own.
     model: choice.model ?? (provider === launch.provider ? launch.model : ''),
     ...(effort !== undefined ? { effort } : {}),
+  };
+}
+
+/**
+ * What the Runtime knows about an existing Session a new attempt could continue: whether it still
+ * exists, whether a Turn runs in it now, whether its provider can run, and the agent it runs (its own
+ * model, effort and work mode).
+ */
+export interface ReuseFacts {
+  readonly exists: boolean;
+  readonly busy?: boolean;
+  readonly provider?: AgentRuntimeFacts['provider'];
+  readonly own?: {
+    readonly model?: string;
+    readonly effort?: string;
+    readonly workMode?: { readonly providerModeId: string; readonly title: string };
+  };
+}
+
+/**
+ * A reuse option with what the Runtime knows applied (ADR 0030): the agent the Session really runs,
+ * and why it cannot be continued now when the definitions allow it (missing, busy, its provider not
+ * ready). A reason the definitions gave stays first.
+ */
+export function withReuseFacts(option: SessionReuseOption, facts: ReuseFacts): SessionReuseOption {
+  const { effort: _configured, ...launch } = option.launch;
+  const own = facts.own;
+  const described: SessionReuseOption = own
+    ? {
+        ...option,
+        launch:
+          own.model === undefined
+            ? option.launch
+            : {
+                ...launch,
+                model: own.model,
+                ...(own.effort !== undefined ? { effort: own.effort } : {}),
+              },
+        ...(own.workMode ? { workMode: own.workMode } : {}),
+      }
+    : option;
+  if (!option.available) {
+    return described;
+  }
+
+  const refused = (reason: SessionReuseOption['reason'], detail: string): SessionReuseOption => ({
+    ...described,
+    available: false,
+    reason,
+    detail,
+  });
+  if (!facts.exists) {
+    return refused('session-missing', 'This Session no longer exists.');
+  }
+
+  if (facts.busy) {
+    return refused(
+      'session-busy',
+      'A Turn is running in this Session now; it can be continued once it ends.',
+    );
+  }
+
+  if (facts.provider && !facts.provider.ready) {
+    return refused(
+      'provider-not-ready',
+      facts.provider.detail ?? `The provider ${option.launch.provider} is not ready.`,
+    );
+  }
+
+  return described;
+}
+
+/** The Session options with each reuse option judged: `canReuseCurrent` follows them. */
+export function withReuseOptions(
+  session: SessionOptions,
+  reuse: readonly SessionReuseOption[],
+): SessionOptions {
+  return {
+    ...session,
+    reuse,
+    canReuseCurrent: reuse.some((entry) => entry.source === 'current' && entry.available),
   };
 }

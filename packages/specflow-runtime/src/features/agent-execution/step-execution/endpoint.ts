@@ -241,7 +241,7 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
         },
       },
       refusing(async (request, reply) => {
-        const { requestId, expected, provider, model, effort, message } = request.body;
+        const { requestId, expected, provider, model, effort, message, session } = request.body;
         const progress = startProgress(options.progress?.registry, requestId);
         try {
           const result = await execution().startAgentStepExecution(
@@ -258,6 +258,7 @@ export const agentStepExecutionEndpoint: FastifyPluginCallback<AgentStepExecutio
               ...(model !== undefined ? { model } : {}),
               ...(effort !== undefined ? { effort } : {}),
               ...(message !== undefined ? { message } : {}),
+              ...(session !== undefined ? { session } : {}),
             },
             progress.hear,
           );

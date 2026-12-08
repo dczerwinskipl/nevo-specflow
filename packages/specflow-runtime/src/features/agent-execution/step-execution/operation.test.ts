@@ -23,7 +23,6 @@ const launch = {
   archetype: 'task-planner',
   provider: 'controlled',
   model: 'm',
-  session: { mode: 'fresh' as const },
 };
 const ready: ActionProjection = {
   subject,
@@ -115,6 +114,8 @@ function fakes(
     >;
     /** The Runtime has not finished its first check of the provider (it just started). */
     providerUnchecked?: boolean;
+    /** Sessions a Turn runs in now (the owner's own chat in them, for one). */
+    busy?: Set<string>;
   } = {},
 ) {
   const live: {
@@ -204,7 +205,7 @@ function fakes(
         step: 'breakdown',
         attempt: 1,
         ...(input.launch
-          ? { launch: input.launch }
+          ? { launch: { ...input.launch, session: input.launch.session.kind } }
           : attempt?.launch
             ? { launch: attempt.launch }
             : {}),
@@ -386,12 +387,13 @@ function fakes(
 
       return Promise.resolve({ turnId });
     },
-    snapshot: () => {
+    snapshot: (sessionId) => {
       const turnId = attempt?.journal.turns.at(-1)?.turnId;
 
       return Promise.resolve({
-        activeTurn:
-          live.unknown === 'session' && turnId
+        activeTurn: options.busy?.has(sessionId)
+          ? { turnId: 'chat', state: 'running' }
+          : live.unknown === 'session' && turnId
             ? { turnId, state: 'unknown' }
             : options.waiting && turnId
               ? { turnId, state: 'waitingForUser' }
@@ -492,6 +494,44 @@ const request = (requestId: string, overrides: { attempt?: number } = {}) => ({
     step: 'breakdown',
     ...(overrides.attempt !== undefined ? { attempt: overrides.attempt } : {}),
   },
+  // A new attempt names its Session; Continue works in its own.
+  ...(overrides.attempt === undefined ? { session: { kind: 'fresh' as const } } : {}),
+});
+
+/** The run is ready for the next step, which may continue these Sessions (ADR 0030). */
+const continuable = (...sessionIds: readonly string[]): ActionProjection =>
+  ({
+    subject,
+    position: {
+      kind: 'ready',
+      next: {
+        step: { id: 'breakdown', title: 'Break it down' },
+        human: true,
+        agent: {
+          kind: 'available',
+          launch,
+          session: {
+            preferred: { kind: 'reuse', sessionId: sessionIds.at(-1) },
+            canStartFresh: true,
+            canReuseCurrent: true,
+            reuse: sessionIds.map((sessionId, index) => ({
+              sessionId,
+              source: index === 0 ? 'current' : 'group',
+              origin: { step: 'plan', stepTitle: 'Plan', attempt: 1 },
+              available: true,
+              launch: { ...launch, model: 'configured' },
+            })),
+          },
+        },
+      },
+    },
+    actions: {},
+  }) as unknown as ActionProjection;
+
+/** A new attempt that continues `sessionId`. */
+const reusing = (requestId: string, sessionId: string) => ({
+  ...request(requestId),
+  session: { kind: 'reuse' as const, sessionId },
 });
 
 describe('agent step execution', () => {
@@ -838,6 +878,7 @@ describe('Hand to agent', () => {
     principal: 'owner',
     requestId,
     expected: { step: 'breakdown', attempt: 1, handOver: true as const },
+    session: { kind: 'fresh' as const },
   });
 
   it("checks the owner's attempt and starts the agent's next attempt in a fresh Session", async () => {
@@ -947,7 +988,6 @@ describe('Hand to agent', () => {
           agent: {
             kind: 'available',
             launch: { ...launch, model: '', effort: 'high' },
-            independent: true,
             modelRequired: true,
           },
         },
@@ -960,7 +1000,6 @@ describe('Hand to agent', () => {
     expect(projected.position.kind === 'ready' && projected.position.next.agent).toEqual({
       kind: 'available',
       launch: { ...launch, model: '', effort: 'high' },
-      independent: true,
       modelRequired: true,
       baseline: 'unchecked',
     });
@@ -1060,37 +1099,26 @@ describe('Hand to agent', () => {
   });
 
   it('names the model, effort and work mode a continued Session runs, not the agent settings', async () => {
-    const reuse = {
-      subject,
-      position: {
-        kind: 'ready',
-        next: {
-          step: { id: 'breakdown', title: 'Break it down' },
-          human: true,
-          agent: {
-            kind: 'available',
-            launch: {
-              ...launch,
-              model: 'claude-opus-5-5',
-              session: { mode: 'reuse', sessionId: 'earlier' },
-            },
-          },
-        },
-      },
-      actions: {},
-    } as unknown as ActionProjection;
     const { execution } = fakes({
       existing: ['earlier'],
       autoFor: ['opus'],
       sessionModel: { modelId: 'opus', effort: 'high', providerModeId: 'acceptEdits' },
     });
 
-    const projected = await execution.decorate(subject, reuse);
+    const projected = await execution.decorate(subject, continuable('earlier'));
     // The Session's own mode, even where a fresh Session would run in auto.
     expect(projected.position.kind === 'ready' && projected.position.next.agent).toMatchObject({
       kind: 'available',
-      launch: { model: 'opus', effort: 'high', session: { mode: 'reuse', sessionId: 'earlier' } },
-      workMode: { providerModeId: 'acceptEdits', title: 'Accept edits' },
+      session: {
+        reuse: [
+          {
+            sessionId: 'earlier',
+            available: true,
+            launch: { model: 'opus', effort: 'high' },
+            workMode: { providerModeId: 'acceptEdits', title: 'Accept edits' },
+          },
+        ],
+      },
     });
   });
 
@@ -1481,6 +1509,172 @@ describe("the owner's messages in the Session of an open agent attempt", () => {
     expect(await f.execution.attemptMessaging(subject, sessionId)).toMatchObject({
       messages: [{ text: 'Waiting for a slot.', state: 'queued' }],
       continueRefusal: { reason: 'agent-limit' },
+    });
+  });
+});
+
+describe('the Session a new agent attempt works in (ADR 0030)', () => {
+  const START = '00000000-0000-4000-8000-0000000000c1';
+
+  it('continues the Session the owner chose: no Session is created, the Turn runs in it', async () => {
+    const { calls, execution, attempt } = fakes({
+      before: continuable('current', 'group'),
+      existing: ['current', 'group'],
+      sessionModel: { modelId: 'opus' },
+    });
+
+    const result = await execution.startAgentStepExecution(reusing(START, 'group'));
+
+    expect(result).toMatchObject({ kind: 'started', sessionId: 'group', session: 'reuse' });
+    expect(calls.filter((call) => call.startsWith('session.create'))).toEqual([]);
+    expect(calls).toContain('session.start group');
+    // The actor names the Session and the agent it really runs; the Engine gets the selection.
+    expect(attempt()).toMatchObject({
+      journal: { actor: { details: { sessionId: 'group', model: 'opus' } } },
+      launch: { session: 'reuse' },
+    });
+  });
+
+  it('starts a new Session although one could be continued', async () => {
+    const { calls, execution } = fakes({
+      before: continuable('current'),
+      existing: ['current'],
+    });
+
+    const result = await execution.startAgentStepExecution(request(START));
+
+    expect(result).toMatchObject({ sessionId: derivedId(START, 'session'), session: 'fresh' });
+    expect(calls).toContain(`session.create ${derivedId(ATTEMPT, 'session-request')}`);
+  });
+
+  it.each<[string, Parameters<typeof fakes>[0], string]>([
+    ['no longer exists', { existing: [] }, 'session-missing'],
+    [
+      'has a Turn running in it',
+      { existing: ['current'], busy: new Set(['current']) },
+      'session-busy',
+    ],
+  ])(
+    'refuses a Session that %s, and never starts another one instead',
+    async (_name, given, reason) => {
+      const { calls, execution } = fakes({ ...given, before: continuable('current') });
+
+      const projected = await execution.decorate(subject, continuable('current'));
+      expect(projected.position.kind === 'ready' && projected.position.next.agent).toMatchObject({
+        kind: 'available',
+        session: { canReuseCurrent: false, reuse: [{ available: false, reason }] },
+      });
+      await expect(
+        execution.startAgentStepExecution(reusing(START, 'current')),
+      ).rejects.toMatchObject({
+        option: {
+          reason: 'session-unavailable',
+          session: { reuse: [{ sessionId: 'current', available: false, reason }] },
+        },
+      });
+      expect(
+        calls.filter((call) => call.startsWith('engine.start') || call.startsWith('session.')),
+      ).toEqual([]);
+    },
+  );
+
+  it('judges the Session again at the start: one that became busy after the dialog opened is refused', async () => {
+    const busy = new Set<string>();
+    const { execution, calls } = fakes({
+      before: continuable('current'),
+      existing: ['current'],
+      busy,
+    });
+    expect((await execution.check(subject)).agent).toMatchObject({
+      session: { canReuseCurrent: true, reuse: [{ available: true }] },
+    });
+
+    busy.add('current');
+
+    await expect(
+      execution.startAgentStepExecution(reusing(START, 'current')),
+    ).rejects.toMatchObject({ option: { reason: 'session-unavailable' } });
+    expect(calls).not.toContain('engine.start new');
+  });
+
+  it('refuses a Session the step cannot continue, and a reason the definitions gave', async () => {
+    const refused = continuable('current');
+    const next = (
+      refused.position as unknown as { next: { agent: { session: { reuse: object[] } } } }
+    ).next;
+    next.agent.session.reuse[0] = {
+      ...next.agent.session.reuse[0],
+      available: false,
+      reason: 'session-policy',
+    };
+    const { execution } = fakes({ before: refused, existing: ['current', 'other'] });
+
+    await expect(execution.startAgentStepExecution(reusing(START, 'other'))).rejects.toMatchObject({
+      option: { reason: 'session-unavailable' },
+    });
+    await expect(
+      execution.startAgentStepExecution(reusing('00000000-0000-4000-8000-0000000000c2', 'current')),
+    ).rejects.toMatchObject({
+      option: { reason: 'session-unavailable', session: { reuse: [{ reason: 'session-policy' }] } },
+    });
+  });
+
+  it('needs a Session for a new attempt and refuses one for Continue, or an agent for a continued Session', async () => {
+    const { execution } = fakes({ before: continuable('current'), existing: ['current'] });
+    const { session: _session, ...unnamed } = request(START);
+
+    await expect(execution.startAgentStepExecution(unnamed)).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+    });
+    await expect(
+      execution.startAgentStepExecution({ ...reusing(START, 'current'), model: 'other' }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+
+    await execution.startAgentStepExecution(reusing(START, 'current'));
+    await expect(
+      execution.startAgentStepExecution({
+        ...request('00000000-0000-4000-8000-0000000000c3', { attempt: 1 }),
+        session: { kind: 'fresh' },
+      }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+  });
+
+  it('replays a retry that chose the same Session, and refuses one that chose another', async () => {
+    const { execution, calls } = fakes({
+      before: continuable('current', 'group'),
+      existing: ['current', 'group'],
+    });
+    const started = await execution.startAgentStepExecution(reusing(START, 'group'));
+
+    await expect(execution.startAgentStepExecution(reusing(START, 'group'))).resolves.toEqual(
+      started,
+    );
+    await expect(
+      execution.startAgentStepExecution(reusing(START, 'current')),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CONFLICT' });
+    await expect(execution.startAgentStepExecution(request(START))).rejects.toMatchObject({
+      code: 'WORKFLOW_STATE_CONFLICT',
+    });
+    expect(calls.filter((call) => call.startsWith('engine.start'))).toHaveLength(1);
+  });
+
+  it('starts one new attempt in a Session at a time', async () => {
+    const { execution } = fakes({
+      before: continuable('current'),
+      existing: ['current'],
+      running: true,
+    });
+
+    const [first, second] = await Promise.allSettled([
+      execution.startAgentStepExecution(reusing(START, 'current')),
+      execution.startAgentStepExecution(reusing('00000000-0000-4000-8000-0000000000c4', 'current')),
+    ]);
+
+    expect(first.status).toBe('fulfilled');
+    // The second is judged after the first started: the run is no longer ready for the step.
+    expect(second).toMatchObject({
+      status: 'rejected',
+      reason: { code: 'WORKFLOW_ATTEMPT_MISMATCH' },
     });
   });
 });

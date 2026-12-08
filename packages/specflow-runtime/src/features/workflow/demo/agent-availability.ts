@@ -16,7 +16,7 @@ export function demoAgentAvailability(
     return Promise.resolve(projection);
   }
 
-  const { launch, independent } = position.next.agent;
+  const { launch, session } = position.next.agent;
 
   return Promise.resolve({
     ...projection,
@@ -29,7 +29,7 @@ export function demoAgentAvailability(
           reason: 'demo',
           detail: 'The demo runs no agent.',
           launch,
-          ...(independent ? { independent } : {}),
+          ...(session ? { session } : {}),
         },
       },
     },

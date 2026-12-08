@@ -17,6 +17,7 @@ import {
   type AgentLaunch,
   type AgentOption,
   type ExpectedPosition,
+  type SessionSelection,
   type WorkflowSubject,
   type AgentAttemptJournal,
   pendingAgentOwnerMessages,
@@ -33,8 +34,11 @@ import {
   chosenLaunch,
   sessionWorkMode,
   withOfferedModel,
+  withReuseFacts,
+  withReuseOptions,
   withRuntimeReasons,
   type AgentRuntimeFacts,
+  type ReuseFacts,
 } from './availability';
 import type { ActiveAgentAttempt, AgentBrief, AgentStepEngine } from './engine-port';
 import {
@@ -102,6 +106,10 @@ export interface AgentStepExecutionRequest {
   readonly model?: string;
   readonly effort?: string;
   readonly message?: string;
+  /**
+   * Where a new attempt works (ADR 0030): required for one, refused for Continue (its own Session).
+   */
+  readonly session?: SessionSelection;
 }
 
 const RUNTIME_ACTOR = 'runtime-agent-execution';
@@ -135,6 +143,12 @@ export function requestDigestOf(request: AgentStepExecutionRequest): string {
     request.model ?? null,
     request.effort ?? null,
     request.message ?? null,
+    // The Session chosen is part of what is asked: a retry that chose another one is not a retry.
+    request.session === undefined
+      ? null
+      : request.session.kind === 'reuse'
+        ? ['reuse', request.session.sessionId]
+        : ['fresh'],
   ];
 
   return createHash('sha256').update(JSON.stringify(payload)).digest('hex');
@@ -252,7 +266,6 @@ function continueLaunch(active: ActiveAgentAttempt): AgentLaunch {
     provider: details.provider,
     model: details.model ?? '',
     ...(active.launch?.effort !== undefined ? { effort: active.launch.effort } : {}),
-    session: { mode: 'reuse', sessionId: details.sessionId ?? '' },
   };
 }
 
@@ -390,21 +403,43 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   }
 
   /**
-   * A continued Session runs its own model, effort and work mode, not the agent settings': the
-   * launch names them, so the dialog and the attempt's actor (its commit, its hand-off) say what
-   * really runs.
+   * What the Runtime knows about an existing Session (ADR 0030): whether it exists, whether a Turn
+   * runs in it, its provider's readiness, and the agent it runs. A continued Session runs its own
+   * model, effort and work mode, not the agent settings': the launch names them, so the dialog and
+   * the attempt's actor (its commit, its hand-off) say what really runs.
    */
-  async function asContinued(option: AvailableOption): Promise<AvailableOption> {
+  async function reuseFacts(sessionId: string, provider: string): Promise<ReuseFacts> {
     const sessions = dependencies.sessions();
-    const session = option.launch.session;
-    if (session.mode !== 'reuse' || !sessions || !(await sessions.hasSession(session.sessionId))) {
+    if (!sessions || !(await sessions.hasSession(sessionId))) {
+      return { exists: false };
+    }
+
+    const snapshot = await sessions.snapshot(sessionId, RUNTIME_ACTOR);
+    const own = snapshot.session;
+    const workMode = sessionWorkMode(sessions.provider(own.providerId), own.providerModeId);
+
+    return {
+      exists: true,
+      ...(snapshot.activeTurn ? { busy: true } : {}),
+      provider: providerFacts(provider),
+      own: {
+        ...(own.modelId !== undefined ? { model: own.modelId } : {}),
+        ...(own.effort !== undefined ? { effort: own.effort } : {}),
+        ...(workMode ? { workMode } : {}),
+      },
+    };
+  }
+
+  /** Continue: the attempt's own Session runs its own model, effort and work mode. */
+  async function asContinued(option: AvailableOption, sessionId: string): Promise<AvailableOption> {
+    const facts = await reuseFacts(sessionId, option.launch.provider);
+    const own = facts.own;
+    if (!own) {
       return option;
     }
 
-    const own = (await sessions.snapshot(session.sessionId, RUNTIME_ACTOR)).session;
-    const workMode = sessionWorkMode(sessions.provider(own.providerId), own.providerModeId);
-    const continued = workMode ? { ...option, workMode } : option;
-    if (own.modelId === undefined) {
+    const continued = own.workMode ? { ...option, workMode: own.workMode } : option;
+    if (own.model === undefined) {
       return continued;
     }
 
@@ -414,10 +449,32 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       ...continued,
       launch: {
         ...launch,
-        model: own.modelId,
+        model: own.model,
         ...(own.effort !== undefined ? { effort: own.effort } : {}),
       },
     };
+  }
+
+  /**
+   * A new attempt's option as the Runtime judges it: the fresh launch's model as the provider
+   * offers it, its work mode, and every Session it could continue with what the Runtime knows of it.
+   */
+  async function asNew(option: AvailableOption): Promise<AvailableOption> {
+    const described = dependencies.sessions()?.provider(option.launch.provider);
+    const offered = withOfferedModel(option, described?.models);
+    const mode = offered.launch.model ? workModeFor(described, offered.launch.model) : undefined;
+    const fresh = mode ? { ...offered, workMode: mode } : offered;
+    if (!fresh.session) {
+      return fresh;
+    }
+
+    const reuse = await Promise.all(
+      fresh.session.reuse.map(async (entry) =>
+        withReuseFacts(entry, await reuseFacts(entry.sessionId, entry.launch.provider)),
+      ),
+    );
+
+    return { ...fresh, session: withReuseOptions(fresh.session, reuse) };
   }
 
   /** The slots of the project's limit taken now, and how many by a crashed attempt's claim. */
@@ -434,12 +491,16 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
   /**
    * The option with the Runtime's reasons. `checkout` reads the checkout's baseline (Git): the
    * explicit check and the start; the projection never does and says `baseline: unchecked`.
+   * `start`: what the option is judged for. `continue` the active attempt in its own Session; a new
+   * attempt in the Session the owner chose (the start), or in any it may (the projection and the
+   * check: a provider that cannot run only rules out a new Session while another can be continued).
    */
   async function judged(
     given: AgentOption,
     subject: WorkflowSubject,
     expected: ExpectedPosition,
     checkout: boolean,
+    start: { readonly continue: string } | { readonly session?: SessionSelection } = {},
   ): Promise<AgentOption> {
     if (given.kind === 'unavailable') {
       return given;
@@ -447,19 +508,27 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
 
     // A configured model the provider does not offer is no model: the owner chooses one, and the
     // unknown id is never shown.
-    const described = dependencies.sessions()?.provider(given.launch.provider);
-    const offered = withOfferedModel(await asContinued(given), described?.models);
-    const mode =
-      offered.launch.session.mode === 'fresh' && offered.launch.model
-        ? workModeFor(described, offered.launch.model)
+    const judgedOption =
+      'continue' in start ? await asContinued(given, start.continue) : await asNew(given);
+    const selection = 'session' in start ? start.session : undefined;
+    // The launch's provider is the one that runs unless the start continues another Session.
+    const launchProvider =
+      judgedOption.launch.provider !== '' && selection?.kind !== 'reuse'
+        ? providerFacts(judgedOption.launch.provider)
         : undefined;
-    const option = mode ? { ...offered, workMode: mode } : offered;
+    const continuable =
+      selection === undefined && judgedOption.session?.reuse.some((entry) => entry.available);
+    const freshBlocked = launchProvider?.ready === false && continuable === true;
+    const option: AvailableOption =
+      freshBlocked && judgedOption.session
+        ? { ...judgedOption, session: { ...judgedOption.session, canStartFresh: false } }
+        : judgedOption;
     const workspaceId = await engine.workspaceIdOf(subject.specId);
     const max = dependencies.maxConcurrentAgents;
     const facts: AgentRuntimeFacts = {
       sessions: dependencies.sessions() !== undefined,
       // No agent assigned yet (`providerRequired`): the owner's choice is judged at the start.
-      ...(option.launch.provider !== '' ? { provider: providerFacts(option.launch.provider) } : {}),
+      ...(launchProvider && !freshBlocked ? { provider: launchProvider } : {}),
       ...(workspaceId !== undefined ? { busy: await engine.busyWriter(workspaceId) } : {}),
       ...(max !== undefined ? { agents: await agentSlots(max) } : {}),
     };
@@ -578,6 +647,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       subject,
       { step: active.step, attempt: active.attempt },
       checkout,
+      { continue: active.journal.actor.details.sessionId ?? '' },
     );
   }
 
@@ -1424,8 +1494,17 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
     progress?: AgentStartProgress,
   ): Promise<AgentStepExecutionResult> {
     const run = () => startAgentStepExecutionInOperation(request, progress);
+    const operation = () => (engine.operation ? engine.operation(run) : run());
+    // A new attempt that continues a Session is judged and started one at a time with the other
+    // starts and owner messages of that Session (race protection between the check and the start);
+    // the Session's own Turn admission still refuses one that is busy.
+    const reused =
+      request.session?.kind === 'reuse' &&
+      (request.expected.attempt === undefined || request.expected.handOver === true)
+        ? request.session.sessionId
+        : undefined;
 
-    return engine.operation ? engine.operation(run) : run();
+    return reused === undefined ? operation() : serialized(reused, operation);
   }
 
   async function startAgentStepExecutionInOperation(
@@ -1499,6 +1578,10 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         invalid('A continued Session keeps its agent and model.');
       }
 
+      if (request.session) {
+        invalid("Continue works in the attempt's own Session; it chooses none.");
+      }
+
       const option = await continueOption(active, subject, await turnState(active), true);
       if (option.kind === 'unavailable') {
         unavailable(option, 'The agent cannot continue this attempt now.');
@@ -1535,38 +1618,83 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         unavailable(next.agent, 'An agent cannot do this step now.');
       }
 
-      const chosen = chosenLaunch(next.agent.launch, request);
-      if (chosen === 'not-for-a-continued-session') {
-        invalid(
-          'This step continues the Session that did the step before; its agent and model stay as they are.',
+      const selection = request.session;
+      if (!selection) {
+        invalid('Choose where the agent works: in a new Session or in one it continues.');
+      }
+
+      if (selection.kind === 'fresh') {
+        const chosen = chosenLaunch(next.agent.launch, request);
+        if (!chosen.provider) {
+          invalid('Choose an agent and its model: the agent settings name no agent for this step.');
+        }
+
+        if (!chosen.model) {
+          invalid(`Choose a model for ${chosen.provider}.`);
+        }
+
+        // Judged with the agent the owner chose, the checkout's baseline included.
+        const option = await judged(
+          { ...next.agent, launch: chosen },
+          subject,
+          next.expected,
+          true,
+          {
+            session: selection,
+          },
         );
-      }
+        if (option.kind === 'unavailable') {
+          unavailable(option, 'An agent cannot do this step now.');
+        }
 
-      if (!chosen.provider) {
-        invalid('Choose an agent and its model: the agent settings name no agent for this step.');
-      }
+        // Only the configured model counts as not assigned: the owner's own choice is judged by
+        // the provider (`refuseUnrunnable`), with its own reason.
+        if (option.modelRequired && request.model === undefined) {
+          invalid(
+            `Choose one of the models ${chosen.provider} offers; this agent has none assigned.`,
+          );
+        }
 
-      if (!chosen.model) {
-        invalid(`Choose a model for ${chosen.provider}.`);
-      }
+        // The configured model as judged (one the provider offers under an alias runs as it); the
+        // owner's own model as chosen, judged by the provider below (`refuseUnrunnable`).
+        launch = request.model === undefined ? option.launch : chosen;
+      } else {
+        if (request.provider ?? request.model ?? request.effort) {
+          invalid('A continued Session keeps its agent and model.');
+        }
 
-      // Judged with the agent the owner chose, the checkout's baseline included.
-      const option = await judged({ ...next.agent, launch: chosen }, subject, next.expected, true);
-      if (option.kind === 'unavailable') {
-        unavailable(option, 'An agent cannot do this step now.');
-      }
+        // Judged now, not when the dialog opened: the Session may have ended, become busy, or its
+        // provider stopped meanwhile (ADR 0030). Never another Session in its place.
+        const option = await judged(next.agent, subject, next.expected, true, {
+          session: selection,
+        });
+        if (option.kind === 'unavailable') {
+          unavailable(option, 'An agent cannot do this step now.');
+        }
 
-      // Only the configured model counts as not assigned: the owner's own choice is judged by the
-      // provider (`refuseUnrunnable`), with its own reason.
-      if (option.modelRequired && request.model === undefined) {
-        invalid(
-          `Choose one of the models ${chosen.provider} offers; this agent has none assigned.`,
+        const reuse = option.session?.reuse.find(
+          (entry) => entry.sessionId === selection.sessionId,
         );
+        if (!reuse?.available) {
+          unavailable(
+            {
+              kind: 'unavailable',
+              reason: 'session-unavailable',
+              detail:
+                reuse?.detail ??
+                (reuse
+                  ? 'The agent settings do not let this step continue that Session.'
+                  : 'That Session is not one this step can continue.'),
+              launch: option.launch,
+              ...(option.session ? { session: option.session } : {}),
+            },
+            'The agent cannot continue that Session now.',
+          );
+        }
+
+        launch = reuse.launch;
       }
 
-      // The configured model as judged (one the provider offers under an alias runs as it); the
-      // owner's own model as chosen, judged by the provider below (`refuseUnrunnable`).
-      launch = request.model === undefined ? option.launch : chosen;
       // Recorded only as the attempt records can hold it (1 to 200 characters).
       const recordable = (title: string | undefined) =>
         title && Array.from(title).length <= 200 ? title : undefined;
@@ -1584,8 +1712,8 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           model: launch.model,
           ...(modelTitle !== undefined ? { modelTitle } : {}),
           sessionId:
-            launch.session.mode === 'reuse'
-              ? launch.session.sessionId
+            selection.kind === 'reuse'
+              ? selection.sessionId
               : derivedId(request.requestId, 'session'),
         },
       };
@@ -1598,7 +1726,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       );
     }
 
-    const fresh = launch.session.mode === 'fresh' && !continuing;
+    const fresh = !continuing && request.session?.kind === 'fresh';
     await refuseUnrunnable(sessions, { launch, actor, subject, fresh });
     const workspaceId = await engine.workspaceIdOf(subject.specId);
     if (workspaceId === undefined) {
@@ -1623,7 +1751,7 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
         ? {}
         : {
             launch: {
-              session: fresh ? 'fresh' : 'reuse',
+              session: request.session ?? { kind: 'fresh' },
               ...(launch.effort !== undefined ? { effort: launch.effort } : {}),
             },
           }),

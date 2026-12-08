@@ -1,4 +1,8 @@
-import { ATTENTION_REASONS, type AgentLaunch, type LaunchBlocker } from '../continuation/resolve';
+import {
+  ATTENTION_REASONS,
+  type ContinuationLaunch,
+  type LaunchBlocker,
+} from '../continuation/resolve';
 import type { WorkflowSubject } from '../state/model';
 import type { BlockingTask } from '../tasks/tasks';
 
@@ -123,5 +127,5 @@ export interface AttentionItem {
   readonly archetype?: string;
   readonly provider?: string;
   readonly blocker?: LaunchBlocker;
-  readonly suggestion?: AgentLaunch;
+  readonly suggestion?: ContinuationLaunch;
 }

@@ -102,8 +102,9 @@ launch, workMode?}`; there is no `freshOnly` or `independent` flag. `canStartFre
    it; with none, the notice shows "Run in a new session" alone. With no new Session possible, the
    notice continues the Session that can be continued. The clicked action preselects its choice in the existing
    start dialog, which lists every choice in a `SegmentedControl`; the Now block's Run with agent
-   opens it with the preferred choice. A preferred Session that cannot be continued is a disabled
-   segment with its reason and "New session" is selected instead: the owner's explicit start, never
+   opens it with the preferred choice. A preferred Session that cannot be continued for now (busy,
+   its provider not ready) is a disabled segment with its reason, one that never can (policy,
+   provider not allowed, gone) is not listed, and "New session" is selected instead: the owner's explicit start, never
    a dead end and never an automatic substitute. A Session the owner chose explicitly (in the notice
    or the dialog) is never replaced: when it is no longer offered or can no longer be continued, it
    stays selected, disabled with its reason, and the owner changes the choice deliberately. The info line is the role's name, with "or

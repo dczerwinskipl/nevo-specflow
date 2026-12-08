@@ -546,10 +546,10 @@ started.") with **Check again** inside the alert. Then, in order:
    when the check no longer offers it, or it becomes busy or gone while the dialog is open, it stays
    as a disabled segment with its reason, the start is disabled, and **New session** is one click
    away; the dialog never switches to another choice by itself. A session the check stops listing
-   is shown as it was last seen (its own agent, model and title, never the new session's agent). A session the role may never
-   continue is not listed. The preferred one is
-   listed even when it cannot be continued now (gone, busy, not the role's own, its agent not
-   ready): then it is a disabled segment with its reason under the control ("Earlier session: …"),
+   is shown as it was last seen (its own agent, model and title, never the new session's agent). A session that can never be
+   continued (not the role's own, its agent not allowed, gone) is not listed; with nothing else to
+   choose there is no switch at all, only the new session. The preferred one is listed while it
+   cannot be continued only for now (busy, its agent not ready): then it is a disabled segment with its reason under the control ("Earlier session: …"),
    and **New session** is selected, so the dialog never ends on a disabled start for it. **New
    session** is the owner's explicit start; automatic continuation still never starts one in its
    place.

@@ -1399,11 +1399,18 @@ export const SessionNotOwnMobile: Story = {
   globals: NARROW_VIEWPORT,
 };
 
+/** The dialog: this Session can never be the reviewer's, so only a new Session, with no switch. */
 export const SessionNotOwnDialog: Story = {
   ...SessionNotOwn,
   args: { ...SessionNotOwn.args, owner: 'workflow-step-story-session-not-own-dialog' },
   play: async ({ canvasElement }) => {
-    await playFreshInstead(canvasElement, 'Kontynuuj tutaj', /agent innej roli/);
+    const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
+    await userEvent.click(within(notice).getByRole('button', { name: 'Uruchom w nowej sesji' }));
+    const dialog = await within(document.body).findByRole('dialog');
+    await expect(
+      await within(dialog).findByRole('button', { name: 'Uruchom z agentem' }),
+    ).toBeEnabled();
+    await expect(within(dialog).queryByRole('radiogroup', { name: 'Sesja' })).toBeNull();
   },
 };
 

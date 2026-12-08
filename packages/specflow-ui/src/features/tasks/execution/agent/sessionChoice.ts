@@ -26,15 +26,23 @@ export function reuseOf(
     : undefined;
 }
 
+/** Reasons a Session cannot be continued that pass: it may be continued again in a moment. */
+const TRANSIENT_REASONS: readonly string[] = ['session-busy', 'provider-not-ready'];
+
 /**
- * The Sessions offered to continue: those that can be continued now, and the preferred one even
- * when it cannot (its reason is said, and nothing falls back to a new Session on its own). A Session
- * the role may never continue, and one that is not preferred and cannot be continued now, is not
- * offered at all.
+ * The Sessions offered to continue: those that can be continued now, and the preferred one while it
+ * cannot only for now (busy, its provider not ready: its reason is said, and nothing falls back to a
+ * new Session on its own). A Session that can never be continued (not the role's own, its provider
+ * not allowed, gone) is not offered at all, nor is one that is not preferred and cannot be
+ * continued now. An explicit choice the owner made is kept by the start dialog itself.
  */
 export function shownReuse(options: SessionOptions): readonly SessionReuseOption[] {
   return options.reuse.filter(
-    (entry) => entry.available || sameSelection(options.preferred, reuseSelection(entry)),
+    (entry) =>
+      entry.available ||
+      (sameSelection(options.preferred, reuseSelection(entry)) &&
+        entry.reason !== undefined &&
+        TRANSIENT_REASONS.includes(entry.reason)),
   );
 }
 

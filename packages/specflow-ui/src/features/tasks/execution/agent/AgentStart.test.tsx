@@ -558,28 +558,52 @@ describe('Run with agent dialog', () => {
     await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
   });
 
+  const preferredRefused = (reason: NonNullable<SessionReuseOption['reason']>): AgentOption => {
+    const session = agentOptions.reuse.session!;
+
+    return {
+      ...agentOptions.reuse,
+      session: {
+        ...session,
+        canReuseCurrent: false,
+        reuse: [{ ...session.reuse[0]!, available: false, reason }],
+      },
+    };
+  };
+
   it.each([
     ['its agent is not ready', 'provider-not-ready', /The agent of this session cannot run now/],
-    ['it is no longer the role’s own', 'session-policy', /an agent of another role worked in it/],
-    ['it is gone', 'session-missing', /This session no longer exists\./],
+    ['a turn runs in it', 'session-busy', /A turn is running in this session now/],
   ] as const)(
-    'never ends on a disabled start when the preferred Session cannot be continued because %s',
+    'shows the preferred Session disabled, with why, while it cannot be continued for now: %s',
     async (_, reason, why) => {
-      const session = agentOptions.reuse.session!;
-      const refused: AgentOption = {
-        ...agentOptions.reuse,
-        session: {
-          ...session,
-          canReuseCurrent: false,
-          reuse: [{ ...session.reuse[0]!, available: false, reason }],
-        },
-      };
+      const refused = preferredRefused(reason);
       renderNow(refused, {
         checkAgentExecution: () => Promise.resolve(checkOf(refused)),
         startAgentExecution: never,
       });
 
       await expectFreshInstead(await openDialog(), why);
+    },
+  );
+
+  it.each([
+    ['it is no longer the role’s own', 'session-policy'],
+    ['its provider is not allowed', 'provider-not-allowed'],
+    ['it is gone', 'session-missing'],
+  ] as const)(
+    'offers no Session switch when the preferred Session can never be continued: %s',
+    async (_, reason) => {
+      const refused = preferredRefused(reason);
+      renderNow(refused, {
+        checkAgentExecution: () => Promise.resolve(checkOf(refused)),
+        startAgentExecution: never,
+      });
+
+      const dialog = await openDialog();
+      // Only a new Session can start: no switch, the new Session's agent, and the start.
+      await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
+      expect(within(dialog).queryByRole('radiogroup', { name: 'Session' })).toBeNull();
     },
   );
 
@@ -1040,6 +1064,29 @@ describe('an explicit Session choice is kept (ADR 0030)', () => {
 
     const dialog = await screen.findByRole('dialog');
     await expectKeptBlocked(dialog, /A turn is running in this session now/);
+  });
+
+  it('keeps a Session the notice chose that is gone by the time the check reads it', async () => {
+    const option = agentOptions['fresh-or-current'];
+    const gone: AgentOption = {
+      ...option,
+      session: {
+        ...option.session!,
+        canReuseCurrent: false,
+        reuse: option.session!.reuse.map((entry) => ({
+          ...entry,
+          available: false,
+          reason: 'session-missing' as const,
+        })),
+      },
+    };
+    renderNoticeDialog(chosen, {
+      checkAgentExecution: () => Promise.resolve(checkOf(gone)),
+      startAgentExecution: never,
+    });
+
+    const dialog = await screen.findByRole('dialog');
+    await expectKeptBlocked(dialog, /This session no longer exists\./);
   });
 
   it('keeps the chosen Session when it is withdrawn after the dialog opened', async () => {

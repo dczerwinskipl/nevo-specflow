@@ -100,7 +100,8 @@ function reuseSelectionOf(entry: SessionReuseOption): SessionSelection {
 }
 
 /**
- * The Sessions the dialog offers to continue: the shown ones, and the one the owner chose. A chosen
+ * The Sessions the dialog offers to continue: the shown ones, and the selected one (the owner's
+ * choice, or the only one left when nothing else can start). A chosen
  * Session the Runtime no longer lists stays as it was last seen, unavailable: an explicit
  * choice is never replaced by another one on its own.
  */
@@ -220,19 +221,21 @@ export function AgentStartDialog({
       seenReuse.current.set(entry.sessionId, entry);
     }
   }, [sessionOptions]);
-  const reuseChoices = sessionOptions
-    ? offeredReuse(
-        sessionOptions,
-        pickedSession,
-        pickedSession?.kind === 'reuse'
-          ? (sessionOptions.reuse.find((entry) => entry.sessionId === pickedSession.sessionId) ??
-              seenReuse.current.get(pickedSession.sessionId))
-          : undefined,
-      )
-    : [];
   const selection: SessionSelection | undefined = sessionOptions
     ? (pickedSession ?? initialSelection(sessionOptions))
     : undefined;
+  // The shown Sessions, and the selected one: the owner's explicit choice, or the only choice left
+  // when nothing else can start (said as blocked, with its reason).
+  const reuseChoices = sessionOptions
+    ? offeredReuse(
+        sessionOptions,
+        selection,
+        selection?.kind === 'reuse'
+          ? (sessionOptions.reuse.find((entry) => entry.sessionId === selection.sessionId) ??
+              seenReuse.current.get(selection.sessionId))
+          : undefined,
+      )
+    : [];
   const continued =
     selection?.kind === 'reuse'
       ? reuseChoices.find((entry) => entry.sessionId === selection.sessionId)

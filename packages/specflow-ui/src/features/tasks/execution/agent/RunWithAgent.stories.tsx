@@ -210,13 +210,14 @@ export const ModelNotOffered: Story = {
   },
 };
 
-/** The Session to continue no longer exists: said, and a new Session is selected instead. */
+/** The Session to continue no longer exists: it is not offered, and a new Session starts. */
 export const SessionUnavailable: Story = {
   args: { scenario: 'agent-session-gone' },
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
-    await expect(within(dialog).getByText(/This session no longer exists\./)).toBeVisible();
     await waitFor(() => expectFooter(dialog, true), wait);
+    await expect(within(dialog).queryByRole('radiogroup', { name: 'Session' })).toBeNull();
+    await expect(within(dialog).queryByText(/This session no longer exists\./)).toBeNull();
   },
 };
 

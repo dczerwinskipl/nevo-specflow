@@ -125,13 +125,19 @@ export const ThreeSessionChoices: Story = {
   },
 };
 
-/** The group's Session is busy: said, Run with agent waits; a new Session only by choice. */
+/**
+ * The group's Session is busy: a new Session is selected (the owner's start, never one of its own),
+ * the busy one stays in view, disabled, with why.
+ */
 export const PreferredSessionBusy: Story = {
   args: { scenario: 'agent-reuse-busy' },
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
+    const choice = await within(dialog).findByRole('radiogroup', { name: 'Session' });
+    await expect(within(choice).getByRole('radio', { name: 'New session' })).toBeChecked();
+    await expect(within(choice).getByRole('radio', { name: 'Earlier session' })).toBeDisabled();
     await expect(within(dialog).getByText(/A turn is running in this session now/)).toBeVisible();
-    await expectFooter(dialog, false);
+    await waitFor(() => expectFooter(dialog, true), wait);
   },
 };
 
@@ -201,13 +207,13 @@ export const ModelNotOffered: Story = {
   },
 };
 
-/** The Session to continue no longer exists; SpecFlow does not start another in its place. */
+/** The Session to continue no longer exists: said, and a new Session is selected instead. */
 export const SessionUnavailable: Story = {
   args: { scenario: 'agent-session-gone' },
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement);
     await expect(within(dialog).getByText(/This session no longer exists\./)).toBeVisible();
-    await expectFooter(dialog, false);
+    await waitFor(() => expectFooter(dialog, true), wait);
   },
 };
 

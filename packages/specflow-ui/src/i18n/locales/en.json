@@ -2774,7 +2774,8 @@
           "providerNotAllowed": "The {{role}} settings do not include the agent of this session.",
           "sessionBusy": "A turn is running in this session now. It can be continued once the turn ends.",
           "providerNotReady": "The agent of this session cannot run now.",
-          "freshInstead": "Choose New session to start the step in a new session instead."
+          "freshInstead": "Choose New session to start the step in a new session instead.",
+          "segment": "{{session}}: {{why}}"
         }
       },
       "commit": "When the agent finishes, SpecFlow commits its work on <code>{{branch}}</code> as one commit; changes of others are never included.",

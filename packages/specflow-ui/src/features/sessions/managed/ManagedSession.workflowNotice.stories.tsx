@@ -3,7 +3,12 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-router';
 import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
-import type { AgentOption, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type {
+  AgentOption,
+  SessionOptions,
+  SessionReuseOption,
+  WorkflowActionProjection,
+} from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowRouter } from '../../../app/router';
 import { settleViewport } from '../../../test-support/viewportSettle.stories-support';
 import {
@@ -99,6 +104,7 @@ type Next =
   | 'session-fresh-or-earlier'
   | 'session-three'
   | 'session-busy'
+  | 'session-not-own'
   | 'session-long-names'
   | 'long-purpose'
   | 'long-names'
@@ -164,6 +170,113 @@ function nextWith(agent?: AgentOption, purpose?: string): WorkflowActionProjecti
   };
 }
 
+/**
+ * The Session choices of ADR 0030, as the shipped definitions make them (the reviewer is `own`, each
+ * step has its own group). Every agent here runs Claude Opus 5.5, the model this Session runs.
+ */
+const OPUS = { provider: 'claude', model: 'claude-opus-5-5', effort: 'high' } as const;
+const REVIEW_SESSION_ID = 's-review-1';
+const FRONTEND_SESSION_ID = 's-frontend-1';
+
+function sessionOption(archetype: string, session: SessionOptions): AgentOption {
+  return { kind: 'available', launch: { archetype, ...OPUS }, session, baseline: 'unchecked' };
+}
+
+function reuseOf(
+  archetype: string,
+  sessionId: string,
+  source: SessionReuseOption['source'],
+  origin: SessionReuseOption['origin'],
+  extra: Partial<SessionReuseOption> = {},
+): SessionReuseOption {
+  return {
+    sessionId,
+    source,
+    origin,
+    available: true,
+    launch: { archetype, ...OPUS },
+    ...extra,
+  };
+}
+
+const THIS_IMPLEMENTATION = { step: 'implement', stepTitle: 'Implementation', attempt: 2 };
+const FIRST_REVIEW = { step: 'review', stepTitle: 'Review', attempt: 1 };
+
+/** This Session is the implementer's: the reviewer (`own`) may never continue it. */
+const authorsSession = reuseOf('reviewer', SESSION_ID, 'current', THIS_IMPLEMENTATION, {
+  available: false,
+  reason: 'session-policy',
+});
+
+/** The next step with another id and title (and its agent option). */
+function nextAs(
+  step: { readonly id: string; readonly title: string },
+  agent: AgentOption,
+): WorkflowActionProjection {
+  const base = nextWith(agent);
+  if (base.position.kind !== 'ready') {
+    return base;
+  }
+
+  return {
+    ...base,
+    position: {
+      ...base.position,
+      next: { ...base.position.next, step: { ...base.position.next.step, ...step } },
+    },
+  };
+}
+
+/**
+ * A step of another role after Implementation, in its own group with no Session yet (a technical
+ * writer, `any`): a new Session is preferred, and this one may be continued.
+ */
+const documentationNext = sessionOption('technical-writer', {
+  preferred: { kind: 'fresh' },
+  canStartFresh: true,
+  canReuseCurrent: true,
+  reuse: [reuseOf('technical-writer', SESSION_ID, 'current', THIS_IMPLEMENTATION)],
+});
+
+/** A re-review after a requested change: the reviewer's own earlier Session is preferred. */
+const reReviewNext = (group: Partial<SessionReuseOption> = {}) =>
+  sessionOption('reviewer', {
+    preferred: { kind: 'reuse', sessionId: REVIEW_SESSION_ID },
+    canStartFresh: true,
+    canReuseCurrent: false,
+    reuse: [authorsSession, reuseOf('reviewer', REVIEW_SESSION_ID, 'group', FIRST_REVIEW, group)],
+  });
+
+/**
+ * Frontend after the backend Implementation came back from it: the Frontend group's earlier Session
+ * is preferred, this Session (the run's latest) may be continued too (`any`), or a new one.
+ */
+const frontendNext = (archetype: string) =>
+  sessionOption(archetype, {
+    preferred: { kind: 'reuse', sessionId: FRONTEND_SESSION_ID },
+    canStartFresh: true,
+    canReuseCurrent: true,
+    reuse: [
+      reuseOf(archetype, SESSION_ID, 'current', THIS_IMPLEMENTATION),
+      reuseOf(archetype, FRONTEND_SESSION_ID, 'group', {
+        step: 'frontend',
+        stepTitle: 'Frontend',
+        attempt: 1,
+      }),
+    ],
+  });
+
+/**
+ * The re-review's group prefers this Session, but the implementer continued it after a requested
+ * change, so it is no longer the reviewer's own: only a new Session can start (decision 5).
+ */
+const notOwnNext = sessionOption('reviewer', {
+  preferred: { kind: 'reuse', sessionId: SESSION_ID },
+  canStartFresh: true,
+  canReuseCurrent: false,
+  reuse: [{ ...authorsSession, origin: THIS_IMPLEMENTATION }],
+});
+
 const reviewStep = {
   id: 'review',
   title: 'Review',
@@ -193,25 +306,21 @@ function projectionAfter(next: Next): WorkflowActionProjection {
     case 'review':
       return finished;
     case 'session-fresh-or-current':
-      return nextWith(agentOptions['fresh-or-current']);
+      return nextAs({ id: 'docs', title: 'Documentation' }, documentationNext);
     case 'session-fresh-or-earlier':
-      return nextWith(agentOptions['fresh-or-earlier']);
+      return nextWith(reReviewNext());
     case 'session-three':
-      return nextWith(agentOptions['three-options']);
+      return nextAs({ id: 'frontend', title: 'Frontend' }, frontendNext('implementer-ui'));
     case 'session-busy':
-      return nextWith(agentOptions['reuse-busy']);
+      return nextWith(reReviewNext({ available: false, reason: 'session-busy' }));
+    case 'session-not-own':
+      return nextWith(notOwnNext);
     case 'session-long-names':
       return withNames(
         LONG_STEP,
-        'Gotowe do niezależnego przeglądu bezpieczeństwa i zgodności',
-        'Niezależny przegląd bezpieczeństwa i zgodności z kryteriami akceptacji',
-        {
-          ...agentOptions['three-options'],
-          launch: {
-            ...agentOptions.fresh.launch,
-            archetype: 'senior-security-and-compliance-reviewer',
-          },
-        } as AgentOption,
+        'Gotowe do implementacji interfejsu i przeglądu dostępności',
+        'Implementacja interfejsu logowania jednokrotnego z obsługą dostępności i błędów',
+        frontendNext('senior-frontend-accessibility-implementer'),
       );
     case 'long-purpose':
       return nextWith(undefined, REVIEW_PURPOSE_LONG);
@@ -694,7 +803,7 @@ export const NextStepPreview: Story = {
   play: async ({ canvasElement }) => {
     const preview = await openPreview(canvasElement);
     await expect(preview.getByRole('heading', { name: 'Review', level: 2 })).toBeVisible();
-    await expect(preview.getByText('Reviewer', { exact: true })).toBeVisible();
+    await expect(preview.getByText('Reviewer lub ręcznie', { exact: true })).toBeVisible();
     await expect(preview.getByText('Poprzedni krok')).toBeVisible();
     await expect(preview.getByText('Cel kroku')).toBeVisible();
     await expect(preview.getByText(/nie widzi tej rozmowy/)).toBeVisible();
@@ -1082,7 +1191,10 @@ export const SessionContinueHereDialog: Story = {
   },
 };
 
-/** The group's Session is busy: the notice still offers it; the dialog says why and waits. */
+/**
+ * The re-review's own earlier Session is busy: the notice offers only a new Session (the owner's
+ * explicit choice, never a start of its own); the dialog says why the earlier one cannot be continued.
+ */
 export const SessionUnavailable: Story = {
   args: {
     next: 'session-busy',
@@ -1091,10 +1203,7 @@ export const SessionUnavailable: Story = {
   },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
-    await expect(await noticeButtons(canvasElement)).toEqual([
-      'Nowa sesja',
-      'Kontynuuj wcześniejszą sesję',
-    ]);
+    await expect(await noticeButtons(canvasElement)).toEqual(['Uruchom w nowej sesji']);
   },
 };
 
@@ -1104,23 +1213,65 @@ export const SessionUnavailableMobile: Story = {
   globals: NARROW_VIEWPORT,
 };
 
-/** The dialog for the busy group Session: why it cannot be continued, Run with agent disabled. */
+/** Opens the dialog from the notice's only start: a new Session selected, the other one disabled. */
+const playFreshInstead = async (canvasElement: HTMLElement, disabled: string, why: RegExp) => {
+  const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
+  await userEvent.click(within(notice).getByRole('button', { name: 'Uruchom w nowej sesji' }));
+  const dialog = await within(document.body).findByRole('dialog');
+  const choice = await within(dialog).findByRole('radiogroup', { name: 'Sesja' });
+  await expect(within(choice).getByRole('radio', { name: 'Nowa sesja' })).toBeChecked();
+  await expect(within(choice).getByRole('radio', { name: disabled })).toBeDisabled();
+  await expect(await within(dialog).findByText(why)).toBeVisible();
+};
+
+/** The dialog: a new Session selected; the busy Session in view, disabled, with why. */
 export const SessionUnavailableDialog: Story = {
   ...SessionUnavailable,
   args: { ...SessionUnavailable.args, owner: 'workflow-step-story-session-busy-dialog' },
   play: async ({ canvasElement }) => {
-    const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
-    await userEvent.click(
-      within(notice).getByRole('button', { name: 'Kontynuuj wcześniejszą sesję' }),
-    );
-    const dialog = await within(document.body).findByRole('dialog');
-    await expect(await within(dialog).findByText(/W tej sesji trwa teraz tura/)).toBeVisible();
+    await playFreshInstead(canvasElement, 'Wcześniejsza sesja', /W tej sesji trwa teraz tura/);
   },
 };
 
 export const SessionUnavailableDialogMobile: Story = {
   ...SessionUnavailableDialog,
   args: { ...SessionUnavailableDialog.args, owner: 'workflow-step-story-session-busy-dialog-m' },
+  globals: NARROW_VIEWPORT,
+};
+
+/**
+ * The re-review's group prefers this Session, which the implementer continued after a requested
+ * change: it is no longer the reviewer's own, so only a new Session is offered.
+ */
+export const SessionNotOwn: Story = {
+  args: {
+    next: 'session-not-own',
+    owner: 'workflow-step-story-session-not-own',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    await expect(await noticeButtons(canvasElement)).toEqual(['Uruchom w nowej sesji']);
+  },
+};
+
+export const SessionNotOwnMobile: Story = {
+  ...SessionNotOwn,
+  args: { ...SessionNotOwn.args, owner: 'workflow-step-story-session-not-own-m' },
+  globals: NARROW_VIEWPORT,
+};
+
+export const SessionNotOwnDialog: Story = {
+  ...SessionNotOwn,
+  args: { ...SessionNotOwn.args, owner: 'workflow-step-story-session-not-own-dialog' },
+  play: async ({ canvasElement }) => {
+    await playFreshInstead(canvasElement, 'Kontynuuj tutaj', /agent innej roli/);
+  },
+};
+
+export const SessionNotOwnDialogMobile: Story = {
+  ...SessionNotOwnDialog,
+  args: { ...SessionNotOwnDialog.args, owner: 'workflow-step-story-session-not-own-dialog-m' },
   globals: NARROW_VIEWPORT,
 };
 

@@ -90,10 +90,43 @@ describe('the ways to start the next step (ADR 0030)', () => {
     ]);
   });
 
-  it('keeps the preferred Session that cannot be continued now: no silent new Session', () => {
-    expect(buttonsOf(agentOptions['reuse-busy'])).toEqual([
-      'New session',
-      'Continue the earlier session (primary)',
+  it.each([
+    ['busy now', { available: false, reason: 'session-busy' }],
+    ['no longer the role’s own', { available: false, reason: 'session-policy' }],
+    ['gone', { available: false, reason: 'session-missing' }],
+  ] as const)(
+    'offers only a new Session when the preferred one cannot be continued (%s), never it as primary',
+    (_, refusal) => {
+      const option = agentOptions['reuse-busy'];
+      const session = option.kind === 'available' ? option.session! : undefined;
+      const refused = {
+        ...option,
+        session: { ...session!, reuse: session!.reuse.map((entry) => ({ ...entry, ...refusal })) },
+      } as AgentOption;
+      expect(buttonsOf(refused)).toEqual(['Run in a new session (primary)']);
+    },
+  );
+
+  it('offers only a new Session even when another Session could be continued', () => {
+    const option = agentOptions['three-options'];
+    const session = option.kind === 'available' ? option.session! : undefined;
+    const refused = {
+      ...option,
+      session: {
+        ...session!,
+        reuse: session!.reuse.map((entry) =>
+          entry.source === 'group' ? { ...entry, available: false, reason: 'session-busy' } : entry,
+        ),
+      },
+    } as AgentOption;
+    expect(buttonsOf(refused)).toEqual(['Run in a new session (primary)']);
+  });
+
+  it('does not offer a new Session that cannot start beside one that can be continued', () => {
+    const option = agentOptions.reuse;
+    const session = option.kind === 'available' ? option.session! : undefined;
+    expect(buttonsOf({ ...option, session: { ...session!, canStartFresh: false } })).toEqual([
+      'Continue here (primary)',
     ]);
   });
 

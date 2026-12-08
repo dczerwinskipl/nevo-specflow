@@ -35,7 +35,7 @@ import {
   type FreshChoice,
   type SessionMode,
 } from './AgentSession';
-import { reuseName, reuseOf, sameSelection, shownReuse } from './sessionChoice';
+import { initialSelection, reuseName, reuseOf, sameSelection, shownReuse } from './sessionChoice';
 import { NO_AGENT_REASONS, archetypeTitle, optionOfRefusal } from './agentOption';
 import { useAgentStart, type AgentStartOutcome } from './useAgentStart';
 import type { StartedSessionIntent } from './startedSessionIntent';
@@ -191,7 +191,7 @@ export function AgentStartDialog({
       (pickedSession.kind === 'fresh' ||
         reuseChoices.some((entry) => sameSelection(pickedSession, reuseSelectionOf(entry))))
       ? pickedSession
-      : sessionOptions.preferred
+      : initialSelection(sessionOptions)
     : undefined;
   const continued = sessionOptions && selection ? reuseOf(sessionOptions, selection) : undefined;
   const fresh = mode === 'fresh' && continued === undefined;
@@ -327,12 +327,8 @@ export function AgentStartDialog({
         }[reuseName(sessionOptions, entry, viewedSessionId)]
       : '';
   const role = roleName ?? t('workflowExecution.agent.roleFallback');
-  const unavailableText = (entry: SessionReuseOption): string | undefined => {
-    if (entry.available) {
-      return undefined;
-    }
-
-    const why = {
+  const unavailableWhy = (entry: SessionReuseOption): string =>
+    ({
       'session-policy': t('workflowExecution.agent.session.unavailable.sessionPolicy', { role }),
       'provider-not-allowed': t('workflowExecution.agent.session.unavailable.providerNotAllowed', {
         role,
@@ -340,7 +336,13 @@ export function AgentStartDialog({
       'session-missing': t('workflowExecution.agent.session.gone'),
       'session-busy': t('workflowExecution.agent.session.unavailable.sessionBusy'),
       'provider-not-ready': t('workflowExecution.agent.session.unavailable.providerNotReady'),
-    }[entry.reason ?? 'session-missing'];
+    })[entry.reason ?? 'session-missing'];
+  const unavailableText = (entry: SessionReuseOption): string | undefined => {
+    if (entry.available) {
+      return undefined;
+    }
+
+    const why = unavailableWhy(entry);
 
     return sessionOptions?.canStartFresh
       ? `${why} ${t('workflowExecution.agent.session.unavailable.freshInstead')}`
@@ -495,11 +497,37 @@ export function AgentStartDialog({
                           {t('workflowExecution.agent.session.option.fresh')}
                         </SegmentedControl.Item>
                         {reuseChoices.map((entry) => (
-                          <SegmentedControl.Item key={entry.sessionId} value={entry.sessionId}>
+                          <SegmentedControl.Item
+                            key={entry.sessionId}
+                            value={entry.sessionId}
+                            // One that cannot be continued now stays in view with why, but is not
+                            // a choice (unless it is already the selected one).
+                            disabled={
+                              !entry.available && !sameSelection(selection, reuseSelectionOf(entry))
+                            }
+                          >
                             {reuseLabel(entry)}
                           </SegmentedControl.Item>
                         ))}
                       </SegmentedControl>
+                      {reuseChoices
+                        .filter(
+                          (entry) =>
+                            !entry.available && !sameSelection(selection, reuseSelectionOf(entry)),
+                        )
+                        .map((entry) => (
+                          <Typography
+                            key={entry.sessionId}
+                            as="p"
+                            variant="body-sm"
+                            className="text-content-secondary"
+                          >
+                            {t('workflowExecution.agent.session.unavailable.segment', {
+                              session: reuseLabel(entry),
+                              why: unavailableWhy(entry),
+                            })}
+                          </Typography>
+                        ))}
                     </div>
                   ) : null}
                   {continued ? (

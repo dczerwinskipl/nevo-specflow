@@ -64,3 +64,39 @@ export function reuseName(
     ? 'latest'
     : 'earlier';
 }
+
+/** The Sessions that can be continued now. */
+export function availableReuse(options: SessionOptions): readonly SessionReuseOption[] {
+  return options.reuse.filter((entry) => entry.available);
+}
+
+/**
+ * Whether the workflow's preferred Session can be continued now. A preferred Session that cannot
+ * is said, and starting a new one instead is the owner's explicit choice (ADR 0030 decision 3).
+ */
+export function preferredUsable(options: SessionOptions): boolean {
+  const { preferred } = options;
+
+  return preferred.kind === 'fresh'
+    ? options.canStartFresh
+    : availableReuse(options).some((entry) => entry.sessionId === preferred.sessionId);
+}
+
+/**
+ * The choice selected first when nothing was picked: the preferred one when it can start; else a
+ * new Session; else the first Session that can be continued; else the preferred one (said as
+ * blocked). Never a choice that cannot start while another can.
+ */
+export function initialSelection(options: SessionOptions): SessionSelection {
+  if (preferredUsable(options)) {
+    return options.preferred;
+  }
+
+  if (options.canStartFresh) {
+    return { kind: 'fresh' };
+  }
+
+  const first = availableReuse(options)[0];
+
+  return first ? reuseSelection(first) : options.preferred;
+}

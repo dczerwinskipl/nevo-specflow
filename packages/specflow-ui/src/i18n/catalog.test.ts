@@ -88,6 +88,8 @@ describe('message catalogues', () => {
       'create.archetype.installCommand',
       // "Model" is the same word in Polish; nothing else in the string is translatable.
       'sessions.context.sessionDetails.contextWindowScopeModelOnly',
+      // "{{session}}: {{why}}": both parts are translated where they are made.
+      'workflowExecution.agent.session.unavailable.segment',
       // "{{provider}}, model {{model}}": the same template in both languages (accepted copy).
       'sessions.list.agent',
       // "{{provider}}: {{status}}": the start screen's line about one unavailable agent.

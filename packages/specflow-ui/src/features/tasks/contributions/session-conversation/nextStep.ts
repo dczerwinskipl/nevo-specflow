@@ -1,7 +1,12 @@
 import type { TFunction } from 'i18next';
 import type { SessionSelection, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { archetypeTitle, offersAgent } from '../../execution/agent/agentOption';
-import { reuseSelection, sameSelection, shownReuse } from '../../execution/agent/sessionChoice';
+import {
+  availableReuse,
+  preferredUsable,
+  reuseSelection,
+  sameSelection,
+} from '../../execution/agent/sessionChoice';
 import type { SessionAttempt } from './sessionStepState';
 
 /** The step the workflow offers next (`ready` / `not-started`), as the projection names it. */
@@ -72,22 +77,33 @@ const FRESH: SessionSelection = { kind: 'fresh' };
 
 export function nextStepActions(next: StartableStep, sessionId: string): readonly NextStepAction[] {
   const options = next.agent.session;
-  const shown = options ? shownReuse(options) : [];
-  if (!options || shown.length === 0) {
+  const available = options ? availableReuse(options) : [];
+  // Only a new Session: none can be continued now, or the preferred one cannot (said in the dialog;
+  // starting a new one instead is the owner's explicit choice, never a fallback of its own).
+  if (
+    !options ||
+    available.length === 0 ||
+    (options.preferred.kind === 'reuse' && !preferredUsable(options))
+  ) {
     return [{ kind: 'run-fresh', selection: FRESH, primary: true }];
   }
 
   // The preferred Session, else the one the owner looks at, else the run's latest one.
   const reuse =
-    shown.find((entry) => sameSelection(options.preferred, reuseSelection(entry))) ??
-    shown.find((entry) => entry.sessionId === sessionId) ??
-    shown[0]!;
-  const freshPreferred = options.preferred.kind === 'fresh';
+    available.find((entry) => sameSelection(options.preferred, reuseSelection(entry))) ??
+    available.find((entry) => entry.sessionId === sessionId) ??
+    available[0]!;
+  const freshPreferred = options.preferred.kind === 'fresh' && options.canStartFresh;
   const continued: NextStepAction = {
     kind: reuse.sessionId === sessionId ? 'here' : 'earlier',
     selection: reuseSelection(reuse),
     primary: !freshPreferred,
   };
+  // A new Session that cannot start now is not offered beside one that can be continued.
+  if (!options.canStartFresh) {
+    return [continued];
+  }
+
   const fresh: NextStepAction = { kind: 'fresh', selection: FRESH, primary: freshPreferred };
 
   // The primary one last, as in every footer and notice.
@@ -150,7 +166,9 @@ export function executionLine(
   }
 
   const role = roleOf(t, next);
-  const preferred = next.agent.session?.preferred ?? FRESH;
+  // A preferred Session that cannot be continued now is not how the step starts from here.
+  const options = next.agent.session;
+  const preferred = options && preferredUsable(options) ? options.preferred : FRESH;
   const where =
     preferred.kind === 'fresh' ? 'fresh' : preferred.sessionId === sessionId ? 'here' : 'reuse';
   const agent = {

@@ -542,8 +542,12 @@ started.") with **Check again** inside the alert. Then, in order:
    the run's latest one when an earlier one is offered beside it. At most two sessions are offered:
    the run's latest one and the one the step's session group prefers. The workflow's preferred
    choice is selected when the dialog opens; a notice action preselects its own (**Continue here**
-   the session in view). A session the role may never continue is not listed; the preferred one is
-   listed even when it cannot be continued now, with the reason.
+   the session in view). A session the role may never continue is not listed. The preferred one is
+   listed even when it cannot be continued now (gone, busy, not the role's own, its agent not
+   ready): then it is a disabled segment with its reason under the control ("Earlier session: …"),
+   and **New session** is selected, so the dialog never ends on a disabled start for it. **New
+   session** is the owner's explicit start; automatic continuation still never starts one in its
+   place.
    - **New session**: the start screen's agent tiles (with each agent's account limits, full-session.md
      "Starting a Session") and the model picker, preselected from the
      agent role's settings ("Your choice applies to this attempt only"). While the agents load it
@@ -746,8 +750,10 @@ workflow took the result:
   manually" when the owner may do the step too, "You do this step." Role, step and result names come
   from the project's configuration and are not translated. At most two starts (ADR 0030), the
   workflow's preferred one primary and last: **Run in a new session** when only a new session can
-  start; otherwise **New session** and **Continue here** (this session) or **Continue the earlier
-  session** (another session of the run). Each opens the start dialog with its own choice selected;
+  start, and also when the preferred session cannot be continued now (the dialog says why);
+  otherwise **New session** and **Continue here** (this session) or **Continue the earlier
+  session** (another session of the run). A new session that cannot start now is not offered beside
+  a session that can be continued. Each opens the start dialog with its own choice selected;
   a third choice is only in the dialog. The starts sit beside the
   lines at its own width where the notice is wide enough (24rem of the notice's own width, so also
   a Session beside an open preview), and under them at the full width in a narrower notice (a

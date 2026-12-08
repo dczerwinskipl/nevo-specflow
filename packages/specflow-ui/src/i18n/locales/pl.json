@@ -2774,7 +2774,8 @@
           "providerNotAllowed": "Ustawienia roli „{{role}}” nie obejmują agenta tej sesji.",
           "sessionBusy": "W tej sesji trwa teraz tura. Można ją kontynuować, gdy tura się zakończy.",
           "providerNotReady": "Agent tej sesji nie może teraz działać.",
-          "freshInstead": "Wybierz „Nowa sesja”, aby zamiast tego uruchomić krok w nowej sesji."
+          "freshInstead": "Wybierz „Nowa sesja”, aby zamiast tego uruchomić krok w nowej sesji.",
+          "segment": "{{session}}: {{why}}"
         }
       },
       "commit": "Gdy agent skończy, SpecFlow zacommituje jego pracę na <code>{{branch}}</code> jako jeden commit; zmiany innych osób nigdy nie są dołączane.",

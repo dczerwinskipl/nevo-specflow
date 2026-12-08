@@ -50,7 +50,7 @@ export function SessionNoticeLayout({
               tabIndex={0}
               aria-label={details.trigger}
               role="region"
-              className="mt-2 max-h-[min(30dvh,calc(100dvh-22rem))] sm:max-h-[min(30dvh,calc(100dvh-18.5rem))] overflow-y-auto overscroll-contain rounded-control-inline focus-visible:outline-2 focus-visible:outline-focus-ring"
+              className="mt-2 max-h-[max(3rem,min(30dvh,calc(100dvh-22rem)))] sm:max-h-[max(3rem,min(30dvh,calc(100dvh-18.5rem)))] overflow-y-auto overscroll-contain rounded-control-inline focus-visible:outline-2 focus-visible:outline-focus-ring"
             >
               {details.content}
             </div>

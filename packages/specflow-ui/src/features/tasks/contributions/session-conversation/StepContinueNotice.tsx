@@ -141,8 +141,10 @@ export function StepContinueNotice({
   // While this notice says the agent cannot resume, a message must not try to resume it either:
   // the Composer keeps the draft and says why in its empty field.
   const resumable = ownAttempt ? continuableAttemptOf(projection) : undefined;
+  // Only while the blocked notice is shown: a result being applied shows no notice at all.
   const resumeBlocked =
     resumable !== undefined &&
+    !(resumable.stage.stage === 'stopped' && resumable.stage.proposal?.state === 'pending') &&
     shownContinueRefusal(resumable.view, commands.continueAttempt.error).shown !== undefined;
   const blockedReason = t('workflowExecution.sessionNotice.composerBlocked');
   useEffect(

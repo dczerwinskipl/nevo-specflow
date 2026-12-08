@@ -15,10 +15,12 @@ export function useCheckContinueAgain(commands: Parameters<typeof checkContinueA
 
     running.current = true;
     setChecking(true);
-    void checkContinueAgain(commands).finally(() => {
-      running.current = false;
-      setChecking(false);
-    });
+    void checkContinueAgain(commands)
+      .catch(() => undefined)
+      .finally(() => {
+        running.current = false;
+        setChecking(false);
+      });
   }, [commands]);
 
   return { checking, check };

@@ -3448,8 +3448,8 @@
         "agentFinished": "The agent finished",
         "saving": "Saving the result",
         "saveFailed": "The result was not saved",
-        "confirm": "Result to confirm: {{result}}",
-        "reviewResult": "Review result",
+        "confirmLabel": "Result to confirm:",
+        "openResult": "{{result}} – preview the result",
         "whoYou": "You do this step.",
         "roleFallback": "Agent",
         "blocked": "Next: {{step}} cannot start yet",
@@ -3483,8 +3483,8 @@
         "runFresh": "Run in a new session",
         "newSession": "New session",
         "continueHere": "Continue here",
-        "continueEarlier": "Continue the earlier session",
-        "earlierSession": "Earlier session",
+        "continueEarlier": "Run the step in the earlier session",
+        "earlierSession": "Earlier",
         "whoAgentOrManual": "{{role}} or manually"
       },
       "preview": {
@@ -3501,6 +3501,13 @@
           "reuse": "By default, {{role}} continues its earlier session, sees that conversation and receives the step’s brief.",
           "orYou": "You can also do it yourself from the step."
         }
+      },
+      "result": {
+        "title": "Result",
+        "notWaiting": "This result no longer waits for your confirmation.",
+        "artifacts": "Files it hands over",
+        "decision": "Your decision",
+        "rejectLeads": "Rejecting returns {{step}} to ready to start, with your feedback as its hand-off; the proposal is not applied."
       }
     },
     "confirmation": {

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Collapsible, cn } from '@nevo/ui';
+import { Collapsible, cn, useWorkspaceCapabilities } from '@nevo/ui';
 
 /**
  * The one shape of a workflow notice above the agent Session's Composer: an optional quiet lead
@@ -26,16 +26,22 @@ export function SessionNoticeLayout({
   readonly meta?: readonly ReactNode[];
   readonly actions?: ReactNode;
   /**
-   * A notice of short lines and one action, decided by the notice's own width (not the viewport's):
-   * where the lines have room, the action sits beside them at its own width at the end edge; in a
-   * narrow column (a phone, a Session beside a wide Secondary) it goes under them at the full width,
-   * so the lines keep the whole width. The title keeps to two lines at most (a long configured name
+   * A notice of short lines and its actions: on a phone (no split layout, whatever its width) the
+   * actions always go under the lines, in one row at equal widths; where the workspace splits, the
+   * notice's own width decides: where the lines have room (a desktop, also beside an open preview)
+   * the actions sit beside them at their own width at the end edge, in a narrow column (a Session
+   * beside a wide Secondary) under them, so the lines keep the whole width. The title keeps to two lines at most (a long configured name
    * is cut there; the full one is where the notice leads).
    */
   readonly actionsBeside?: boolean;
   readonly alert?: ReactNode;
   readonly details?: { readonly trigger: string; readonly content: ReactNode };
 }) {
+  // A wide phone's notice can be as wide as a Session's beside an open preview on a desktop: the
+  // layout, not the width, tells a phone apart.
+  const { supportsSplit } = useWorkspaceCapabilities();
+  const layout = !actionsBeside ? 'wrap' : supportsSplit ? 'beside' : 'under';
+
   return (
     <section
       aria-label={label}
@@ -44,9 +50,13 @@ export function SessionNoticeLayout({
       <div
         className={cn(
           'flex justify-between gap-x-4 gap-y-2',
-          // 24rem: "Run agent" beside three lines that still read whole at their usual length (a
-          // Session beside an open preview); a phone's notice is narrower.
-          actionsBeside ? 'flex-col @sm:flex-row @sm:items-center' : 'flex-wrap items-center',
+          // 24rem: the actions beside three lines that still read whole at their usual length (a
+          // Session beside an open preview).
+          {
+            wrap: 'flex-wrap items-center',
+            beside: 'flex-col @sm:flex-row @sm:items-center',
+            under: 'flex-col',
+          }[layout],
         )}
       >
         <div className={cn('grid min-w-0 flex-1 gap-0.5', !actionsBeside && 'basis-56')}>
@@ -90,9 +100,12 @@ export function SessionNoticeLayout({
               'gap-2',
               // Under the lines, the buttons share one row at equal widths, and stack (each at the
               // full width) only when their labels do not fit side by side.
-              actionsBeside
-                ? 'flex flex-wrap @sm:shrink-0 @sm:flex-nowrap @sm:items-center [&>*]:min-w-fit [&>*]:flex-1 [&>*]:basis-0 @sm:[&>*]:flex-none @sm:[&>*]:basis-auto'
-                : 'flex flex-wrap items-center',
+              {
+                wrap: 'flex flex-wrap items-center',
+                beside:
+                  'flex flex-wrap @sm:shrink-0 @sm:flex-nowrap @sm:items-center [&>*]:min-w-fit [&>*]:flex-1 [&>*]:basis-0 @sm:[&>*]:flex-none @sm:[&>*]:basis-auto',
+                under: 'flex flex-wrap [&>*]:min-w-fit [&>*]:flex-1 [&>*]:basis-0',
+              }[layout],
             )}
           >
             {actions}

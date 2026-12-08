@@ -411,8 +411,23 @@ function projectionAfter(next: Next): WorkflowActionProjection {
               attempt: { ...waiting.attempt, number: 2, actor: agentActor },
               proposal: {
                 ...waiting.proposal,
-                transition: { ...waiting.proposal.transition, id: 'done', label: 'Done' },
+                transition: {
+                  ...waiting.proposal.transition,
+                  id: 'done',
+                  label: 'Done',
+                  target: { kind: 'step', step: 'review' },
+                  targetTitle: 'Review',
+                },
+                artifacts: [
+                  'specs/active/single-sign-on/tasks/t-04/backend.md',
+                  'src/auth/token-exchange.ts',
+                ],
               },
+              confirms: {},
+            },
+            actions: {
+              confirm: { step: 'implement', attempt: 2 },
+              reject: { step: 'implement', attempt: 2 },
             },
           }
         : finished;
@@ -887,7 +902,7 @@ export const NextStepPreviewThreeChoices: Story = {
     const preview = await openPreview(canvasElement, 'Frontend');
     await expect(preview.getByRole('heading', { name: 'Frontend', level: 2 })).toBeVisible();
     await expect(preview.getByRole('button', { name: 'Nowa sesja' })).toBeVisible();
-    await expect(preview.getByRole('button', { name: 'Wcześniejsza sesja' })).toBeVisible();
+    await expect(preview.getByRole('button', { name: 'Wcześniejsza' })).toBeVisible();
   },
 };
 
@@ -1059,7 +1074,10 @@ export const CommitPending: Story = {
   },
 };
 
-/** The agent's result waits for the owner's acceptance: Review result leads to the Now block. */
+/**
+ * The agent's result waits for the owner's acceptance: where Confirm leads, and Confirm and Reject
+ * themselves (the Now block's own); the result's name opens its preview.
+ */
 export const Confirmation: Story = {
   tags: ['contract'],
   args: {
@@ -1071,9 +1089,68 @@ export const Confirmation: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(notice).toHaveTextContent('Wynik do potwierdzenia');
+    await expect(notice).toHaveTextContent('Wynik do potwierdzenia: Done');
+    await expect(notice).toHaveTextContent('Potwierdzenie przechodzi do: Review.');
     await expect(notice).not.toHaveTextContent('Implementation · Done');
-    await expect(within(notice).getByRole('button', { name: 'Przejrzyj wynik' })).toBeVisible();
+    await expect(await noticeButtons(canvasElement)).toEqual(['Odrzuć', 'Potwierdź']);
+  },
+};
+
+/** The same at 375 px: Reject and Confirm in one row under the lines, at equal widths. */
+export const ConfirmationMobile: Story = {
+  ...Confirmation,
+  args: { ...Confirmation.args, owner: 'workflow-step-story-next-confirm-m' },
+  globals: NARROW_VIEWPORT,
+  play: async (context) => {
+    await Confirmation.play?.(context);
+    const notice = await within(context.canvasElement).findByRole('region', {
+      name: 'Implementation',
+    });
+    const reject = within(notice).getByRole('button', { name: 'Odrzuć' }).getBoundingClientRect();
+    const confirm = within(notice)
+      .getByRole('button', { name: 'Potwierdź' })
+      .getBoundingClientRect();
+    const line = within(notice)
+      .getByText('Potwierdzenie przechodzi do: Review.')
+      .getBoundingClientRect();
+    await expect(reject.top).toBeGreaterThanOrEqual(line.bottom);
+    await expect(Math.round(reject.top)).toBe(Math.round(confirm.top));
+    await expect(Math.abs(reject.width - confirm.width)).toBeLessThan(1);
+  },
+};
+
+/** The result's preview beside the Session: feedback, files, commit, where each decision leads. */
+export const ConfirmationPreview: Story = {
+  ...Confirmation,
+  args: { ...Confirmation.args, owner: 'workflow-step-story-next-confirm-preview' },
+  play: async ({ canvasElement }) => {
+    const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
+    await userEvent.click(within(notice).getByRole('button', { name: 'Done – podgląd wyniku' }));
+    const preview = within(
+      await waitFor(() => {
+        const element = canvasElement.querySelector<HTMLElement>('[data-result-preview]');
+        if (!element) {
+          throw new Error('The preview is not open yet.');
+        }
+
+        return element;
+      }),
+    );
+    await expect(preview.getByRole('heading', { name: 'Done', level: 2 })).toBeVisible();
+    await expect(preview.getByText('src/auth/token-exchange.ts')).toBeVisible();
+    await expect(preview.getByText(/Odrzucenie przywraca krok Implementation/)).toBeVisible();
+  },
+};
+
+/** Reject from the Session: the Now block's own dialog, feedback required. */
+export const ConfirmationReject: Story = {
+  ...Confirmation,
+  args: { ...Confirmation.args, owner: 'workflow-step-story-next-confirm-reject' },
+  play: async ({ canvasElement }) => {
+    const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
+    await userEvent.click(within(notice).getByRole('button', { name: 'Odrzuć' }));
+    const dialog = await within(document.body).findByRole('dialog');
+    await expect(within(dialog).getByRole('button', { name: 'Odrzuć' })).toBeDisabled();
   },
 };
 
@@ -1194,7 +1271,7 @@ export const SessionFreshOrEarlier: Story = {
   },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
-    await expect(await noticeButtons(canvasElement)).toEqual(['Nowa sesja', 'Wcześniejsza sesja']);
+    await expect(await noticeButtons(canvasElement)).toEqual(['Nowa sesja', 'Wcześniejsza']);
   },
 };
 
@@ -1216,7 +1293,7 @@ export const SessionThreeChoices: Story = {
   },
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
-    await expect(await noticeButtons(canvasElement)).toEqual(['Nowa sesja', 'Wcześniejsza sesja']);
+    await expect(await noticeButtons(canvasElement)).toEqual(['Nowa sesja', 'Wcześniejsza']);
   },
 };
 
@@ -1232,7 +1309,7 @@ export const SessionThreeChoicesDialog: Story = {
   args: { ...SessionThreeChoices.args, owner: 'workflow-step-story-session-three-dialog' },
   play: async ({ canvasElement }) => {
     const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
-    await userEvent.click(within(notice).getByRole('button', { name: 'Wcześniejsza sesja' }));
+    await userEvent.click(within(notice).getByRole('button', { name: 'Wcześniejsza' }));
     const dialog = await within(document.body).findByRole('dialog');
     const choice = await within(dialog).findByRole('radiogroup', { name: 'Sesja' });
     await expect(
@@ -1290,7 +1367,7 @@ export const SessionKeptUnavailableDialog: Story = {
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
-    await userEvent.click(within(notice).getByRole('button', { name: 'Wcześniejsza sesja' }));
+    await userEvent.click(within(notice).getByRole('button', { name: 'Wcześniejsza' }));
     const dialog = await within(document.body).findByRole('dialog');
     await expect(
       await within(dialog).findByText(/Ten krok nie może już kontynuować tej sesji/),

@@ -87,6 +87,8 @@ function renderNotice(
     readonly composerBusy?: boolean;
     readonly canManage?: boolean;
     readonly checkAgentExecution?: WorkflowExecutionApi['checkAgentExecution'];
+    readonly confirmResult?: WorkflowExecutionApi['confirmResult'];
+    readonly rejectResult?: WorkflowExecutionApi['rejectResult'];
     /** The workspace's width: 1400 splits (the preview is a tab), 600 stacks (a screen). */
     readonly width?: number;
   } = {},
@@ -110,6 +112,8 @@ function renderNotice(
       ...defaults.workflowExecutionApi,
       startAgentExecution,
       ...(options.checkAgentExecution ? { checkAgentExecution: options.checkAgentExecution } : {}),
+      ...(options.confirmResult ? { confirmResult: options.confirmResult } : {}),
+      ...(options.rejectResult ? { rejectResult: options.rejectResult } : {}),
     },
   });
   const { history, pushed } = pushedLocations();
@@ -413,12 +417,19 @@ function nextWith(agent: AgentOption): WorkflowActionProjection {
   return { ...base, position: { ...base.position, next: { ...base.position.next, agent } } };
 }
 
-/** This Session's Implementation (attempt 2) waits for the owner's acceptance. */
-function awaitingAcceptance(): WorkflowActionProjection {
+/**
+ * This Session's Implementation (attempt 2) waits for the owner's acceptance; `hold`: the commit of
+ * its work runs or failed, so Confirm and Reject wait for it.
+ */
+function awaitingAcceptance(hold?: {
+  readonly reason: 'attempt-commit-pending' | 'attempt-commit-failed';
+}): WorkflowActionProjection {
   const confirmation = attempt('confirmation').position;
   if (confirmation.kind !== 'awaiting-confirmation') {
     throw new Error('The fixture waits for confirmation.');
   }
+
+  const action = { step: 'implement', attempt: 2, ...(hold ? { unavailable: hold } : {}) };
 
   return {
     ...finished(),
@@ -426,7 +437,20 @@ function awaitingAcceptance(): WorkflowActionProjection {
       ...confirmation,
       step: { ...confirmation.step, id: 'implement', title: 'Implementation' },
       attempt: { ...confirmation.attempt, number: 2, actor: agentActor },
+      proposal: {
+        ...confirmation.proposal,
+        transition: {
+          ...confirmation.proposal.transition,
+          id: 'done',
+          label: 'Done',
+          target: { kind: 'step', step: 'review' },
+          targetTitle: 'Review',
+        },
+        artifacts: ['specs/active/single-sign-on/tasks/t-04/backend.md'],
+      },
+      confirms: {},
     },
+    actions: { confirm: action, reject: action },
   };
 }
 
@@ -610,18 +634,96 @@ describe('after this Session’s attempt ended', () => {
     const { container } = renderNotice(awaitingAcceptance());
 
     expect(await screen.findByTitle('Implementation · The agent finished')).toBeTruthy();
-    expect(screen.getByText(/^Result to confirm: /)).toBeTruthy();
-    expect(container.textContent).not.toMatch(/done|complete/i);
-    // Confirm and Reject are in the Now block, where their effects are read first.
-    expect(buttons()).toEqual(['Review result']);
+    expect(container.textContent).toContain('Result to confirm:');
+    expect(screen.getByText('Confirming moves to Review.')).toBeTruthy();
+    expect(container.textContent).not.toMatch(/complete/i);
+    // The result's name opens its preview; Confirm and Reject are the Now block's own, here too.
+    expect(buttons()).toEqual(['Done', 'Reject', 'Confirm']);
+    expect(screen.getByRole('button', { name: 'Done – preview the result' })).toBeTruthy();
   });
 
-  it('takes Review result to the Now block itself', async () => {
-    const { pushed } = renderNotice(awaitingAcceptance());
+  it('confirms the result the owner was shown: its step, attempt and what Confirm applies', async () => {
+    const confirmResult = vi.fn(never);
+    renderNotice(awaitingAcceptance(), { confirmResult });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Review result' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Confirm' }));
 
-    await waitFor(() => expect(pushed).toEqual([TASK_NOW]));
+    await waitFor(() =>
+      expect(confirmResult).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        {
+          requestId: expect.any(String) as string,
+          step: 'implement',
+          attempt: 2,
+          confirmsDigest: 'a'.repeat(64),
+        },
+      ),
+    );
+    expect(screen.getByRole('button', { name: 'Confirming…' })).toHaveProperty('disabled', true);
+  });
+
+  it('rejects with the owner’s feedback through the Now block’s dialog', async () => {
+    const rejectResult = vi.fn(never);
+    renderNotice(awaitingAcceptance(), { rejectResult });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Reject' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Reject the agent’s result' });
+    const submit = within(dialog).getByRole('button', { name: 'Reject' });
+    expect(submit).toHaveProperty('disabled', true);
+    fireEvent.change(within(dialog).getByRole('textbox'), {
+      target: { value: 'Cover the expired token.' },
+    });
+    fireEvent.click(submit);
+
+    await waitFor(() =>
+      expect(rejectResult).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        {
+          requestId: expect.any(String) as string,
+          step: 'implement',
+          attempt: 2,
+          feedback: 'Cover the expired token.',
+        },
+      ),
+    );
+  });
+
+  it('offers no decision while the agent’s work is saved, and leads to the step once it failed', async () => {
+    renderNotice(awaitingAcceptance({ reason: 'attempt-commit-pending' }));
+
+    expect(await screen.findByText('Saving the result')).toBeTruthy();
+    expect(buttons()).toEqual(['Done']);
+    cleanup();
+
+    renderNotice(awaitingAcceptance({ reason: 'attempt-commit-failed' }));
+
+    expect(await screen.findByText('The result was not saved')).toBeTruthy();
+    expect(buttons()).toEqual(['Done', 'Open the Task']);
+  });
+
+  it('gives a viewer the way to the step, never the decision', async () => {
+    renderNotice(awaitingAcceptance(), { canManage: false });
+
+    expect(await screen.findByText('Confirming moves to Review.')).toBeTruthy();
+    expect(buttons()).toEqual(['Done', 'Open the Task']);
+  });
+
+  it('opens the result’s preview beside the Session: its files and where each decision leads', async () => {
+    renderNotice(awaitingAcceptance());
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Done – preview the result' }));
+
+    await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('Result'));
+    const preview = await screen.findByRole('heading', { name: 'Done', level: 2 });
+    const screenOf = preview.closest<HTMLElement>('[data-result-preview]')!;
+    expect(
+      within(screenOf).getByText('specs/active/single-sign-on/tasks/t-04/backend.md'),
+    ).toBeTruthy();
+    expect(within(screenOf).getByText('Confirming moves to Review.')).toBeTruthy();
+    expect(screenOf.querySelector('[data-result-reject-leads]')?.textContent).toContain(
+      'Rejecting returns Implementation to ready to start',
+    );
+    expect(within(screenOf).getByRole('button', { name: /View feedback|feedback/i })).toBeTruthy();
   });
 
   it('takes Show the step to the Now block itself', async () => {

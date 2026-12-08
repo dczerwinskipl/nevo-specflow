@@ -747,9 +747,16 @@ workflow took the result:
 - **The agent finished, its work is being saved** ("Implementation · The agent finished", "Saving
   the result" with the compact busy mark after the words): no action. If saving failed: "The result
   was not saved" and **Open the Task** (Retry commit is in the Now block).
-- **The agent finished, its result waits for the owner's confirmation** ("Result to confirm:
-  Done"): **Review result** leads to the Now block itself, where Confirm and Reject are, with the
-  effects the owner reads before deciding. They are not repeated in the notice.
+- **The agent finished, its result waits for the owner's confirmation** ("Implementation · The
+  agent finished", "Result to confirm: Design approved ›", one short line "Confirming moves to
+  Review." or "Confirming completes the workflow."): **Reject** and **Confirm** (primary, last), the
+  Now block's own actions with the same rules, Reject dialog, stale protection (Confirm names the
+  step, the attempt and the digest of what it applies as shown) and disabled state while the
+  attempt commit runs or failed. While the commit runs the line says "Saving the result" and no
+  decision is offered; once it failed, "The result was not saved" and **Open the Task** (Retry
+  commit is in the Now block). The result's name opens its preview (below), where the owner reads
+  what Confirm applies before deciding; a viewer gets the preview and Open the Task. The Now block
+  keeps Confirm and Reject too: the Session adds a path, it does not move it.
 - **The step is done and the workflow moved on**: three short lines and one action. "Implementation
   · Done" (the step and the result as the workflow definition names them, in the quiet colour: a
   configured result says nothing of success, "Changes required" is one too), "Next: Review ›" (the
@@ -757,18 +764,24 @@ workflow took the result:
   manually" when the owner may do the step too, "You do this step." Role, step and result names come
   from the project's configuration and are not translated. At most two starts (ADR 0030), the
   workflow's preferred one primary and last: **Run in a new session** when only a new session can
-  start; otherwise **New session** and **Continue here** (this session) or **Earlier session**
-  (another session of the run; the tooltip says "Continue the earlier session"). Only starts that
+  start; otherwise **New session** and **Continue here** (this session) or **Earlier** (another
+  session of the run; the tooltip says "Run the step in the earlier session", and the accessible
+  name is the visible label). Every button that starts a step (these four, in the notice and the
+  preview) leads with the start mark, a circled play (`circle-play`); what only opens something
+  (Open the Task, Go to the session) has no icon. The start dialog's Session choice keeps its own
+  labels. Only starts that
   are available are offered. When the preferred session cannot be continued now (the dialog says
   why), **New session** is primary and another session that can be continued is offered beside it
   (with none, **Run in a new session** alone); when no new session may start, the notice continues
   the session that can be continued. "A new session may start" is the definitions' answer, not the preselected agent's
   readiness: a down agent is the dialog's to explain, where another agent can be picked. Each opens the start dialog with its own choice selected;
-  a third choice is only in the dialog. The starts sit beside the
-  lines at its own width where the notice is wide enough (24rem of the notice's own width, so also
-  a Session beside an open preview), and under them in a narrower notice (a phone), so the lines
-  keep the whole width: two starts share one row at equal widths (secondary left, primary right)
-  and stack only when their labels do not fit (320 px, long names). It opens the same start dialog as the Now block whenever the step's executors
+  a third choice is only in the dialog. On a phone (the workspace does not split, whatever the
+  phone's width) the actions are always under the lines; where the workspace splits they sit
+  beside the lines at their own width when the notice is wide enough (24rem of the notice's own
+  width, so also a Session beside an open preview), and under them in a narrower notice (a Session
+  beside a wide Secondary), so the lines keep the whole width. Under the lines two actions share
+  one row at equal widths (secondary left, primary right) and stack only when their labels do not
+  fit (320 px, long names). The same holds for Reject and Confirm. It opens the same start dialog as the Now block whenever the step's executors
   include an agent: an agent that cannot start yet (none chosen for the role, a dirty checkout…) is
   explained by the dialog before anything is sent, and where the owner may choose one the dialog
   lets them. A step only the owner does gets no button: its preview leads to the step. A start held
@@ -839,7 +852,20 @@ progress (attempt 3).", "Implementation was returned and runs again.", "Implemen
 a new attempt.", or "The workflow moved on — next: Review.". When the projection cannot prove it,
 the line is the stale one too: it never guesses.
 
-**Open the Task (or Open the Specification, never a chevron) and Review result land on the Now
+**The result's preview.** The result's name in the notice opens it in the existing secondary tabs,
+as the next step's preview opens (a "Result" tab beside the Session from the split width, one per
+Session and attempt; a screen over the Session below it). It holds what the owner reads before
+deciding, with the Now block's own parts: the result's name and "<step> · The agent finished", the
+agent's result (Last hand-off: the agent, the time, the work commit, and **View feedback**, which
+opens the [Feedback view](#feedback) of that attempt), the files the result hands over, **Your
+decision**: what Confirm applies (the Now block's note: drafts it approves, decisions it records,
+where the run goes) and where Reject leads ("Rejecting returns Implementation to ready to start,
+with your feedback as its hand-off; the proposal is not applied."), the owner's messages the agent
+never got, and **Open the Task**. The decision stays in the notice (and the Now block). Once the
+result no longer waits, the preview says so ("This result no longer waits for your
+confirmation.") with only Open the Task. It reads nothing of its own.
+
+**Open the Task (or Open the Specification, never a chevron) lands on the Now
 block** (its heading, by the page's section
 anchor): the route scrolls it into view and moves focus to it once it rendered, waiting a few
 seconds for the page's data. Navigating on (or leaving) before then drops the wait, so focus never
@@ -882,7 +908,9 @@ id>` on `<branch>`: N documents and N files." Without an id (every path already 
 
 ### Pending owner confirmation
 
-The attempt is finished and committed before the owner decides.
+The attempt is finished and committed before the owner decides. The agent's Session offers the same
+Confirm and Reject in its notice, with a preview of the result
+([Continue from the agent's Session](#continue-from-the-agents-session)); this block keeps them.
 
 - "Waiting for your confirmation · the agent finished <time> · <Session>"; under the step's purpose
   the agent's result in the Last hand-off component, labelled "The agent's result" (its result,

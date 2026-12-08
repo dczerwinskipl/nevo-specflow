@@ -5,15 +5,15 @@ import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow
 import type { SessionWorkflowNoticeContext } from '../../../sessions';
 import { TextAction } from '../../../../shared/actions';
 import { useOpenSession } from '../../execution/agent/useOpenSession';
-import {
-  nextStepActionDescription,
-  nextStepActionLabel,
-  nextStepActions,
-  nextStepOffer,
-  whoLine,
-  type NextStepStart,
-} from './nextStep';
+import type { WorkflowSubjectRef } from '../../execution/api';
+import { WorkflowRefusalAlert } from '../../execution/WorkflowRefusalAlert';
+import { useAgentAttemptCommands } from '../../execution/agent/useAgentAttemptCommands';
+import { useResultConfirmation } from '../../execution/agent/useResultConfirmation';
+import { confirmGoesToLine } from '../../execution/agent/ConfirmationParts';
+import { nextStepOffer, whoLine, type NextStepStart } from './nextStep';
 import { nextStepPreviewStack, type NextStepPreviewRoot } from './NextStepPreview';
+import { NextStepStartButtons } from './NextStepStartButtons';
+import { resultPreviewStack, type ResultPreviewRoot } from './ResultPreview';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
 import { openSubjectLabel, sessionAttemptEnd, useShowStep } from './sessionStepState';
 
@@ -31,6 +31,37 @@ function StepLead({ step, what }: { readonly step: string; readonly what: string
         <span className="shrink-0">&nbsp;·</span>
       </span>{' '}
       <span className="max-w-full truncate">{what}</span>
+    </span>
+  );
+}
+
+/**
+ * A label and the name that opens a preview beside it ("Next: Review ›", "Result to confirm:
+ * Design approved ›"): the label keeps its place, a long name wraps beside it, to two lines at most
+ * (its whole name in the preview, the tooltip and the accessible name).
+ */
+function LabelledPreviewLink({
+  label,
+  name,
+  accessibleName,
+  onOpen,
+}: {
+  readonly label: string;
+  readonly name: string;
+  readonly accessibleName: string;
+  readonly onOpen: () => void;
+}) {
+  return (
+    <span className="flex min-w-0 items-baseline gap-1">
+      <span className="shrink-0">{label}</span>{' '}
+      <TextAction
+        className="min-w-0 text-left text-label-md"
+        title={name}
+        aria-label={accessibleName}
+        onClick={onOpen}
+      >
+        <span className="line-clamp-2 [overflow-wrap:anywhere]">{nameWithChevron(name)}</span>
+      </TextAction>
     </span>
   );
 }
@@ -74,8 +105,10 @@ function nameWithChevron(name: string) {
  * Above the Composer of a Session whose step attempt is over (workflow-execution.md "Continue from
  * the agent's Session", What comes next), from the projection alone, short:
  * - the agent finished, its work is being saved (or was not saved): nothing to do yet here;
- * - the agent finished and its result waits for the owner's confirmation: Review result leads to the
- *   Now block, where Confirm and Reject are (they apply effects the owner reads there first);
+ * - the agent finished and its result waits for the owner's confirmation: "Result to confirm:
+ *   Design approved ›" (its name opens the result's preview: its feedback, files, commit, and where
+ *   Confirm and Reject lead), where Confirm leads, and Confirm and Reject themselves, the Now block's
+ *   own (same rules, dialog and stale protection);
  * - the step is done: "Next: Review ›" (its name opens the step's preview, where its purpose, how it
  *   runs and the previous step's whole result are), who does it and where ("Reviewer · Independent
  *   review · New session"), and Run agent when an agent may start it now, or why not;
@@ -99,6 +132,13 @@ export function StepOutcomeNotice({
   const openSession = useOpenSession();
   const navigation = useSecondaryNavigation();
   const { supportsSplit } = useWorkspaceCapabilities();
+  const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
+  // Confirm and Reject of this Session's result: the Now block's own owner of them.
+  const confirmation = useResultConfirmation({
+    projection,
+    commands: useAgentAttemptCommands(subject),
+    size: 'sm',
+  });
 
   const end = sessionAttemptEnd(projection, {
     sessionId,
@@ -133,6 +173,7 @@ export function StepOutcomeNotice({
     readonly actions?: ReactNode;
     /** A viewer's way on, instead of the actions; the way to the step by default. */
     readonly viewerActions?: ReactNode;
+    readonly alert?: ReactNode;
   }) => (
     <SessionNoticeLayout
       label={label}
@@ -142,6 +183,7 @@ export function StepOutcomeNotice({
       actions={
         canManage ? parts.actions : 'viewerActions' in parts ? parts.viewerActions : quietShowStep
       }
+      alert={parts.alert}
       actionsBeside
     />
   );
@@ -157,18 +199,65 @@ export function StepOutcomeNotice({
       what={t('workflowExecution.sessionNotice.next.agentFinished')}
     />
   );
-  if (end === 'confirmation' && position.kind === 'awaiting-confirmation') {
-    const result = position.proposal.transition.label ?? position.proposal.transition.id;
+  if (end === 'confirmation' && position.kind === 'awaiting-confirmation' && confirmation) {
+    const { result, commitWaits } = confirmation;
+    const root: ResultPreviewRoot = {
+      sessionId,
+      specId,
+      taskId,
+      collection,
+      stepId: position.step.id,
+      attempt: position.attempt.number,
+      result,
+    };
+    // Confirm and Reject wait for the commit of the agent's work: while it runs (it is read again),
+    // or once it failed (its retry is in the Now block).
+    const committing = projection.actions.confirm?.unavailable?.reason === 'attempt-commit-pending';
 
-    return notice({
-      lead: agentFinished,
-      title: t('workflowExecution.sessionNotice.next.confirm', { result }),
-      actions: (
-        <Button size="sm" onClick={showStep}>
-          {t('workflowExecution.sessionNotice.next.reviewResult')}
-        </Button>
-      ),
-    });
+    return (
+      <>
+        {notice({
+          lead: agentFinished,
+          title: (
+            <LabelledPreviewLink
+              label={t('workflowExecution.sessionNotice.next.confirmLabel')}
+              name={result}
+              accessibleName={t('workflowExecution.sessionNotice.next.openResult', { result })}
+              // Beside the Session from the split width (the same tab again on a second click), a
+              // screen over the Session below it, as the next step's preview.
+              onOpen={() =>
+                void (supportsSplit
+                  ? navigation.openTab(resultPreviewStack, root)
+                  : navigation.open(resultPreviewStack, root))
+              }
+            />
+          ),
+          meta: [
+            !commitWaits ? (
+              confirmGoesToLine(t, position)
+            ) : committing ? (
+              <span className="inline-flex items-center gap-2">
+                {t('workflowExecution.sessionNotice.next.saving')}
+                <Spinner size="sm" />
+              </span>
+            ) : (
+              t('workflowExecution.sessionNotice.next.saveFailed')
+            ),
+          ],
+          // Secondary left, primary right, as every start in this notice.
+          actions: !commitWaits ? (
+            <>
+              {confirmation.reject}
+              {confirmation.confirm}
+            </>
+          ) : committing ? undefined : (
+            showStepButton()
+          ),
+          alert: confirmation.failed ? <WorkflowRefusalAlert error={confirmation.failed} /> : null,
+        })}
+        {confirmation.dialog}
+      </>
+    );
   }
 
   // Every write waits for the attempt's commit: nothing to offer until it ran (it is read again).
@@ -214,27 +303,20 @@ export function StepOutcomeNotice({
       nextStepTitle: title,
       canManage,
     };
-    const openPreview = () =>
-      void (supportsSplit
-        ? navigation.openTab(nextStepPreviewStack, root)
-        : navigation.open(nextStepPreviewStack, root));
 
     return notice({
       lead,
-      // "Next:" keeps its place; a long name wraps beside it, to two lines at most (its whole name
-      // in the preview, the tooltip and the accessible name).
       title: (
-        <span className="flex min-w-0 items-baseline gap-1">
-          <span className="shrink-0">{t('workflowExecution.sessionNotice.next.then')}</span>{' '}
-          <TextAction
-            className="min-w-0 text-left text-label-md"
-            title={title}
-            aria-label={t('workflowExecution.sessionNotice.next.openPreview', { step: title })}
-            onClick={openPreview}
-          >
-            <span className="line-clamp-2 [overflow-wrap:anywhere]">{nameWithChevron(title)}</span>
-          </TextAction>
-        </span>
+        <LabelledPreviewLink
+          label={t('workflowExecution.sessionNotice.next.then')}
+          name={title}
+          accessibleName={t('workflowExecution.sessionNotice.next.openPreview', { step: title })}
+          onOpen={() =>
+            void (supportsSplit
+              ? navigation.openTab(nextStepPreviewStack, root)
+              : navigation.open(nextStepPreviewStack, root))
+          }
+        />
       ),
       // One short line: why a start is held (it comes back by itself, or after a retry), else who
       // does the step and where; the purpose and how it runs are in the preview.
@@ -251,19 +333,7 @@ export function StepOutcomeNotice({
             : [whoLine(t, next)],
       // At most two: a new Session and the Session to continue, the preferred one primary.
       actions: canRun ? (
-        <>
-          {nextStepActions(next, sessionId).map((action) => (
-            <Button
-              key={action.kind}
-              size="sm"
-              variant={action.primary ? 'primary' : 'secondary'}
-              title={nextStepActionDescription(t, action)}
-              onClick={() => onRun({ ...offer.start, session: action.selection })}
-            >
-              {nextStepActionLabel(t, action)}
-            </Button>
-          ))}
-        </>
+        <NextStepStartButtons offer={offer} sessionId={sessionId} onRun={onRun} />
       ) : held === 'attempt-commit-failed' ? (
         showStepButton()
       ) : undefined,

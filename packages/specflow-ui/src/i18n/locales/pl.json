@@ -3448,8 +3448,8 @@
         "agentFinished": "Agent zakończył pracę",
         "saving": "Zapisywanie wyniku",
         "saveFailed": "Nie zapisano wyniku",
-        "confirm": "Wynik do potwierdzenia: {{result}}",
-        "reviewResult": "Przejrzyj wynik",
+        "confirmLabel": "Wynik do potwierdzenia:",
+        "openResult": "{{result}} – podgląd wyniku",
         "whoYou": "Ten krok wykonujesz Ty.",
         "roleFallback": "Agent",
         "blocked": "Dalej: {{step}} — nie można jeszcze zacząć",
@@ -3483,8 +3483,8 @@
         "runFresh": "Uruchom w nowej sesji",
         "newSession": "Nowa sesja",
         "continueHere": "Kontynuuj tutaj",
-        "continueEarlier": "Kontynuuj wcześniejszą sesję",
-        "earlierSession": "Wcześniejsza sesja",
+        "continueEarlier": "Uruchom krok we wcześniejszej sesji",
+        "earlierSession": "Wcześniejsza",
         "whoAgentOrManual": "{{role}} lub ręcznie"
       },
       "preview": {
@@ -3501,6 +3501,13 @@
           "reuse": "Domyślnie {{role}} kontynuuje swoją wcześniejszą sesję: widzi tamtą rozmowę i dostaje brief kroku.",
           "orYou": "Możesz też wykonać go samodzielnie w widoku kroku."
         }
+      },
+      "result": {
+        "title": "Wynik",
+        "notWaiting": "Ten wynik nie czeka już na Twoje potwierdzenie.",
+        "artifacts": "Przekazywane pliki",
+        "decision": "Twoja decyzja",
+        "rejectLeads": "Odrzucenie przywraca krok {{step}} do stanu gotowego do startu, z Twoją uwagą jako przekazaniem; propozycja nie jest stosowana."
       }
     },
     "confirmation": {

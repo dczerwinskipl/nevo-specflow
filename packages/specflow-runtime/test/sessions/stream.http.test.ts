@@ -9,6 +9,7 @@ import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
 import { createRuntimeApp } from '../../src/server/app';
 import { InMemoryAuthenticationStore } from '../../src/features/auth/authentication/store/in-memory-store';
 import { passwordConfig } from '../auth/support/config';
+import { replayEventLimit } from '../../src/features/sessions/http/stream';
 
 const activity = vi.hoisted(() => ({ events: 0, identity: 0 }));
 vi.mock('../../src/features/sessions/persistence/store', async (original) => {
@@ -173,6 +174,60 @@ describe('live Session stream authorization and replay', { timeout: 20000 }, () 
     expect(response.statusCode).toBe(200);
     expect(response.body).toContain('event: resync-required');
     expect(response.body).not.toContain('event: session-change');
+  });
+  it('sends a subscriber further behind than the replay limit to a fresh snapshot', async () => {
+    const { cookie, sessionId, reopen } = await setup();
+    const renamed = await app!.inject({
+      method: 'POST',
+      url: '/api/sessions/' + sessionId + '/rename',
+      headers: { cookie },
+      payload: { requestId: randomUUID(), title: 'Backlog' },
+    });
+    expect(renamed.statusCode).toBe(200);
+    await app!.close();
+    // Controlled offline fixture: copies of the last event make a backlog past the replay limit.
+    const db = new DatabaseSync(join(directory, 'sessions.sqlite'));
+    const last = db
+      .prepare('SELECT seq,data FROM events WHERE session=? ORDER BY seq DESC LIMIT 1')
+      .get(sessionId) as { seq: number; data: string };
+    const latest = replayEventLimit + 2;
+    const insert = db.prepare('INSERT INTO events VALUES(?,?,?,?)');
+    for (let seq = last.seq + 1; seq <= latest; seq++) {
+      insert.run(
+        sessionId,
+        seq,
+        Date.now(),
+        JSON.stringify({ ...JSON.parse(last.data), eventSeq: seq }),
+      );
+    }
+
+    db.prepare("UPDATE sessions SET data=json_set(data,'$.snapshot.eventSeq',?) WHERE id=?").run(
+      latest,
+      sessionId,
+    );
+    db.close();
+    app = await reopen();
+    const behind = await app.inject({
+      url: '/api/sessions/' + sessionId + '/events?after=1',
+      headers: { cookie },
+    });
+    expect(behind.body).toContain('event: resync-required');
+    expect(behind.body).not.toContain('event: session-change');
+    const origin = await app.listen({ host: '127.0.0.1', port: 0 });
+    const controller = new AbortController();
+    controllers.push(controller);
+    const response = await fetch(origin + '/api/sessions/' + sessionId + '/events?after=2', {
+      headers: { cookie },
+      signal: controller.signal,
+    });
+    const reader = response.body!.getReader();
+    let text = '';
+    while (!text.includes('id: ' + latest + '\n') && !text.includes('resync-required')) {
+      text += new TextDecoder().decode((await reader.read()).value as Uint8Array);
+    }
+
+    expect(text).not.toContain('resync-required');
+    expect([...text.matchAll(/^id: (\d+)$/gm)].length).toBe(replayEventLimit);
   });
   it('replays from the snapshot sequence without losing an intervening Turn', async () => {
     const { cookie, sessionId, origin } = await setup();

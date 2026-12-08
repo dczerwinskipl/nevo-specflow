@@ -11,6 +11,15 @@ import type { AgentTurnAdmission } from '../effects/engine';
 import type { AgentStepOf } from './agent-step';
 import { telemetryAccess } from './telemetry';
 
+/**
+ * A subscriber further behind than this many events takes one fresh snapshot (`resync-required`)
+ * instead of the replay: the client applies and renders every replayed event, so a long backlog
+ * (a Turn's streamed text and Work after the stream was away) would build up slowly. An open
+ * stream that falls this far behind resyncs too; the new snapshot starts at the latest event, so it
+ * cannot loop.
+ */
+export const replayEventLimit = 200;
+
 export function createSessionStreams<RawServer extends RawServerBase>(
   app: FastifyInstance<RawServer>,
 ) {
@@ -145,7 +154,11 @@ export function createSessionStreams<RawServer extends RawServerBase>(
             sessionId: sid,
             after,
           });
-          if (after < batch.oldest - 1 || raw.writableLength > SessionLimits.subscriberBytes) {
+          if (
+            batch.expired ||
+            batch.latest - after > replayEventLimit ||
+            raw.writableLength > SessionLimits.subscriberBytes
+          ) {
             raw.write('event: resync-required\ndata: {}\n\n');
             break;
           }

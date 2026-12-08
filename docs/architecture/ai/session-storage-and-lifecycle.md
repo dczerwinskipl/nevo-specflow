@@ -308,7 +308,8 @@ cursor's older membership. No offset paging. Large single Turns are independentl
 
 Outbox retention is 24 hours or the latest 10,000 events per Session, whichever retains fewer.
 Expiry is independent of persisted conversation history. Replay reads indexed bounded batches;
-if the next required sequence was pruned, send resync-required and obtain a new bounded snapshot.
+if the next required sequence was pruned, or the subscriber is more than 200 events behind, send
+resync-required and obtain a new bounded snapshot.
 Never synthesize complete history from an incomplete event log.
 
 ## Schema migration

@@ -259,7 +259,16 @@ export function createSessionFeed(
 
   let controller: AbortController | undefined,
     generation = 0;
-  const notify = (next: FeedState) => {
+  const signalWork = (turnId: string) => {
+    for (const listener of workListeners) {
+      listener(turnId);
+    }
+  };
+
+  // A burst of streamed changes reaches the listeners at most twice (`notifyStreamed`).
+  let burst: ReturnType<typeof setTimeout> | undefined,
+    unpublished = false;
+  const update = (next: FeedState) => {
     // A Send's failure reason belongs to the error it explains; a cleared error clears it too.
     if (!next.commandError && next.sendFailure !== undefined) {
       next = { ...next };
@@ -267,9 +276,43 @@ export function createSessionFeed(
     }
 
     state = next;
+  };
+
+  const publish = () => {
+    unpublished = false;
     for (const listener of listeners) {
       listener();
     }
+  };
+
+  /** Commands, snapshot loads and connection changes: the listeners see the state at once. */
+  const notify = (next: FeedState) => {
+    update(next);
+    publish();
+  };
+
+  /**
+   * A streamed change: the state is current at once. The first change of a burst is published at
+   * once, the rest of it together when the task ends: every frame of one received chunk (a replay,
+   * or what a frozen background tab buffered) is applied before the next task, so the conversation
+   * renders twice instead of once per event. A timer, not an animation frame, which a hidden tab
+   * never runs.
+   */
+  const notifyStreamed = (next: FeedState) => {
+    update(next);
+    if (burst) {
+      unpublished = true;
+
+      return;
+    }
+
+    publish();
+    burst = setTimeout(() => {
+      burst = undefined;
+      if (unpublished) {
+        publish();
+      }
+    }, 0);
   };
 
   function apply(event: SessionChange) {
@@ -300,7 +343,7 @@ export function createSessionFeed(
         : 'projection' in event.changes
           ? event.changes.projection?.activeTurn?.turnId
           : undefined;
-    notify({
+    notifyStreamed({
       ...state,
       snapshot,
       connection: 'connected',
@@ -337,9 +380,7 @@ export function createSessionFeed(
             ? event.changes.projection.activeTurn?.turnId
             : undefined;
     if (changedTurn) {
-      for (const listener of workListeners) {
-        listener(changedTurn);
-      }
+      signalWork(changedTurn);
     }
 
     if (event.kind === 'telemetry') {
@@ -386,6 +427,14 @@ export function createSessionFeed(
           snapshot = old && !gap && !outgrown ? { ...fresh, entries, history: old.history } : fresh;
         }
 
+        // The events since the last view may have changed the Work of any Turn the new snapshot
+        // shows, or of the Turn that was latest and ended meanwhile: an open Work view reads its
+        // Turn again.
+        const changedTurns = new Set([
+          ...(state.latestTurnId ? [state.latestTurnId] : []),
+          ...(fresh.activeTurn ? [fresh.activeTurn.turnId] : []),
+          ...fresh.entries.flatMap((entry) => (entry.turnId ? [entry.turnId] : [])),
+        ]);
         latestOrdinal = -1;
         notify({
           ...state,
@@ -401,6 +450,10 @@ export function createSessionFeed(
           ),
         });
         signalTelemetry({ kind: 'resync' });
+        for (const turnId of changedTurns) {
+          signalWork(turnId);
+        }
+
         let restart = false;
         for await (const event of api.watch(sessionId, fresh.eventSeq, signal, () => {
           if (token === generation) {

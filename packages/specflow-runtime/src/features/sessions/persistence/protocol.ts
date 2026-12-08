@@ -346,9 +346,11 @@ export interface SnapshotSource {
   olderOrdinal?: number;
 }
 export interface EventBatch {
+  /** At most three events right after the cursor. */
   events: SessionChange[];
   latest: number;
-  oldest: number;
+  /** The events right after the cursor are past retention: the reader needs a fresh snapshot. */
+  expired: boolean;
 }
 export interface WorkerRequest {
   id: number;

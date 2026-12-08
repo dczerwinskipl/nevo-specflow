@@ -775,8 +775,9 @@ workflow took the result:
   (with none, **Run in a new session** alone); when no new session may start, the notice continues
   the session that can be continued. "A new session may start" is the definitions' answer, not the preselected agent's
   readiness: a down agent is the dialog's to explain, where another agent can be picked. Each opens the start dialog with its own choice selected;
-  a third choice is only in the dialog. On a phone (the workspace does not split, whatever the
-  phone's width) the actions are always under the lines; where the workspace splits they sit
+  a third choice is only in the dialog. Where the workspace does not split (a phone whatever its
+  width, and a desktop workspace under 840 px, as with the navigation open) the actions are always
+  under the lines; where the workspace splits they sit
   beside the lines at their own width when the notice is wide enough (24rem of the notice's own
   width, so also a Session beside an open preview), and under them in a narrower notice (a Session
   beside a wide Secondary), so the lines keep the whole width. Under the lines two actions share
@@ -855,13 +856,16 @@ the line is the stale one too: it never guesses.
 **The result's preview.** The result's name in the notice opens it in the existing secondary tabs,
 as the next step's preview opens (a "Result" tab beside the Session from the split width, one per
 Session and attempt; a screen over the Session below it). It holds what the owner reads before
-deciding, with the Now block's own parts: the result's name and "<step> · The agent finished", the
-agent's result (Last hand-off: the agent, the time, the work commit, and **View feedback**, which
-opens the [Feedback view](#feedback) of that attempt), the files the result hands over, **Your
-decision**: what Confirm applies (the Now block's note: drafts it approves, decisions it records,
-where the run goes) and where Reject leads ("Rejecting returns Implementation to ready to start,
-with your feedback as its hand-off; the proposal is not applied."), the owner's messages the agent
-never got, and **Open the Task**. The decision stays in the notice (and the Now block). Once the
+deciding, with the Now block's own parts: the step's name and "The agent finished", the agent's
+result (Last hand-off: the result, the agent, the time, the work commit, and **View feedback**,
+which opens the [Feedback view](#feedback) of that attempt), the files the result hands over (as
+the history's changed files: a Task's registered documents open in the preview, other files and a
+Specification's are names only, as in its Now block), **Your decision**: what Confirm applies (the
+Now block's note: drafts it approves, decisions it records, where the run goes, with **See tasks**
+for a Specification's drafts) and where Reject leads ("Rejecting returns Implementation to ready to
+start, with your feedback as its hand-off.", adding "the agent's draft tasks and documents stay"
+when Confirm would approve drafts), the owner's messages the agent never got, and **Open the
+Task**. The decision stays in the notice (and the Now block). Once the
 result no longer waits, the preview says so ("This result no longer waits for your
 confirmation.") with only Open the Task. It reads nothing of its own.
 

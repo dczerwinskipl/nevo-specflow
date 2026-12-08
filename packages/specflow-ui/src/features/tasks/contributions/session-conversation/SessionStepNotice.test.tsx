@@ -37,6 +37,11 @@ import { SESSION_ID, agentOptions } from '../../execution/agent/agentStart.stori
 import { POLL_MS } from '../../execution/agent/usePolling';
 import { managedProviders } from '../../../sessions/start/catalogue/providerDescriptors.stories-support';
 import { ELSEWHERE_POLL_MS } from './StepContinueNotice';
+import {
+  RESULT_ARTIFACTS,
+  resultAttemptHistory,
+  resultTask,
+} from './resultPreview.stories-support';
 import { SessionStepNotice } from './SessionStepNotice';
 
 afterEach(() => {
@@ -102,8 +107,13 @@ function renderNotice(
   const unblock = vi.fn();
   const blockComposer = vi.fn((_reason: string) => unblock);
   const defaults = createSpecFlowAppServices();
+  // A result waiting for the owner: its committed attempt and its Task's documents (the preview).
+  const confirming = projection.position.kind === 'awaiting-confirmation';
   const services = createSpecFlowAppServices({
     taskAuthoringApi: fakeTaskAuthoringApi({ taskActions }),
+    ...(confirming
+      ? { taskApi: { ...defaults.taskApi, getTask: () => Promise.resolve(resultTask()) } }
+      : {}),
     managedSessionsApi: {
       ...defaults.managedSessionsApi,
       providers: () => Promise.resolve({ items: managedProviders }),
@@ -114,6 +124,7 @@ function renderNotice(
       ...(options.checkAgentExecution ? { checkAgentExecution: options.checkAgentExecution } : {}),
       ...(options.confirmResult ? { confirmResult: options.confirmResult } : {}),
       ...(options.rejectResult ? { rejectResult: options.rejectResult } : {}),
+      ...(confirming ? { history: () => Promise.resolve(resultAttemptHistory()) } : {}),
     },
   });
   const { history, pushed } = pushedLocations();
@@ -446,7 +457,7 @@ function awaitingAcceptance(hold?: {
           target: { kind: 'step', step: 'review' },
           targetTitle: 'Review',
         },
-        artifacts: ['specs/active/single-sign-on/tasks/t-04/backend.md'],
+        artifacts: [...RESULT_ARTIFACTS],
       },
       confirms: {},
     },
@@ -714,16 +725,39 @@ describe('after this Session’s attempt ended', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Done – preview the result' }));
 
     await waitFor(() => expect(screen.getByTestId('tabs').textContent).toBe('Result'));
-    const preview = await screen.findByRole('heading', { name: 'Done', level: 2 });
+    const preview = await screen.findByRole('heading', { name: 'Implementation', level: 2 });
     const screenOf = preview.closest<HTMLElement>('[data-result-preview]')!;
-    expect(
-      within(screenOf).getByText('specs/active/single-sign-on/tasks/t-04/backend.md'),
-    ).toBeTruthy();
+    // The result is said once: the hand-off's row, not the title too.
+    expect(within(screenOf).getAllByText('Done')).toHaveLength(1);
+    // The work commit of the attempt, from its history.
+    expect(await within(screenOf).findByText('Work committed · 3f9c2a1')).toBeTruthy();
+    expect(within(screenOf).getByText('token-exchange.ts')).toBeTruthy();
+    expect(within(screenOf).queryByRole('button', { name: 'token-exchange.ts' })).toBeNull();
     expect(within(screenOf).getByText('Confirming moves to Review.')).toBeTruthy();
-    expect(screenOf.querySelector('[data-result-reject-leads]')?.textContent).toContain(
-      'Rejecting returns Implementation to ready to start',
+    expect(screenOf.querySelector('[data-result-reject-leads]')?.textContent).toBe(
+      'Rejecting returns Implementation to ready to start, with your feedback as its hand-off.',
     );
     expect(within(screenOf).getByRole('button', { name: /View feedback|feedback/i })).toBeTruthy();
+    // The Task's registered document opens over the preview, as from the Task's Now block.
+    fireEvent.click(await within(screenOf).findByRole('button', { name: 'backend.md' }));
+    await waitFor(() => expect(document.querySelector('[data-result-preview]')).toBeNull());
+  });
+
+  it('says in the preview that Reject keeps the drafts Confirm would approve', async () => {
+    const base = awaitingAcceptance();
+    const waiting = base.position.kind === 'awaiting-confirmation' ? base.position : undefined;
+    renderNotice({
+      ...base,
+      position: { ...waiting!, confirms: { approvesDrafts: ['t-05', 't-06'] } },
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Done – preview the result' }));
+
+    await waitFor(() =>
+      expect(document.querySelector('[data-result-reject-leads]')?.textContent).toMatch(
+        /; the agent’s draft tasks and documents stay\.$/,
+      ),
+    );
   });
 
   it('takes Show the step to the Now block itself', async () => {

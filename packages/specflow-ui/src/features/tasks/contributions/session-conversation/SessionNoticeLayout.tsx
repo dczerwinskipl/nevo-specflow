@@ -26,8 +26,9 @@ export function SessionNoticeLayout({
   readonly meta?: readonly ReactNode[];
   readonly actions?: ReactNode;
   /**
-   * A notice of short lines and its actions: on a phone (no split layout, whatever its width) the
-   * actions always go under the lines, in one row at equal widths; where the workspace splits, the
+   * A notice of short lines and its actions: where the workspace does not split (a phone whatever
+   * its width, or a desktop workspace under 840 px, as with the navigation open) the actions always
+   * go under the lines, in one row at equal widths; where the workspace splits, the
    * notice's own width decides: where the lines have room (a desktop, also beside an open preview)
    * the actions sit beside them at their own width at the end edge, in a narrow column (a Session
    * beside a wide Secondary) under them, so the lines keep the whole width. The title keeps to two lines at most (a long configured name
@@ -38,9 +39,10 @@ export function SessionNoticeLayout({
   readonly details?: { readonly trigger: string; readonly content: ReactNode };
 }) {
   // A wide phone's notice can be as wide as a Session's beside an open preview on a desktop: the
-  // layout, not the width, tells a phone apart.
-  const { supportsSplit } = useWorkspaceCapabilities();
-  const layout = !actionsBeside ? 'wrap' : supportsSplit ? 'beside' : 'under';
+  // layout, not the width, tells a phone apart. Until the shell has measured, `supportsSplit` is a
+  // guess: the notice keeps beside, so a desktop never flashes its actions under the lines.
+  const { supportsSplit, measured } = useWorkspaceCapabilities();
+  const layout = !actionsBeside ? 'wrap' : supportsSplit || !measured ? 'beside' : 'under';
 
   return (
     <section

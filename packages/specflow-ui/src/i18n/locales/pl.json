@@ -3507,7 +3507,8 @@
         "notWaiting": "Ten wynik nie czeka już na Twoje potwierdzenie.",
         "artifacts": "Przekazywane pliki",
         "decision": "Twoja decyzja",
-        "rejectLeads": "Odrzucenie przywraca krok {{step}} do stanu gotowego do startu, z Twoją uwagą jako przekazaniem; propozycja nie jest stosowana."
+        "rejectLeads": "Odrzucenie cofa krok {{step}} do startu z Twoją uwagą jako przekazaniem.",
+        "rejectLeadsDrafts": "Odrzucenie cofa krok {{step}} do startu z Twoją uwagą jako przekazaniem; zadania robocze i dokumenty agenta zostają."
       }
     },
     "confirmation": {

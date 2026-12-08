@@ -3507,7 +3507,8 @@
         "notWaiting": "This result no longer waits for your confirmation.",
         "artifacts": "Files it hands over",
         "decision": "Your decision",
-        "rejectLeads": "Rejecting returns {{step}} to ready to start, with your feedback as its hand-off; the proposal is not applied."
+        "rejectLeads": "Rejecting returns {{step}} to ready to start, with your feedback as its hand-off.",
+        "rejectLeadsDrafts": "Rejecting returns {{step}} to ready to start, with your feedback as its hand-off; the agent’s draft tasks and documents stay."
       }
     },
     "confirmation": {

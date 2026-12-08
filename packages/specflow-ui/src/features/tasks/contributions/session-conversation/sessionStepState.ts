@@ -194,3 +194,11 @@ export function useShowStep(
           hash: TASK_NOW_HEADING,
         }));
 }
+
+/** The Specification's Tasks page, where Confirm's drafts and decisions are (Now's "See tasks"). */
+export function useOpenTasks(specId: string, collection: 'current' | 'archive') {
+  const navigate = useNavigate();
+
+  return () =>
+    void navigate({ to: '/specs/$specId/tasks', params: { specId }, search: { collection } });
+}

@@ -29,6 +29,11 @@ import {
   type AttemptCase,
 } from '../../tasks/execution/agent/agentAttempt.stories-support';
 import { SESSION_ID, agentOptions } from '../../tasks/execution/agent/agentStart.stories-support';
+import {
+  RESULT_ARTIFACTS,
+  resultAttemptHistory,
+  resultTask,
+} from '../../tasks/contributions/session-conversation/resultPreview.stories-support';
 import { ManagedSession } from './ManagedSession';
 import { fixtureSessionId, providerFixture } from './managedSession.stories-support';
 import type { SessionContextViewModel } from './context/sessionContextTypes';
@@ -418,10 +423,7 @@ function projectionAfter(next: Next): WorkflowActionProjection {
                   target: { kind: 'step', step: 'review' },
                   targetTitle: 'Review',
                 },
-                artifacts: [
-                  'specs/active/single-sign-on/tasks/t-04/backend.md',
-                  'src/auth/token-exchange.ts',
-                ],
+                artifacts: [...RESULT_ARTIFACTS],
               },
               confirms: {},
             },
@@ -608,6 +610,8 @@ function WorkflowEnvironment({
 }) {
   const [router] = useState(() => {
     const defaults = createSpecFlowAppServices();
+    // A result waiting for the owner: its committed attempt and its Task's documents (the preview).
+    const confirming = projection.position.kind === 'awaiting-confirmation';
 
     return createSpecFlowRouter(
       createMemoryHistory({ initialEntries: [`/sessions/${fixtureSessionId}`] }),
@@ -616,6 +620,9 @@ function WorkflowEnvironment({
           ...defaults.taskAuthoringApi,
           taskActions: () => Promise.resolve(projection),
         },
+        ...(confirming
+          ? { taskApi: { ...defaults.taskApi, getTask: () => Promise.resolve(resultTask()) } }
+          : {}),
         // The start dialog's agents: Claude with Opus 5.5, the model this Session runs.
         managedSessionsApi: {
           ...defaults.managedSessionsApi,
@@ -642,6 +649,7 @@ function WorkflowEnvironment({
                 })
               : defaults.workflowExecutionApi.checkAgentExecution({ specId: SPEC, taskId: TASK }),
           startAgentExecution: () => new Promise(() => undefined),
+          ...(confirming ? { history: () => Promise.resolve(resultAttemptHistory()) } : {}),
         },
       }),
     );
@@ -1136,9 +1144,13 @@ export const ConfirmationPreview: Story = {
         return element;
       }),
     );
-    await expect(preview.getByRole('heading', { name: 'Done', level: 2 })).toBeVisible();
-    await expect(preview.getByText('src/auth/token-exchange.ts')).toBeVisible();
-    await expect(preview.getByText(/Odrzucenie przywraca krok Implementation/)).toBeVisible();
+    await expect(preview.getByRole('heading', { name: 'Implementation', level: 2 })).toBeVisible();
+    // The Task's registered document opens; the source file is its name only.
+    await expect(preview.getByRole('button', { name: 'backend.md' })).toBeVisible();
+    await expect(preview.getByText('token-exchange.ts')).toBeVisible();
+    await expect(preview.queryByRole('button', { name: 'token-exchange.ts' })).toBeNull();
+    await expect(await preview.findByText(/3f9c2a1/)).toBeVisible();
+    await expect(preview.getByText(/Odrzucenie cofa krok Implementation/)).toBeVisible();
   },
 };
 

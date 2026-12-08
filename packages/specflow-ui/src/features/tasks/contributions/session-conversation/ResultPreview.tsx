@@ -19,7 +19,16 @@ import { actorLabel, formatWhen, transitionLabel } from '../../execution/present
 import { useAgentTitles } from '../../execution/agent/modelTitles';
 import { useConfirmationAttemptCommit } from '../../execution/agent/useAttemptCommit';
 import { ConfirmApplies, NotDeliveredMessages } from '../../execution/agent/ConfirmationParts';
-import { openSubjectLabel, useShowStep, useSubjectProjection } from './sessionStepState';
+import { PathLine } from '../../execution/agent/AttemptChanges';
+import type { NowLinks } from '../../execution/StartBlockerLines';
+import { useSpecificationTask } from '../../useSpecificationTask';
+import { taskDocumentStack } from '../../../documents';
+import {
+  openSubjectLabel,
+  useOpenTasks,
+  useShowStep,
+  useSubjectProjection,
+} from './sessionStepState';
 
 /**
  * The agent's result the Session's notice offers to confirm, opened from its name: the attempt it
@@ -94,7 +103,29 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
   const titles = useAgentTitles(specId);
   const commit = commitLine(t, useConfirmationAttemptCommit(subject, projection));
   const showStep = useShowStep(specId, taskId, collection);
+  const openTasks = useOpenTasks(specId, collection);
+  const task = useSpecificationTask(specId, taskId ?? '', undefined, taskId !== undefined);
   const confirmation = waitingConfirmation(projection, root);
+  // The Now block's own links: a Task's registered documents open (its other files and a
+  // Specification's do not, as in its Now), a Specification's drafts are on its Tasks page.
+  const documentOf = (path: string) =>
+    task.data?.resource.documents.find((item) => path.endsWith(`/${item.path}`));
+  const links: NowLinks =
+    taskId === undefined
+      ? { tasks: openTasks }
+      : {
+          document: (path) => {
+            const document = documentOf(path);
+            if (document) {
+              void stack.navTo(taskDocumentStack, {
+                documentId: document.id,
+                name: document.path.split('/').at(-1) ?? document.id,
+              });
+            }
+
+            return document !== undefined;
+          },
+        };
   const quiet = 'text-content-secondary';
   const openSubject = (
     <TextAction className="w-fit text-body-sm" onClick={showStep}>
@@ -131,16 +162,17 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
   return (
     <AppContent className="h-full w-full" data-result-preview="">
       <ScrollArea className="min-h-0 w-full flex-1" contentClassName="grid gap-5 px-4 pt-4 pb-6">
+        {/* The step is the title: the result itself is the hand-off's row below, said once. */}
         <div className="grid gap-1">
           <Typography
             as="h2"
             variant="title-sm"
             className="text-content-primary [overflow-wrap:anywhere]"
           >
-            {result}
+            {step.title || step.id}
           </Typography>
-          <Typography as="p" variant="body-sm" className={`${quiet} [overflow-wrap:anywhere]`}>
-            {`${step.title || step.id} · ${t('workflowExecution.sessionNotice.next.agentFinished')}`}
+          <Typography as="p" variant="body-sm" className={quiet}>
+            {t('workflowExecution.sessionNotice.next.agentFinished')}
           </Typography>
         </div>
         <LastHandoff
@@ -165,25 +197,31 @@ function ResultScreen({ data }: { readonly data: ResultPreviewData }) {
         />
         {proposal.artifacts.length > 0 ? (
           <PreviewSection title={t('workflowExecution.sessionNotice.result.artifacts')}>
-            <ul className="grid gap-1">
+            {/* As the history's changed files: a registered document opens, other files do not. */}
+            <ul className="grid text-body-sm">
               {proposal.artifacts.map((path) => (
-                <li
+                <PathLine
                   key={path}
-                  className="font-mono text-body-sm text-content-primary [overflow-wrap:anywhere]"
-                >
-                  {path}
-                </li>
+                  path={path}
+                  directory={undefined}
+                  onOpen={
+                    links.document && documentOf(path) ? () => links.document?.(path) : undefined
+                  }
+                />
               ))}
             </ul>
           </PreviewSection>
         ) : null}
         <PreviewSection title={t('workflowExecution.sessionNotice.result.decision')}>
           <div className="grid gap-2">
-            <ConfirmApplies confirmation={confirmation} links={{}} />
+            <ConfirmApplies confirmation={confirmation} links={links} />
             <InlineNote tone="info" icon="undo" data-result-reject-leads="">
-              {t('workflowExecution.sessionNotice.result.rejectLeads', {
-                step: step.title || step.id,
-              })}
+              {t(
+                (confirmation.confirms.approvesDrafts ?? []).length > 0
+                  ? 'workflowExecution.sessionNotice.result.rejectLeadsDrafts'
+                  : 'workflowExecution.sessionNotice.result.rejectLeads',
+                { step: step.title || step.id },
+              )}
             </InlineNote>
             {confirmation.notDelivered?.length ? (
               <NotDeliveredMessages messages={confirmation.notDelivered} />

@@ -2775,6 +2775,7 @@
           "sessionBusy": "W tej sesji trwa teraz tura. Można ją kontynuować, gdy tura się zakończy.",
           "providerNotReady": "Agent tej sesji nie może teraz działać.",
           "notOffered": "Ten krok nie może już kontynuować tej sesji.",
+          "freshNotPossible": "Tego kroku nie można uruchomić w nowej sesji: ustawienia agenta nie wskazują dla niej agenta.",
           "freshInstead": "Wybierz „Nowa sesja”, aby zamiast tego uruchomić krok w nowej sesji.",
           "segment": "{{session}}: {{why}}"
         }
@@ -3495,10 +3496,10 @@
         "notNext": "{{step}} nie jest już następnym krokiem workflow.",
         "execution": {
           "title": "Wykonanie",
-          "fresh": "{{role}} nie widzi tej rozmowy. Dostaje brief kroku: jego cel, zadanie, przekazanie z poprzedniego kroku (wynik i pliki) oraz kontekst zadania.",
-          "freshSpecification": "{{role}} nie widzi tej rozmowy. Dostaje brief kroku: jego cel, przekazanie z poprzedniego kroku (wynik i pliki) oraz listę dokumentów specyfikacji.",
-          "here": "{{role}} widzi tę rozmowę i dostaje brief kroku.",
-          "reuse": "{{role}} widzi rozmowę ze swojej wcześniejszej sesji i dostaje brief kroku.",
+          "fresh": "Domyślnie {{role}} zaczyna w nowej sesji i nie widzi tej rozmowy. Dostaje brief kroku: jego cel, zadanie, przekazanie z poprzedniego kroku (wynik i pliki) oraz kontekst zadania.",
+          "freshSpecification": "Domyślnie {{role}} zaczyna w nowej sesji i nie widzi tej rozmowy. Dostaje brief kroku: jego cel, przekazanie z poprzedniego kroku (wynik i pliki) oraz listę dokumentów specyfikacji.",
+          "here": "Domyślnie {{role}} kontynuuje tę rozmowę i dostaje brief kroku.",
+          "reuse": "Domyślnie {{role}} kontynuuje swoją wcześniejszą sesję: widzi tamtą rozmowę i dostaje brief kroku.",
           "orYou": "Możesz też wykonać go samodzielnie w widoku kroku."
         }
       }

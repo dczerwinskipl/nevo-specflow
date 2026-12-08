@@ -1595,6 +1595,25 @@ describe('the Session a new agent attempt works in (ADR 0030)', () => {
     expect(calls).toContain(`session.create ${derivedId(ATTEMPT, 'session-request')}`);
   });
 
+  it('refuses a new Session the definitions resolve no agent for, and continues the Session', async () => {
+    const projected = continuable('current') as unknown as {
+      position: { next: { agent: { session: { canStartFresh: boolean } } } };
+    };
+    projected.position.next.agent.session.canStartFresh = false;
+    const onlyReuse = projected as unknown as ActionProjection;
+
+    const refused = fakes({ before: onlyReuse, existing: ['current'] });
+    await expect(refused.execution.startAgentStepExecution(request(START))).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+    });
+    expect(refused.calls.filter((call) => call.startsWith('session.'))).toEqual([]);
+
+    const continued = fakes({ before: onlyReuse, existing: ['current'] });
+    await expect(
+      continued.execution.startAgentStepExecution(reusing(START, 'current')),
+    ).resolves.toMatchObject({ kind: 'started', sessionId: 'current', session: 'reuse' });
+  });
+
   it.each([
     ['a new Session although one could be continued', undefined, derivedId(START, 'session')],
     ['the Session the owner is in', 'current', 'current'],

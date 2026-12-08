@@ -1065,6 +1065,25 @@ describe('an explicit Session choice is kept (ADR 0030)', () => {
     await expectKeptBlocked(dialog, /can no longer continue this session/);
   });
 
+  it('says why no new Session can start when the definitions resolve none, and continues the Session', async () => {
+    const option = agentOptions.reuse;
+    renderNoticeDialog(chosen, {
+      checkAgentExecution: () =>
+        Promise.resolve(
+          checkOf({ ...option, session: { ...option.session!, canStartFresh: false } }),
+        ),
+      startAgentExecution: never,
+    });
+
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(/cannot start for this step/)).toBeTruthy();
+    const choice = within(dialog).getByRole('radiogroup', { name: 'Session' });
+    expect(
+      within(choice).getByRole<HTMLButtonElement>('radio', { name: 'New session' }).disabled,
+    ).toBe(true);
+    await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
+  });
+
   it('shows a kept Codex Session with its own agent, as last seen, after the check withdraws it', async () => {
     const option = agentOptions['fresh-or-current'];
     const codex = reuseOption(SESSION_ID, 'current', {

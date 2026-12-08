@@ -39,10 +39,10 @@ describe('how the next step runs', () => {
 
   it('says this conversation goes on when the workflow prefers the Session in view', () => {
     expect(executionLine(t, stepWith(agentOptions.reuse), SESSION_ID, true)).toMatch(
-      /sees this conversation/,
+      /^By default, .* continues this conversation/,
     );
     expect(executionLine(t, stepWith(agentOptions['three-options']), SESSION_ID, true)).toMatch(
-      /conversation of its earlier session/,
+      /^By default, .* continues its earlier session/,
     );
   });
 });

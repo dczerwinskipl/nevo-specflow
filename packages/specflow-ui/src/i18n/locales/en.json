@@ -2775,6 +2775,7 @@
           "sessionBusy": "A turn is running in this session now. It can be continued once the turn ends.",
           "providerNotReady": "The agent of this session cannot run now.",
           "notOffered": "This step can no longer continue this session.",
+          "freshNotPossible": "A new session cannot start for this step: its agent settings resolve no agent for one.",
           "freshInstead": "Choose New session to start the step in a new session instead.",
           "segment": "{{session}}: {{why}}"
         }
@@ -3495,10 +3496,10 @@
         "notNext": "{{step}} is no longer the workflow’s next step.",
         "execution": {
           "title": "How it runs",
-          "fresh": "{{role}} does not see this conversation. It receives the step’s brief: its purpose, the Task, the previous step’s hand-off (its result and files) and the Task’s context.",
-          "freshSpecification": "{{role}} does not see this conversation. It receives the step’s brief: its purpose, the previous step’s hand-off (its result and files) and the Specification’s documents.",
-          "here": "{{role}} sees this conversation and receives the step’s brief.",
-          "reuse": "{{role}} sees the conversation of its earlier session and receives the step’s brief.",
+          "fresh": "By default, {{role}} starts in a new session and does not see this conversation. It receives the step’s brief: its purpose, the Task, the previous step’s hand-off (its result and files) and the Task’s context.",
+          "freshSpecification": "By default, {{role}} starts in a new session and does not see this conversation. It receives the step’s brief: its purpose, the previous step’s hand-off (its result and files) and the Specification’s documents.",
+          "here": "By default, {{role}} continues this conversation and receives the step’s brief.",
+          "reuse": "By default, {{role}} continues its earlier session, sees that conversation and receives the step’s brief.",
           "orYou": "You can also do it yourself from the step."
         }
       }

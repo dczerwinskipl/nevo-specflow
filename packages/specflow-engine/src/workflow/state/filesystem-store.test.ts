@@ -231,7 +231,7 @@ describe('filesystem workflow store', () => {
       archetype: 'feature',
       actor: executor,
     });
-    await finishStep(dependencies, {
+    const finished = await finishStep(dependencies, {
       subject: { kind: 'specification', specId: SPEC },
       step: 'requirements',
       attempt: 1,
@@ -239,6 +239,14 @@ describe('filesystem workflow store', () => {
       actor: executor,
     });
 
+    // The Specification step is in the requirements' Session group (ADR 0030): it continues that
+    // Session with its own agent, so the archetype's missing model does not stop it (a new Session
+    // that needs it does: finish.test.ts).
+    expect(finished.continuation).toMatchObject({
+      kind: 'continue',
+      step: 'specification',
+      launch: { provider: 'antigravity', session: { kind: 'reuse', sessionId: 's' } },
+    });
     const text = await readFile(specificationPath(), 'utf8');
     expect(text).toContain('feedback: Scope agreed.');
     const inspection = await inspectExecution(dependencies, SPEC);
@@ -246,9 +254,7 @@ describe('filesystem workflow store', () => {
       state: 'ready',
       step: 'specification',
     });
-    expect(inspection.attention).toMatchObject([
-      { reason: 'model-missing', provider: 'antigravity' },
-    ]);
+    expect(inspection.attention).toEqual([]);
   });
 
   it('refuses a write planned against an older revision', async () => {

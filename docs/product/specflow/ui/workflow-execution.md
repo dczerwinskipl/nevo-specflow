@@ -792,8 +792,8 @@ tabs, the way "Show what the agent received" opens the brief: a "Next step" tab 
 from the split width (one per Session and step: opening it again shows the same tab), a screen over
 the Session below it (Back returns to the conversation where the owner was reading, with the
 draft). It reads, without repeating itself: the step's name, who does it ("Reviewer or
-manually"), **Purpose** in full, **How it runs** (what the agent sees and
-receives: a new Session does not see this conversation and gets the step's brief, with the step's
+manually"), **Purpose** in full, **How it runs** (the preferred way, "By default…", since the
+owner may still choose another session: what the agent sees and receives: a new Session does not see this conversation and gets the step's brief, with the step's
 purpose, the Task, the previous step's hand-off with its result and files, and the Task's context;
 for a Specification's step, the purpose, the hand-off and the Specification's documents; a reused
 Session keeps its conversation; "You can also do it yourself from the step." when the owner

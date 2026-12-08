@@ -158,8 +158,9 @@ Only the current Session/Turn/activity/Interaction projection is sent where appl
 
 ### Durable replay and backpressure
 
-- **Publish:** persist before broadcast. Replay up to 100 frames and 256 KiB per batch, yielding between batches.
+- **Publish:** persist before broadcast. Replay reads at most 3 events per batch by sequence (the primary key, never a scan by age), yielding between batches.
 - **Overflow/gaps:** subscriber queues hold up to 256 KiB. On overflow or pruned replay gaps, send unnumbered `resync-required` if possible, then close. Never skip event IDs silently.
+- **Long backlog:** a subscriber more than 200 events behind the latest event gets `resync-required` instead of the replay: one fresh Snapshot catches up in one step, where the client would apply and render every replayed event (a Turn's streamed text and Work while the stream was away). The new Snapshot's `eventSeq` is the latest, so its stream starts live.
 - **Client:** deduplicate `eventSeq`. On gaps fetch a bounded Snapshot, merging already loaded pages by ID/revision without reloading the whole transcript.
 
 ### Heartbeats, authentication and lifecycle

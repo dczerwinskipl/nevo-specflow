@@ -2,7 +2,7 @@ import { ANY_TASK_TYPE } from '@nevo/specflow-contracts/documents';
 
 import { activeAttempt, decide, findStep, newRun } from '@nevo/workflow';
 import { resolveSpecificationExecution } from '../definitions/catalogue';
-import type { WorkStep } from '../definitions/model';
+import type { WorkflowDefinition, WorkStep } from '../definitions/model';
 import { WorkflowError } from '../errors';
 import { entryGatesOf } from '../gates/evaluate';
 import { assertGatesSatisfied } from '../gates/read';
@@ -13,6 +13,7 @@ import type {
   SpecificationExecutionRecord,
   TaskRunRecord,
   WorkflowActor,
+  WorkflowRun,
   WorkflowSubject,
 } from '../state/model';
 import { assertSameSession } from './actors';
@@ -52,10 +53,12 @@ export interface StartOptions {
    * Called once every check of the start passed (expected position, actor, Task readiness, entry
    * gates) and before anything is written: agent step execution's baseline admission and context
    * read. A throw refuses the start. `attemptData` is recorded with the attempt the start activates;
-   * a resume keeps the active attempt's own. `step` is the work step the start activates or resumes.
+   * a resume keeps the active attempt's own. `step` is the work step the start activates or resumes;
+   * `before` the run as it is before the start, with its pinned definition.
    */
   readonly admit?: (
     step: WorkStep,
+    before: { readonly run: WorkflowRun; readonly definition: WorkflowDefinition },
   ) => Promise<{ readonly attemptData?: AgentAttemptBinding } | void>;
 }
 
@@ -158,7 +161,9 @@ async function startSubject(
     await assertGatesSatisfied(dependencies.references, subject, 'entry', step, entryGatesOf(step));
   }
 
-  const attemptData = (await options.admit?.(step))?.attemptData;
+  const attemptData = (
+    await options.admit?.(step, { run: loaded.run, definition: loaded.definition })
+  )?.attemptData;
   // The host data is known only once the start was admitted; the same decision records it.
   const run =
     attemptData !== undefined && !intent.resumed
@@ -238,7 +243,8 @@ async function handOverSubject(
     );
   }
 
-  const attemptData = (await options.admit?.(step))?.attemptData;
+  const attemptData = (await options.admit?.(step, { run: current, definition: loaded.definition }))
+    ?.attemptData;
   const run =
     attemptData !== undefined
       ? decide(loaded.definition, current, { ...command, hostData: attemptData }).nextRun

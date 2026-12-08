@@ -28,9 +28,8 @@ describe('attention derived from the state', () => {
   it('shows the attention of the position a changed checkout holds', async () => {
     const dependencies = memoryDependencies(catalogue);
     await work(dependencies, specification, {}, agent('antigravity', 'session-g'));
-    expect((await inspectExecution(dependencies, SPEC)).attention).toMatchObject([
-      { step: 'specification', reason: 'model-missing' },
-    ]);
+    // The Specification step continues the requirements' Session on its own: nothing to do.
+    expect((await inspectExecution(dependencies, SPEC)).attention).toEqual([]);
 
     // A branch switch: the checkout now holds a run that went on to the breakdown review.
     const other = memoryDependencies(catalogue);
@@ -92,24 +91,30 @@ describe('attention derived from the state', () => {
 
   it('says a role without a preferred agent can still be run by choosing one, never carrying it', async () => {
     const dependencies = memoryDependencies(catalogue);
-    await work(dependencies, specification, {}, agent('antigravity', 'session-g'));
+    // An agent finished the breakdown: the review (no session group) prefers a new Session.
+    for (let index = 0; index < 3; index += 1) {
+      await work(dependencies, specification);
+    }
+
+    await work(dependencies, specification, { tasks: [] });
     const withoutPreference = memoryDependencies({
       ...catalogue,
       archetype: (id) => {
         const archetype = catalogue.archetype(id);
-        if (!archetype || id !== 'spec-writer') {
+        if (!archetype || id !== 'reviewer') {
           return archetype;
         }
 
         const { preferredProvider: _preferred, ...rest } = archetype;
 
-        return { ...rest, independent: true };
+        return rest;
       },
     });
     Object.assign(withoutPreference, { store: dependencies.store });
 
     const [item] = (await inspectExecution(withoutPreference, SPEC)).attention;
     expect(item).toMatchObject({
+      step: 'breakdown-review',
       reason: 'provider-not-chosen',
       action: 'configure-archetype',
       message: expect.stringContaining('names no preferred agent. Run it with an agent') as string,

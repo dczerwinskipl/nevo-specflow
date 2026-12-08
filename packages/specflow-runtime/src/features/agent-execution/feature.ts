@@ -147,6 +147,8 @@ export function createAgentExecutionFeature(
         principal: input.principal,
         requestId: derivedId(input.operationId, 'create-first-step'),
         expected: { step: input.step },
+        // A new Specification has no Session yet: its first step starts a new one.
+        session: { kind: 'fresh' },
         provider: input.provider,
         ...(input.model !== undefined ? { model: input.model } : {}),
         ...(input.effort !== undefined ? { effort: input.effort } : {}),

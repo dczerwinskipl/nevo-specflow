@@ -1,9 +1,16 @@
-import type { AgentLaunch, AgentOption } from '@nevo/specflow-engine';
+import type {
+  AgentLaunch,
+  AgentOption,
+  SessionOptions,
+  SessionReuseOption,
+} from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
 
 import {
   agentLimitDetail,
   chosenLaunch,
+  withReuseFacts,
+  withReuseOptions,
   withRuntimeReasons,
   sessionWorkMode,
   type AgentRuntimeFacts,
@@ -13,7 +20,12 @@ const launch: AgentLaunch = {
   archetype: 'implementer',
   provider: 'claude',
   model: 'claude-sonnet-5-5',
-  session: { mode: 'fresh' },
+};
+const sessionOptions: SessionOptions = {
+  preferred: { kind: 'fresh' },
+  canStartFresh: true,
+  canReuseCurrent: false,
+  reuse: [],
 };
 const available: AgentOption = { kind: 'available', launch };
 const ready: AgentRuntimeFacts = { sessions: true, provider: { ready: true } };
@@ -188,14 +200,14 @@ describe('the agent option with the Runtime reasons', () => {
     const unassigned: AgentOption = {
       kind: 'available',
       launch: { ...launch, provider: '', model: '' },
-      independent: true,
+      session: sessionOptions,
       providerRequired: true,
       modelRequired: true,
     };
     expect(withRuntimeReasons(unassigned, facts)).toMatchObject({
       kind: 'unavailable',
       launch: { provider: '', model: '' },
-      independent: true,
+      session: sessionOptions,
       providerRequired: true,
       modelRequired: true,
     });
@@ -209,15 +221,15 @@ describe('the agent option with the Runtime reasons', () => {
   it("keeps the definitions' own reason and an available option as they are", () => {
     const missing: AgentOption = { kind: 'unavailable', reason: 'model-missing' };
     expect(withRuntimeReasons(missing, { sessions: false })).toBe(missing);
-    expect(withRuntimeReasons({ ...available, independent: true }, ready)).toEqual({
+    expect(withRuntimeReasons({ ...available, session: sessionOptions }, ready)).toEqual({
       ...available,
-      independent: true,
+      session: sessionOptions,
     });
   });
 });
 
 describe('the launch an agent step execution start uses (D18)', () => {
-  it('takes the owner choice only for a fresh Session', () => {
+  it("takes the owner's choice over the agent settings", () => {
     expect(chosenLaunch(launch, {})).toBe(launch);
     expect(chosenLaunch(launch, { model: 'claude-opus-5-5' })).toMatchObject({
       provider: 'claude',
@@ -228,9 +240,59 @@ describe('the launch an agent step execution start uses (D18)', () => {
       provider: 'codex',
       model: '',
     });
+  });
+});
+
+describe('a Session a new attempt could continue, as the Runtime judges it (ADR 0030)', () => {
+  const option: SessionReuseOption = {
+    sessionId: 's1',
+    source: 'current',
+    origin: { step: 'implement', stepTitle: 'Implement', attempt: 1 },
+    available: true,
+    launch: { ...launch, effort: 'high' },
+  };
+
+  it('names the agent the Session really runs', () => {
+    const workMode = { providerModeId: 'auto', title: 'Auto' };
     expect(
-      chosenLaunch({ ...launch, session: { mode: 'reuse', sessionId: 's' } }, { model: 'm' }),
-    ).toBe('not-for-a-continued-session');
+      withReuseFacts(option, {
+        exists: true,
+        provider: { ready: true },
+        own: { model: 'claude-opus-5-5', workMode },
+      }),
+    ).toEqual({
+      ...option,
+      launch: { archetype: 'implementer', provider: 'claude', model: 'claude-opus-5-5' },
+      workMode,
+    });
+  });
+
+  it.each<[string, Parameters<typeof withReuseFacts>[1], SessionReuseOption['reason']]>([
+    ['a Session that no longer exists', { exists: false }, 'session-missing'],
+    ['a Session a Turn runs in', { exists: true, busy: true }, 'session-busy'],
+    [
+      'a Session whose provider cannot run',
+      { exists: true, provider: { ready: false, detail: 'Not signed in.' } },
+      'provider-not-ready',
+    ],
+  ])('cannot continue %s, with what blocks it', (_name, facts, reason) => {
+    expect(withReuseFacts(option, facts)).toMatchObject({ available: false, reason });
+  });
+
+  it("keeps the definitions' reason first", () => {
+    const refused = { ...option, available: false, reason: 'session-policy' as const };
+    expect(withReuseFacts(refused, { exists: false })).toEqual(refused);
+  });
+
+  it('offers Continue here only while the current Session can be continued', () => {
+    const group: SessionReuseOption = { ...option, sessionId: 's2', source: 'group' };
+    const busy = withReuseFacts(option, { exists: true, busy: true });
+    expect(withReuseOptions({ ...sessionOptions, canReuseCurrent: true }, [busy, group])).toEqual({
+      ...sessionOptions,
+      canReuseCurrent: false,
+      reuse: [busy, group],
+    });
+    expect(withReuseOptions(sessionOptions, [option]).canReuseCurrent).toBe(true);
   });
 });
 

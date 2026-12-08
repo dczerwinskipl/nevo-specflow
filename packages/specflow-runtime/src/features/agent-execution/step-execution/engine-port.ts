@@ -33,6 +33,7 @@ import {
   type TakeOverAgentAttemptInput,
   type TakeOverAgentAttemptResult,
   type ExpectedPosition,
+  type SessionSelection,
   type SpecFlowEngine,
   type StepContext,
   type WorkflowDependencies,
@@ -115,7 +116,7 @@ export interface AgentStepEngine {
       /** The pending owner messages the Turn's request carries, by id (recorded read in it). */
       readonly ownerMessages?: readonly string[];
     };
-    readonly launch?: { readonly session: 'fresh' | 'reuse'; readonly effort?: string };
+    readonly launch?: { readonly session: SessionSelection; readonly effort?: string };
   }): Promise<{ readonly attemptId: string; readonly brief: AgentBrief }>;
   /**
    * Records an owner message to the open attempt before it reaches the agent: `sent` to the running

@@ -13,7 +13,7 @@ export const agentArchetypeFile = (): AgentArchetypeDefinitionFile => ({
   title: 'Reviewer',
   description: 'Independent, evidence-based review of a scoped change.',
   profile: '.agents/skills/reviewer/SKILL.md',
-  independent: true,
+  sessionPolicy: 'own',
   preferredProvider: 'codex',
   providers: [
     {
@@ -54,7 +54,8 @@ export const workflowFile = (): WorkflowDefinitionFile => ({
       executors: ['agent', 'human'],
       archetype: 'implementer',
       purpose: 'Make the change.',
-      transitions: [{ id: 'done', to: { step: 'review' }, continuation: 'auto', session: 'fresh' }],
+      sessionGroup: 'implementation',
+      transitions: [{ id: 'done', to: { step: 'review' }, continuation: 'auto' }],
     },
     {
       id: 'review',
@@ -71,7 +72,6 @@ export const workflowFile = (): WorkflowDefinitionFile => ({
           to: { step: 'implement' },
           feedback: 'required',
           continuation: 'auto',
-          session: 'reuse',
         },
         {
           id: 'escalated',
@@ -94,7 +94,8 @@ export const invalidAgentArchetypeFiles: [string, () => Json][] = [
     'an empty model',
     () => ({ ...agentArchetypeFile(), providers: [{ provider: 'codex', model: '' }] }),
   ],
-  ['a non-boolean independent facet', () => ({ ...agentArchetypeFile(), independent: 'yes' })],
+  ['an unknown session policy', () => ({ ...agentArchetypeFile(), sessionPolicy: 'reuse' })],
+  ['the removed independent facet', () => ({ ...agentArchetypeFile(), independent: true })],
   [
     'permissions with an empty rule',
     () => ({
@@ -120,6 +121,18 @@ const withStep = (step: Json): Json => ({ ...workflowFile(), steps: [step] });
 
 export const invalidWorkflowFiles: [string, () => Json][] = [
   ['an unknown subject', () => ({ ...workflowFile(), subject: 'project' })],
+  [
+    'the removed transition session',
+    () =>
+      withStep({
+        ...workflowFile().steps[0],
+        transitions: [{ id: 'done', to: { step: 'review' }, session: 'reuse' }],
+      }),
+  ],
+  [
+    'a session group that is not a local id',
+    () => withStep({ ...workflowFile().steps[0], sessionGroup: 'Not An Id' }),
+  ],
   [
     'an unknown confirmation',
     () =>

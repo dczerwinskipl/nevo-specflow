@@ -23,17 +23,21 @@ related:
 
 After every finish or return, `resolveContinuation` (a pure function) decides one of:
 
-- `continue {step, launch}`, where `launch` is `{archetype, provider, model, effort?, session: fresh |
-reuse(sessionId)}`;
+- `continue {step, launch}`, where `launch` is `{archetype, provider, model, effort?, session: {kind:
+fresh} | {kind: reuse, sessionId}}`;
 - `attention {step, reason, …}`;
 - `none` (the run is terminal, waiting for Tasks, or the Task is not `ready` after its finish:
   `on-hold`).
 
 How a launch is resolved:
 
-- **`session: reuse`.** The provider is the provider of the finishing Session, taken from trusted
-  executor context. The model is the archetype's model for that provider.
-- **`session: fresh`.** The provider is the archetype's `preferredProvider`, with its model.
+- **The group's Session** (`sessionChoices`, ADR 0030): once an agent attempt of a step of the next
+  step's `sessionGroup` started in the run, the launch continues the latest such attempt's Session,
+  with the provider and model that attempt recorded. When the archetype's `sessionPolicy` refuses
+  it, or the archetype does not list its provider, nothing continues on its own and nothing falls
+  back to a fresh Session.
+- **A new Session** otherwise (no group, or no agent attempt in it yet): the archetype's
+  `preferredProvider`, with its model.
 
 Only an `auto` transition whose launch resolves gives `continue`. Otherwise the result is attention.
 An unresolved launch is reported under its own reason (`model-missing`, …) only when an agent
@@ -47,7 +51,7 @@ off) agent configuration is not the owner's problem, so it is `owner-action` wit
 | `human-step`          | The next step is done by a person.                                            |
 | `model-missing`       | The provider to use has no model in the archetype.                            |
 | `provider-not-chosen` | A fresh Session is needed and the archetype has no preferred provider.        |
-| `session-unavailable` | The transition reuses the Session, but the finishing agent reported none.     |
+| `session-unavailable` | The group's Session cannot be continued by the step's archetype (ADR 0030).   |
 | `archetype-missing`   | The step's archetype is not defined, or its file is invalid.                  |
 | `tasks-stuck`         | The Specification waits, but no open Task can progress without the owner.     |
 | `task-escalated`      | Tasks escalated, no declared transition (`taskIds`). Wins over `tasks-stuck`. |
@@ -58,8 +62,8 @@ whose provider the archetype lists without a model ("model not chosen yet") neve
 own, but they do not stop a person from starting the agent: the decision carries `unassigned`, the
 fresh launch with what the archetype leaves empty (`provider` and `model`, or only `model`), and the
 step's agent option is `available` with `modelRequired: true` (and `providerRequired: true` without
-a provider), so the owner chooses them for that start. The attention item says so. An independent
-archetype still always gets a fresh Session.
+a provider), so the owner chooses them for that start. The attention item says so. A `fresh` archetype
+always gets a new Session.
 
 `tasks-stuck` always names the Tasks to resolve (`taskIds`, with `blocking: [{taskId, cause}]`,
 `blockingTasks` in `tasks/tasks.ts`): each draft, each Task on hold, each broken Task, and each

@@ -741,3 +741,95 @@ describe('Task drafts of an agent attempt (D11 point 7)', () => {
     }
   });
 });
+
+describe('the Session a new agent attempt works in (ADR 0030)', () => {
+  /** The requirements done by the spec writer in `session-a`: the Specification step is next. */
+  async function afterRequirements() {
+    const fixture = agentDependencies();
+    await work(fixture.workflow, specification, {}, writer);
+
+    return fixture;
+  }
+
+  const specificationStep = (
+    session: NonNullable<StartAgentAttemptInput['launch']>['session'],
+    actor: AgentActor = writer,
+  ) =>
+    startInput({
+      actor,
+      expected: { step: 'specification' },
+      launch: { session },
+    });
+
+  it("continues the group's Session it offers, and records the continued launch", async () => {
+    const { dependencies } = await afterRequirements();
+
+    const started = await startAgentAttempt(
+      dependencies,
+      specificationStep({ kind: 'reuse', sessionId: 'session-a' }),
+    );
+
+    expect(started.binding.launch).toEqual({ session: 'reuse' });
+  });
+
+  it('starts a new Session the owner chose although the group offers one', async () => {
+    const { dependencies } = await afterRequirements();
+    const fresh: AgentActor = { ...writer, details: { ...writer.details, sessionId: 'session-n' } };
+
+    const started = await startAgentAttempt(
+      dependencies,
+      specificationStep({ kind: 'fresh' }, fresh),
+    );
+
+    expect(started.binding.launch).toEqual({ session: 'fresh' });
+  });
+
+  it.each<[string, NonNullable<StartAgentAttemptInput['launch']>['session'], AgentActor]>([
+    ['a Session the step does not offer', { kind: 'reuse', sessionId: 'session-x' }, writer],
+    ['a "new" Session an attempt of the run worked in', { kind: 'fresh' }, writer],
+    [
+      'a continued Session with another agent',
+      { kind: 'reuse', sessionId: 'session-a' },
+      { ...writer, details: { ...writer.details, provider: 'codex' } },
+    ],
+    [
+      'an actor in another Session than the one chosen',
+      { kind: 'reuse', sessionId: 'session-a' },
+      { ...writer, details: { ...writer.details, sessionId: 'session-b' } },
+    ],
+  ])('refuses %s before anything is written', async (_name, session, actor) => {
+    const { dependencies, workflow, state } = await afterRequirements();
+    const before = await workflow.store.read(SPEC);
+
+    await expect(
+      startAgentAttempt(dependencies, specificationStep(session, actor)),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_EXECUTOR_NOT_ALLOWED' });
+    expect((await workflow.store.read(SPEC)).specification?.revision).toBe(
+      before.specification?.revision,
+    );
+    expect(state.ownerChanges).toEqual([]);
+  });
+
+  it("refuses the author's Session to an own reviewer", async () => {
+    const { dependencies, workflow } = agentDependencies();
+    await specificationWithDrafts(workflow);
+    const reviewer: AgentActor = {
+      class: 'agent',
+      details: { archetype: 'reviewer', provider: 'claude', sessionId: 'session-a' },
+    };
+
+    await expect(
+      startAgentAttempt(
+        dependencies,
+        startInput({
+          actor: reviewer,
+          expected: { step: 'breakdown-review' },
+          launch: { session: { kind: 'reuse', sessionId: 'session-a' } },
+        }),
+      ),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_EXECUTOR_NOT_ALLOWED',
+      message: expect.stringContaining('session policy') as string,
+    });
+  });
+});

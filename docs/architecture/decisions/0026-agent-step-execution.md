@@ -372,10 +372,11 @@ refused (`WORKFLOW_OWNER_DECISION_REQUIRED`). A person's own finish needs no con
 
 ### D18 — Which Session
 
-The kernel's continuation decides fresh or continued Session. An archetype declared `independent`
-(a review facet; the shipped `reviewer`) always gets a fresh Session; definition validation refuses
-`session: reuse` into its step. The owner may change provider and model only for a fresh Session;
-the launch is recorded on the attempt.
+**Amended by ADR 0030** (2026-12-08): the archetype's `sessionPolicy` (`any`, `own`, `fresh`) and the
+work step's `sessionGroup` replace the `independent` facet and the transition's `session: reuse`; a
+new attempt's start names its Session (a new one, the run's current one or the group's), resolved
+once for the projection, the check and the start. The owner may change provider and model only for a
+fresh Session; the launch is recorded on the attempt.
 
 A configured model the provider does not list (and, for a fresh Session, a provider the archetype
 lists without a model or no preferred provider at all, `providerRequired`, #317) is **not

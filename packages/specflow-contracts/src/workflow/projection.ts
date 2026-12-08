@@ -173,18 +173,91 @@ export const AGENT_UNAVAILABLE_REASONS = [
 ] as const;
 export type AgentUnavailableReason = (typeof AGENT_UNAVAILABLE_REASONS)[number];
 
-/** How agent step execution would launch the step (D18): the agent role, provider, model and Session. */
+/**
+ * The agent a start runs (D18): the agent role, provider, model and effort. On an agent option it is
+ * the agent of a new Session (the owner may change provider and model for it); a Session that is
+ * continued runs its own (`SessionReuseOption.launch`).
+ */
 export const AgentLaunchSchema = Type.Object({
   archetype: Type.String(),
   provider: Type.String(),
   model: Type.String(),
   effort: Type.Optional(Type.String()),
-  session: Type.Union([
-    Type.Object({ mode: Type.Literal('fresh') }),
-    Type.Object({ mode: Type.Literal('reuse'), sessionId: Type.String() }),
-  ]),
 });
 export type AgentLaunch = Static<typeof AgentLaunchSchema>;
+
+/** Where a new agent attempt works: a new Session, or an existing one it continues. */
+export const SessionSelectionSchema = Type.Union([
+  Type.Object({ kind: Type.Literal('fresh') }, { additionalProperties: false }),
+  Type.Object(
+    { kind: Type.Literal('reuse'), sessionId: Type.String({ minLength: 1, maxLength: 64 }) },
+    { additionalProperties: false },
+  ),
+]);
+export type SessionSelection = Static<typeof SessionSelectionSchema>;
+
+/**
+ * Why a Session cannot be continued by this start:
+ *
+ * - `session-policy`: the agent role's `sessionPolicy` does not allow it (`fresh`, or `own` while
+ *   another role's agent worked in that Session in this run);
+ * - `provider-not-allowed`: the agent role does not list the Session's provider;
+ * - `session-missing`: the Session no longer exists;
+ * - `session-busy`: a Turn runs in the Session now;
+ * - `provider-not-ready`: the Session's provider cannot run now (`detail` says why).
+ */
+export const SESSION_UNAVAILABLE_REASONS = [
+  'session-policy',
+  'provider-not-allowed',
+  'session-missing',
+  'session-busy',
+  'provider-not-ready',
+] as const;
+export type SessionUnavailableReason = (typeof SESSION_UNAVAILABLE_REASONS)[number];
+
+/**
+ * An existing Session a new attempt could continue: `current`, the Session of the run's latest
+ * agent attempt, or `group`, the Session of the latest agent attempt of the step's session group
+ * (only when it is another Session than `current`). Only Sessions of the same run are offered.
+ * `available` is resolved by the Engine (the role's policy and providers) and the Runtime (exists,
+ * idle, provider ready); a client never derives it.
+ */
+export const SessionReuseOptionSchema = Type.Object({
+  sessionId: Type.String(),
+  source: Type.Union([Type.Literal('current'), Type.Literal('group')]),
+  /** The latest agent attempt that worked in the Session. */
+  origin: Type.Object({
+    step: StepIdSchema,
+    stepTitle: Type.String(),
+    attempt: Type.Integer({ minimum: 1 }),
+  }),
+  available: Type.Boolean(),
+  reason: Type.Optional(literals(SESSION_UNAVAILABLE_REASONS)),
+  /** What blocks it, in plain words, when the Runtime knows more than the reason. */
+  detail: Type.Optional(Type.String()),
+  /** The agent the continued Session runs: its own provider, model and effort. */
+  launch: AgentLaunchSchema,
+  /** The provider work mode the continued Session runs in, with its title, when known. */
+  workMode: Type.Optional(Type.Object({ providerModeId: Type.String(), title: Type.String() })),
+});
+export type SessionReuseOption = Static<typeof SessionReuseOptionSchema>;
+
+/**
+ * The Sessions a new agent attempt may work in, resolved for the step (ADR 0030): a new Session
+ * (`canStartFresh`), and up to two existing ones (`reuse`). `preferred` is what the workflow prefers:
+ * the step's session group's Session once the group has one (even when it cannot be continued now:
+ * nothing falls back to a new Session on its own), otherwise a new Session. `canStartFresh`: the
+ * definitions let this start work in a new Session; it does not say whether the preselected agent is
+ * ready (the owner may start a new Session with another ready agent the role allows, and the start
+ * judges the agent chosen). `canReuseCurrent`: the `current` reuse option is available.
+ */
+export const SessionOptionsSchema = Type.Object({
+  preferred: SessionSelectionSchema,
+  canStartFresh: Type.Boolean(),
+  canReuseCurrent: Type.Boolean(),
+  reuse: array(SessionReuseOptionSchema),
+});
+export type SessionOptions = Static<typeof SessionOptionsSchema>;
 
 /**
  * The agent that holds the checkout this subject works in, working on another subject (the
@@ -268,7 +341,8 @@ export const AgentUnavailableOptionSchema = Type.Object({
   leftBy: Type.Optional(AgentWorkLeftBySchema),
   /** The launch that would be used once the blocker is resolved, when one resolves. */
   launch: Type.Optional(AgentLaunchSchema),
-  independent: Type.Optional(Type.Literal(true)),
+  /** A new attempt's Session choices, as on the available option, when the launch resolves. */
+  session: Type.Optional(SessionOptionsSchema),
   /**
    * What the launch leaves for the owner to choose, as on the available option: a blocker of the
    * start now (a busy checkout, the agent limit, a pending commit) does not change it.
@@ -281,12 +355,15 @@ export const AgentOptionSchema = Type.Union([
   Type.Object({
     kind: Type.Literal('available'),
     /**
-     * The launch the workflow resolves. With a fresh Session the owner may change provider and model;
-     * a continued Session keeps its own.
+     * The agent of a new Session, from the agent role's settings; the owner may change provider and
+     * model. For Continue of an active attempt: the attempt's own agent in its own Session.
      */
     launch: AgentLaunchSchema,
-    /** The step's agent role is independent (a review): always a fresh Session (D18). */
-    independent: Type.Optional(Type.Literal(true)),
+    /**
+     * A new attempt (Run with agent, Hand to agent): the Sessions it may work in. Absent for
+     * Continue of an active attempt, which always works in its own Session.
+     */
+    session: Type.Optional(SessionOptionsSchema),
     /**
      * `unchecked`: the projection does not read the checkout (it runs no Git), so a dirty baseline is
      * not known here; `GET .../workflow/agent-execution/check` answers it, and the start judges it.
@@ -618,15 +695,13 @@ export const StartBlockerSchema = Type.Union([
   Type.Object({ kind: Type.Literal('gates-unsatisfied'), gates: array(GateStatusSchema) }),
 ]);
 
+/** A continuation decision's launch: the agent and the Session the workflow prefers for it. */
 export const LaunchSchema = Type.Object({
   archetype: Type.String(),
   provider: Type.String(),
   model: Type.String(),
   effort: Type.Optional(Type.String()),
-  session: Type.Union([
-    Type.Object({ mode: Type.Literal('fresh') }),
-    Type.Object({ mode: Type.Literal('reuse'), sessionId: Type.String() }),
-  ]),
+  session: SessionSelectionSchema,
 });
 
 export const ATTENTION_REASONS = [

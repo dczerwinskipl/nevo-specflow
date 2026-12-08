@@ -3167,6 +3167,37 @@
       ]
     },
     {
+      "id": "adr.0030-session-policy-and-session-groups",
+      "type": "adr",
+      "title": "Session policy, session groups and the owner's Session choice",
+      "status": "current",
+      "file": "docs/architecture/decisions/0030-session-policy-and-session-groups.md",
+      "read_when": [],
+      "summary": "Which Session a new agent attempt works in is decided by three separate things: the agent archetype's sessionPolicy (any, own or fresh; a constraint), the work step's sessionGroup (a preference read from the run's recorded history) and the start's own selection (a new Session, the run's current Session or the group's). One resolution serves the projection, the explicit check and the start; clients get resolved options, never policy to interpret. The selection is part of the start request's digest. Replaces the transition's `session: reuse` and the archetype's `independent` facet; amends ADR 0026 D18, ADR 0019 decision 7 and ADR 0023 decision 8.",
+      "related": [
+        "adr.0026-agent-step-execution",
+        "adr.0019-workflow-kernel-and-automatic-continuation",
+        "adr.0023-neutral-workflow-coordinator-and-manual-execution",
+        "architecture.workflow.workflow-definitions-and-gates",
+        "architecture.workflow.workflow-continuation-and-attention",
+        "product.specflow.ui.workflow-execution"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "ui"
+      ],
+      "tags": [
+        "session",
+        "session-policy",
+        "session-group",
+        "agent-step-execution",
+        "archetype",
+        "idempotency"
+      ]
+    },
+    {
       "id": "design-system.implementation.library-packaging",
       "type": "engineering",
       "title": "UI library packaging boundary",

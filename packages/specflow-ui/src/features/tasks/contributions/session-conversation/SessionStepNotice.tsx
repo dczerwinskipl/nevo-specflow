@@ -11,6 +11,7 @@ import { StepOutcomeNotice } from './StepOutcomeNotice';
 import { useNextStepStart } from './useNextStepStart';
 import {
   sessionAttemptEnd,
+  openSubjectLabel,
   sessionStepState,
   useShowStep,
   useSubjectProjection,
@@ -97,7 +98,7 @@ export function SessionStepNotice(context: SessionWorkflowNoticeContext) {
         meta={[movedOnLine(t, projection, attempt)]}
         actions={
           <TextAction className="text-body-sm" onClick={showStep}>
-            {t('workflowExecution.sessionNotice.showStep')}
+            {openSubjectLabel(t, step.taskId)}
           </TextAction>
         }
       />

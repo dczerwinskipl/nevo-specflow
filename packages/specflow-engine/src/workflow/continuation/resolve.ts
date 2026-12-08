@@ -2,31 +2,38 @@ import type { BlockingTask } from '../tasks/tasks';
 import {
   providerOf,
   type AgentArchetype,
+  type WorkflowDefinition,
   type WorkflowStep,
   type WorkflowTransition,
+  type WorkStep,
 } from '../definitions/model';
+import type { WorkflowRun } from '../state/model';
+import {
+  sessionChoices,
+  type SessionCandidate,
+  type SessionChoices,
+  type SessionSelection,
+} from './sessions';
 
 /**
  * What happens after a step finished: the Runtime continues on its own, the owner must act, or there
  * is nothing to run. Pure. The Engine only decides; starting a Session is the Runtime's job, and a
- * decision it cannot carry out (no model for the provider, no Session to continue) always becomes an
- * attention item for the owner instead of a question to the agent.
+ * decision it cannot carry out (no model for the provider, a Session the step's group prefers that
+ * cannot be continued) always becomes an attention item for the owner instead of a question to the
+ * agent, never a new Session in its place.
  */
 
-/** The Session that finished the previous attempt, from trusted Runtime context. */
-export interface FinishingSession {
-  readonly provider: string;
-  readonly sessionId?: string;
-}
-
-/** A concrete agent launch: everything the Runtime needs to start or continue a Session. */
+/** The agent a start runs: the agent role, provider, model and effort. */
 export interface AgentLaunch {
   readonly archetype: string;
   readonly provider: string;
   readonly model: string;
   readonly effort?: string;
-  readonly session:
-    { readonly mode: 'fresh' } | { readonly mode: 'reuse'; readonly sessionId: string };
+}
+
+/** A launch with the Session the workflow prefers for it: what a continuation would start. */
+export interface ContinuationLaunch extends AgentLaunch {
+  readonly session: SessionSelection;
 }
 
 export const ATTENTION_REASONS = [
@@ -41,9 +48,9 @@ export const ATTENTION_REASONS = [
   /** The provider to use has no model chosen in the archetype. */
   'model-missing',
   /**
-   * The transition continues the Session, but the agent that finished the previous attempt reported
-   * none: the Engine never silently starts a fresh Session instead. After a person's attempt it is
-   * only the blocker of an owner action.
+   * The step's session group prefers a Session its archetype may not continue (its `sessionPolicy`
+   * refuses it, or it does not list the Session's provider): the Engine never starts a new Session
+   * in its place on its own; the owner chooses.
    */
   'session-unavailable',
   /**
@@ -82,43 +89,13 @@ export type LaunchResolution =
       readonly unassigned?: AgentLaunch;
     };
 
-/** How an agent step would be launched, independent of whether it may start on its own. */
+/** The launch of a new Session of the archetype, independent of whether it may start on its own. */
 export function resolveAgentLaunch(
   archetypeId: string,
   archetype: AgentArchetype | undefined,
-  session: WorkflowTransition['annotations']['session'],
-  finishing: FinishingSession | undefined,
 ): LaunchResolution {
   if (!archetype) {
     return { kind: 'unresolved', reason: 'archetype-missing', archetype: archetypeId };
-  }
-
-  // An independent archetype never continues a Session, whatever the transition says (D18).
-  if (session === 'reuse' && archetype.independent !== true) {
-    if (!finishing?.sessionId) {
-      return { kind: 'unresolved', reason: 'session-unavailable', archetype: archetype.id };
-    }
-
-    const entry = providerOf(archetype, finishing.provider);
-    if (!entry?.model) {
-      return {
-        kind: 'unresolved',
-        reason: 'model-missing',
-        archetype: archetype.id,
-        provider: finishing.provider,
-      };
-    }
-
-    return {
-      kind: 'launch',
-      launch: {
-        archetype: archetype.id,
-        provider: finishing.provider,
-        model: entry.model,
-        ...(entry.effort !== undefined ? { effort: entry.effort } : {}),
-        session: { mode: 'reuse', sessionId: finishing.sessionId },
-      },
-    };
   }
 
   const provider = archetype.preferredProvider;
@@ -127,7 +104,7 @@ export function resolveAgentLaunch(
       kind: 'unresolved',
       reason: 'provider-not-chosen',
       archetype: archetype.id,
-      unassigned: { archetype: archetype.id, provider: '', model: '', session: { mode: 'fresh' } },
+      unassigned: { archetype: archetype.id, provider: '', model: '' },
     };
   }
 
@@ -147,7 +124,6 @@ export function resolveAgentLaunch(
               provider,
               model: '',
               ...(entry.effort !== undefined ? { effort: entry.effort } : {}),
-              session: { mode: 'fresh' as const },
             },
           }
         : {}),
@@ -161,8 +137,19 @@ export function resolveAgentLaunch(
       provider,
       model: entry.model,
       ...(entry.effort !== undefined ? { effort: entry.effort } : {}),
-      session: { mode: 'fresh' },
     },
+  };
+}
+
+/**
+ * The agent that continues an existing Session: the archetype, with the Session's own provider and
+ * the model its latest attempt recorded (the Runtime reads the Session's own model and effort).
+ */
+export function reuseLaunch(archetype: AgentArchetype, candidate: SessionCandidate): AgentLaunch {
+  return {
+    archetype: archetype.id,
+    provider: candidate.provider,
+    model: candidate.model ?? providerOf(archetype, candidate.provider)?.model ?? '',
   };
 }
 
@@ -175,7 +162,7 @@ export type ContinuationDecision =
       readonly kind: 'none';
       readonly reason: 'terminal' | 'waiting-for-tasks' | 'on-hold' | 'awaiting-confirmation';
     }
-  | { readonly kind: 'continue'; readonly step: string; readonly launch: AgentLaunch }
+  | { readonly kind: 'continue'; readonly step: string; readonly launch: ContinuationLaunch }
   | {
       readonly kind: 'attention';
       readonly step: string;
@@ -190,7 +177,7 @@ export type ContinuationDecision =
       readonly archetype?: string;
       readonly provider?: string;
       /** What an owner start would launch, to prefill a quick start; absent when unresolved. */
-      readonly suggestion?: AgentLaunch;
+      readonly suggestion?: ContinuationLaunch;
       /** For an owner action: what the owner has to choose before an agent can start. */
       readonly blocker?: LaunchBlocker;
       /**
@@ -207,7 +194,27 @@ export interface ContinuationInput {
   /** Absent when the run is terminal. */
   readonly next?: WorkflowStep;
   readonly archetypes: (id: string) => AgentArchetype | undefined;
-  readonly finishing?: FinishingSession;
+  /** An agent finished the previous attempt (not a person, not an owner return). */
+  readonly agentFinished?: boolean;
+  /** The run and its definition, whose history decides the Session; absent before a first start. */
+  readonly run?: WorkflowRun;
+  readonly definition?: WorkflowDefinition;
+}
+
+/** The Session choices of a step an agent may do, from the run's history. */
+export function stepSessionChoices(
+  input: Pick<ContinuationInput, 'run' | 'definition'>,
+  step: WorkStep,
+  archetype: AgentArchetype,
+): SessionChoices {
+  return input.definition
+    ? sessionChoices({
+        ...(input.run ? { run: input.run } : {}),
+        definition: input.definition,
+        step,
+        archetype,
+      })
+    : { preferred: { kind: 'fresh' }, reuse: [] };
 }
 
 export function resolveContinuation(input: ContinuationInput): ContinuationDecision {
@@ -226,30 +233,58 @@ export function resolveContinuation(input: ContinuationInput): ContinuationDecis
   }
 
   const archetypeId = next.annotations.archetype ?? '';
-  const resolution = resolveAgentLaunch(
-    archetypeId,
-    input.archetypes(archetypeId),
-    input.transition?.annotations.session ?? 'fresh',
-    input.finishing,
-  );
+  const archetype = input.archetypes(archetypeId);
   const automatic = input.transition?.continuation === 'auto';
-  if (resolution.kind === 'launch') {
+  // After a person finished the previous attempt (no agent was involved, for example while agent
+  // Sessions are off), an agent launch that cannot be resolved is not configuration to fix: the
+  // step waits for that person, and the blocker only explains the agent option.
+  const configuration = automatic && input.agentFinished === true;
+
+  // The group's Session, once it has one: continued, or the owner decides; never a new Session in
+  // its place. The owner may still choose a new one: the agent option offers it.
+  const choices = archetype ? stepSessionChoices(input, next, archetype) : undefined;
+  const preferred = choices?.preferred;
+  if (archetype && choices && preferred?.kind === 'reuse') {
+    const candidate = choices.reuse.find((entry) => entry.sessionId === preferred.sessionId)!;
+    if (candidate.refusal !== undefined) {
+      return {
+        kind: 'attention',
+        step: next.id,
+        reason: configuration ? 'session-unavailable' : 'owner-action',
+        archetype: archetype.id,
+        provider: candidate.provider,
+      };
+    }
+
+    const launch: ContinuationLaunch = { ...reuseLaunch(archetype, candidate), session: preferred };
+
     return automatic
-      ? { kind: 'continue', step: next.id, launch: resolution.launch }
+      ? { kind: 'continue', step: next.id, launch }
       : {
           kind: 'attention',
           step: next.id,
           reason: 'owner-action',
-          archetype: resolution.launch.archetype,
-          provider: resolution.launch.provider,
-          suggestion: resolution.launch,
+          archetype: archetype.id,
+          provider: launch.provider,
+          suggestion: launch,
         };
   }
 
-  // After a person finished the previous attempt (no agent was involved, for example while agent
-  // Sessions are off), an agent launch that cannot be resolved is not configuration to fix: the
-  // step waits for that person, and the blocker only explains the agent option.
-  const configuration = automatic && input.finishing !== undefined;
+  const resolution = resolveAgentLaunch(archetypeId, archetype);
+  if (resolution.kind === 'launch') {
+    const launch: ContinuationLaunch = { ...resolution.launch, session: { kind: 'fresh' } };
+
+    return automatic
+      ? { kind: 'continue', step: next.id, launch }
+      : {
+          kind: 'attention',
+          step: next.id,
+          reason: 'owner-action',
+          archetype: launch.archetype,
+          provider: launch.provider,
+          suggestion: launch,
+        };
+  }
 
   return {
     kind: 'attention',

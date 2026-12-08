@@ -51,8 +51,21 @@
       "maxLength": 16384,
       "description": "Limit: 16384 UTF-8 bytes. This schema bounds characters only; the exact byte check is applied by the Engine."
     },
-    "independent": {
-      "type": "boolean"
+    "sessionPolicy": {
+      "anyOf": [
+        {
+          "type": "string",
+          "const": "any"
+        },
+        {
+          "type": "string",
+          "const": "own"
+        },
+        {
+          "type": "string",
+          "const": "fresh"
+        }
+      ]
     },
     "preferredProvider": {
       "type": "string",

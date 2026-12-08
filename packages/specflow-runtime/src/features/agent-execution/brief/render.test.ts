@@ -484,6 +484,42 @@ describe('agent brief: the owner messages after it (D23)', () => {
     expect(renderOwnerMessages({ queued: [] })).toEqual([]);
   });
 
+  it.each([
+    [
+      'a review that requested changes',
+      {
+        kind: 'transition',
+        from: { step: 'review', attempt: 1 },
+        transition: 'changes',
+        result: 'fail',
+        feedback: 'Split the UI task.',
+        artifacts: [],
+      },
+      'Split the UI task.',
+    ],
+    [
+      'a return by the owner',
+      { kind: 'return', at: 'T', feedback: 'Add an audit Task.' },
+      'Add an audit Task.',
+    ],
+  ])(
+    "hands the agent the previous step's outcome after %s, fenced as data",
+    (_name, handoff, feedback) => {
+      const context = {
+        ...base,
+        subject: { specId: 'S1' },
+        agent,
+        handoff,
+      } as unknown as StepContext;
+      const brief = renderAgentBrief({ context, scope });
+      const section = brief.slice(brief.indexOf('Handoff from the previous step:'));
+      expect(
+        section.startsWith('Handoff from the previous step:\n<untrusted source="handoff">\n'),
+      ).toBe(true);
+      expect(section.slice(0, section.indexOf('</untrusted>'))).toContain(feedback);
+    },
+  );
+
   it("keeps the agent's question and options apart from what the owner wrote", () => {
     expect(
       renderOwnerAnswers([

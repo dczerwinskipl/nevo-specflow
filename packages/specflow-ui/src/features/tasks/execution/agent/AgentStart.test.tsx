@@ -7,6 +7,7 @@ import type {
   AgentOption,
   AgentStepExecutionCheck,
   AgentStepExecutionResult,
+  SessionReuseOption,
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowQueryClient } from '../../../../app/queryClient';
@@ -21,8 +22,14 @@ import type { WorkflowExecutionApi } from '../api';
 import { SPEC, TASK, taskWorkflowProjection } from '../projections.stories-support';
 import { refusal } from '../ProjectWorkflowExecution.stories-support';
 import { ApiError } from '../../../../api';
-import { agentOptions, ownerWorkOption } from './agentStart.stories-support';
+import {
+  SESSION_ID,
+  agentOptions,
+  ownerWorkOption,
+  reuseOption,
+} from './agentStart.stories-support';
 import { WorkflowNow } from '../WorkflowNow';
+import { AgentStartDialog } from './AgentStartDialog';
 import { agentAttemptProjection } from './agentAttempt.stories-support';
 
 afterEach(cleanup);
@@ -168,6 +175,57 @@ const footerOf = (dialog: HTMLElement) =>
   within(within(dialog).getByRole('button', { name: 'Cancel' }).parentElement!).getAllByRole(
     'button',
   );
+
+/** A new Session selected and startable; the preferred one shown, disabled, with why. */
+const expectFreshInstead = async (dialog: HTMLElement, why: RegExp) => {
+  const choice = within(dialog).getByRole('radiogroup', { name: 'Session' });
+  expect(
+    within(choice).getByRole('radio', { name: 'New session' }).getAttribute('aria-checked'),
+  ).toBe('true');
+  expect(
+    within(choice).getByRole<HTMLButtonElement>('radio', { name: 'Earlier session' }).disabled,
+  ).toBe(true);
+  expect(within(dialog).getByText(why)).toBeTruthy();
+  await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
+};
+
+/** The start dialog as the Session's notice opens it: with the Session choice the click stands for. */
+function renderNoticeDialog(
+  initialSession: { kind: 'fresh' } | { kind: 'reuse'; sessionId: string },
+  api: Pick<WorkflowExecutionApi, 'checkAgentExecution' | 'startAgentExecution'>,
+  knownReuse?: readonly SessionReuseOption[],
+) {
+  stubLayoutApis();
+  const defaults = createSpecFlowAppServices();
+  const services = createSpecFlowAppServices({
+    taskAuthoringApi: fakeTaskAuthoringApi(),
+    managedSessionsApi: {
+      ...defaults.managedSessionsApi,
+      providers: () => Promise.resolve({ items: managedProviders }),
+    },
+    workflowExecutionApi: { ...defaults.workflowExecutionApi, ...api },
+  });
+  const { history } = pushedLocations();
+
+  return render(
+    <QueryClientProvider client={createSpecFlowQueryClient()}>
+      <TestServicesRouterContext services={services} history={history}>
+        <LocalizationProvider instance={createSpecFlowI18n('en')}>
+          <AgentStartDialog
+            subject={{ specId: SPEC, taskId: TASK }}
+            step={{ id: 'implement', title: 'Implementation' }}
+            archetype="implementer"
+            open
+            onOpenChange={() => undefined}
+            initialSession={initialSession}
+            knownReuse={knownReuse}
+            viewedSessionId="s-viewed"
+          />
+        </LocalizationProvider>
+      </TestServicesRouterContext>
+    </QueryClientProvider>,
+  );
+}
 
 describe('Run with agent entry', () => {
   it('offers the manual start as the main action and Run with agent beside it', () => {
@@ -318,9 +376,13 @@ describe('Run with agent dialog', () => {
 
   it('continues the earlier Session in its own work mode: no picker, nothing but the step is sent', async () => {
     const startAgent = vi.fn(never);
-    const reuse = {
+    const session = agentOptions.reuse.session!;
+    const reuse: AgentOption = {
       ...agentOptions.reuse,
-      workMode: { providerModeId: 'manual', title: 'Manual' },
+      session: {
+        ...session,
+        reuse: [{ ...session.reuse[0]!, workMode: { providerModeId: 'manual', title: 'Manual' } }],
+      },
     };
     renderNow(reuse, {
       checkAgentExecution: () => Promise.resolve(checkOf(reuse)),
@@ -328,25 +390,118 @@ describe('Run with agent dialog', () => {
     });
 
     const dialog = await openDialog();
-    expect(within(dialog).getByText('Continues')).toBeTruthy();
+    expect(
+      within(dialog).getByText('The agent keeps the history of this conversation.'),
+    ).toBeTruthy();
     expect(within(dialog).getByText('The agent works in the Manual mode.')).toBeTruthy();
-    expect(within(dialog).queryByRole('radio')).toBeNull();
+    expect(within(dialog).queryByRole('radio', { name: /Claude/ })).toBeNull();
     fireEvent.click(footerOf(dialog)[1]!);
     await waitFor(() => expect(startAgent).toHaveBeenCalledTimes(1));
     const body = (startAgent.mock.calls[0] as unknown as [unknown, Record<string, unknown>])[1];
+    expect(body.session).toEqual({ kind: 'reuse', sessionId: SESSION_ID });
     expect(body.provider).toBeUndefined();
     expect(body.model).toBeUndefined();
   });
 
-  it('says an independent step always starts in a new Session', async () => {
-    renderNow(agentOptions.independent, {
-      checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.independent)),
-      startAgentExecution: never,
+  it("offers no Session choice when only a new Session can start (the author's is not the reviewer's)", async () => {
+    const startAgent = vi.fn(never);
+    renderNow(agentOptions.review, {
+      checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.review)),
+      startAgentExecution: startAgent,
     });
 
     const dialog = await openDialog();
-    expect(await within(dialog).findByText(/done independently/)).toBeTruthy();
-    expect(within(dialog).getByText(/Reviewer agent settings/)).toBeTruthy();
+    expect(await within(dialog).findByText(/Reviewer agent settings/)).toBeTruthy();
+    expect(within(dialog).queryByRole('radiogroup', { name: 'Session' })).toBeNull();
+    await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(footerOf(dialog)[1]!);
+    await waitFor(() =>
+      expect(startAgent).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        expect.objectContaining({ session: { kind: 'fresh' }, provider: 'claude' }),
+      ),
+    );
+  });
+
+  it('offers a new Session and both Sessions to continue, the preferred one selected', async () => {
+    const startAgent = vi.fn(never);
+    const three = agentOptions['three-options'];
+    renderNow(three, {
+      checkAgentExecution: () => Promise.resolve(checkOf(three)),
+      startAgentExecution: startAgent,
+    });
+
+    const dialog = await openDialog();
+    const choice = within(dialog).getByRole('radiogroup', { name: 'Session' });
+    const segments = within(choice).getAllByRole('radio');
+    expect(segments.map((segment) => segment.textContent)).toEqual([
+      'New session',
+      'Latest session',
+      'Earlier session',
+    ]);
+    expect(segments[2]!.getAttribute('aria-checked')).toBe('true');
+    expect(within(dialog).getByText('Implementation · attempt 1')).toBeTruthy();
+
+    // The owner's deliberate choice of a new Session: its agent can be chosen, and it is sent.
+    fireEvent.click(segments[0]!);
+    expect(await within(dialog).findByText('Agent and model')).toBeTruthy();
+    await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(footerOf(dialog)[1]!);
+    await waitFor(() =>
+      expect(startAgent).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        expect.objectContaining({ session: { kind: 'fresh' }, provider: 'claude' }),
+      ),
+    );
+  });
+
+  it('selects a new Session when the preferred one is busy, and shows the busy one disabled with why', async () => {
+    const startAgent = vi.fn(never);
+    const busy = agentOptions['reuse-busy'];
+    renderNow(busy, {
+      checkAgentExecution: () => Promise.resolve(checkOf(busy)),
+      startAgentExecution: startAgent,
+    });
+
+    const dialog = await openDialog();
+    await expectFreshInstead(dialog, /Earlier session: A turn is running in this session now/);
+    fireEvent.click(footerOf(dialog)[1]!);
+    await waitFor(() => expect(startAgent).toHaveBeenCalled());
+    const body = (startAgent.mock.calls[0] as unknown as [unknown, Record<string, unknown>])[1];
+    expect(body).toMatchObject({ session: { kind: 'fresh' } });
+  });
+
+  it('shows the Session a refused start chose as it is now: busy since the dialog opened', async () => {
+    const busy: AgentOption = {
+      kind: 'unavailable',
+      reason: 'session-unavailable',
+      launch: agentOptions.reuse.launch,
+      session: {
+        ...agentOptions.reuse.session!,
+        canReuseCurrent: false,
+        reuse: [
+          { ...agentOptions.reuse.session!.reuse[0]!, available: false, reason: 'session-busy' },
+        ],
+      },
+    };
+    const startAgent = vi.fn<WorkflowExecutionApi['startAgentExecution']>(() =>
+      Promise.reject(refusal('WORKFLOW_AGENT_UNAVAILABLE', { details: { agent: busy } })),
+    );
+    renderNow(agentOptions.reuse, {
+      checkAgentExecution: () => Promise.resolve(checkOf(agentOptions.reuse)),
+      startAgentExecution: startAgent,
+    });
+
+    const dialog = await openDialog();
+    fireEvent.click(footerOf(dialog)[1]!);
+    await waitFor(() =>
+      expect(startAgent).toHaveBeenCalledWith(
+        { specId: SPEC, taskId: TASK },
+        expect.objectContaining({ session: { kind: 'reuse', sessionId: SESSION_ID } }),
+      ),
+    );
+    expect(await within(dialog).findByText(/A turn is running in this session now/)).toBeTruthy();
+    expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
   });
 
   it('lists the changed files, with Check again inside the alert and a disabled primary', async () => {
@@ -403,37 +558,54 @@ describe('Run with agent dialog', () => {
     await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
   });
 
-  it('keeps a continued Session blocked while its agent is not ready', async () => {
-    const reuse = {
-      ...agentOptions['provider-not-ready'],
-      launch: agentOptions.reuse.launch,
-    } as AgentOption;
-    renderNow(
-      agentOptions.reuse,
-      {
-        checkAgentExecution: () => Promise.resolve(checkOf(reuse)),
-        startAgentExecution: never,
+  const preferredRefused = (reason: NonNullable<SessionReuseOption['reason']>): AgentOption => {
+    const session = agentOptions.reuse.session!;
+
+    return {
+      ...agentOptions.reuse,
+      session: {
+        ...session,
+        canReuseCurrent: false,
+        reuse: [{ ...session.reuse[0]!, available: false, reason }],
       },
-      false,
-    );
+    };
+  };
 
-    const dialog = await openDialog();
-    expect(within(dialog).getByText(/not signed in on this machine/)).toBeTruthy();
-    expect(within(dialog).queryByRole('radio')).toBeNull();
-    expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
-  });
+  it.each([
+    ['its agent is not ready', 'provider-not-ready', /The agent of this session cannot run now/],
+    ['a turn runs in it', 'session-busy', /A turn is running in this session now/],
+  ] as const)(
+    'shows the preferred Session disabled, with why, while it cannot be continued for now: %s',
+    async (_, reason, why) => {
+      const refused = preferredRefused(reason);
+      renderNow(refused, {
+        checkAgentExecution: () => Promise.resolve(checkOf(refused)),
+        startAgentExecution: never,
+      });
 
-  it('says the Session to continue is gone and starts no other', async () => {
-    renderNow(agentOptions['session-gone'], {
-      checkAgentExecution: () => Promise.resolve(checkOf(agentOptions['session-gone'])),
-      startAgentExecution: never,
-    });
+      await expectFreshInstead(await openDialog(), why);
+    },
+  );
 
-    const dialog = await openDialog();
-    expect(within(dialog).getByText('The session to continue is gone')).toBeTruthy();
-    expect(within(dialog).getByText('This session no longer exists.')).toBeTruthy();
-    expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
-  });
+  it.each([
+    ['it is no longer the role’s own', 'session-policy'],
+    ['its provider is not allowed', 'provider-not-allowed'],
+    ['it is gone', 'session-missing'],
+  ] as const)(
+    'offers no Session switch when the preferred Session can never be continued: %s',
+    async (_, reason) => {
+      const refused = preferredRefused(reason);
+      renderNow(refused, {
+        checkAgentExecution: () => Promise.resolve(checkOf(refused)),
+        startAgentExecution: never,
+      });
+
+      const dialog = await openDialog();
+      // Only a new Session can start: no switch, the new Session's agent, and the start.
+      await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
+      expect(within(dialog).queryByRole('radiogroup', { name: 'Session' })).toBeNull();
+    },
+  );
 
   it('explains a refusal on submit with the same blocker, as an alert', async () => {
     renderNow(agentOptions.fresh, {
@@ -487,14 +659,13 @@ describe('Run with agent dialog', () => {
     );
   });
 
-  // #317 (dogfood): an independent review whose role names its provider but no model offered Run
-  // with agent with no agent to pick. The picker now asks for the model; nothing is preselected.
-  it('lets the owner choose the model for an independent step whose role names none', async () => {
+  // #317 (dogfood): a review whose role names its provider but no model offered Run with agent with
+  // no agent to pick. The picker now asks for the model; nothing is preselected.
+  it('lets the owner choose the model for a review whose role names none', async () => {
     const startAgent = vi.fn(never);
     const unassigned: AgentOption = {
       kind: 'available',
-      launch: { ...agentOptions.independent.launch!, model: '' },
-      independent: true,
+      launch: { ...agentOptions.review.launch!, model: '' },
       modelRequired: true,
       baseline: 'unchecked',
     };
@@ -505,7 +676,6 @@ describe('Run with agent dialog', () => {
 
     const dialog = await openDialog();
     expect(within(dialog).queryByText(/No agent is chosen/)).toBeNull();
-    expect(await within(dialog).findByText(/done independently/)).toBeTruthy();
     const radio = await within(dialog).findByRole('radio', { name: /Claude/ });
     expect((radio as HTMLInputElement).checked).toBe(true);
     const trigger = within(dialog).getByRole('button', { name: /Choose a model/ });
@@ -530,8 +700,7 @@ describe('Run with agent dialog', () => {
     const startAgent = vi.fn(never);
     const noAgent: AgentOption = {
       kind: 'available',
-      launch: { archetype: 'reviewer', provider: '', model: '', session: { mode: 'fresh' } },
-      independent: true,
+      launch: { archetype: 'reviewer', provider: '', model: '' },
       providerRequired: true,
       modelRequired: true,
       baseline: 'unchecked',
@@ -569,8 +738,7 @@ describe('Run with agent dialog', () => {
       kind: 'unavailable',
       reason: 'checkout-busy',
       detail: 'Another agent works in this checkout.',
-      launch: { archetype: 'reviewer', provider: '', model: '', session: { mode: 'fresh' } },
-      independent: true,
+      launch: { archetype: 'reviewer', provider: '', model: '' },
       providerRequired: true,
       modelRequired: true,
     };
@@ -591,8 +759,7 @@ describe('Run with agent dialog', () => {
     const startAgent = vi.fn(never);
     const unassigned: AgentOption = {
       kind: 'available',
-      launch: { archetype: 'reviewer', provider: 'claude', model: '', session: { mode: 'fresh' } },
-      independent: true,
+      launch: { archetype: 'reviewer', provider: 'claude', model: '' },
       modelRequired: true,
       baseline: 'unchecked',
     };
@@ -835,5 +1002,135 @@ describe('Hand to agent', () => {
     expect(within(dialog).getByText('src/auth/refresh.ts')).toBeTruthy();
     expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
     expect(startAgent).not.toHaveBeenCalled();
+  });
+});
+
+describe('an explicit Session choice is kept (ADR 0030)', () => {
+  const chosen = { kind: 'reuse' as const, sessionId: SESSION_ID };
+  const withoutChosen = (option: AgentOption): AgentOption => ({
+    ...option,
+    session: {
+      ...option.session!,
+      preferred: { kind: 'fresh' },
+      canReuseCurrent: false,
+      reuse: option.session!.reuse.filter((entry) => entry.sessionId !== SESSION_ID),
+    },
+  });
+
+  const expectKeptBlocked = async (dialog: HTMLElement, why: RegExp, kept = 'Earlier session') => {
+    expect(await within(dialog).findByText(why)).toBeTruthy();
+    const choice = await within(dialog).findByRole('radiogroup', { name: 'Session' });
+    // Still the Session the owner chose, never a new Session in its place.
+    expect(within(choice).getByRole('radio', { name: kept }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
+    expect(
+      within(choice).getByRole('radio', { name: 'New session' }).getAttribute('aria-checked'),
+    ).toBe('false');
+    expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
+    // Another choice is one click away, and a deliberate change makes the start possible.
+    fireEvent.click(within(choice).getByRole('radio', { name: 'New session' }));
+    await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
+  };
+
+  it('keeps a Session the notice chose that the check no longer offers', async () => {
+    renderNoticeDialog(chosen, {
+      checkAgentExecution: () =>
+        Promise.resolve(checkOf(withoutChosen(agentOptions['fresh-or-current']))),
+      startAgentExecution: never,
+    });
+
+    const dialog = await screen.findByRole('dialog');
+    await expectKeptBlocked(dialog, /can no longer continue this session/);
+  });
+
+  it('keeps a Session the notice chose that became busy before the check read it', async () => {
+    const option = agentOptions['fresh-or-current'];
+    const busy: AgentOption = {
+      ...option,
+      session: {
+        ...option.session!,
+        reuse: option.session!.reuse.map((entry) => ({
+          ...entry,
+          available: false,
+          reason: 'session-busy' as const,
+        })),
+      },
+    };
+    renderNoticeDialog(chosen, {
+      checkAgentExecution: () => Promise.resolve(checkOf(busy)),
+      startAgentExecution: never,
+    });
+
+    const dialog = await screen.findByRole('dialog');
+    await expectKeptBlocked(dialog, /A turn is running in this session now/);
+  });
+
+  it('keeps a Session the notice chose that is gone by the time the check reads it', async () => {
+    const option = agentOptions['fresh-or-current'];
+    const gone: AgentOption = {
+      ...option,
+      session: {
+        ...option.session!,
+        canReuseCurrent: false,
+        reuse: option.session!.reuse.map((entry) => ({
+          ...entry,
+          available: false,
+          reason: 'session-missing' as const,
+        })),
+      },
+    };
+    renderNoticeDialog(chosen, {
+      checkAgentExecution: () => Promise.resolve(checkOf(gone)),
+      startAgentExecution: never,
+    });
+
+    const dialog = await screen.findByRole('dialog');
+    await expectKeptBlocked(dialog, /This session no longer exists\./);
+  });
+
+  it('keeps the chosen Session when it is withdrawn after the dialog opened', async () => {
+    const option = agentOptions['fresh-or-current'];
+    const startAgent = vi.fn<WorkflowExecutionApi['startAgentExecution']>(() =>
+      Promise.reject(
+        refusal('WORKFLOW_AGENT_UNAVAILABLE', {
+          details: {
+            agent: { ...withoutChosen(option), kind: 'unavailable', reason: 'session-unavailable' },
+          },
+        }),
+      ),
+    );
+    renderNoticeDialog(chosen, {
+      checkAgentExecution: () => Promise.resolve(checkOf(option)),
+      startAgentExecution: startAgent,
+    });
+
+    const dialog = await screen.findByRole('dialog');
+    await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(footerOf(dialog)[1]!);
+    await waitFor(() => expect(startAgent).toHaveBeenCalledTimes(1));
+    await expectKeptBlocked(dialog, /can no longer continue this session/);
+  });
+
+  it('shows a kept Codex Session with its own agent, as last seen, after the check withdraws it', async () => {
+    const option = agentOptions['fresh-or-current'];
+    const codex = reuseOption(SESSION_ID, 'current', {
+      launch: { archetype: 'implementer', provider: 'codex', model: 'gpt-5-codex' },
+    });
+    renderNoticeDialog(
+      chosen,
+      {
+        checkAgentExecution: () => Promise.resolve(checkOf(withoutChosen(option))),
+        startAgentExecution: never,
+      },
+      [codex],
+    );
+
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(/can no longer continue this session/)).toBeTruthy();
+    expect(await within(dialog).findByText('Codex')).toBeTruthy();
+    expect(within(dialog).getByText('gpt-5-codex')).toBeTruthy();
+    expect(within(dialog).queryByText('Claude')).toBeNull();
+    await expectKeptBlocked(dialog, /can no longer continue this session/);
   });
 });

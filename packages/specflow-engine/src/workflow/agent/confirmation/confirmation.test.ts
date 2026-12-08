@@ -603,6 +603,8 @@ describe('an agent result that waits for the owner (D17)', () => {
         expected: { step: 'breakdown-review' },
         workspaceId: WORKSPACE,
         turn: { invocationId: INVOCATION_2, turnId: 'turn-2' },
+        // The reviewer's own Session, which only it worked in (`own`).
+        launch: { session: { kind: 'reuse', sessionId: 'session-r' } },
       },
     );
     expect(await positionOf(fixture.workflow, specification)).toEqual({

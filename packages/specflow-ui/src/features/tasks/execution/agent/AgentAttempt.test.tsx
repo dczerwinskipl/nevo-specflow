@@ -713,7 +713,7 @@ describe('the commit of a finished attempt', () => {
     renderNow(
       'working',
       { history: read },
-      { projection: taskWorkflowProjection('ready-agent', { agent: agentOptions.independent }) },
+      { projection: taskWorkflowProjection('ready-agent', { agent: agentOptions.review }) },
     );
 
     expect(read).not.toHaveBeenCalled();

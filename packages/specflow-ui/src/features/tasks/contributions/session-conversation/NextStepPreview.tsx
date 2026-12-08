@@ -11,8 +11,17 @@ import {
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { TextAction } from '../../../../shared/actions';
 import { translateNow } from '../../../../i18n/message';
-import { executionLine, movedOnLine, nextStepOffer, whoLine } from './nextStep';
 import {
+  executionLine,
+  movedOnLine,
+  nextStepActionDescription,
+  nextStepActionLabel,
+  nextStepActions,
+  nextStepOffer,
+  whoLine,
+} from './nextStep';
+import {
+  openSubjectLabel,
   sessionAttemptEnd,
   useShowStep,
   useSubjectProjection,
@@ -112,7 +121,7 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
           </Typography>
           <Typography as="p" variant="body-sm" className={`${quiet} [overflow-wrap:anywhere]`}>
             {current
-              ? whoLine(t, current.next, sessionId)
+              ? whoLine(t, current.next)
               : t('workflowExecution.sessionNotice.preview.notNext', {
                   step: root.nextStepTitle,
                 })}
@@ -168,13 +177,24 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
           </Typography>
         ) : null}
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <TextAction chevron="navigate" className="w-fit text-body-sm" onClick={showStep}>
-            {t('workflowExecution.sessionNotice.preview.openStep')}
+          {/* The notice's own way to the subject, named the same and without a chevron. */}
+          <TextAction className="w-fit text-body-sm" onClick={showStep}>
+            {openSubjectLabel(t, taskId)}
           </TextAction>
           {current?.canRun && canManage ? (
-            <Button size="sm" onClick={() => start.run(current.start)}>
-              {t('workflowExecution.sessionNotice.next.runAgent')}
-            </Button>
+            <div className="flex flex-wrap gap-2">
+              {nextStepActions(current.next, sessionId).map((action) => (
+                <Button
+                  key={action.kind}
+                  size="sm"
+                  variant={action.primary ? 'primary' : 'secondary'}
+                  title={nextStepActionDescription(t, action)}
+                  onClick={() => start.run({ ...current.start, session: action.selection })}
+                >
+                  {nextStepActionLabel(t, action)}
+                </Button>
+              ))}
+            </div>
           ) : null}
         </div>
       </ScrollArea>

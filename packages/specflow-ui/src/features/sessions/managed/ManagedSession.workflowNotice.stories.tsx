@@ -3,7 +3,12 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-router';
 import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
-import type { AgentOption, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type {
+  AgentOption,
+  SessionOptions,
+  SessionReuseOption,
+  WorkflowActionProjection,
+} from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowRouter } from '../../../app/router';
 import { settleViewport } from '../../../test-support/viewportSettle.stories-support';
 import {
@@ -25,7 +30,7 @@ import {
 } from '../../tasks/execution/agent/agentAttempt.stories-support';
 import { SESSION_ID, agentOptions } from '../../tasks/execution/agent/agentStart.stories-support';
 import { ManagedSession } from './ManagedSession';
-import { fixtureSessionId } from './managedSession.stories-support';
+import { fixtureSessionId, providerFixture } from './managedSession.stories-support';
 import type { SessionContextViewModel } from './context/sessionContextTypes';
 import {
   Environment,
@@ -47,8 +52,10 @@ import {
  * outcome and what comes next (`next`): the next step's briefing with Run with agent, a result
  * waiting for acceptance, the work being saved, the workflow completed, or one quiet line once the
  * workflow moved past it. Every story is the same Task's Implementation (Single sign-on, t-04,
- * attempt 2), whose next step is an independent Review: the brief, the Context and the projection
- * agree.
+ * attempt 2), whose next step is a Review by the reviewer (its own Sessions only): the brief, the
+ * Context and the projection agree. The `session-*` stories are the Session choices of ADR 0030: a
+ * new Session only, or with this Session or an earlier one, and three choices (two in the notice,
+ * all three in the dialog).
  */
 type Notice = 'stopped' | 'refused' | 'long' | 'elsewhere';
 
@@ -92,7 +99,15 @@ function projectionOf(notice: Notice): WorkflowActionProjection {
 /** After the Implementation (attempt 2) of this Session ended; Review comes next. */
 type Next =
   | 'ready-agent'
-  | 'independent-review'
+  | 'review'
+  | 'session-fresh-or-current'
+  | 'session-fresh-or-earlier'
+  | 'session-three'
+  | 'session-lost-preferred'
+  | 'session-withdrawn'
+  | 'session-busy'
+  | 'session-not-own'
+  | 'session-long-names'
   | 'long-purpose'
   | 'long-names'
   | 'unbroken-names'
@@ -114,8 +129,13 @@ const REVIEW_PURPOSE_LONG =
 const LONG_STEP = 'Implementacja endpointu wymiany tokenów, ciasteczka sesji i dziennika audytu';
 
 /** Names as long as a project's configuration may make them: the step, its result, the next. */
-function withNames(step: string, result: string, next: string): WorkflowActionProjection {
-  const base = nextWith(undefined, REVIEW_PURPOSE_LONG);
+function withNames(
+  step: string,
+  result: string,
+  next: string,
+  agent?: AgentOption,
+): WorkflowActionProjection {
+  const base = nextWith(agent, REVIEW_PURPOSE_LONG);
   if (base.position.kind !== 'ready' || base.handoff?.kind !== 'transition') {
     return base;
   }
@@ -152,6 +172,125 @@ function nextWith(agent?: AgentOption, purpose?: string): WorkflowActionProjecti
   };
 }
 
+/**
+ * The Session choices of ADR 0030, as the shipped definitions make them (the reviewer is `own`, each
+ * step has its own group). Every agent here runs Claude Opus 5.5, the model this Session runs.
+ */
+const OPUS = { provider: 'claude', model: 'claude-opus-5-5', effort: 'high' } as const;
+const REVIEW_SESSION_ID = 's-review-1';
+const FRONTEND_SESSION_ID = 's-frontend-1';
+
+function sessionOption(archetype: string, session: SessionOptions): AgentOption {
+  return { kind: 'available', launch: { archetype, ...OPUS }, session, baseline: 'unchecked' };
+}
+
+function reuseOf(
+  archetype: string,
+  sessionId: string,
+  source: SessionReuseOption['source'],
+  origin: SessionReuseOption['origin'],
+  extra: Partial<SessionReuseOption> = {},
+): SessionReuseOption {
+  return {
+    sessionId,
+    source,
+    origin,
+    available: true,
+    launch: { archetype, ...OPUS },
+    ...extra,
+  };
+}
+
+const THIS_IMPLEMENTATION = { step: 'implement', stepTitle: 'Implementation', attempt: 2 };
+const FIRST_REVIEW = { step: 'review', stepTitle: 'Review', attempt: 1 };
+
+/** This Session is the implementer's: the reviewer (`own`) may never continue it. */
+const authorsSession = reuseOf('reviewer', SESSION_ID, 'current', THIS_IMPLEMENTATION, {
+  available: false,
+  reason: 'session-policy',
+});
+
+/** The next step with another id and title (and its agent option). */
+function nextAs(
+  step: { readonly id: string; readonly title: string; readonly purpose: string },
+  agent: AgentOption,
+): WorkflowActionProjection {
+  const base = nextWith(agent);
+  if (base.position.kind !== 'ready') {
+    return base;
+  }
+
+  return {
+    ...base,
+    position: {
+      ...base.position,
+      next: { ...base.position.next, step: { ...base.position.next.step, ...step } },
+    },
+  };
+}
+
+/**
+ * A step of another role after Implementation, in its own group with no Session yet (a technical
+ * writer, `any`): a new Session is preferred, and this one may be continued.
+ */
+const documentationNext = sessionOption('technical-writer', {
+  preferred: { kind: 'fresh' },
+  canStartFresh: true,
+  canReuseCurrent: true,
+  reuse: [reuseOf('technical-writer', SESSION_ID, 'current', THIS_IMPLEMENTATION)],
+});
+
+/** A re-review after a requested change: the reviewer's own earlier Session is preferred. */
+const reReviewNext = (group: Partial<SessionReuseOption> = {}) =>
+  sessionOption('reviewer', {
+    preferred: { kind: 'reuse', sessionId: REVIEW_SESSION_ID },
+    canStartFresh: true,
+    canReuseCurrent: false,
+    reuse: [authorsSession, reuseOf('reviewer', REVIEW_SESSION_ID, 'group', FIRST_REVIEW, group)],
+  });
+
+/**
+ * Frontend after the backend Implementation came back from it: the Frontend group's earlier Session
+ * is preferred, this Session (the run's latest) may be continued too (`any`), or a new one.
+ */
+const frontendNext = (archetype: string, group: Partial<SessionReuseOption> | 'gone' = {}) =>
+  sessionOption(archetype, {
+    preferred: { kind: 'reuse', sessionId: FRONTEND_SESSION_ID },
+    canStartFresh: true,
+    canReuseCurrent: true,
+    reuse: [
+      reuseOf(archetype, SESSION_ID, 'current', THIS_IMPLEMENTATION),
+      ...(group === 'gone'
+        ? []
+        : [
+            reuseOf(
+              archetype,
+              FRONTEND_SESSION_ID,
+              'group',
+              { step: 'frontend', stepTitle: 'Frontend', attempt: 1 },
+              group,
+            ),
+          ]),
+    ],
+  });
+
+const FRONTEND_STEP = {
+  id: 'frontend',
+  title: 'Frontend',
+  purpose: 'Build the sign-in screen on the token exchange, with its error states.',
+};
+
+/**
+ * The re-review's group prefers this Session, but the implementer continued it after a requested
+ * change, so it is no longer the reviewer's own: only a new Session can start (decision 5).
+ */
+const notOwnNext = sessionOption('reviewer', {
+  preferred: { kind: 'reuse', sessionId: SESSION_ID },
+  canStartFresh: true,
+  canReuseCurrent: false,
+  reuse: [{ ...authorsSession, origin: THIS_IMPLEMENTATION }],
+});
+
 const reviewStep = {
   id: 'review',
   title: 'Review',
@@ -178,8 +317,41 @@ function projectionAfter(next: Next): WorkflowActionProjection {
         ...agentOptions.fresh,
         launch: { ...agentOptions.fresh.launch, archetype: 'reviewer' },
       } as AgentOption);
-    case 'independent-review':
+    case 'review':
       return finished;
+    case 'session-fresh-or-current':
+      return nextAs(
+        {
+          id: 'docs',
+          title: 'Documentation',
+          purpose: 'Document the token exchange endpoint and the session cookie.',
+        },
+        documentationNext,
+      );
+    case 'session-fresh-or-earlier':
+      return nextWith(reReviewNext());
+    case 'session-three':
+      return nextAs(FRONTEND_STEP, frontendNext('implementer-ui'));
+    case 'session-lost-preferred':
+      // The Frontend group's Session has a Turn running; this one may still be continued.
+      return nextAs(
+        FRONTEND_STEP,
+        frontendNext('implementer-ui', { available: false, reason: 'session-busy' }),
+      );
+    case 'session-withdrawn':
+      // The check no longer lists the Frontend group's Session.
+      return nextAs(FRONTEND_STEP, frontendNext('implementer-ui', 'gone'));
+    case 'session-busy':
+      return nextWith(reReviewNext({ available: false, reason: 'session-busy' }));
+    case 'session-not-own':
+      return nextWith(notOwnNext);
+    case 'session-long-names':
+      return withNames(
+        LONG_STEP,
+        'Gotowe do implementacji interfejsu i przeglądu dostępności',
+        'Implementacja interfejsu logowania jednokrotnego z obsługą dostępności i błędów',
+        frontendNext('senior-frontend-accessibility-implementer'),
+      );
     case 'long-purpose':
       return nextWith(undefined, REVIEW_PURPOSE_LONG);
     case 'long-names':
@@ -411,9 +583,12 @@ function stepSession(served: SessionSnapshot, manage: boolean): SessionSnapshot 
 /** The application's Router dependencies and UI modules, with the Task's workflow projection. */
 function WorkflowEnvironment({
   projection,
+  checked = projection,
   children,
 }: {
   projection: WorkflowActionProjection;
+  /** What the dialog's check reads, when it differs from what the notice showed. */
+  checked?: WorkflowActionProjection;
   children: ReactNode;
 }) {
   const [router] = useState(() => {
@@ -426,8 +601,31 @@ function WorkflowEnvironment({
           ...defaults.taskAuthoringApi,
           taskActions: () => Promise.resolve(projection),
         },
+        // The start dialog's agents: Claude with Opus 5.5, the model this Session runs.
+        managedSessionsApi: {
+          ...defaults.managedSessionsApi,
+          providers: () =>
+            Promise.resolve({
+              items: [
+                {
+                  ...providerFixture('claude'),
+                  title: 'Claude',
+                  models: [{ modelId: 'claude-opus-5-5', title: 'Opus 5.5', efforts: ['high'] }],
+                },
+              ],
+            }),
+          providerLimits: () => Promise.resolve({ items: [] }),
+        },
         workflowExecutionApi: {
           ...defaults.workflowExecutionApi,
+          // The dialog's check answers what the projection offers for the next step.
+          checkAgentExecution: () =>
+            checked.position.kind === 'ready'
+              ? Promise.resolve({
+                  position: { step: checked.position.next.step.id },
+                  agent: checked.position.next.agent,
+                })
+              : defaults.workflowExecutionApi.checkAgentExecution({ specId: SPEC, taskId: TASK }),
           startAgentExecution: () => new Promise(() => undefined),
         },
       }),
@@ -444,12 +642,16 @@ function WorkflowEnvironment({
 type StoryArgs = ComponentProps<typeof ManagedSession> & {
   readonly notice: Notice;
   readonly next?: Next;
+  /** The next step as the dialog's check reads it, when it changed since the notice showed it. */
+  readonly checked?: Next;
 };
 
 const meta = {
   title: 'SpecFlow/Screens/Managed Session/Workflow step',
   component: ManagedSession,
-  render: ({ notice: _notice, next: _next, ...args }) => <ManagedSession {...args} />,
+  render: ({ notice: _notice, next: _next, checked: _checked, ...args }) => (
+    <ManagedSession {...args} />
+  ),
   parameters: { layout: 'fullscreen' },
   argTypes: {
     notice: { control: 'inline-radio', options: ['stopped', 'refused', 'long', 'elsewhere'] },
@@ -459,6 +661,7 @@ const meta = {
       <Environment>
         <WorkflowEnvironment
           projection={args.next ? nextProjection(args.next) : projectionOf(args.notice)}
+          {...(args.checked ? { checked: nextProjection(args.checked) } : {})}
         >
           <Story />
         </WorkflowEnvironment>
@@ -489,7 +692,7 @@ export const Default: Story = {
     await expect(notice).toHaveTextContent('Podejście 2 · Przerwane');
     await expect(notice).toHaveTextContent('Możesz też wznowić wiadomością.');
     await expect(within(notice).getByRole('button', { name: 'Wznów agenta' })).toBeEnabled();
-    await expect(within(notice).getByRole('button', { name: 'Pokaż krok' })).toBeVisible();
+    await expect(within(notice).getByRole('button', { name: 'Otwórz zadanie' })).toBeVisible();
   },
 };
 
@@ -517,7 +720,7 @@ export const ContinueRefused: Story = {
     await expect(notice).toHaveTextContent('Od zatrzymania zmieniły się 2 pliki.');
     await expect(within(notice).queryByRole('button', { name: 'Wznów agenta' })).toBeNull();
     await expect(within(notice).getByRole('button', { name: 'Sprawdź ponownie' })).toBeVisible();
-    await expect(within(notice).getByRole('button', { name: 'Pokaż krok' })).toBeVisible();
+    await expect(within(notice).getByRole('button', { name: 'Otwórz zadanie' })).toBeVisible();
     await expect(within(notice).getByRole('button', { name: 'Szczegóły blokady' })).toBeVisible();
     // A message would try to resume the agent too: the Composer says why it does not send one.
     await expect(
@@ -585,18 +788,20 @@ export const NextReadyAgent: Story = {
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
     await expect(notice).toHaveTextContent('Implementation · Done');
     await expect(notice).toHaveTextContent('Dalej: Review');
-    await expect(notice).toHaveTextContent(/\(nowa sesja\) lub Ty/);
-    await expect(within(notice).getByRole('button', { name: 'Uruchom agenta' })).toBeVisible();
+    await expect(notice).toHaveTextContent('Reviewer lub ręcznie');
+    await expect(
+      within(notice).getByRole('button', { name: 'Uruchom w nowej sesji' }),
+    ).toBeVisible();
     // A message continues this Session's conversation: the Composer says so.
     await expect(await canvas.findByPlaceholderText(/^Kontynuuj rozmowę z .+…$/)).toBeVisible();
   },
 };
 
-const openPreview = async (canvasElement: HTMLElement) => {
+const openPreview = async (canvasElement: HTMLElement, step = 'Review') => {
   const canvas = within(canvasElement);
   const notice = await canvas.findByRole('region', { name: 'Implementation' });
   await userEvent.click(
-    within(notice).getByRole('button', { name: 'Review – podgląd następnego kroku' }),
+    within(notice).getByRole('button', { name: `${step} – podgląd następnego kroku` }),
   );
   const preview = await waitFor(() => {
     const element = canvasElement.querySelector<HTMLElement>('[data-next-step-preview]');
@@ -610,11 +815,11 @@ const openPreview = async (canvasElement: HTMLElement) => {
   return within(preview);
 };
 
-/** The next step is an independent review: said in two words; the rest is in its preview. */
-export const NextIndependentReview: Story = {
+/** The next step is the reviewer's: its role, one start in a new Session; the rest in its preview. */
+export const NextReview: Story = {
   args: {
-    next: 'independent-review',
-    owner: 'workflow-step-story-next-independent',
+    next: 'review',
+    owner: 'workflow-step-story-next-review',
     api: transcriptApi(finishedSession()),
   },
   globals: WIDE_VIEWPORT,
@@ -622,15 +827,21 @@ export const NextIndependentReview: Story = {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
     // Who does it and where, in the notice; the purpose and how it runs are in the preview.
-    await expect(notice).toHaveTextContent('Reviewer · Niezależne review · Nowa sesja');
+    await expect(notice).toHaveTextContent('Reviewer');
+    await expect(notice).not.toHaveTextContent(/Niezależne review|lub Ty/);
     await expect(notice).not.toHaveTextContent('nie widzi tej rozmowy');
+    await expect(
+      within(notice)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Review', 'Uruchom w nowej sesji']);
   },
 };
 
 /** The same on a phone: the action goes under the lines, at the full width. */
-export const NextIndependentReviewMobile: Story = {
-  ...NextIndependentReview,
-  args: { ...NextIndependentReview.args, owner: 'workflow-step-story-next-independent-mobile' },
+export const NextReviewMobile: Story = {
+  ...NextReview,
+  args: { ...NextReview.args, owner: 'workflow-step-story-next-review-mobile' },
   globals: NARROW_VIEWPORT,
 };
 
@@ -645,12 +856,12 @@ export const NextStepPreview: Story = {
   play: async ({ canvasElement }) => {
     const preview = await openPreview(canvasElement);
     await expect(preview.getByRole('heading', { name: 'Review', level: 2 })).toBeVisible();
-    await expect(preview.getByText(/^Reviewer · Niezależne review · Nowa sesja/)).toBeVisible();
+    await expect(preview.getByText('Reviewer lub ręcznie', { exact: true })).toBeVisible();
     await expect(preview.getByText('Poprzedni krok')).toBeVisible();
     await expect(preview.getByText('Cel kroku')).toBeVisible();
     await expect(preview.getByText(/nie widzi tej rozmowy/)).toBeVisible();
-    await expect(preview.getByRole('button', { name: 'Uruchom agenta' })).toBeVisible();
-    await expect(preview.getByRole('button', { name: 'Otwórz krok' })).toBeVisible();
+    await expect(preview.getByRole('button', { name: 'Uruchom w nowej sesji' })).toBeVisible();
+    await expect(preview.getByRole('button', { name: 'Otwórz zadanie' })).toBeVisible();
   },
 };
 
@@ -662,12 +873,40 @@ export const NextStepPreviewMobile: Story = {
 };
 
 /**
+ * The preview of a step with three Session choices: it says where the notice's primary start runs
+ * (the group's earlier Session) and offers the same two starts as the notice.
+ */
+export const NextStepPreviewThreeChoices: Story = {
+  args: {
+    next: 'session-three',
+    owner: 'workflow-step-story-next-preview-three',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const preview = await openPreview(canvasElement, 'Frontend');
+    await expect(preview.getByRole('heading', { name: 'Frontend', level: 2 })).toBeVisible();
+    await expect(preview.getByRole('button', { name: 'Nowa sesja' })).toBeVisible();
+    await expect(preview.getByRole('button', { name: 'Wcześniejsza sesja' })).toBeVisible();
+  },
+};
+
+export const NextStepPreviewThreeChoicesMobile: Story = {
+  ...NextStepPreviewThreeChoices,
+  args: {
+    ...NextStepPreviewThreeChoices.args,
+    owner: 'workflow-step-story-next-preview-three-mobile',
+  },
+  globals: NARROW_VIEWPORT,
+};
+
+/**
  * Back from the preview on a phone returns to the conversation as the owner left it: the entry they
  * were reading where they read it, and their draft.
  */
 export const NextStepPreviewBackKeepsPlace: Story = {
   args: {
-    next: 'independent-review',
+    next: 'review',
     owner: 'workflow-step-story-next-preview-back',
     api: transcriptApi(finishedSession()),
   },
@@ -719,7 +958,9 @@ export const NextLongNames: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(within(notice).getByRole('button', { name: 'Uruchom agenta' })).toBeVisible();
+    await expect(
+      within(notice).getByRole('button', { name: 'Uruchom w nowej sesji' }),
+    ).toBeVisible();
   },
 };
 
@@ -778,7 +1019,9 @@ export const NextStartUnavailable: Story = {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
     await expect(notice).toHaveTextContent('Czeka na zapis pracy innego agenta');
-    await expect(within(notice).queryByRole('button', { name: 'Uruchom agenta' })).toBeNull();
+    await expect(
+      within(notice).queryByRole('button', { name: 'Uruchom w nowej sesji' }),
+    ).toBeNull();
   },
 };
 
@@ -793,7 +1036,9 @@ export const NextAgentNotChosen: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(within(notice).getByRole('button', { name: 'Uruchom agenta' })).toBeVisible();
+    await expect(
+      within(notice).getByRole('button', { name: 'Uruchom w nowej sesji' }),
+    ).toBeVisible();
   },
 };
 
@@ -881,7 +1126,7 @@ export const Stale: Story = {
       within(notice)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['Pokaż krok']);
+    ).toEqual(['Otwórz zadanie']);
   },
 };
 
@@ -900,11 +1145,297 @@ export const StaleAfterReturn: Story = {
     await expect(notice).toHaveTextContent(
       'Krok Implementation został zwrócony i zostanie wykonany ponownie.',
     );
-    await expect(within(notice).queryByRole('button', { name: 'Uruchom agenta' })).toBeNull();
+    await expect(
+      within(notice).queryByRole('button', { name: 'Uruchom w nowej sesji' }),
+    ).toBeNull();
     await expect(
       within(notice)
         .getAllByRole('button')
         .map((b) => b.textContent),
-    ).toEqual(['Pokaż krok']);
+    ).toEqual(['Otwórz zadanie']);
   },
+};
+
+/** The notice's buttons, in order, as the owner reads them. */
+const noticeButtons = async (canvasElement: HTMLElement) => {
+  const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
+
+  return within(notice)
+    .getAllByRole('button')
+    .map((button) => button.textContent)
+    .slice(1);
+};
+
+/** No group Session yet, and the Session in view may be continued: a new one is preferred. */
+export const SessionFreshOrCurrent: Story = {
+  args: {
+    next: 'session-fresh-or-current',
+    owner: 'workflow-step-story-session-fresh-current',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    await expect(await noticeButtons(canvasElement)).toEqual(['Kontynuuj tutaj', 'Nowa sesja']);
+  },
+};
+
+export const SessionFreshOrCurrentMobile: Story = {
+  ...SessionFreshOrCurrent,
+  args: { ...SessionFreshOrCurrent.args, owner: 'workflow-step-story-session-fresh-current-m' },
+  globals: NARROW_VIEWPORT,
+};
+
+/** A re-review: the reviewer's own earlier Session is preferred; this one is the author's. */
+export const SessionFreshOrEarlier: Story = {
+  args: {
+    next: 'session-fresh-or-earlier',
+    owner: 'workflow-step-story-session-fresh-earlier',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    await expect(await noticeButtons(canvasElement)).toEqual(['Nowa sesja', 'Wcześniejsza sesja']);
+  },
+};
+
+export const SessionFreshOrEarlierMobile: Story = {
+  ...SessionFreshOrEarlier,
+  args: { ...SessionFreshOrEarlier.args, owner: 'workflow-step-story-session-fresh-earlier-m' },
+  globals: NARROW_VIEWPORT,
+};
+
+/**
+ * Three choices: the notice keeps the preferred one (the group's earlier Session) and a new one;
+ * its primary action opens the dialog with all three, the clicked one selected.
+ */
+export const SessionThreeChoices: Story = {
+  args: {
+    next: 'session-three',
+    owner: 'workflow-step-story-session-three',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    await expect(await noticeButtons(canvasElement)).toEqual(['Nowa sesja', 'Wcześniejsza sesja']);
+  },
+};
+
+export const SessionThreeChoicesMobile: Story = {
+  ...SessionThreeChoices,
+  args: { ...SessionThreeChoices.args, owner: 'workflow-step-story-session-three-m' },
+  globals: NARROW_VIEWPORT,
+};
+
+/** The dialog the primary action opens: three Session choices, the clicked one selected. */
+export const SessionThreeChoicesDialog: Story = {
+  ...SessionThreeChoices,
+  args: { ...SessionThreeChoices.args, owner: 'workflow-step-story-session-three-dialog' },
+  play: async ({ canvasElement }) => {
+    const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
+    await userEvent.click(within(notice).getByRole('button', { name: 'Wcześniejsza sesja' }));
+    const dialog = await within(document.body).findByRole('dialog');
+    const choice = await within(dialog).findByRole('radiogroup', { name: 'Sesja' });
+    await expect(
+      within(choice)
+        .getAllByRole('radio')
+        .map((segment) => segment.textContent),
+    ).toEqual(['Nowa sesja', 'Kontynuuj tutaj', 'Wcześniejsza sesja']);
+    await expect(within(choice).getByRole('radio', { name: 'Wcześniejsza sesja' })).toBeChecked();
+    // The summary names the Session it continues, which keeps its history.
+    await expect(
+      await within(dialog).findByText('Agent zachowa historię tej rozmowy.'),
+    ).toBeVisible();
+  },
+};
+
+export const SessionThreeChoicesDialogMobile: Story = {
+  ...SessionThreeChoicesDialog,
+  args: { ...SessionThreeChoicesDialog.args, owner: 'workflow-step-story-session-three-dialog-m' },
+  globals: NARROW_VIEWPORT,
+};
+
+/**
+ * The preferred Session (the Frontend group's) has a Turn running, this one may be continued: a new
+ * Session is primary (nothing takes the lost preference's place), Continue here beside it.
+ */
+export const SessionPreferredLost: Story = {
+  args: {
+    next: 'session-lost-preferred',
+    owner: 'workflow-step-story-session-lost-preferred',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    await expect(await noticeButtons(canvasElement)).toEqual(['Kontynuuj tutaj', 'Nowa sesja']);
+  },
+};
+
+export const SessionPreferredLostMobile: Story = {
+  ...SessionPreferredLost,
+  args: { ...SessionPreferredLost.args, owner: 'workflow-step-story-session-lost-preferred-m' },
+  globals: NARROW_VIEWPORT,
+};
+
+/**
+ * The owner chose the earlier Session in the notice; by the time the dialog checks, the Runtime no
+ * longer lists it. It stays chosen, as it was seen, with why; the start waits for another choice.
+ */
+export const SessionKeptUnavailableDialog: Story = {
+  args: {
+    next: 'session-three',
+    checked: 'session-withdrawn',
+    owner: 'workflow-step-story-session-kept-dialog',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
+    await userEvent.click(within(notice).getByRole('button', { name: 'Wcześniejsza sesja' }));
+    const dialog = await within(document.body).findByRole('dialog');
+    await expect(
+      await within(dialog).findByText(/Ten krok nie może już kontynuować tej sesji/),
+    ).toBeVisible();
+    const choice = await within(dialog).findByRole('radiogroup', { name: 'Sesja' });
+    await expect(within(choice).getByRole('radio', { name: 'Wcześniejsza sesja' })).toBeChecked();
+    await expect(within(dialog).getByText('Frontend · podejście 1')).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: 'Uruchom z agentem' })).toBeDisabled();
+  },
+};
+
+export const SessionKeptUnavailableDialogMobile: Story = {
+  ...SessionKeptUnavailableDialog,
+  args: {
+    ...SessionKeptUnavailableDialog.args,
+    owner: 'workflow-step-story-session-kept-dialog-m',
+  },
+  globals: NARROW_VIEWPORT,
+};
+
+/** "Continue here" opens the dialog with this Session selected, not the group's. */
+export const SessionContinueHereDialog: Story = {
+  ...SessionFreshOrCurrent,
+  args: { ...SessionFreshOrCurrent.args, owner: 'workflow-step-story-session-here-dialog' },
+  play: async ({ canvasElement }) => {
+    const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
+    await userEvent.click(within(notice).getByRole('button', { name: 'Kontynuuj tutaj' }));
+    const dialog = await within(document.body).findByRole('dialog');
+    await expect(
+      await within(dialog).findByRole('radio', { name: 'Kontynuuj tutaj' }),
+    ).toBeChecked();
+    // The summary is this Session's, not the group's earlier one.
+    await expect(
+      await within(dialog).findByText('Agent zachowa historię tej rozmowy.'),
+    ).toBeVisible();
+  },
+};
+
+/**
+ * The re-review's own earlier Session is busy: the notice offers only a new Session (the owner's
+ * explicit choice, never a start of its own); the dialog says why the earlier one cannot be continued.
+ */
+export const SessionUnavailable: Story = {
+  args: {
+    next: 'session-busy',
+    owner: 'workflow-step-story-session-busy',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    await expect(await noticeButtons(canvasElement)).toEqual(['Uruchom w nowej sesji']);
+  },
+};
+
+export const SessionUnavailableMobile: Story = {
+  ...SessionUnavailable,
+  args: { ...SessionUnavailable.args, owner: 'workflow-step-story-session-busy-m' },
+  globals: NARROW_VIEWPORT,
+};
+
+/** Opens the dialog from the notice's only start: a new Session selected, the other one disabled. */
+const playFreshInstead = async (canvasElement: HTMLElement, disabled: string, why: RegExp) => {
+  const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
+  await userEvent.click(within(notice).getByRole('button', { name: 'Uruchom w nowej sesji' }));
+  const dialog = await within(document.body).findByRole('dialog');
+  const choice = await within(dialog).findByRole('radiogroup', { name: 'Sesja' });
+  await expect(within(choice).getByRole('radio', { name: 'Nowa sesja' })).toBeChecked();
+  await expect(within(choice).getByRole('radio', { name: disabled })).toBeDisabled();
+  await expect(await within(dialog).findByText(why)).toBeVisible();
+};
+
+/** The dialog: a new Session selected; the busy Session in view, disabled, with why. */
+export const SessionUnavailableDialog: Story = {
+  ...SessionUnavailable,
+  args: { ...SessionUnavailable.args, owner: 'workflow-step-story-session-busy-dialog' },
+  play: async ({ canvasElement }) => {
+    await playFreshInstead(canvasElement, 'Wcześniejsza sesja', /W tej sesji trwa teraz tura/);
+  },
+};
+
+export const SessionUnavailableDialogMobile: Story = {
+  ...SessionUnavailableDialog,
+  args: { ...SessionUnavailableDialog.args, owner: 'workflow-step-story-session-busy-dialog-m' },
+  globals: NARROW_VIEWPORT,
+};
+
+/**
+ * The re-review's group prefers this Session, which the implementer continued after a requested
+ * change: it is no longer the reviewer's own, so only a new Session is offered.
+ */
+export const SessionNotOwn: Story = {
+  args: {
+    next: 'session-not-own',
+    owner: 'workflow-step-story-session-not-own',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    await expect(await noticeButtons(canvasElement)).toEqual(['Uruchom w nowej sesji']);
+  },
+};
+
+export const SessionNotOwnMobile: Story = {
+  ...SessionNotOwn,
+  args: { ...SessionNotOwn.args, owner: 'workflow-step-story-session-not-own-m' },
+  globals: NARROW_VIEWPORT,
+};
+
+/** The dialog: this Session can never be the reviewer's, so only a new Session, with no switch. */
+export const SessionNotOwnDialog: Story = {
+  ...SessionNotOwn,
+  args: { ...SessionNotOwn.args, owner: 'workflow-step-story-session-not-own-dialog' },
+  play: async ({ canvasElement }) => {
+    const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
+    await userEvent.click(within(notice).getByRole('button', { name: 'Uruchom w nowej sesji' }));
+    const dialog = await within(document.body).findByRole('dialog');
+    await expect(
+      await within(dialog).findByRole('button', { name: 'Uruchom z agentem' }),
+    ).toBeEnabled();
+    await expect(within(dialog).queryByRole('radiogroup', { name: 'Sesja' })).toBeNull();
+  },
+};
+
+export const SessionNotOwnDialogMobile: Story = {
+  ...SessionNotOwnDialog,
+  args: { ...SessionNotOwnDialog.args, owner: 'workflow-step-story-session-not-own-dialog-m' },
+  globals: NARROW_VIEWPORT,
+};
+
+/** Long configured names with two Session buttons: the names wrap, the buttons stay whole. */
+export const SessionLongNames: Story = {
+  args: {
+    next: 'session-long-names',
+    owner: 'workflow-step-story-session-long',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
+    await expect(notice.scrollWidth).toBeLessThanOrEqual(notice.clientWidth);
+  },
+};
+
+export const SessionLongNamesMobile: Story = {
+  ...SessionLongNames,
+  args: { ...SessionLongNames.args, owner: 'workflow-step-story-session-long-m' },
+  globals: NARROW_VIEWPORT,
 };

@@ -1,5 +1,6 @@
 import type { DefinitionIssue } from '../../specs/definitions/kind-registry';
-import { checkDefinition, findStep } from '@nevo/workflow';
+import { checkDefinition } from '@nevo/workflow';
+import type { SessionPolicy } from '@nevo/specflow-contracts/documents';
 import type { EntryGate, ExitGate, WorkStep, WorkflowDefinition, WorkflowStep } from './model';
 
 /**
@@ -7,7 +8,7 @@ import type { EntryGate, ExitGate, WorkStep, WorkflowDefinition, WorkflowStep } 
  * so progression code can rely on them. The neutral rules of the core (`checkDefinition`: unique
  * ids, existing targets, one way to select each transition, executors, wait triggers, entry and
  * returns lead to work steps) come first; SpecFlow adds what its annotations mean: who names an
- * archetype, which subject may produce or wait for Tasks, escalation and Session reuse.
+ * archetype, which subject may produce or wait for Tasks, escalation and session groups.
  */
 
 function invalid(location: string, message: string): DefinitionIssue {
@@ -23,7 +24,7 @@ function transitionIssues(
   const subject = workflow.annotations.subject;
   step.transitions.forEach((transition, index) => {
     const location = `${at}/transitions/${index}`;
-    const { effects, escalate, session, confirmation } = transition.annotations;
+    const { effects, escalate, confirmation } = transition.annotations;
     if (confirmation !== undefined && step.kind !== 'work') {
       issues.push(
         invalid(
@@ -51,25 +52,6 @@ function transitionIssues(
         invalid(
           `${location}/escalate`,
           'An escalating transition requires feedback and leads to a step.',
-        ),
-      );
-    }
-
-    if (session !== 'reuse') {
-      return;
-    }
-
-    // The Engine settles a wait step without a Session; only an agent can continue one.
-    const target =
-      transition.target.kind === 'step' ? findStep(workflow, transition.target.step) : undefined;
-    if (
-      step.kind === 'wait' ||
-      (target !== undefined && (target.kind !== 'work' || !target.executors.includes('agent')))
-    ) {
-      issues.push(
-        invalid(
-          `${location}/session`,
-          'Only a transition of a work step to a step an agent may do can reuse the Session.',
         ),
       );
     }
@@ -138,6 +120,10 @@ function stepIssues(
     issues.push(invalid(`${at}/archetype`, 'A human-only step has no agent archetype.'));
   }
 
+  if (!agent && step.annotations.sessionGroup !== undefined) {
+    issues.push(invalid(`${at}/sessionGroup`, 'Only a step an agent may do has a session group.'));
+  }
+
   if (step.annotations.produces === 'tasks' && subject !== 'specification') {
     issues.push(invalid(`${at}/produces`, 'Only a Specification workflow produces Tasks.'));
   }
@@ -200,33 +186,53 @@ function gateIssues(step: WorkStep, at: string): DefinitionIssue[] {
 }
 
 /**
- * An independent archetype always works in a fresh Session: a transition may not continue the
- * Session into a step of one. `isIndependent` answers for an archetype id.
+ * A session group is a preference the archetypes' session policies must be able to honour, so a
+ * group that could never continue its Session is refused when the workflow loads instead of asking
+ * the owner at every step: a step whose archetype always starts a new Session (`fresh`) has no
+ * group, and a group with an `own` archetype holds only steps of that one archetype (another
+ * archetype's work in the group's Session would make it unusable for it). `policyOf` answers for an
+ * archetype id; `undefined` (a missing or invalid archetype) is not the workflow's problem.
  */
-export function independentSessionIssues(
+export function sessionGroupIssues(
   workflow: WorkflowDefinition,
-  isIndependent: (archetypeId: string) => boolean,
+  policyOf: (archetypeId: string) => SessionPolicy | undefined,
 ): DefinitionIssue[] {
-  return workflow.steps.flatMap((step, stepIndex) =>
-    step.transitions.flatMap((transition, index) => {
-      if (transition.annotations.session !== 'reuse' || transition.target.kind !== 'step') {
-        return [];
-      }
+  const issues: DefinitionIssue[] = [];
+  const archetypesOf = new Map<string, Set<string>>();
+  workflow.steps.forEach((step) => {
+    const group = step.kind === 'work' ? step.annotations.sessionGroup : undefined;
+    const archetype = step.kind === 'work' ? step.annotations.archetype : undefined;
+    if (group !== undefined && archetype !== undefined) {
+      archetypesOf.set(group, (archetypesOf.get(group) ?? new Set()).add(archetype));
+    }
+  });
+  workflow.steps.forEach((step, index) => {
+    const group = step.kind === 'work' ? step.annotations.sessionGroup : undefined;
+    const archetype = step.kind === 'work' ? step.annotations.archetype : undefined;
+    if (group === undefined || archetype === undefined) {
+      return;
+    }
 
-      const target = findStep(workflow, transition.target.step);
-      const archetype = target?.kind === 'work' ? target.annotations.archetype : undefined;
-      if (target === undefined || archetype === undefined || !isIndependent(archetype)) {
-        return [];
-      }
-
-      return [
+    const location = `/steps/${String(index)}/sessionGroup`;
+    const policy = policyOf(archetype);
+    if (policy === 'fresh') {
+      issues.push(
         invalid(
-          `/steps/${String(stepIndex)}/transitions/${String(index)}/session`,
-          `The step "${target.id}" is done by the independent archetype "${archetype}", which always starts a fresh Session. Use "session: fresh".`,
+          location,
+          `The step "${step.id}" is done by the archetype "${archetype}", which always starts a new Session (sessionPolicy: fresh). Remove its sessionGroup.`,
         ),
-      ];
-    }),
-  );
+      );
+    } else if (policy === 'own' && (archetypesOf.get(group)?.size ?? 0) > 1) {
+      issues.push(
+        invalid(
+          location,
+          `The step "${step.id}" is done by the archetype "${archetype}", which works only in its own Sessions (sessionPolicy: own), but its session group "${group}" has steps of other archetypes. Give it a group of its own.`,
+        ),
+      );
+    }
+  });
+
+  return issues;
 }
 
 export function checkWorkflow(workflow: WorkflowDefinition): DefinitionIssue[] {

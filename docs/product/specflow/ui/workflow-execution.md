@@ -418,7 +418,8 @@ Dialogs keep one column. Blocker and Task rows keep id → title → state order
 ## Run with agent
 
 **Status: implemented.** Storybook (production stories): **SpecFlow/Screens/Run with agent** (`Entry`,
-`NewSession`, `ContinuesSession`, `IndependentStep`, `UncommittedChanges`, `NoAgentChosen`,
+`NewSession`, `ContinuesSession`, `ReviewStep`, `ThreeSessionChoices`, `PreferredSessionBusy`,
+`UncommittedChanges`, `NoAgentChosen`,
 `ProviderNotReady`, `SessionUnavailable`, `RefusedOnSubmit`), **SpecFlow/Screens/Agent attempt**
 (`Running`, `Stopping`, `ReturnRequested`, `ReturnStopFailed`, `TakeOver`, `OutcomeUnknown`,
 `SessionMissing`, `EndedWithoutResult`, `ProposalRefused`, `ContinueRefusedFilesChanged`,
@@ -521,31 +522,48 @@ started.") with **Check again** inside the alert. Then, in order:
      are a suggestion for the owner; only automatic continuation needs them.
    - **The agent is not ready**: the Runtime's own words about which agent and why. For a new
      session the picker marks it and choosing a ready agent enables **Run with agent**; a continued
-     session has no picker and stays blocked.
+     session has no picker: it is shown with the reason, and **New session** stays a valid choice.
    - **SpecFlow is still checking the agent**: the Runtime has just started and has not finished
      its first check of the provider (`checking`). It is not a fault: "Nothing needs fixing. It
      takes a few seconds, and this page checks again by itself." The dialog and the Now's Continue
      read again by themselves until the check ends; **Check again** stays.
-   - **The session to continue is gone**: the workflow continues the session that did the step
-     before and it no longer exists; SpecFlow does not start another in its place. Do the step with
-     **Start step**, or have the workflow changed. The Session section shows the gone title struck
-     through.
+   - **The session to continue cannot be continued** (gone, busy with another turn, or not one
+     this role may continue): the workflow prefers that session and SpecFlow does not start another
+     in its place on its own. The Session section shows it with the reason (a gone title struck
+     through); choose **New session** to start anyway, or do the step with **Start step**.
    - **The project is busy**: another change is being saved; wait, then check again.
    - **Agents do not run in the demo**: do the step yourself with **Start step** (no Check again).
    - **An agent cannot run this step now**: the step changed since it was opened, or no agent does
      it; check again to read it once more.
-2. **Session.** The workflow decides new or continued; the dialog never offers that choice:
+2. **Session** (ADR 0030). The Runtime resolves which sessions may be chosen; the dialog shows
+   them and never derives them from the workflow. With only a new session there is no choice; with
+   more, a `SegmentedControl` labelled "Session" lists **New session** and the sessions to continue:
+   **Continue here** (the session in view), otherwise **Earlier session**, or **Latest session** for
+   the run's latest one when an earlier one is offered beside it. At most two sessions are offered:
+   the run's latest one and the one the step's session group prefers. The workflow's preferred
+   choice is selected when the dialog opens; a notice action preselects its own (**Continue here**
+   the session in view). A session the owner chose (in the notice or in the dialog) stays selected:
+   when the check no longer offers it, or it becomes busy or gone while the dialog is open, it stays
+   as a disabled segment with its reason, the start is disabled, and **New session** is one click
+   away; the dialog never switches to another choice by itself. A session the check stops listing
+   is shown as it was last seen (its own agent, model and title, never the new session's agent). A session that can never be
+   continued (not the role's own, its agent not allowed, gone) is not listed; with nothing else to
+   choose there is no switch at all, only the new session. The preferred one is listed while it
+   cannot be continued only for now (busy, its agent not ready): then it is a disabled segment with its reason under the control ("Earlier session: …"),
+   and **New session** is selected, so the dialog never ends on a disabled start for it. **New
+   session** is the owner's explicit start; automatic continuation still never starts one in its
+   place.
    - **New session**: the start screen's agent tiles (with each agent's account limits, full-session.md
      "Starting a Session") and the model picker, preselected from the
      agent role's settings ("Your choice applies to this attempt only"). While the agents load it
      says so; when they cannot be listed it says the attempt starts with the preselected agent.
-   - **Continues <Session title>** (a link): read-only, with its model and why ("the workflow
-     continues the session that did <step> before, so the agent keeps what it learned there. Its
-     agent and model stay as they are."), and the session's own work mode ("The agent works in the
-     Auto mode.", the provider's title) when the provider still lists it. A new session states its
+   - **A session to continue**: read-only, the selected session itself: its agent (the provider's
+     icon and name) with "model · effort" under it, then the session icon and its title as a link
+     (its own title, else "Implementation · attempt 2"), then "The agent keeps the history of this
+     conversation." (or why it cannot be continued now), and the session's own work mode ("The
+     agent works in the Auto mode.", the provider's title) when the provider still lists it. The
+     summary always describes the selected segment. A new session states its
      mode the same way when the Runtime names it for the preselected agent and model.
-   - **Independent step** (a review facet): a new session as above and "<step> is done
-     independently: it always starts in a new session, never in the one that wrote the change."
 3. **Commit disclosure**, always once the check is read: an info note with the commit icon, "When
    the agent finishes, SpecFlow commits its work on `<branch>` as one commit; changes of others are
    never included." (the specification's branch when its name is not known). A branch name is never
@@ -675,7 +693,7 @@ and optional details folded away; at most one icon.
 - **The agent can be resumed** (the projection's active attempt works in this Session, no Turn runs
   in it): the step title; "Attempt 2 · Interrupted" (or "· Result not accepted", or "· Did not
   start"); "You can also resume with a message." while a Composer message would continue the
-  attempt; **Resume agent** (or **Retry start**) as the primary action and **Show the step** as a
+  attempt; **Resume agent** (or **Retry start**) as the primary action and **Open the Task** as a
   quiet text action (the Specification Overview or the Task, where the reasons, the kept work and
   Take over are). Resume agent continues the attempt the owner was shown (`expected` step and
   attempt) without a message; the Composer's send in that state is labelled **Resume with a
@@ -687,7 +705,7 @@ and optional details folded away; at most one icon.
   retry, or its outcome is unknown, Resume agent is disabled.
 - **The agent cannot resume** (Continue refused, before or after the click): the title "The agent
   cannot resume", one line ("2 files changed since it stopped.", "Its session no longer exists.",
-  or the Now block's one-line reason), **Check again** and **Show the step**, and **Blocker
+  or the Now block's one-line reason), **Check again** and **Open the Task**, and **Blocker
   details** folding only what the line above does not say: the changed files and how to resolve
   them ("…then resume the agent"; no repeated headline, no second icon). The details scroll inside
   a capped height (30% of the viewport), so a long file list never pushes the Composer off a short
@@ -708,8 +726,8 @@ and optional details folded away; at most one icon.
   does not route it to the step), and the notice says so. While this state is shown, the notice
   reads the projection again every 30 seconds (only that one query, not while the tab is hidden),
   so it gives way once the step ends or comes back here.
-- **View-only** (the Session's `manage` capability is off): the step title and its state with Show
-  the step; no Resume agent, Check again or "resume with a message" line. The Session's own
+- **View-only** (the Session's `manage` capability is off): the step title and its state with Open
+  the Task; no Resume agent, Check again or "resume with a message" line. The Session's own
   view-only line explains why.
 - **Nothing** while the agent works or waits for the owner (the Session's own question or
   permission prompt answers it), while it is stopping, while its outcome is unknown (the Session's
@@ -728,29 +746,38 @@ workflow took the result:
 
 - **The agent finished, its work is being saved** ("Implementation · The agent finished", "Saving
   the result" with the compact busy mark after the words): no action. If saving failed: "The result
-  was not saved" and **Show the step** (Retry commit is in the Now block).
+  was not saved" and **Open the Task** (Retry commit is in the Now block).
 - **The agent finished, its result waits for the owner's confirmation** ("Result to confirm:
   Done"): **Review result** leads to the Now block itself, where Confirm and Reject are, with the
   effects the owner reads before deciding. They are not repeated in the notice.
 - **The step is done and the workflow moved on**: three short lines and one action. "Implementation
   · Done" (the step and the result as the workflow definition names them, in the quiet colour: a
   configured result says nothing of success, "Changes required" is one too), "Next: Review ›" (the
-  step's name opens its preview, below), and who does it and where: "Reviewer · Independent review
-  · New session", "Implementer (new session) or you", "… · New session · or you" for an
-  independent review the owner may do too, "You do this step." Role, step and result names come
-  from the project's configuration and are not translated. **Run agent** (primary) sits beside the
+  step's name opens its preview, below), and who does it: the role ("Reviewer"), "Reviewer or
+  manually" when the owner may do the step too, "You do this step." Role, step and result names come
+  from the project's configuration and are not translated. At most two starts (ADR 0030), the
+  workflow's preferred one primary and last: **Run in a new session** when only a new session can
+  start; otherwise **New session** and **Continue here** (this session) or **Earlier session**
+  (another session of the run; the tooltip says "Continue the earlier session"). Only starts that
+  are available are offered. When the preferred session cannot be continued now (the dialog says
+  why), **New session** is primary and another session that can be continued is offered beside it
+  (with none, **Run in a new session** alone); when no new session may start, the notice continues
+  the session that can be continued. "A new session may start" is the definitions' answer, not the preselected agent's
+  readiness: a down agent is the dialog's to explain, where another agent can be picked. Each opens the start dialog with its own choice selected;
+  a third choice is only in the dialog. The starts sit beside the
   lines at its own width where the notice is wide enough (24rem of the notice's own width, so also
-  a Session beside an open preview), and under them at the full width in a narrower notice (a
-  phone), so the lines keep the whole width. It opens the same start dialog as the Now block whenever the step's executors
+  a Session beside an open preview), and under them in a narrower notice (a phone), so the lines
+  keep the whole width: two starts share one row at equal widths (secondary left, primary right)
+  and stack only when their labels do not fit (320 px, long names). It opens the same start dialog as the Now block whenever the step's executors
   include an agent: an agent that cannot start yet (none chosen for the role, a dirty checkout…) is
   explained by the dialog before anything is sent, and where the owner may choose one the dialog
   lets them. A step only the owner does gets no button: its preview leads to the step. A start held
   by an agent's commit in the Specification says why in place of the quiet line: "Waiting for
   another agent's work to be saved" while it runs (no action; it comes back by itself), "Another
-  agent's work was not saved – retry it from its step" with **Show the step** when it failed. A
+  agent's work was not saved – retry it from its step" with **Open the Task** when it failed. A
   next step already running elsewhere: "Next: Review is in progress" and **Go to the session**; its
-  result waiting: "Next: Review waits for your confirmation"; blocked or waiting: one line and Show
-  the step.
+  result waiting: "Next: Review waits for your confirmation"; blocked or waiting: one line and Open
+  the Task.
 - **The whole workflow is completed** (or abandoned): "Task workflow completed" with **Open the
   Task**; for a Specification, "Close the Specification from its page." (Close stays there).
 
@@ -764,18 +791,18 @@ preview, its tooltip and its accessible name), and the who line to two lines. A 
 tabs, the way "Show what the agent received" opens the brief: a "Next step" tab beside the Session
 from the split width (one per Session and step: opening it again shows the same tab), a screen over
 the Session below it (Back returns to the conversation where the owner was reading, with the
-draft). It reads, without repeating itself: the step's name, who does it and where ("Reviewer ·
-Independent review · New session"), **Purpose** in full, **How it runs** (what the agent sees and
-receives: a new Session does not see this conversation and gets the step's brief, with the step's
+draft). It reads, without repeating itself: the step's name, who does it ("Reviewer or
+manually"), **Purpose** in full, **How it runs** (the preferred way, "By default…", since the
+owner may still choose another session: what the agent sees and receives: a new Session does not see this conversation and gets the step's brief, with the step's
 purpose, the Task, the previous step's hand-off with its result and files, and the Task's context;
 for a Specification's step, the purpose, the hand-off and the Specification's documents; a reused
 Session keeps its conversation; "You can also do it yourself from the step." when the owner
-may), **Previous step** ("Implementation – result: Done", in full), **Open the step**, and
-**Run agent** with the notice's own dialog, availability and
+may), **Previous step** ("Implementation – result: Done", in full), **Open the Task** (or **Open
+the Specification**, no chevron), and the notice's starts with its own dialog, availability and
 following of the start (the started Session opens). The preview keeps the step it was opened for:
 once the workflow moved on, it says "Review is no longer the workflow's next step." with where the
-workflow is now, and offers no start. While a commit holds starts, it says so instead of Run agent;
-a viewer gets no Run agent. It reads nothing of its own: the Session's notice under it reads the
+workflow is now, and offers no start. While a commit holds starts, it says so instead of the starts;
+a viewer gets none. It reads nothing of its own: the Session's notice under it reads the
 same projection again, and the preview shows it from the shared cache.
 
 **A message continues the conversation.** Once the step's attempt is over, the Composer says
@@ -787,10 +814,10 @@ Now block polls: this attempt's own commit, the commit of its result waiting for
 a commit a next step's start waits for. Everything else changes when someone acts, possibly in
 another Session or browser tab, so while the notice shows an outcome or a moved-on line it reads
 the subject's projection again every 30 seconds (only that one query), as the "goes on in another
-Session" notice does: a Run agent another tab already used turns into "Next: Review is in
+Session" notice does: a start another tab already used turns into "Next: Review is in
 progress". A Turn starting or ending in the Session reads it again too.
 
-**Run agent belongs to where it is offered, not to the outcome shown.** The dialog keeps the
+**A start belongs to where it is offered, not to the outcome shown.** The dialog keeps the
 step it was opened for; if the projection changes while it is open or its start is sent, the dialog
 stays on that step (the Runtime refuses a start that is no longer valid, with its reason) and the
 answer of a start that went through still opens the new Session. Closing the dialog or leaving the
@@ -806,16 +833,17 @@ a hold counts only when it names this Session's subject (the Specification, and 
 Task's Session) and this Session's attempt (the hand-off from it names this Session, else the
 Session was made for it): another Task's commit never shows "Saving" or "not saved" here. After a
 Return or a rejected result (the hand-off is then a return), once a later attempt of the step
-started, or when the record names another Session, the notice is one quiet line with Show the step
+started, or when the record names another Session, the notice is one quiet line with Open the Task
 and no other action. It says where the workflow is: "A later attempt of Implementation is in
 progress (attempt 3).", "Implementation was returned and runs again.", "Implementation runs again in
 a new attempt.", or "The workflow moved on — next: Review.". When the projection cannot prove it,
 the line is the stale one too: it never guesses.
 
-**Show the step and Review result land on the Now block** (its heading, by the page's section
+**Open the Task (or Open the Specification, never a chevron) and Review result land on the Now
+block** (its heading, by the page's section
 anchor): the route scrolls it into view and moves focus to it once it rendered, waiting a few
 seconds for the page's data. Navigating on (or leaving) before then drops the wait, so focus never
-jumps afterwards. A view-only Session gets only the quiet Show the step link.
+jumps afterwards. A view-only Session gets only the quiet Open the Task link.
 
 ### The attempt commit
 

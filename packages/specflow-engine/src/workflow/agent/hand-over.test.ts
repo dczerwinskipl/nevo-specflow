@@ -46,7 +46,7 @@ const hand = (fixture: Awaited<ReturnType<typeof ownerHolds>>) =>
     expected: { step: 'requirements', attempt: 1, handOver: true },
     workspaceId: WORKSPACE,
     turn: { invocationId: INVOCATION, turnId: 'turn-1' },
-    launch: { session: 'fresh' },
+    launch: { session: { kind: 'fresh' } },
   });
 
 /** A dirty path the Engine wrote (its post-image is the path's bytes now). */
@@ -76,7 +76,7 @@ describe('Hand to agent', () => {
     expect(projection.actions.handToAgent).toMatchObject({
       step: 'requirements',
       attempt: 1,
-      agent: { kind: 'available', launch: { session: { mode: 'fresh' } } },
+      agent: { kind: 'available', session: { preferred: { kind: 'fresh' }, canStartFresh: true } },
     });
   });
 

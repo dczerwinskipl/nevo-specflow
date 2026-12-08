@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { ClampedLine } from './ClampedLine';
+import { NOTICE_BRIEF_SCROLL_CAP } from './SessionNoticeLayout';
 
 afterEach(() => {
   cleanup();
@@ -18,7 +19,7 @@ function layout(scrollHeight: number, clientHeight: number) {
 function renderLine(text: string) {
   return render(
     <LocalizationProvider instance={createSpecFlowI18n('en')}>
-      <ClampedLine text={text} />
+      <ClampedLine text={text} label="What Review does" />
     </LocalizationProvider>,
   );
 }
@@ -47,5 +48,17 @@ describe('ClampedLine', () => {
 
     expect(screen.getByText('A long purpose.').className).toContain('line-clamp-2');
     expect(screen.getByRole('button', { name: 'Show more' })).toBeTruthy();
+  });
+
+  it('keeps an expanded text within the notice’s cap, as a region the keyboard can scroll', () => {
+    layout(120, 40);
+    renderLine('A long purpose.');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Show more' }));
+
+    const region = screen.getByRole('region', { name: 'What Review does' });
+    expect(region.textContent).toBe('A long purpose.');
+    expect(region.className).toContain(NOTICE_BRIEF_SCROLL_CAP);
+    expect(region.tabIndex).toBe(0);
   });
 });

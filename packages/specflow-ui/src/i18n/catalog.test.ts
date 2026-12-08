@@ -92,6 +92,8 @@ describe('message catalogues', () => {
       'sessions.list.agent',
       // "{{role}} · {{session}}": who does the next step, a template in both languages.
       'workflowExecution.sessionNotice.next.whoAgentOnly',
+      // "{{step}} · {{result}}": the step and the result its definition names, as configured.
+      'workflowExecution.sessionNotice.next.stepDone',
       // "{{provider}}: {{status}}": the start screen's line about one unavailable agent.
       'sessionStart.diagnostics.oneUnavailable',
       // "{{title}} · {{count}}": a group heading template, the same in both languages.

@@ -1,17 +1,12 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
-import { Button, Icon } from '@nevo/ui';
+import { Button, Spinner } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { SessionWorkflowNoticeContext } from '../../../sessions';
 import { TextAction } from '../../../../shared/actions';
-import type { WorkflowSubjectRef } from '../../execution/api';
-import { AgentStartDialog } from '../../execution/agent/AgentStartDialog';
-import { agentUnavailableWhy } from '../../execution/agent/agentBlockerKey';
 import { archetypeTitle, offersAgent } from '../../execution/agent/agentOption';
 import { useOpenSession } from '../../execution/agent/useOpenSession';
-import { useStartedSessionIntent } from '../../execution/agent/startedSessionIntent';
-import type { AgentStartOutcome } from '../../execution/agent/useAgentStart';
 import { ClampedLine } from './ClampedLine';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
 import { sessionAttemptEnd, useShowStep } from './sessionStepState';
@@ -21,9 +16,17 @@ type StartableStep = Extract<
   { kind: 'ready' | 'not-started' }
 >['next'];
 
+/** The next step Run with agent opens its dialog for: kept as it was when the owner clicked. */
+export interface NextStepStart {
+  readonly id: string;
+  readonly title: string;
+  readonly archetype: string | undefined;
+}
+
 /**
  * Who does the next step and where, in one quiet line: the agent's role and its Session ("Reviewer ·
- * Independent review · New session"), "· or you" when the owner may do it too; the owner alone.
+ * Independent review · New session"), "Reviewer (new session) or you" when the owner may do it too;
+ * the owner alone. Role names come from the project's configuration and are not translated.
  */
 function whoLine(t: TFunction, next: StartableStep, sessionId: string): string {
   const agent = next.agent;
@@ -34,26 +37,41 @@ function whoLine(t: TFunction, next: StartableStep, sessionId: string): string {
   const launch = agent.launch;
   const title = launch ? archetypeTitle(launch.archetype) : '';
   const role = title === '' ? t('workflowExecution.sessionNotice.next.roleFallback') : title;
-  const session =
+  const where =
     launch?.session.mode === 'reuse'
       ? launch.session.sessionId === sessionId
-        ? t('workflowExecution.sessionNotice.next.session.here')
-        : t('workflowExecution.sessionNotice.next.session.reuse')
-      : t('workflowExecution.sessionNotice.next.session.fresh');
+        ? 'here'
+        : 'reuse'
+      : 'fresh';
+  // Literal keys, so the catalogue check sees each of them.
+  const session = {
+    here: t('workflowExecution.sessionNotice.next.session.here'),
+    reuse: t('workflowExecution.sessionNotice.next.session.reuse'),
+    fresh: t('workflowExecution.sessionNotice.next.session.fresh'),
+  }[where];
   if (agent.kind === 'available' && agent.independent) {
     return t('workflowExecution.sessionNotice.next.whoIndependent', { role, session });
   }
 
-  return next.human
-    ? t('workflowExecution.sessionNotice.next.whoAgent', { role, session })
-    : t('workflowExecution.sessionNotice.next.whoAgentOnly', { role, session });
+  if (!next.human) {
+    return t('workflowExecution.sessionNotice.next.whoAgentOnly', { role, session });
+  }
+
+  // In the sentence's middle ("Reviewer (new session) or you").
+  const sessionInline = {
+    here: t('workflowExecution.sessionNotice.next.sessionInline.here'),
+    reuse: t('workflowExecution.sessionNotice.next.sessionInline.reuse'),
+    fresh: t('workflowExecution.sessionNotice.next.sessionInline.fresh'),
+  }[where];
+
+  return t('workflowExecution.sessionNotice.next.whoAgent', { role, session: sessionInline });
 }
 
 /**
  * Above the Composer of a Session whose step attempt is over (workflow-execution.md "Continue from
  * the agent's Session", What comes next), from the projection alone, in four states said apart:
  * - the agent finished, its work is being saved (or was not saved): nothing to do yet here;
- * - the agent finished and its result waits for the owner's acceptance: Review result leads to the
+ * - the agent finished and its result waits for the owner's confirmation: Review result leads to the
  *   Now block, where Confirm and Reject are (they apply effects the owner reads there first);
  * - the step is done and the workflow moved on: the next step's briefing (its purpose, who does it)
  *   with Run with agent when an agent may start it now, or why not, or where it already runs;
@@ -63,32 +81,18 @@ function whoLine(t: TFunction, next: StartableStep, sessionId: string): string {
 export function StepOutcomeNotice({
   context,
   projection,
-  onRead,
+  onRun,
 }: {
   readonly context: SessionWorkflowNoticeContext;
   readonly projection: WorkflowActionProjection;
-  /** Reads the projection again (a start that turned out to be an earlier attempt). */
-  readonly onRead: () => void;
+  /** Run with agent: the Session's notice opens the start dialog for this step (and keeps it). */
+  readonly onRun: (next: NextStepStart) => void;
 }) {
   const { t } = useTranslation();
   const { sessionId, specId, collection, step: session, canManage } = context;
   const { taskId } = session;
-  const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
   const showStep = useShowStep(specId, taskId, collection);
   const openSession = useOpenSession();
-  // A start the owner sent opens the agent's new Session; an earlier attempt it turned out to be
-  // (no Session named) is read again here. Closing the dialog or leaving withdraws it.
-  const startIntent = useStartedSessionIntent<AgentStartOutcome>(
-    `${sessionId}:next:${specId}:${taskId ?? ''}`,
-    (result) => {
-      if (result.kind === 'earlier-attempt') {
-        onRead();
-      } else {
-        openSession?.(result.sessionId);
-      }
-    },
-  );
-  const [starting, setStarting] = useState(false);
 
   const end = sessionAttemptEnd(projection, {
     sessionId,
@@ -118,7 +122,7 @@ export function StepOutcomeNotice({
   const notice = (parts: {
     readonly lead: ReactNode;
     readonly kicker?: string;
-    readonly title: string;
+    readonly title: ReactNode;
     readonly meta?: readonly ReactNode[];
     readonly actions?: ReactNode;
   }) => (
@@ -157,7 +161,16 @@ export function StepOutcomeNotice({
   // Every write waits for the attempt's commit: nothing to offer until it ran (it is read again).
   if (end === 'commit' && attemptCommit) {
     return attemptCommit.reason === 'attempt-commit-pending'
-      ? notice({ lead: agentFinished, title: t('workflowExecution.sessionNotice.next.saving') })
+      ? notice({
+          lead: agentFinished,
+          // The compact busy mark after the words: every line keeps the same start.
+          title: (
+            <span className="inline-flex items-center gap-2">
+              {t('workflowExecution.sessionNotice.next.saving')}
+              <Spinner size="sm" />
+            </span>
+          ),
+        })
       : notice({
           lead: agentFinished,
           title: t('workflowExecution.sessionNotice.next.saveFailed'),
@@ -171,63 +184,68 @@ export function StepOutcomeNotice({
     return null;
   }
 
-  const result = handoff.label ?? handoff.transition;
-  const lead = (
-    <>
-      <Icon name="check" size="sm" aria-hidden="true" className="shrink-0" />
-      {t('workflowExecution.sessionNotice.next.stepDone', { step: handoff.from.title, result })}
-    </>
-  );
+  // The step and the result its definition names ("Implementation · Done"), as configured.
+  const lead = t('workflowExecution.sessionNotice.next.stepDone', {
+    step: handoff.from.title,
+    result: handoff.label ?? handoff.transition,
+  });
 
   if (position.kind === 'ready' || position.kind === 'not-started') {
     const { next } = position;
     const stepTitle = next.step.title || next.step.id;
     const agent = next.agent;
-    // An agent may start it now: the Start action is the viewer's and nothing holds it.
-    const canRun =
-      agent.kind === 'available' && actions.start !== undefined && !actions.start.unavailable;
-    // The agent is offered but cannot start now: the reason, as the start dialog would say it; or
-    // the agent could, but an agent's work in the Specification waits for its commit.
+    const start = actions.start;
+    // As the Now block: Run with agent whenever the step's executors include an agent and the
+    // viewer may start it. An agent that cannot start yet (no agent chosen, a dirty checkout…) is
+    // explained by the dialog before anything is sent; it lets the owner choose one where they may.
+    const offered = offersAgent(agent) && start !== undefined;
+    // Only the commit of an agent's work holds every start in the Specification: still running
+    // (it is read again), or failed (its retry is on its own step).
+    const held = offered ? start.unavailable?.reason : undefined;
+    const canRun = offered && held === undefined;
     const why =
-      offersAgent(agent) && agent.kind === 'unavailable'
-        ? agentUnavailableWhy(agent, t, stepTitle)
-        : agent.kind === 'available' && actions.start?.unavailable
-          ? t('workflowExecution.sessionNotice.next.startWaitsForCommit', { step: stepTitle })
+      held === 'attempt-commit-pending'
+        ? t('workflowExecution.sessionNotice.next.startWaitsForCommit', { step: stepTitle })
+        : held === 'attempt-commit-failed'
+          ? t('workflowExecution.sessionNotice.next.startCommitFailed', { step: stepTitle })
           : undefined;
 
-    return (
-      <>
-        {notice({
-          lead,
-          kicker: t('workflowExecution.sessionNotice.next.nextStep'),
-          title: stepTitle,
-          meta: [
-            ...(next.step.purpose ? [<ClampedLine key="purpose" text={next.step.purpose} />] : []),
-            why ?? whoLine(t, next, sessionId),
-          ],
-          actions: canRun ? (
-            <>
-              {quietShowStep}
-              <Button size="sm" onClick={() => setStarting(true)}>
-                {t('workflowExecution.now.runWithAgent')}
-              </Button>
-            </>
-          ) : (
-            showStepButton()
-          ),
-        })}
-        {canRun && starting ? (
-          <AgentStartDialog
-            subject={subject}
-            step={{ id: next.step.id, title: stepTitle }}
-            archetype={agent.launch.archetype}
-            open
-            intent={startIntent}
-            onOpenChange={(open) => !open && setStarting(false)}
-          />
-        ) : null}
-      </>
-    );
+    return notice({
+      lead,
+      kicker: t('workflowExecution.sessionNotice.next.nextStep'),
+      title: stepTitle,
+      meta: [
+        ...(next.step.purpose
+          ? [
+              <ClampedLine
+                key="purpose"
+                text={next.step.purpose}
+                label={t('workflowExecution.sessionNotice.next.purpose', { step: stepTitle })}
+              />,
+            ]
+          : []),
+        why ?? whoLine(t, next, sessionId),
+        // A message here is a conversation with this Session's agent: it never starts the step.
+        ...(canManage
+          ? [t('workflowExecution.sessionNotice.next.messageHere', { step: stepTitle })]
+          : []),
+      ],
+      actions: canRun ? (
+        <>
+          {quietShowStep}
+          <Button
+            size="sm"
+            onClick={() =>
+              onRun({ id: next.step.id, title: stepTitle, archetype: agent.launch?.archetype })
+            }
+          >
+            {t('workflowExecution.now.runWithAgent')}
+          </Button>
+        </>
+      ) : (
+        showStepButton()
+      ),
+    });
   }
 
   if (position.kind === 'blocked') {

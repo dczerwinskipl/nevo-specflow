@@ -119,6 +119,7 @@ function renderNotice(
     /** A Turn starts (an id) or ends (`undefined`) in the Session. */
     turn: (runningTurnId: string | undefined) => rendered.rerender(tree(runningTurnId)),
     pushed,
+    client,
     taskActions,
     holdComposer,
     release,
@@ -446,6 +447,30 @@ function heldBy(
   };
 }
 
+/** Review, the next step, already runs: its agent works in another Session. */
+function reviewActiveElsewhere(): WorkflowActionProjection {
+  return {
+    ...finished(),
+    position: {
+      kind: 'active',
+      step: {
+        id: 'review',
+        title: 'Review',
+        kind: 'work',
+        purpose: 'Review of the change.',
+        executors: ['agent'],
+      },
+      attempt: {
+        number: 1,
+        startedAt: '2026-11-14T09:20:00Z',
+        actor: { class: 'agent', details: { provider: 'claude', model: 'opus' } },
+      },
+      exits: [],
+    },
+    agentAttempt: { ...attempt('working').agentAttempt!, step: 'review', sessionId: 's-review' },
+  };
+}
+
 const runWithAgent = () => screen.queryByRole('button', { name: 'Run with agent' });
 const buttons = () => screen.queryAllByRole('button').map((button) => button.textContent);
 const TASK_NOW = `/specs/${SPEC}/tasks/${TASK}?collection=current#task-workflow-heading`;
@@ -454,7 +479,7 @@ describe('after this Session’s attempt ended', () => {
   it('says the step is done and briefs the next step: what it does and who does it', async () => {
     renderNotice(finished());
 
-    expect(await screen.findByText('Implementation · Step done — Done')).toBeTruthy();
+    expect(await screen.findByText('Implementation · Done')).toBeTruthy();
     expect(screen.getByText('Next step')).toBeTruthy();
     expect(screen.getByText('Review')).toBeTruthy();
     expect(screen.getByText('Review of the change.')).toBeTruthy();
@@ -496,7 +521,7 @@ describe('after this Session’s attempt ended', () => {
   it('says who does a next step an agent or the owner may do', async () => {
     renderNotice(nextWith(agentOptions.fresh));
 
-    expect(await screen.findByText('Implementer · New session · or you')).toBeTruthy();
+    expect(await screen.findByText('Implementer (new session) or you')).toBeTruthy();
   });
 
   it('leaves a step only the owner does to the step: no Run with agent', async () => {
@@ -507,14 +532,20 @@ describe('after this Session’s attempt ended', () => {
     expect(buttons()).toEqual(['Show the step']);
   });
 
-  it('says why the agent cannot start it now, with no Run with agent', async () => {
+  it('keeps Run with agent when no agent is chosen for the role: its dialog lets the owner choose', async () => {
     const { read } = renderNotice(nextWith(agentOptions['no-agent']));
 
     await read();
     expect(await screen.findByText('Review')).toBeTruthy();
-    expect(screen.queryByText(/Independent review/)).toBeNull();
-    expect(screen.getByText('No agent is chosen for Review')).toBeTruthy();
-    expect(buttons()).toEqual(['Show the step']);
+    expect(buttons()).toEqual(['Show the step', 'Run with agent']);
+  });
+
+  it('says a message here does not start the next step', async () => {
+    renderNotice(finished());
+
+    expect(
+      await screen.findByText('A message in this session does not start Review.'),
+    ).toBeTruthy();
   });
 
   it('waits, reading again, while the agent’s work is being saved: finished, not done', async () => {
@@ -522,7 +553,7 @@ describe('after this Session’s attempt ended', () => {
     const { taskActions, container } = renderNotice(finished({ reason: 'attempt-commit-pending' }));
 
     expect(await screen.findByText('Implementation · The agent finished')).toBeTruthy();
-    expect(screen.getByText('Saving the agent’s work…')).toBeTruthy();
+    expect(screen.getByText('Saving the agent’s work')).toBeTruthy();
     expect(container.textContent).not.toMatch(/done|complete/i);
     expect(buttons()).toEqual([]);
     const reads = taskActions.mock.calls.length;
@@ -544,7 +575,7 @@ describe('after this Session’s attempt ended', () => {
     const { container } = renderNotice(awaitingAcceptance());
 
     expect(await screen.findByText('Implementation · The agent finished')).toBeTruthy();
-    expect(screen.getByText('Waiting for your acceptance')).toBeTruthy();
+    expect(screen.getByText('Result to confirm')).toBeTruthy();
     expect(container.textContent).not.toMatch(/done|complete/i);
     // Confirm and Reject are in the Now block, where their effects are read first.
     expect(buttons()).toEqual(['Review result']);
@@ -598,19 +629,19 @@ describe('after this Session’s attempt ended', () => {
   it('says the next step’s result (another Session’s) waits for acceptance', async () => {
     renderNotice({ ...finished(), position: attempt('confirmation').position });
 
-    expect(await screen.findByText('Next: Breakdown waits for your acceptance')).toBeTruthy();
-    expect(screen.getByText('Implementation · Step done — Done')).toBeTruthy();
+    expect(await screen.findByText('Next: Breakdown waits for your confirmation')).toBeTruthy();
+    expect(screen.getByText('Implementation · Done')).toBeTruthy();
     expect(buttons()).toEqual(['Show the step']);
   });
 
   it.each([
-    ['completed', 'The Task’s workflow is completed'],
-    ['abandoned', 'The Task’s workflow was abandoned'],
+    ['completed', 'Task workflow completed'],
+    ['abandoned', 'Task workflow abandoned'],
   ] as const)('says the whole workflow is %s, with the way to the Task', async (outcome, line) => {
     renderNotice({ ...finished(), position: { kind: 'terminal', outcome } });
 
     expect(await screen.findByText(line)).toBeTruthy();
-    expect(screen.getByText('Implementation · Step done — Done')).toBeTruthy();
+    expect(screen.getByText('Implementation · Done')).toBeTruthy();
     expect(buttons()).toEqual(['Open the Task']);
   });
 
@@ -631,7 +662,7 @@ describe('after this Session’s attempt ended', () => {
   it('briefs the next step while another Task’s commit holds the Specification, saying why no agent starts', async () => {
     renderNotice(heldBy(finished(), { reason: 'attempt-commit-pending' }));
 
-    expect(await screen.findByText('Implementation · Step done — Done')).toBeTruthy();
+    expect(await screen.findByText('Implementation · Done')).toBeTruthy();
     expect(screen.queryByText(/Saving/)).toBeNull();
     expect(
       screen.getByText(
@@ -641,11 +672,31 @@ describe('after this Session’s attempt ended', () => {
     expect(buttons()).toEqual(['Show the step']);
   });
 
-  it('never says another Task’s failed commit is this Session’s work', async () => {
+  it('reads again while the start waits for another Task’s commit, and offers Run with agent once it ran', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const { taskActions } = renderNotice(heldBy(finished(), { reason: 'attempt-commit-pending' }));
+
+    expect(await screen.findByText(/is not committed yet/)).toBeTruthy();
+    taskActions.mockImplementation(() => Promise.resolve(finished()));
+    act(() => {
+      vi.advanceTimersByTime(POLL_MS);
+    });
+
+    expect(await screen.findByRole('button', { name: 'Run with agent' })).toBeTruthy();
+  });
+
+  it('never says another Task’s failed commit is this Session’s work, nor that it still runs', async () => {
     renderNotice(heldBy(finished(), { reason: 'attempt-commit-failed' }));
 
-    expect(await screen.findByText('Implementation · Step done — Done')).toBeTruthy();
+    expect(await screen.findByText('Implementation · Done')).toBeTruthy();
     expect(screen.queryByText('The agent’s work was not saved')).toBeNull();
+    expect(screen.queryByText(/not committed yet/)).toBeNull();
+    expect(
+      screen.getByText(
+        'An agent’s work in this specification was not saved, so no agent can start Review until saving it is retried from its step.',
+      ),
+    ).toBeTruthy();
+    expect(buttons()).toEqual(['Show the step']);
   });
 
   it('says a later step this Session ran is being saved, not done (a reused Session)', async () => {
@@ -663,41 +714,86 @@ describe('after this Session’s attempt ended', () => {
     );
 
     expect(await screen.findByText('Review · The agent finished')).toBeTruthy();
-    expect(screen.getByText('Saving the agent’s work…')).toBeTruthy();
-    expect(screen.queryByText(/Step done/)).toBeNull();
+    expect(screen.getByText('Saving the agent’s work')).toBeTruthy();
+    expect(screen.queryByText('Implementation · Done')).toBeNull();
+    expect(screen.queryByText('Review · Approved')).toBeNull();
   });
 
-  it('does not read again while the next step’s agent works in another Session', async () => {
+  it('reads again only slowly while the next step’s agent works in another Session', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    const review = finished();
-    const { taskActions } = renderNotice({
-      ...review,
-      position: {
-        kind: 'active',
-        step: {
-          id: 'review',
-          title: 'Review',
-          kind: 'work',
-          purpose: 'Review of the change.',
-          executors: ['agent'],
-        },
-        attempt: {
-          number: 1,
-          startedAt: '2026-11-14T09:20:00Z',
-          actor: { class: 'agent', details: { provider: 'claude', model: 'opus' } },
-        },
-        exits: [],
-      },
-      agentAttempt: { ...attempt('working').agentAttempt!, step: 'review', sessionId: 's-review' },
-    });
+    const { taskActions } = renderNotice(reviewActiveElsewhere());
 
     expect(await screen.findByText('Next: Review is in progress')).toBeTruthy();
     const reads = taskActions.mock.calls.length;
     act(() => {
-      vi.advanceTimersByTime(Math.max(POLL_MS, ELSEWHERE_POLL_MS) * 3);
+      vi.advanceTimersByTime(POLL_MS);
+    });
+    expect(taskActions.mock.calls.length).toBe(reads);
+    act(() => {
+      vi.advanceTimersByTime(ELSEWHERE_POLL_MS - POLL_MS);
     });
 
-    expect(taskActions.mock.calls.length).toBe(reads);
+    await waitFor(() => expect(taskActions.mock.calls.length).toBe(reads + 1));
+  });
+
+  it('stops offering Run with agent once the next step started in another Session or tab', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const { taskActions } = renderNotice(finished());
+
+    expect(await screen.findByRole('button', { name: 'Run with agent' })).toBeTruthy();
+    taskActions.mockImplementation(() => Promise.resolve(reviewActiveElsewhere()));
+    act(() => {
+      vi.advanceTimersByTime(ELSEWHERE_POLL_MS);
+    });
+
+    expect(await screen.findByText('Next: Review is in progress')).toBeTruthy();
+    expect(runWithAgent()).toBeNull();
+  });
+
+  it('keeps the start dialog and its Session intent when the workflow moves on meanwhile', async () => {
+    let answer: (result: AgentStepExecutionResult) => void = () => undefined;
+    const start = vi.fn(
+      () => new Promise<AgentStepExecutionResult>((resolve) => (answer = resolve)),
+    );
+    const { pushed, taskActions, client } = renderNotice(finished(), {
+      startAgentExecution: start,
+      checkAgentExecution: () =>
+        Promise.resolve({ position: { step: 'review' }, agent: agentOptions.independent }),
+    });
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Run with agent' }));
+    const dialog = await screen.findByRole('dialog');
+    await within(dialog).findByRole('radio', { name: /Claude/ });
+    const footer = within(
+      within(dialog).getByRole('button', { name: 'Cancel' }).parentElement!,
+    ).getAllByRole('button');
+    fireEvent.click(footer[1]!);
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
+    // The workflow moved past this Session before the start answered: the outcome is gone.
+    taskActions.mockImplementation(() =>
+      Promise.resolve(handedOffFrom({ step: 'review', attempt: 1, title: 'Review' })),
+    );
+    await act(() =>
+      client.invalidateQueries({ queryKey: taskAuthoringKeys.taskActions(SPEC, TASK) }),
+    );
+    expect(await screen.findByText('The workflow moved on — next: Review.')).toBeTruthy();
+    expect(screen.getByRole('dialog')).toBe(dialog);
+    expect(within(dialog).getByRole('heading', { name: /Review/ })).toBeTruthy();
+
+    act(() =>
+      answer({
+        kind: 'started',
+        subject: { kind: 'task', specId: SPEC, taskId: TASK },
+        attemptId: 'a-review',
+        step: 'review',
+        attempt: 1,
+        sessionId: 's-review',
+        turnId: 't1',
+        session: 'fresh',
+      }),
+    );
+
+    await waitFor(() => expect(pushed).toEqual(['/sessions/s-review?collection=current']));
   });
 
   it('briefs the next step for a later step this Session ran (a reused Session)', async () => {
@@ -706,7 +802,7 @@ describe('after this Session’s attempt ended', () => {
       handedOffFrom({ step: 'review', attempt: 1, title: 'Review', sessionId: SESSION_ID }),
     );
 
-    expect(await screen.findByText('Review · Step done — Approved')).toBeTruthy();
+    expect(await screen.findByText('Review · Approved')).toBeTruthy();
     expect(runWithAgent()).toBeTruthy();
   });
 });
@@ -715,7 +811,7 @@ describe('after this Session’s attempt ended', () => {
 async function expectStale(line: string) {
   expect(await screen.findByText(line)).toBeTruthy();
   expect(buttons()).toEqual(['Show the step']);
-  expect(screen.queryByText(/Step done|The agent finished|Next step/)).toBeNull();
+  expect(screen.queryByText(/ · Done$|The agent finished|Next step/)).toBeNull();
 }
 
 describe('a Session the workflow moved past', () => {
@@ -831,6 +927,6 @@ describe('a Session the workflow moved past', () => {
     });
 
     await read();
-    await expectStale('The workflow moved on — Breakdown waits for your acceptance.');
+    await expectStale('The workflow moved on — Breakdown waits for your confirmation.');
   });
 });

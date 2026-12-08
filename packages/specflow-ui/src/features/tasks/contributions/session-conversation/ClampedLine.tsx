@@ -1,13 +1,23 @@
 import { useLayoutEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { cn } from '@nevo/ui';
 import { TextAction } from '../../../../shared/actions';
+import { NOTICE_BRIEF_SCROLL_CAP } from './SessionNoticeLayout';
 
 /**
  * A text kept to two lines, with Show more / Show less when it is longer (the Task Goal's pattern,
  * as a text action: the notice keeps at most one icon). The toggle appears only when the text is
- * actually cut, measured on the rendered lines.
+ * actually cut, measured on the rendered lines. Expanded, it keeps the notice's cap and scrolls
+ * inside, so a long text never pushes the Composer off a short screen.
  */
-export function ClampedLine({ text }: { readonly text: string }) {
+export function ClampedLine({
+  text,
+  label,
+}: {
+  readonly text: string;
+  /** The expanded text's accessible name (it is a region one can scroll). */
+  readonly label: string;
+}) {
   const { t } = useTranslation();
   const ref = useRef<HTMLSpanElement>(null);
   const [expanded, setExpanded] = useState(false);
@@ -34,9 +44,17 @@ export function ClampedLine({ text }: { readonly text: string }) {
     <>
       <span
         ref={ref}
-        className={
-          expanded ? 'block [overflow-wrap:anywhere]' : 'line-clamp-2 [overflow-wrap:anywhere]'
-        }
+        // A part that scrolls is reachable by keyboard.
+        {...(expanded ? { tabIndex: 0, role: 'region', 'aria-label': label } : {})}
+        className={cn(
+          '[overflow-wrap:anywhere]',
+          expanded
+            ? cn(
+                'block rounded-control-inline focus-visible:outline-2 focus-visible:outline-focus-ring',
+                NOTICE_BRIEF_SCROLL_CAP,
+              )
+            : 'line-clamp-2',
+        )}
       >
         {text}
       </span>

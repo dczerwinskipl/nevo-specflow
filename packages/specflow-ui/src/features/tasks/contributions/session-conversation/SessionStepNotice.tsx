@@ -1,13 +1,17 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { SessionWorkflowNoticeContext } from '../../../sessions';
 import { TextAction } from '../../../../shared/actions';
+import { AgentStartDialog } from '../../execution/agent/AgentStartDialog';
+import { useOpenSession } from '../../execution/agent/useOpenSession';
+import { useStartedSessionIntent } from '../../execution/agent/startedSessionIntent';
+import type { AgentStartOutcome } from '../../execution/agent/useAgentStart';
 import { usePolling } from '../../execution/agent/usePolling';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
-import { StepContinueNotice } from './StepContinueNotice';
-import { StepOutcomeNotice } from './StepOutcomeNotice';
+import { ELSEWHERE_POLL_MS, StepContinueNotice } from './StepContinueNotice';
+import { StepOutcomeNotice, type NextStepStart } from './StepOutcomeNotice';
 import {
   sessionAttemptEnd,
   sessionStepState,
@@ -103,41 +107,82 @@ export function SessionStepNotice(context: SessionWorkflowNoticeContext) {
   };
   // While a Turn runs here the Session shows the work itself; the Continue notice keeps its state.
   const state = runningTurnId !== undefined ? 'continue' : sessionStepState(projection, attempt);
-  // This attempt's own commit (or its result's, while that waits for acceptance) finishes by
-  // itself: read again until it did. Every other ended state (another Session's work included)
-  // changes only when someone acts, and a Turn here reads it again.
+  // What finishes by itself is read again until it did: this attempt's own commit (or its result's,
+  // while that waits for confirmation), or the commit a next step's start waits for.
   const end = state === 'ended' && projection ? sessionAttemptEnd(projection, attempt) : undefined;
-  usePolling(
+  const settling =
     (end === 'commit' && projection?.attemptCommit?.reason === 'attempt-commit-pending') ||
-      (end === 'confirmation' &&
-        projection?.actions.confirm?.unavailable?.reason === 'attempt-commit-pending'),
+    (end === 'confirmation' &&
+      projection?.actions.confirm?.unavailable?.reason === 'attempt-commit-pending') ||
+    (end !== undefined &&
+      projection?.actions.start?.unavailable?.reason === 'attempt-commit-pending');
+  usePolling(settling, () => refetch());
+  // Anything else changes when someone acts, possibly in another Session or tab: while this notice
+  // offers or describes what comes next, it is read again slowly (only this one query).
+  usePolling(
+    !settling && projection !== undefined && (state === 'ended' || state === 'stale'),
     () => refetch(),
+    ELSEWHERE_POLL_MS,
   );
-
-  if (state === 'continue') {
-    return <StepContinueNotice {...context} />;
-  }
-
-  if (!projection || state === 'none') {
-    return null;
-  }
-
-  if (state === 'ended') {
-    return (
-      <StepOutcomeNotice context={context} projection={projection} onRead={() => void refetch()} />
-    );
-  }
-
-  // The workflow moved past this Session's attempt: where it is now, and the way to it.
-  return (
-    <SessionNoticeLayout
-      label={step.title}
-      meta={[movedOnLine(t, projection, attempt)]}
-      actions={
-        <TextAction className="text-body-sm" onClick={showStep}>
-          {t('workflowExecution.sessionNotice.showStep')}
-        </TextAction>
+  // Run with agent belongs to this notice, not to the outcome it is offered in: the projection may
+  // change while its dialog is open or its start is sent, and neither may be lost or redirected.
+  // The dialog keeps the step it was opened for; the start's answer opens the agent's new Session
+  // (an earlier attempt it turned out to be is read again). Closing it or leaving withdraws that.
+  const openSession = useOpenSession();
+  const startIntent = useStartedSessionIntent<AgentStartOutcome>(
+    `${sessionId}:next:${specId}:${step.taskId ?? ''}`,
+    (result) => {
+      if (result.kind === 'earlier-attempt') {
+        void refetch();
+      } else {
+        openSession?.(result.sessionId);
       }
-    />
+    },
+  );
+  const [starting, setStarting] = useState<NextStepStart | undefined>(undefined);
+  const startDialog =
+    starting && current ? (
+      <AgentStartDialog
+        subject={step.taskId === undefined ? { specId } : { specId, taskId: step.taskId }}
+        step={{ id: starting.id, title: starting.title }}
+        archetype={starting.archetype}
+        open
+        intent={startIntent}
+        onOpenChange={(open) => !open && setStarting(undefined)}
+      />
+    ) : null;
+
+  const notice = () => {
+    if (state === 'continue') {
+      return <StepContinueNotice {...context} />;
+    }
+
+    if (!projection || state === 'none') {
+      return null;
+    }
+
+    if (state === 'ended') {
+      return <StepOutcomeNotice context={context} projection={projection} onRun={setStarting} />;
+    }
+
+    // The workflow moved past this Session's attempt: where it is now, and the way to it.
+    return (
+      <SessionNoticeLayout
+        label={step.title}
+        meta={[movedOnLine(t, projection, attempt)]}
+        actions={
+          <TextAction className="text-body-sm" onClick={showStep}>
+            {t('workflowExecution.sessionNotice.showStep')}
+          </TextAction>
+        }
+      />
+    );
+  };
+
+  return (
+    <>
+      {notice()}
+      {startDialog}
+    </>
   );
 }

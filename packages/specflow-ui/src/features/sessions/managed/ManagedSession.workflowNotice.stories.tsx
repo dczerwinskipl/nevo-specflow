@@ -88,6 +88,7 @@ type Next =
   | 'long-purpose'
   | 'manual'
   | 'start-unavailable'
+  | 'agent-not-chosen'
   | 'commit-pending'
   | 'confirmation'
   | 'next-active'
@@ -154,7 +155,33 @@ function projectionAfter(next: Next): WorkflowActionProjection {
       return nextWith(undefined, REVIEW_PURPOSE_LONG);
     case 'manual':
       return nextWith({ kind: 'unavailable', reason: 'not-an-executor' });
-    case 'start-unavailable':
+    case 'start-unavailable': {
+      // Another Task's agent work is not committed yet: every start in the Specification waits.
+      const ready = nextWith({
+        ...agentOptions.fresh,
+        launch: { ...agentOptions.fresh.launch, archetype: 'reviewer' },
+      } as AgentOption);
+      const unavailable = { reason: 'attempt-commit-pending' as const };
+
+      return {
+        ...ready,
+        attemptCommit: {
+          reason: 'attempt-commit-pending',
+          attemptId: 'a-other',
+          subject: { specId: SPEC, taskId: 't-09' },
+          step: 'implement',
+          attempt: 1,
+          stepTitle: 'Implementation',
+        },
+        actions: {
+          ...ready.actions,
+          ...(ready.actions.start ? { start: { ...ready.actions.start, unavailable } } : {}),
+        },
+      };
+    }
+
+    case 'agent-not-chosen':
+      // No preferred agent for the role: Run with agent stays, its dialog lets the owner choose.
       return nextWith(agentOptions['no-agent']);
     case 'commit-pending':
       return finishedAttemptProjection({ reason: 'attempt-commit-pending' });
@@ -514,9 +541,9 @@ export const NextReadyAgent: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(notice).toHaveTextContent('Implementation · Krok wykonany — Done');
+    await expect(notice).toHaveTextContent('Implementation · Done');
     await expect(notice).toHaveTextContent('Następny krok');
-    await expect(notice).toHaveTextContent('Reviewer · Nowa sesja · albo Ty');
+    await expect(notice).toHaveTextContent('Reviewer (nowa sesja) lub Ty');
     await expect(within(notice).getByRole('button', { name: 'Uruchom z agentem' })).toBeVisible();
     await expect(within(notice).getByRole('button', { name: 'Pokaż krok' })).toBeVisible();
   },
@@ -533,7 +560,7 @@ export const NextIndependentReview: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(notice).toHaveTextContent('Reviewer · Niezależny przegląd · Nowa sesja');
+    await expect(notice).toHaveTextContent('Reviewer · Niezależne review · Nowa sesja');
   },
 };
 
@@ -571,7 +598,7 @@ export const NextManual: Story = {
   },
 };
 
-/** No agent can start the next step now: why, and no Run with agent. */
+/** Another Task's agent work is not committed yet: why no agent starts now, and no Run with agent. */
 export const NextStartUnavailable: Story = {
   args: {
     next: 'start-unavailable',
@@ -587,6 +614,21 @@ export const NextStartUnavailable: Story = {
   },
 };
 
+/** No agent is chosen for the role: Run with agent stays; its dialog lets the owner choose one. */
+export const NextAgentNotChosen: Story = {
+  args: {
+    next: 'agent-not-chosen',
+    owner: 'workflow-step-story-next-not-chosen',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(within(notice).getByRole('button', { name: 'Uruchom z agentem' })).toBeVisible();
+  },
+};
+
 /** The agent finished; its work is being saved: nothing to do yet, never "done". */
 export const CommitPending: Story = {
   args: {
@@ -599,7 +641,7 @@ export const CommitPending: Story = {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
     await expect(notice).toHaveTextContent('Implementation · Agent zakończył pracę');
-    await expect(notice).toHaveTextContent('Zapisywanie pracy agenta…');
+    await expect(notice).toHaveTextContent('Zapisywanie pracy agenta');
     await expect(within(notice).queryByRole('button')).toBeNull();
   },
 };
@@ -616,8 +658,8 @@ export const Confirmation: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(notice).toHaveTextContent('Czeka na Twoją akceptację');
-    await expect(notice).not.toHaveTextContent('Krok wykonany');
+    await expect(notice).toHaveTextContent('Wynik do potwierdzenia');
+    await expect(notice).not.toHaveTextContent('Implementation · Done');
     await expect(within(notice).getByRole('button', { name: 'Przejrzyj wynik' })).toBeVisible();
   },
 };
@@ -648,7 +690,7 @@ export const Completed: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(notice).toHaveTextContent('Przepływ zadania jest ukończony');
+    await expect(notice).toHaveTextContent('Workflow zadania zakończony');
     await expect(within(notice).getByRole('button', { name: 'Otwórz zadanie' })).toBeVisible();
   },
 };

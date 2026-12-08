@@ -234,8 +234,12 @@ describe('N02 the conversation keeps the reader’s position', () => {
 
   it('a range that shrinks under a shown conversation, landing the view at the latest message, follows it', async () => {
     const { snapshot, live, geometry, layoutChanged } = await renderLongConversation();
+    // The "away" verdict settles 100 ms after scrolling pauses: on the test's clock, not the machine's.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     const range = geometry.scroller.scrollHeight;
     geometry.scrollTo(range - CLIENT_PX - 200);
+    await act(() => vi.advanceTimersByTimeAsync(100));
+    expect(latestPill()).not.toBeNull();
 
     // A soft keyboard closes: the range shrinks and the view lands at its end.
     geometry.resize(CLIENT_PX + 300, false);
@@ -249,7 +253,8 @@ describe('N02 the conversation keeps the reader’s position', () => {
 
     expect(screen.getByText('A new answer after the keyboard closed.')).toBeTruthy();
     expect(geometry.distanceFromBottom()).toBe(0);
-    // Following again: no "Return to latest" while the view is at the latest.
+    // Following again: no "Return to latest" once the verdict settled, the view at the latest.
+    await act(() => vi.advanceTimersByTimeAsync(100));
     expect(latestPill()).toBeNull();
   });
 });

@@ -5,6 +5,7 @@ import { AppShell, AppWorkspaceProvider } from '@nevo/ui';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
 import type { ManagedSessionsApi } from './api';
+import { ApiError } from '../../../api';
 import { contributeTo } from '../../../app/ui-modules/contracts';
 import { createUiRegistry } from '../../../app/ui-modules/registry';
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
@@ -45,6 +46,7 @@ afterEach(() => {
 });
 
 let release: (() => void) | undefined;
+let unblock: (() => void) | undefined;
 
 /** A contributed notice that shows what the Session screen gave it, and can hold its Composer. */
 function ProbeNotice(context: SessionWorkflowNoticeContext) {
@@ -53,6 +55,12 @@ function ProbeNotice(context: SessionWorkflowNoticeContext) {
       <p data-testid="probe">{JSON.stringify(context)}</p>
       <button type="button" onClick={() => (release = context.holdComposer())}>
         Hold
+      </button>
+      <button
+        type="button"
+        onClick={() => (unblock = context.blockComposer('Resume is blocked — see above.'))}
+      >
+        Block
       </button>
     </>
   );
@@ -179,5 +187,49 @@ describe('notices about the workflow step a Session was made for', () => {
         composerBusy: true,
       }),
     );
+  });
+
+  it('while the notice says the agent cannot resume: typing stays, a new message is not sent', async () => {
+    const start = vi.fn<ManagedSessionsApi['start']>(() => new Promise(() => undefined));
+    renderSession(stopped(), specification, start);
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    const send = () =>
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Resume with a message' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Block' }));
+    expect(editor.placeholder).toBe('Resume is blocked — see above.');
+    fireEvent.change(editor, { target: { value: 'Please go on.' } });
+    expect(editor.value).toBe('Please go on.');
+    expect(send().disabled).toBe(true);
+    fireEvent.submit(editor.closest('form')!);
+    expect(start).not.toHaveBeenCalled();
+
+    // The notice no longer says so: the message may resume the agent again.
+    act(() => unblock?.());
+    expect(send().disabled).toBe(false);
+    fireEvent.click(send());
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
+  });
+
+  it('still retries a kept request while the agent cannot resume: it was sent before', async () => {
+    const start = vi.fn<ManagedSessionsApi['start']>().mockRejectedValue(
+      new ApiError({
+        kind: 'timeout',
+        operation: 'sessions.start',
+        outcome: 'unknown',
+        retryable: true,
+      }),
+    );
+    renderSession(stopped(), specification, start);
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    fireEvent.change(editor, { target: { value: 'Please go on.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Resume with a message' }));
+    const retry = await screen.findByRole('button', { name: 'Retry sending' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Block' }));
+    fireEvent.click(retry);
+
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+    expect(start.mock.calls[1]).toEqual(start.mock.calls[0]);
   });
 });

@@ -516,11 +516,16 @@ function ManagedSessionConversation({
     ? snapshot.session.agentAttempt
     : undefined;
   const agentWorking = !!agentAttempt && !!snapshot?.activeTurn;
+  // The workflow step notice says the stopped attempt cannot be resumed now: no new message
+  // continues it (typing stays possible; a kept request is still retried).
+  const attemptBlocked =
+    !!agentAttempt && !snapshot?.activeTurn && !state.pending ? state.attemptBlocked : undefined;
   const canSend =
     !!snapshot &&
     !state.commandBusy &&
     // The workflow step notice's Resume agent is being sent: the Composer waits for it.
     !state.attemptHeld &&
+    attemptBlocked === undefined &&
     (!!state.pending ||
       (agentAttempt
         ? !!snapshot.session.capabilities.message
@@ -954,6 +959,7 @@ function ManagedSessionConversation({
                         }
                         canManage={snapshot.session.capabilities.manage}
                         holdComposer={() => feed.holdAttempt()}
+                        blockComposer={feed.blockAttempt}
                       />
                     ) : null}
                     {state.pendingUnreadable ? (
@@ -1120,17 +1126,20 @@ function ManagedSessionConversation({
                               // tone) so it reads on the dark Composer surface.
                               // Not "Add an instruction" while the outcome is unknown: nothing can be
                               // sent to the agent then (the notice above says to check it first).
-                              placeholder={t(
-                                agentWorking && !unknownTurn
-                                  ? 'managedSession.composerPlaceholderWorking'
-                                  : 'managedSession.composerPlaceholder',
-                                {
-                                  agent:
-                                    snapshot.session.providerTitle ??
-                                    provider?.title ??
-                                    snapshot.session.providerId,
-                                },
-                              )}
+                              placeholder={
+                                attemptBlocked ??
+                                t(
+                                  agentWorking && !unknownTurn
+                                    ? 'managedSession.composerPlaceholderWorking'
+                                    : 'managedSession.composerPlaceholder',
+                                  {
+                                    agent:
+                                      snapshot.session.providerTitle ??
+                                      provider?.title ??
+                                      snapshot.session.providerId,
+                                  },
+                                )
+                              }
                               className="placeholder:text-content-muted"
                               value={state.draft}
                               onChange={(event) => feed.setDraft(event.target.value)}

@@ -380,8 +380,10 @@ RESULT                        Copy    the original output, verbatim, no gutter
   resume (with Check again and the details folded away), or **Go to the session** the step goes on
   in. The Session screen only places it (the `sessionWorkflowNotices` extension point) and gives it
   the Session's state: whether a message continues the attempt, whether the Composer is busy, the
-  `manage` capability, and a hold that keeps the Composer from sending while the notice resumes the
-  agent. The notice reads the step's workflow itself and shows nothing otherwise, never for a
+  `manage` capability, a hold that keeps the Composer from sending while the notice resumes the
+  agent, and a block with a short reason while the notice says the agent cannot resume: the
+  Composer then sends no new message to the stopped attempt (typing stays, a kept request is still
+  retried) and shows the reason as its placeholder. The notice reads the step's workflow itself and shows nothing otherwise, never for a
   standalone or archived Session.
 - Model and effort are one picker; effort appears only when the provider allows the override. A
   provider without models or without the model override renders no picker.

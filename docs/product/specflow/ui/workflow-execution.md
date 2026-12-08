@@ -688,11 +688,20 @@ and optional details folded away; at most one icon.
 - **The agent cannot resume** (Continue refused, before or after the click): the title "The agent
   cannot resume", one line ("2 files changed since it stopped.", "Its session no longer exists.",
   or the Now block's one-line reason), **Check again** and **Show the step**, and **Blocker
-  details** folding the Now block's full explanation (the files, what to do). No Resume agent while
-  a refusal is shown. Check again reads the projection again and drops a refusal a Continue
-  answered with, as the Now block does: what still refuses is said again by the new read, or by the
-  next Continue, which verifies it anew. Collapsed it stays a few lines on a phone, however many
-  files changed.
+  details** folding only what the line above does not say: the changed files and how to resolve
+  them ("…then resume the agent"; no repeated headline, no second icon). The details scroll inside
+  a capped height (30% of the viewport), so a long file list never pushes the Composer off a short
+  screen (a phone with its keyboard open, landscape). No Resume agent while a refusal is shown.
+  Check again says "Checking…" (busy, disabled) while it reads the projection again, then drops a
+  refusal a Continue answered with, as the Now block does: what still refuses is said again by the
+  new read, or by the next Continue, which verifies it anew. Collapsed it stays a few lines on a
+  phone, however many files changed.
+- **The Composer while the agent cannot resume.** A message would try to resume the same attempt,
+  so the Composer sends no new message then: typing stays possible (the draft is kept), Send is
+  disabled, and the empty field reads "Resume is blocked — see above." instead of its usual
+  placeholder, pointing at the notice that says why. A request kept from an earlier send (its answer
+  was lost) is still retried: it was sent before, and its retry runs it at most once. Once the
+  refusal is gone (Check again, or a new read), the Composer resumes with a message again.
 - **The step goes on in another Session** (the active attempt of the same step works elsewhere):
   the step title, "This step goes on in another session.", and **Go to the session**. A message sent
   in this Session then starts an ordinary conversation Turn (with no open attempt here, the Runtime

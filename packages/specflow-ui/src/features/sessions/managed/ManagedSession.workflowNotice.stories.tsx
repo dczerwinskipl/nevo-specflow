@@ -1,6 +1,6 @@
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, within } from 'storybook/test';
+import { expect, fn, userEvent, within } from 'storybook/test';
 import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-router';
 import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
@@ -241,6 +241,10 @@ export const ContinueRefused: Story = {
     await expect(within(notice).getByRole('button', { name: 'Sprawdź ponownie' })).toBeVisible();
     await expect(within(notice).getByRole('button', { name: 'Pokaż krok' })).toBeVisible();
     await expect(within(notice).getByRole('button', { name: 'Szczegóły blokady' })).toBeVisible();
+    // A message would try to resume the agent too: the Composer says why it does not send one.
+    await expect(
+      await canvas.findByPlaceholderText('Wznowienie zablokowane — powód wyżej.'),
+    ).toBeVisible();
   },
 };
 
@@ -252,6 +256,10 @@ export const LongFileList: Story = {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
     await expect(notice).toHaveTextContent('Od zatrzymania zmieniło się 15 plików.');
+    // Only the files and what resolves them: the headline is the line above.
+    await userEvent.click(within(notice).getByRole('button', { name: 'Szczegóły blokady' }));
+    await expect(await within(notice).findByText(/a potem wznów agenta\./)).toBeVisible();
+    await expect(notice).not.toHaveTextContent('Nie można wznowić agenta: od jego zatrzymania');
   },
 };
 

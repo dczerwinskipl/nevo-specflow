@@ -40,7 +40,20 @@ export function SessionNoticeLayout({
         <Collapsible density="inline" className="text-body-sm text-content-secondary">
           <Collapsible.Trigger>{details.trigger}</Collapsible.Trigger>
           <Collapsible.Content>
-            <div className="pt-2">{details.content}</div>
+            {/* Capped where the screen is short (a phone with its keyboard open, landscape): the
+                details scroll inside, so the notice never pushes the Composer off the screen. What
+                stays outside them (the floating controls, the rest of the notice, the Composer) is
+                about 22rem where the actions wrap under the lines, 18.5rem where they sit beside;
+                measured at 375×420 and 812×375. */}
+            <div
+              // A region that scrolls is reachable by keyboard.
+              tabIndex={0}
+              aria-label={details.trigger}
+              role="region"
+              className="mt-2 max-h-[min(30dvh,calc(100dvh-22rem))] sm:max-h-[min(30dvh,calc(100dvh-18.5rem))] overflow-y-auto overscroll-contain rounded-control-inline focus-visible:outline-2 focus-visible:outline-focus-ring"
+            >
+              {details.content}
+            </div>
           </Collapsible.Content>
         </Collapsible>
       ) : null}

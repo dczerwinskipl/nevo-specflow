@@ -29,6 +29,12 @@ export interface SessionWorkflowNoticeContext {
    * release is called (once, when the command settled), so the two never continue it twice.
    */
   readonly holdComposer: () => () => void;
+  /**
+   * The attempt cannot be continued now (the notice shows why): the Composer sends no new message
+   * that would continue it and shows `reason` (short) in its empty field, until the returned release
+   * is called. Typing stays possible, and a kept request is still retried. Stable across renders.
+   */
+  readonly blockComposer: (reason: string) => () => void;
 }
 
 /**

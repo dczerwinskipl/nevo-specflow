@@ -65,6 +65,8 @@ function renderNotice(
   const taskActions = vi.fn(() => Promise.resolve(projection));
   const release = vi.fn();
   const holdComposer = vi.fn(() => release);
+  const unblock = vi.fn();
+  const blockComposer = vi.fn((_reason: string) => unblock);
   const services = createSpecFlowAppServices({
     taskAuthoringApi: fakeTaskAuthoringApi({ taskActions }),
     workflowExecutionApi: {
@@ -88,6 +90,7 @@ function renderNotice(
             composerBusy={options.composerBusy ?? false}
             canManage={options.canManage ?? true}
             holdComposer={holdComposer}
+            blockComposer={blockComposer}
           />
         </LocalizationProvider>
       </TestServicesRouterContext>
@@ -103,6 +106,8 @@ function renderNotice(
     taskActions,
     holdComposer,
     release,
+    blockComposer,
+    unblock,
     /** The Task's projection has been read and rendered. */
     read: () =>
       waitFor(() =>
@@ -196,9 +201,27 @@ describe('Continue refused', () => {
     expect(resume()).toBeNull();
   });
 
+  it('folds only the files and what resolves it, without repeating the headline', async () => {
+    renderNotice(attempt('continue-refused'));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Blocker details' }));
+
+    expect(await screen.findByText('docs/notes.md')).toBeTruthy();
+    expect(screen.getByText(/then resume the agent\./)).toBeTruthy();
+    expect(screen.queryByText(/The agent cannot resume:/)).toBeNull();
+  });
+
+  it('blocks a message that would resume the agent, saying why in the Composer', async () => {
+    const { blockComposer } = renderNotice(attempt('continue-refused'));
+
+    await waitFor(() =>
+      expect(blockComposer).toHaveBeenCalledWith('Resume is blocked — see above.'),
+    );
+  });
+
   it('when sent: says why, offers no Resume agent, and lets it go after Check again', async () => {
     const start = vi.fn(() => Promise.reject(baselineRefusal()));
-    const { pushed, taskActions } = renderNotice(attempt('stopped'), {
+    const { pushed, taskActions, blockComposer, unblock } = renderNotice(attempt('stopped'), {
       startAgentExecution: start,
     });
 
@@ -206,6 +229,7 @@ describe('Continue refused', () => {
     expect(await screen.findByText('1 file changed since it stopped.')).toBeTruthy();
     expect(resume()).toBeNull();
     expect(pushed).toEqual([]);
+    expect(blockComposer).toHaveBeenCalledOnce();
 
     const reads = taskActions.mock.calls.length;
     fireEvent.click(screen.getByRole('button', { name: 'Check again' }));
@@ -213,6 +237,24 @@ describe('Continue refused', () => {
     await waitFor(() => expect(taskActions.mock.calls.length).toBeGreaterThan(reads));
     expect(await screen.findByRole('button', { name: 'Resume agent' })).toBeTruthy();
     expect(screen.queryByText('1 file changed since it stopped.')).toBeNull();
+    // The Composer may resume it with a message again.
+    expect(unblock).toHaveBeenCalledOnce();
+  });
+
+  it('says Check again is reading, and takes no second click meanwhile', async () => {
+    const { taskActions } = renderNotice(attempt('continue-refused'));
+    const check = await screen.findByRole('button', { name: 'Check again' });
+    await waitFor(() => expect(taskActions).toHaveBeenCalled());
+    taskActions.mockImplementation(never);
+    const reads = taskActions.mock.calls.length;
+
+    fireEvent.click(check);
+    const checking = await screen.findByRole('button', { name: 'Checking…' });
+    expect(checking.getAttribute('aria-busy')).toBe('true');
+    expect(checking).toHaveProperty('disabled', true);
+    fireEvent.click(checking);
+
+    await waitFor(() => expect(taskActions.mock.calls.length).toBe(reads + 1));
   });
 });
 

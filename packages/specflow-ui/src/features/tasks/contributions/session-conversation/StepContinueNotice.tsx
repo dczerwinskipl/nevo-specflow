@@ -14,7 +14,6 @@ import type { WorkflowSubjectRef } from '../../execution/api';
 import { workflowRefusalOf } from '../../execution/refusal';
 import { WorkflowRefusalAlert } from '../../execution/WorkflowRefusalAlert';
 import {
-  checkContinueAgain,
   continuableAttemptOf,
   needsPolling,
   ownRefusal,
@@ -26,6 +25,7 @@ import { useAgentAttemptCommands } from '../../execution/agent/useAgentAttemptCo
 import { useOpenSession } from '../../execution/agent/useOpenSession';
 import { useStartedSessionIntent } from '../../execution/agent/startedSessionIntent';
 import { usePolling } from '../../execution/agent/usePolling';
+import { useCheckContinueAgain } from '../../execution/agent/useCheckContinueAgain';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
 
 /**
@@ -77,6 +77,7 @@ export function StepContinueNotice({
   composerBusy,
   canManage,
   holdComposer,
+  blockComposer,
 }: SessionWorkflowNoticeContext) {
   const { t } = useTranslation();
   const navigate = useNavigate();
@@ -109,6 +110,7 @@ export function StepContinueNotice({
   const commands = useAgentAttemptCommands(subject, undefined, continueIntent, holdComposer);
   // A Turn started here (this Resume, or a message from the Composer): an earlier answer's refusal
   // or failure belongs to the past and must not come back when the agent stops again.
+  const checkAgain = useCheckContinueAgain(commands);
   const { reset: resetContinue, isPending: continuePending } = commands.continueAttempt;
   useEffect(() => {
     if (runningTurnId !== undefined && !continuePending) {
@@ -136,6 +138,17 @@ export function StepContinueNotice({
   // elsewhere, and only this one query is read.
   const elsewhere = current && goesOnElsewhere(projection, sessionId, step.stepId);
   usePolling(elsewhere, () => refetch(), ELSEWHERE_POLL_MS);
+  // While this notice says the agent cannot resume, a message must not try to resume it either:
+  // the Composer keeps the draft and says why in its empty field.
+  const resumable = ownAttempt ? continuableAttemptOf(projection) : undefined;
+  const resumeBlocked =
+    resumable !== undefined &&
+    shownContinueRefusal(resumable.view, commands.continueAttempt.error).shown !== undefined;
+  const blockedReason = t('workflowExecution.sessionNotice.composerBlocked');
+  useEffect(
+    () => (resumeBlocked ? blockComposer(blockedReason) : undefined),
+    [resumeBlocked, blockComposer, blockedReason],
+  );
 
   const view = projection?.agentAttempt;
   if (!current || !projection || !view || projection.position.kind !== 'active') {
@@ -205,9 +218,13 @@ export function StepContinueNotice({
               <Button
                 size="sm"
                 variant="secondary"
-                onClick={() => void checkContinueAgain(commands)}
+                onClick={checkAgain.check}
+                disabled={checkAgain.checking}
+                aria-busy={checkAgain.checking}
               >
-                {t('workflowExecution.agent.checkAgain')}
+                {checkAgain.checking
+                  ? t('workflowExecution.agent.checkingAgain')
+                  : t('workflowExecution.agent.checkAgain')}
               </Button>
             ) : null}
             <Button size="sm" variant="secondary" onClick={showStep}>
@@ -217,7 +234,7 @@ export function StepContinueNotice({
         }
         details={{
           trigger: t('workflowExecution.sessionNotice.blocked.details'),
-          content: <ContinueRefused refusal={refusal} specId={specId} step={stepTitle} />,
+          content: <ContinueRefused refusal={refusal} specId={specId} step={stepTitle} compact />,
         }}
       />
     );

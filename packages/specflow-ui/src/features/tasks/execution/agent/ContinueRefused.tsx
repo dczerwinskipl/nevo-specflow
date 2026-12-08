@@ -35,6 +35,8 @@ export function ContinueRefused({
   specId,
   step,
   onCheckAgain,
+  checking = false,
+  compact = false,
 }: {
   /** Why Continue is refused: the projection's, or the one a refused Continue answered with. */
   readonly refusal: UnavailableAgent;
@@ -42,9 +44,33 @@ export function ContinueRefused({
   readonly step: string;
   /** Absent where Check again is offered beside the explanation (the agent's Session). */
   readonly onCheckAgain?: (() => void) | undefined;
+  /** Check again is reading the subject again: the button says so and takes no second click. */
+  readonly checking?: boolean;
+  /**
+   * The agent's Session folds this under "Blocker details" below its own one-line summary: no
+   * headline repeating it, no second icon; only the files and what resolves it.
+   */
+  readonly compact?: boolean;
 }) {
   const { t } = useTranslation();
   const own = ownRefusal(refusal);
+
+  if (own === 'baseline-changed' && compact) {
+    return (
+      <div className="text-body-sm text-content-secondary">
+        <Paths option={refusal} />
+        <p className="mt-1">{t('workflowExecution.agentAttempt.changed.body')}</p>
+      </div>
+    );
+  }
+
+  if (own === 'session-gone' && compact) {
+    return (
+      <p className="text-body-sm text-content-secondary">
+        {t('workflowExecution.agentAttempt.gone.body')}
+      </p>
+    );
+  }
 
   if (own === 'baseline-changed') {
     return (
@@ -58,8 +84,17 @@ export function ContinueRefused({
         <span className="mt-1 block">{t('workflowExecution.agentAttempt.changed.body')}</span>
         {onCheckAgain ? (
           <div className="mt-2">
-            <Button size="sm" variant="secondary" leadingIcon="refresh" onClick={onCheckAgain}>
-              {t('workflowExecution.agent.checkAgain')}
+            <Button
+              size="sm"
+              variant="secondary"
+              leadingIcon="refresh"
+              onClick={onCheckAgain}
+              disabled={checking}
+              aria-busy={checking}
+            >
+              {checking
+                ? t('workflowExecution.agent.checkingAgain')
+                : t('workflowExecution.agent.checkAgain')}
             </Button>
           </div>
         ) : null}
@@ -82,7 +117,7 @@ export function ContinueRefused({
       specId={specId}
       step={step}
       role={undefined}
-      checking={false}
+      checking={checking}
       onCheckAgain={onCheckAgain}
     />
   );

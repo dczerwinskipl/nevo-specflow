@@ -344,7 +344,7 @@ describe('an agent that stopped', () => {
     renderNow('continue-refused', { startAgentExecution: start });
 
     expect(screen.getByRole('alert').textContent).toContain(
-      'The agent cannot continue: 2 files changed since it stopped.',
+      'The agent cannot resume: 2 files changed since it stopped.',
     );
     expect(screen.getByText('docs/notes.md')).toBeTruthy();
     // One explanation: the refusal replaces "stopped without proposing a result"; Check again is inside it.
@@ -383,7 +383,7 @@ describe('an agent that stopped', () => {
     // The dialog closes and the Now block says why, as before.
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect((await screen.findByRole('alert')).textContent).toContain(
-      'The agent cannot continue: 1 file changed since it stopped.',
+      'The agent cannot resume: 1 file changed since it stopped.',
     );
     expect(screen.getByText('.scratch/tasks/a.md')).toBeTruthy();
     expect(screen.queryByText(/Refresh the page to see why/)).toBeNull();

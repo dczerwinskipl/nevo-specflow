@@ -19,9 +19,9 @@ import { workflowRefusalOf } from '../refusal';
 import { TextAction } from '../../../../shared/actions';
 import { KeptDocuments } from './KeptDocuments';
 import { SessionLink } from './AgentSession';
+import { useCheckContinueAgain } from './useCheckContinueAgain';
 import {
   agentStageOf,
-  checkContinueAgain,
   continuableAttemptOf,
   continueRefusal,
   needsPolling,
@@ -277,6 +277,7 @@ function useAgentAttemptNowParts({
   );
   const { t, i18n } = useTranslation();
   const commands = useAgentAttemptCommands(subject, headingId, continueIntent);
+  const checkAgain = useCheckContinueAgain(commands);
   const titles = useAgentTitles(subject.specId);
   const sessionFacts = useSessionFacts(subject.specId, view?.sessionId ?? '');
   // Task titles for the kept documents ("Kept so far: Sign-in screen: task.md"): the Tasks of the
@@ -746,7 +747,8 @@ function useAgentAttemptNowParts({
               refusal={shownRefusal}
               specId={subject.specId}
               step={stepTitle}
-              onCheckAgain={() => void checkContinueAgain(commands)}
+              onCheckAgain={checkAgain.check}
+              checking={checkAgain.checking}
             />
           ) : null}
           {kept}

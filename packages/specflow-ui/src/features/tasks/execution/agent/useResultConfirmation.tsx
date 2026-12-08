@@ -1,0 +1,135 @@
+import { useState, type ReactNode } from 'react';
+import { useTranslation } from 'react-i18next';
+import { Button } from '@nevo/ui';
+import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import { transitionLabel } from '../presentation';
+import { workflowRefusalOf } from '../refusal';
+import { RejectResultDialog } from './ConfirmationParts';
+import type { useAgentAttemptCommands } from './useAgentAttemptCommands';
+
+/** Confirm and Reject of an agent's result that waits for the owner, wherever they are offered. */
+export interface ResultConfirmation {
+  /** The result as the workflow definition names it ("Design approved"). */
+  readonly result: string;
+  /**
+   * Confirm and Reject wait for the commit of the agent's work (running or failed): both are
+   * disabled, and the place that offers them says why.
+   */
+  readonly commitWaits: boolean;
+  /** A Confirm or Reject that was refused, for the place's alert (absent while Reject is open). */
+  readonly failed: unknown;
+  /** Absent when the projection does not offer it. */
+  readonly confirm?: ReactNode;
+  readonly reject?: ReactNode;
+  /** Reject with the given feedback already written (the owner's undelivered messages). */
+  readonly rejectWith?: (feedback: string) => void;
+  readonly dialog: ReactNode;
+}
+
+/**
+ * The owner's decision on an agent's result (workflow-execution.md "Pending owner confirmation"),
+ * one owner for every place that offers it (the Now block, the agent's Session): Confirm names the
+ * step, the attempt and the digest of what it applies as the owner was shown them (a changed
+ * position or confirmation is refused, never applied to something else); Reject opens the dialog
+ * that asks what should change. Both wait for the agent's commit. `commands` are the subject's
+ * attempt commands of that place.
+ */
+export function useResultConfirmation({
+  projection,
+  commands,
+  size,
+}: {
+  readonly projection: WorkflowActionProjection;
+  readonly commands: ReturnType<typeof useAgentAttemptCommands>;
+  /** The buttons' size: the Now block's own, or `sm` in a compact notice. */
+  readonly size?: 'sm';
+}): ResultConfirmation | undefined {
+  const { t } = useTranslation();
+  const [rejecting, setRejecting] = useState(false);
+  /** The feedback a Reject starts with (the owner messages the agent never got), if any. */
+  const [rejectFeedback, setRejectFeedback] = useState<string | undefined>();
+  const { position, actions } = projection;
+  if (position.kind !== 'awaiting-confirmation') {
+    return undefined;
+  }
+
+  const { attempt, proposal } = position;
+  const result = transitionLabel(proposal.transition);
+  const commitWaits =
+    actions.confirm?.unavailable !== undefined || actions.reject?.unavailable !== undefined;
+  // A Confirm refused because the commit is not made yet is answered by the re-read, not an alert.
+  const confirmError =
+    commands.confirm.isError &&
+    workflowRefusalOf(commands.confirm.error).code !== 'WORKFLOW_ATTEMPT_COMMIT_REQUIRED'
+      ? commands.confirm.error
+      : undefined;
+  const failed = confirmError ?? (commands.reject.isError ? commands.reject.error : undefined);
+  const openReject = (feedback?: string) => {
+    commands.reject.reset();
+    setRejectFeedback(feedback);
+    setRejecting(true);
+  };
+
+  const sizeProps = size ? { size } : {};
+
+  return {
+    result,
+    commitWaits,
+    failed: rejecting ? undefined : failed,
+    ...(actions.confirm
+      ? {
+          confirm: (
+            <Button
+              {...sizeProps}
+              onClick={() =>
+                commands.confirm.mutate({
+                  step: position.step.id,
+                  attempt: attempt.number,
+                  confirmsDigest: position.confirmsDigest,
+                })
+              }
+              disabled={commands.confirm.isPending || commitWaits}
+              aria-busy={commands.confirm.isPending}
+            >
+              {commands.confirm.isPending
+                ? t('workflowExecution.confirmation.confirming')
+                : t('workflowExecution.confirmation.confirm')}
+            </Button>
+          ),
+        }
+      : {}),
+    ...(actions.reject
+      ? {
+          reject: (
+            <Button
+              {...sizeProps}
+              variant="secondary"
+              onClick={() => openReject()}
+              disabled={commands.confirm.isPending || commitWaits}
+            >
+              {t('workflowExecution.confirmation.reject')}
+            </Button>
+          ),
+          rejectWith: (feedback: string) => openReject(feedback),
+        }
+      : {}),
+    dialog: actions.reject ? (
+      <RejectResultDialog
+        open={rejecting}
+        onOpenChange={setRejecting}
+        stepTitle={position.step.title}
+        result={result}
+        keepsDrafts={(position.confirms.approvesDrafts ?? []).length > 0}
+        pending={commands.reject.isPending}
+        error={commands.reject.error}
+        {...(rejectFeedback !== undefined ? { initialFeedback: rejectFeedback } : {})}
+        onSubmit={(feedback) =>
+          commands.reject.mutate(
+            { step: position.step.id, attempt: attempt.number, feedback },
+            { onSuccess: () => setRejecting(false) },
+          )
+        }
+      />
+    ) : null,
+  };
+}

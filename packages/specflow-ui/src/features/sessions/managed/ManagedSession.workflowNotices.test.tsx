@@ -189,6 +189,30 @@ describe('notices about the workflow step a Session was made for', () => {
     );
   });
 
+  it('says a message continues the conversation once the step’s attempt is over', async () => {
+    const served = stopped();
+    renderSession(
+      {
+        ...served,
+        session: {
+          ...served.session,
+          agentAttempt: { ...served.session.agentAttempt!, open: false },
+        },
+      },
+      specification,
+    );
+
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    expect(editor.placeholder).toMatch(/^Continue the conversation with .+…$/);
+  });
+
+  it('keeps the attempt’s own placeholder while it is open', async () => {
+    renderSession(stopped(), specification);
+
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    expect(editor.placeholder).not.toMatch(/Continue the conversation/);
+  });
+
   it('while the notice says the agent cannot resume: typing stays, a new message is not sent', async () => {
     const start = vi.fn<ManagedSessionsApi['start']>(() => new Promise(() => undefined));
     renderSession(stopped(), specification, start);

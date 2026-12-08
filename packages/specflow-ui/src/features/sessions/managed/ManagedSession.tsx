@@ -1133,7 +1133,12 @@ function ManagedSessionConversation({
                                 t(
                                   agentWorking && !unknownTurn
                                     ? 'managedSession.composerPlaceholderWorking'
-                                    : 'managedSession.composerPlaceholder',
+                                    : // A workflow step's Session whose attempt is over: a message
+                                      // continues the conversation, never the step (the notice
+                                      // above offers what comes next).
+                                      snapshot.session.agentStep && !agentAttempt
+                                      ? 'managedSession.composerPlaceholderContinue'
+                                      : 'managedSession.composerPlaceholder',
                                   {
                                     agent:
                                       snapshot.session.providerTitle ??

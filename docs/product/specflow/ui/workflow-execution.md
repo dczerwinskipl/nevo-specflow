@@ -727,48 +727,62 @@ shows two notices. Four states are worded apart, and "done" or "completed" is ne
 workflow took the result:
 
 - **The agent finished, its work is being saved** ("Implementation · The agent finished", "Saving
-  the agent's work" with the compact busy mark after the words): no action. If saving failed: "The
-  agent's work was not saved", "Retry saving it from the step.", and **Show the step** (Retry
-  commit is in the Now block).
-- **The agent finished, its result waits for the owner's confirmation** ("Result to confirm",
-  "Proposed result: Done"): **Review result** leads to the Now block itself, where Confirm and
-  Reject are, with the effects the owner reads before deciding. They are not repeated in the
-  notice. The notice says "confirm", as the Now block's action does.
-- **The step is done and the workflow moved on** ("Implementation · Done": the step and the result
-  as the workflow definition names them, no icon, so every line starts at the same edge): the next
-  step's briefing under a quiet "Next step": its title, its purpose kept to two lines (Show more /
-  Show less when longer; expanded, it keeps the notice's height cap and scrolls inside, so the
-  Composer stays on a short screen), one quiet line saying who does it and where ("Reviewer ·
-  Independent review · New session", "Implementer (new session) or you", "You do this step."), and
-  "A message in this session does not start Review." (a message is a conversation with this
-  Session's agent). Role, step and result names come from the project's configuration and are not
-  translated. **Run with agent** (primary) opens the same start dialog as the Now block whenever
-  the step's executors include an agent, as the Now block offers it: an agent that cannot start
-  yet (none chosen for the role, a dirty checkout…) is explained by the dialog before anything is
-  sent, and where the owner may choose one the dialog lets them. **Show the step** stays a quiet
-  link. A step only the owner does gets **Show the step** and no Run with agent; so does a start
-  held by an agent's commit in the Specification: "An agent's work in this specification is not
-  committed yet, so no agent can start Review now." while it runs, or "… was not saved, so no agent
-  can start Review until saving it is retried from its step." when it failed (never said as still
-  running). A next step already running elsewhere: "Next: Review is in progress" and **Go to the
-  session**; its result waiting: "Next: Review waits for your confirmation"; blocked or waiting: one
-  line and Show the step.
+  the result" with the compact busy mark after the words): no action. If saving failed: "The result
+  was not saved" and **Show the step** (Retry commit is in the Now block).
+- **The agent finished, its result waits for the owner's confirmation** ("Result to confirm:
+  Done"): **Review result** leads to the Now block itself, where Confirm and Reject are, with the
+  effects the owner reads before deciding. They are not repeated in the notice.
+- **The step is done and the workflow moved on**: three short lines and one action. "Implementation
+  · Done" (the step and the result as the workflow definition names them, in the success colour),
+  "Next: Review ›" (the step's name opens its preview, below), and one quiet line only where the way
+  the step runs changes what the owner expects: "Independent review", "Agent or you", "You do this
+  step" (none for an agent's ordinary step). Role, step and result names come from the project's
+  configuration and are not translated. **Run agent** (primary, at its own width, beside the lines
+  at every width) opens the same start dialog as the Now block whenever the step's executors
+  include an agent: an agent that cannot start yet (none chosen for the role, a dirty checkout…) is
+  explained by the dialog before anything is sent, and where the owner may choose one the dialog
+  lets them. A step only the owner does gets no button: its preview leads to the step. A start held
+  by an agent's commit in the Specification says why in place of the quiet line: "Waiting for
+  another agent's work to be saved" while it runs (no action; it comes back by itself), "Another
+  agent's work was not saved – retry it from its step" with **Show the step** when it failed. A
+  next step already running elsewhere: "Next: Review is in progress" and **Go to the session**; its
+  result waiting: "Next: Review waits for your confirmation"; blocked or waiting: one line and Show
+  the step.
 - **The whole workflow is completed** (or abandoned): "Task workflow completed" with **Open the
   Task**; for a Specification, "Close the Specification from its page." (Close stays there).
+
+**The next step's preview.** The step's name in the notice opens the step in the existing secondary
+tabs, the way "Show what the agent received" opens the brief: a "Next step" tab beside the Session
+from the split width (one per Session and step: opening it again shows the same tab), a screen over
+the Session below it (Back returns to the conversation where the owner was reading, with the
+draft). It reads, without repeating itself: the step's name, who does it and where ("Reviewer ·
+Independent review · New session"), **Purpose** in full, **How it runs** (what the agent sees and
+receives: a new Session does not see this conversation and gets the step's brief, with the step's
+purpose, the Task, the previous step's hand-off with its result and files, and the Task's context; a
+reused Session keeps its conversation; "You can also do it yourself from the step." when the owner
+may), **Open the step**, and **Run agent** with the notice's own dialog, availability and
+following of the start (the started Session opens). The preview keeps the step it was opened for:
+once the workflow moved on, it says "Review is no longer the workflow's next step." with where the
+workflow is now, and offers no start. While a commit holds starts, it says so instead of Run agent;
+a viewer gets no Run agent.
+
+**A message continues the conversation.** Once the step's attempt is over, the Composer says
+"Continue the conversation with Claude…": a message is a conversation with this Session's agent and
+never starts the next step.
 
 **The notice stays current without a global poll.** What finishes by itself is read again as the
 Now block polls: this attempt's own commit, the commit of its result waiting for confirmation, and
 a commit a next step's start waits for. Everything else changes when someone acts, possibly in
 another Session or browser tab, so while the notice shows an outcome or a moved-on line it reads
 the subject's projection again every 30 seconds (only that one query), as the "goes on in another
-Session" notice does: a Run with agent another tab already used turns into "Next: Review is in
+Session" notice does: a Run agent another tab already used turns into "Next: Review is in
 progress". A Turn starting or ending in the Session reads it again too.
 
-**Run with agent belongs to the Session's notice, not to the outcome shown.** The dialog keeps the
+**Run agent belongs to where it is offered, not to the outcome shown.** The dialog keeps the
 step it was opened for; if the projection changes while it is open or its start is sent, the dialog
 stays on that step (the Runtime refuses a start that is no longer valid, with its reason) and the
 answer of a start that went through still opens the new Session. Closing the dialog or leaving the
-Session withdraws that.
+Session (or the preview) withdraws that.
 
 **An older Session never offers a step that is not its own next.** The notice briefs the next step
 only when the projection proves the current position came from this Session's attempt: its result

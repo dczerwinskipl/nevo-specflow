@@ -2228,6 +2228,7 @@
     },
     "composerPlaceholder": "Message {{agent}}…",
     "composerPlaceholderWorking": "Add an instruction for {{agent}}…",
+    "composerPlaceholderContinue": "Continue the conversation with {{agent}}…",
     "continueAttempt": "Resume with a message",
     "attemptMessage": {
       "state": {
@@ -3433,13 +3434,10 @@
       "next": {
         "agentFinished": "{{step}} · The agent finished",
         "stepDone": "{{step}} · {{result}}",
-        "saving": "Saving the agent’s work",
-        "saveFailed": "The agent’s work was not saved",
-        "saveFailedHint": "Retry saving it from the step.",
-        "confirm": "Result to confirm",
-        "proposed": "Proposed result: {{result}}",
+        "saving": "Saving the result",
+        "saveFailed": "The result was not saved",
+        "confirm": "Result to confirm: {{result}}",
         "reviewResult": "Review result",
-        "nextStep": "Next step",
         "whoAgent": "{{role}} ({{session}}) or you",
         "whoAgentOnly": "{{role}} · {{session}}",
         "whoIndependent": "{{role}} · Independent review · {{session}}",
@@ -3455,7 +3453,6 @@
         "waiting": "The workflow waits at {{step}}",
         "active": "Next: {{step}} is in progress",
         "nextConfirm": "Next: {{step}} waits for your confirmation",
-        "startWaitsForCommit": "An agent’s work in this specification is not committed yet, so no agent can start {{step}} now.",
         "completedTask": "Task workflow completed",
         "completedSpecification": "Specification workflow completed",
         "closeSpecification": "Close the Specification from its page.",
@@ -3480,9 +3477,27 @@
           "here": "this session",
           "reuse": "its earlier session"
         },
-        "startCommitFailed": "An agent’s work in this specification was not saved, so no agent can start {{step}} until saving it is retried from its step.",
-        "messageHere": "A message in this session does not start {{step}}.",
-        "purpose": "What {{step}} does"
+        "then": "Next:",
+        "openPreview": "{{step}} – preview the next step",
+        "runAgent": "Run agent",
+        "modeIndependent": "Independent review",
+        "modeAgentOrYou": "Agent or you",
+        "modeYou": "You do this step",
+        "heldPending": "Waiting for another agent’s work to be saved",
+        "heldFailed": "Another agent’s work was not saved – retry it from its step"
+      },
+      "preview": {
+        "title": "Next step",
+        "purpose": "Purpose",
+        "openStep": "Open the step",
+        "notNext": "{{step}} is no longer the workflow’s next step.",
+        "execution": {
+          "title": "How it runs",
+          "fresh": "{{role}} does not see this conversation. It receives the step’s brief: its purpose, the Task, the previous step’s hand-off (its result and files) and the Task’s context.",
+          "here": "{{role}} sees this conversation and receives the step’s brief.",
+          "reuse": "{{role}} sees the conversation of its earlier session and receives the step’s brief.",
+          "orYou": "You can also do it yourself from the step."
+        }
       }
     },
     "confirmation": {

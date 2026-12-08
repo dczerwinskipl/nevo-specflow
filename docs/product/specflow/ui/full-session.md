@@ -378,8 +378,9 @@ RESULT                        Copy    the original output, verbatim, no gutter
   step ([Continue from the agent's Session](workflow-execution.md#continue-from-the-agents-session)):
   **Resume agent** (or **Retry start**) when this Session's attempt stopped, why the agent cannot
   resume (with Check again and the details folded away), **Go to the session** the step goes on
-  in, or, once the attempt is over, its outcome and the next step's briefing with **Run with
-  agent** (or one quiet line when the workflow moved past this Session). The notice picks one of
+  in, or, once the attempt is over, its outcome, the next step (its name opens the step's preview
+  in the existing secondary tabs) and **Run agent** (or one quiet line when the workflow moved past
+  this Session); the Composer then says "Continue the conversation with Claude…". The notice picks one of
   these states itself. The Session screen only places it (the `sessionWorkflowNotices` extension
   point) and gives it the step the Session was made for (its id, title, attempt and Task) and the
   Session's state: whether a message continues the attempt, whether the Composer is busy, the

@@ -2228,6 +2228,7 @@
     },
     "composerPlaceholder": "Napisz do {{agent}}…",
     "composerPlaceholderWorking": "Dodaj instrukcję dla {{agent}}…",
+    "composerPlaceholderContinue": "Kontynuuj rozmowę z {{agent}}…",
     "continueAttempt": "Wznów z wiadomością",
     "attemptMessage": {
       "state": {
@@ -3433,13 +3434,10 @@
       "next": {
         "agentFinished": "{{step}} · Agent zakończył pracę",
         "stepDone": "{{step}} · {{result}}",
-        "saving": "Zapisywanie pracy agenta",
-        "saveFailed": "Nie zapisano pracy agenta",
-        "saveFailedHint": "Ponów zapis w kroku.",
-        "confirm": "Wynik do potwierdzenia",
-        "proposed": "Proponowany wynik: {{result}}",
+        "saving": "Zapisywanie wyniku",
+        "saveFailed": "Nie zapisano wyniku",
+        "confirm": "Wynik do potwierdzenia: {{result}}",
         "reviewResult": "Przejrzyj wynik",
-        "nextStep": "Następny krok",
         "whoAgent": "{{role}} ({{session}}) lub Ty",
         "whoAgentOnly": "{{role}} · {{session}}",
         "whoIndependent": "{{role}} · Niezależne review · {{session}}",
@@ -3455,7 +3453,6 @@
         "waiting": "Workflow czeka na kroku {{step}}",
         "active": "Dalej: {{step}} — w toku",
         "nextConfirm": "Dalej: {{step}} czeka na potwierdzenie",
-        "startWaitsForCommit": "Praca agenta w tej specyfikacji nie jest jeszcze zatwierdzona, więc żaden agent nie może teraz zacząć kroku {{step}}.",
         "completedTask": "Workflow zadania zakończony",
         "completedSpecification": "Workflow specyfikacji zakończony",
         "closeSpecification": "Zamknij specyfikację na jej stronie.",
@@ -3480,9 +3477,27 @@
           "here": "ta sesja",
           "reuse": "jego wcześniejsza sesja"
         },
-        "startCommitFailed": "Nie zapisano pracy agenta w tej specyfikacji, więc żaden agent nie może zacząć kroku {{step}}, dopóki zapis nie zostanie ponowiony w jej kroku.",
-        "messageHere": "Wiadomość w tej sesji nie rozpocznie kroku {{step}}.",
-        "purpose": "Cel kroku {{step}}"
+        "then": "Dalej:",
+        "openPreview": "{{step}} – podgląd następnego kroku",
+        "runAgent": "Uruchom agenta",
+        "modeIndependent": "Niezależne review",
+        "modeAgentOrYou": "Agent lub Ty",
+        "modeYou": "Wykonujesz Ty",
+        "heldPending": "Czeka na zapis pracy innego agenta",
+        "heldFailed": "Nie zapisano pracy innego agenta – ponów zapis w jego kroku"
+      },
+      "preview": {
+        "title": "Następny krok",
+        "purpose": "Cel kroku",
+        "openStep": "Otwórz krok",
+        "notNext": "{{step}} nie jest już następnym krokiem workflow.",
+        "execution": {
+          "title": "Wykonanie",
+          "fresh": "{{role}} nie widzi tej rozmowy. Dostaje brief kroku: jego cel, zadanie, przekazanie z poprzedniego kroku (wynik i pliki) oraz kontekst zadania.",
+          "here": "{{role}} widzi tę rozmowę i dostaje brief kroku.",
+          "reuse": "{{role}} widzi rozmowę ze swojej wcześniejszej sesji i dostaje brief kroku.",
+          "orYou": "Możesz też wykonać go sam w widoku kroku."
+        }
       }
     },
     "confirmation": {

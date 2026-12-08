@@ -1,82 +1,25 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { TFunction } from 'i18next';
-import { Button, Spinner } from '@nevo/ui';
+import { Button, Spinner, useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { SessionWorkflowNoticeContext } from '../../../sessions';
 import { TextAction } from '../../../../shared/actions';
-import { archetypeTitle, offersAgent } from '../../execution/agent/agentOption';
 import { useOpenSession } from '../../execution/agent/useOpenSession';
-import { ClampedLine } from './ClampedLine';
+import { modeLine, nextStepOffer, type NextStepStart } from './nextStep';
+import { nextStepPreviewStack, type NextStepPreviewRoot } from './NextStepPreview';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
 import { sessionAttemptEnd, useShowStep } from './sessionStepState';
 
-type StartableStep = Extract<
-  WorkflowActionProjection['position'],
-  { kind: 'ready' | 'not-started' }
->['next'];
-
-/** The next step Run with agent opens its dialog for: kept as it was when the owner clicked. */
-export interface NextStepStart {
-  readonly id: string;
-  readonly title: string;
-  readonly archetype: string | undefined;
-}
-
-/**
- * Who does the next step and where, in one quiet line: the agent's role and its Session ("Reviewer ·
- * Independent review · New session"), "Reviewer (new session) or you" when the owner may do it too;
- * the owner alone. Role names come from the project's configuration and are not translated.
- */
-function whoLine(t: TFunction, next: StartableStep, sessionId: string): string {
-  const agent = next.agent;
-  if (!offersAgent(agent)) {
-    return t('workflowExecution.sessionNotice.next.whoYou');
-  }
-
-  const launch = agent.launch;
-  const title = launch ? archetypeTitle(launch.archetype) : '';
-  const role = title === '' ? t('workflowExecution.sessionNotice.next.roleFallback') : title;
-  const where =
-    launch?.session.mode === 'reuse'
-      ? launch.session.sessionId === sessionId
-        ? 'here'
-        : 'reuse'
-      : 'fresh';
-  // Literal keys, so the catalogue check sees each of them.
-  const session = {
-    here: t('workflowExecution.sessionNotice.next.session.here'),
-    reuse: t('workflowExecution.sessionNotice.next.session.reuse'),
-    fresh: t('workflowExecution.sessionNotice.next.session.fresh'),
-  }[where];
-  // An unavailable option says so too: its dialog explains why it cannot start yet.
-  if (agent.independent) {
-    return t('workflowExecution.sessionNotice.next.whoIndependent', { role, session });
-  }
-
-  if (!next.human) {
-    return t('workflowExecution.sessionNotice.next.whoAgentOnly', { role, session });
-  }
-
-  // In the sentence's middle ("Reviewer (new session) or you").
-  const sessionInline = {
-    here: t('workflowExecution.sessionNotice.next.sessionInline.here'),
-    reuse: t('workflowExecution.sessionNotice.next.sessionInline.reuse'),
-    fresh: t('workflowExecution.sessionNotice.next.sessionInline.fresh'),
-  }[where];
-
-  return t('workflowExecution.sessionNotice.next.whoAgent', { role, session: sessionInline });
-}
-
 /**
  * Above the Composer of a Session whose step attempt is over (workflow-execution.md "Continue from
- * the agent's Session", What comes next), from the projection alone, in four states said apart:
+ * the agent's Session", What comes next), from the projection alone, short:
  * - the agent finished, its work is being saved (or was not saved): nothing to do yet here;
  * - the agent finished and its result waits for the owner's confirmation: Review result leads to the
  *   Now block, where Confirm and Reject are (they apply effects the owner reads there first);
- * - the step is done and the workflow moved on: the next step's briefing (its purpose, who does it)
- *   with Run with agent when an agent may start it now, or why not, or where it already runs;
- * - the whole workflow is completed (or abandoned).
+ * - the step is done: "Next: Review ›" (its name opens the step's preview, where its role, Session,
+ *   purpose and how it runs are), one short line ("Independent review"), and Run agent when an
+ *   agent may start it now, or why not;
+ * - the next step already runs, waits, is blocked, or the workflow is completed (or abandoned).
  * Nothing starts without the owner's click; what the owner does themselves is in the Now block.
  */
 export function StepOutcomeNotice({
@@ -94,6 +37,8 @@ export function StepOutcomeNotice({
   const { taskId } = session;
   const showStep = useShowStep(specId, taskId, collection);
   const openSession = useOpenSession();
+  const navigation = useSecondaryNavigation();
+  const { supportsSplit } = useWorkspaceCapabilities();
 
   const end = sessionAttemptEnd(projection, {
     sessionId,
@@ -106,34 +51,37 @@ export function StepOutcomeNotice({
     return null;
   }
 
-  const { position, actions, attemptCommit, handoff } = projection;
+  const { position, attemptCommit, handoff } = projection;
   const label = session.title;
   const showStepLabel = t('workflowExecution.sessionNotice.showStep');
-  const quietShowStep = (
-    <TextAction className="text-body-sm" onClick={showStep}>
-      {showStepLabel}
-    </TextAction>
-  );
   const showStepButton = (text: string = showStepLabel) => (
     <Button size="sm" variant="secondary" onClick={showStep}>
       {text}
     </Button>
   );
+  const quietShowStep = (
+    <TextAction className="text-body-sm" onClick={showStep}>
+      {showStepLabel}
+    </TextAction>
+  );
   // Only the owner who manages the Session gets buttons; a viewer gets the way to the step.
   const notice = (parts: {
     readonly lead: ReactNode;
-    readonly kicker?: string;
     readonly title: ReactNode;
     readonly meta?: readonly ReactNode[];
     readonly actions?: ReactNode;
+    /** A viewer's way on, instead of the actions; the way to the step by default. */
+    readonly viewerActions?: ReactNode;
   }) => (
     <SessionNoticeLayout
       label={label}
       lead={parts.lead}
-      {...(parts.kicker ? { kicker: parts.kicker } : {})}
       title={parts.title}
       meta={parts.meta ?? []}
-      actions={canManage ? parts.actions : quietShowStep}
+      actions={
+        canManage ? parts.actions : 'viewerActions' in parts ? parts.viewerActions : quietShowStep
+      }
+      actionsBeside
     />
   );
 
@@ -149,8 +97,7 @@ export function StepOutcomeNotice({
 
     return notice({
       lead: agentFinished,
-      title: t('workflowExecution.sessionNotice.next.confirm'),
-      meta: [t('workflowExecution.sessionNotice.next.proposed', { result })],
+      title: t('workflowExecution.sessionNotice.next.confirm', { result }),
       actions: (
         <Button size="sm" onClick={showStep}>
           {t('workflowExecution.sessionNotice.next.reviewResult')}
@@ -175,7 +122,6 @@ export function StepOutcomeNotice({
       : notice({
           lead: agentFinished,
           title: t('workflowExecution.sessionNotice.next.saveFailed'),
-          meta: canManage ? [t('workflowExecution.sessionNotice.next.saveFailedHint')] : [],
           actions: showStepButton(),
         });
   }
@@ -186,67 +132,79 @@ export function StepOutcomeNotice({
   }
 
   // The step and the result its definition names ("Implementation · Done"), as configured.
-  const lead = t('workflowExecution.sessionNotice.next.stepDone', {
-    step: handoff.from.title,
-    result: handoff.label ?? handoff.transition,
-  });
+  const lead = (
+    <span className="text-status-success">
+      {t('workflowExecution.sessionNotice.next.stepDone', {
+        step: handoff.from.title,
+        result: handoff.label ?? handoff.transition,
+      })}
+    </span>
+  );
 
-  if (position.kind === 'ready' || position.kind === 'not-started') {
-    const { next } = position;
-    const stepTitle = next.step.title || next.step.id;
-    const agent = next.agent;
-    const start = actions.start;
-    // As the Now block: Run with agent whenever the step's executors include an agent and the
-    // viewer may start it. An agent that cannot start yet (no agent chosen, a dirty checkout…) is
-    // explained by the dialog before anything is sent; it lets the owner choose one where they may.
-    const offered = offersAgent(agent) && start !== undefined;
-    // Only the commit of an agent's work holds every start in the Specification: still running
-    // (it is read again), or failed (its retry is on its own step).
-    const held = offered ? start.unavailable?.reason : undefined;
-    const canRun = offered && held === undefined;
-    const why =
-      held === 'attempt-commit-pending'
-        ? t('workflowExecution.sessionNotice.next.startWaitsForCommit', { step: stepTitle })
-        : held === 'attempt-commit-failed'
-          ? t('workflowExecution.sessionNotice.next.startCommitFailed', { step: stepTitle })
-          : undefined;
+  const offer = nextStepOffer(projection);
+  if (offer) {
+    const { next, title, canRun, held } = offer;
+    // The step's name opens its preview: a tab beside the Session from the split width (the same
+    // tab again on a second click), a screen over the Session below it.
+    const root: NextStepPreviewRoot = {
+      sessionId,
+      specId,
+      taskId,
+      collection,
+      sessionStep: { stepId: session.stepId, attempt: session.attempt },
+      nextStepId: next.step.id,
+      nextStepTitle: title,
+      canManage,
+    };
+    const openPreview = () =>
+      void (supportsSplit
+        ? navigation.openTab(nextStepPreviewStack, root)
+        : navigation.open(nextStepPreviewStack, root));
 
     return notice({
       lead,
-      kicker: t('workflowExecution.sessionNotice.next.nextStep'),
-      title: stepTitle,
-      meta: [
-        ...(next.step.purpose
-          ? [
-              <ClampedLine
-                key="purpose"
-                text={next.step.purpose}
-                label={t('workflowExecution.sessionNotice.next.purpose', { step: stepTitle })}
-              />,
-            ]
-          : []),
-        why ?? whoLine(t, next, sessionId),
-        // A message here is a conversation with this Session's agent: it never starts the step.
-        ...(canManage
-          ? [t('workflowExecution.sessionNotice.next.messageHere', { step: stepTitle })]
-          : []),
-      ],
-      actions: canRun ? (
+      title: (
         <>
-          {quietShowStep}
-          <Button
-            size="sm"
-            onClick={() =>
-              onRun({ id: next.step.id, title: stepTitle, archetype: agent.launch?.archetype })
-            }
+          {t('workflowExecution.sessionNotice.next.then')}{' '}
+          <TextAction
+            chevron="navigate"
+            className="text-label-md"
+            aria-label={t('workflowExecution.sessionNotice.next.openPreview', { step: title })}
+            onClick={openPreview}
           >
-            {t('workflowExecution.now.runWithAgent')}
-          </Button>
+            {title}
+          </TextAction>
         </>
-      ) : (
-        showStepButton()
       ),
+      // One short line: why a start is held (it comes back by itself, or after a retry), else how
+      // the step runs when that is worth saying here; the role, its Session and the purpose are in
+      // the preview.
+      meta:
+        held === 'attempt-commit-pending'
+          ? [
+              <span className="inline-flex items-center gap-2">
+                <Spinner size="sm" />
+                {t('workflowExecution.sessionNotice.next.heldPending')}
+              </span>,
+            ]
+          : held === 'attempt-commit-failed'
+            ? [t('workflowExecution.sessionNotice.next.heldFailed')]
+            : (modeLine(t, next) ?? []),
+      actions: canRun ? (
+        <Button size="sm" onClick={() => onRun(offer.start)}>
+          {t('workflowExecution.sessionNotice.next.runAgent')}
+        </Button>
+      ) : held === 'attempt-commit-failed' ? (
+        showStepButton()
+      ) : undefined,
+      // The step's name already leads on.
+      viewerActions: undefined,
     });
+  }
+
+  // Offered above whenever the workflow offers a next step.
+  if (position.kind === 'ready' || position.kind === 'not-started') {
+    return null;
   }
 
   if (position.kind === 'blocked') {

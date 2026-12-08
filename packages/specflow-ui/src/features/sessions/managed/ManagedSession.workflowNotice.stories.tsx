@@ -1,10 +1,18 @@
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, fn, userEvent, within } from 'storybook/test';
+import { expect, fn, userEvent, waitFor, within } from 'storybook/test';
 import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-router';
 import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
 import type { AgentOption, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowRouter } from '../../../app/router';
+import { settleViewport } from '../../../test-support/viewportSettle.stories-support';
+import {
+  entryOffset,
+  firstVisibleEntry,
+  nextFrames,
+  readerScrollsTo,
+  scrollerOf,
+} from './managedSession.scrollPosition.stories-support';
 import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModules';
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
 import { createSpecFlowAppServices } from '../../../services';
@@ -529,7 +537,7 @@ export const OtherSession: Story = {
   },
 };
 
-/** The step is done; the next one is briefed: what it does, who does it, Run with agent. */
+/** The step is done; the next one in a few words: its name, how it runs, Run agent. */
 export const NextReadyAgent: Story = {
   tags: ['contract'],
   args: {
@@ -542,14 +550,33 @@ export const NextReadyAgent: Story = {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
     await expect(notice).toHaveTextContent('Implementation · Done');
-    await expect(notice).toHaveTextContent('Następny krok');
-    await expect(notice).toHaveTextContent('Reviewer (nowa sesja) lub Ty');
-    await expect(within(notice).getByRole('button', { name: 'Uruchom z agentem' })).toBeVisible();
-    await expect(within(notice).getByRole('button', { name: 'Pokaż krok' })).toBeVisible();
+    await expect(notice).toHaveTextContent('Dalej: Review');
+    await expect(notice).toHaveTextContent('Agent lub Ty');
+    await expect(within(notice).getByRole('button', { name: 'Uruchom agenta' })).toBeVisible();
+    // A message continues this Session's conversation: the Composer says so.
+    await expect(await canvas.findByPlaceholderText(/^Kontynuuj rozmowę z .+…$/)).toBeVisible();
   },
 };
 
-/** The next step is an independent review: a new Session for it. */
+const openPreview = async (canvasElement: HTMLElement) => {
+  const canvas = within(canvasElement);
+  const notice = await canvas.findByRole('region', { name: 'Implementation' });
+  await userEvent.click(
+    within(notice).getByRole('button', { name: 'Review – podgląd następnego kroku' }),
+  );
+  const preview = await waitFor(() => {
+    const element = canvasElement.querySelector<HTMLElement>('[data-next-step-preview]');
+    if (!element) {
+      throw new Error('The preview is not open yet.');
+    }
+
+    return element;
+  });
+
+  return within(preview);
+};
+
+/** The next step is an independent review: said in two words; the rest is in its preview. */
 export const NextIndependentReview: Story = {
   args: {
     next: 'independent-review',
@@ -560,25 +587,85 @@ export const NextIndependentReview: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(notice).toHaveTextContent('Reviewer · Niezależne review · Nowa sesja');
+    await expect(notice).toHaveTextContent('Niezależne review');
+    await expect(notice).not.toHaveTextContent('Nowa sesja');
   },
 };
 
-/** A long purpose keeps to two lines, with Show more. */
-export const NextLongPurpose: Story = {
+/** The same on a phone: the action stays beside the lines. */
+export const NextIndependentReviewMobile: Story = {
+  ...NextIndependentReview,
+  args: { ...NextIndependentReview.args, owner: 'workflow-step-story-next-independent-mobile' },
+  globals: NARROW_VIEWPORT,
+};
+
+/** The next step's preview, a tab of the existing Secondary: its role, purpose and how it runs. */
+export const NextStepPreview: Story = {
   args: {
     next: 'long-purpose',
-    owner: 'workflow-step-story-next-long',
+    owner: 'workflow-step-story-next-preview',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const preview = await openPreview(canvasElement);
+    await expect(preview.getByRole('heading', { name: 'Review', level: 2 })).toBeVisible();
+    await expect(preview.getByText('Reviewer · Niezależne review · Nowa sesja')).toBeVisible();
+    await expect(preview.getByText('Cel kroku')).toBeVisible();
+    await expect(preview.getByText(/nie widzi tej rozmowy/)).toBeVisible();
+    await expect(preview.getByRole('button', { name: 'Uruchom agenta' })).toBeVisible();
+    await expect(preview.getByRole('button', { name: 'Otwórz krok' })).toBeVisible();
+  },
+};
+
+/** The preview on a phone: a screen over the Session; Back returns to the conversation. */
+export const NextStepPreviewMobile: Story = {
+  ...NextStepPreview,
+  args: { ...NextStepPreview.args, owner: 'workflow-step-story-next-preview-mobile' },
+  globals: NARROW_VIEWPORT,
+};
+
+/**
+ * Back from the preview on a phone returns to the conversation as the owner left it: the entry they
+ * were reading where they read it, and their draft.
+ */
+export const NextStepPreviewBackKeepsPlace: Story = {
+  args: {
+    next: 'independent-review',
+    owner: 'workflow-step-story-next-preview-back',
     api: transcriptApi(finishedSession()),
   },
   globals: NARROW_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    const more = await within(notice).findByRole('button', { name: 'Pokaż więcej' });
-    await userEvent.click(more);
-    await expect(within(notice).getByRole('button', { name: 'Pokaż mniej' })).toBeVisible();
-    await userEvent.click(within(notice).getByRole('button', { name: 'Pokaż mniej' }));
+    // A phone's height: the conversation scrolls, and the preview opens over the Session.
+    await settleViewport(375, 600);
+    await canvas.findByRole('region', { name: 'Implementation' });
+    const scroller = scrollerOf(canvasElement);
+    await waitFor(() => expect(scroller.scrollHeight - scroller.clientHeight).toBeGreaterThan(120));
+    // Let the first layout settle, then read just above the latest message (past the distance that
+    // still follows it, within the Composer's height: the range the Session loses for a moment
+    // while it is shown again).
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    readerScrollsTo(scroller, scroller.scrollHeight - scroller.clientHeight - 150);
+    await nextFrames();
+    const reading = firstVisibleEntry(scroller);
+    const editor = await canvas.findByPlaceholderText(/^Kontynuuj rozmowę z .+…$/);
+    await userEvent.type(editor, 'Szkic wiadomości');
+
+    const before = scroller.scrollTop;
+    await openPreview(canvasElement);
+    // The preview covers the Session: the conversation is hidden until Back.
+    await waitFor(() =>
+      expect(canvas.queryByRole('region', { name: 'Implementation' })).toBeNull(),
+    );
+    await userEvent.click((await canvas.findAllByRole('button', { name: /^Wróć do:/ }))[0]!);
+    await waitFor(() => expect(Math.round(scroller.scrollTop)).toBe(Math.round(before)));
+
+    await waitFor(() =>
+      expect(Math.abs(entryOffset(scroller, reading.id) - reading.offset)).toBeLessThanOrEqual(1),
+    );
+    await expect(canvas.getByDisplayValue('Szkic wiadomości')).toBeVisible();
   },
 };
 
@@ -593,8 +680,12 @@ export const NextManual: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(notice).toHaveTextContent('Ten krok wykonujesz Ty.');
-    await expect(within(notice).queryByRole('button', { name: 'Uruchom z agentem' })).toBeNull();
+    await expect(notice).toHaveTextContent('Wykonujesz Ty');
+    await expect(
+      within(notice)
+        .getAllByRole('button')
+        .map((button) => button.textContent),
+    ).toEqual(['Review']);
   },
 };
 
@@ -609,8 +700,8 @@ export const NextStartUnavailable: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(within(notice).queryByRole('button', { name: 'Uruchom z agentem' })).toBeNull();
-    await expect(within(notice).getByRole('button', { name: 'Pokaż krok' })).toBeVisible();
+    await expect(notice).toHaveTextContent('Czeka na zapis pracy innego agenta');
+    await expect(within(notice).queryByRole('button', { name: 'Uruchom agenta' })).toBeNull();
   },
 };
 
@@ -625,7 +716,7 @@ export const NextAgentNotChosen: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(within(notice).getByRole('button', { name: 'Uruchom z agentem' })).toBeVisible();
+    await expect(within(notice).getByRole('button', { name: 'Uruchom agenta' })).toBeVisible();
   },
 };
 
@@ -641,7 +732,7 @@ export const CommitPending: Story = {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole('region', { name: 'Implementation' });
     await expect(notice).toHaveTextContent('Implementation · Agent zakończył pracę');
-    await expect(notice).toHaveTextContent('Zapisywanie pracy agenta');
+    await expect(notice).toHaveTextContent('Zapisywanie wyniku');
     await expect(within(notice).queryByRole('button')).toBeNull();
   },
 };
@@ -732,7 +823,7 @@ export const StaleAfterReturn: Story = {
     await expect(notice).toHaveTextContent(
       'Krok Implementation został zwrócony i zostanie wykonany ponownie.',
     );
-    await expect(within(notice).queryByRole('button', { name: 'Uruchom z agentem' })).toBeNull();
+    await expect(within(notice).queryByRole('button', { name: 'Uruchom agenta' })).toBeNull();
     await expect(
       within(notice)
         .getAllByRole('button')

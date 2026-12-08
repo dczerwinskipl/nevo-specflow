@@ -47,6 +47,15 @@ function readAnchor(node: HTMLElement): ReadingAnchor | undefined {
   };
 }
 
+/**
+ * The conversation is hidden: a screen over the Session on a phone hides it with `display: none`
+ * until Back, while the workspace's scroller stays (its range shrinks and its position clamps).
+ * Neither says where the reader is, so the position is neither re-read nor re-applied until the
+ * conversation is shown again. Where the browser cannot tell (no `checkVisibility`), it is shown.
+ */
+const hidden = (content: HTMLElement | null) =>
+  content !== null && typeof content.checkVisibility === 'function' && !content.checkVisibility();
+
 function contentTopOf(node: HTMLElement, id: string) {
   const entry = node.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(id)}"]`);
 
@@ -123,6 +132,8 @@ export function useConversationScroll(
   // owner, the viewport, the Secondary closing) keeps the reader's place near the bottom; a change
   // of the content (a new message, a late image) follows it to the very bottom.
   const box = useRef<{ node: HTMLElement; height: number } | undefined>(undefined);
+  // The view waits at the end of a range too short for the entry being read (see `apply`).
+  const clampedView = useRef(false);
 
   // Decides the mode from where the view is now (the reader's gesture, or the layout) and records
   // the entry being read; the settled "away" verdict is published once scrolling pauses. A scroll
@@ -132,6 +143,22 @@ export function useConversationScroll(
   // for `apply` to keep in place, instead of being re-read from content that just moved.
   const observe = useCallback(
     (node: HTMLElement) => {
+      // While the view waits at the end of a shrunk range, the browser's own move there is not the
+      // reader's; a move away from that end is.
+      if (clampedView.current) {
+        if (node.scrollTop >= maxScrollTop(node) - 0.5) {
+          known.current = { node, top: node.scrollTop };
+
+          return;
+        }
+
+        clampedView.current = false;
+      }
+
+      if (hidden(content)) {
+        return;
+      }
+
       const previous = known.current?.node === node ? known.current.top : node.scrollTop;
       const layoutInduced = isLayoutInduced();
       position.following = followingAfterScroll(position.following, node, previous, layoutInduced);
@@ -153,12 +180,12 @@ export function useConversationScroll(
     },
     // `isLayoutInduced` is recreated every render over the same scroller-bound refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [position, scroller],
+    [content, position, scroller],
   );
 
   const apply = useCallback(() => {
     const node = scroller;
-    if (!node) {
+    if (!node || hidden(content)) {
       return;
     }
 
@@ -193,20 +220,45 @@ export function useConversationScroll(
 
     const previous = position.anchor;
     const contentTop = previous && contentTopOf(node, previous.at.id);
+    // The scroller's range shrank under the view (Back from a screen over the Session on a phone
+    // shows it before the Composer's space is reserved again), so the browser moved the view to the
+    // range's end: the entry being read is put back from where it was read, not from that end, and
+    // stays recorded as it was until the range lets the view reach it again.
+    const clamped =
+      clampedView.current ||
+      (known.current?.node === node &&
+        known.current.top > node.scrollTop + 0.5 &&
+        node.scrollTop >= maxScrollTop(node) - 0.5);
+    let unreachable = false;
     if (previous && contentTop !== undefined) {
-      const target = anchoredScrollTop(
+      const sameScroller = previous.scroller === node && !clamped;
+      const target = anchoredScrollTop(previous.at, { contentTop, geometry: node }, sameScroller);
+      const wanted = anchoredScrollTop(
         previous.at,
-        { contentTop, geometry: node },
-        previous.scroller === node,
+        {
+          contentTop,
+          geometry: {
+            scrollTop: node.scrollTop,
+            scrollHeight: Number.POSITIVE_INFINITY,
+            clientHeight: node.clientHeight,
+          },
+        },
+        sameScroller,
       );
+      unreachable = wanted > target + 0.5;
       if (Math.abs(target - node.scrollTop) >= 1) {
         node.scrollTop = target;
       }
     }
 
+    clampedView.current = unreachable;
     known.current = { node, top: node.scrollTop };
+    if (unreachable) {
+      return;
+    }
+
     record(position, node);
-  }, [observe, position, scroller]);
+  }, [content, observe, position, scroller]);
 
   // A (new) scroll owner: switch off native anchoring, and take over the position — the bottom
   // when following, the entry being read when the layout just moved the conversation here.

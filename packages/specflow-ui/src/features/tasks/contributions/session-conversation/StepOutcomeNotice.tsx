@@ -1,6 +1,13 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Spinner, useSecondaryNavigation, useWorkspaceCapabilities } from '@nevo/ui';
+import {
+  Button,
+  Icon,
+  Spinner,
+  cn,
+  useSecondaryNavigation,
+  useWorkspaceCapabilities,
+} from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { SessionWorkflowNoticeContext } from '../../../sessions';
 import { TextAction } from '../../../../shared/actions';
@@ -9,6 +16,31 @@ import { modeLine, nextStepOffer, type NextStepStart } from './nextStep';
 import { nextStepPreviewStack, type NextStepPreviewRoot } from './NextStepPreview';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
 import { sessionAttemptEnd, useShowStep } from './sessionStepState';
+
+/**
+ * What already happened, in one line where it fits ("Implementation · Done"): a long step name is
+ * cut to its own line so the result after it stays readable on a narrow screen; the whole of both on
+ * hover.
+ */
+function StepLead({
+  step,
+  what,
+  className,
+}: {
+  readonly step: string;
+  readonly what: string;
+  readonly className?: string;
+}) {
+  return (
+    <span className={cn('flex min-w-0 flex-wrap gap-x-1', className)} title={`${step} · ${what}`}>
+      <span className="flex min-w-0 max-w-full">
+        <span className="truncate">{step}</span>
+        <span className="shrink-0">&nbsp;·</span>
+      </span>{' '}
+      <span className="max-w-full truncate">{what}</span>
+    </span>
+  );
+}
 
 /**
  * Above the Composer of a Session whose step attempt is over (workflow-execution.md "Continue from
@@ -86,12 +118,16 @@ export function StepOutcomeNotice({
   );
 
   // (a), (b): the agent finished; its result is not the workflow's yet. Never "done" here.
-  const agentFinished = t('workflowExecution.sessionNotice.next.agentFinished', {
-    step:
-      end === 'confirmation' && position.kind === 'awaiting-confirmation'
-        ? position.step.title
-        : (attemptCommit?.stepTitle ?? label),
-  });
+  const agentFinished = (
+    <StepLead
+      step={
+        end === 'confirmation' && position.kind === 'awaiting-confirmation'
+          ? position.step.title
+          : (attemptCommit?.stepTitle ?? label)
+      }
+      what={t('workflowExecution.sessionNotice.next.agentFinished')}
+    />
+  );
   if (end === 'confirmation' && position.kind === 'awaiting-confirmation') {
     const result = position.proposal.transition.label ?? position.proposal.transition.id;
 
@@ -133,12 +169,11 @@ export function StepOutcomeNotice({
 
   // The step and the result its definition names ("Implementation · Done"), as configured.
   const lead = (
-    <span className="text-status-success">
-      {t('workflowExecution.sessionNotice.next.stepDone', {
-        step: handoff.from.title,
-        result: handoff.label ?? handoff.transition,
-      })}
-    </span>
+    <StepLead
+      step={handoff.from.title}
+      what={handoff.label ?? handoff.transition}
+      className="text-status-success"
+    />
   );
 
   const offer = nextStepOffer(projection);
@@ -163,18 +198,33 @@ export function StepOutcomeNotice({
 
     return notice({
       lead,
+      // "Next:" keeps its place; a long name wraps beside it, to two lines at most (its whole name
+      // in the preview, the tooltip and the accessible name).
       title: (
-        <>
-          {t('workflowExecution.sessionNotice.next.then')}{' '}
+        <span className="flex min-w-0 items-baseline gap-1">
+          <span className="shrink-0">{t('workflowExecution.sessionNotice.next.then')}</span>{' '}
           <TextAction
-            chevron="navigate"
-            className="text-label-md"
+            className="min-w-0 text-left text-label-md"
+            title={title}
             aria-label={t('workflowExecution.sessionNotice.next.openPreview', { step: title })}
             onClick={openPreview}
           >
-            {title}
+            <span className="line-clamp-2 [overflow-wrap:anywhere]">
+              {title.split(' ').slice(0, -1).join(' ')}
+              {title.includes(' ') ? ' ' : ''}
+              {/* The chevron keeps to the name's last word. */}
+              <span className="whitespace-nowrap">
+                {title.split(' ').at(-1)}
+                <Icon
+                  name="chevron-right"
+                  size="sm"
+                  aria-hidden="true"
+                  className="ml-0.5 inline align-[-0.2em]"
+                />
+              </span>
+            </span>
           </TextAction>
-        </>
+        </span>
       ),
       // One short line: why a start is held (it comes back by itself, or after a retry), else how
       // the step runs when that is worth saying here; the role, its Session and the purpose are in

@@ -3432,8 +3432,7 @@
       "openElsewhere": "Go to the session",
       "composerBlocked": "Resume is blocked — see above.",
       "next": {
-        "agentFinished": "{{step}} · The agent finished",
-        "stepDone": "{{step}} · {{result}}",
+        "agentFinished": "The agent finished",
         "saving": "Saving the result",
         "saveFailed": "The result was not saved",
         "confirm": "Result to confirm: {{result}}",
@@ -3494,6 +3493,7 @@
         "execution": {
           "title": "How it runs",
           "fresh": "{{role}} does not see this conversation. It receives the step’s brief: its purpose, the Task, the previous step’s hand-off (its result and files) and the Task’s context.",
+          "freshSpecification": "{{role}} does not see this conversation. It receives the step’s brief: its purpose, the previous step’s hand-off (its result and files) and the Specification’s documents.",
           "here": "{{role}} sees this conversation and receives the step’s brief.",
           "reuse": "{{role}} sees the conversation of its earlier session and receives the step’s brief.",
           "orYou": "You can also do it yourself from the step."

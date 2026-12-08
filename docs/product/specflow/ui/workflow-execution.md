@@ -751,6 +751,11 @@ workflow took the result:
 - **The whole workflow is completed** (or abandoned): "Task workflow completed" with **Open the
   Task**; for a Specification, "Close the Specification from its page." (Close stays there).
 
+**Long names.** The notice keeps its height for long configured names: the step and its result
+each keep to their own line, cut with an ellipsis (both in full on hover), and the next step's name
+wraps beside "Next:" to two lines at most (in full in its preview, its tooltip and its accessible
+name).
+
 **The next step's preview.** The step's name in the notice opens the step in the existing secondary
 tabs, the way "Show what the agent received" opens the brief: a "Next step" tab beside the Session
 from the split width (one per Session and step: opening it again shows the same tab), a screen over
@@ -758,8 +763,9 @@ the Session below it (Back returns to the conversation where the owner was readi
 draft). It reads, without repeating itself: the step's name, who does it and where ("Reviewer ·
 Independent review · New session"), **Purpose** in full, **How it runs** (what the agent sees and
 receives: a new Session does not see this conversation and gets the step's brief, with the step's
-purpose, the Task, the previous step's hand-off with its result and files, and the Task's context; a
-reused Session keeps its conversation; "You can also do it yourself from the step." when the owner
+purpose, the Task, the previous step's hand-off with its result and files, and the Task's context;
+for a Specification's step, the purpose, the hand-off and the Specification's documents; a reused
+Session keeps its conversation; "You can also do it yourself from the step." when the owner
 may), **Open the step**, and **Run agent** with the notice's own dialog, availability and
 following of the start (the started Session opens). The preview keeps the step it was opened for:
 once the workflow moved on, it says "Review is no longer the workflow's next step." with where the

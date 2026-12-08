@@ -132,6 +132,10 @@ export function useConversationScroll(
   // owner, the viewport, the Secondary closing) keeps the reader's place near the bottom; a change
   // of the content (a new message, a late image) follows it to the very bottom.
   const box = useRef<{ node: HTMLElement; height: number } | undefined>(undefined);
+  // The conversation was hidden under a screen over the Session (a phone's stacked Secondary): its
+  // first layouts after Back may clamp the view (see `apply`). Only then; a range shrinking while it
+  // is shown (a keyboard closing, a Turn ending) keeps the usual rules.
+  const returning = useRef(false);
   // The view waits at the end of a range too short for the entry being read (see `apply`).
   const clampedView = useRef(false);
 
@@ -153,9 +157,12 @@ export function useConversationScroll(
         }
 
         clampedView.current = false;
+        returning.current = false;
       }
 
       if (hidden(content)) {
+        returning.current = true;
+
         return;
       }
 
@@ -185,7 +192,13 @@ export function useConversationScroll(
 
   const apply = useCallback(() => {
     const node = scroller;
-    if (!node || hidden(content)) {
+    if (!node) {
+      return;
+    }
+
+    if (hidden(content)) {
+      returning.current = true;
+
       return;
     }
 
@@ -204,6 +217,8 @@ export function useConversationScroll(
       box.current?.node !== node || Math.abs(box.current.height - node.clientHeight) >= 0.5;
     box.current = { node, height: node.clientHeight };
     if (position.following) {
+      clampedView.current = false;
+      returning.current = false;
       if (!boxChanged) {
         delete position.bottomGap;
       }
@@ -225,10 +240,11 @@ export function useConversationScroll(
     // range's end: the entry being read is put back from where it was read, not from that end, and
     // stays recorded as it was until the range lets the view reach it again.
     const clamped =
-      clampedView.current ||
-      (known.current?.node === node &&
-        known.current.top > node.scrollTop + 0.5 &&
-        node.scrollTop >= maxScrollTop(node) - 0.5);
+      returning.current &&
+      (clampedView.current ||
+        (known.current?.node === node &&
+          known.current.top > node.scrollTop + 0.5 &&
+          node.scrollTop >= maxScrollTop(node) - 0.5));
     let unreachable = false;
     if (previous && contentTop !== undefined) {
       const sameScroller = previous.scroller === node && !clamped;
@@ -245,7 +261,7 @@ export function useConversationScroll(
         },
         sameScroller,
       );
-      unreachable = wanted > target + 0.5;
+      unreachable = returning.current && wanted > target + 0.5;
       if (Math.abs(target - node.scrollTop) >= 1) {
         node.scrollTop = target;
       }
@@ -256,6 +272,9 @@ export function useConversationScroll(
     if (unreachable) {
       return;
     }
+
+    // The view is back where it was read: the return is over.
+    returning.current = false;
 
     record(position, node);
   }, [content, observe, position, scroller]);
@@ -313,6 +332,8 @@ export function useConversationScroll(
 
   const followLatest = useCallback(() => {
     position.following = true;
+    clampedView.current = false;
+    returning.current = false;
     delete position.anchor;
     delete position.bottomGap;
     apply();

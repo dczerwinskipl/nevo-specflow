@@ -97,7 +97,9 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
     refetch,
   });
   const showStep = useShowStep(specId, taskId, collection);
-  const execution = current ? executionLine(t, current.next, sessionId) : undefined;
+  const execution = current
+    ? executionLine(t, current.next, sessionId, taskId !== undefined)
+    : undefined;
   const quiet = 'text-content-secondary';
 
   return (

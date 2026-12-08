@@ -94,6 +94,7 @@ type Next =
   | 'ready-agent'
   | 'independent-review'
   | 'long-purpose'
+  | 'long-names'
   | 'manual'
   | 'start-unavailable'
   | 'agent-not-chosen'
@@ -108,6 +109,8 @@ const REVIEW_PURPOSE_LONG =
   'Review the token exchange endpoint and the session cookie against the Task: every acceptance ' +
   'criterion in behaviour.md has a test, the cookie is HttpOnly, Secure and SameSite=Lax, a refresh ' +
   'rotates the token, and the audit log records each exchange without the token itself.';
+
+const LONG_STEP = 'Implementacja endpointu wymiany tokenów, ciasteczka sesji i dziennika audytu';
 
 /** The finished projection with another option or purpose for the next step (Review). */
 function nextWith(agent?: AgentOption, purpose?: string): WorkflowActionProjection {
@@ -161,6 +164,33 @@ function projectionAfter(next: Next): WorkflowActionProjection {
       return finished;
     case 'long-purpose':
       return nextWith(undefined, REVIEW_PURPOSE_LONG);
+    case 'long-names': {
+      // Names as long as a project's configuration may make them: the step, its result, the next.
+      const base = nextWith(undefined, REVIEW_PURPOSE_LONG);
+      if (base.position.kind !== 'ready' || base.handoff?.kind !== 'transition') {
+        return base;
+      }
+
+      return {
+        ...base,
+        handoff: {
+          ...base.handoff,
+          from: { ...base.handoff.from, title: LONG_STEP },
+          label: 'Gotowe do niezależnego przeglądu bezpieczeństwa i zgodności',
+        },
+        position: {
+          ...base.position,
+          next: {
+            ...base.position.next,
+            step: {
+              ...base.position.next.step,
+              title: 'Niezależny przegląd bezpieczeństwa i zgodności z kryteriami akceptacji',
+            },
+          },
+        },
+      };
+    }
+
     case 'manual':
       return nextWith({ kind: 'unavailable', reason: 'not-an-executor' });
     case 'start-unavailable': {
@@ -667,6 +697,28 @@ export const NextStepPreviewBackKeepsPlace: Story = {
     );
     await expect(canvas.getByDisplayValue('Szkic wiadomości')).toBeVisible();
   },
+};
+
+/** Long step and result names wrap; the action keeps its width beside them. */
+export const NextLongNames: Story = {
+  args: {
+    next: 'long-names',
+    owner: 'workflow-step-story-next-long-names',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(within(notice).getByRole('button', { name: 'Uruchom agenta' })).toBeVisible();
+  },
+};
+
+/** The same on a phone. */
+export const NextLongNamesMobile: Story = {
+  ...NextLongNames,
+  args: { ...NextLongNames.args, owner: 'workflow-step-story-next-long-names-mobile' },
+  globals: NARROW_VIEWPORT,
 };
 
 /** The owner does the next step: the way to it, no Run with agent. */

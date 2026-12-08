@@ -27,7 +27,8 @@ export function SessionNoticeLayout({
   readonly actions?: ReactNode;
   /**
    * The actions stay beside the lines at every width, at their own width at the end edge (a notice
-   * of short lines and one action); the lines wrap instead.
+   * of short lines and one action); the lines wrap instead, the title to two lines at most (a long
+   * configured name is cut there; the full one is where the notice leads).
    */
   readonly actionsBeside?: boolean;
   readonly alert?: ReactNode;
@@ -43,9 +44,26 @@ export function SessionNoticeLayout({
       >
         <div className={cn('grid min-w-0 flex-1 gap-0.5', !actionsBeside && 'basis-56')}>
           {lead ? (
-            <p className="flex items-center gap-1.5 text-body-sm text-content-secondary">{lead}</p>
+            <p
+              className={cn(
+                'text-body-sm text-content-secondary',
+                // Beside the actions the lead bounds its own parts (a step and its result).
+                actionsBeside ? 'min-w-0' : 'flex items-center gap-1.5',
+              )}
+            >
+              {lead}
+            </p>
           ) : null}
-          {title ? <p className="text-label-md text-content-primary">{title}</p> : null}
+          {title ? (
+            <p
+              className={cn(
+                'text-label-md text-content-primary',
+                actionsBeside && 'line-clamp-2 [overflow-wrap:anywhere]',
+              )}
+            >
+              {title}
+            </p>
+          ) : null}
           {meta.map((line, index) => (
             <p key={index} className="text-body-sm text-content-secondary">
               {line}

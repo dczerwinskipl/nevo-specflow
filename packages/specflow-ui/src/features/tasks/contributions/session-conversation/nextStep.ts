@@ -137,6 +137,8 @@ export function executionLine(
   t: TFunction,
   next: StartableStep,
   sessionId: string,
+  /** The step is a Task's: its brief carries the Task and its context; a Specification's does not. */
+  forTask: boolean,
 ): string | undefined {
   // The owner's own step: the who line already says so, the way to the step is under it.
   if (!offersAgent(next.agent)) {
@@ -150,7 +152,9 @@ export function executionLine(
   const agent = {
     here: t('workflowExecution.sessionNotice.preview.execution.here', { role }),
     reuse: t('workflowExecution.sessionNotice.preview.execution.reuse', { role }),
-    fresh: t('workflowExecution.sessionNotice.preview.execution.fresh', { role }),
+    fresh: forTask
+      ? t('workflowExecution.sessionNotice.preview.execution.fresh', { role })
+      : t('workflowExecution.sessionNotice.preview.execution.freshSpecification', { role }),
   }[where];
 
   return next.human

@@ -3432,8 +3432,7 @@
       "openElsewhere": "Przejdź do sesji",
       "composerBlocked": "Wznowienie zablokowane — powód wyżej.",
       "next": {
-        "agentFinished": "{{step}} · Agent zakończył pracę",
-        "stepDone": "{{step}} · {{result}}",
+        "agentFinished": "Agent zakończył pracę",
         "saving": "Zapisywanie wyniku",
         "saveFailed": "Nie zapisano wyniku",
         "confirm": "Wynik do potwierdzenia: {{result}}",
@@ -3494,9 +3493,10 @@
         "execution": {
           "title": "Wykonanie",
           "fresh": "{{role}} nie widzi tej rozmowy. Dostaje brief kroku: jego cel, zadanie, przekazanie z poprzedniego kroku (wynik i pliki) oraz kontekst zadania.",
+          "freshSpecification": "{{role}} nie widzi tej rozmowy. Dostaje brief kroku: jego cel, przekazanie z poprzedniego kroku (wynik i pliki) oraz listę dokumentów specyfikacji.",
           "here": "{{role}} widzi tę rozmowę i dostaje brief kroku.",
           "reuse": "{{role}} widzi rozmowę ze swojej wcześniejszej sesji i dostaje brief kroku.",
-          "orYou": "Możesz też wykonać go sam w widoku kroku."
+          "orYou": "Możesz też wykonać go samodzielnie w widoku kroku."
         }
       }
     },

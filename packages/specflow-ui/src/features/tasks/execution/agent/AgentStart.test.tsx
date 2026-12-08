@@ -7,6 +7,7 @@ import type {
   AgentOption,
   AgentStepExecutionCheck,
   AgentStepExecutionResult,
+  SessionReuseOption,
   WorkflowActionProjection,
 } from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowQueryClient } from '../../../../app/queryClient';
@@ -21,7 +22,12 @@ import type { WorkflowExecutionApi } from '../api';
 import { SPEC, TASK, taskWorkflowProjection } from '../projections.stories-support';
 import { refusal } from '../ProjectWorkflowExecution.stories-support';
 import { ApiError } from '../../../../api';
-import { SESSION_ID, agentOptions, ownerWorkOption } from './agentStart.stories-support';
+import {
+  SESSION_ID,
+  agentOptions,
+  ownerWorkOption,
+  reuseOption,
+} from './agentStart.stories-support';
 import { WorkflowNow } from '../WorkflowNow';
 import { AgentStartDialog } from './AgentStartDialog';
 import { agentAttemptProjection } from './agentAttempt.stories-support';
@@ -187,6 +193,7 @@ const expectFreshInstead = async (dialog: HTMLElement, why: RegExp) => {
 function renderNoticeDialog(
   initialSession: { kind: 'fresh' } | { kind: 'reuse'; sessionId: string },
   api: Pick<WorkflowExecutionApi, 'checkAgentExecution' | 'startAgentExecution'>,
+  knownReuse?: readonly SessionReuseOption[],
 ) {
   stubLayoutApis();
   const defaults = createSpecFlowAppServices();
@@ -211,6 +218,7 @@ function renderNoticeDialog(
             open
             onOpenChange={() => undefined}
             initialSession={initialSession}
+            knownReuse={knownReuse}
             viewedSessionId="s-viewed"
           />
         </LocalizationProvider>
@@ -985,17 +993,16 @@ describe('an explicit Session choice is kept (ADR 0030)', () => {
     },
   });
 
-  const expectKeptBlocked = async (dialog: HTMLElement, why: RegExp) => {
+  const expectKeptBlocked = async (dialog: HTMLElement, why: RegExp, kept = 'Earlier session') => {
     expect(await within(dialog).findByText(why)).toBeTruthy();
     const choice = await within(dialog).findByRole('radiogroup', { name: 'Session' });
     // Still the Session the owner chose, never a new Session in its place.
+    expect(within(choice).getByRole('radio', { name: kept }).getAttribute('aria-checked')).toBe(
+      'true',
+    );
     expect(
-      within(choice)
-        .getAllByRole('radio')
-        .filter((segment) => segment.getAttribute('aria-checked') === 'true')
-        .map((segment) => segment.textContent),
-    ).not.toEqual(['New session']);
-    expect(within(dialog).getByText(why)).toBeTruthy();
+      within(choice).getByRole('radio', { name: 'New session' }).getAttribute('aria-checked'),
+    ).toBe('false');
     expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(true);
     // Another choice is one click away, and a deliberate change makes the start possible.
     fireEvent.click(within(choice).getByRole('radio', { name: 'New session' }));
@@ -1055,6 +1062,28 @@ describe('an explicit Session choice is kept (ADR 0030)', () => {
     await waitFor(() => expect((footerOf(dialog)[1] as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(footerOf(dialog)[1]!);
     await waitFor(() => expect(startAgent).toHaveBeenCalledTimes(1));
+    await expectKeptBlocked(dialog, /can no longer continue this session/);
+  });
+
+  it('shows a kept Codex Session with its own agent, as last seen, after the check withdraws it', async () => {
+    const option = agentOptions['fresh-or-current'];
+    const codex = reuseOption(SESSION_ID, 'current', {
+      launch: { archetype: 'implementer', provider: 'codex', model: 'gpt-5-codex' },
+    });
+    renderNoticeDialog(
+      chosen,
+      {
+        checkAgentExecution: () => Promise.resolve(checkOf(withoutChosen(option))),
+        startAgentExecution: never,
+      },
+      [codex],
+    );
+
+    const dialog = await screen.findByRole('dialog');
+    expect(await within(dialog).findByText(/can no longer continue this session/)).toBeTruthy();
+    expect(await within(dialog).findByText('Codex')).toBeTruthy();
+    expect(within(dialog).getByText('gpt-5-codex')).toBeTruthy();
+    expect(within(dialog).queryByText('Claude')).toBeNull();
     await expectKeptBlocked(dialog, /can no longer continue this session/);
   });
 });

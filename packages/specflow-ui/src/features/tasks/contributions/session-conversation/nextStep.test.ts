@@ -107,7 +107,7 @@ describe('the ways to start the next step (ADR 0030)', () => {
     },
   );
 
-  it('offers only a new Session even when another Session could be continued', () => {
+  it('makes a new Session primary when the preferred Session is lost, the other one beside it', () => {
     const option = agentOptions['three-options'];
     const session = option.kind === 'available' ? option.session! : undefined;
     const refused = {
@@ -119,7 +119,7 @@ describe('the ways to start the next step (ADR 0030)', () => {
         ),
       },
     } as AgentOption;
-    expect(buttonsOf(refused)).toEqual(['Run in a new session (primary)']);
+    expect(buttonsOf(refused)).toEqual(['Continue here', 'New session (primary)']);
   });
 
   it('does not offer a new Session that cannot start beside one that can be continued', () => {
@@ -181,7 +181,7 @@ describe('the notice offers only starts that are available (ADR 0030)', () => {
     ['available', true, false, ['Earlier session (primary)']],
     ['unavailable', false, true, ['Run in a new session (primary)']],
     ['unavailable', false, false, ['Run in a new session (primary)']],
-    ['unavailable', true, true, ['Run in a new session (primary)']],
+    ['unavailable', true, true, ['Earlier session', 'New session (primary)']],
     ['unavailable', true, false, ['Earlier session (primary)']],
   ] as const)(
     'preferred %s, another Session to continue: %s, a new Session can start: %s',
@@ -205,6 +205,15 @@ describe('the notice offers only starts that are available (ADR 0030)', () => {
     const actions = nextStepActions(stepWith(optionWith('unavailable', true, false)), OTHER);
     expect(actions).toEqual([
       { kind: 'here', selection: { kind: 'reuse', sessionId: OTHER }, primary: true },
+    ]);
+  });
+
+  it('offers a new Session first and the Session in view beside it when the preferred one is lost', () => {
+    // A return to the implementer, whose Session is busy; the owner is in the reviewer's Session.
+    const actions = nextStepActions(stepWith(optionWith('unavailable', true, true)), OTHER);
+    expect(actions).toEqual([
+      { kind: 'here', selection: { kind: 'reuse', sessionId: OTHER }, primary: false },
+      { kind: 'fresh', selection: { kind: 'fresh' }, primary: true },
     ]);
   });
 

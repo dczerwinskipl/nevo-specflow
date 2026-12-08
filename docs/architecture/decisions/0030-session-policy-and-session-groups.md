@@ -94,11 +94,13 @@ launch, workMode?}`; there is no `freshOnly` or `independent` flag. `canStartFre
 7. **Automatic continuation.** An `auto` transition continues in the preferred Session when it can be
    continued; a preferred Session the policy refuses gives attention `session-unavailable` (after an
    agent's attempt) or an owner action (after a person's), never a new Session in its place.
-8. **UI.** The Session's notice and the next step's preview show at most two starts: "Run in a new
-   session" when only a new Session can start, or when the preferred Session cannot be continued
-   now; otherwise "New session" and "Continue here" (the Session in view) or "Earlier session", the
-   preferred one primary. Only available starts are offered: with no new Session possible, the notice
-   continues the Session that can be continued. The clicked action preselects its choice in the existing
+8. **UI.** The Session's notice and the next step's preview show at most two starts, only ones that
+   are available now: "Run in a new session" when only a new Session can start; otherwise "New
+   session" and "Continue here" (the Session in view) or "Earlier session", the preferred one
+   primary. When the preferred Session cannot be continued now, "New session" is primary (no other
+   Session takes the preference's place) and another Session that can be continued is offered beside
+   it; with none, the notice shows "Run in a new session" alone. With no new Session possible, the
+   notice continues the Session that can be continued. The clicked action preselects its choice in the existing
    start dialog, which lists every choice in a `SegmentedControl`; the Now block's Run with agent
    opens it with the preferred choice. A preferred Session that cannot be continued is a disabled
    segment with its reason and "New session" is selected instead: the owner's explicit start, never

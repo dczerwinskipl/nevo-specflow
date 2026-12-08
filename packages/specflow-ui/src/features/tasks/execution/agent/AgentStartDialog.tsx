@@ -77,6 +77,11 @@ export interface AgentStartDialogProps {
    * session"); absent: the workflow's preferred one (ADR 0030).
    */
   readonly initialSession?: SessionSelection | undefined;
+  /**
+   * The Sessions to continue as the place that opened the dialog showed them (the projection): what
+   * a chosen Session looked like, kept when the check no longer lists it.
+   */
+  readonly knownReuse?: readonly SessionReuseOption[] | undefined;
   /** The Session the owner opened the dialog from: the one "Continue here" names. */
   readonly viewedSessionId?: string | undefined;
 }
@@ -96,13 +101,14 @@ function reuseSelectionOf(entry: SessionReuseOption): SessionSelection {
 
 /**
  * The Sessions the dialog offers to continue: the shown ones, and the one the owner chose. A chosen
- * Session the Runtime no longer lists stays as it was chosen, unavailable (`withdrawn`): an explicit
+ * Session the Runtime no longer lists stays as it was last seen, unavailable: an explicit
  * choice is never replaced by another one on its own.
  */
 function offeredReuse(
   options: SessionOptions,
   picked: SessionSelection | undefined,
-  launch: SessionReuseOption['launch'] | undefined,
+  /** The last entry seen for the picked Session (its real agent and origin). */
+  last: SessionReuseOption | undefined,
 ): readonly SessionReuseOption[] {
   const shown = shownReuse(options);
   const offered = options.reuse.filter(
@@ -111,24 +117,16 @@ function offeredReuse(
   );
   if (
     picked?.kind !== 'reuse' ||
-    launch === undefined ||
+    last === undefined ||
     offered.some((entry) => entry.sessionId === picked.sessionId)
   ) {
     return offered;
   }
 
-  return [...offered, withdrawn(picked.sessionId, launch)];
-}
+  // As it was last seen, now unavailable: shown as chosen, with why, never startable.
+  const { reason: _reason, detail: _detail, ...seen } = last;
 
-/** A chosen Session the Runtime no longer offers: shown as chosen, with why, never startable. */
-function withdrawn(sessionId: string, launch: SessionReuseOption['launch']): SessionReuseOption {
-  return {
-    sessionId,
-    source: 'group',
-    origin: { step: '', stepTitle: '', attempt: 0 },
-    available: false,
-    launch,
-  };
+  return [...offered, { ...seen, available: false }];
 }
 
 /**
@@ -148,6 +146,7 @@ export function AgentStartDialog({
   initialChoice,
   intent,
   initialSession,
+  knownReuse,
   viewedSessionId,
 }: AgentStartDialogProps) {
   const { t } = useTranslation();
@@ -211,8 +210,25 @@ export function AgentStartDialog({
   const [pickedSession, setPickedSession] = useState<SessionSelection | undefined>(initialSession);
   const sessionLabelId = useId();
   const sessionOptions = option?.session;
+  // Each Session to continue as last seen (the opener's, then every check's): a chosen one the
+  // Runtime stops listing keeps its own agent and title, never the new Session's.
+  const seenReuse = useRef(
+    new Map<string, SessionReuseOption>(knownReuse?.map((entry) => [entry.sessionId, entry])),
+  );
+  useEffect(() => {
+    for (const entry of sessionOptions?.reuse ?? []) {
+      seenReuse.current.set(entry.sessionId, entry);
+    }
+  }, [sessionOptions]);
   const reuseChoices = sessionOptions
-    ? offeredReuse(sessionOptions, pickedSession, launch ?? undefined)
+    ? offeredReuse(
+        sessionOptions,
+        pickedSession,
+        pickedSession?.kind === 'reuse'
+          ? (sessionOptions.reuse.find((entry) => entry.sessionId === pickedSession.sessionId) ??
+              seenReuse.current.get(pickedSession.sessionId))
+          : undefined,
+      )
     : [];
   const selection: SessionSelection | undefined = sessionOptions
     ? (pickedSession ?? initialSelection(sessionOptions))
@@ -221,7 +237,10 @@ export function AgentStartDialog({
     selection?.kind === 'reuse'
       ? reuseChoices.find((entry) => entry.sessionId === selection.sessionId)
       : undefined;
-  const fresh = mode === 'fresh' && continued === undefined;
+  // A chosen Session the dialog never saw (no agent, no title to show): still chosen, never a new
+  // Session's layout or start in its place.
+  const keptUnseen = selection?.kind === 'reuse' && continued === undefined;
+  const fresh = mode === 'fresh' && continued === undefined && !keptUnseen;
 
   const providers = useQuery({
     queryKey: ['workflow', 'agent-providers', subject.specId],
@@ -331,6 +350,7 @@ export function AgentStartDialog({
   const canStart =
     !start.isPending &&
     refusedOption === undefined &&
+    !keptUnseen &&
     (continued !== undefined
       ? option?.kind === 'available' && !continuedRefused
       : !modelUnassigned &&
@@ -516,7 +536,7 @@ export function AgentStartDialog({
                   )}
                 </InlineNote>
                 <div className="grid min-w-0 gap-3">
-                  {sessionOptions && selection && reuseChoices.length > 0 ? (
+                  {sessionOptions && selection && (reuseChoices.length > 0 || keptUnseen) ? (
                     // A new Session or one to continue: the workflow's preferred one is selected
                     // first, the action that opened the dialog may have chosen another.
                     <div className="grid min-w-0 gap-2">
@@ -545,6 +565,13 @@ export function AgentStartDialog({
                             {reuseLabel(entry)}
                           </SegmentedControl.Item>
                         ))}
+                        {keptUnseen && selection.kind === 'reuse' ? (
+                          <SegmentedControl.Item value={selection.sessionId}>
+                            {selection.sessionId === viewedSessionId
+                              ? t('workflowExecution.agent.session.option.here')
+                              : t('workflowExecution.agent.session.option.earlier')}
+                          </SegmentedControl.Item>
+                        ) : null}
                       </SegmentedControl>
                       {reuseChoices
                         .filter(
@@ -566,7 +593,18 @@ export function AgentStartDialog({
                         ))}
                     </div>
                   ) : null}
-                  {continued ? (
+                  {keptUnseen ? (
+                    <Typography
+                      as="p"
+                      variant="body-sm"
+                      className="text-content-primary"
+                      role="status"
+                    >
+                      {sessionOptions?.canStartFresh
+                        ? `${t('workflowExecution.agent.session.unavailable.notOffered')} ${t('workflowExecution.agent.session.unavailable.freshInstead')}`
+                        : t('workflowExecution.agent.session.unavailable.notOffered')}
+                    </Typography>
+                  ) : continued ? (
                     <ContinuedSession
                       option={continued}
                       sessionTitle={sessionTitleOf(continued.sessionId)}

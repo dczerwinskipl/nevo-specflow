@@ -545,7 +545,8 @@ started.") with **Check again** inside the alert. Then, in order:
    the session in view). A session the owner chose (in the notice or in the dialog) stays selected:
    when the check no longer offers it, or it becomes busy or gone while the dialog is open, it stays
    as a disabled segment with its reason, the start is disabled, and **New session** is one click
-   away; the dialog never switches to another choice by itself. A session the role may never
+   away; the dialog never switches to another choice by itself. A session the check stops listing
+   is shown as it was last seen (its own agent, model and title, never the new session's agent). A session the role may never
    continue is not listed. The preferred one is
    listed even when it cannot be continued now (gone, busy, not the role's own, its agent not
    ready): then it is a disabled segment with its reason under the control ("Earlier session: …"),
@@ -756,11 +757,12 @@ workflow took the result:
   manually" when the owner may do the step too, "You do this step." Role, step and result names come
   from the project's configuration and are not translated. At most two starts (ADR 0030), the
   workflow's preferred one primary and last: **Run in a new session** when only a new session can
-  start, and also when the preferred session cannot be continued now (the dialog says why);
-  otherwise **New session** and **Continue here** (this session) or **Earlier session** (another
-  session of the run; the tooltip says "Continue the earlier session"). Only starts that are
-  available are offered: when no new session may start, the notice continues the session that can
-  be continued. "A new session may start" is the definitions' answer, not the preselected agent's
+  start; otherwise **New session** and **Continue here** (this session) or **Earlier session**
+  (another session of the run; the tooltip says "Continue the earlier session"). Only starts that
+  are available are offered. When the preferred session cannot be continued now (the dialog says
+  why), **New session** is primary and another session that can be continued is offered beside it
+  (with none, **Run in a new session** alone); when no new session may start, the notice continues
+  the session that can be continued. "A new session may start" is the definitions' answer, not the preselected agent's
   readiness: a down agent is the dialog's to explain, where another agent can be picked. Each opens the start dialog with its own choice selected;
   a third choice is only in the dialog. The starts sit beside the
   lines at its own width where the notice is wide enough (24rem of the notice's own width, so also

@@ -1611,7 +1611,8 @@ describe('the Session a new agent attempt works in (ADR 0030)', () => {
         reuse === undefined ? request(START) : reusing(START, reuse),
       );
 
-      // One Turn, in the chosen Session, with the brief (its handoff included) and nothing else.
+      // One Turn, in the chosen Session, with the brief the Engine compiled and nothing else (its
+      // handoff section is the Engine's and the renderer's, tested there).
       expect(calls.filter((call) => call.startsWith('session.start'))).toEqual([
         `session.start ${sessionId}`,
       ]);

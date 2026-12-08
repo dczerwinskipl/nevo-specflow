@@ -2774,7 +2774,7 @@
           "providerNotAllowed": "Ustawienia roli „{{role}}” nie obejmują agenta tej sesji.",
           "sessionBusy": "W tej sesji trwa teraz tura. Można ją kontynuować, gdy tura się zakończy.",
           "providerNotReady": "Agent tej sesji nie może teraz działać.",
-          "notOffered": "Ten krok nie może już kontynuować tej sesji: przebieg poszedł dalej, odkąd została wybrana.",
+          "notOffered": "Ten krok nie może już kontynuować tej sesji.",
           "freshInstead": "Wybierz „Nowa sesja”, aby zamiast tego uruchomić krok w nowej sesji.",
           "segment": "{{session}}: {{why}}"
         }

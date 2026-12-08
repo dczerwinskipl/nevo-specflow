@@ -1,5 +1,9 @@
 import type { TFunction } from 'i18next';
-import type { SessionSelection, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type {
+  SessionReuseOption,
+  SessionSelection,
+  WorkflowActionProjection,
+} from '@nevo/specflow-contracts/workflow';
 import { archetypeTitle, offersAgent } from '../../execution/agent/agentOption';
 import { availableReuse, reuseSelection } from '../../execution/agent/sessionChoice';
 import type { SessionAttempt } from './sessionStepState';
@@ -17,6 +21,8 @@ export interface NextStepStart {
   readonly archetype: string | undefined;
   /** The Session choice the clicked action preselects in the dialog (ADR 0030). */
   readonly session?: SessionSelection;
+  /** The Sessions to continue as the projection named them, for the dialog to keep a chosen one. */
+  readonly reuse?: readonly SessionReuseOption[];
 }
 
 /**
@@ -52,15 +58,21 @@ export function nextStepOffer(projection: WorkflowActionProjection): NextStepOff
     title,
     canRun: offered && held === undefined,
     held,
-    start: { id: next.step.id, title, archetype: next.agent.launch?.archetype },
+    start: {
+      id: next.step.id,
+      title,
+      archetype: next.agent.launch?.archetype,
+      ...(next.agent.session ? { reuse: next.agent.session.reuse } : {}),
+    },
   };
 }
 
 /**
  * A way to start the next step from the Session's notice and the next step's preview, with the
  * Session choice it preselects in the start dialog: only a new Session (`run-fresh`), or a new
- * Session and one to continue (`here`: the Session the owner looks at; `earlier`: another one). The
- * workflow's preferred choice is the primary one; with three choices the dialog has the third.
+ * Session and one to continue (`here`: the Session the owner looks at; `earlier`: another one). Only
+ * starts available now are offered; the workflow's preferred one is primary, a new Session when the
+ * preferred Session cannot be continued. With three choices the dialog has the third.
  */
 export interface NextStepAction {
   readonly kind: 'run-fresh' | 'fresh' | 'here' | 'earlier';
@@ -86,30 +98,27 @@ export function nextStepActions(next: StartableStep, sessionId: string): readonl
     preferred.kind === 'reuse'
       ? available.find((entry) => entry.sessionId === preferred.sessionId)
       : undefined;
-  // The preferred Session cannot be continued now: a new Session is the owner's explicit choice
-  // (decision 5), the other Session stays in the dialog. Without a new Session, the other one.
-  if (preferred.kind === 'reuse' && preferredReuse === undefined && fresh) {
-    return [run];
-  }
-
   // The preferred Session, else the one the owner looks at, else the run's latest one.
   const reuse =
     preferredReuse ?? available.find((entry) => entry.sessionId === sessionId) ?? available[0]!;
-  const freshPreferred = preferred.kind === 'fresh' && fresh;
+  // A new Session is primary when the workflow prefers it, and when the preferred Session cannot be
+  // continued now: no other Session takes its place silently (decision 5); another one that can be
+  // continued is offered beside it, as the owner's explicit choice.
+  const freshPrimary = fresh && (preferred.kind === 'fresh' || preferredReuse === undefined);
   const continued: NextStepAction = {
     kind: reuse.sessionId === sessionId ? 'here' : 'earlier',
     selection: reuseSelection(reuse),
-    primary: !freshPreferred,
+    primary: !freshPrimary,
   };
   // A new Session that cannot start now is not offered beside one that can be continued.
   if (!fresh) {
     return [continued];
   }
 
-  const newSession: NextStepAction = { kind: 'fresh', selection: FRESH, primary: freshPreferred };
+  const newSession: NextStepAction = { kind: 'fresh', selection: FRESH, primary: freshPrimary };
 
   // The primary one last, as in every footer and notice.
-  return freshPreferred ? [continued, newSession] : [newSession, continued];
+  return freshPrimary ? [continued, newSession] : [newSession, continued];
 }
 
 export function nextStepActionLabel(t: TFunction, action: NextStepAction): string {

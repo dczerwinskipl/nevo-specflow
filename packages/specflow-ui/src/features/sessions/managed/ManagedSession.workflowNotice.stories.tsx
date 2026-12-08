@@ -103,6 +103,8 @@ type Next =
   | 'session-fresh-or-current'
   | 'session-fresh-or-earlier'
   | 'session-three'
+  | 'session-lost-preferred'
+  | 'session-withdrawn'
   | 'session-busy'
   | 'session-not-own'
   | 'session-long-names'
@@ -210,7 +212,7 @@ const authorsSession = reuseOf('reviewer', SESSION_ID, 'current', THIS_IMPLEMENT
 
 /** The next step with another id and title (and its agent option). */
 function nextAs(
-  step: { readonly id: string; readonly title: string },
+  step: { readonly id: string; readonly title: string; readonly purpose: string },
   agent: AgentOption,
 ): WorkflowActionProjection {
   const base = nextWith(agent);
@@ -251,20 +253,32 @@ const reReviewNext = (group: Partial<SessionReuseOption> = {}) =>
  * Frontend after the backend Implementation came back from it: the Frontend group's earlier Session
  * is preferred, this Session (the run's latest) may be continued too (`any`), or a new one.
  */
-const frontendNext = (archetype: string) =>
+const frontendNext = (archetype: string, group: Partial<SessionReuseOption> | 'gone' = {}) =>
   sessionOption(archetype, {
     preferred: { kind: 'reuse', sessionId: FRONTEND_SESSION_ID },
     canStartFresh: true,
     canReuseCurrent: true,
     reuse: [
       reuseOf(archetype, SESSION_ID, 'current', THIS_IMPLEMENTATION),
-      reuseOf(archetype, FRONTEND_SESSION_ID, 'group', {
-        step: 'frontend',
-        stepTitle: 'Frontend',
-        attempt: 1,
-      }),
+      ...(group === 'gone'
+        ? []
+        : [
+            reuseOf(
+              archetype,
+              FRONTEND_SESSION_ID,
+              'group',
+              { step: 'frontend', stepTitle: 'Frontend', attempt: 1 },
+              group,
+            ),
+          ]),
     ],
   });
+
+const FRONTEND_STEP = {
+  id: 'frontend',
+  title: 'Frontend',
+  purpose: 'Build the sign-in screen on the token exchange, with its error states.',
+};
 
 /**
  * The re-review's group prefers this Session, but the implementer continued it after a requested
@@ -306,11 +320,27 @@ function projectionAfter(next: Next): WorkflowActionProjection {
     case 'review':
       return finished;
     case 'session-fresh-or-current':
-      return nextAs({ id: 'docs', title: 'Documentation' }, documentationNext);
+      return nextAs(
+        {
+          id: 'docs',
+          title: 'Documentation',
+          purpose: 'Document the token exchange endpoint and the session cookie.',
+        },
+        documentationNext,
+      );
     case 'session-fresh-or-earlier':
       return nextWith(reReviewNext());
     case 'session-three':
-      return nextAs({ id: 'frontend', title: 'Frontend' }, frontendNext('implementer-ui'));
+      return nextAs(FRONTEND_STEP, frontendNext('implementer-ui'));
+    case 'session-lost-preferred':
+      // The Frontend group's Session has a Turn running; this one may still be continued.
+      return nextAs(
+        FRONTEND_STEP,
+        frontendNext('implementer-ui', { available: false, reason: 'session-busy' }),
+      );
+    case 'session-withdrawn':
+      // The check no longer lists the Frontend group's Session.
+      return nextAs(FRONTEND_STEP, frontendNext('implementer-ui', 'gone'));
     case 'session-busy':
       return nextWith(reReviewNext({ available: false, reason: 'session-busy' }));
     case 'session-not-own':
@@ -553,9 +583,12 @@ function stepSession(served: SessionSnapshot, manage: boolean): SessionSnapshot 
 /** The application's Router dependencies and UI modules, with the Task's workflow projection. */
 function WorkflowEnvironment({
   projection,
+  checked = projection,
   children,
 }: {
   projection: WorkflowActionProjection;
+  /** What the dialog's check reads, when it differs from what the notice showed. */
+  checked?: WorkflowActionProjection;
   children: ReactNode;
 }) {
   const [router] = useState(() => {
@@ -587,10 +620,10 @@ function WorkflowEnvironment({
           ...defaults.workflowExecutionApi,
           // The dialog's check answers what the projection offers for the next step.
           checkAgentExecution: () =>
-            projection.position.kind === 'ready'
+            checked.position.kind === 'ready'
               ? Promise.resolve({
-                  position: { step: projection.position.next.step.id },
-                  agent: projection.position.next.agent,
+                  position: { step: checked.position.next.step.id },
+                  agent: checked.position.next.agent,
                 })
               : defaults.workflowExecutionApi.checkAgentExecution({ specId: SPEC, taskId: TASK }),
           startAgentExecution: () => new Promise(() => undefined),
@@ -609,12 +642,16 @@ function WorkflowEnvironment({
 type StoryArgs = ComponentProps<typeof ManagedSession> & {
   readonly notice: Notice;
   readonly next?: Next;
+  /** The next step as the dialog's check reads it, when it changed since the notice showed it. */
+  readonly checked?: Next;
 };
 
 const meta = {
   title: 'SpecFlow/Screens/Managed Session/Workflow step',
   component: ManagedSession,
-  render: ({ notice: _notice, next: _next, ...args }) => <ManagedSession {...args} />,
+  render: ({ notice: _notice, next: _next, checked: _checked, ...args }) => (
+    <ManagedSession {...args} />
+  ),
   parameters: { layout: 'fullscreen' },
   argTypes: {
     notice: { control: 'inline-radio', options: ['stopped', 'refused', 'long', 'elsewhere'] },
@@ -624,6 +661,7 @@ const meta = {
       <Environment>
         <WorkflowEnvironment
           projection={args.next ? nextProjection(args.next) : projectionOf(args.notice)}
+          {...(args.checked ? { checked: nextProjection(args.checked) } : {})}
         >
           <Story />
         </WorkflowEnvironment>
@@ -1213,6 +1251,63 @@ export const SessionThreeChoicesDialog: Story = {
 export const SessionThreeChoicesDialogMobile: Story = {
   ...SessionThreeChoicesDialog,
   args: { ...SessionThreeChoicesDialog.args, owner: 'workflow-step-story-session-three-dialog-m' },
+  globals: NARROW_VIEWPORT,
+};
+
+/**
+ * The preferred Session (the Frontend group's) has a Turn running, this one may be continued: a new
+ * Session is primary (nothing takes the lost preference's place), Continue here beside it.
+ */
+export const SessionPreferredLost: Story = {
+  args: {
+    next: 'session-lost-preferred',
+    owner: 'workflow-step-story-session-lost-preferred',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    await expect(await noticeButtons(canvasElement)).toEqual(['Kontynuuj tutaj', 'Nowa sesja']);
+  },
+};
+
+export const SessionPreferredLostMobile: Story = {
+  ...SessionPreferredLost,
+  args: { ...SessionPreferredLost.args, owner: 'workflow-step-story-session-lost-preferred-m' },
+  globals: NARROW_VIEWPORT,
+};
+
+/**
+ * The owner chose the earlier Session in the notice; by the time the dialog checks, the Runtime no
+ * longer lists it. It stays chosen, as it was seen, with why; the start waits for another choice.
+ */
+export const SessionKeptUnavailableDialog: Story = {
+  args: {
+    next: 'session-three',
+    checked: 'session-withdrawn',
+    owner: 'workflow-step-story-session-kept-dialog',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const notice = await within(canvasElement).findByRole('region', { name: 'Implementation' });
+    await userEvent.click(within(notice).getByRole('button', { name: 'Wcześniejsza sesja' }));
+    const dialog = await within(document.body).findByRole('dialog');
+    await expect(
+      await within(dialog).findByText(/Ten krok nie może już kontynuować tej sesji/),
+    ).toBeVisible();
+    const choice = await within(dialog).findByRole('radiogroup', { name: 'Sesja' });
+    await expect(within(choice).getByRole('radio', { name: 'Wcześniejsza sesja' })).toBeChecked();
+    await expect(within(dialog).getByText('Frontend · podejście 1')).toBeVisible();
+    await expect(within(dialog).getByRole('button', { name: 'Uruchom z agentem' })).toBeDisabled();
+  },
+};
+
+export const SessionKeptUnavailableDialogMobile: Story = {
+  ...SessionKeptUnavailableDialog,
+  args: {
+    ...SessionKeptUnavailableDialog.args,
+    owner: 'workflow-step-story-session-kept-dialog-m',
+  },
   globals: NARROW_VIEWPORT,
 };
 

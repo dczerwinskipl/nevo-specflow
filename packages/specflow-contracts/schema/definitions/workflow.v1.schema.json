@@ -173,18 +173,6 @@
                         }
                       ]
                     },
-                    "session": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "const": "fresh"
-                        },
-                        {
-                          "type": "string",
-                          "const": "reuse"
-                        }
-                      ]
-                    },
                     "feedback": {
                       "anyOf": [
                         {
@@ -276,6 +264,10 @@
               "produces": {
                 "type": "string",
                 "const": "tasks"
+              },
+              "sessionGroup": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9-]{0,31}$"
               },
               "entryGates": {
                 "type": "array",
@@ -504,18 +496,6 @@
                         {
                           "type": "string",
                           "const": "owner-action"
-                        }
-                      ]
-                    },
-                    "session": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "const": "fresh"
-                        },
-                        {
-                          "type": "string",
-                          "const": "reuse"
                         }
                       ]
                     },

@@ -175,16 +175,25 @@ describe('Specification positions', () => {
     expect(projection.actions).not.toHaveProperty('finish');
   });
 
-  it('D10: after a person finished into a `session: reuse` transition, the agent option is session-unavailable', async () => {
+  it("the Specification step prefers the requirements' Session once an agent worked there", async () => {
     const byHand = memoryDependencies(catalogue);
     await work(byHand, specification, {}, owner);
+    // A person did the requirements: the group has no Session yet, a new one is preferred.
     expect(await project(byHand, specification)).toMatchObject({
       position: {
         kind: 'ready',
         next: {
           step: { id: 'specification' },
           human: true,
-          agent: { kind: 'unavailable', reason: 'session-unavailable' },
+          agent: {
+            kind: 'available',
+            session: {
+              preferred: { kind: 'fresh' },
+              canStartFresh: true,
+              canReuseCurrent: false,
+              reuse: [],
+            },
+          },
         },
       },
       actions: { start: { step: 'specification', firstStart: false } },
@@ -194,13 +203,31 @@ describe('Specification positions', () => {
     await work(byAgent, specification, {}, claude);
     expect((await project(byAgent, specification)).position).toMatchObject({
       kind: 'ready',
-      next: { agent: { kind: 'available' } },
+      next: {
+        agent: {
+          kind: 'available',
+          session: {
+            preferred: { kind: 'reuse', sessionId: 'session-a' },
+            canStartFresh: true,
+            canReuseCurrent: true,
+            reuse: [
+              {
+                sessionId: 'session-a',
+                source: 'current',
+                origin: { step: 'requirements', stepTitle: 'Gather requirements', attempt: 1 },
+                available: true,
+                launch: { archetype: 'spec-writer', provider: 'claude', model: 'claude-opus-5-5' },
+              },
+            ],
+          },
+        },
+      },
     });
   });
 
-  // #317 (dogfood): an independent reviewer whose preferred provider has no model offered Run with
+  // #317 (dogfood): an own reviewer whose preferred provider has no model offered Run with
   // agent but no agent to pick. The owner now chooses the provider's model for a fresh Session.
-  it('an independent step whose preferred provider has no model: the owner chooses the model', async () => {
+  it('an own step whose preferred provider has no model: the owner chooses the model', async () => {
     const withoutModel: ExecutionCatalogue = {
       ...catalogue,
       archetype: (id) => {
@@ -210,7 +237,7 @@ describe('Specification positions', () => {
         return archetype && preferred
           ? {
               ...archetype,
-              independent: true,
+              sessionPolicy: 'own' as const,
               providers: archetype.providers.map((entry) =>
                 entry.provider === preferred ? { provider: preferred } : entry,
               ),
@@ -228,9 +255,8 @@ describe('Specification positions', () => {
         human: true,
         agent: {
           kind: 'available',
-          independent: true,
           modelRequired: true,
-          launch: { model: '', session: { mode: 'fresh' } },
+          launch: { model: '' },
         },
       },
     });
@@ -247,7 +273,7 @@ describe('Specification positions', () => {
 
         const { preferredProvider: _preferred, ...rest } = archetype;
 
-        return { ...rest, independent: true };
+        return { ...rest, sessionPolicy: 'own' as const };
       },
     };
     const dependencies = memoryDependencies(withoutPreference);
@@ -259,10 +285,9 @@ describe('Specification positions', () => {
       next: {
         agent: {
           kind: 'available',
-          independent: true,
           providerRequired: true,
           modelRequired: true,
-          launch: { provider: '', model: '', session: { mode: 'fresh' } },
+          launch: { provider: '', model: '' },
         },
       },
     });
@@ -290,9 +315,9 @@ describe('Specification positions', () => {
     });
   });
 
-  // The dogfood path on the shipped definitions: an agent finished into the independent review, whose
+  // The dogfood path on the shipped definitions: an agent finished into the review, whose
   // reviewer names codex without a model. Nothing continues on its own; the owner picks the model.
-  it('after an agent finished into an independent review without a model, the owner chooses it', async () => {
+  it('after an agent finished into a review without a model, the owner chooses it', async () => {
     const dependencies = memoryDependencies(catalogue);
     for (let index = 0; index < 3; index += 1) {
       await work(dependencies, specification);
@@ -305,13 +330,18 @@ describe('Specification positions', () => {
         step: { id: 'breakdown-review' },
         agent: {
           kind: 'available',
-          independent: true,
           modelRequired: true,
           launch: {
             archetype: 'reviewer',
             provider: 'codex',
             model: '',
-            session: { mode: 'fresh' },
+          },
+          // The author's Session is not the reviewer's own.
+          session: {
+            preferred: { kind: 'fresh' },
+            canStartFresh: true,
+            canReuseCurrent: false,
+            reuse: [{ source: 'current', available: false, reason: 'session-policy' }],
           },
         },
       },
@@ -433,7 +463,12 @@ describe('Task positions', () => {
               archetype: 'implementer',
               provider: 'claude',
               model: 'claude-sonnet-5-5',
-              session: { mode: 'fresh' },
+            },
+            session: {
+              preferred: { kind: 'fresh' },
+              canStartFresh: true,
+              canReuseCurrent: false,
+              reuse: [],
             },
           },
         }) as unknown,

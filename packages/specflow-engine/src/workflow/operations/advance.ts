@@ -21,7 +21,6 @@ import {
   TasksOpenError,
 } from '../tasks/tasks';
 import type { ExecutionTask, WorkflowActor, WorkflowRun, WorkflowSubject } from '../state/model';
-import { finishingSession } from './actors';
 import { pinnedDefinitionIfUnchanged } from './loaded-execution';
 import type { ExecutionWorkingSet } from './working-set';
 
@@ -59,9 +58,8 @@ export function applyEffects(
 
 /**
  * What follows a `ready` or `terminal` run, from its last event: after a finished attempt, its
- * transition and the Session that finished it (none when a person finished it, so a `reuse`
- * continuation reports `session-unavailable`); after an owner return, an owner action. The
- * archetypes are the current ones. Pure.
+ * transition (and whether an agent finished it); after an owner return, an owner action. The Session
+ * comes from the run's history (`sessionChoices`). The archetypes are the current ones. Pure.
  */
 export function continuationOf(
   run: WorkflowRun,
@@ -87,14 +85,14 @@ export function continuationOf(
 
   const arrival = lastArrival(run, definition);
   const transition = arrival?.kind === 'transition' ? arrival.transition : undefined;
-  const finishing =
-    arrival?.kind === 'transition' ? finishingSession(arrival.finishedBy) : undefined;
 
   return resolveContinuation({
     ...(transition ? { transition } : {}),
     next,
     archetypes: (id) => catalogue.archetype(id),
-    ...(finishing ? { finishing } : {}),
+    agentFinished: arrival?.kind === 'transition' && arrival.finishedBy?.class === 'agent',
+    run,
+    definition,
   });
 }
 

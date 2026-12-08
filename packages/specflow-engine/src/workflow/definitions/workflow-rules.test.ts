@@ -13,7 +13,7 @@ import type {
   WorkflowStep,
   WorkflowTransition,
 } from './model';
-import { checkWorkflow, independentSessionIssues } from './workflow-rules';
+import { checkWorkflow, sessionGroupIssues } from './workflow-rules';
 
 const workflowFile = (): WorkflowDefinitionFile => ({
   kind: 'workflow',
@@ -76,35 +76,81 @@ const [implement, review] = base().steps as [
   Extract<WorkflowStep, { kind: 'work' }>,
 ];
 
-describe('independent archetypes and owner confirmation', () => {
-  const reusing = (): WorkflowDefinition =>
+describe('session groups and owner confirmation', () => {
+  const grouped = (implementGroup: string, reviewGroup?: string): WorkflowDefinition =>
     withSteps([
-      { ...implement, transitions: [annotated(implement.transitions[0]!, { session: 'reuse' })] },
-      review,
+      { ...implement, annotations: { ...implement.annotations, sessionGroup: implementGroup } },
+      {
+        ...review,
+        annotations: {
+          ...review.annotations,
+          ...(reviewGroup !== undefined ? { sessionGroup: reviewGroup } : {}),
+        },
+      },
     ]);
+  const policies =
+    (reviewer: 'any' | 'own' | 'fresh') =>
+    (id: string): 'any' | 'own' | 'fresh' | undefined =>
+      id === 'reviewer' ? reviewer : 'any';
 
-  it('refuses a reused Session into a step of an independent archetype', () => {
-    expect(independentSessionIssues(reusing(), (id) => id === 'reviewer')).toEqual([
-      expect.objectContaining({ location: '/steps/0/transitions/0/session' }),
+  it('refuses a group on a step whose archetype always starts a new Session', () => {
+    expect(sessionGroupIssues(grouped('main', 'review'), policies('fresh'))).toEqual([
+      expect.objectContaining({ location: '/steps/1/sessionGroup' }),
     ]);
   });
 
-  it('accepts a reuse into other archetypes and a fresh Session into an independent one', () => {
-    expect(independentSessionIssues(reusing(), () => false)).toEqual([]);
-    expect(independentSessionIssues(base(), () => true)).toEqual([]);
+  it('refuses an own archetype in a group with another archetype', () => {
+    expect(sessionGroupIssues(grouped('main', 'main'), policies('own'))).toEqual([
+      expect.objectContaining({ location: '/steps/1/sessionGroup' }),
+    ]);
   });
 
-  it('the workflow kind refuses the reuse only for a valid independent archetype', () => {
+  it('accepts a group of its own for an own archetype, and any mix of any archetypes', () => {
+    expect(sessionGroupIssues(grouped('main', 'review'), policies('own'))).toEqual([]);
+    expect(sessionGroupIssues(grouped('main', 'main'), policies('any'))).toEqual([]);
+    expect(sessionGroupIssues(base(), policies('fresh'))).toEqual([]);
+  });
+
+  it('refuses a group on a human-only step', () => {
+    expect(
+      checkWorkflow(
+        withSteps([
+          implement,
+          {
+            ...review,
+            executors: ['human'],
+            annotations: { interaction: 'autonomous', sessionGroup: 'main' },
+          },
+        ]),
+      ).map((issue) => issue.location),
+    ).toEqual(['/steps/1/sessionGroup']);
+  });
+
+  it('the workflow kind judges the group only for a valid archetype', () => {
     const check = (lookup: ReferenceLookup) =>
-      workflowKind.check(reusing(), { lookup: () => lookup }) as DefinitionIssue[];
-    const independent = { state: 'valid', entity: { id: 'reviewer', independent: true } } as const;
+      workflowKind.check(grouped('main', 'main'), { lookup: () => lookup }) as DefinitionIssue[];
+    const own = { state: 'valid', entity: { id: 'reviewer', sessionPolicy: 'own' } } as const;
 
-    expect(check(independent)).toEqual([
-      expect.objectContaining({ location: '/steps/0/transitions/0/session' }),
+    expect(check(own)).toEqual([
+      expect.objectContaining({ location: '/steps/0/sessionGroup' }),
+      expect.objectContaining({ location: '/steps/1/sessionGroup' }),
     ]);
     expect(check({ state: 'valid', entity: { id: 'reviewer' } })).toEqual([]);
     expect(check({ state: 'missing' })).toEqual([]);
     expect(check({ state: 'invalid' })).toEqual([]);
+  });
+
+  it('parses the session group and omits it when absent', () => {
+    const file = workflowFile();
+    file.steps[0] = { ...file.steps[0]!, sessionGroup: 'implementation' } as (typeof file.steps)[0];
+    const parsed = parseWorkflowFile(file);
+
+    expect(parsed.steps[0]!.kind === 'work' && parsed.steps[0]!.annotations.sessionGroup).toBe(
+      'implementation',
+    );
+    expect(parsed.steps[1]!.kind === 'work' && parsed.steps[1]!.annotations).not.toHaveProperty(
+      'sessionGroup',
+    );
   });
 
   it('parses the confirmation marker and omits it when absent', () => {
@@ -209,18 +255,6 @@ describe('checkWorkflow', () => {
           },
         ]),
       '/steps/1/kind',
-    ],
-    [
-      'a reused Session for a human-only step',
-      () =>
-        withSteps([
-          {
-            ...implement,
-            transitions: [annotated(implement.transitions[0]!, { session: 'reuse' })],
-          },
-          { ...review, executors: ['human'], annotations: { interaction: 'autonomous' } },
-        ]),
-      '/steps/0/transitions/0/session',
     ],
     [
       'a return to an unknown step',
@@ -332,11 +366,6 @@ describe('checkWorkflow', () => {
 
     it.each<[string, WorkflowTransition[], string]>([
       ['a result', [{ ...finished, result: 'pass' }], '/steps/2/transitions/0'],
-      [
-        'a reused Session',
-        [annotated(finished, { session: 'reuse' })],
-        '/steps/2/transitions/0/session',
-      ],
       ['no trigger', [{ ...finished, on: undefined }], '/steps/2/transitions/0/on'],
       [
         'feedback on tasks-finished',

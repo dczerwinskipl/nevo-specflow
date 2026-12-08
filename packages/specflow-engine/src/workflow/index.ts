@@ -68,9 +68,16 @@ export {
   type AgentLaunch,
   type AttentionReason,
   type ContinuationDecision,
-  type FinishingSession,
+  type ContinuationLaunch,
   type LaunchBlocker,
 } from './continuation/resolve';
+export {
+  sessionChoices,
+  type SessionCandidate,
+  type SessionChoices,
+  type SessionRefusal,
+  type SessionSelection,
+} from './continuation/sessions';
 export {
   SPECIFICATION_BUSY_CAUSES,
   WORKFLOW_ERROR_CODES,
@@ -93,6 +100,9 @@ export {
   type AgentWorkLeftBy,
   type AgentOption,
   type AgentUnavailableReason,
+  type SessionOptions,
+  type SessionReuseOption,
+  type SessionUnavailableReason,
   type Availability,
   type PinPreview,
   type SpecificationExitActions,

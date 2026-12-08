@@ -8,12 +8,14 @@ import {
   type TerminalOutcome,
 } from '@nevo/workflow';
 import {
-  resolveContinuation,
+  resolveAgentLaunch,
+  reuseLaunch,
+  stepSessionChoices,
   type AttentionReason,
   type AgentLaunch,
-  type ContinuationDecision,
   type LaunchBlocker,
 } from '../continuation/resolve';
+import type { SessionChoices, SessionSelection } from '../continuation/sessions';
 import type { SpecificationLifecycleActions } from '../close/blockers';
 import { resolveSpecificationExecution, type ExecutionCatalogue } from '../definitions/catalogue';
 import type { TaskTypes, WorkflowDefinition, WorkflowStep } from '../definitions/model';
@@ -40,7 +42,7 @@ import {
   type ClosableTask,
   type OpenTask,
 } from '../tasks/tasks';
-import { continuationOf, waitDecision } from './advance';
+import { waitDecision } from './advance';
 import { confirmsDigestOf, resultConfirmsOf } from './confirms';
 import { deriveAttention, startBlockerAttention } from './attention';
 import type { AttentionItem } from '../attention/model';
@@ -135,7 +137,10 @@ export const AGENT_UNAVAILABLE_REASONS = [
   'archetype-missing',
   'provider-not-chosen',
   'model-missing',
-  /** D10: the transition reuses the Session, but a person finished the previous attempt. */
+  /**
+   * The Session a start would work in cannot be continued: for Continue its own Session is gone, for
+   * a new attempt the Session the owner chose (Runtime reasons in `session.reuse`).
+   */
   'session-unavailable',
 ] as const satisfies readonly (LaunchBlocker | 'not-an-executor')[];
 
@@ -167,17 +172,52 @@ export type AgentUnavailableReason =
   | (typeof RUNTIME_AGENT_UNAVAILABLE_REASONS)[number]
   | (typeof ATTEMPT_COMMIT_AGENT_UNAVAILABLE_REASONS)[number];
 
+/** Why an existing Session cannot be continued by a new attempt (the contracts document each). */
+export type SessionUnavailableReason =
+  | 'session-policy'
+  | 'provider-not-allowed'
+  | 'session-missing'
+  | 'session-busy'
+  | 'provider-not-ready';
+
 /**
- * Whether an agent could do the step, and how agent step execution would launch it: the agent role, provider,
- * model and Session the kernel's continuation resolves (D18), `independent` for a step whose
- * archetype is independent (always a fresh Session). The owner may change provider and model only
- * for a fresh Session. Never dispatched by the Engine itself.
+ * An existing Session of the run a new attempt could continue (`current`: the run's latest agent
+ * attempt's; `group`: the step's group's, when another one), whether it can be now, and the agent
+ * it runs. The Engine judges the definitions (`session-policy`, `provider-not-allowed`); the Runtime
+ * adds what only it knows (missing, busy, provider not ready).
+ */
+export interface SessionReuseOption {
+  readonly sessionId: string;
+  readonly source: 'current' | 'group';
+  readonly origin: { readonly step: string; readonly stepTitle: string; readonly attempt: number };
+  readonly available: boolean;
+  readonly reason?: SessionUnavailableReason;
+  readonly detail?: string;
+  readonly launch: AgentLaunch;
+  readonly workMode?: { readonly providerModeId: string; readonly title: string };
+}
+
+/** The Sessions a new agent attempt may work in (ADR 0030), resolved for clients. */
+export interface SessionOptions {
+  readonly preferred: SessionSelection;
+  readonly canStartFresh: boolean;
+  readonly canReuseCurrent: boolean;
+  readonly reuse: readonly SessionReuseOption[];
+}
+
+/**
+ * Whether an agent could do the step, and how agent step execution would launch it (D18): the agent
+ * of a new Session from the agent role's settings (`launch`; the owner may change provider and
+ * model), and the Sessions a new attempt may work in (`session`), resolved from the role's session
+ * policy, the step's session group and the run's history (ADR 0030). Never dispatched by the Engine
+ * itself.
  */
 export type AgentOption =
   | {
       readonly kind: 'available';
       readonly launch: AgentLaunch;
-      readonly independent?: true;
+      /** A new attempt's Session choices; absent for Continue (its own Session). */
+      readonly session?: SessionOptions;
       /**
        * The Runtime did not read the checkout for this answer (`unchecked`: the projection never runs
        * Git); its explicit check and the start judge the baseline.
@@ -231,7 +271,7 @@ export type AgentOption =
       readonly leftBy?: AgentWorkLeftBy;
       /** The launch once the blocker is resolved (a Runtime reason over a resolved launch). */
       readonly launch?: AgentLaunch;
-      readonly independent?: true;
+      readonly session?: SessionOptions;
       /**
        * What the launch leaves for the owner to choose (as on the available option); a blocker of
        * the start now does not change it.
@@ -750,7 +790,7 @@ export function withAttemptCommitWait<P extends ActionProjection>(
           reason: waiting.reason,
           ...(waiting.code !== undefined ? { detail: waiting.code } : {}),
           launch: agent.launch,
-          ...(agent.independent ? { independent: true as const } : {}),
+          ...(agent.session ? { session: agent.session } : {}),
           ...(agent.providerRequired ? { providerRequired: true as const } : {}),
           ...(agent.modelRequired ? { modelRequired: true as const } : {}),
         }
@@ -936,62 +976,101 @@ function stepOf(definition: WorkflowDefinition, id: string): WorkflowStep {
   return step;
 }
 
-const LAUNCH_BLOCKERS: ReadonlySet<string> = new Set<AgentUnavailableReason>(
-  AGENT_UNAVAILABLE_REASONS,
-);
+/** The run (absent before a first start) and definition a step's Session choices are read from. */
+interface SessionHistory {
+  readonly run?: WorkflowRun;
+  readonly definition: WorkflowDefinition;
+}
 
-/** The agent option of the next step, from the same decision a continuation makes (D10). */
+/** The Session choices as clients get them: each reuse candidate with its availability and agent. */
+export function sessionOptionsOf(
+  choices: SessionChoices,
+  archetype: Parameters<typeof reuseLaunch>[0],
+  definition: WorkflowDefinition,
+): SessionOptions {
+  const reuse = choices.reuse.map((candidate): SessionReuseOption => ({
+    sessionId: candidate.sessionId,
+    source: candidate.source,
+    origin: {
+      step: candidate.origin.step,
+      stepTitle: findStep(definition, candidate.origin.step)?.title ?? candidate.origin.step,
+      attempt: candidate.origin.attempt,
+    },
+    available: candidate.refusal === undefined,
+    ...(candidate.refusal !== undefined ? { reason: candidate.refusal } : {}),
+    launch: reuseLaunch(archetype, candidate),
+  }));
+
+  return {
+    preferred: choices.preferred,
+    canStartFresh: true,
+    canReuseCurrent: reuse.some((entry) => entry.source === 'current' && entry.available),
+    reuse,
+  };
+}
+
+/**
+ * The agent option of a step a new attempt would start (D10, ADR 0030): the agent of a new Session
+ * from the archetype's settings (what it leaves empty the owner chooses at the start), and the
+ * Sessions the attempt may work in, from the same resolution the start checks.
+ */
 function agentOptionOf(
-  decision: ContinuationDecision,
+  step: WorkflowStep,
   catalogue: Pick<ExecutionCatalogue, 'archetype'>,
+  history: SessionHistory,
 ): AgentOption {
-  const available = (launch: AgentLaunch, unassigned = false): AgentOption => ({
-    kind: 'available',
-    launch,
-    ...(catalogue.archetype(launch.archetype)?.independent === true
-      ? { independent: true as const }
-      : {}),
-    ...(unassigned && launch.provider === '' ? { providerRequired: true as const } : {}),
-    ...(unassigned ? { modelRequired: true as const } : {}),
-  });
-  if (decision.kind === 'continue') {
-    return available(decision.launch);
+  if (step.kind !== 'work') {
+    throw new WorkflowError(
+      'WORKFLOW_STATE_CORRUPT',
+      'The next step of the run is not a work step.',
+    );
   }
 
-  if (decision.kind === 'attention') {
-    if (decision.reason === 'human-step') {
-      return { kind: 'unavailable', reason: 'not-an-executor' };
-    }
-
-    if (decision.suggestion) {
-      return available(decision.suggestion);
-    }
-
-    // The archetype's agent is a suggestion: where it leaves the provider or the model of a fresh
-    // Session empty, the owner chooses them for this start instead of being told no agent is
-    // chosen (#317, dogfood: an independent review step offered an agent but none could be picked).
-    if (decision.unassigned) {
-      return available(decision.unassigned, true);
-    }
-
-    const reason = decision.blocker ?? decision.reason;
-    if (LAUNCH_BLOCKERS.has(reason)) {
-      return { kind: 'unavailable', reason: reason as AgentUnavailableReason };
-    }
+  if (!step.executors.includes('agent')) {
+    return { kind: 'unavailable', reason: 'not-an-executor' };
   }
 
-  throw new WorkflowError('WORKFLOW_STATE_CORRUPT', 'The next step of the run is not a work step.');
+  const archetypeId = step.annotations.archetype ?? '';
+  const archetype = catalogue.archetype(archetypeId);
+  const fresh = resolveAgentLaunch(archetypeId, archetype);
+  if (!archetype) {
+    return { kind: 'unavailable', reason: 'archetype-missing' };
+  }
+
+  const session = sessionOptionsOf(
+    stepSessionChoices(history, step, archetype),
+    archetype,
+    history.definition,
+  );
+  if (fresh.kind === 'launch') {
+    return { kind: 'available', launch: fresh.launch, session };
+  }
+
+  // The archetype's agent is a suggestion: where it leaves the provider or the model of a new
+  // Session empty, the owner chooses them for this start instead of being told no agent is chosen
+  // (#317).
+  if (fresh.unassigned) {
+    return {
+      kind: 'available',
+      launch: fresh.unassigned,
+      ...(fresh.unassigned.provider === '' ? { providerRequired: true as const } : {}),
+      modelRequired: true,
+      session,
+    };
+  }
+
+  return { kind: 'unavailable', reason: fresh.reason, session };
 }
 
 function startable(
   step: WorkflowStep,
-  decision: ContinuationDecision,
   catalogue: Pick<ExecutionCatalogue, 'archetype'>,
+  history: SessionHistory,
 ): StartableStep {
   return {
     step: describeStep(step),
     human: step.kind === 'work' && step.executors.includes('human'),
-    agent: agentOptionOf(decision, catalogue),
+    agent: agentOptionOf(step, catalogue, history),
   };
 }
 
@@ -1083,15 +1162,7 @@ function firstStepOf(
 ): Promise<StartableStep> {
   const entry = stepOf(definition, definition.entryStep);
 
-  return withEntryGates(
-    gates,
-    entry,
-    startable(
-      entry,
-      resolveContinuation({ next: entry, archetypes: (id) => catalogue.archetype(id) }),
-      catalogue,
-    ),
-  );
+  return withEntryGates(gates, entry, startable(entry, catalogue, { definition }));
 }
 
 /** A first start: `not-started` with its preview, or `blocked` with the preview. */
@@ -1290,7 +1361,7 @@ async function runProjection(
     const next = await withEntryGates(
       input.gates,
       ready,
-      startable(ready, continuationOf(run, definition, input.catalogue), input.catalogue),
+      startable(ready, input.catalogue, { run, definition }),
     );
     const blockers = [...(await input.startBlockers()), ...entryGateBlockers(next)];
 
@@ -1376,13 +1447,7 @@ async function runProjection(
             handToAgent: {
               step: step.id,
               attempt: attempt.attempt,
-              agent: agentOptionOf(
-                resolveContinuation({
-                  next: step,
-                  archetypes: (id) => input.catalogue.archetype(id),
-                }),
-                input.catalogue,
-              ),
+              agent: agentOptionOf(step, input.catalogue, { run, definition }),
             },
           }
         : {}),

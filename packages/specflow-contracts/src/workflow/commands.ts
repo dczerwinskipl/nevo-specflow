@@ -14,6 +14,7 @@ import {
   ExitBlockerSchema,
   LAUNCH_BLOCKERS,
   LaunchSchema,
+  SessionSelectionSchema,
   GateStatusSchema,
   OpenTaskSchema,
   WorkflowActorSchema,
@@ -720,9 +721,11 @@ export type WorkflowError = Static<typeof WorkflowErrorSchema>;
  * a new attempt of `expected.step`; with it (Continue) a new Turn of that active agent attempt in
  * its own Session. With `expected.handOver` (Hand to agent, `actions.handToAgent`), `expected.attempt`
  * is the owner's active attempt: it ends handed to the agent and the agent's next attempt of the
- * step starts, like a new attempt (a fresh Session unless the step continues one). `provider`, `model` and `effort` choose the agent of a fresh Session only (the
- * projection's `agent.launch` is the default); a continued Session keeps its own, and naming them
- * then is refused. `message` is the owner's note to the agent, after the brief. The actor is the
+ * step starts, like a new attempt. `session` chooses where a new attempt works: a new Session or an
+ * existing one the projection offers; it is part of the request's content, so the same `requestId`
+ * with another `session` is a conflict. `provider`, `model` and `effort` choose the agent of a new
+ * Session only (the projection's `agent.launch` is the default); a continued Session keeps its own,
+ * and naming them then is refused. `message` is the owner's note to the agent, after the brief. The actor is the
  * authenticated caller; the agent's actor comes from the Session, never from the body.
  */
 export { AGENT_OWNER_NOTE_MAX_LENGTH };
@@ -739,6 +742,12 @@ export const AgentStepExecutionRequestSchema = Type.Object(
       },
       { additionalProperties: false },
     ),
+    /**
+     * Where a new attempt works (required for a new attempt, refused with Continue): a new Session,
+     * or an existing one the projection's `agent.session.reuse` offers as available. Never replaced
+     * by another: a Session that cannot be continued refuses the start.
+     */
+    session: Type.Optional(SessionSelectionSchema),
     provider: Type.Optional(Type.String({ minLength: 1, maxLength: 128 })),
     model: Type.Optional(Type.String({ minLength: 1, maxLength: 256 })),
     effort: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),

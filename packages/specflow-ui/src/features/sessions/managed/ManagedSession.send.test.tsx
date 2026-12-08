@@ -506,7 +506,7 @@ describe("the Composer of an open agent attempt's Session", () => {
   });
 
   it.each([
-    ['the agent is stopped and its provider cannot run a Turn', false, 'Continue'],
+    ['the agent is stopped and its provider cannot run a Turn', false, 'Resume with a message'],
     ['the outcome of its Turn is unknown', true, 'Send'],
   ] as const)('takes no message while the Runtime refuses one (%s)', async (_, running, action) => {
     const start = vi.fn<ManagedSessionsApi['start']>();
@@ -554,7 +554,7 @@ describe("the Composer of an open agent attempt's Session", () => {
     await settle();
 
     expect(screen.queryByLabelText('Message')).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Continue' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Resume with a message' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Send' })).toBeNull();
   });
 
@@ -664,7 +664,7 @@ describe("the Composer of an open agent attempt's Session", () => {
     const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
     expect(editor.placeholder).toMatch(/^Message /);
     fireEvent.change(editor, { target: { value: 'Please continue with the tests.' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resume with a message' }));
     await settle();
 
     expect(start.mock.calls[0]![1]).toMatchObject({ agentAttempt: { attemptId: ATTEMPT } });
@@ -681,7 +681,7 @@ describe("the Composer of an open agent attempt's Session", () => {
     await settle();
     const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
     fireEvent.change(editor, { target: { value: 'Too late?' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resume with a message' }));
     await settle();
 
     expect(screen.getByText(copy)).toBeTruthy();

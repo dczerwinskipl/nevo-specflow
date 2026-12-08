@@ -9,12 +9,13 @@ import { taskKeys } from '../queries';
 import { invalidateAfterTaskChange, taskAuthoringKeys } from './queries';
 
 /** What the owner may do with one Task now (lifecycle actions and the start blockers). */
-export function useTaskActions(specId: string, taskId: string) {
+export function useTaskActions(specId: string, taskId: string, enabled = true) {
   const { taskAuthoringApi } = useAppServices();
 
   return useQuery({
     queryKey: taskAuthoringKeys.taskActions(specId, taskId),
     queryFn: ({ signal }) => taskAuthoringApi.taskActions(specId, taskId, signal),
+    enabled,
   });
 }
 

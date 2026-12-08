@@ -2228,7 +2228,7 @@
     },
     "composerPlaceholder": "Message {{agent}}…",
     "composerPlaceholderWorking": "Add an instruction for {{agent}}…",
-    "continueAttempt": "Continue",
+    "continueAttempt": "Resume with a message",
     "attemptMessage": {
       "state": {
         "queued": "Queued",
@@ -3343,14 +3343,14 @@
         "next": "Resume agent lets the agent fix this in the same session. Take over to fix it yourself."
       },
       "changed": {
-        "title_one": "The agent cannot continue: {{count}} file changed since it stopped.",
-        "title_few": "The agent cannot continue: {{count}} files changed since it stopped.",
-        "title_many": "The agent cannot continue: {{count}} files changed since it stopped.",
-        "title_other": "The agent cannot continue: {{count}} files changed since it stopped.",
-        "body": "SpecFlow never counts someone else’s edits as the agent’s work. Undo these changes, or commit them yourself (they become your commit, not the agent’s), then continue. Or take over and finish the step yourself."
+        "title_one": "The agent cannot resume: {{count}} file changed since it stopped.",
+        "title_few": "The agent cannot resume: {{count}} files changed since it stopped.",
+        "title_many": "The agent cannot resume: {{count}} files changed since it stopped.",
+        "title_other": "The agent cannot resume: {{count}} files changed since it stopped.",
+        "body": "SpecFlow never counts someone else’s edits as the agent’s work. Undo these changes, or commit them yourself (they become your commit, not the agent’s), then resume the agent. Or take over and finish the step yourself."
       },
       "gone": {
-        "title": "The agent cannot continue: its session no longer exists.",
+        "title": "The agent cannot resume: its session no longer exists.",
         "body": "SpecFlow does not start another session in its place. Take over to finish the step yourself, or return to an earlier step from the menu."
       },
       "takeOver": "Take over",
@@ -3408,6 +3408,28 @@
           "input": "Open the session"
         }
       }
+    },
+    "sessionNotice": {
+      "state": {
+        "stopped": "Attempt {{attempt}} · Interrupted",
+        "refused": "Attempt {{attempt}} · Result not accepted",
+        "missing": "Attempt {{attempt}} · Did not start"
+      },
+      "withMessage": "You can also resume with a message.",
+      "showStep": "Show the step",
+      "blocked": {
+        "title": "The agent cannot resume",
+        "changed_one": "{{count}} file changed since it stopped.",
+        "changed_few": "{{count}} files changed since it stopped.",
+        "changed_many": "{{count}} files changed since it stopped.",
+        "changed_other": "{{count}} files changed since it stopped.",
+        "gone": "Its session no longer exists.",
+        "details": "Blocker details"
+      },
+      "elsewhere": "This step goes on in another session.",
+      "chatHere": "A message sent here starts an ordinary conversation; it does not resume the step.",
+      "openElsewhere": "Go to the session",
+      "composerBlocked": "Resume is blocked — see above."
     },
     "confirmation": {
       "line": "Waiting for your confirmation · the agent finished {{at}}",

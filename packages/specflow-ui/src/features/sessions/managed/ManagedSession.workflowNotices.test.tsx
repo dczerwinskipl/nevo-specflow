@@ -1,0 +1,235 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { AppShell, AppWorkspaceProvider } from '@nevo/ui';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
+import type { ManagedSessionsApi } from './api';
+import { ApiError } from '../../../api';
+import { contributeTo } from '../../../app/ui-modules/contracts';
+import { createUiRegistry } from '../../../app/ui-modules/registry';
+import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
+import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
+import { NotificationProvider } from '../../../shared/notifications/notifications';
+import { installWorkspaceWidth } from '../../../test-support/workspaceWidth.test-support';
+import {
+  sessionWorkflowNotices,
+  type SessionWorkflowNoticeContext,
+} from '../extensions/sessionWorkflowNotices';
+import { ManagedSession } from './ManagedSession';
+import { fixtureSessionId } from './managedSession.stories-support';
+import {
+  attemptStoppedSnapshot,
+  attemptWorkingSnapshot,
+  transcriptApi,
+} from './managedSession.transcript.stories-support';
+
+beforeEach(() => {
+  Element.prototype.scrollIntoView = () => undefined;
+  Element.prototype.scrollTo = () => undefined;
+  window.scrollTo = () => undefined;
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+    addListener: vi.fn(),
+    removeListener: vi.fn(),
+    dispatchEvent: () => false,
+    onchange: null,
+  }));
+});
+afterEach(() => {
+  cleanup();
+  sessionStorage.clear();
+  vi.unstubAllGlobals();
+});
+
+let release: (() => void) | undefined;
+let unblock: (() => void) | undefined;
+
+/** A contributed notice that shows what the Session screen gave it, and can hold its Composer. */
+function ProbeNotice(context: SessionWorkflowNoticeContext) {
+  return (
+    <>
+      <p data-testid="probe">{JSON.stringify(context)}</p>
+      <button type="button" onClick={() => (release = context.holdComposer())}>
+        Hold
+      </button>
+      <button
+        type="button"
+        onClick={() => (unblock = context.blockComposer('Resume is blocked — see above.'))}
+      >
+        Block
+      </button>
+    </>
+  );
+}
+
+const modules = createUiRegistry(
+  [sessionWorkflowNotices],
+  [
+    {
+      id: 'probe',
+      contributions: [
+        contributeTo(sessionWorkflowNotices, { id: 'probe', Component: ProbeNotice }),
+      ],
+    },
+  ],
+);
+
+function renderSession(
+  snapshot: SessionSnapshot,
+  workflowSpecification?: { specId: string; collection: 'current' | 'archive' },
+  start?: ManagedSessionsApi['start'],
+) {
+  installWorkspaceWidth(1280);
+  render(
+    <LocalizationProvider instance={createSpecFlowI18n('en')}>
+      <QueryClientProvider client={new QueryClient()}>
+        <UiModulesProvider modules={modules}>
+          <NotificationProvider>
+            <AppShell navigation={<div>Navigation</div>}>
+              <AppWorkspaceProvider>
+                <ManagedSession
+                  sessionId={fixtureSessionId}
+                  owner="owner-1"
+                  api={{ ...transcriptApi(snapshot), ...(start ? { start } : {}) }}
+                  {...(workflowSpecification ? { workflowSpecification } : {})}
+                />
+              </AppWorkspaceProvider>
+            </AppShell>
+          </NotificationProvider>
+        </UiModulesProvider>
+      </QueryClientProvider>
+    </LocalizationProvider>,
+  );
+}
+
+const specification = { specId: 'spec-converge', collection: 'current' as const };
+const stopped = () => {
+  const served = attemptStoppedSnapshot();
+
+  return {
+    ...served,
+    session: { ...served.session, agentStep: { ...served.session.agentStep!, taskId: 't-1' } },
+  };
+};
+
+describe('notices about the workflow step a Session was made for', () => {
+  it('gives the contributed notice the Specification, the step and the Session’s own state', async () => {
+    renderSession(stopped(), specification);
+
+    const probe = await screen.findByTestId('probe');
+    expect(JSON.parse(probe.textContent ?? '')).toEqual({
+      sessionId: fixtureSessionId,
+      specId: 'spec-converge',
+      collection: 'current',
+      step: { stepId: 'design', taskId: 't-1' },
+      // The agent stopped and its attempt is open: a message continues it.
+      messageContinuesAttempt: true,
+      composerBusy: false,
+      canManage: true,
+    });
+  });
+
+  it('names the running Turn, while a message no longer continues the attempt', async () => {
+    renderSession(attemptWorkingSnapshot(), specification);
+
+    const probe = await screen.findByTestId('probe');
+    expect(JSON.parse(probe.textContent ?? '')).toMatchObject({
+      runningTurnId: expect.any(String) as string,
+      messageContinuesAttempt: false,
+    });
+  });
+
+  it('shows none for a Session without a Specification', async () => {
+    renderSession(stopped());
+
+    await screen.findByLabelText('Message');
+    expect(screen.queryByTestId('probe')).toBeNull();
+  });
+
+  it('shows none for a Session not made for a workflow step', async () => {
+    const served = stopped();
+    const { agentStep: _agentStep, ...session } = served.session;
+    renderSession({ ...served, session }, specification);
+
+    await screen.findByLabelText('Message');
+    expect(screen.queryByTestId('probe')).toBeNull();
+  });
+
+  it('holds the Composer while the notice resumes the agent, and lets it go after', async () => {
+    renderSession(stopped(), specification);
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    fireEvent.change(editor, { target: { value: 'Please go on.' } });
+    const send = () =>
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Resume with a message' });
+    expect(send().disabled).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hold' }));
+    expect(send().disabled).toBe(true);
+    act(() => release?.());
+
+    expect(send().disabled).toBe(false);
+  });
+
+  it('tells the notice the Composer is busy while its message to the attempt is unanswered', async () => {
+    const start = vi.fn<ManagedSessionsApi['start']>(() => new Promise(() => undefined));
+    renderSession(stopped(), specification, start);
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    fireEvent.change(editor, { target: { value: 'Please go on.' } });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Resume with a message' }));
+
+    await waitFor(() =>
+      expect(JSON.parse(screen.getByTestId('probe').textContent ?? '')).toMatchObject({
+        composerBusy: true,
+      }),
+    );
+  });
+
+  it('while the notice says the agent cannot resume: typing stays, a new message is not sent', async () => {
+    const start = vi.fn<ManagedSessionsApi['start']>(() => new Promise(() => undefined));
+    renderSession(stopped(), specification, start);
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    const send = () =>
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Resume with a message' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Block' }));
+    expect(editor.placeholder).toBe('Resume is blocked — see above.');
+    fireEvent.change(editor, { target: { value: 'Please go on.' } });
+    expect(editor.value).toBe('Please go on.');
+    expect(send().disabled).toBe(true);
+    fireEvent.submit(editor.closest('form')!);
+    expect(start).not.toHaveBeenCalled();
+
+    // The notice no longer says so: the message may resume the agent again.
+    act(() => unblock?.());
+    expect(send().disabled).toBe(false);
+    fireEvent.click(send());
+    await waitFor(() => expect(start).toHaveBeenCalledOnce());
+  });
+
+  it('still retries a kept request while the agent cannot resume: it was sent before', async () => {
+    const start = vi.fn<ManagedSessionsApi['start']>().mockRejectedValue(
+      new ApiError({
+        kind: 'timeout',
+        operation: 'sessions.start',
+        outcome: 'unknown',
+        retryable: true,
+      }),
+    );
+    renderSession(stopped(), specification, start);
+    const editor = await screen.findByLabelText<HTMLTextAreaElement>('Message');
+    fireEvent.change(editor, { target: { value: 'Please go on.' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Resume with a message' }));
+    const retry = await screen.findByRole('button', { name: 'Retry sending' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Block' }));
+    fireEvent.click(retry);
+
+    await waitFor(() => expect(start).toHaveBeenCalledTimes(2));
+    expect(start.mock.calls[1]).toEqual(start.mock.calls[0]);
+  });
+});

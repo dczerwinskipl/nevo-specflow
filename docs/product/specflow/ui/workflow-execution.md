@@ -661,6 +661,65 @@ Every other subject in the same checkout shows one note above its own content in
   Specification's own documents are named, not linked) and counts the other changed files; **See the
   attempt** opens the Task or Specification history and does not scroll to the attempt.
 
+### Continue from the agent's Session
+
+The agent's Session is where the owner works with it, so a stopped attempt is continued there too
+(#316), without going back to the Specification or Task. Above the Session's Composer, one compact
+notice reads the subject's workflow projection (the Task's when the Session was made for a Task's
+step, else the Specification's) and offers what the Now block offers, with the same command and
+eligibility (`continuableAttemptOf`, shared with the Now block). It is a place for the action, not a
+repeat of the conversation: no stop time and no "the agent stopped" sentence, which the transcript
+already shows. Each state is the same small composition: a title, quiet lines under it, the actions,
+and optional details folded away; at most one icon.
+
+- **The agent can be resumed** (the projection's active attempt works in this Session, no Turn runs
+  in it): the step title; "Attempt 2 · Interrupted" (or "· Result not accepted", or "· Did not
+  start"); "You can also resume with a message." while a Composer message would continue the
+  attempt; **Resume agent** (or **Retry start**) as the primary action and **Show the step** as a
+  quiet text action (the Specification Overview or the Task, where the reasons, the kept work and
+  Take over are). Resume agent continues the attempt the owner was shown (`expected` step and
+  attempt) without a message; the Composer's send in that state is labelled **Resume with a
+  message** and continues the same attempt with it. A Continue that went through stays in this
+  Session; one whose answer names another Session opens that Session, unless the owner left
+  meanwhile.
+- **One continue at a time.** While Resume agent is being sent the Composer cannot send (the
+  Session feed holds it until the answer); while the Composer's own send is in flight, kept for a
+  retry, or its outcome is unknown, Resume agent is disabled.
+- **The agent cannot resume** (Continue refused, before or after the click): the title "The agent
+  cannot resume", one line ("2 files changed since it stopped.", "Its session no longer exists.",
+  or the Now block's one-line reason), **Check again** and **Show the step**, and **Blocker
+  details** folding only what the line above does not say: the changed files and how to resolve
+  them ("…then resume the agent"; no repeated headline, no second icon). The details scroll inside
+  a capped height (30% of the viewport), so a long file list never pushes the Composer off a short
+  screen (a phone with its keyboard open, landscape). No Resume agent while a refusal is shown.
+  Check again says "Checking…" (busy, disabled) while it reads the projection again, then drops a
+  refusal a Continue answered with, as the Now block does: what still refuses is said again by the
+  new read, or by the next Continue, which verifies it anew. Collapsed it stays a few lines on a
+  phone, however many files changed.
+- **The Composer while the agent cannot resume.** A message would try to resume the same attempt,
+  so the Composer sends no new message then: typing stays possible (the draft is kept), Send is
+  disabled, and the empty field reads "Resume is blocked — see above." instead of its usual
+  placeholder, pointing at the notice that says why. A request kept from an earlier send (its answer
+  was lost) is still retried: it was sent before, and its retry runs it at most once. Once the
+  refusal is gone (Check again, or a new read), the Composer resumes with a message again.
+- **The step goes on in another Session** (the active attempt of the same step works elsewhere):
+  the step title, "This step goes on in another session.", and **Go to the session**. A message sent
+  in this Session then starts an ordinary conversation Turn (with no open attempt here, the Runtime
+  does not route it to the step), and the notice says so. While this state is shown, the notice
+  reads the projection again every 30 seconds (only that one query, not while the tab is hidden),
+  so it gives way once the step ends or comes back here.
+- **View-only** (the Session's `manage` capability is off): the step title and its state with Show
+  the step; no Resume agent, Check again or "resume with a message" line. The Session's own
+  view-only line explains why.
+- **Nothing** while the agent works or waits for the owner (the Session's own question or
+  permission prompt answers it), while it is stopping, while its outcome is unknown (the Session's
+  unknown-outcome alert), while its result is being applied or a Return waits for it, once the
+  attempt is over, and for a standalone or archived Session or an archived Specification (whose
+  workflow is not read). The notice reads the projection again when a Turn starts or ends in the
+  Session, and polls as the Now block does only for this Session's attempt while no Turn runs. A
+  provider stop cause (for example a quota) is the Turn outcome's own message in the conversation;
+  the notice does not repeat it.
+
 ### The attempt commit
 
 When an agent attempt finishes, SpecFlow commits its work as one commit on the specification's

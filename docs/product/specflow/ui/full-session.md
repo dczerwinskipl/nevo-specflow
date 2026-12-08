@@ -344,7 +344,7 @@ RESULT                        Copy    the original output, verbatim, no gutter
     **Message Claude Code…** otherwise. The work mode and Model pickers are off: the attempt keeps
     its own agent, model and mode, and the message carries no override.
   - The one action: **Stop** while the agent works and nothing is typed, **Send** once a message is
-    typed, **Continue** while the agent is stopped (the message continues the attempt).
+    typed, **Resume with a message** while the agent is stopped (the message continues the attempt).
   - Each message to the attempt says its state under its bubble: **Queued**, **Delivered** or **Not
     delivered**, never read or unread. What the state means is its tooltip (and accessible name),
     not a line under every message: Queued says when the agent gets it (at its next step, when it
@@ -373,6 +373,18 @@ RESULT                        Copy    the original output, verbatim, no gutter
     became unknown, stays listed as Queued: it is never sent by itself while the outcome is unknown,
     and the next Continue after the check carries it.
   - Take over stays the explicit action on the Specification.
+- **Workflow step notice.** In a Session made for a workflow step (`session.agentStep`, of a
+  Specification the association names), the workflow adds one notice above the Composer about that
+  step ([Continue from the agent's Session](workflow-execution.md#continue-from-the-agents-session)):
+  **Resume agent** (or **Retry start**) when this Session's attempt stopped, why the agent cannot
+  resume (with Check again and the details folded away), or **Go to the session** the step goes on
+  in. The Session screen only places it (the `sessionWorkflowNotices` extension point) and gives it
+  the Session's state: whether a message continues the attempt, whether the Composer is busy, the
+  `manage` capability, a hold that keeps the Composer from sending while the notice resumes the
+  agent, and a block with a short reason while the notice says the agent cannot resume: the
+  Composer then sends no new message to the stopped attempt (typing stays, a kept request is still
+  retried) and shows the reason as its placeholder. The notice reads the step's workflow itself and shows nothing otherwise, never for a
+  standalone or archived Session.
 - Model and effort are one picker; effort appears only when the provider allows the override. A
   provider without models or without the model override renders no picker.
 - **Refused vs unknown outcome.** A definitely refused Send (any 4xx, including a start's 409

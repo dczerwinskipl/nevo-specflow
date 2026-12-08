@@ -248,7 +248,7 @@ export const ContinueRefusedFilesChanged: Story = {
     const now = await findNow(canvasElement);
     const alert = await within(now).findByRole('alert', {}, wait);
     await expect(
-      within(alert).getByText('The agent cannot continue: 2 files changed since it stopped.'),
+      within(alert).getByText('The agent cannot resume: 2 files changed since it stopped.'),
     ).toBeVisible();
     await expect(within(alert).getByText('src/auth/refresh.ts')).toBeVisible();
     await expect(within(alert).getByText(/never counts someone else’s edits/)).toBeVisible();

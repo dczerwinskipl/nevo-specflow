@@ -26,6 +26,18 @@ export interface FeedState {
   historyBusy: boolean;
   historyError: boolean;
   commandBusy: boolean;
+  /**
+   * Another view's command on the Session's agent attempt is in flight (the workflow step notice's
+   * Resume agent, `holdAttempt`): the Composer sends nothing meanwhile, so the two never race to
+   * continue the same attempt.
+   */
+  attemptHeld: boolean;
+  /**
+   * Another view says the Session's agent attempt cannot be continued now (the workflow step
+   * notice shows why, `blockAttempt`): its short reason. A new message to the stopped attempt is
+   * not sent meanwhile; typing stays possible, and so does the retry of a kept request.
+   */
+  attemptBlocked?: string;
   commandError: boolean;
   /**
    * Why the last Send was not delivered, said in the Composer: `unconfirmed` while the exact
@@ -215,12 +227,17 @@ export function createSessionFeed(
   // One request id per unknown Turn, kept only across an unconfirmed attempt.
   let reconcileAttempt: { turnId: string; requestId: string } | undefined;
   let reconcileToken = 0;
+  // Commands of other views on the agent attempt in flight (`holdAttempt`).
+  let holds = 0;
+  // Reasons other views gave for blocking a new message to the attempt (`blockAttempt`).
+  const blocks = new Map<symbol, string>();
 
   let state: FeedState = {
     connection: 'loading',
     historyBusy: false,
     historyError: false,
     commandBusy: false,
+    attemptHeld: false,
     commandError: false,
     away: false,
     detached: false,
@@ -437,7 +454,7 @@ export function createSessionFeed(
    * would not inherit by itself (the catalogue default), so what is shown is what is sent.
    */
   async function send(workModeDefault?: FeedState['workModeOverride']) {
-    if (state.commandBusy) {
+    if (state.commandBusy || state.attemptHeld) {
       return;
     }
 
@@ -445,6 +462,16 @@ export function createSessionFeed(
     const attempt = state.snapshot?.session.agentAttempt?.open
       ? state.snapshot.session.agentAttempt
       : undefined;
+    // A new message would continue a stopped attempt another view says cannot be continued now.
+    if (
+      !state.pending &&
+      attempt &&
+      !state.snapshot?.activeTurn &&
+      state.attemptBlocked !== undefined
+    ) {
+      return;
+    }
+
     const request =
       state.pending ??
       (attempt
@@ -692,6 +719,51 @@ export function createSessionFeed(
       return () => workListeners.delete(listener);
     },
     connect,
+    /**
+     * Another view sends a command on the Session's agent attempt: the Composer sends nothing until
+     * every hold is released (each release acts once).
+     */
+    holdAttempt() {
+      holds += 1;
+      notify({ ...state, attemptHeld: true });
+      let released = false;
+
+      return () => {
+        if (released) {
+          return;
+        }
+
+        released = true;
+        holds -= 1;
+        notify({ ...state, attemptHeld: holds > 0 });
+      };
+    },
+    /**
+     * Another view says the stopped agent attempt cannot be continued now, with a short reason the
+     * Composer shows: no new message continues it until every block is released (each release acts
+     * once). A kept request is still retried: it was sent before.
+     */
+    blockAttempt: (reason: string) => {
+      const token = Symbol('block');
+      blocks.set(token, reason);
+      notify({ ...state, attemptBlocked: reason });
+
+      return () => {
+        if (!blocks.delete(token)) {
+          return;
+        }
+
+        const next: FeedState = { ...state };
+        const latest = [...blocks.values()].at(-1);
+        if (latest === undefined) {
+          delete next.attemptBlocked;
+        } else {
+          next.attemptBlocked = latest;
+        }
+
+        notify(next);
+      };
+    },
     disconnect() {
       generation++;
       controller?.abort();

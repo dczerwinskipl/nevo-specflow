@@ -2228,7 +2228,7 @@
     },
     "composerPlaceholder": "Napisz do {{agent}}…",
     "composerPlaceholderWorking": "Dodaj instrukcję dla {{agent}}…",
-    "continueAttempt": "Kontynuuj",
+    "continueAttempt": "Wznów z wiadomością",
     "attemptMessage": {
       "state": {
         "queued": "W kolejce",
@@ -3343,14 +3343,14 @@
         "next": "„Wznów agenta” pozwala agentowi to poprawić w tej samej sesji. „Przejmij”, aby poprawić to samodzielnie."
       },
       "changed": {
-        "title_one": "Agent nie może kontynuować: od jego zatrzymania zmienił się {{count}} plik.",
-        "title_few": "Agent nie może kontynuować: od jego zatrzymania zmieniły się {{count}} pliki.",
-        "title_many": "Agent nie może kontynuować: od jego zatrzymania zmieniło się {{count}} plików.",
-        "title_other": "Agent nie może kontynuować: od jego zatrzymania zmieniło się {{count}} pliku.",
-        "body": "SpecFlow nigdy nie uznaje cudzych zmian za pracę agenta. Cofnij te zmiany albo zatwierdź je samodzielnie (staną się Twoim commitem, nie agenta), a potem kontynuuj. Albo przejmij i dokończ krok samodzielnie."
+        "title_one": "Nie można wznowić agenta: od jego zatrzymania zmienił się {{count}} plik.",
+        "title_few": "Nie można wznowić agenta: od jego zatrzymania zmieniły się {{count}} pliki.",
+        "title_many": "Nie można wznowić agenta: od jego zatrzymania zmieniło się {{count}} plików.",
+        "title_other": "Nie można wznowić agenta: od jego zatrzymania zmieniło się {{count}} pliku.",
+        "body": "SpecFlow nigdy nie uznaje cudzych zmian za pracę agenta. Cofnij te zmiany albo zatwierdź je samodzielnie (staną się Twoim commitem, nie agenta), a potem wznów agenta. Albo przejmij i dokończ krok samodzielnie."
       },
       "gone": {
-        "title": "Agent nie może kontynuować: jego sesja już nie istnieje.",
+        "title": "Nie można wznowić agenta: jego sesja już nie istnieje.",
         "body": "SpecFlow nie uruchamia innej sesji w jej miejsce. Przejmij, aby dokończyć krok samodzielnie, albo wróć do wcześniejszego kroku z menu."
       },
       "takeOver": "Przejmij",
@@ -3408,6 +3408,28 @@
           "input": "Otwórz sesję"
         }
       }
+    },
+    "sessionNotice": {
+      "state": {
+        "stopped": "Podejście {{attempt}} · Przerwane",
+        "refused": "Podejście {{attempt}} · Wynik nieprzyjęty",
+        "missing": "Podejście {{attempt}} · Nie uruchomiło się"
+      },
+      "withMessage": "Możesz też wznowić wiadomością.",
+      "showStep": "Pokaż krok",
+      "blocked": {
+        "title": "Nie można wznowić agenta",
+        "changed_one": "Od zatrzymania zmienił się {{count}} plik.",
+        "changed_few": "Od zatrzymania zmieniły się {{count}} pliki.",
+        "changed_many": "Od zatrzymania zmieniło się {{count}} plików.",
+        "changed_other": "Od zatrzymania zmieniło się {{count}} pliku.",
+        "gone": "Jego sesja już nie istnieje.",
+        "details": "Szczegóły blokady"
+      },
+      "elsewhere": "Krok jest kontynuowany w innej sesji.",
+      "chatHere": "Wiadomość wysłana tutaj rozpocznie zwykłą rozmowę i nie wznowi kroku.",
+      "openElsewhere": "Przejdź do sesji",
+      "composerBlocked": "Wznowienie zablokowane — powód wyżej."
     },
     "confirmation": {
       "line": "Czeka na Twoje potwierdzenie · agent skończył {{at}}",

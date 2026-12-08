@@ -52,11 +52,14 @@ export interface RejectRequest {
  * result. Every command refreshes the subject afterwards (a refusal usually means the position moved).
  * `continueIntent` (the screen's): what a Continue or Retry start that answered does, settled at
  * mutation level before the refresh, whether or not the control that sent it is still shown.
+ * `continueHold`: taken while a Continue or Retry start is in flight and released once it settled,
+ * also at mutation level (the agent's Session holds its Composer with it).
  */
 export function useAgentAttemptCommands(
   subject: WorkflowSubjectRef,
   headingId?: string,
   continueIntent?: StartedSessionIntent<AgentStepExecutionResult>,
+  continueHold?: () => () => void,
 ) {
   const { workflowExecutionApi, managedSessionsApi } = useAppServices();
   const queryClient = useQueryClient();
@@ -108,10 +111,11 @@ export function useAgentAttemptCommands(
         expected,
         ...(note !== undefined ? { message: note } : {}),
       }),
-    onMutate: () => continueIntent?.arm(),
-    onSuccess: (result, _request, token) => continueIntent?.settle(token, result),
-    onError: (_error, _request, token) => continueIntent?.release(token),
-    onSettled: (_result, error) => {
+    onMutate: () => ({ token: continueIntent?.arm(), release: continueHold?.() }),
+    onSuccess: (result, _request, context) => continueIntent?.settle(context?.token, result),
+    onError: (_error, _request, context) => continueIntent?.release(context?.token),
+    onSettled: (_result, error, _request, context) => {
+      context?.release?.();
       continueKey.settled(error ?? undefined);
 
       return settle();

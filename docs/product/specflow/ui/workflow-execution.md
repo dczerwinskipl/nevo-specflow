@@ -713,12 +713,62 @@ and optional details folded away; at most one icon.
   view-only line explains why.
 - **Nothing** while the agent works or waits for the owner (the Session's own question or
   permission prompt answers it), while it is stopping, while its outcome is unknown (the Session's
-  unknown-outcome alert), while its result is being applied or a Return waits for it, once the
-  attempt is over, and for a standalone or archived Session or an archived Specification (whose
+  unknown-outcome alert), while its result is being applied or a Return waits for it, while a Turn
+  runs in the Session, and for a standalone or archived Session or an archived Specification (whose
   workflow is not read). The notice reads the projection again when a Turn starts or ends in the
   Session, and polls as the Now block does only for this Session's attempt while no Turn runs. A
   provider stop cause (for example a quota) is the Turn outcome's own message in the conversation;
   the notice does not repeat it.
+
+**What comes next.** Once this Session's attempt is over, the same notice place says how it ended
+and what comes next, from the projection alone (no model call, no sequence written into the UI);
+nothing starts without the owner's click. One component picks the state, so the Session never
+shows two notices. Four states are worded apart, and "done" or "completed" is never said before the
+workflow took the result:
+
+- **The agent finished, its work is being saved** ("Implementation · The agent finished", "Saving
+  the agent's work…"): no action; the notice reads the projection again until the attempt commit
+  ran (it polls only for this attempt's own commit, or for the commit of its result waiting for
+  acceptance; never while someone else's agent works). If it failed: "The agent's work was not saved", "Retry saving it from the step.", and **Show
+  the step** (Retry commit is in the Now block).
+- **The agent finished, its result waits for the owner's acceptance** ("Waiting for your
+  acceptance", "Proposed result: Done"): **Review result** leads to the Now block itself, where
+  Confirm and Reject are, with the effects the owner reads before deciding. They are not repeated
+  in the notice.
+- **The step is done and the workflow moved on** ("✓ Implementation · Step done — Done"): the next
+  step's briefing under a quiet "Next step": its title, its purpose kept to two lines (Show more /
+  Show less when longer), and one quiet line saying who does it and where ("Reviewer · Independent
+  review · New session", "Implementer · New session · or you", "You do this step."). **Run with
+  agent** (primary) opens the same start dialog as the Now block, and a start that went through
+  opens the new Session; **Show the step** stays a quiet link. A step only the owner does, or one no
+  agent can start now (the reason, as the start dialog says it, or "An agent's work in this
+  specification is not committed yet, so no agent can start Review now." while another attempt's
+  commit holds the Specification), gets **Show the step** and no Run with agent. A next step already running elsewhere: "Next: Review is in progress" and **Go to the
+  session**; its result waiting: "Next: Review waits for your acceptance"; blocked or waiting: one
+  line and Show the step.
+- **The whole workflow is completed** (or abandoned): "The Task's workflow is completed" with **Open
+  the Task**; for a Specification, "Close the Specification from its page." (Close stays there).
+
+**An older Session never offers a step that is not its own next.** The notice briefs the next step
+only when the projection proves the current position came from this Session's attempt: its result
+waits for acceptance, its commit waits, or the latest hand-off is its finish and no later attempt
+of that step started since. "This Session's attempt" is the one whose agent record names this
+Session (so a Session reused by a later attempt or step still counts), else the attempt the Session
+was made for. The attempt commit hold covers the whole Specification and Tasks share workflows, so
+a hold counts only when it names this Session's subject (the Specification, and the Task for a
+Task's Session) and this Session's attempt (the hand-off from it names this Session, else the
+Session was made for it): another Task's commit never shows "Saving…" or "not saved" here. After a
+Return or a rejected result (the hand-off is then a return), once a later attempt of the step
+started, or when the record names another Session, the notice is one quiet line with Show the step
+and no other action. It says where the workflow is: "A later attempt of Implementation is in
+progress (attempt 3).", "Implementation was returned and runs again.", "Implementation runs again in
+a new attempt.", or "The workflow moved on — next: Review.". When the projection cannot prove it,
+the line is the stale one too: it never guesses.
+
+**Show the step and Review result land on the Now block** (its heading, by the page's section
+anchor): the route scrolls it into view and moves focus to it once it rendered, waiting a few
+seconds for the page's data. Navigating on (or leaving) before then drops the wait, so focus never
+jumps afterwards. A view-only Session gets only the quiet Show the step link.
 
 ### The attempt commit
 

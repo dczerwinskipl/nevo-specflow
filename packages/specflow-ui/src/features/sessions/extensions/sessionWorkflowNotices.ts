@@ -11,8 +11,16 @@ export interface SessionWorkflowNoticeContext {
   readonly specId: string;
   /** The Specification's collection, for a link to it. */
   readonly collection: 'current' | 'archive';
-  /** The step attempt the Session was made for; `taskId` for a Task's step. */
-  readonly step: { readonly stepId: string; readonly taskId?: string };
+  /**
+   * The step attempt the Session was made for (`session.agentStep`): the step, its title as the
+   * Session recorded it, the attempt's number, and `taskId` for a Task's step.
+   */
+  readonly step: {
+    readonly stepId: string;
+    readonly title: string;
+    readonly attempt: number;
+    readonly taskId?: string;
+  };
   /** The Turn running in the Session now: the Session itself shows that work. */
   readonly runningTurnId?: string;
   /** A message written in the Composer continues the Session's open agent attempt. */

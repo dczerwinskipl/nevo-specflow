@@ -1,7 +1,7 @@
 import { contributeTo, type UiModule } from '../../app/ui-modules/contracts';
 import { specificationAttentionItems, specificationWorkSections } from '../specs';
 import { sessionWorkflowNotices } from '../sessions';
-import { StepContinueNotice } from './contributions/session-conversation/StepContinueNotice';
+import { SessionStepNotice } from './contributions/session-conversation/SessionStepNotice';
 import { taskAttentionEntry } from './contributions/specification-overview/attentionEntries';
 import { TasksSummarySection } from './contributions/specification-overview/TasksSummarySection';
 
@@ -32,7 +32,7 @@ export const tasksUiModule: UiModule = {
     // The agent's Session of a step: continue the step there when its agent stopped.
     contributeTo(sessionWorkflowNotices, {
       id: 'specflow.tasks.session-step',
-      Component: StepContinueNotice,
+      Component: SessionStepNotice,
     }),
   ],
 };

@@ -938,6 +938,8 @@ function ManagedSessionConversation({
                         collection={workflowSpecification.collection}
                         step={{
                           stepId: snapshot.session.agentStep.stepId,
+                          title: snapshot.session.agentStep.stepTitle,
+                          attempt: snapshot.session.agentStep.attempt,
                           ...(snapshot.session.agentStep.taskId !== undefined
                             ? { taskId: snapshot.session.agentStep.taskId }
                             : {}),

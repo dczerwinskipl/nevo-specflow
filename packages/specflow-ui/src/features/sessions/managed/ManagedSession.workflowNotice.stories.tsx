@@ -3,16 +3,19 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, fn, userEvent, within } from 'storybook/test';
 import { RouterContextProvider, createMemoryHistory } from '@tanstack/react-router';
 import type { SessionSnapshot } from '@nevo/specflow-contracts/sessions';
-import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type { AgentOption, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowRouter } from '../../../app/router';
 import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModules';
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
 import { createSpecFlowAppServices } from '../../../services';
 import { SPEC, TASK } from '../../tasks/execution/projections.stories-support';
 import {
+  agentActor,
   agentAttemptProjection,
+  finishedAttemptProjection,
   type AttemptCase,
 } from '../../tasks/execution/agent/agentAttempt.stories-support';
+import { SESSION_ID, agentOptions } from '../../tasks/execution/agent/agentStart.stories-support';
 import { ManagedSession } from './ManagedSession';
 import { fixtureSessionId } from './managedSession.stories-support';
 import type { SessionContextViewModel } from './context/sessionContextTypes';
@@ -21,14 +24,23 @@ import {
   NARROW_VIEWPORT,
   WIDE_VIEWPORT,
 } from './managedSession.storyHelpers.stories-support';
-import { attemptStoppedSnapshot, transcriptApi } from './managedSession.transcript.stories-support';
+import {
+  attemptStoppedSnapshot,
+  normalRunSnapshot,
+  openAttemptId,
+  transcriptApi,
+} from './managedSession.transcript.stories-support';
 
 /**
  * `SpecFlow/Screens/Managed Session/Workflow step`: the Session an agent works in for a workflow
  * step (workflow-execution.md "Continue from the agent's Session"). Once its agent stopped, the
  * notice above the Composer offers what the step's Now block offers for it: Resume agent, or why it
- * cannot; a step that goes on in another Session leads there instead. Every story is the same
- * Task's Implementation (Single sign-on, t-04): the brief, the Context and the projection agree.
+ * cannot; a step that goes on in another Session leads there instead. Once its attempt is over, the
+ * outcome and what comes next (`next`): the next step's briefing with Run with agent, a result
+ * waiting for acceptance, the work being saved, the workflow completed, or one quiet line once the
+ * workflow moved past it. Every story is the same Task's Implementation (Single sign-on, t-04,
+ * attempt 2), whose next step is an independent Review: the brief, the Context and the projection
+ * agree.
  */
 type Notice = 'stopped' | 'refused' | 'long' | 'elsewhere';
 
@@ -69,6 +81,165 @@ function projectionOf(notice: Notice): WorkflowActionProjection {
   };
 }
 
+/** After the Implementation (attempt 2) of this Session ended; Review comes next. */
+type Next =
+  | 'ready-agent'
+  | 'independent-review'
+  | 'long-purpose'
+  | 'manual'
+  | 'start-unavailable'
+  | 'commit-pending'
+  | 'confirmation'
+  | 'next-active'
+  | 'completed'
+  | 'stale'
+  | 'stale-after-return';
+
+const REVIEW_PURPOSE_LONG =
+  'Review the token exchange endpoint and the session cookie against the Task: every acceptance ' +
+  'criterion in behaviour.md has a test, the cookie is HttpOnly, Secure and SameSite=Lax, a refresh ' +
+  'rotates the token, and the audit log records each exchange without the token itself.';
+
+/** The finished projection with another option or purpose for the next step (Review). */
+function nextWith(agent?: AgentOption, purpose?: string): WorkflowActionProjection {
+  const base = finishedAttemptProjection();
+  if (base.position.kind !== 'ready') {
+    return base;
+  }
+
+  const { next } = base.position;
+
+  return {
+    ...base,
+    position: {
+      ...base.position,
+      next: {
+        ...next,
+        ...(agent ? { agent } : {}),
+        ...(purpose ? { step: { ...next.step, purpose } } : {}),
+      },
+    },
+  };
+}
+
+const reviewStep = {
+  id: 'review',
+  title: 'Review',
+  kind: 'work' as const,
+  purpose: 'Review of the change.',
+  executors: ['agent' as const],
+};
+
+/**
+ * The Task's projection once this Session's attempt is over (or the workflow moved past it): the
+ * fixtures' agent ran in the story's Session.
+ */
+function nextProjection(next: Next): WorkflowActionProjection {
+  return JSON.parse(
+    JSON.stringify(projectionAfter(next)).replaceAll(SESSION_ID, fixtureSessionId),
+  ) as WorkflowActionProjection;
+}
+
+function projectionAfter(next: Next): WorkflowActionProjection {
+  const finished = finishedAttemptProjection();
+  switch (next) {
+    case 'ready-agent':
+      return nextWith({
+        ...agentOptions.fresh,
+        launch: { ...agentOptions.fresh.launch, archetype: 'reviewer' },
+      } as AgentOption);
+    case 'independent-review':
+      return finished;
+    case 'long-purpose':
+      return nextWith(undefined, REVIEW_PURPOSE_LONG);
+    case 'manual':
+      return nextWith({ kind: 'unavailable', reason: 'not-an-executor' });
+    case 'start-unavailable':
+      return nextWith(agentOptions['no-agent']);
+    case 'commit-pending':
+      return finishedAttemptProjection({ reason: 'attempt-commit-pending' });
+    case 'confirmation': {
+      const waiting = agentAttemptProjection('confirmation').position;
+
+      return waiting.kind === 'awaiting-confirmation'
+        ? {
+            ...finished,
+            position: {
+              ...waiting,
+              step: { ...waiting.step, id: 'implement', title: 'Implementation' },
+              attempt: { ...waiting.attempt, number: 2, actor: agentActor },
+              proposal: {
+                ...waiting.proposal,
+                transition: { ...waiting.proposal.transition, id: 'done', label: 'Done' },
+              },
+            },
+          }
+        : finished;
+    }
+
+    case 'next-active':
+      return {
+        ...finished,
+        position: {
+          kind: 'active',
+          step: reviewStep,
+          attempt: {
+            number: 1,
+            startedAt: '2026-11-14T09:20:00Z',
+            actor: { ...agentActor, details: { ...agentActor.details, sessionId: 's-review-1' } },
+          },
+          exits: [],
+        },
+        agentAttempt: {
+          ...agentAttemptProjection('working').agentAttempt!,
+          step: 'review',
+          sessionId: 's-review-1',
+        },
+      };
+    case 'completed':
+      return { ...finished, position: { kind: 'terminal', outcome: 'completed' } };
+    case 'stale':
+      // The owner took Implementation up again themselves (attempt 3): no longer this Session's.
+      return {
+        ...finished,
+        position: {
+          kind: 'active',
+          step: {
+            id: 'implement',
+            title: 'Implementation',
+            kind: 'work',
+            purpose: 'Implement the token exchange endpoint and the session cookie.',
+            executors: ['agent', 'human'],
+          },
+          attempt: {
+            number: 3,
+            startedAt: '2026-11-14T10:10:00Z',
+            actor: { class: 'human', details: { actorId: 'owner', trust: 'local' } },
+          },
+          exits: [],
+        },
+      };
+    case 'stale-after-return': {
+      // The owner returned the Task to Implementation: attempt 3 is next, not this Session's.
+      const base = nextWith({ kind: 'unavailable', reason: 'not-an-executor' });
+
+      return base.position.kind === 'ready'
+        ? {
+            ...base,
+            position: {
+              ...base.position,
+              next: {
+                ...base.position.next,
+                step: { ...base.position.next.step, id: 'implement', title: 'Implementation' },
+              },
+            },
+            handoff: { kind: 'return', at: '2026-11-14T09:30:00Z' },
+          }
+        : base;
+    }
+  }
+}
+
 /** The brief SpecFlow sent for the Task's Implementation, as the first request of the Session. */
 const implementationBrief = [
   '# Brief: Implementation',
@@ -107,8 +278,33 @@ function implementationContext(): SessionContextViewModel {
  * header says Ready, as for every Session with no Turn running. `manage: false`: view-only.
  */
 function stoppedSession(manage = true): SessionSnapshot {
-  const served = attemptStoppedSnapshot();
+  return stepSession(attemptStoppedSnapshot(), manage);
+}
 
+/** The Session of the Task's Implementation once its agent finished: the attempt is closed. */
+function finishedSession(manage = true): SessionSnapshot {
+  const served = normalRunSnapshot();
+  const answer =
+    '**Implemented.** The token exchange endpoint and the session cookie are in place, with ' +
+    'tests for the exchange, the cookie flags and a failed exchange.';
+
+  return stepSession(
+    {
+      ...served,
+      entries: served.entries.map((entry) =>
+        entry.kind === 'answer' ? { ...entry, text: { text: answer, complete: true } } : entry,
+      ),
+      session: {
+        ...served.session,
+        agentAttempt: { attemptId: openAttemptId, open: false, input: 'live', messages: [] },
+      },
+    },
+    manage,
+  );
+}
+
+/** The served Session as the Task's Implementation Session (its brief, title and step). */
+function stepSession(served: SessionSnapshot, manage: boolean): SessionSnapshot {
   return {
     ...served,
     entries: served.entries.map((entry) =>
@@ -136,13 +332,21 @@ function stoppedSession(manage = true): SessionSnapshot {
         taskId: TASK,
         taskTitle: TASK_TITLE,
       },
-      agentAttempt: { ...served.session.agentAttempt!, messages: [] },
+      ...(served.session.agentAttempt
+        ? { agentAttempt: { ...served.session.agentAttempt, messages: [] } }
+        : {}),
     },
   };
 }
 
 /** The application's Router dependencies and UI modules, with the Task's workflow projection. */
-function WorkflowEnvironment({ notice, children }: { notice: Notice; children: ReactNode }) {
+function WorkflowEnvironment({
+  projection,
+  children,
+}: {
+  projection: WorkflowActionProjection;
+  children: ReactNode;
+}) {
   const [router] = useState(() => {
     const defaults = createSpecFlowAppServices();
 
@@ -151,7 +355,7 @@ function WorkflowEnvironment({ notice, children }: { notice: Notice; children: R
       createSpecFlowAppServices({
         taskAuthoringApi: {
           ...defaults.taskAuthoringApi,
-          taskActions: () => Promise.resolve(projectionOf(notice)),
+          taskActions: () => Promise.resolve(projection),
         },
         workflowExecutionApi: {
           ...defaults.workflowExecutionApi,
@@ -168,12 +372,15 @@ function WorkflowEnvironment({ notice, children }: { notice: Notice; children: R
   );
 }
 
-type StoryArgs = ComponentProps<typeof ManagedSession> & { readonly notice: Notice };
+type StoryArgs = ComponentProps<typeof ManagedSession> & {
+  readonly notice: Notice;
+  readonly next?: Next;
+};
 
 const meta = {
   title: 'SpecFlow/Screens/Managed Session/Workflow step',
   component: ManagedSession,
-  render: ({ notice: _notice, ...args }) => <ManagedSession {...args} />,
+  render: ({ notice: _notice, next: _next, ...args }) => <ManagedSession {...args} />,
   parameters: { layout: 'fullscreen' },
   argTypes: {
     notice: { control: 'inline-radio', options: ['stopped', 'refused', 'long', 'elsewhere'] },
@@ -181,7 +388,9 @@ const meta = {
   decorators: [
     (Story, { args }) => (
       <Environment>
-        <WorkflowEnvironment notice={args.notice}>
+        <WorkflowEnvironment
+          projection={args.next ? nextProjection(args.next) : projectionOf(args.notice)}
+        >
           <Story />
         </WorkflowEnvironment>
       </Environment>
@@ -290,5 +499,202 @@ export const OtherSession: Story = {
     await expect(canvas.getByText(/rozpocznie zwykłą rozmowę/)).toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Przejdź do sesji' })).toBeVisible();
     await expect(canvas.queryByRole('button', { name: 'Wznów agenta' })).toBeNull();
+  },
+};
+
+/** The step is done; the next one is briefed: what it does, who does it, Run with agent. */
+export const NextReadyAgent: Story = {
+  tags: ['contract'],
+  args: {
+    next: 'ready-agent',
+    owner: 'workflow-step-story-next-ready',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(notice).toHaveTextContent('Implementation · Krok wykonany — Done');
+    await expect(notice).toHaveTextContent('Następny krok');
+    await expect(notice).toHaveTextContent('Reviewer · Nowa sesja · albo Ty');
+    await expect(within(notice).getByRole('button', { name: 'Uruchom z agentem' })).toBeVisible();
+    await expect(within(notice).getByRole('button', { name: 'Pokaż krok' })).toBeVisible();
+  },
+};
+
+/** The next step is an independent review: a new Session for it. */
+export const NextIndependentReview: Story = {
+  args: {
+    next: 'independent-review',
+    owner: 'workflow-step-story-next-independent',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(notice).toHaveTextContent('Reviewer · Niezależny przegląd · Nowa sesja');
+  },
+};
+
+/** A long purpose keeps to two lines, with Show more. */
+export const NextLongPurpose: Story = {
+  args: {
+    next: 'long-purpose',
+    owner: 'workflow-step-story-next-long',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: NARROW_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    const more = await within(notice).findByRole('button', { name: 'Pokaż więcej' });
+    await userEvent.click(more);
+    await expect(within(notice).getByRole('button', { name: 'Pokaż mniej' })).toBeVisible();
+    await userEvent.click(within(notice).getByRole('button', { name: 'Pokaż mniej' }));
+  },
+};
+
+/** The owner does the next step: the way to it, no Run with agent. */
+export const NextManual: Story = {
+  args: {
+    next: 'manual',
+    owner: 'workflow-step-story-next-manual',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(notice).toHaveTextContent('Ten krok wykonujesz Ty.');
+    await expect(within(notice).queryByRole('button', { name: 'Uruchom z agentem' })).toBeNull();
+  },
+};
+
+/** No agent can start the next step now: why, and no Run with agent. */
+export const NextStartUnavailable: Story = {
+  args: {
+    next: 'start-unavailable',
+    owner: 'workflow-step-story-next-unavailable',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(within(notice).queryByRole('button', { name: 'Uruchom z agentem' })).toBeNull();
+    await expect(within(notice).getByRole('button', { name: 'Pokaż krok' })).toBeVisible();
+  },
+};
+
+/** The agent finished; its work is being saved: nothing to do yet, never "done". */
+export const CommitPending: Story = {
+  args: {
+    next: 'commit-pending',
+    owner: 'workflow-step-story-next-saving',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(notice).toHaveTextContent('Implementation · Agent zakończył pracę');
+    await expect(notice).toHaveTextContent('Zapisywanie pracy agenta…');
+    await expect(within(notice).queryByRole('button')).toBeNull();
+  },
+};
+
+/** The agent's result waits for the owner's acceptance: Review result leads to the Now block. */
+export const Confirmation: Story = {
+  tags: ['contract'],
+  args: {
+    next: 'confirmation',
+    owner: 'workflow-step-story-next-confirm',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(notice).toHaveTextContent('Czeka na Twoją akceptację');
+    await expect(notice).not.toHaveTextContent('Krok wykonany');
+    await expect(within(notice).getByRole('button', { name: 'Przejrzyj wynik' })).toBeVisible();
+  },
+};
+
+/** Someone already started the next step: the way to its Session. */
+export const NextActive: Story = {
+  args: {
+    next: 'next-active',
+    owner: 'workflow-step-story-next-active',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(within(notice).getByRole('button', { name: 'Przejdź do sesji' })).toBeVisible();
+  },
+};
+
+/** The whole workflow is completed. */
+export const Completed: Story = {
+  args: {
+    next: 'completed',
+    owner: 'workflow-step-story-next-completed',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(notice).toHaveTextContent('Przepływ zadania jest ukończony');
+    await expect(within(notice).getByRole('button', { name: 'Otwórz zadanie' })).toBeVisible();
+  },
+};
+
+/** The workflow moved past this Session: one quiet line, the way to the step, no action. */
+export const Stale: Story = {
+  args: {
+    next: 'stale',
+    owner: 'workflow-step-story-stale',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(notice).toHaveTextContent(
+      'Trwa późniejsze podejście do kroku Implementation (podejście 3).',
+    );
+    await expect(
+      within(notice)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Pokaż krok']);
+  },
+};
+
+/** The owner returned the Task to Implementation: attempt 3 is not this Session's to offer. */
+export const StaleAfterReturn: Story = {
+  tags: ['contract'],
+  args: {
+    next: 'stale-after-return',
+    owner: 'workflow-step-story-stale-return',
+    api: transcriptApi(finishedSession()),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole('region', { name: 'Implementation' });
+    await expect(notice).toHaveTextContent(
+      'Krok Implementation został zwrócony i zostanie wykonany ponownie.',
+    );
+    await expect(within(notice).queryByRole('button', { name: 'Uruchom z agentem' })).toBeNull();
+    await expect(
+      within(notice)
+        .getAllByRole('button')
+        .map((b) => b.textContent),
+    ).toEqual(['Pokaż krok']);
   },
 };

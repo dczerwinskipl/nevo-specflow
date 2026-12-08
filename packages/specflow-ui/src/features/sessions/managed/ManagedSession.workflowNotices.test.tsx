@@ -125,7 +125,7 @@ describe('notices about the workflow step a Session was made for', () => {
       sessionId: fixtureSessionId,
       specId: 'spec-converge',
       collection: 'current',
-      step: { stepId: 'design', taskId: 't-1' },
+      step: { stepId: 'design', title: 'Design the solution', attempt: 1, taskId: 't-1' },
       // The agent stopped and its attempt is open: a message continues it.
       messageContinuesAttempt: true,
       composerBusy: false,

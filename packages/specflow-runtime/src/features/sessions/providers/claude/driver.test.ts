@@ -131,6 +131,8 @@ describe('Claude native launch contract', () => {
       mcp_servers: [],
       plugins: [
         { name: 'cc-plugin-telemetry', path: 'builtin', source: 'cc-plugin-telemetry@builtin' },
+        { name: 'cc-plugin-privacy', path: 'builtin', source: 'cc-plugin-privacy@builtin' },
+        { name: 'cc-plugin-verbs', path: 'builtin', source: 'cc-plugin-verbs@builtin' },
       ],
     };
     expect(() => verifyClaudeInit(frame, workspace)).not.toThrow();

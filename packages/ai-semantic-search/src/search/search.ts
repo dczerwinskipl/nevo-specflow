@@ -11,7 +11,7 @@ export const BM25_LEAF_HEADING_WEIGHT = 2.0;
 export const BM25_ANCESTOR_HEADING_WEIGHT = 1.0;
 export const BM25_BODY_WEIGHT = 1.0;
 
-const LEADING_ATX_HEADING = /^ {0,3}#{1,6}(?:[ \t]+.*?)?(?:[ \t]+#+)?[ \t]*(?:\n|$)/u;
+const LEADING_ATX_HEADING = /^ {0,3}#{1,6}(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*(?:\n|$)/u;
 
 /**
  * Why a search ran lexical-only. Consumers pass their own codes (for example "not configured");
@@ -176,22 +176,17 @@ export function createSearchEngine(chunks: readonly Chunk[]): SearchEngine {
         accept: (id) => accepted(byId.get(id)!),
       });
       const lexicalIds = new Set(lexicalRanking.map((entry) => entry.id));
-      const lexicalUnitIds = uniqueUnitIds(
-        lexicalRanking.map((entry) => entry.id),
-        byId,
-        request.limit,
-      );
+      const lexicalGrouped = groupAll(lexicalRanking, byId, lexicalIds);
+      const lexicalTop = lexicalGrouped.slice(0, request.limit);
+      const lexicalUnitIds = lexicalTop.map((unit) => unit.unitId);
       const vectorRanking = await rankByVectors(request, byId, accepted);
       if ('reason' in vectorRanking) {
-        const grouped = groupAll(lexicalRanking, byId, lexicalIds);
-        const hits = grouped.slice(0, request.limit);
-
         return {
           mode: 'lexical',
           reason: vectorRanking.reason,
-          hits,
+          hits: lexicalTop,
           ...(request.includeUnitRankings
-            ? { rankings: { lexicalUnitIds, candidateUnits: hits } }
+            ? { rankings: { lexicalUnitIds, candidateUnits: lexicalTop } }
             : {}),
         };
       }
@@ -224,14 +219,37 @@ export function createSearchEngine(chunks: readonly Chunk[]): SearchEngine {
 function chunkBm25Fields(chunk: Chunk) {
   const leafHeading = chunk.headingPath.at(-1) ?? '';
   const ancestorHeadings = chunk.headingPath.slice(0, -1).join(' ');
-  const body =
-    chunk.headingPath.length > 0 ? chunk.text.replace(LEADING_ATX_HEADING, '') : chunk.text;
+  const body = stripSectionHeading(chunk, leafHeading);
 
   return [
     { text: leafHeading, weight: BM25_LEAF_HEADING_WEIGHT },
     { text: ancestorHeadings, weight: BM25_ANCESTOR_HEADING_WEIGHT },
     { text: body, weight: BM25_BODY_WEIGHT },
   ];
+}
+
+/**
+ * Removes the section's own ATX heading line from the body field so it is not double-counted with
+ * `headingPath`. Only applies to the first part of a section (never `:2`, `:3`, ...) and only when
+ * the leading ATX line's text actually matches the leaf heading, so a `# comment` at the top of a
+ * split code block is preserved in `body`.
+ */
+function stripSectionHeading(chunk: Chunk, leafHeading: string): string {
+  if (chunk.headingPath.length === 0) {
+    return chunk.text;
+  }
+
+  const partSuffix = /:(\d+)$/u.exec(chunk.id);
+  if (partSuffix !== null && partSuffix[1] !== '1') {
+    return chunk.text;
+  }
+
+  const match = LEADING_ATX_HEADING.exec(chunk.text);
+  if (match === null || (match[1] ?? '').trim() !== leafHeading) {
+    return chunk.text;
+  }
+
+  return chunk.text.slice(match[0].length);
 }
 
 function uniqueUnitIds(

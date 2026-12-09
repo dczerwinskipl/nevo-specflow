@@ -473,7 +473,7 @@ export function StepOutcomeNotice({
     title: t('workflowExecution.sessionNotice.next.active', { step: position.step.title }),
     actions:
       elsewhere !== undefined && elsewhere !== sessionId && openSession ? (
-        <Button size="sm" onClick={() => openSession(elsewhere)}>
+        <Button size="sm" variant="secondary" onClick={() => openSession(elsewhere)}>
           {t('workflowExecution.sessionNotice.openElsewhere')}
         </Button>
       ) : (

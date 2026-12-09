@@ -108,8 +108,6 @@ export function createSessionStreams<RawServer extends RawServerBase>(
       let agentAttempt: ReturnType<NonNullable<typeof attemptMessaging>> | undefined;
       let agentAttemptReadAt = 0;
       /** The Session's step attempts: an attempt ends with a Turn or the Session's change. */
-      let stepAttempts: ReturnType<StepAttemptsOf> | undefined;
-      let stepAttemptsReadAt = 0;
       const initialAccess = telemetryAccess(request, identity).accessRevision;
       const admission = admit(principal);
       if (!admission) {
@@ -167,6 +165,9 @@ export function createSessionStreams<RawServer extends RawServerBase>(
             break;
           }
 
+          // A Session's attempts are read at most once per batch (a catch-up replay is one batch),
+          // with the reader's access checked again; every frame of the batch carries that read.
+          let stepAttempts: ReturnType<StepAttemptsOf> | undefined;
           for (const event of batch.events) {
             if (event.eventSeq !== after + 1) {
               raw.write('event: resync-required\ndata: {}\n\n');
@@ -184,16 +185,7 @@ export function createSessionStreams<RawServer extends RawServerBase>(
               if (origin) {
                 projected.session.agentStep = origin;
                 if (stepAttemptsOf) {
-                  if (
-                    stepAttempts === undefined ||
-                    event.kind === 'turn' ||
-                    event.kind === 'session' ||
-                    Date.now() - stepAttemptsReadAt > 2000
-                  ) {
-                    stepAttemptsReadAt = Date.now();
-                    stepAttempts = stepAttemptsOf(request, identity);
-                  }
-
+                  stepAttempts ??= stepAttemptsOf(request, identity);
                   const attempts = await stepAttempts;
                   if (attempts) {
                     projected.session.stepAttempts = attempts;

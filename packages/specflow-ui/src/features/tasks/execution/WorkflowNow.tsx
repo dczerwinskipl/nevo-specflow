@@ -407,14 +407,7 @@ export function WorkflowNow({
     (showStart ? (
       // The busy pattern: the pending label until the new position is read, never a stale one.
       <>
-        <Button
-          key="start"
-          // Play: the step starts (as every start of a step or of its agent).
-          leadingIcon="circle-play"
-          onClick={startNow}
-          disabled={busy}
-          aria-busy={starting}
-        >
+        <Button key="start" onClick={startNow} disabled={busy} aria-busy={starting}>
           {starting ? t('workflowExecution.now.starting') : startLabel}
         </Button>
         {/* The one secondary: only when the step's executors include an agent. */}

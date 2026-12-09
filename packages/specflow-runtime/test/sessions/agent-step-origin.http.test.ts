@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance } from 'fastify';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import type {
   AgentStepOrigin,
   CreateContextSessionResult,
@@ -45,6 +45,9 @@ const stepAttempts: SessionStepAttempt[] = [
   },
 ];
 
+/** How often the Session's attempts were read. */
+let attemptReads = 0;
+
 const origin: AgentStepOrigin = {
   stepId: 'implement',
   stepTitle: 'Implement',
@@ -74,8 +77,11 @@ async function open(
         targets: associationTargets(),
         agentStepOrigins: (specId) =>
           Promise.resolve(specId === 'S' ? origins : new Map<string, AgentStepOrigin>()),
-        stepAttempts: (specId, sessionId) =>
-          Promise.resolve(specId === 'S' && origins.has(sessionId) ? stepAttempts : []),
+        stepAttempts: (specId, sessionId) => {
+          attemptReads++;
+
+          return Promise.resolve(specId === 'S' && origins.has(sessionId) ? stepAttempts : []);
+        },
       },
     },
   );
@@ -127,4 +133,67 @@ it('leaves the origin out of a list row whose Specification the caller may not v
   const row = (await server.inject('/api/sessions')).json<SessionListPage>().items[0];
   expect(row).toMatchObject({ sessionId, association: { kind: 'restricted' } });
   expect(row?.agentStep).toBeUndefined();
+});
+
+/** The live stream's frames from the start of the Session's history, until `until` appears. */
+async function streamed(server: FastifyInstance, sessionId: string, until: string) {
+  const address = await server.listen({ host: '127.0.0.1', port: 0 });
+  const controller = new AbortController();
+  const response = await fetch(`${address}/api/sessions/${sessionId}/events?after=0`, {
+    signal: controller.signal,
+  });
+  expect(response.status).toBe(200);
+  const reader = response.body!.getReader();
+  let text = '';
+  try {
+    await vi.waitFor(
+      async () => {
+        const value: unknown = (await reader.read()).value;
+        if (value instanceof Uint8Array) {
+          text += new TextDecoder().decode(value);
+        }
+
+        expect(text).toContain(until);
+      },
+      { timeout: 3000 },
+    );
+  } finally {
+    controller.abort();
+  }
+
+  return text.split('event: session-change').slice(1);
+}
+
+it('carries the attempts on the live stream, read once for a replayed batch, to a Specification viewer only', async () => {
+  const origins = new Map<string, AgentStepOrigin>();
+  let server = await open('developer', { projectId: 'project' }, origins);
+  const created = await server.inject({
+    method: 'POST',
+    url: '/api/specs/S/sessions',
+    payload: { requestId: randomUUID(), providerId: 'mock', mode: 'read-only' },
+  });
+  const sessionId = created.json<CreateContextSessionResult>().sessionId;
+  origins.set(sessionId, origin);
+  for (const title of ['First', 'Second']) {
+    const renamed = await server.inject({
+      method: 'POST',
+      url: `/api/sessions/${sessionId}/rename`,
+      payload: { requestId: randomUUID(), title },
+    });
+    expect(renamed.statusCode).toBe(200);
+  }
+
+  attemptReads = 0;
+  const frames = await streamed(server, sessionId, '"title":"Second"');
+  const projected = frames.filter((frame) => frame.includes('"projection"'));
+  expect(projected.length).toBeGreaterThan(1);
+  for (const frame of projected) {
+    expect(frame).toContain('"stepAttempts":' + JSON.stringify(stepAttempts));
+  }
+
+  expect(attemptReads).toBe(1);
+
+  server = await open('viewer', { sessionId }, origins);
+  const restricted = await streamed(server, sessionId, '"title":"Second"');
+  expect(restricted.join('')).not.toContain('stepAttempts');
 });

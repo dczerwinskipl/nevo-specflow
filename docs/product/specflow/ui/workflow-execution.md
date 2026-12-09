@@ -787,10 +787,11 @@ workflow took the result:
   start; otherwise **New session** and **Continue here** (this session) or **Earlier** (another
   session of the run; the tooltip says "Run the step in the earlier session", and the accessible
   name is the visible label). Every button that starts or resumes an agent's work (these four, in the notice and the
-  preview, **Resume agent** in the notice and the Now block, the Now block's step starts and **Run
-  with agent**, and the start and continue dialogs' submit) leads with the start mark, a circled
-  play (`circle-play`); what only opens something (Open the Task, Go to the session), Confirm and
-  Reject have no icon. The start dialog's Session choice keeps its own labels. Only starts that
+  preview, **Resume agent** in the notice and the Now block, the Now block's **Run with agent** and
+  **Hand to agent**, and the start and continue dialogs' submit) leads with the start mark, a
+  circled play (`circle-play`): the agent starts or resumes the work. The owner's own **Start
+  <step>** has no icon, so it reads apart from Run with agent beside it; what only opens something
+  (Open the Task, Go to the session), Confirm and Reject have no icon either. The start dialog's Session choice keeps its own labels. Only starts that
   are available are offered. When the preferred session cannot be continued now (the dialog says
   why), **New session** is primary and another session that can be continued is offered beside it
   (with none, **Run in a new session** alone); when no new session may start, the notice continues

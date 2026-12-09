@@ -4,7 +4,11 @@ import {
   type AgentAttemptJournal,
   type WorkflowDependencies,
 } from '@nevo/specflow-engine';
-import type { AgentStepOrigin, SessionStepAttempt } from '@nevo/specflow-contracts/sessions';
+import {
+  SessionLimits,
+  type AgentStepOrigin,
+  type SessionStepAttempt,
+} from '@nevo/specflow-contracts/sessions';
 
 import { GENERIC_AGENT_SESSION_TITLE, sessionTitleOf } from './operation';
 
@@ -54,7 +58,14 @@ export async function sessionStepAttempts(
   specId: string,
   sessionId: string,
 ): Promise<readonly SessionStepAttempt[]> {
-  const attempts = await readAgentSessionAttempts(workflow, journals, specId, sessionId);
+  // The latest ones the Session's read carries (`SessionInfo.stepAttempts`): no other journal read.
+  const attempts = await readAgentSessionAttempts(
+    workflow,
+    journals,
+    specId,
+    sessionId,
+    SessionLimits.stepAttempts,
+  );
 
   return attempts.map((attempt) => ({
     attemptId: attempt.attemptId,

@@ -1142,6 +1142,25 @@ describe('where the Session’s notice shows', () => {
   });
 });
 
+describe('a Session reused for a later step', () => {
+  it('speaks of its latest attempt, not of the one it was made for', async () => {
+    const implementation = sessionAttempt({
+      attemptId: '1b2c3d4e-0000-4000-8000-000000000001',
+      finishedTurnId: 'turn-1',
+    });
+    const review = sessionAttempt({ stepId: 'review', stepTitle: 'Review', attempt: 1 });
+    // Implementation ran again elsewhere after this Session's Review.
+    const { history } = renderNotice(
+      handedOffFrom({ step: 'implement', attempt: 3, title: 'Implementation' }),
+      { attempts: [implementation, review] },
+    );
+
+    const latest = history()[1]!;
+    expect(await within(latest).findByRole('region', { name: 'Review' })).toBeTruthy();
+    expect(within(latest).getByRole('button', { name: 'Open the Task' })).toBeTruthy();
+  });
+});
+
 describe('a Session the workflow moved past', () => {
   it('says where the workflow is now, in one line, with no action', async () => {
     renderNotice(handedOffFrom({ step: 'review', attempt: 1, title: 'Review' }));

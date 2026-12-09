@@ -147,20 +147,24 @@ export interface AgentSessionAttempt {
  * Every agent step attempt that worked in the Session `sessionId` of a Specification, oldest
  * first, each with the Turn that finished it: derived on each read from the committed run records
  * and the attempts' journals, never stored. A Session reused by later attempts (of the same step,
- * or of the next steps) holds them all. Read-only and lock-free.
+ * or of the next steps) holds them all; with `limit`, only the latest `limit` of them (their
+ * journals alone are read). Read-only and lock-free.
  */
 export function readAgentSessionAttempts(
   workflow: Pick<WorkflowDependencies, 'catalogue' | 'store'>,
   journals: { read(attemptId: string): Promise<AgentAttemptJournal | undefined> },
   specId: string,
   sessionId: string,
+  limit?: number,
 ): Promise<readonly AgentSessionAttempt[]> {
   return runReadRequest(async () => {
     const records = (await sessionAttemptRecords(workflow, specId))
       .filter((record) => record.sessionId === sessionId && record.binding !== undefined)
       .sort((a, b) => (a.startedAt < b.startedAt ? -1 : a.startedAt > b.startedAt ? 1 : 0));
     const attempts: AgentSessionAttempt[] = [];
-    for (const { binding, subject, step, attempt, task, ended } of records) {
+    for (const { binding, subject, step, attempt, task, ended } of limit === undefined
+      ? records
+      : records.slice(-limit)) {
       const attemptId = binding!.attemptId;
       const journal = ended ? await journals.read(attemptId).catch(() => undefined) : undefined;
       // The journal is the attempt's own: never a Turn of another attempt.

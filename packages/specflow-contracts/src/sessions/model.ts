@@ -15,6 +15,8 @@ export const SessionLimits = {
   subscriberBytes: 256 * 1024,
   replayCount: 10_000,
   replayAgeMs: 86_400_000,
+  /** The latest agent attempts a Session read names (`SessionInfo.stepAttempts`). */
+  stepAttempts: 50,
 } as const;
 /** The UUID format of every Sessions API identifier: lowercase, as the Session store generates it. */
 const SESSION_UUID_PATTERN = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
@@ -233,7 +235,9 @@ export const SessionInfoSchema = Type.Object(
      * the Turn that finished it ({@link SessionStepAttemptSchema}). Present with `agentStep`, to the
      * same callers.
      */
-    stepAttempts: Type.Optional(Type.Array(SessionStepAttemptSchema, { maxItems: 50 })),
+    stepAttempts: Type.Optional(
+      Type.Array(SessionStepAttemptSchema, { maxItems: SessionLimits.stepAttempts }),
+    ),
     /**
      * The agent attempt that works (`open`) or last worked in this Session. While `open`, an owner
      * message (Start a Turn) belongs to that attempt, with its scope, permissions and journal, never

@@ -1,5 +1,9 @@
 import type { FastifyRequest } from 'fastify';
-import type { AgentStepOrigin, SessionStepAttempt } from '@nevo/specflow-contracts/sessions';
+import {
+  SessionLimits,
+  type AgentStepOrigin,
+  type SessionStepAttempt,
+} from '@nevo/specflow-contracts/sessions';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 
 import { specScope } from '../../specs';
@@ -83,7 +87,7 @@ export function stepAttemptsReader(attempts: SessionStepAttempts | undefined): S
     try {
       const found = await attempts(specId, identity.sessionId);
 
-      return found.length > 0 ? found.slice(-50) : undefined;
+      return found.length > 0 ? found.slice(-SessionLimits.stepAttempts) : undefined;
     } catch {
       return undefined;
     }

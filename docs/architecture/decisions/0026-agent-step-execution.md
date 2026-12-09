@@ -396,7 +396,10 @@ the Specification, so a client words the Session's lines without parsing its tit
 Session and its live projection also carry `stepAttempts` for that caller: each agent attempt that
 worked in the Session (step, attempt, Task) with `finishedTurnId`, the last Turn of its attempt
 journal once the attempt ended, so a client places what the attempt ended with after that Turn. It
-is derived from the run's attempt records and journals at read time; nothing new is stored.
+is derived from the run's attempt records and journals at read time; nothing new is stored. Only the
+latest 50 attempts of a Session are named (only their journals are read), so only those get a
+history entry; the live stream reads them once per batch of events, with the reader's access
+checked again.
 
 ### D19 — Stop, Return, Take over
 

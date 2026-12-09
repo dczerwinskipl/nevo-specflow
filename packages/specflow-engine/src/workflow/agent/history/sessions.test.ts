@@ -168,6 +168,22 @@ describe('the agent attempts that worked in a Session', () => {
     expect(attempts[2]?.finishedTurnId).toBeUndefined();
   });
 
+  it('with a limit, keeps the latest attempts and reads only their journals', async () => {
+    const read = journals();
+    const reads: string[] = [];
+    const attempts = await readAgentSessionAttempts(
+      reusedWorkflow(),
+      { read: (attemptId) => (reads.push(attemptId), read.read(attemptId)) },
+      'SPEC-1',
+      's-task',
+      2,
+    );
+
+    expect(attempts.map((attempt) => attempt.attemptId)).toEqual(['a-impl-3', 'a-review']);
+    // The open Review has no journal to read; the older attempt is never read.
+    expect(reads).toEqual(['a-impl-3']);
+  });
+
   it('leaves the Turn out when the journal cannot be read, and never takes another attempt’s', async () => {
     const attempts = await readAgentSessionAttempts(
       reusedWorkflow(),

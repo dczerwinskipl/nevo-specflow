@@ -26,6 +26,27 @@ import {
   type SessionStepState,
 } from './sessionStepState';
 
+/**
+ * The context with the Session's latest attempt of its subject as its step: a Session reused for a
+ * later step (or the step again) speaks of that attempt, not of the one it was made for
+ * (`agentStep`), which stands until the Session's attempts are read.
+ */
+function withLatestStep<Context extends SessionWorkflowNoticeContext>(context: Context): Context {
+  const latest = latestSessionAttempt(context.attempts, context.step.taskId);
+
+  return latest
+    ? {
+        ...context,
+        step: {
+          ...context.step,
+          stepId: latest.stepId,
+          title: latest.stepTitle,
+          attempt: latest.attempt,
+        },
+      }
+    : context;
+}
+
 /** What the workflow says of the Session's step now: its projection and the state it is in. */
 function useSessionStep(
   context: SessionWorkflowNoticeContext,
@@ -85,7 +106,8 @@ function placementOf(
  * that finished the attempt ({@link SessionStepHistoryEntry}), not a notice here. Nothing before the
  * projection is read, and nothing for an archived Specification (whose workflow is not read).
  */
-export function SessionStepNotice(context: SessionWorkflowNoticeContext) {
+export function SessionStepNotice(made: SessionWorkflowNoticeContext) {
+  const context = withLatestStep(made);
   const { sessionId, specId, step, runningTurnId, attempts, refreshAttempts } = context;
   const { read, current, projection, attempt, state } = useSessionStep(context, true);
   const { refetch } = read;
@@ -168,7 +190,8 @@ export function SessionStepNotice(context: SessionWorkflowNoticeContext) {
  * earlier one, what it ended with and what ran here after it. It reads nothing the notice above the
  * Composer does not read already, and is read again with it.
  */
-export function SessionStepHistoryEntry(context: SessionWorkflowHistoryContext) {
+export function SessionStepHistoryEntry(made: SessionWorkflowHistoryContext) {
+  const context = withLatestStep(made);
   const { t } = useTranslation();
   const { sessionId, specId, collection, step, attempts, attemptId } = context;
   const { projection, attempt, state } = useSessionStep(context, false);

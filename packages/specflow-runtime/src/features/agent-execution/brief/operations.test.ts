@@ -48,6 +48,24 @@ describe('brief operations', () => {
     expect(meaning('--tasks-file')).not.toBe('');
   });
 
+  it('lets a Task-drafting step set the context of its Tasks, sections included', () => {
+    const drafting = writeOperations(
+      { ...scope, operations: ['tasks.create', 'tasks.edit'] as const },
+      form,
+    );
+
+    expect(drafting).toHaveLength(2);
+    for (const operation of drafting) {
+      expect(operation.form).toContain('[--context <kind:value>] [--context-file <file>]');
+      expect(operation.options.map((option) => option.flags)).toContain('--context <kind:value>');
+    }
+
+    expect(
+      AGENT_COMMAND_USAGE['tasks create']!.options.find((option) => option.long === '--context')!
+        .description,
+    ).toContain('<id>#<section>');
+  });
+
   it('adds --task for a Task subject and --template only with template ids', () => {
     const task = writeOperations(
       {

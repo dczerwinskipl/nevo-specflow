@@ -1,4 +1,4 @@
-import { dirname, join } from 'node:path';
+import { dirname, join, posix } from 'node:path';
 
 import type { SpecFlowEngine } from '../application';
 import { withProjectControlLock } from '../project/control-lock';
@@ -62,7 +62,7 @@ import {
   guardTaskDocumentChanges,
   type PendingTaskDocumentChange,
 } from './state/task-document-guard';
-import { checkoutPathExists } from './checkout-paths';
+import { checkoutPathExists, readCheckoutText } from './checkout-paths';
 import {
   readExecution,
   readSpecificationListing,
@@ -172,6 +172,25 @@ function engineReferences(engine: SpecFlowEngine, options: OpenWorkflowOptions):
     },
     path: async (specId, path) =>
       checkoutPathExists((await availableSpecification(engine, specId)).workspaceRoot, path),
+    documentText: async (specId, document) => {
+      const found = await availableSpecification(engine, specId);
+      // The registered paths are below the Specification folder (`specs/<location>/<slug>`).
+      const folder = posix.dirname(found.specification.relativeManifestPath);
+      let path: string | undefined;
+      if (document.kind === 'task-document') {
+        path = posix.join(folder, 'tasks', document.taskId, document.path);
+      } else if (document.kind === 'specification-document') {
+        const registered = found.specification.documents.find(
+          (candidate) => candidate.id === document.id,
+        );
+        path = registered ? posix.join(folder, registered.path) : undefined;
+      } else {
+        const hit = await projectDocumentOf(specId, document.id);
+        path = typeof hit === 'object' ? hit.path : undefined;
+      }
+
+      return path === undefined ? undefined : readCheckoutText(found.workspaceRoot, path);
+    },
     pendingDocumentChange: pendingTaskDocuments(engine),
     pendingDocumentChanges: (specId) => pendingTaskDocumentChanges(engine.context, specId),
     taskDocumentRevisions: async (specId, taskId) =>

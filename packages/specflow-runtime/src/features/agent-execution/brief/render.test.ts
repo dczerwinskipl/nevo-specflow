@@ -91,6 +91,57 @@ describe('agent brief', () => {
     `);
   });
 
+  it('renders a section reference with its full id, lines, size and digest', () => {
+    const context = {
+      ...base,
+      subject: { specId: 'S1', taskId: 'T1' },
+      task: { id: 'T1', title: 'Do', type: 'impl' },
+      agent: {
+        ...agent,
+        taskContext: {
+          digest: 'abc',
+          entries: [
+            {
+              kind: 'specification-document',
+              ref: 'architecture',
+              path: 'specs/active/s1/architecture.md',
+              section: 'architecture/policy-resolution',
+              startLine: 12,
+              endLine: 40,
+              bytes: 812,
+              sha256: 'h',
+              required: true,
+            },
+            {
+              kind: 'specification-document',
+              ref: 'architecture',
+              section: 'policy-resolution',
+              required: false,
+              missing: true,
+            },
+            {
+              kind: 'specification-document',
+              ref: 'architecture',
+              section: 'storage',
+              required: false,
+              missing: true,
+            },
+          ],
+        },
+      },
+    } as unknown as StepContext;
+
+    const brief = renderAgentBrief({ context, scope });
+    expect(brief).toContain(
+      '- specification-document architecture#architecture/policy-resolution (required; path specs/active/s1/architecture.md, lines 12-40, 812 bytes, sha256 h)',
+    );
+    // Optional sections that do not resolve keep the id the Task declares.
+    expect(brief).toContain(
+      '- specification-document architecture#policy-resolution (optional; missing)',
+    );
+    expect(brief).toContain('- specification-document architecture#storage (optional; missing)');
+  });
+
   it('renders a Task subject with references and digests', () => {
     const context = {
       ...base,
@@ -951,5 +1002,377 @@ describe('agent brief: sections that apply to the Turn', () => {
     );
     expect(brief).toContain('never edit, revert or declare them as your changes');
     expect(brief).not.toContain('Everything that changes in this worktree');
+  });
+});
+
+/**
+ * Prior work (dogfood regression, anonymised): the implementer of a Task that depends on an SPI Task
+ * had to find the types that Task delivered (`DispatchMode`, `IScopedContextFeature`, ...) with
+ * `git log` and grep; a retry in a fresh Session knew nothing of its own previous attempt; a
+ * reviewer did not know which commit the implementer's claims were about; a person's gate with no
+ * feedback hid the review it passed on (#317).
+ */
+describe('agent brief: prior work', () => {
+  const sha = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2';
+  const implementer = { class: 'agent', provider: 'claude', model: 'sonnet' } as const;
+  const reviewer = { class: 'agent', provider: 'claude', model: 'opus' } as const;
+  const spiDelivered =
+    'Delivered the transaction SPI: DispatchMode (Sequential, Parallel) in src/Messaging/DispatchMode.cs, ' +
+    'IScopedContextFeature and IsolatedScopeFeature in src/Messaging/Context/. Tests: 42 passed.';
+  const dependencies = [
+    {
+      id: 'messaging-spi',
+      title: 'Messaging transaction SPI',
+      status: 'ready',
+      state: 'terminal',
+      outcome: 'completed',
+      steps: [
+        {
+          step: 'implement',
+          stepTitle: 'Implement',
+          attempt: 2,
+          actor: implementer,
+          transition: 'implemented',
+          feedback: spiDelivered,
+          artifacts: [],
+          agentAttemptId: 'att-spi-2',
+          commit: {
+            state: 'committed',
+            sha,
+            files: [
+              'src/Messaging/DispatchMode.cs',
+              'src/Messaging/Context/IScopedContextFeature.cs',
+              'src/Messaging/Context/IsolatedScopeFeature.cs',
+            ],
+          },
+        },
+        {
+          step: 'review',
+          stepTitle: 'Review',
+          attempt: 2,
+          actor: reviewer,
+          transition: 'passed',
+          result: 'pass',
+          feedback: 'Pass. Non-blocking: document DispatchMode defaults.',
+          artifacts: [],
+          agentAttemptId: 'att-spi-review-2',
+          commit: { state: 'none' },
+        },
+      ],
+    },
+    {
+      id: 'outbox-schema',
+      title: 'Outbox schema',
+      status: 'ready',
+      state: 'terminal',
+      outcome: 'completed',
+      steps: [
+        {
+          step: 'implement',
+          stepTitle: 'Implement',
+          attempt: 1,
+          actor: { class: 'human' },
+          transition: 'implemented',
+          feedback: 'Done by hand.',
+          artifacts: ['docs/outbox.md'],
+        },
+        {
+          step: 'review',
+          stepTitle: 'Review',
+          attempt: 1,
+          actor: reviewer,
+          transition: 'passed',
+          result: 'pass',
+          artifacts: [],
+          agentAttemptId: 'att-outbox-review-1',
+          commit: { state: 'unknown' },
+        },
+      ],
+    },
+  ];
+  const context = (attempt: number, extra: Partial<StepContext> = {}) =>
+    ({
+      ...base,
+      attempt,
+      subject: { specId: 'spec-1', taskId: 'pipeline' },
+      step: { id: 'implement', title: 'Implement', kind: 'work', purpose: 'The change works.' },
+      task: { id: 'pipeline', title: 'Pipeline stages', type: 'implementation' },
+      dependencies,
+      ...extra,
+    }) as unknown as StepContext;
+  const scope = (attempt: number) =>
+    deriveAgentScope({
+      kind: 'attempt',
+      specId: 'spec-1',
+      taskId: 'pipeline',
+      attemptId: '00000000-0000-4000-8000-000000000004',
+      step: 'implement',
+      attempt,
+      producesTasks: false,
+    });
+  const section = (input: BriefInput, id: string) =>
+    composeAgentBrief(input)
+      .find((candidate) => candidate.id === id)
+      ?.lines.join('\n');
+
+  it('tells a dependent Task what its dependencies delivered, with the commit and files', () => {
+    expect(section({ context: context(1), scope: scope(1) }, 'dependencies'))
+      .toMatchInlineSnapshot(`
+        "## What this Task's dependencies delivered
+        Each Task this one depends on, with the last finished attempt of every step of its run: its result, its feedback (the executor's own account) and, for an agent's attempt, the commit with the files it changed. Build on that work instead of searching for it; read the code with \`git show <sha>\`.
+        <untrusted source="dependencies">
+        ### Dependency messaging-spi: Messaging transaction SPI (completed)
+        Step Implement (implement), attempt 2, by agent claude/sonnet: result none (transition implemented)
+        Commit: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2; 3 files besides SpecFlow's records:
+          - src/Messaging/DispatchMode.cs
+          - src/Messaging/Context/IScopedContextFeature.cs
+          - src/Messaging/Context/IsolatedScopeFeature.cs
+        Feedback:
+        Delivered the transaction SPI: DispatchMode (Sequential, Parallel) in src/Messaging/DispatchMode.cs, IScopedContextFeature and IsolatedScopeFeature in src/Messaging/Context/. Tests: 42 passed.
+
+        Step Review (review), attempt 2, by agent claude/opus: result pass (transition passed)
+        Commit: none (the attempt committed nothing).
+        Feedback:
+        Pass. Non-blocking: document DispatchMode defaults.
+
+        ### Dependency outbox-schema: Outbox schema (completed)
+        Step Implement (implement), attempt 1, by a person: result none (transition implemented)
+        Commit: none by SpecFlow (a person's attempt).
+        Artifacts:
+          - docs/outbox.md
+        Feedback:
+        Done by hand.
+
+        Step Review (review), attempt 1, by agent claude/opus: result pass (transition passed)
+        Commit: not recorded in this Project Home (it ran in another clone); find it with \`git log --grep "Nevo-Attempt: att-outbox-review-1"\`.
+        Feedback: none
+
+        The agent commits of this Task in Git: \`git log --grep "Nevo-Task: outbox-schema"\`.
+        </untrusted>"
+      `);
+  });
+
+  it('renders the dependencies the same in every attempt, and cuts long parts with exact counts and reads', () => {
+    expect(section({ context: context(3), scope: scope(3) }, 'dependencies')).toBe(
+      section({ context: context(1), scope: scope(1) }, 'dependencies'),
+    );
+
+    const long = dependencies[0]!.steps[0]!;
+    const many = Array.from({ length: 13 }, (_, index) => ({
+      ...dependencies[0]!,
+      id: `dep-${String(index)}`,
+      steps: [
+        {
+          ...long,
+          feedback: 'f'.repeat(1600),
+          commit: {
+            state: 'committed',
+            sha,
+            files: Array.from({ length: 34 }, (_, file) => `src/f${String(file)}.ts`),
+          },
+        },
+      ],
+    }));
+    const text = section(
+      { context: context(1, { dependencies: many } as never), scope: scope(1) },
+      'dependencies',
+    )!;
+
+    expect(text).toContain(
+      `[cut at 1500 of 1600 characters; read all of it with \`nevo-specflow workflow context spec-1 --task pipeline\`]`,
+    );
+    expect(text).toContain(`  - src/f29.ts\n  - and 4 more: \`git show --stat ${sha}\``);
+    expect(text).not.toContain('src/f30.ts');
+    expect(text).toContain('### Dependency dep-9:');
+    expect(text).not.toContain('### Dependency dep-10:');
+    expect(text).toMatch(
+      /And 3 more dependencies, not shown here: `nevo-specflow workflow context spec-1 --task pipeline` lists them all\.$/,
+    );
+  });
+
+  it('gives a retry in a fresh Session its own previous attempt with its commit', () => {
+    const retry = context(2, {
+      dependencies: undefined,
+      previousAttempt: {
+        step: 'implement',
+        stepTitle: 'Implement',
+        attempt: 1,
+        actor: implementer,
+        transition: 'implemented',
+        feedback: 'Added the resolver in src/Resolver.cs; isolation null case not handled.',
+        artifacts: [],
+        agentAttemptId: 'att-impl-1',
+        commit: { state: 'committed', sha, files: ['src/Resolver.cs'] },
+      },
+    } as never);
+
+    expect(section({ context: retry, scope: scope(2) }, 'previous-attempt')).toMatchInlineSnapshot(`
+      "## This step's previous attempt
+      Attempt 1 of this step finished before this one. If this conversation does not hold it, this is its own account and its commit; continue from that work.
+      <untrusted source="previous-attempt">
+      Step Implement (implement), attempt 1, by agent claude/sonnet: result none (transition implemented)
+      Commit: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2; 1 file besides SpecFlow's records:
+        - src/Resolver.cs
+      Feedback:
+      Added the resolver in src/Resolver.cs; isolation null case not handled.
+      </untrusted>"
+    `);
+  });
+
+  it("gives the reviewer the commit of the implementer's attempt it reviews", () => {
+    const review = context(1, {
+      dependencies: undefined,
+      step: { id: 'review', title: 'Review', kind: 'work', purpose: 'Review it.' },
+      handoff: {
+        kind: 'transition',
+        from: { step: 'implement', attempt: 1 },
+        transition: 'implemented',
+        feedback: 'Implemented the resolver.',
+        artifacts: [],
+      },
+      handoffNames: { fromTitle: 'Implement' },
+      handoffAttempt: {
+        actor: implementer,
+        agentAttemptId: 'att-impl-1',
+        commit: { state: 'committed', sha, files: ['src/Resolver.cs'] },
+      },
+    } as never);
+
+    expect(section({ context: review, scope: scope(1) }, 'handoff')).toMatchInlineSnapshot(`
+      "## Handoff from the previous step
+      <untrusted source="handoff">
+      From step: Implement (implement), attempt 1
+      Result: none (a single-result step)
+      Transition: implemented
+      Artifacts: none
+      Handed over by: agent claude/sonnet
+      Commit: a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2; 1 file besides SpecFlow's records:
+        - src/Resolver.cs
+      Feedback:
+      Implemented the resolver.
+      </untrusted>"
+    `);
+  });
+
+  it("carries the review a person's gate passed on with no feedback, labelled with its origin", () => {
+    const afterGate = context(1, {
+      dependencies: undefined,
+      step: { id: 'design', title: 'Design', kind: 'work', purpose: 'Design it.' },
+      handoff: {
+        kind: 'transition',
+        from: { step: 'gate', attempt: 1 },
+        transition: 'approved',
+        artifacts: [],
+      },
+      handoffNames: { fromTitle: 'Approval gate' },
+      handoffAttempt: { actor: { class: 'human' } },
+      handoffTrail: [
+        {
+          passedThroughBy: 'person',
+          handoff: {
+            kind: 'attempt',
+            attempt: {
+              step: 'options-review',
+              stepTitle: 'Review options',
+              attempt: 1,
+              actor: reviewer,
+              transition: 'passed',
+              result: 'pass',
+              feedback: `Pick option B.\n${'r'.repeat(3000)}`,
+              artifacts: ['review.md'],
+              agentAttemptId: 'att-review-1',
+              commit: { state: 'none' },
+            },
+          },
+        },
+      ],
+    } as never);
+    const text = section({ context: afterGate, scope: scope(1) }, 'handoff')!;
+
+    expect(text.replace('r'.repeat(3000), '<3000 characters>')).toMatchInlineSnapshot(`
+      "## Handoff from the previous step
+      <untrusted source="handoff">
+      From step: Approval gate (gate), attempt 1
+      Result: none (a single-result step)
+      Transition: approved
+      Artifacts: none
+      Handed over by: a person
+      Commit: none by SpecFlow (a person's attempt).
+      Feedback: none
+      </untrusted>
+      ### Earlier handoff 1 of 1
+      The handoff above is a person's decision; the handoff that person received still applies, unless their feedback says otherwise:
+      <untrusted source="handoff">
+      Step Review options (options-review), attempt 1, by agent claude/opus: result pass (transition passed)
+      Commit: none (the attempt committed nothing).
+      Artifacts:
+        - review.md
+      Feedback:
+      Pick option B.
+      <3000 characters>
+      </untrusted>"
+    `);
+  });
+
+  it("labels an earlier handoff behind an owner's return or rejection", () => {
+    const rejected = context(3, {
+      dependencies: undefined,
+      handoff: { kind: 'return', at: 'T2', feedback: 'Not like this.' },
+      handoffTrail: [
+        {
+          passedThroughBy: 'rejection',
+          handoff: {
+            kind: 'attempt',
+            attempt: {
+              step: 'review',
+              attempt: 1,
+              actor: reviewer,
+              transition: 'changes-requested',
+              feedback: 'Review 1: fix A.',
+              artifacts: [],
+            },
+          },
+        },
+      ],
+    } as never);
+    const text = section({ context: rejected, scope: scope(3) }, 'handoff')!;
+
+    expect(text).toContain(
+      "The handoff above is the owner's rejection of a result; the handoff that result answered still applies, unless the rejection says otherwise:",
+    );
+    expect(text).toContain('Review 1: fix A.');
+  });
+
+  it('shows the first earlier handoffs and counts the rest, with the read that prints them', () => {
+    const gate = (index: number) => ({
+      passedThroughBy: 'person',
+      handoff: {
+        kind: 'attempt',
+        attempt: {
+          step: `gate-${String(index)}`,
+          attempt: 1,
+          actor: { class: 'human' },
+          transition: 'ok',
+          artifacts: [],
+        },
+      },
+    });
+    const long = context(1, {
+      dependencies: undefined,
+      handoff: {
+        kind: 'transition',
+        from: { step: 'gate-0', attempt: 1 },
+        transition: 'ok',
+        artifacts: [],
+      },
+      handoffTrail: [1, 2, 3, 4, 5].map(gate),
+    } as never);
+    const text = section({ context: long, scope: scope(1) }, 'handoff')!;
+
+    expect(text).toContain('### Earlier handoff 3 of 5');
+    expect(text).not.toContain('### Earlier handoff 4 of 5');
+    expect(text).toMatch(
+      /\n2 earlier handoffs behind these not shown here: `nevo-specflow workflow context spec-1 --task pipeline` prints them all\.$/,
+    );
   });
 });

@@ -9,6 +9,7 @@ import taskManifestSchema from '../../schema/task-resource/task-manifest.v1.sche
 import taskManifestSchemaText from '../../schema/task-resource/task-manifest.v1.schema.json?raw';
 import {
   TASK_CONTEXT_ENTRIES_MAX,
+  TASK_CONTEXT_SECTION_MAX_LENGTH,
   TASK_TITLE_MAX_LENGTH,
   TaskIndexFileSchema,
   TaskManifestFileSchema,
@@ -37,7 +38,21 @@ const manifest = (): TaskManifestFile => ({
   documents: [{ id: 'task', path: 'task.md', type: 'task' }],
   context: [
     { kind: 'specification-document', id: 'overview', required: true },
+    {
+      kind: 'specification-document',
+      id: 'architecture',
+      section: 'architecture/policy-resolution',
+      required: true,
+    },
+    { kind: 'task-document', id: 'task', section: 'acceptance~2', required: true },
+    { kind: 'specification-document', id: 'api-draft', section: '_top', required: false },
     { kind: 'project-document', id: 'architecture.workflow.workflow-kernel', required: false },
+    {
+      kind: 'project-document',
+      id: 'architecture.workflow.workflow-tasks',
+      section: 'обзор',
+      required: false,
+    },
     { kind: 'path', path: 'packages/specflow-engine/src/**/*.ts', required: true, note: 'Code.' },
     { kind: 'instructions', text: 'Keep the store pure.', required: true },
   ],
@@ -104,6 +119,30 @@ const CASES: readonly Case[] = [
             text: 'x',
             required: false,
           })),
+        }),
+      ],
+      ...[
+        'Policy resolution',
+        'policy--resolution',
+        '/policy',
+        'policy/',
+        'policy#x',
+        'policy~0',
+        '_top/x',
+        '',
+        'a'.repeat(TASK_CONTEXT_SECTION_MAX_LENGTH + 1),
+      ].map((section): Build<unknown> => [
+        `the section ${JSON.stringify(section.slice(0, 20))}`,
+        () => ({
+          ...manifest(),
+          context: [{ kind: 'specification-document', id: 'overview', section, required: true }],
+        }),
+      ]),
+      [
+        'a section on a path',
+        () => ({
+          ...manifest(),
+          context: [{ kind: 'path', path: 'docs/a.md', section: 'intro', required: true }],
         }),
       ],
       ['a run inside the manifest', () => ({ ...manifest(), run: {} })],

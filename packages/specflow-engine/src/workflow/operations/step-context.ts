@@ -9,6 +9,7 @@ import {
   type WorkflowPin,
 } from '@nevo/workflow';
 import type { AgentStepContext } from './agent-step-context';
+import { compilePriorWork, type PriorWork } from './prior-work';
 import { isTaskTypeAllowed, taskReadiness, type TaskReadiness } from '../tasks/tasks';
 import {
   taskPosition,
@@ -93,10 +94,12 @@ export const PRODUCED_TASKS_FINISH_RULE =
 
 /**
  * What the executor of an active attempt works with: the step contract, the results it may finish
- * with, what the previous step handed over and the bound agent archetype. Compiling it is read-only;
- * it never runs a gate or changes state.
+ * with, what the previous step handed over and the bound agent archetype, and the work done before
+ * it ({@link PriorWork}: what the Task's direct dependencies delivered, the step's previous attempt,
+ * the earlier handoff a pass-through record did not supersede). Compiling it is read-only; it never
+ * runs a gate or changes state.
  */
-export interface StepContext {
+export interface StepContext extends PriorWork {
   readonly subject: WorkflowSubject;
   readonly workflow: WorkflowPin;
   readonly step: StepDescription;
@@ -264,6 +267,15 @@ export function compileStepContext(input: StepContextInput): StepContext {
           broken: input.broken,
         }
       : {}),
+    ...compilePriorWork({
+      run: input.run,
+      step: step.id,
+      attempt: input.attempt,
+      catalogue,
+      ...(task ? { task } : {}),
+      tasks: input.tasks,
+      broken: input.broken,
+    }),
     ...(input.agent ? { agent: input.agent } : {}),
   };
 }

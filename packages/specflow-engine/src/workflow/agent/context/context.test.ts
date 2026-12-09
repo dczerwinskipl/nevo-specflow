@@ -106,6 +106,97 @@ describe('compileAgentContext', () => {
     );
   });
 
+  it('references a section by its lines and digests its bytes, not where it lies', () => {
+    const entry: TaskContextEntry = { ...overview, section: 'policy-resolution' };
+    const at = (startLine: number, sha256 = 'c'.repeat(64)): ContextEntryFact => ({
+      entry,
+      found: {
+        file: {
+          path: document.path,
+          bytes: 40,
+          sha256,
+          section: { id: 'architecture/policy-resolution', startLine, endLine: startLine + 3 },
+        },
+      },
+    });
+    const context = compileAgentContext({ ...base, taskId: 't', entries: [at(5)] });
+
+    expect(context.taskContext?.entries).toEqual([
+      {
+        kind: 'specification-document',
+        ref: 'overview',
+        path: document.path,
+        section: 'architecture/policy-resolution',
+        startLine: 5,
+        endLine: 8,
+        bytes: 40,
+        sha256: 'c'.repeat(64),
+        required: true,
+      },
+    ]);
+    const digest = (fact: ContextEntryFact) =>
+      compileAgentContext({ ...base, taskId: 't', entries: [fact] }).taskContext?.digest;
+    expect(digest(at(9))).toBe(context.taskContext?.digest);
+    expect(digest(at(5, 'd'.repeat(64)))).not.toBe(context.taskContext?.digest);
+  });
+
+  it('refuses a required section that does not resolve, naming the candidates', () => {
+    const compile = (required: boolean) =>
+      compileAgentContext({
+        ...base,
+        taskId: 't',
+        entries: [
+          {
+            entry: { ...overview, section: 'storage', required },
+            sectionIssue: {
+              reason: 'ambiguous',
+              candidates: ['architecture/storage', 'architecture/storage~2'],
+            },
+          },
+        ],
+      });
+
+    expect(() => compile(true)).toThrow(
+      /overview#storage": section-ambiguous; .*architecture\/storage, architecture\/storage~2/u,
+    );
+    expect(compile(false).taskContext?.entries).toEqual([
+      {
+        kind: 'specification-document',
+        ref: 'overview',
+        section: 'storage',
+        required: false,
+        missing: true,
+      },
+    ]);
+  });
+
+  it('keeps the declared id of an optional section that does not resolve, in the brief and digest', () => {
+    const missing = (section: string): ContextEntryFact => ({
+      entry: { ...overview, section, required: false },
+      sectionIssue: { reason: 'not-found', candidates: ['architecture'] },
+    });
+    const compile = (...sections: string[]) =>
+      compileAgentContext({ ...base, taskId: 't', entries: sections.map(missing) }).taskContext;
+
+    expect(compile('policy-resolution', 'storage')?.entries).toEqual([
+      {
+        kind: 'specification-document',
+        ref: 'overview',
+        section: 'policy-resolution',
+        required: false,
+        missing: true,
+      },
+      {
+        kind: 'specification-document',
+        ref: 'overview',
+        section: 'storage',
+        required: false,
+        missing: true,
+      },
+    ]);
+    expect(compile('policy-resolution')?.digest).not.toBe(compile('storage')?.digest);
+  });
+
   it('names the field and the accepted form of each reference kind (B7)', () => {
     const message = (entry: TaskContextEntry): string => {
       try {
@@ -175,6 +266,7 @@ describe('agent context of a step', () => {
     documentFile: () => Promise.resolve(file(document.path)),
     checkoutFile: () => Promise.resolve(undefined),
     singleFile: () => Promise.resolve(undefined),
+    attemptCommits: () => Promise.resolve(new Map()),
   };
 
   it('reads the context of the active attempt, read-only', async () => {

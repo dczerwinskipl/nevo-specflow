@@ -296,6 +296,17 @@ export type {
   StepDescription,
   TransitionDescription,
 } from './operations/step-context';
+export { PRIOR_WORK_BRIEF_LIMITS } from './operations/prior-work';
+export type {
+  EarlierHandoff,
+  HandoffTrailEntry,
+  PassThrough,
+  PriorAttempt,
+  PriorAttemptActor,
+  PriorAttemptCommit,
+  PriorWork,
+  StepDependency,
+} from './operations/prior-work';
 export {
   addAgentNote,
   listAgentNotes,

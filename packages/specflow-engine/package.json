@@ -37,6 +37,7 @@
     "test:filesystem:full": "vitest run --testTimeout=20000 --maxWorkers=1 --no-file-parallelism"
   },
   "dependencies": {
+    "@nevo/ai-semantic-search": "workspace:*",
     "@nevo/specflow-contracts": "workspace:*",
     "@nevo/workflow": "workspace:*",
     "typebox": "1.4.7",

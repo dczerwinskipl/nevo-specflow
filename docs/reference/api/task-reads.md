@@ -47,6 +47,13 @@ offset or a retry with a different scope. A list or detail read never starts wor
 Edits and deletes require an expected resource revision. The Engine checks Task
 dependencies, workflow admission and authorization at the time of mutation.
 
+A `context` entry naming a document may name one of its sections (`section`, a
+section id or its last slug; see [context sections](../../architecture/workflow/workflow-tasks.md#context-sections)).
+A section that does not resolve refuses the create or edit with
+`WORKFLOW_TASK_CONTEXT_UNRESOLVED`: `details.unresolved[]` has the reason
+`section-not-found` or `section-ambiguous` and `candidates` (the section ids it could
+mean). The Task authoring projection reports the same reasons per entry.
+
 The domain rules for pagination, grouping, visibility, blockers and mutations are in
 [Task read, history and grouping](../../architecture/runtime/task-read-pagination-and-grouping.md).
 For exact document revisions see [Documents API](specification-documents.md);

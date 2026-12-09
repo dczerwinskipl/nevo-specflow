@@ -635,14 +635,21 @@ export const WorkflowErrorSchema = Type.Object(
         blockers: Type.Optional(Type.Array(ExitBlockerSchema)),
         /**
          * `WORKFLOW_TASK_CONTEXT_UNRESOLVED`: each context entry that does not resolve, by its
-         * position (from 0), its key (`<kind>:<id>` or `path:<path>`) and why.
+         * position (from 0), its key (`<kind>:<id>[#<section>]` or `path:<path>`) and why. A section
+         * that does not resolve names the section ids it could mean (`candidates`, document order).
          */
         unresolved: Type.Optional(
           Type.Array(
             Type.Object({
               index: Type.Integer({ minimum: 0 }),
               key: Type.String(),
-              reason: Type.Union([Type.Literal('not-registered'), Type.Literal('not-found')]),
+              reason: Type.Union([
+                Type.Literal('not-registered'),
+                Type.Literal('not-found'),
+                Type.Literal('section-not-found'),
+                Type.Literal('section-ambiguous'),
+              ]),
+              candidates: Type.Optional(Type.Array(Type.String())),
             }),
           ),
         ),

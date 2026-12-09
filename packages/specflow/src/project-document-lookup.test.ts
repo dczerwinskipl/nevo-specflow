@@ -35,7 +35,7 @@ describe('projectDocumentLookup', () => {
     const lookup = projectDocumentLookup();
     const spec = { workspaceId: 'w-1', root };
 
-    expect(await lookup(spec, 'engineering.shared.testing')).toBe(true);
+    expect(await lookup(spec, 'engineering.shared.testing')).toEqual({ path: 'docs/a.md' });
     expect(await lookup(spec, 'engineering.old')).toBe(false);
     expect(await lookup(spec, 'engineering.missing')).toBe(false);
   });
@@ -47,7 +47,7 @@ describe('projectDocumentLookup', () => {
 
     expect(
       await lookup({ workspaceId: 'linked', root: worktree }, 'engineering.worktree-only'),
-    ).toBe(true);
+    ).toEqual({ path: 'docs/a.md' });
     expect(await lookup({ workspaceId: 'linked', root: worktree }, 'engineering.home')).toBe(false);
     expect(await lookup({ workspaceId: 'home', root: home }, 'engineering.worktree-only')).toBe(
       false,

@@ -24,12 +24,7 @@ import { useStartedSessionIntent } from '../../execution/agent/startedSessionInt
 import { usePolling } from '../../execution/agent/usePolling';
 import { useCheckContinueAgain } from '../../execution/agent/useCheckContinueAgain';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
-import {
-  goesOnElsewhere,
-  openSubjectLabel,
-  useShowStep,
-  useSubjectProjection,
-} from './sessionStepState';
+import { openSubjectLabel, useShowStep, useSubjectProjection } from './sessionStepState';
 
 /**
  * Above the Composer of a Session made for a workflow step (workflow-execution.md "Continue from
@@ -130,8 +125,8 @@ export function StepContinueNotice({
   }
 
   const stepTitle = projection.position.step.title;
-  // The step going on in another Session is nothing to act on here: the flat entry at the end of
-  // this Session's attempt says so (`ElsewhereNotice`).
+  // The step going on in another Session is nothing to act on here: the record at the end of this
+  // Session's attempt says where it was handed (`AttemptHandoffEntry`).
   if (view.sessionId !== sessionId) {
     return null;
   }
@@ -234,49 +229,6 @@ export function StepContinueNotice({
             </Button>
           ) : null}
         </>
-      }
-    />
-  );
-}
-
-/**
- * The step this Session worked on goes on in another Session: said once, flat at the end of the
- * Turn that finished this Session's attempt, with the way there. The Composer's own placeholder
- * says that a message here is an ordinary conversation.
- */
-export function ElsewhereNotice({
-  projection,
-  sessionId,
-  stepId,
-}: {
-  readonly projection: WorkflowActionProjection;
-  readonly sessionId: string;
-  readonly stepId: string;
-}) {
-  const { t } = useTranslation();
-  const openSession = useOpenSession();
-  const view = projection.agentAttempt;
-  if (
-    !view ||
-    projection.position.kind !== 'active' ||
-    !goesOnElsewhere(projection, sessionId, stepId)
-  ) {
-    return null;
-  }
-
-  const stepTitle = projection.position.step.title;
-
-  return (
-    <SessionNoticeLayout
-      label={stepTitle}
-      title={stepTitle}
-      meta={[t('workflowExecution.sessionNotice.elsewhere')]}
-      actions={
-        openSession ? (
-          <Button size="sm" variant="secondary" onClick={() => openSession(view.sessionId)}>
-            {t('workflowExecution.sessionNotice.openElsewhere')}
-          </Button>
-        ) : undefined
       }
     />
   );

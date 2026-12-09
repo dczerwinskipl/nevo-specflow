@@ -408,6 +408,15 @@ when the first projection shows that the latest attempt's entry belongs in the h
 finishing Turn is not known yet (the attempt ended after the Session was read). Of overlapping
 reads, only the latest one applies.
 
+**What a history entry says** (owner decision 2026-12-09). The entry is the attempt's hand-off
+record, built from the subject's workflow history (`GET …/workflow/history`) alone, never from the
+projection, so it does not change as the workflow moves on. Each attempt item carries
+`transitionTarget` (the step the performed transition leads to, with its title, or the terminal
+outcome), resolved by the engine from the run's pinned definition that the history read already
+loads (no further read, nothing stored); a transition still waiting for confirmation, or rejected,
+has none. Who took the work over is the subject's next history record by sequence when it is an
+attempt of that target step (its actor, and the Session its agent record names).
+
 **When a Session reads the projection again** (owner decision 2026-12-09). The Session's notice
 reads the subject's workflow projection (`GET …/workflow/actions` of the Specification or the
 Task, the Now block's read) on three occasions:

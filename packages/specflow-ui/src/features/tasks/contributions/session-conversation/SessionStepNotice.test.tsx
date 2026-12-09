@@ -153,8 +153,9 @@ function renderNotice(
       ...(options.checkAgentExecution ? { checkAgentExecution: options.checkAgentExecution } : {}),
       ...(options.confirmResult ? { confirmResult: options.confirmResult } : {}),
       ...(options.rejectResult ? { rejectResult: options.rejectResult } : {}),
-      ...(confirming ? { history: () => Promise.resolve(resultAttemptHistory()) } : {}),
-      ...(options.history ? { history: options.history } : {}),
+      history:
+        options.history ??
+        (confirming ? () => Promise.resolve(resultAttemptHistory()) : historyOf(implementDone())),
     },
   });
   const { history, pushed } = pushedLocations();
@@ -240,6 +241,56 @@ function renderNotice(
 }
 
 const attempt = (c: AttemptCase) => agentAttemptProjection(c);
+
+type HistoryItem = Awaited<ReturnType<WorkflowExecutionApi['history']>>['items'][number];
+type AttemptRecord = Extract<HistoryItem, { kind: 'attempt' }>;
+
+/** The subject's workflow history of `items`, newest first as the Runtime answers it. */
+const historyOf =
+  (...items: readonly HistoryItem[]): WorkflowExecutionApi['history'] =>
+  () =>
+    Promise.resolve({
+      subject: { kind: 'task' as const, specId: SPEC, taskId: TASK },
+      items: [...items].sort((a, b) => b.sequence - a.sequence),
+    });
+
+/** An attempt still open in the history: `step`#`attempt`, by `actor` (this Session's agent). */
+function openRecord(record: Partial<AttemptRecord> & { readonly sequence: number }): AttemptRecord {
+  return {
+    kind: 'attempt',
+    step: 'implement',
+    stepTitle: 'Implementation',
+    attempt: 2,
+    startedAt: '2026-11-14T08:00:00Z',
+    actor: agentActor,
+    ...record,
+  };
+}
+
+/** An attempt that performed `transition` (`label`) to `to`: a step, or the end of the workflow. */
+function handedRecord(
+  record: Partial<AttemptRecord> & { readonly sequence: number },
+  transition: { readonly id: string; readonly label: string; readonly to: string },
+): AttemptRecord {
+  return {
+    ...openRecord(record),
+    endedAt: '2026-11-14T09:00:00Z',
+    outcome: { kind: 'transition', transition: transition.id, artifacts: [] },
+    transitionLabel: transition.label,
+    transitionTarget:
+      transition.to === 'completed'
+        ? { kind: 'terminal', outcome: 'completed' }
+        : {
+            kind: 'step',
+            step: transition.to,
+            stepTitle: transition.to === 'review' ? 'Review' : 'Implementation',
+          },
+  };
+}
+
+/** This Session's Implementation 2: Done, handed off to Review (the history's second record). */
+const implementDone = () =>
+  handedRecord({ sequence: 2 }, { id: 'done', label: 'Done', to: 'review' });
 
 /** One step attempt of the Session: by default Implementation 2, ended in Turn `turn-2`. */
 function sessionAttempt(overrides: Partial<SessionStepAttempt> = {}): SessionStepAttempt {
@@ -453,26 +504,34 @@ describe('the notice is not shown', () => {
   });
 });
 
+/** Implementation 2, still open, in its own Session (`SESSION_ID`). */
+const goesOnInItsSession = historyOf(openRecord({ sequence: 2 }));
+
 describe('a step that goes on in another Session', () => {
   it('says so once, flat at the end of this Session’s attempt, with the way there and no action', async () => {
     const { pushed, composer, history } = renderNotice(attempt('stopped'), {
       sessionId: 's-earlier',
+      history: goesOnInItsSession,
     });
 
-    expect(await screen.findByText('This step goes on in another session.')).toBeTruthy();
+    const entry = history()[0]!;
+    // From the attempt's own record: it is open, and its Session is another one.
+    expect(await within(entry).findByText('This attempt goes on in another session.')).toBeTruthy();
     // Nothing to do here: not above the Composer, whose placeholder says what a message does.
-    expect(within(history()[0]!).getByText('This step goes on in another session.')).toBeTruthy();
     expect(composer().textContent).toBe('');
     expect(resume()).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Go to the session' }));
+    fireEvent.click(within(entry).getByRole('button', { name: 'Open session' }));
 
     await waitFor(() => expect(pushed).toEqual([`/sessions/${SESSION_ID}?collection=current`]));
   });
 
   it('reads where the step goes on again when the owner comes back, never on a timer', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    const { taskActions, read } = renderNotice(attempt('stopped'), { sessionId: 's-earlier' });
-    await screen.findByText('This step goes on in another session.');
+    const { taskActions, read } = renderNotice(attempt('stopped'), {
+      sessionId: 's-earlier',
+      history: goesOnInItsSession,
+    });
+    await screen.findByText('This attempt goes on in another session.');
     await read();
     await settle();
     const reads = taskActions.mock.calls.length;
@@ -620,6 +679,35 @@ function reviewActiveElsewhere(): WorkflowActionProjection {
   };
 }
 
+/** An implementer agent that ran in `sessionId`. */
+const implementer = (sessionId: string) => ({
+  class: 'agent' as const,
+  details: { archetype: 'implementer', provider: 'claude', model: 'Sonnet 5', sessionId },
+});
+
+/** A reviewer agent that ran in `sessionId`. */
+const reviewer = (sessionId: string) => ({
+  class: 'agent' as const,
+  details: { archetype: 'reviewer', provider: 'claude', model: 'opus', sessionId },
+});
+
+/** Implementation 2 handed off to Review, whose attempt 1 started in `s-review`. */
+const reviewStarted = historyOf(
+  implementDone(),
+  openRecord({
+    sequence: 3,
+    step: 'review',
+    stepTitle: 'Review',
+    attempt: 1,
+    actor: reviewer('s-review'),
+  }),
+);
+
+/** Implementation 2 completed the workflow. */
+const implementCompleted = historyOf(
+  handedRecord({ sequence: 2 }, { id: 'done', label: 'Done', to: 'completed' }),
+);
+
 const runWithAgent = () => screen.queryByRole('button', { name: 'Run in a new session' });
 const previewLink = () => screen.queryByRole('button', { name: 'Review – preview the next step' });
 const buttons = () => screen.queryAllByRole('button').map((button) => button.textContent);
@@ -675,13 +763,11 @@ describe('after this Session’s attempt ended', () => {
     expect(screen.getByText('Implementer or manually')).toBeTruthy();
   });
 
-  it('leaves a step only the owner does to the step: no Run with agent', async () => {
-    const { read } = renderNotice(nextWith({ kind: 'unavailable', reason: 'not-an-executor' }));
+  it('leaves a step only the owner does to the step: no Run with agent, only the hand-off', async () => {
+    const { history } = renderNotice(nextWith({ kind: 'unavailable', reason: 'not-an-executor' }));
 
-    await read();
-    await screen.findByTitle('Implementation · Done');
-    expect(screen.getByText('You do this step.')).toBeTruthy();
-    expect(buttons()).toEqual(['Review']);
+    expect(await within(history()[0]!).findByText('Handed off to: Review')).toBeTruthy();
+    expect(buttons()).toEqual([]);
   });
 
   it('keeps Run with agent when no agent is chosen for the role: its dialog lets the owner choose', async () => {
@@ -866,59 +952,42 @@ describe('after this Session’s attempt ended', () => {
     await waitFor(() => expect(pushed).toEqual([TASK_NOW]));
   });
 
-  it('leads to the next step’s Session once someone started it', async () => {
-    const review = finished();
-    const { pushed } = renderNotice({
-      ...review,
-      position: {
-        kind: 'active',
-        step: {
-          id: 'review',
-          title: 'Review',
-          kind: 'work',
-          purpose: 'Review of the change.',
-          executors: ['agent'],
-        },
-        attempt: {
-          number: 1,
-          startedAt: '2026-11-14T09:20:00Z',
-          actor: { class: 'agent', details: { provider: 'claude', model: 'opus' } },
-        },
-        exits: [],
-      },
-      agentAttempt: { ...attempt('working').agentAttempt!, step: 'review', sessionId: 's-review' },
-    });
+  it('leads to the Session of the next step’s attempt once someone started it', async () => {
+    const { pushed, history } = renderNotice(reviewActiveElsewhere(), { history: reviewStarted });
 
-    expect(await screen.findByText('Next: Review is in progress')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Go to the session' }));
+    const entry = history()[0]!;
+    expect(await within(entry).findByText('Handed off to: Review')).toBeTruthy();
+    // The agent that really runs it, never the step's default option.
+    expect(within(entry).getByText(/^Reviewer · Claude/)).toBeTruthy();
+    fireEvent.click(within(entry).getByRole('button', { name: 'Open session' }));
 
     await waitFor(() => expect(pushed).toEqual(['/sessions/s-review?collection=current']));
   });
 
-  it('says the next step’s result (another Session’s) waits for acceptance', async () => {
-    renderNotice({ ...finished(), position: attempt('confirmation').position });
+  it('says the step was handed off, and nothing of who runs it, while it has not started', async () => {
+    // A viewer: nothing to start here, so the record is all there is.
+    const { history } = renderNotice(finished(), { canManage: false });
 
-    expect(await screen.findByText('Next: Breakdown waits for your confirmation')).toBeTruthy();
-    expect(screen.getByTitle('Implementation · Done')).toBeTruthy();
-    expect(buttons()).toEqual(['Open the Task']);
+    const entry = history()[0]!;
+    expect(await within(entry).findByText('Handed off to: Review')).toBeTruthy();
+    expect(within(entry).getByTitle('Implementation · Done')).toBeTruthy();
+    // No recipient line: never the step's default provider or model.
+    expect(entry.textContent).not.toMatch(/Reviewer|Claude|session/i);
+    expect(buttons()).toEqual([]);
   });
 
-  it.each([
-    ['completed', 'Task workflow completed'],
-    ['abandoned', 'Task workflow abandoned'],
-  ] as const)('says the whole workflow is %s, with the way to the Task', async (outcome, line) => {
-    renderNotice({ ...finished(), position: { kind: 'terminal', outcome } });
+  it('says the attempt completed the workflow, with the way to the Task, only where it did', async () => {
+    const { history, pushed } = renderNotice(
+      { ...finished(), position: { kind: 'terminal', outcome: 'completed' } },
+      { history: implementCompleted },
+    );
 
-    expect(await screen.findByText(line)).toBeTruthy();
-    expect(screen.getByTitle('Implementation · Done')).toBeTruthy();
-    expect(buttons()).toEqual(['Open the Task']);
-  });
+    const entry = history()[0]!;
+    expect(await within(entry).findByText('Task workflow completed')).toBeTruthy();
+    expect(within(entry).getByTitle('Implementation · Done')).toBeTruthy();
+    fireEvent.click(within(entry).getByRole('button', { name: 'Open the Task' }));
 
-  it('offers a viewer no action, only the way to the next step', async () => {
-    renderNotice(finished(), { canManage: false });
-
-    expect(await screen.findByText('Review')).toBeTruthy();
-    expect(buttons()).toEqual(['Review']);
+    await waitFor(() => expect(pushed).toEqual([TASK_NOW]));
   });
 
   it('shows nothing while a Turn runs in the Session', async () => {
@@ -984,9 +1053,11 @@ describe('after this Session’s attempt ended', () => {
 
   it('never polls while the next step’s agent works in another Session', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    const { taskActions } = renderNotice(reviewActiveElsewhere());
+    const { taskActions, history } = renderNotice(reviewActiveElsewhere(), {
+      history: reviewStarted,
+    });
 
-    expect(await screen.findByText('Next: Review is in progress')).toBeTruthy();
+    expect(await within(history()[0]!).findByText('Handed off to: Review')).toBeTruthy();
     const reads = taskActions.mock.calls.length;
     act(() => {
       vi.advanceTimersByTime(LONG_MS);
@@ -1004,8 +1075,8 @@ describe('after this Session’s attempt ended', () => {
     tabBecomes('hidden');
     ownerComesBack();
 
-    expect(await screen.findByText('Next: Review is in progress')).toBeTruthy();
-    expect(runWithAgent()).toBeNull();
+    await waitFor(() => expect(runWithAgent()).toBeNull());
+    expect(await screen.findByText('Handed off to: Review')).toBeTruthy();
   });
 
   it('keeps the start dialog and its Session intent when the workflow moves on meanwhile', async () => {
@@ -1049,7 +1120,7 @@ describe('after this Session’s attempt ended', () => {
     await act(() =>
       client.invalidateQueries({ queryKey: taskAuthoringKeys.taskActions(SPEC, TASK) }),
     );
-    expect(await screen.findByText('The workflow moved on — next: Breakdown.')).toBeTruthy();
+    expect(await screen.findByText('Handed off to: Review')).toBeTruthy();
     expect(screen.getByRole('dialog')).toBe(dialog);
     expect(within(dialog).getByRole('heading', { name: /Review/ })).toBeTruthy();
 
@@ -1080,14 +1151,6 @@ describe('after this Session’s attempt ended', () => {
   });
 });
 
-/** The workflow moved past this Session's attempt: one line, the way to the step, no action. */
-async function expectStale(line: string) {
-  expect(await screen.findByText(line)).toBeTruthy();
-  expect(buttons()).toEqual(['Open the Task']);
-  expect(screen.queryByTitle(/ · Done$|The agent finished/)).toBeNull();
-  expect(screen.queryByText(/^Next:/)).toBeNull();
-}
-
 describe('where the Session’s notice shows', () => {
   it('keeps what the owner can act on above the Composer, never in the transcript', async () => {
     const { composer, history } = renderNotice(awaitingAcceptance());
@@ -1097,10 +1160,10 @@ describe('where the Session’s notice shows', () => {
   });
 
   it('puts what leaves nothing to do here at the end of the Turn that finished the attempt', async () => {
-    const { composer, history } = renderNotice({
-      ...finished(),
-      position: { kind: 'terminal', outcome: 'completed' },
-    });
+    const { composer, history } = renderNotice(
+      { ...finished(), position: { kind: 'terminal', outcome: 'completed' } },
+      { history: implementCompleted },
+    );
 
     expect(await within(history()[0]!).findByText('Task workflow completed')).toBeTruthy();
     expect(composer().textContent).toBe('');
@@ -1144,6 +1207,7 @@ describe('where the Session’s notice shows', () => {
           actor: agentActor,
           outcome: { kind: 'transition' as const, transition: 'done', artifacts: [] },
           transitionLabel: 'Done',
+          transitionTarget: { kind: 'step' as const, step: 'review', stepTitle: 'Review' },
         },
       ],
     }) as ReturnType<WorkflowExecutionApi['history']>;
@@ -1186,14 +1250,14 @@ describe('where the Session’s notice shows', () => {
     );
   }
 
-  it('keeps an earlier attempt’s notice where it was, and says nothing more when the next step ran here', async () => {
+  it('keeps an earlier attempt’s record where it was, saying the next step ran in this Session', async () => {
     const { history } = renderEarlier(reviewBy(agentActor));
 
     expect(history()).toHaveLength(1);
     const entry = history()[0]!;
     expect(await within(entry).findByTitle('Implementation · Done')).toBeTruthy();
-    // The result comes from the history the hand-off is read from: nothing more is said.
-    expect(within(entry).queryByText(/Handed|Returned/)).toBeNull();
+    expect(within(entry).getByText('Handed off to: Review')).toBeTruthy();
+    expect(within(entry).getByText('Implementer · In this session')).toBeTruthy();
     expect(within(entry).queryByRole('button')).toBeNull();
   });
 
@@ -1207,7 +1271,7 @@ describe('where the Session’s notice shows', () => {
 
     const entry = history()[0]!;
     expect(await within(entry).findByText('Handed off to: Review')).toBeTruthy();
-    expect(within(entry).getByText('Solution designer')).toBeTruthy();
+    expect(within(entry).getByText(/^Solution designer · Claude/)).toBeTruthy();
     fireEvent.click(within(entry).getByRole('button', { name: 'Open session' }));
 
     await waitFor(() => expect(pushed).toEqual(['/sessions/s-other?collection=current']));
@@ -1215,22 +1279,34 @@ describe('where the Session’s notice shows', () => {
 
   it('says the step was handed back to the owner', async () => {
     const { history } = renderEarlier(
-      reviewBy({ class: 'human', details: { actorId: 'owner', trust: 'local' } }),
+      reviewBy({ class: 'human', details: { actorId: 'runtime:trusted-local', trust: 'local' } }),
     );
 
     const entry = history()[0]!;
     expect(await within(entry).findByText('Handed back to you: Review')).toBeTruthy();
     expect(within(entry).queryByRole('button')).toBeNull();
+    cleanup();
+
+    // Someone else took it: handed off, and who.
+    const { history: other } = renderEarlier(
+      reviewBy({ class: 'human', details: { actorId: 'user:ola', trust: 'local' } }),
+    );
+
+    const theirs = other()[0]!;
+    expect(await within(theirs).findByText('Handed off to: Review')).toBeTruthy();
+    expect(within(theirs).getByText('ola')).toBeTruthy();
   });
 
-  it('says the owner returned the work to an earlier step', async () => {
+  it('says the owner returned the work to an earlier step before the next one started', async () => {
     const { history } = renderEarlier({
       kind: 'return',
       at: '2026-11-14T09:10:00Z',
       to: 'implement',
     });
 
-    expect(await within(history()[0]!).findByText('Returned to Implementation')).toBeTruthy();
+    const entry = history()[0]!;
+    expect(await within(entry).findByText('Handed off to: Review')).toBeTruthy();
+    expect(within(entry).getByText('Returned to Implementation')).toBeTruthy();
   });
 });
 
@@ -1489,129 +1565,216 @@ describe('a Session reused for a later step', () => {
     // Implementation ran again elsewhere after this Session's Review.
     const { history } = renderNotice(
       handedOffFrom({ step: 'implement', attempt: 3, title: 'Implementation' }),
-      { attempts: [implementation, review] },
+      {
+        attempts: [implementation, review],
+        history: historyOf(
+          implementDone(),
+          handedRecord(
+            { sequence: 3, step: 'review', stepTitle: 'Review', attempt: 1 },
+            { id: 'changes', label: 'Changes requested', to: 'implement' },
+          ),
+          openRecord({ sequence: 4, attempt: 3, actor: implementer('s-implement-3') }),
+        ),
+      },
     );
 
     const latest = history()[1]!;
-    expect(await within(latest).findByRole('region', { name: 'Review' })).toBeTruthy();
-    expect(within(latest).getByRole('button', { name: 'Open the Task' })).toBeTruthy();
+    expect(await within(latest).findByTitle('Review · Changes requested')).toBeTruthy();
+    expect(within(latest).getByText('Handed off to: Implementation')).toBeTruthy();
+    expect(within(latest).getByRole('button', { name: 'Open session' })).toBeTruthy();
   });
 });
 
-describe('a Session the workflow moved past', () => {
-  it('says where the workflow is now, in one line, with no action', async () => {
-    renderNotice(handedOffFrom({ step: 'review', attempt: 1, title: 'Review' }));
+describe('an attempt’s record, wherever the workflow is now', () => {
+  /** Implementation 2 handed off to Review 1 (`s-review`), which sent it back to Implementation 3. */
+  const reworked = historyOf(
+    implementDone(),
+    handedRecord(
+      { sequence: 3, step: 'review', stepTitle: 'Review', attempt: 1, actor: reviewer('s-review') },
+      { id: 'changes', label: 'Changes requested', to: 'implement' },
+    ),
+    openRecord({ sequence: 4, attempt: 3, actor: implementer('s-implement-3') }),
+  );
+  const ready = finished().position;
+  if (ready.kind !== 'ready') {
+    throw new Error('Review is ready in the fixture.');
+  }
 
-    await expectStale('The workflow moved on — next: Review.');
-  });
-
-  it('after a Return: the step comes again, and this Session does not offer it', async () => {
-    const base = finished();
-    if (base.position.kind !== 'ready') {
-      throw new Error('Review is ready in the fixture.');
-    }
-
-    renderNotice({
-      ...base,
-      position: {
-        ...base.position,
-        next: {
-          ...base.position.next,
-          step: { ...base.position.next.step, id: 'implement', title: 'Implementation' },
+  const implementationAgain = {
+    ...ready,
+    next: { ...ready.next, step: { ...ready.next.step, id: 'implement', title: 'Implementation' } },
+  };
+  const positions: readonly [string, WorkflowActionProjection][] = [
+    ['the next step runs in another Session', reviewActiveElsewhere()],
+    [
+      'the workflow completed',
+      { ...finished(), position: { kind: 'terminal', outcome: 'completed' } },
+    ],
+    [
+      'the workflow was abandoned',
+      { ...finished(), position: { kind: 'terminal', outcome: 'abandoned' } },
+    ],
+    ['a later step finished', handedOffFrom({ step: 'review', attempt: 1, title: 'Review' })],
+    [
+      'the owner returned the work',
+      {
+        ...finished(),
+        position: implementationAgain,
+        handoff: { kind: 'return', at: '2026-11-14T09:30:00Z', feedback: 'Cover the refresh.' },
+      },
+    ],
+    [
+      'a later attempt of the step runs (rework)',
+      {
+        ...finished(),
+        position: {
+          kind: 'active',
+          step: {
+            id: 'implement',
+            title: 'Implementation',
+            kind: 'work',
+            purpose: 'Implement the change.',
+            executors: ['agent', 'human'],
+          },
+          attempt: {
+            number: 3,
+            startedAt: '2026-11-14T09:40:00Z',
+            actor: implementer('s-implement-3'),
+          },
+          exits: [],
         },
       },
-      handoff: { kind: 'return', at: '2026-11-14T09:30:00Z', feedback: 'Cover the refresh.' },
-    });
-
-    await expectStale('Implementation was returned and runs again.');
-  });
-
-  it('once a later attempt of the same step started (attempt 3)', async () => {
-    renderNotice({
-      ...finished(),
-      position: {
-        kind: 'active',
-        step: {
-          id: 'implement',
-          title: 'Implementation',
-          kind: 'work',
-          purpose: 'Implement the change.',
-          executors: ['agent', 'human'],
-        },
-        attempt: {
-          number: 3,
-          startedAt: '2026-11-14T09:40:00Z',
-          actor: { class: 'human', details: { actorId: 'owner', trust: 'local' } },
-        },
-        exits: [],
+    ],
+    [
+      'the step comes again after a later step',
+      {
+        ...handedOffFrom({ step: 'review', attempt: 1, title: 'Review' }),
+        position: implementationAgain,
       },
-    });
-
-    await expectStale('A later attempt of Implementation is in progress (attempt 3).');
-  });
-
-  it('when the step comes again after a later step (not a Return)', async () => {
-    const base = handedOffFrom({ step: 'review', attempt: 1, title: 'Review' });
-    if (base.position.kind !== 'ready') {
-      throw new Error('Review is ready in the fixture.');
-    }
-
-    renderNotice({
-      ...base,
-      position: {
-        ...base.position,
-        next: {
-          ...base.position.next,
-          step: { ...base.position.next.step, id: 'implement', title: 'Implementation' },
-        },
-      },
-    });
-
-    await expectStale('Implementation runs again in a new attempt.');
-  });
-
-  it('for another Task’s commit, saying neither saving nor not saved', async () => {
-    renderNotice(
+    ],
+    [
+      'another Task’s commit holds the Specification',
       heldBy(handedOffFrom({ step: 'review', attempt: 1, title: 'Review' }), {
         reason: 'attempt-commit-pending',
       }),
-    );
-
-    await expectStale('The workflow moved on — next: Review.');
-    expect(screen.queryByText(/Saving|not saved/)).toBeNull();
-  });
-
-  it('for another Task’s failed commit of the same step and attempt', async () => {
-    renderNotice(
+    ],
+    [
+      'another Task’s commit of the same step and attempt failed',
       heldBy(handedOffFrom({ step: 'review', attempt: 1, title: 'Review' }), {
         reason: 'attempt-commit-failed',
       }),
-    );
-
-    await expectStale('The workflow moved on — next: Review.');
-  });
-
-  it('when the record names another Session for the same attempt', async () => {
-    renderNotice(
+    ],
+    [
+      'the projection names another Session for the attempt',
       handedOffFrom({
         step: 'implement',
         attempt: 2,
         title: 'Implementation',
         sessionId: 's-other',
       }),
-    );
+    ],
+    [
+      'a result of another Session waits for acceptance',
+      { ...attempt('stopped'), position: attempt('confirmation').position },
+    ],
+  ];
 
-    await expectStale('The workflow moved on — next: Review.');
-  });
+  it.each(positions)(
+    'reads the same when %s: its result, the step it went to and who took it over',
+    async (_case, projection) => {
+      const { history, pushed } = renderNotice(projection, { history: reworked });
 
-  it('says a result of another Session waits for acceptance', async () => {
-    const { read } = renderNotice({
-      ...attempt('stopped'),
-      position: attempt('confirmation').position,
+      const entry = history()[0]!;
+      expect(await within(entry).findByText('Handed off to: Review')).toBeTruthy();
+      expect(entry.textContent?.replace(/\s+/g, ' ')).toBe(
+        'Implementation · DoneHanded off to: ReviewReviewer · Claude · opusOpen session',
+      );
+      expect(screen.queryByText(/Saving|not saved|moved on|in progress|waits/)).toBeNull();
+      fireEvent.click(within(entry).getByRole('button', { name: 'Open session' }));
+
+      await waitFor(() => expect(pushed).toEqual(['/sessions/s-review?collection=current']));
+    },
+  );
+});
+
+describe('the records of a reworked step', () => {
+  // Implementation 1 → Review 1 (changes requested) → Implementation 2 → Review 2 (approved), each
+  // in its own Session: every record leads to the Session of the attempt that took over from it.
+  const cycle = historyOf(
+    handedRecord(
+      { sequence: 1, attempt: 1, actor: implementer('s-implement-1') },
+      { id: 'done', label: 'Done', to: 'review' },
+    ),
+    handedRecord(
+      {
+        sequence: 2,
+        step: 'review',
+        stepTitle: 'Review',
+        attempt: 1,
+        actor: reviewer('s-review-1'),
+      },
+      { id: 'changes', label: 'Changes requested', to: 'implement' },
+    ),
+    handedRecord(
+      { sequence: 3, attempt: 2, actor: implementer('s-implement-2') },
+      { id: 'done', label: 'Done', to: 'review' },
+    ),
+    handedRecord(
+      {
+        sequence: 4,
+        step: 'review',
+        stepTitle: 'Review',
+        attempt: 2,
+        actor: reviewer('s-review-2'),
+      },
+      { id: 'approved', label: 'Approved', to: 'completed' },
+    ),
+  );
+  const completed: WorkflowActionProjection = {
+    ...finished(),
+    position: { kind: 'terminal', outcome: 'completed' },
+  };
+
+  it.each([
+    ['implement', 'Implementation', 1, 'Done', 'Review', 's-review-1'],
+    ['review', 'Review', 1, 'Changes requested', 'Implementation', 's-implement-2'],
+    ['implement', 'Implementation', 2, 'Done', 'Review', 's-review-2'],
+  ] as const)(
+    '%s %i of %s leads to the Session that took over from it',
+    async (stepId, stepTitle, number, result, to, successor) => {
+      const own = sessionAttempt({
+        attemptId: `a-${stepId}-${number}`,
+        stepId,
+        stepTitle,
+        attempt: number,
+      });
+      const { history, pushed } = renderNotice(completed, {
+        sessionId: `s-${stepId}-${number}`,
+        attempts: [own],
+        history: cycle,
+      });
+
+      const entry = history()[0]!;
+      expect(await within(entry).findByTitle(`${stepTitle} · ${result}`)).toBeTruthy();
+      expect(within(entry).getByText(`Handed off to: ${to}`)).toBeTruthy();
+      fireEvent.click(within(entry).getByRole('button', { name: 'Open session' }));
+
+      await waitFor(() => expect(pushed).toEqual([`/sessions/${successor}?collection=current`]));
+    },
+  );
+
+  it('says only in the Session of the attempt that completed it that the workflow completed', async () => {
+    const own = sessionAttempt({ attemptId: 'a-review-2', stepId: 'review', stepTitle: 'Review' });
+    const { history } = renderNotice(completed, {
+      sessionId: 's-review-2',
+      attempts: [own],
+      history: cycle,
     });
 
-    await read();
-    await expectStale('The workflow moved on — Breakdown waits for your confirmation.');
+    const entry = history()[0]!;
+    expect(await within(entry).findByTitle('Review · Approved')).toBeTruthy();
+    expect(within(entry).getByText('Task workflow completed')).toBeTruthy();
+    expect(within(entry).getByRole('button', { name: 'Open the Task' })).toBeTruthy();
   });
 });
 
@@ -1767,16 +1930,6 @@ describe('the next step’s preview', () => {
     const step = await preview();
 
     expect(step.getByText('Waiting for another agent’s work to be saved')).toBeTruthy();
-    expect(step.queryByRole('button', { name: 'Run in a new session' })).toBeNull();
-  });
-
-  it('offers a viewer the step, not the start', async () => {
-    renderNotice(finished(), { canManage: false });
-
-    fireEvent.click(await screen.findByRole('button', { name: /preview the next step/ }));
-    const step = await preview();
-
-    expect(step.getByText('Review of the change.')).toBeTruthy();
     expect(step.queryByRole('button', { name: 'Run in a new session' })).toBeNull();
   });
 

@@ -722,8 +722,8 @@ and optional details folded away; at most one icon.
   refusal is gone (Check again, or a new read), the Composer resumes with a message again.
 - **The step goes on in another Session** (the active attempt of the same step works elsewhere):
   nothing to do here, so a flat entry in the conversation (below), not a notice above the Composer:
-  the step title, "This step goes on in another session.", and **Go to the session** (a secondary
-  action). A message sent in this Session then starts an ordinary conversation Turn (with no open
+  the attempt's record, "This attempt goes on in another session." and **Open session** (a link,
+  to the Session the attempt's own history record names). A message sent in this Session then starts an ordinary conversation Turn (with no open
   attempt here, the Runtime does not route it to the step), and the Composer's placeholder says so. It is not polled: the
   projection is read again when the owner comes back to the tab (below), so it gives way once the
   step ends or comes back here.
@@ -748,10 +748,10 @@ notices for its latest attempt.
 agent can be resumed (or cannot, with Check again), its result waits for confirmation, its work is
 being saved or was not saved, or the next step can be started from this Session (the owner manages
 it and a start is available, or a commit holds the start). Everything else, which no click here
-changes, is a flat entry in the conversation at the end of the Turn that finished the attempt: the
-step goes on in another Session, a later attempt or the workflow moved on, the next step runs, waits
-or is blocked, the workflow is completed, a step only the owner does, and a viewer's way to the
-step. The entry has the notice's lines without its surface and shadow; the conversation goes on
+changes, is a flat entry in the conversation at the end of the Turn that finished the attempt (the
+step goes on in another Session, the next step is the owner's own or the viewer cannot start it, or
+the workflow moved on in any way): the attempt's hand-off record (below), never what the workflow is
+doing now. The entry has the notice's lines without its surface and shadow; the conversation goes on
 under it, and the Composer's space is the conversation's again. The Runtime names, for each agent
 attempt that worked in the Session, the Turn that finished it (`stepAttempts`, from the attempt's
 own journal: its last Turn once it ended; no new record). Only the Session read names them, not
@@ -765,18 +765,45 @@ Turn is older history, or the loaded window stops inside it, the entry appears o
 read; it never shows mid-Turn, and nothing pages history to show it.
 Once the owner continues the Session for another step (or the step again), the earlier attempt's
 entry stays at the end of its Turn and only the latest attempt has the notice that acts (owner
-decision 2026-12-09). The entry says what the attempt finished, with what result
-("Implementation · Done"), and where the workflow handed the work right after it: the subject's
-next record in its workflow history, never merely the next attempt this Session ran:
+decision 2026-12-09).
 
-- the next step ran in **another agent's Session**: "Handed off to: Review", the step's role
-  ("Solution designer", from the attempt's archetype) and **Open session**, a link-style action;
-- the next step ran **in this Session**: nothing more; the brief below says what comes now;
+**The hand-off record.** Every entry in the conversation, for the Session's latest attempt and its
+earlier ones alike, is one record of an event that happened (owner decision 2026-12-09, round 3),
+rendered by one component. It answers three questions, each from the subject's workflow history
+only, never from the projection or the next attempt this Session ran, so it reads the same however
+far the workflow moved since (the next step running, the workflow completed, later rework):
+
+| Part                                                      | From                                                                   |
+| --------------------------------------------------------- | ---------------------------------------------------------------------- |
+| What finished, with what result ("Implementation · Done") | the finished attempt's record                                          |
+| Who the work was handed to ("Handed off to: Review")      | the transition it performed (`transitionTarget`)                       |
+| Where it goes on (recipient and Session)                  | the actor of the target step's attempt right after it, once it started |
+| "Task workflow completed" and **Open the Task**           | only an attempt whose transition ended the workflow                    |
+| "Returned to Implementation"                              | the owner's Return, its own record                                     |
+
+The history's attempt items carry `transitionTarget` (`{kind: 'step', step, stepTitle}` or
+`{kind: 'terminal', outcome}`), resolved by the engine from the run's pinned definition the history
+already loads, and only for a transition that was performed: a result still waiting for
+confirmation, or rejected, hands nothing off. The recipient is the subject's next history record
+(by sequence) when it is an attempt of the target step; nothing is stored for it. Layout (mock
+owner-dogfood-3523 B): no icons, no buttons with a border, actions as link-style text at the end of
+their line (under it on a narrow phone):
+
+- the next step runs in **another Session**: "Handed off to: Review", then one muted line with the
+  role and the agent that ran it ("Reviewer · Claude · Opus 5.5", from its attempt record and its
+  Session) and **Open session** at its end;
+- the next step ran **in this Session**: "Handed off to: Review" and "Reviewer · In this session",
+  no link;
+- the next step **has not started**: "Handed off to: Review" alone (never the step's default
+  provider or model);
 - the next step went **back to the owner** (their own attempt): "Handed back to you: Review";
-- the owner **returned** the work to an earlier step: "Returned to Implementation".
+  another person: "Handed off to: Review" and their name;
+- the owner **returned** the work before the next step started: "Handed off to: Review" and
+  "Returned to Implementation"; returned during the attempt: "Returned to Implementation";
+- the attempt **completed the workflow**: "Task workflow completed" (or Specification, or
+  abandoned) and **Open the Task** (or the Specification), only in that attempt's Session.
 
-It is derived from the subject's workflow history the entry already reads (the attempts' order and
-actors, whose agent records name their Session); nothing new is read or stored. In Polish the UI
+In Polish the UI
 calls a workflow attempt "próba" everywhere (the brief's header "Review · próba 3" included). Four states are worded apart, and "done" or "completed" is never said before the
 workflow took the result:
 
@@ -810,7 +837,7 @@ workflow took the result:
   **Hand to agent**, and the start and continue dialogs' submit) leads with the start mark, a
   circled play (`circle-play`): the agent starts or resumes the work. The owner's own **Start
   <step>** has no icon, so it reads apart from Run with agent beside it; what only opens something
-  (Open the Task, Go to the session), Confirm and Reject have no icon either. The start dialog's Session choice keeps its own labels. Only starts that
+  (Open the Task, Open session), Confirm and Reject have no icon either. The start dialog's Session choice keeps its own labels. Only starts that
   are available are offered. When the preferred session cannot be continued now (the dialog says
   why), **New session** is primary and another session that can be continued is offered beside it
   (with none, **Run in a new session** alone); when no new session may start, the notice continues
@@ -829,12 +856,9 @@ workflow took the result:
   lets them. A step only the owner does gets no button: its preview leads to the step. A start held
   by an agent's commit in the Specification says why in place of the quiet line: "Waiting for
   another agent's work to be saved" while it runs (no action; it comes back by itself), "Another
-  agent's work was not saved – retry it from its step" with **Open the Task** when it failed. A
-  next step already running elsewhere: "Next: Review is in progress" and **Go to the session**; its
-  result waiting: "Next: Review waits for your confirmation"; blocked or waiting: one line and Open
-  the Task.
-- **The whole workflow is completed** (or abandoned): "Task workflow completed" with **Open the
-  Task**; for a Specification, "Close the Specification from its page." (Close stays there).
+  agent's work was not saved – retry it from its step" with **Open the Task** when it failed. Once
+  the next step started, ran or the workflow ended, nothing here acts: the attempt's hand-off record
+  (above) says where its work went.
 
 **Long names.** Long configured names stay bounded: the step and its result each keep to their own
 line, cut with an ellipsis (both in full on hover, and in the preview's **Previous step**, where

@@ -126,7 +126,8 @@ type Next =
   | 'review-here-completed'
   | 'completed'
   | 'stale'
-  | 'stale-after-return';
+  | 'stale-after-return'
+  | 'rework-elsewhere';
 
 const REVIEW_PURPOSE_LONG =
   'Review the token exchange endpoint and the session cookie against the Task: every acceptance ' +
@@ -496,6 +497,45 @@ function projectionAfter(next: Next): WorkflowActionProjection {
       };
     case 'completed':
       return { ...finished, position: { kind: 'terminal', outcome: 'completed' } };
+    case 'rework-elsewhere':
+      // This Session's Review asked for changes; Implementation 3 runs in another agent's Session.
+      return {
+        ...finished,
+        handoff: {
+          kind: 'transition',
+          from: {
+            step: 'review',
+            attempt: 1,
+            title: 'Review',
+            at: '2026-11-14T10:10:00Z',
+            actor: agentActor,
+          },
+          transition: 'changes-requested',
+          label: 'Changes requested',
+          artifacts: [],
+        },
+        position: {
+          kind: 'active',
+          step: {
+            id: 'implement',
+            title: 'Implementation',
+            kind: 'work',
+            purpose: 'Implement the token exchange endpoint and the session cookie.',
+            executors: ['agent', 'human'],
+          },
+          attempt: {
+            number: 3,
+            startedAt: '2026-11-14T10:20:00Z',
+            actor: storyAgent('implementer', 's-implementation-3'),
+          },
+          exits: [],
+        },
+        agentAttempt: {
+          ...agentAttemptProjection('working').agentAttempt!,
+          attempt: 3,
+          sessionId: 's-implementation-3',
+        },
+      };
     case 'stale':
       // The owner took Implementation up again themselves (attempt 3): no longer this Session's.
       return {
@@ -707,14 +747,14 @@ function elsewhereLaterSession(): SessionSnapshot {
  * Review (asking for changes) and Implementation 3 by another agent's Session or by the owner, before
  * this Session's Review (its attempt 2).
  */
-type HandedOff = 'here' | 'elsewhere' | 'owner';
+type HandedOff = 'here' | 'elsewhere' | 'owner' | 'rework';
 
 /**
  * The owner continued this Session for Review after Implementation: each attempt's entry stays at
  * the end of its own Turn (Implementation's says where the work went right after it).
  */
 function reviewHereSession(handedOff: HandedOff = 'here'): SessionSnapshot {
-  const reviewAttempt = handedOff === 'here' ? 1 : 2;
+  const reviewAttempt = handedOff === 'here' || handedOff === 'rework' ? 1 : 2;
   const served = finishedSession();
   const brief = served.entries.find((entry) => entry.origin?.kind === 'specflow-step-brief')!;
   const implementationTurn = served.entries.at(-1)!.turnId;
@@ -735,7 +775,10 @@ function reviewHereSession(handedOff: HandedOff = 'here'): SessionSnapshot {
         },
         {
           kind: 'answer',
-          text: '**Approved.** Every acceptance criterion has a test; the cookie flags are right.',
+          text:
+            handedOff === 'rework'
+              ? '**Changes requested.** The refresh path has no test for an expired token.'
+              : '**Approved.** Every acceptance criterion has a test; the cookie flags are right.',
         },
         // The Turn settled: its end is loaded, so the Review's entry has its place.
         { kind: 'outcome', text: 'completed' },
@@ -758,57 +801,146 @@ function reviewHereSession(handedOff: HandedOff = 'here'): SessionSnapshot {
   };
 }
 
-/**
- * The Task's history (newest first): this Session's Implementation (attempt 2) ended with Done, then
- * Review approved it here; or, handed off, a first Review asked for changes and Implementation 3
- * followed in another agent's Session (or by the owner) before this Session's Review.
- */
-function reviewHereHistory(handedOff: HandedOff = 'here') {
-  const here = {
+/** An agent of `archetype` that ran in `sessionId`, Claude with Opus 5.5. */
+function storyAgent(archetype: string, sessionId: string) {
+  return {
     class: 'agent' as const,
-    details: { archetype: 'implementer', provider: 'claude', sessionId: fixtureSessionId },
+    details: { archetype, provider: 'claude', model: 'claude-opus-5-5', sessionId },
   };
-  const other =
-    handedOff === 'owner'
-      ? { class: 'human' as const, details: { actorId: 'owner', trust: 'local' as const } }
-      : {
-          class: 'agent' as const,
-          details: { archetype: 'solution-designer', provider: 'claude', sessionId: 's-other' },
-        };
-  const attempt = (
-    sequence: number,
-    step: string,
-    stepTitle: string,
-    number: number,
-    label: string,
-    actor: typeof here | typeof other,
-  ) => ({
+}
+
+/** The owner, at this machine. */
+const storyOwner = {
+  class: 'human' as const,
+  details: { actorId: 'runtime:trusted-local', trust: 'local' as const },
+};
+
+type StoryActor = ReturnType<typeof storyAgent> | typeof storyOwner;
+
+/**
+ * One attempt record of the Task's history; with `done`, the transition it performed (its label)
+ * and where to: a step, or the end of the workflow.
+ */
+function storyAttempt(
+  sequence: number,
+  step: 'implement' | 'review',
+  attempt: number,
+  actor: StoryActor,
+  done?: { readonly label: string; readonly to: 'implement' | 'review' | 'completed' },
+) {
+  const title = (id: 'implement' | 'review') => (id === 'implement' ? 'Implementation' : 'Review');
+
+  return {
     kind: 'attempt' as const,
     sequence,
     step,
-    stepTitle,
-    attempt: number,
+    stepTitle: title(step),
+    attempt,
     startedAt: '2026-11-14T08:00:00Z',
-    endedAt: '2026-11-14T09:10:00Z',
     actor,
-    outcome: { kind: 'transition' as const, transition: label.toLowerCase(), artifacts: [] },
-    transitionLabel: label,
-  });
+    ...(done
+      ? {
+          endedAt: '2026-11-14T09:10:00Z',
+          outcome: {
+            kind: 'transition' as const,
+            transition: done.label.toLowerCase().replaceAll(' ', '-'),
+            artifacts: [],
+          },
+          transitionLabel: done.label,
+          transitionTarget:
+            done.to === 'completed'
+              ? { kind: 'terminal' as const, outcome: 'completed' as const }
+              : { kind: 'step' as const, step: done.to, stepTitle: title(done.to) },
+        }
+      : {}),
+  };
+}
+
+type StoryHistoryItem =
+  ReturnType<typeof storyAttempt> | { kind: 'return'; sequence: number; at: string; to: string };
+
+/** This Session's agent (an implementer, then the reviewer the owner continued it with). */
+const here = storyAgent('implementer', fixtureSessionId);
+/** The reviewer the owner continued this Session with. */
+const hereReviewer = storyAgent('reviewer', fixtureSessionId);
+/** This Session's Implementation 2: Done, handed off to Review. */
+const implementationDone = storyAttempt(2, 'implement', 2, here, { label: 'Done', to: 'review' });
+
+/**
+ * The Task's history as the story's Session reads it: this Session's Implementation (attempt 2) and
+ * what came after it. Every entry is built from these records only.
+ */
+function storyHistory(next: Next | undefined, notice: Notice, handedOff: HandedOff = 'here') {
+  const items = ((): StoryHistoryItem[] => {
+    if (next === undefined) {
+      // The attempt is open; `elsewhere`: it went on in another Session.
+      return [
+        storyAttempt(
+          2,
+          'implement',
+          2,
+          notice === 'elsewhere' ? storyAgent('implementer', 's-implementation-3') : here,
+        ),
+      ];
+    }
+
+    const reviewer = storyAgent('reviewer', 's-review-1');
+    switch (next) {
+      case 'next-active':
+        return [implementationDone, storyAttempt(3, 'review', 1, reviewer)];
+      case 'completed':
+        return [
+          implementationDone,
+          storyAttempt(3, 'review', 1, reviewer, { label: 'Approved', to: 'completed' }),
+        ];
+      case 'stale':
+        return [
+          implementationDone,
+          storyAttempt(3, 'review', 1, reviewer, { label: 'Changes requested', to: 'implement' }),
+          storyAttempt(4, 'implement', 3, storyOwner),
+        ];
+      case 'stale-after-return':
+        return [
+          implementationDone,
+          { kind: 'return', sequence: 3, at: '2026-11-14T09:30:00Z', to: 'implement' },
+        ];
+      case 'rework-elsewhere':
+        return [
+          implementationDone,
+          storyAttempt(3, 'review', 1, hereReviewer, {
+            label: 'Changes requested',
+            to: 'implement',
+          }),
+          storyAttempt(4, 'implement', 3, storyAgent('implementer', 's-implementation-3')),
+        ];
+      case 'review-here-completed': {
+        const approved = { label: 'Approved', to: 'completed' } as const;
+        if (handedOff === 'here') {
+          return [implementationDone, storyAttempt(3, 'review', 1, hereReviewer, approved)];
+        }
+
+        const other =
+          handedOff === 'owner' ? storyOwner : storyAgent('implementer', 's-implementation-3');
+
+        return [
+          implementationDone,
+          storyAttempt(3, 'review', 1, handedOff === 'owner' ? storyOwner : reviewer, {
+            label: 'Changes requested',
+            to: 'implement',
+          }),
+          storyAttempt(4, 'implement', 3, other, { label: 'Done', to: 'review' }),
+          storyAttempt(5, 'review', 2, hereReviewer, approved),
+        ];
+      }
+
+      default:
+        return [implementationDone];
+    }
+  })();
 
   return {
     subject: { kind: 'task' as const, specId: SPEC, taskId: TASK },
-    items:
-      handedOff === 'here'
-        ? [
-            attempt(3, 'review', 'Review', 1, 'Approved', here),
-            attempt(2, 'implement', 'Implementation', 2, 'Done', here),
-          ]
-        : [
-            attempt(5, 'review', 'Review', 2, 'Approved', here),
-            attempt(4, 'implement', 'Implementation', 3, 'Done', other),
-            attempt(3, 'review', 'Review', 1, 'Changes requested', other),
-            attempt(2, 'implement', 'Implementation', 2, 'Done', here),
-          ],
+    items: [...items].sort((a, b) => b.sequence - a.sequence),
   };
 }
 
@@ -821,7 +953,7 @@ function WorkflowEnvironment({
 }: {
   projection: WorkflowActionProjection;
   /** The Task's workflow history, when the story reads it. */
-  history?: ReturnType<typeof reviewHereHistory>;
+  history?: ReturnType<typeof storyHistory>;
   /** What the dialog's check reads, when it differs from what the notice showed. */
   checked?: WorkflowActionProjection;
   children: ReactNode;
@@ -867,8 +999,8 @@ function WorkflowEnvironment({
                 })
               : defaults.workflowExecutionApi.checkAgentExecution({ specId: SPEC, taskId: TASK }),
           startAgentExecution: () => new Promise(() => undefined),
-          ...(confirming ? { history: () => Promise.resolve(resultAttemptHistory()) } : {}),
           ...(history ? { history: () => Promise.resolve(history) } : {}),
+          ...(confirming ? { history: () => Promise.resolve(resultAttemptHistory()) } : {}),
         },
       }),
     );
@@ -906,9 +1038,7 @@ const meta = {
         <WorkflowEnvironment
           projection={args.next ? nextProjection(args.next) : projectionOf(args.notice)}
           {...(args.checked ? { checked: nextProjection(args.checked) } : {})}
-          {...(args.next === 'review-here-completed'
-            ? { history: reviewHereHistory(args.handedOff) }
-            : {})}
+          history={storyHistory(args.next, args.notice, args.handedOff)}
         >
           <Story />
         </WorkflowEnvironment>
@@ -1017,12 +1147,12 @@ export const OtherSession: Story = {
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const said = await canvas.findByText('Krok jest kontynuowany w innej sesji.');
+    const said = await canvas.findByText('Ta próba trwa w innej sesji.');
     await expect(said).toBeVisible();
     // In the transcript, not on the Composer's notice surface.
     await expect(said.closest('[data-workflow-history-entry]')).not.toBeNull();
     await expect(said.closest('[data-composer-notice]')).toBeNull();
-    await expect(canvas.getByRole('button', { name: 'Przejdź do sesji' })).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Otwórz sesję' })).toBeVisible();
     await expect(canvas.queryByRole('button', { name: 'Wznów agenta' })).toBeNull();
   },
 };
@@ -1252,13 +1382,11 @@ export const NextManual: Story = {
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(notice).toHaveTextContent('Ten krok wykonujesz Ty.');
-    await expect(
-      within(notice)
-        .getAllByRole('button')
-        .map((button) => button.textContent),
-    ).toEqual(['Review']);
+    const entry = await canvas.findByRole('region', { name: 'Implementation, próba 2' });
+    await expect(await within(entry).findByText('Przekazano do: Review')).toBeVisible();
+    // Nobody started Review yet: no recipient, never the step's default agent.
+    await expect(entry).not.toHaveTextContent(/Reviewer|Claude|sesj/);
+    await expect(within(entry).queryByRole('button')).toBeNull();
   },
 };
 
@@ -1423,7 +1551,10 @@ export const ConfirmationReject: Story = {
   },
 };
 
-/** Someone already started the next step: the way to its Session. */
+/**
+ * Someone already started the next step in another Session: the record names it, the agent that
+ * runs it, and the way to its Session.
+ */
 export const NextActive: Story = {
   args: {
     next: 'next-active',
@@ -1433,12 +1564,17 @@ export const NextActive: Story = {
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(within(notice).getByRole('button', { name: 'Przejdź do sesji' })).toBeVisible();
+    const entry = await canvas.findByRole('region', { name: 'Implementation, próba 2' });
+    await expect(await within(entry).findByText('Przekazano do: Review')).toBeVisible();
+    await expect(within(entry).getByText(/^Reviewer · Claude/)).toBeVisible();
+    await expect(within(entry).getByRole('button', { name: 'Otwórz sesję' })).toBeVisible();
   },
 };
 
-/** The whole workflow is completed. */
+/**
+ * The implementation's Session after Review (in another Session) completed the workflow: its record
+ * still says where its work went, never that the workflow is over.
+ */
 export const Completed: Story = {
   args: {
     next: 'completed',
@@ -1448,9 +1584,10 @@ export const Completed: Story = {
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(notice).toHaveTextContent('Workflow zadania zakończony');
-    await expect(within(notice).getByRole('button', { name: 'Otwórz zadanie' })).toBeVisible();
+    const entry = await canvas.findByRole('region', { name: 'Implementation, próba 2' });
+    await expect(await within(entry).findByText('Przekazano do: Review')).toBeVisible();
+    await expect(within(entry).getByRole('button', { name: 'Otwórz sesję' })).toBeVisible();
+    await expect(entry).not.toHaveTextContent('Workflow zadania zakończony');
   },
 };
 
@@ -1467,7 +1604,7 @@ export const OtherSessionLaterMessage: Story = {
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const said = await canvas.findByText('Krok jest kontynuowany w innej sesji.');
+    const said = await canvas.findByText('Ta próba trwa w innej sesji.');
     const later = canvas.getByText(/Czy wymiana tokenów obsługuje/);
     await expect(
       said.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -1480,9 +1617,9 @@ export const OtherSessionLaterMessage: Story = {
 };
 
 /**
- * The owner continued this Session for Review, which completed the workflow: Implementation's entry
- * stays at the end of its Turn (with nothing more: Review ran here next), Review's at the end of its
- * own.
+ * The owner continued this Session for Review, which completed the workflow: Implementation's record
+ * stays at the end of its Turn (Review ran in this Session), Review's at the end of its own, saying
+ * the workflow completed with the way to the Task.
  */
 export const EarlierAttemptHere: Story = {
   args: {
@@ -1493,10 +1630,14 @@ export const EarlierAttemptHere: Story = {
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByTitle('Implementation · Done')).toBeVisible();
-    await expect(canvas.queryByText(/Przekazano/)).toBeNull();
-    await expect(await canvas.findByText('Workflow zadania zakończony')).toBeVisible();
-    await expect(canvas.getByTitle('Review · Approved')).toBeVisible();
+    const implementation = await canvas.findByRole('region', { name: 'Implementation, próba 2' });
+    await expect(await within(implementation).findByText('Przekazano do: Review')).toBeVisible();
+    await expect(within(implementation).getByText('Reviewer · W tej sesji')).toBeVisible();
+    await expect(within(implementation).queryByRole('button')).toBeNull();
+    const review = canvas.getByRole('region', { name: 'Review, próba 1' });
+    await expect(within(review).getByTitle('Review · Approved')).toBeVisible();
+    await expect(within(review).getByText('Workflow zadania zakończony')).toBeVisible();
+    await expect(within(review).getByRole('button', { name: 'Otwórz zadanie' })).toBeVisible();
     await expect(
       canvasElement.querySelectorAll('[data-workflow-history-entry]:not(:empty)'),
     ).toHaveLength(2);
@@ -1505,7 +1646,7 @@ export const EarlierAttemptHere: Story = {
 
 /**
  * Implementation's work went to Review in another agent's Session before this Session's Review: its
- * entry names the step, the role, and the way to that Session.
+ * record names the step, the agent that took it over, and the way to that Session.
  */
 export const EarlierAttemptHandedElsewhere: Story = {
   args: {
@@ -1517,10 +1658,13 @@ export const EarlierAttemptHandedElsewhere: Story = {
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText('Przekazano do: Review')).toBeVisible();
-    await expect(canvas.getByText('Solution designer')).toBeVisible();
-    await expect(canvas.getByRole('button', { name: 'Otwórz sesję' })).toBeVisible();
-    await expect(canvas.getByText('Review · próba 2')).toBeVisible();
+    const implementation = await canvas.findByRole('region', { name: 'Implementation, próba 2' });
+    await expect(await within(implementation).findByText('Przekazano do: Review')).toBeVisible();
+    await expect(within(implementation).getByText(/^Reviewer · Claude/)).toBeVisible();
+    await expect(
+      within(implementation).getByRole('button', { name: 'Otwórz sesję' }),
+    ).toBeVisible();
+    await expect(canvas.getByRole('region', { name: 'Review, próba 2' })).toBeVisible();
   },
 };
 
@@ -1535,12 +1679,40 @@ export const EarlierAttemptHandedToOwner: Story = {
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText('Przekazano Tobie: Review')).toBeVisible();
-    await expect(canvas.queryByRole('button', { name: 'Otwórz sesję' })).toBeNull();
+    const implementation = await canvas.findByRole('region', { name: 'Implementation, próba 2' });
+    await expect(await within(implementation).findByText('Przekazano Tobie: Review')).toBeVisible();
+    await expect(within(implementation).queryByRole('button')).toBeNull();
   },
 };
 
-/** The workflow moved past this Session: one quiet line, the way to the step, no action. */
+/**
+ * This Session's Review asked for changes, and Implementation 3 runs in another agent's Session:
+ * Review's record leads there; Implementation's says Review ran here.
+ */
+export const ReworkElsewhere: Story = {
+  args: {
+    next: 'rework-elsewhere',
+    handedOff: 'rework',
+    owner: 'workflow-step-story-rework-elsewhere',
+    api: transcriptApi(reviewHereSession('rework')),
+  },
+  globals: WIDE_VIEWPORT,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const review = await canvas.findByRole('region', { name: 'Review, próba 1' });
+    await expect(await within(review).findByTitle('Review · Changes requested')).toBeVisible();
+    await expect(within(review).getByText('Przekazano do: Implementation')).toBeVisible();
+    await expect(within(review).getByText(/^Implementer · Claude/)).toBeVisible();
+    await expect(within(review).getByRole('button', { name: 'Otwórz sesję' })).toBeVisible();
+    const implementation = canvas.getByRole('region', { name: 'Implementation, próba 2' });
+    await expect(within(implementation).getByText('Reviewer · W tej sesji')).toBeVisible();
+  },
+};
+
+/**
+ * The workflow moved past this Session (Review asked for changes, the owner reworks Implementation):
+ * the record still says what this attempt handed off, and to whom.
+ */
 export const Stale: Story = {
   args: {
     next: 'stale',
@@ -1550,17 +1722,17 @@ export const Stale: Story = {
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(notice).toHaveTextContent('Trwa późniejsza próba kroku Implementation (próba 3).');
-    await expect(
-      within(notice)
-        .getAllByRole('button')
-        .map((b) => b.textContent),
-    ).toEqual(['Otwórz zadanie']);
+    const entry = await canvas.findByRole('region', { name: 'Implementation, próba 2' });
+    await expect(await within(entry).findByText('Przekazano do: Review')).toBeVisible();
+    await expect(within(entry).getByRole('button', { name: 'Otwórz sesję' })).toBeVisible();
+    await expect(entry).not.toHaveTextContent(/próba 3|Implementation \(/);
   },
 };
 
-/** The owner returned the Task to Implementation: attempt 3 is not this Session's to offer. */
+/**
+ * The owner returned the Task to Implementation before Review started: the record says both, and
+ * attempt 3 is not this Session's to offer.
+ */
 export const StaleAfterReturn: Story = {
   tags: ['contract'],
   args: {
@@ -1571,18 +1743,10 @@ export const StaleAfterReturn: Story = {
   globals: WIDE_VIEWPORT,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const notice = await canvas.findByRole('region', { name: 'Implementation' });
-    await expect(notice).toHaveTextContent(
-      'Krok Implementation został zwrócony i zostanie wykonany ponownie.',
-    );
-    await expect(
-      within(notice).queryByRole('button', { name: 'Uruchom w nowej sesji' }),
-    ).toBeNull();
-    await expect(
-      within(notice)
-        .getAllByRole('button')
-        .map((b) => b.textContent),
-    ).toEqual(['Otwórz zadanie']);
+    const entry = await canvas.findByRole('region', { name: 'Implementation, próba 2' });
+    await expect(await within(entry).findByText('Przekazano do: Review')).toBeVisible();
+    await expect(within(entry).getByText('Cofnięte do kroku Implementation')).toBeVisible();
+    await expect(canvas.queryByRole('button', { name: 'Uruchom w nowej sesji' })).toBeNull();
   },
 };
 

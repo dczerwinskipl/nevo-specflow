@@ -1,25 +1,19 @@
 import { useEffect, useRef } from 'react';
-import { useTranslation } from 'react-i18next';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type {
   SessionWorkflowHistoryContext,
   SessionWorkflowNoticeContext,
 } from '../../../sessions';
-import { TextAction } from '../../../../shared/actions';
 import { usePolling } from '../../execution/agent/usePolling';
-import { EarlierAttemptEntry } from './EarlierAttemptEntry';
-import { movedOnLine } from './nextStep';
-import { SessionNoticeLayout } from './SessionNoticeLayout';
-import { ElsewhereNotice, StepContinueNotice } from './StepContinueNotice';
+import { AttemptHandoffEntry } from './AttemptHandoffEntry';
+import { StepContinueNotice } from './StepContinueNotice';
 import { outcomePlacement, StepOutcomeNotice } from './StepOutcomeNotice';
 import { useNextStepStart } from './useNextStepStart';
 import {
   goesOnElsewhere,
   latestSessionAttempt,
-  openSubjectLabel,
   sessionAttemptEnd,
   sessionStepState,
-  useShowStep,
   useSubjectProjection,
   type NoticePlacement,
   type SessionAttempt,
@@ -201,14 +195,7 @@ export function SessionStepNotice(made: SessionWorkflowNoticeContext) {
       return null;
     }
 
-    return (
-      <StepOutcomeNotice
-        context={context}
-        projection={projection}
-        placement="composer"
-        onRun={start.run}
-      />
-    );
+    return <StepOutcomeNotice context={context} projection={projection} onRun={start.run} />;
   };
 
   return (
@@ -220,18 +207,15 @@ export function SessionStepNotice(made: SessionWorkflowNoticeContext) {
 }
 
 /**
- * What the workflow says of one ended attempt of the Session, flat at the end of the Turn that
- * finished it: for the Session's latest attempt of its subject, the Session's notice once nothing is
- * left to do here (where the step goes on, where the workflow moved, the next step's state); for an
- * earlier one, what it ended with and what ran here after it. It reads nothing the notice above the
- * Composer does not read already, and is read again with it.
+ * One ended attempt of the Session as the record of its hand-off, flat at the end of the Turn that
+ * finished it ({@link AttemptHandoffEntry}): every earlier attempt of its subject, and the latest
+ * one once nothing is left to do here (the notice above the Composer has what can be done). What the
+ * workflow is doing now is never said here.
  */
 export function SessionStepHistoryEntry(made: SessionWorkflowHistoryContext) {
   const context = withLatestStep(made);
-  const { t } = useTranslation();
-  const { sessionId, specId, collection, step, attempts, attemptId } = context;
+  const { step, attempts, attemptId } = context;
   const { projection, attempt, state } = useSessionStep(context, false);
-  const showStep = useShowStep(specId, step.taskId, collection);
   const index = attempts.findIndex((candidate) => candidate.attemptId === attemptId);
   const own = attempts[index];
   if (!own || own.taskId !== step.taskId) {
@@ -241,39 +225,12 @@ export function SessionStepHistoryEntry(made: SessionWorkflowHistoryContext) {
   if (latestSessionAttempt(attempts, step.taskId)?.attemptId !== attemptId) {
     const next = attempts.slice(index + 1).find((candidate) => candidate.taskId === step.taskId);
 
-    return next ? <EarlierAttemptEntry context={context} attempt={own} /> : null;
+    return next ? <AttemptHandoffEntry context={context} attempt={own} /> : null;
   }
 
   if (!projection || placementOf(state, projection, context, attempt) !== 'history') {
     return null;
   }
 
-  if (state === 'continue') {
-    return <ElsewhereNotice projection={projection} sessionId={sessionId} stepId={step.stepId} />;
-  }
-
-  if (state === 'ended') {
-    return (
-      <StepOutcomeNotice
-        context={context}
-        projection={projection}
-        placement="history"
-        // Nothing starts from the history: a start is the notice's above the Composer.
-        onRun={() => undefined}
-      />
-    );
-  }
-
-  // The workflow moved past this Session's attempt: where it is now, and the way to it.
-  return (
-    <SessionNoticeLayout
-      label={step.title}
-      meta={[movedOnLine(t, projection, attempt)]}
-      actions={
-        <TextAction className="text-body-sm" onClick={showStep}>
-          {openSubjectLabel(t, step.taskId)}
-        </TextAction>
-      }
-    />
-  );
+  return <AttemptHandoffEntry context={context} attempt={own} />;
 }

@@ -5,7 +5,6 @@ import { Button, Icon, Spinner, useSecondaryNavigation, useWorkspaceCapabilities
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type { SessionWorkflowNoticeContext } from '../../../sessions';
 import { TextAction } from '../../../../shared/actions';
-import { useOpenSession } from '../../execution/agent/useOpenSession';
 import type { WorkflowSubjectRef } from '../../execution/api';
 import { WorkflowRefusalAlert } from '../../execution/WorkflowRefusalAlert';
 import { useAgentAttemptCommands } from '../../execution/agent/useAgentAttemptCommands';
@@ -159,8 +158,9 @@ export function outcomePlacement(
 }
 
 /**
- * Above the Composer of a Session whose step attempt is over (workflow-execution.md "Continue from
- * the agent's Session", What comes next), from the projection alone, short:
+ * Above the Composer of a Session whose step attempt is over while the owner can act on it here or
+ * it settles by itself (workflow-execution.md "Continue from the agent's Session", What comes
+ * next), from the projection alone, short:
  * - the agent finished, its work is being saved (or was not saved): nothing to do yet here;
  * - the agent finished and its result waits for the owner's confirmation: "Result to confirm:
  *   Design approved ›" (its name opens the result's preview: its feedback, files, commit, and where
@@ -168,20 +168,16 @@ export function outcomePlacement(
  *   own (same rules, dialog and stale protection);
  * - the step is done: "Next: Review ›" (its name opens the step's preview, where its purpose, how it
  *   runs and the previous step's whole result are), who does it and where ("Reviewer · Independent
- *   review · New session"), and Run agent when an agent may start it now, or why not;
- * - the next step already runs, waits, is blocked, or the workflow is completed (or abandoned).
+ *   review · New session"), and Run agent when an agent may start it now, or why not.
  * Nothing starts without the owner's click; what the owner does themselves is in the Now block.
  */
 export function StepOutcomeNotice({
   context,
   projection,
-  placement,
   onRun,
 }: {
   readonly context: SessionWorkflowNoticeContext;
   readonly projection: WorkflowActionProjection;
-  /** Where this one renders: only the notice that belongs there ({@link outcomePlacement}). */
-  readonly placement: NoticePlacement;
   /** Run with agent: the Session's notice opens the start dialog for this step (and keeps it). */
   readonly onRun: (next: NextStepStart) => void;
 }) {
@@ -189,7 +185,6 @@ export function StepOutcomeNotice({
   const { sessionId, specId, collection, step: session, canManage } = context;
   const { taskId } = session;
   const showStep = useShowStep(specId, taskId, collection);
-  const openSession = useOpenSession();
   const navigation = useSecondaryNavigation();
   const { supportsSplit } = useWorkspaceCapabilities();
   const subject: WorkflowSubjectRef = taskId === undefined ? { specId } : { specId, taskId };
@@ -207,7 +202,7 @@ export function StepOutcomeNotice({
     stepId: session.stepId,
     attempt: session.attempt,
   });
-  if (!end || outcomePlacement(projection, end, canManage) !== placement) {
+  if (!end || outcomePlacement(projection, end, canManage) !== 'composer') {
     return null;
   }
 
@@ -405,79 +400,7 @@ export function StepOutcomeNotice({
     });
   }
 
-  // Offered above whenever the workflow offers a next step.
-  if (position.kind === 'ready' || position.kind === 'not-started') {
-    return null;
-  }
-
-  if (position.kind === 'blocked') {
-    return notice({
-      lead,
-      title: position.next
-        ? t('workflowExecution.sessionNotice.next.blocked', {
-            step: position.next.step.title || position.next.step.id,
-          })
-        : t('workflowExecution.sessionNotice.next.blockedNone'),
-      actions: showStepButton(),
-    });
-  }
-
-  if (position.kind === 'waiting') {
-    return notice({
-      lead,
-      title: t('workflowExecution.sessionNotice.next.waiting', { step: position.step.title }),
-      actions: showStepButton(),
-    });
-  }
-
-  if (position.kind === 'terminal') {
-    const forTask = taskId !== undefined;
-    const open = showStepButton();
-
-    return position.outcome === 'completed'
-      ? notice({
-          lead,
-          title: forTask
-            ? t('workflowExecution.sessionNotice.next.completedTask')
-            : t('workflowExecution.sessionNotice.next.completedSpecification'),
-          // A Specification is closed by its own Close, on its page.
-          meta:
-            !forTask && canManage
-              ? [t('workflowExecution.sessionNotice.next.closeSpecification')]
-              : [],
-          actions: open,
-        })
-      : notice({
-          lead,
-          title: forTask
-            ? t('workflowExecution.sessionNotice.next.abandonedTask')
-            : t('workflowExecution.sessionNotice.next.abandonedSpecification'),
-          actions: open,
-        });
-  }
-
-  // The next step's result (another Session's) waits for the owner: the way to the Now block.
-  if (position.kind === 'awaiting-confirmation') {
-    return notice({
-      lead,
-      title: t('workflowExecution.sessionNotice.next.nextConfirm', { step: position.step.title }),
-      actions: showStepButton(),
-    });
-  }
-
-  // Someone already started the next step: the way there.
-  const elsewhere = projection.agentAttempt?.sessionId;
-
-  return notice({
-    lead,
-    title: t('workflowExecution.sessionNotice.next.active', { step: position.step.title }),
-    actions:
-      elsewhere !== undefined && elsewhere !== sessionId && openSession ? (
-        <Button size="sm" variant="secondary" onClick={() => openSession(elsewhere)}>
-          {t('workflowExecution.sessionNotice.openElsewhere')}
-        </Button>
-      ) : (
-        showStepButton()
-      ),
-  });
+  // The rest is the attempt's hand-off record in the transcript (`AttemptHandoffEntry`), never
+  // where the workflow is now.
+  return null;
 }

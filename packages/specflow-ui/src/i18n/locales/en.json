@@ -3440,8 +3440,6 @@
         "gone": "Its session no longer exists.",
         "details": "Blocker details"
       },
-      "elsewhere": "This step goes on in another session.",
-      "openElsewhere": "Go to the session",
       "composerBlocked": "Resume is blocked — see above.",
       "next": {
         "agentFinished": "The agent finished",
@@ -3459,14 +3457,8 @@
         "openResult": "{{result}} – preview the result",
         "whoYou": "You do this step.",
         "roleFallback": "Agent",
-        "blocked": "Next: {{step}} cannot start yet",
-        "blockedNone": "The workflow cannot go on yet",
-        "waiting": "The workflow waits at {{step}}",
-        "active": "Next: {{step}} is in progress",
-        "nextConfirm": "Next: {{step}} waits for your confirmation",
         "completedTask": "Task workflow completed",
         "completedSpecification": "Specification workflow completed",
-        "closeSpecification": "Close the Specification from its page.",
         "abandonedTask": "Task workflow abandoned",
         "abandonedSpecification": "Specification workflow abandoned",
         "openTask": "Open the Task",
@@ -3514,6 +3506,8 @@
         "ended": "Attempt {{attempt}} ended",
         "handedTo": "Handed off to: {{step}}",
         "handedToYou": "Handed back to you: {{step}}",
+        "goesOnElsewhere": "This attempt goes on in another session.",
+        "inThisSession": "In this session",
         "openSession": "Open session"
       },
       "result": {

@@ -378,10 +378,10 @@ RESULT                        Copy    the original output, verbatim, no gutter
   Composer while there is something to do here, else flat in the conversation at the end of the
   Turn that finished the attempt ([Continue from the agent's Session](workflow-execution.md#continue-from-the-agents-session)):
   **Resume agent** (or **Retry start**) when this Session's attempt stopped, why the agent cannot
-  resume (with Check again and the details folded away), **Go to the session** the step goes on
-  in, or, once the attempt is over, its outcome, the next step (its name opens the step's preview
-  in the existing secondary tabs) and **Run agent** (or one quiet line when the workflow moved past
-  this Session); the Composer then says "Chat with Claude – it does not resume the step…". The
+  resume (with Check again and the details folded away), or, once the attempt is over, its
+  outcome, the next step (its name opens the step's preview in the existing secondary tabs) and
+  **Run agent**; in the conversation, each attempt's hand-off record (its result, the step it
+  handed off to, and who took it over with **Open session**); the Composer then says "Chat with Claude – it does not resume the step…". The
   notice picks one of these states, and where it shows, itself. The Session screen only places it
   (the `sessionWorkflowNotices` extension point: a `Component` above the Composer and a
   `HistoryEntry` after the finishing Turn of each attempt in `session.stepAttempts`, earlier

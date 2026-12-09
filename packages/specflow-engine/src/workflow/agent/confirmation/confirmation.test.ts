@@ -218,6 +218,11 @@ describe('an agent result that waits for the owner (D17)', () => {
   it('is applied by the owner’s Confirm as an owner write: drafts approved, no second attempt commit', async () => {
     const fixture = await reviewAwaitingOwner();
     const confirm = await confirmShown(fixture);
+    // A result held for confirmation hands nothing off yet: the history names no target.
+    const held = await readWorkflowHistory(fixture.workflow, specification);
+    expect(
+      held.items.find((item) => item.kind === 'attempt' && item.step === 'breakdown-review'),
+    ).not.toHaveProperty('transitionTarget');
 
     const confirmed = await confirmAgentResult(fixture.dependencies, confirm);
     expect(confirmed).toMatchObject({
@@ -253,6 +258,12 @@ describe('an agent result that waits for the owner (D17)', () => {
       history.items.find((item) => item.kind === 'attempt' && item.step === 'breakdown-review'),
     ).toMatchObject({
       confirmation: { state: 'confirmed', at: expect.any(String) as unknown, actor: owner },
+      // Confirmed, the transition was performed: where it handed the work, from the pinned definition.
+      transitionTarget: {
+        kind: 'step',
+        step: 'implementation',
+        stepTitle: expect.any(String) as unknown,
+      },
     });
 
     // The same request again changes nothing and runs the owner's commit again (an interrupted
@@ -576,6 +587,10 @@ describe('an agent result that waits for the owner (D17)', () => {
     ).toMatchObject({
       confirmation: { state: 'rejected', actor: owner, feedback: 'Split the screen Task.' },
     });
+    // A rejected result never handed the work off.
+    expect(
+      history.items.find((item) => item.kind === 'attempt' && item.step === 'breakdown-review'),
+    ).not.toHaveProperty('transitionTarget');
 
     // The next attempt reads the owner's feedback first.
     const inspection = await inspectExecution(fixture.workflow, SPEC);

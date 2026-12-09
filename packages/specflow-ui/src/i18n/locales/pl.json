@@ -3440,8 +3440,6 @@
         "gone": "Jego sesja już nie istnieje.",
         "details": "Szczegóły blokady"
       },
-      "elsewhere": "Krok jest kontynuowany w innej sesji.",
-      "openElsewhere": "Przejdź do sesji",
       "composerBlocked": "Wznowienie zablokowane — powód wyżej.",
       "next": {
         "agentFinished": "Agent zakończył pracę",
@@ -3459,14 +3457,8 @@
         "openResult": "{{result}} – podgląd wyniku",
         "whoYou": "Ten krok wykonujesz Ty.",
         "roleFallback": "Agent",
-        "blocked": "Dalej: {{step}} — nie można jeszcze zacząć",
-        "blockedNone": "Workflow nie może jeszcze iść dalej",
-        "waiting": "Workflow czeka na kroku {{step}}",
-        "active": "Dalej: {{step}} — w toku",
-        "nextConfirm": "Dalej: {{step}} czeka na potwierdzenie",
         "completedTask": "Workflow zadania zakończony",
         "completedSpecification": "Workflow specyfikacji zakończony",
-        "closeSpecification": "Zamknij specyfikację na jej stronie.",
         "abandonedTask": "Workflow zadania porzucony",
         "abandonedSpecification": "Workflow specyfikacji porzucony",
         "openTask": "Otwórz zadanie",
@@ -3514,6 +3506,8 @@
         "ended": "Próba {{attempt}} zakończona",
         "handedTo": "Przekazano do: {{step}}",
         "handedToYou": "Przekazano Tobie: {{step}}",
+        "goesOnElsewhere": "Ta próba trwa w innej sesji.",
+        "inThisSession": "W tej sesji",
         "openSession": "Otwórz sesję"
       },
       "result": {

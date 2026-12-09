@@ -297,7 +297,7 @@ describe('agent brief', () => {
 
     expect(brief).toContain('This step has one result: finish it without `--result`.');
     expect(brief).toContain('This attempt in `workflow finish`: `--step draft --attempt 1`.');
-    expect(brief).toMatch(/workflow finish S1 --step <step-id> --attempt <number> \[--feedback/);
+    expect(brief).toMatch(/workflow finish S1 --step draft --attempt 1 \[--feedback/);
     // SpecFlow takes the changed files; an explicit list is optional and validated.
     expect(brief).not.toMatch(/`nevo-specflow workflow finish [^`]*--changed/);
     expect(brief).toContain('SpecFlow takes the files you changed outside SpecFlow itself');
@@ -834,13 +834,13 @@ describe('agent brief: sections that apply to the Turn', () => {
     );
   });
 
-  it('keeps every section but the header the same in another attempt of the step', () => {
+  it('keeps every section but the header and the finish syntax the same in another attempt of the step', () => {
     const first = composeAgentBrief({ context: taskContext(1), scope: taskScope(1) });
     const third = composeAgentBrief({ context: taskContext(3), scope: taskScope(3) });
 
     expect(third.map((section) => section.id)).toEqual(first.map((section) => section.id));
     for (const [index, section] of third.entries()) {
-      if (section.id === 'header') {
+      if (section.id === 'header' || section.id === 'operations-syntax') {
         expect(section.lines.join('\n')).toContain('--attempt 3');
       } else {
         expect(section).toEqual(first[index]);

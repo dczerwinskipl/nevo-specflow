@@ -260,10 +260,11 @@ the attempt and are committed by SpecFlow, so the agent never edits, reverts or 
 `previous-attempt`, `task-context`,
 `documents`, `document-registration`, `task-types`, `tasks`, `repository-instructions`,
 `repository-knowledge`, `operations-allowed`, `operations-syntax`, `finishing`, `draft-tasks`,
-`rules`; the request appends `owner-answers` and `owner-messages`). Only `header` is
-attempt-specific (the attempt number and the attempt's `--step`/`--attempt`); every other section is
-a pure function of its own data, so another attempt of the same step renders it identically, and
-the syntax shows `--attempt <number>`. `operations-allowed` names the allowed writes and reads;
+`rules`; the request appends `owner-answers` and `owner-messages`). Only `header` and
+`operations-syntax` are attempt-specific (the attempt number, and the attempt's `--step` and
+`--attempt` in the header and in the `workflow finish` form, so the agent copies the form as it is);
+every other section is a pure function of its own data, so another attempt of the same step renders
+it identically. `operations-allowed` names the allowed writes and reads;
 `operations-syntax` gives their full forms. A section is rendered only when it applies: the document
 type catalogue, the template ids and what the Specification archetype requires
 (`document-registration`) only for a Specification subject whose scope may register or classify a

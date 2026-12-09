@@ -715,6 +715,7 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
     ...(scope.draftTasks ? { draftTasks: true } : {}),
     ...(scope.attempt !== undefined
       ? {
+          attempt: { step: scope.attempt.step, attempt: scope.attempt.attempt },
           results: context.finish.transitions.flatMap((transition) =>
             transition.result === undefined ? [] : [transition.result],
           ),
@@ -858,8 +859,7 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
     'Ask the documentation before searching the code for how something works or which rule applies: `nevo-specflow docs search <question...>` in your own words, `nevo-specflow docs find <terms...>` for known terms, then read what applies with `nevo-specflow docs get <ref...> --content`.',
   ]);
 
-  // The forms name no attempt number (`--attempt <number>`): the header gives it, so the same step
-  // renders the same operations in every attempt.
+  // The finish form names this attempt's step and number, so the agent copies it as it is.
   add('operations-allowed', renderAllowedOperations(scope, formContext));
   add('operations-syntax', renderOperationSyntax(scope, formContext));
   if (scope.attempt !== undefined) {

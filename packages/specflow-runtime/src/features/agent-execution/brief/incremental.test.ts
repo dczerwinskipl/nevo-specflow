@@ -182,11 +182,14 @@ describe('incremental brief', () => {
       'handoff',
       'previous-attempt',
       'operations-allowed',
+      'operations-syntax',
       'finishing',
     ]);
     expect(text(retry, 'header')).toContain('Attempt 2.');
     expect(text(retry, 'handoff')).toContain('Split the resolver');
-    expect(retry.omitted).toContain('operations-syntax');
+    // The finish form names the attempt, so its syntax is sent again for the new attempt.
+    expect(retry.updated).toContain('operations-syntax');
+    expect(text(retry, 'operations-syntax')).toContain('--attempt 2');
     expect(retry.omitted).toContain('rules');
   });
 

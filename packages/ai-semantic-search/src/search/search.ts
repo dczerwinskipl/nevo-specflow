@@ -11,8 +11,6 @@ export const BM25_LEAF_HEADING_WEIGHT = 2.0;
 export const BM25_ANCESTOR_HEADING_WEIGHT = 1.0;
 export const BM25_BODY_WEIGHT = 1.0;
 
-const LEADING_ATX_HEADING = /^ {0,3}#{1,6}(?:[ \t]+(.*?))?(?:[ \t]+#+)?[ \t]*(?:\n|$)/u;
-
 /**
  * Why a search ran lexical-only. Consumers pass their own codes (for example "not configured");
  * the engine detects the `SEARCH_REASON` codes itself.
@@ -244,12 +242,55 @@ function stripSectionHeading(chunk: Chunk, leafHeading: string): string {
     return chunk.text;
   }
 
-  const match = LEADING_ATX_HEADING.exec(chunk.text);
-  if (match === null || (match[1] ?? '').trim() !== leafHeading) {
+  const newline = chunk.text.indexOf('\n');
+  const firstLine = newline === -1 ? chunk.text : chunk.text.slice(0, newline);
+  const headingText = parseAtxHeadingText(firstLine);
+  if (headingText === undefined || headingText !== leafHeading) {
     return chunk.text;
   }
 
-  return chunk.text.slice(match[0].length);
+  return newline === -1 ? '' : chunk.text.slice(newline + 1);
+}
+
+/** Linear-time ATX heading text parser (avoids polynomial regex backtracking). */
+function parseAtxHeadingText(line: string): string | undefined {
+  let index = 0;
+  while (index < line.length && index < 3 && line[index] === ' ') {
+    index += 1;
+  }
+
+  const hashStart = index;
+  while (index < line.length && line[index] === '#') {
+    index += 1;
+  }
+
+  const level = index - hashStart;
+  if (level < 1 || level > 6) {
+    return undefined;
+  }
+
+  if (index < line.length && line[index] !== ' ' && line[index] !== '\t') {
+    return undefined;
+  }
+
+  let end = line.length;
+  while (end > index && (line[end - 1] === ' ' || line[end - 1] === '\t')) {
+    end -= 1;
+  }
+
+  let closing = end;
+  while (closing > index && line[closing - 1] === '#') {
+    closing -= 1;
+  }
+
+  if (
+    closing < end &&
+    (closing === index || line[closing - 1] === ' ' || line[closing - 1] === '\t')
+  ) {
+    end = closing;
+  }
+
+  return line.slice(index, end).trim();
 }
 
 function uniqueUnitIds(

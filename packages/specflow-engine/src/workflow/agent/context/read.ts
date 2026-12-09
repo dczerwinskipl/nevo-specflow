@@ -20,7 +20,7 @@ import {
   type AgentContextSource,
   type ProfileReference,
 } from './gather';
-import { withAttemptCommits } from './attempt-commits';
+import { withAttemptCommits, type AttemptCommitLimits } from './attempt-commits';
 
 /** The agent profile the work step's agent archetype names, if any. */
 export function profileOfStep(
@@ -91,11 +91,16 @@ export function readStepContext(
   return dependencies.serialize(() => stepContextInSection(dependencies, source, subject));
 }
 
-/** {@link readStepContext} for a caller that holds the `serialize` section already. */
+/**
+ * {@link readStepContext} for a caller that holds the `serialize` section already. `commitLimits`:
+ * look up the commits of only the prior work a brief shows (`PRIOR_WORK_BRIEF_LIMITS`); absent:
+ * all of it (`workflow context`, the full read).
+ */
 export async function stepContextInSection(
   dependencies: WorkflowDependencies,
   source: AgentContextSource,
   subject: WorkflowSubject,
+  commitLimits?: AttemptCommitLimits,
 ): Promise<StepContext> {
   const reading = forOneRead(dependencies);
   const snapshot = await dependencies.store.read(subject.specId);
@@ -128,7 +133,7 @@ export async function stepContextInSection(
     ...executionTasks(dependencies.catalogue, snapshot),
   });
 
-  return withAttemptCommits(source, context);
+  return withAttemptCommits(source, context, commitLimits);
 }
 
 /**

@@ -19,6 +19,8 @@ import type {
   StepDependency,
 } from '@nevo/specflow-engine';
 
+import { PRIOR_WORK_BRIEF_LIMITS } from '@nevo/specflow-engine';
+
 import { renderAllowedOperations, renderOperationSyntax } from './operations';
 
 /**
@@ -99,8 +101,13 @@ export const BRIEF_HANDOFF_METADATA_BUDGET = 4000;
 const LINE_BUDGET = 200;
 /** Tasks listed by name in the brief; the rest are counted and left to `tasks list`. */
 export const BRIEF_TASKS_SHOWN = 40;
-/** Direct dependencies shown with what they delivered; the rest are counted with the full read. */
-export const BRIEF_DEPENDENCIES_SHOWN = 10;
+/**
+ * Direct dependencies shown with what they delivered; the rest are counted with the full read. The
+ * Engine looks up the commits of only these (`PRIOR_WORK_BRIEF_LIMITS`).
+ */
+export const BRIEF_DEPENDENCIES_SHOWN = PRIOR_WORK_BRIEF_LIMITS.dependencies;
+/** Earlier handoffs shown behind the handoff; the rest are counted with the full read. */
+export const BRIEF_HANDOFF_TRAIL_SHOWN = PRIOR_WORK_BRIEF_LIMITS.handoffTrail;
 /**
  * The feedback of a dependency's attempt or of the step's previous attempt shown inline
  * (characters); longer is cut with its length and the full read. An earlier handoff passed on
@@ -510,9 +517,7 @@ function renderDependencies(dependencies: readonly StepDependency[], fullRead: s
         : dependency.state === 'terminal'
           ? (dependency.outcome ?? 'ended')
           : `${dependency.status}, ${dependency.state ?? 'not-started'}`;
-    const unknownCommit = dependency.steps.some(
-      (step) => step.actor?.class === 'human' || step.commit?.state === 'unknown',
-    );
+    const unknownCommit = dependency.steps.some((step) => step.commit?.state === 'unknown');
 
     return [
       `### Dependency ${oneLine(dependency.id)}${dependency.title !== undefined ? `: ${oneLine(dependency.title)}` : ''} (${where})`,
@@ -558,7 +563,8 @@ function renderPreviousAttempt(attempt: PriorAttempt, fullRead: string): string[
 
 const PASSED_THROUGH: Readonly<Record<HandoffTrailEntry['passedThroughBy'], string>> = {
   person:
-    "came from a person's attempt with no or short feedback, so it passes on the handoff that attempt received",
+    "is a person's decision; the handoff that person received still applies, unless their feedback says otherwise",
+  wait: 'came from a wait step with no feedback, so it passes on the handoff that step received',
   return:
     "is the owner's return; the handoff before it still applies, unless the owner's feedback says otherwise",
   rejection:
@@ -570,7 +576,9 @@ const PASSED_THROUGH: Readonly<Record<HandoffTrailEntry['passedThroughBy'], stri
  * labelled with why the record after it passed it on. Feedback has the handoff's budget.
  */
 function renderHandoffTrail(trail: readonly HandoffTrailEntry[], fullRead: string): string[] {
-  return trail.flatMap((entry, index) => {
+  const shown = trail.slice(0, BRIEF_HANDOFF_TRAIL_SHOWN);
+  const more = trail.length - shown.length;
+  const entries = shown.flatMap((entry, index) => {
     const handoff = entry.handoff;
     const body =
       handoff.kind === 'attempt'
@@ -591,6 +599,15 @@ function renderHandoffTrail(trail: readonly HandoffTrailEntry[], fullRead: strin
       fence('handoff', body.join('\n')),
     ];
   });
+
+  return [
+    ...entries,
+    ...(more > 0
+      ? [
+          `${String(more)} earlier handoff${more === 1 ? '' : 's'} behind these not shown here: ${fullRead} prints them all.`,
+        ]
+      : []),
+  ];
 }
 
 const renderDocument = (document: ContextDocument, full: string): string =>

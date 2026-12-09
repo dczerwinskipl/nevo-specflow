@@ -29,15 +29,17 @@ import {
  */
 
 /**
- * The most earlier handoffs carried behind a pass-through record (`handoffTrail`): a chain of
- * returns, rejections and people's approvals never pulls in the whole history.
+ * How much of the prior work the agent brief shows; the rest is counted there and `workflow
+ * context` prints all of it. The agent context read looks up the commits of only these
+ * (`withAttemptCommits` with `PRIOR_WORK_BRIEF_LIMITS`), so a start never reads the journals of
+ * every dependency's attempts.
  */
-export const HANDOFF_TRAIL_MAX = 3;
-/**
- * A person's finished attempt whose feedback (trimmed) is at most this long passes the handoff it
- * received through (an approval gate's "ok"): it does not supersede it.
- */
-export const PASS_THROUGH_FEEDBACK_MAX = 200;
+export const PRIOR_WORK_BRIEF_LIMITS = {
+  /** Direct dependencies shown with what they delivered. */
+  dependencies: 10,
+  /** Earlier handoffs shown behind the handoff. */
+  handoffTrail: 3,
+} as const;
 
 /** Who did an attempt: its executor class and, for an agent, its provider and model. */
 export interface PriorAttemptActor {
@@ -102,10 +104,11 @@ export interface StepDependency {
 }
 
 /**
- * Why a handoff does not supersede the one before it: a person's attempt with no or short feedback
- * (`person`), the owner's return (`return`), the owner's rejection of a held result (`rejection`).
+ * Why a handoff does not supersede the one before it: a person's finished attempt (`person`, their
+ * decision is the handoff itself), a wait step's attempt with no feedback (`wait`), the owner's
+ * return (`return`), the owner's rejection of a held result (`rejection`).
  */
-export type PassThrough = 'person' | 'return' | 'rejection';
+export type PassThrough = 'person' | 'wait' | 'return' | 'rejection';
 
 /** A handoff as it was handed over earlier: from an attempt, or the owner's return or rejection. */
 export type EarlierHandoff =
@@ -164,8 +167,10 @@ const without = (run: WorkflowRun, step: string, attempt: number): WorkflowRun =
 
 /**
  * Whether the handoff of `record` passes the one it received through: the owner's return (a return
- * record or an attempt ended `returned`), a rejected result, or a person's finished attempt with no
- * or short feedback. An agent's attempt (any feedback) and a wait step's attempt always supersede.
+ * record or an attempt ended `returned`), a rejected result, a person's finished attempt (whatever
+ * its feedback: it is shown as the handoff, and what the person decided on still applies), or a
+ * wait step's attempt with no feedback. An agent's attempt and a wait step's attempt with feedback
+ * (the Engine's account of escalated Tasks) supersede.
  */
 export function passThroughOf(record: RunRecord): PassThrough | undefined {
   if (isReturnRecord(record) || record.outcome?.kind === 'returned') {
@@ -177,12 +182,16 @@ export function passThroughOf(record: RunRecord): PassThrough | undefined {
   }
 
   const outcome = record.outcome;
-  if (
-    outcome?.kind === 'transition' &&
-    record.actor?.class === 'human' &&
-    (outcome.feedback ?? '').trim().length <= PASS_THROUGH_FEEDBACK_MAX
-  ) {
+  if (outcome?.kind !== 'transition') {
+    return undefined;
+  }
+
+  if (record.actor?.class === 'human') {
     return 'person';
+  }
+
+  if (!record.actor && (outcome.feedback ?? '').trim() === '') {
+    return 'wait';
   }
 
   return undefined;
@@ -273,10 +282,10 @@ function earlierHandoffOf(
  * 2. While that record passes its handoff through ({@link passThroughOf}), take the handoff it
  *    itself received (`handoffOf` over the records before it) as the next trail entry, labelled
  *    with why it was passed through; continue from that entry's record.
- * 3. Stop at the first record that supersedes (an agent's or a wait step's attempt, a person's
- *    attempt with longer feedback): it is the last entry. Stop also at an attempt of the active
- *    attempt's own step (the previous-attempt part shows it), at the start of the run, and after
- *    {@link HANDOFF_TRAIL_MAX} entries.
+ * 3. Stop at the first record that supersedes (an agent's attempt, a wait step's attempt with
+ *    feedback): it is the last entry. Stop also at an attempt of the active attempt's own step (the
+ *    previous-attempt part shows it) and at the start of the run. The trail is complete; the brief
+ *    shows its first entries and counts the rest.
  *
  * So after review 1 fails, implement 2 and review 2 fails, implement 3 gets review 2 as its handoff
  * and no trail: review 2 superseded review 1.
@@ -288,7 +297,7 @@ function handoffTrailOf(
 ): HandoffTrailEntry[] {
   const trail: HandoffTrailEntry[] = [];
   let current = handoffRecordOf(run)?.record;
-  while (current && trail.length < HANDOFF_TRAIL_MAX) {
+  while (current) {
     const passedThroughBy = passThroughOf(current);
     if (!passedThroughBy) {
       break;

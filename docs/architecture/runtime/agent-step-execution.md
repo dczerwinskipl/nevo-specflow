@@ -296,13 +296,18 @@ records alone (`operations/prior-work.ts`, no stored data of its own); the brief
   reviewer knows which code state the implementer's feedback describes (the sha only; nothing is
   verified, #254); then the earlier handoffs a pass-through record did not supersede
   (`handoffTrail`, see [handoffs across a person's step, a return or a rejection](../workflow/workflow-runs-and-handoffs.md#handoffs-across-a-persons-step-a-return-or-a-rejection)),
-  each labelled with why it was passed on and with the handoff's feedback budget.
+  each labelled with why it was passed on and with the handoff's feedback budget; the brief shows
+  3 of them and counts the rest with `workflow context`.
 
 The commit of an agent attempt is only in its local attempt journal (`AgentCommitSummary`): the
-agent context read fills it (`withAttemptCommits`, `AgentContextSource.attemptCommit`) with the sha
-and the committed files without SpecFlow's own records. A person's attempt has no attempt commit;
+agent context read fills it (`withAttemptCommits`, `AgentContextSource.attemptCommits`) with the
+sha and the committed files without SpecFlow's own records. It is one batch per read (the
+Specification is resolved once, a settled journal costs one file read) and, for a brief (the agent
+start and a Turn briefed again), only for what the brief shows (`PRIOR_WORK_BRIEF_LIMITS`: 10
+dependencies, 3 earlier handoffs); `workflow context` reads all of them. A person's attempt has no attempt commit;
 an attempt whose journal this Project Home lacks (another clone) is `unknown`, and the brief names
-`git log --grep "Nevo-Attempt: <id>"` (and, for a dependency, `git log --grep "Nevo-Task: <id>"`).
+`git log --grep "Nevo-Attempt: <id>"` (and, for a dependency with such an attempt,
+`git log --grep "Nevo-Task: <id>"`).
 `workflow context` prints all of it complete (text) and holds it in `--json`; that is the read the
 brief names where it cuts.
 

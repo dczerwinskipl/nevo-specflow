@@ -60,21 +60,25 @@ replace it, and the step context then also carries the earlier handoff (`handoff
 
 - the owner's return (a return record, or an attempt ended `returned`);
 - an attempt whose held result the owner rejected;
-- a person's finished attempt whose feedback has at most 200 characters (an approval gate's "ok").
+- a person's finished attempt, whatever its feedback: the person's decision is the handoff itself
+  and is shown as such, and what they decided on still applies;
+- a wait step's attempt with no feedback.
 
-An agent's attempt (with any feedback), a wait step's attempt and a person's attempt with longer
-feedback **supersede**: the handoff before them is not carried. The trail is built from the record
-the handoff comes from (the active attempt left out): while that record passes through, the handoff
-it itself received (the last handoff among the records with a lower sequence) becomes the next
-entry, labelled `person`, `return` or `rejection`, and the walk continues from that entry's record.
-It stops at the first record that supersedes (it is the last entry), at an attempt of the active
-attempt's own step (the step's previous attempt is shown on its own), at the start of the run, and
-after 3 entries.
+An agent's attempt (with any feedback) and a wait step's attempt with feedback (the Engine's account
+of escalated Tasks) **supersede**: the handoff before them is not carried. The trail is built from
+the record the handoff comes from (the active attempt left out): while that record passes through,
+the handoff it itself received (the last handoff among the records with a lower sequence) becomes
+the next entry, labelled `person`, `wait`, `return` or `rejection`, and the walk continues from that
+entry's record. It stops at the first record that supersedes (it is the last entry), at an attempt
+of the active attempt's own step (the step's previous attempt is shown on its own; this is what keeps
+a retry from receiving remarks its own step already answered) and at the start of the run. The trail
+in the step context is complete; the agent brief shows its first 3 entries and says how many more
+there are, which `workflow context` prints.
 
 So the feedback that reaches a retry is the one that belongs to it: after review 1 fails,
 implement 2 and review 2 fails, implement 3 gets review 2 and no trail, because review 2 superseded
-review 1. After a review passes and a person's gate approves with no feedback, the next step gets the
-gate's handoff and the review behind it. After the owner rejects a held result, the step gets the
+review 1. After a review passes and a person's gate approves (with or without feedback), the next
+step gets the gate's decision as its handoff and the review behind it. After the owner rejects a held result, the step gets the
 rejection, the review that result was answering and, as its previous attempt, the rejected result.
 
 ### Input and history bounds

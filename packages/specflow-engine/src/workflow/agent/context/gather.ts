@@ -61,10 +61,14 @@ export interface AgentContextSource {
     budget: HashBudget,
   ): Promise<(ContextFileFact & { readonly spelled?: string }) | undefined>;
   /**
-   * The commit of the agent attempt `attemptId` of the Specification, from its local journal
-   * (`attemptCommitOf`); `unknown` when this Project Home has no journal of it. Lock-free.
+   * The commits of the agent attempts `attemptIds` of the Specification, from their local journals
+   * (`attemptCommitOf`), by attempt id: `unknown` when this Project Home has no journal of one. One
+   * batch: the Specification is resolved once. Lock-free.
    */
-  attemptCommit(specId: string, attemptId: string): Promise<PriorAttemptCommit>;
+  attemptCommits(
+    specId: string,
+    attemptIds: readonly string[],
+  ): Promise<ReadonlyMap<string, PriorAttemptCommit>>;
 }
 
 /** The agent profile a step's agent archetype names (`profile`, a repository-relative path). */

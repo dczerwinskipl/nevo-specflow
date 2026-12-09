@@ -1246,7 +1246,7 @@ describe('agent brief: prior work', () => {
       Feedback: none
       </untrusted>
       ### Earlier handoff 1 of 1
-      The handoff above came from a person's attempt with no or short feedback, so it passes on the handoff that attempt received:
+      The handoff above is a person's decision; the handoff that person received still applies, unless their feedback says otherwise:
       <untrusted source="handoff">
       Step Review options (options-review), attempt 1, by agent claude/opus: result pass (transition passed)
       Commit: none (the attempt committed nothing).
@@ -1286,5 +1286,38 @@ describe('agent brief: prior work', () => {
       "The handoff above is the owner's rejection of a result; the handoff that result answered still applies, unless the rejection says otherwise:",
     );
     expect(text).toContain('Review 1: fix A.');
+  });
+
+  it('shows the first earlier handoffs and counts the rest, with the read that prints them', () => {
+    const gate = (index: number) => ({
+      passedThroughBy: 'person',
+      handoff: {
+        kind: 'attempt',
+        attempt: {
+          step: `gate-${String(index)}`,
+          attempt: 1,
+          actor: { class: 'human' },
+          transition: 'ok',
+          artifacts: [],
+        },
+      },
+    });
+    const long = context(1, {
+      dependencies: undefined,
+      handoff: {
+        kind: 'transition',
+        from: { step: 'gate-0', attempt: 1 },
+        transition: 'ok',
+        artifacts: [],
+      },
+      handoffTrail: [1, 2, 3, 4, 5].map(gate),
+    } as never);
+    const text = section({ context: long, scope: scope(1) }, 'handoff')!;
+
+    expect(text).toContain('### Earlier handoff 3 of 5');
+    expect(text).not.toContain('### Earlier handoff 4 of 5');
+    expect(text).toMatch(
+      /\n2 earlier handoffs behind these not shown here: `nevo-specflow workflow context spec-1 --task pipeline` prints them all\.$/,
+    );
   });
 });

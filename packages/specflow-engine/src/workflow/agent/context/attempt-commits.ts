@@ -1,5 +1,9 @@
 import type { StepContext } from '../../operations/step-context';
-import type { PriorAttempt, PriorAttemptCommit } from '../../operations/prior-work';
+import type {
+  PRIOR_WORK_BRIEF_LIMITS,
+  PriorAttempt,
+  PriorAttemptCommit,
+} from '../../operations/prior-work';
 import { isSpecFlowRecord } from '../history/records';
 import type { AgentAttemptJournal } from '../journal/model';
 import type { AgentContextSource } from './gather';
@@ -43,39 +47,46 @@ export function attemptCommitOf(
   };
 }
 
-/** Every agent attempt the prior work names, in the order it names them. */
-function priorAgentAttempts(context: StepContext): string[] {
+/** How many trail entries and dependencies get their commits; absent: all of them. */
+export type AttemptCommitLimits = { readonly [K in keyof typeof PRIOR_WORK_BRIEF_LIMITS]: number };
+
+/** The agent attempts the prior work names, within `limits`, in the order it names them. */
+function priorAgentAttempts(context: StepContext, limits?: AttemptCommitLimits): string[] {
+  const trail = context.handoffTrail ?? [];
+  const dependencies = context.dependencies ?? [];
   const ids = [
     context.handoffAttempt?.agentAttemptId,
-    ...(context.handoffTrail ?? []).map((entry) =>
-      entry.handoff.kind === 'attempt' ? entry.handoff.attempt.agentAttemptId : undefined,
-    ),
+    ...trail
+      .slice(0, limits?.handoffTrail ?? trail.length)
+      .map((entry) =>
+        entry.handoff.kind === 'attempt' ? entry.handoff.attempt.agentAttemptId : undefined,
+      ),
     context.previousAttempt?.agentAttemptId,
-    ...(context.dependencies ?? []).flatMap((dependency) =>
-      dependency.steps.map((step) => step.agentAttemptId),
-    ),
+    ...dependencies
+      .slice(0, limits?.dependencies ?? dependencies.length)
+      .flatMap((dependency) => dependency.steps.map((step) => step.agentAttemptId)),
   ];
 
   return [...new Set(ids.filter((id) => id !== undefined))];
 }
 
 /**
- * The step context with the commit of every agent attempt its prior work names, read from the local
- * attempt journals (`unknown` where this Project Home has none). Read-only and lock-free.
+ * The step context with the commit of the agent attempts its prior work names, read from the local
+ * attempt journals in one batch (`unknown` where this Project Home has none). `limits`: only the
+ * attempts the brief shows (`PRIOR_WORK_BRIEF_LIMITS`); the others keep no `commit`. Read-only and
+ * lock-free.
  */
 export async function withAttemptCommits(
-  source: Pick<AgentContextSource, 'attemptCommit'>,
+  source: Pick<AgentContextSource, 'attemptCommits'>,
   context: StepContext,
+  limits?: AttemptCommitLimits,
 ): Promise<StepContext> {
-  const ids = priorAgentAttempts(context);
+  const ids = priorAgentAttempts(context, limits);
   if (ids.length === 0) {
     return context;
   }
 
-  const commits = new Map<string, PriorAttemptCommit>();
-  for (const id of ids) {
-    commits.set(id, await source.attemptCommit(context.subject.specId, id));
-  }
+  const commits = await source.attemptCommits(context.subject.specId, ids);
 
   const commitOf = <T extends Pick<PriorAttempt, 'agentAttemptId'>>(attempt: T): T => {
     const commit =

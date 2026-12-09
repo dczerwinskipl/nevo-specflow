@@ -15,6 +15,7 @@ import type { WorkflowStore } from '../state/store';
 import type { AttributionFacts } from './boundary/attribution';
 import type { AgentContextSource } from './context/gather';
 import { attemptCommitOf } from './context/attempt-commits';
+import type { PriorAttemptCommit } from '../operations/prior-work';
 import type { AgentAttemptDependencies } from './dependencies';
 import type { FinalizeBoundary } from './finalize/finalize';
 import { memoryAgentAttemptJournal } from './journal/memory.test-support';
@@ -72,6 +73,8 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
     documentSha: 'c'.repeat(64),
     /** How many times the agent context was read (`context.documents`). */
     contextReads: 0,
+    /** The attempt ids of each `attemptCommits` batch, in order. */
+    attemptCommitBatches: [] as string[][],
     /** Git on for the attempt-commit admission (`holds.attemptCommit`). */
     gitEnabled: true,
     /** The owner's changes committed by `afterOwnerChange` (Reject, Return, a new agent start). */
@@ -106,11 +109,19 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
       Promise.resolve({ path: `${documentId}.md`, bytes: 10, sha256: state.documentSha }),
     checkoutFile: () => Promise.resolve(undefined),
     singleFile: () => Promise.resolve(undefined),
-    // The commit of an attempt as its memory journal records it.
-    attemptCommit: async (_specId, attemptId) => {
-      const recorded = await journal.read(attemptId);
+    // The commits of attempts as their memory journals record them.
+    attemptCommits: async (_specId, attemptIds) => {
+      state.attemptCommitBatches.push([...attemptIds]);
+      const commits = new Map<string, PriorAttemptCommit>();
+      for (const attemptId of attemptIds) {
+        const recorded = await journal.read(attemptId);
+        commits.set(
+          attemptId,
+          recorded ? attemptCommitOf(recorded, undefined) : { state: 'unknown' },
+        );
+      }
 
-      return recorded ? attemptCommitOf(recorded, undefined) : { state: 'unknown' };
+      return commits;
     },
   };
   const serialize = workflow.serialize;

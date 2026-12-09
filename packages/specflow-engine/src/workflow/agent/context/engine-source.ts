@@ -15,7 +15,9 @@ import type { ContextDocument } from '../../operations/agent-step-context';
 import { engineNamespacesOf } from '../boundary/engine-facts';
 import { checkoutSpelling, fileFact, isCheckoutRelative, isEngineStatePath } from './file-fact';
 import type { AgentContextSource } from './gather';
-import { filesystemAgentAttemptJournal } from '../journal/store';
+import { readJournal, readSettledJournal } from '../../../specs/durable';
+import { AGENT_ATTEMPT_JOURNAL_KIND } from '../journal/model';
+import type { PriorAttemptCommit } from '../../operations/prior-work';
 import { attemptCommitOf } from './attempt-commits';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
 
@@ -150,13 +152,19 @@ export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSo
 
       return document ? fileFact(workspaceRoot, document.path, budget) : undefined;
     },
-    async attemptCommit(specId, attemptId) {
-      const journal = await filesystemAgentAttemptJournal(engine.context).read(attemptId);
-      if (!journal) {
-        return { state: 'unknown' };
+    async attemptCommits(specId, attemptIds) {
+      const { folder } = await specificationFolder(specId);
+      const commits = new Map<string, PriorAttemptCommit>();
+      for (const attemptId of attemptIds) {
+        // A finished attempt's journal is settled unless something of it still waits: look there
+        // first, so most attempts cost one read.
+        const journal =
+          (await readSettledJournal(engine.context, AGENT_ATTEMPT_JOURNAL_KIND, attemptId)) ??
+          (await readJournal(engine.context, AGENT_ATTEMPT_JOURNAL_KIND, attemptId));
+        commits.set(attemptId, journal ? attemptCommitOf(journal, folder) : { state: 'unknown' });
       }
 
-      return attemptCommitOf(journal, (await specificationFolder(specId)).folder);
+      return commits;
     },
     async singleFile(specId, path, budget) {
       const { workspaceRoot } = await specificationFolder(specId);

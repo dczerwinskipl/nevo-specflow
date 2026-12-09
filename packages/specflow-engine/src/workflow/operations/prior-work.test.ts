@@ -5,7 +5,7 @@ import type { ReturnRecord } from '@nevo/workflow';
 import type { AttemptRecord, ExecutionTask, WorkflowActor, WorkflowRun } from '../state/model';
 import { attemptCommitOf, withAttemptCommits } from '../agent/context/attempt-commits';
 import type { AgentAttemptJournal } from '../agent/journal/model';
-import { compilePriorWork, HANDOFF_TRAIL_MAX, type PriorAttemptCommit } from './prior-work';
+import { compilePriorWork, PRIOR_WORK_BRIEF_LIMITS, type PriorAttemptCommit } from './prior-work';
 import type { StepContext } from './step-context';
 
 const agent = (model = 'opus'): WorkflowActor => ({
@@ -172,13 +172,47 @@ describe('compilePriorWork', () => {
     expect(work.previousAttempt).toBeUndefined();
   });
 
-  it('a person with substantive feedback supersedes: no trail', () => {
+  it("carries the review behind a person's long decision: the decision is the handoff itself", () => {
+    const decision = `Approved with conditions.\n${'x'.repeat(3000)}`;
     const { run, attempt } = history()
-      .finish('review', agent(), 'passed', 'Review')
-      .finish('gate', owner, 'approved', 'x'.repeat(201))
+      .finish('review', agent(), 'passed', 'Review: option B, watch the naming')
+      .finish('gate', owner, 'approved', decision)
       .active('deploy');
 
-    expect(priorWork(run, 'deploy', attempt).handoffTrail).toBeUndefined();
+    expect(priorWork(run, 'deploy', attempt).handoffTrail).toEqual([
+      {
+        passedThroughBy: 'person',
+        handoff: {
+          kind: 'attempt',
+          attempt: expect.objectContaining({
+            step: 'review',
+            feedback: 'Review: option B, watch the naming',
+          }) as unknown,
+        },
+      },
+    ]);
+  });
+
+  it('a wait step passes on what it received when it has no feedback, not when it reports', () => {
+    const quiet = history()
+      .finish('review', agent(), 'passed', 'Review')
+      .finish('wait-tasks', undefined, 'done')
+      .active('deploy');
+    expect(priorWork(quiet.run, 'deploy', quiet.attempt).handoffTrail).toEqual([
+      {
+        passedThroughBy: 'wait',
+        handoff: {
+          kind: 'attempt',
+          attempt: expect.objectContaining({ step: 'review' }) as unknown,
+        },
+      },
+    ]);
+
+    const reporting = history()
+      .finish('review', agent(), 'passed', 'Review')
+      .finish('wait-tasks', undefined, 'escalated', 'Task api escalated')
+      .active('deploy');
+    expect(priorWork(reporting.run, 'deploy', reporting.attempt).handoffTrail).toBeUndefined();
   });
 
   it("an owner's return during a gate carries the review the gate received", () => {
@@ -259,16 +293,18 @@ describe('compilePriorWork', () => {
     });
   });
 
-  it('stops after the most entries, and at an attempt of its own step', () => {
+  it('keeps the whole trail up to the first superseding record, and stops at its own step', () => {
     const many = history().finish('implement', agent(), 'implemented', 'Delivered');
     for (const gate of ['a', 'b', 'c', 'd']) {
       many.finish(`gate-${gate}`, owner, 'ok');
     }
 
-    const capped = many.active('deploy');
-    expect(priorWork(capped.run, 'deploy', capped.attempt).handoffTrail).toHaveLength(
-      HANDOFF_TRAIL_MAX,
-    );
+    const long = many.active('deploy');
+    expect(
+      priorWork(long.run, 'deploy', long.attempt).handoffTrail?.map((entry) =>
+        entry.handoff.kind === 'attempt' ? entry.handoff.attempt.step : 'return',
+      ),
+    ).toEqual(['gate-c', 'gate-b', 'gate-a', 'implement']);
 
     const own = history()
       .finish('implement', agent(), 'implemented', 'Delivered')
@@ -407,10 +443,12 @@ describe('attempt commits', () => {
 
     const filled = await withAttemptCommits(
       {
-        attemptCommit: (_specId, id) => {
-          asked.push(id);
+        attemptCommits: (_specId, ids) => {
+          asked.push(...ids);
 
-          return Promise.resolve(commits[id] ?? { state: 'unknown' });
+          return Promise.resolve(
+            new Map(ids.map((id) => [id, commits[id] ?? { state: 'unknown' as const }])),
+          );
         },
       },
       context,
@@ -435,8 +473,12 @@ describe('attempt commits', () => {
 
     const filled = await withAttemptCommits(
       {
-        attemptCommit: () =>
-          Promise.resolve({ state: 'committed', sha: 'abc', files: ['a.ts'] } as const),
+        attemptCommits: (_specId, ids) =>
+          Promise.resolve(
+            new Map(
+              ids.map((id) => [id, { state: 'committed', sha: 'abc', files: ['a.ts'] } as const]),
+            ),
+          ),
       },
       context,
     );
@@ -446,5 +488,57 @@ describe('attempt commits', () => {
       agentAttemptId: 'implement-1',
       commit: { state: 'committed', sha: 'abc', files: ['a.ts'] },
     });
+  });
+
+  it('reads the commits of what the brief shows in one batch, and of everything for the full read', async () => {
+    const dependencyRun = (id: string) =>
+      history().finish(`implement-${id}`, agent(), 'implemented', `Delivered ${id}`).run();
+    const tasks = Array.from({ length: 14 }, (_, index): ExecutionTask => ({
+      specId: 'spec',
+      taskId: `dep-${String(index)}`,
+      title: 'Dependency',
+      type: 'implementation',
+      status: 'ready',
+      dependsOn: [],
+      origin: { kind: 'manual', actorId: 'owner' },
+      documents: [],
+      run: dependencyRun(String(index)),
+    }));
+    const consumer: ExecutionTask = {
+      ...tasks[0]!,
+      taskId: 'consumer',
+      dependsOn: tasks.map((task) => task.taskId),
+    };
+    delete (consumer as { run?: unknown }).run;
+    const context = {
+      subject: { kind: 'task', specId: 'spec', taskId: 'consumer' },
+      ...compilePriorWork({
+        run: history().active('implement').run,
+        step: 'implement',
+        attempt: 1,
+        catalogue,
+        task: consumer,
+        tasks,
+        broken: [],
+      }),
+    } as unknown as StepContext;
+    const batches: string[][] = [];
+    const source = {
+      attemptCommits: (_specId: string, ids: readonly string[]) => {
+        batches.push([...ids]);
+
+        return Promise.resolve(new Map(ids.map((id) => [id, { state: 'none' }])));
+      },
+    };
+
+    const brief = await withAttemptCommits(source, context, PRIOR_WORK_BRIEF_LIMITS);
+    expect(batches).toHaveLength(1);
+    expect(batches[0]).toHaveLength(PRIOR_WORK_BRIEF_LIMITS.dependencies);
+    expect(brief.dependencies?.[9]?.steps[0]?.commit).toEqual({ state: 'none' });
+    expect(brief.dependencies?.[10]?.steps[0]?.commit).toBeUndefined();
+
+    await withAttemptCommits(source, context);
+    expect(batches).toHaveLength(2);
+    expect(batches[1]).toHaveLength(14);
   });
 });

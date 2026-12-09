@@ -273,7 +273,11 @@ whole handoff (`workflow context <spec> [--task <id>]`, whose text output prints
 Other free text is cut at 4000 characters with its sha256 and `workflow context ... --json` (which
 holds it), and a list
 (documents, Task context, types, Tasks) is cut between entries, saying how many are left out and
-which read lists them (`specs documents list`, `workflow context`, `tasks list`).
+which read lists them (`specs documents list` for a Specification; `workflow context` for a Task,
+whose documents are the Specification's and the Task's; `tasks list`). A single-line value is bounded
+at 200 characters: a title plainly (`...`), an instruction entry, a reference or a path with
+`[cut at 200 of N characters, sha256 <12 hex>; full text: workflow context ...]`, so the read is
+named and a change past the cut still changes the line.
 
 **Prior work.** The step context carries the work done before the attempt, derived from the run
 records alone (`operations/prior-work.ts`, no stored data of its own); the brief renders it:

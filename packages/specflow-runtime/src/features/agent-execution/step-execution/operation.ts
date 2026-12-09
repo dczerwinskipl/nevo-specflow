@@ -29,6 +29,7 @@ import { defaultAgentAllowlist } from '@nevo/specflow-contracts/runtime';
 import { SessionError, type SessionCoordinator } from '../../sessions';
 import { AgentUnavailableError } from '../../workflow';
 import { renderOwnerAnswers, renderOwnerMessages, type OwnerAnswer } from '../brief/owner-messages';
+import type { BriefSection } from '../brief/render';
 import {
   agentLimitDetail,
   chosenLaunch,
@@ -202,7 +203,9 @@ function ownerAnswerOf(question: NonNullable<WorkSummary['question']>): OwnerAns
 }
 
 /** A section after the brief: an empty line before it, when it has lines. */
-const prefixed = (lines: readonly string[]): string[] => (lines.length > 0 ? ['', ...lines] : []);
+/** A section appended after the brief, a blank line before it; none: nothing. */
+const prefixed = (section: BriefSection | undefined): string[] =>
+  section ? ['', ...section.lines] : [];
 
 function invalid(message: string): never {
   throw new WorkflowError('WORKFLOW_INPUT_INVALID', message);

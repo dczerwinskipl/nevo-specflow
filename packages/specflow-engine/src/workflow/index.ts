@@ -243,6 +243,7 @@ export {
   type FinalizeBoundary,
   type AgentTurnIdentity,
   type ProposeAgentFinishInput,
+  type AgentFinishNotice,
   type ProposeAgentFinishResult,
   type StartAgentAttemptInput,
   type StartAgentAttemptResult,

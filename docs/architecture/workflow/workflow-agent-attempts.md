@@ -58,10 +58,24 @@ Specification's history. A journal that does not parse fails closed (`WORKFLOW_S
 **Proposal** (`proposal/propose.ts`). The agent's `workflow finish` is not a finish:
 `proposeAgentFinish` validates the input completely with `planFinish` (legal transition, feedback,
 exit gates, open Tasks, draft conflicts) plus the attribution checks, and records it as the
-journal's `proposal` (`pending`), with the declared `changes.paths` and the finish digest. Only the
-attempt's current Turn submits, while its claim is `dispatched`; the same proposal again is
-`replayed`, a different one `replaced` while not finalized; a proposal of a stopped or replaced Turn,
-or of an attempt the owner returned or took over, is `WORKFLOW_ATTEMPT_MISMATCH`.
+journal's `proposal` (`pending`), with its changed files (`changes.paths`) and the finish digest.
+The changed files are the agent's explicit list, validated against the dirty set (an empty list
+declares none and is refused while a file changed), or, with no `changes` in the request, the dirty
+set outside SpecFlow's folders (`detectedChangedPaths`, the set an explicit list must equal),
+resolved when the proposal is submitted. The detected set is every dirty file there that the Engine
+did not write, whoever changed it (an owner's edit in the same checkout during the Turn included);
+`--changed` and `--no-changes` are the strict forms that refuse a file the agent did not name; the finalize judges and commits the recorded list either way. With Git
+off nothing is detected or checked, so no file is recorded. Only the
+attempt's current Turn submits, while its claim is `dispatched`; the same proposal again (same input,
+same changed files) is `replayed`, a different one `replaced` while not finalized; a proposal of a
+stopped or replaced Turn, or of an attempt the owner returned or took over, is
+`WORKFLOW_ATTEMPT_MISMATCH`. The answer names the changed files the proposal carries (`declared` or
+`detected`) and informational notices that never refuse it: `whitespace-only` names carried files
+tracked in HEAD whose change is only whitespace or line endings (`boundary/whitespace.ts`: two
+`git diff --numstat HEAD` runs, plain and with `--ignore-all-space --ignore-cr-at-eol
+--ignore-blank-lines`; a file Git status reports with no diff counts as line endings only; binary,
+added and deleted files are skipped). Its wording never tells the agent to undo with Git: rewrite the
+file with its original line endings and finish again, or keep it and say why.
 
 **Attribution** (`boundary/`, with Git on; with Git off nothing is checked). The facts are the
 checkout's `git status` (ignored files never count) and, for each dirty path, the Engine's
@@ -74,7 +88,7 @@ uncommitted write. Facts that cannot be read in full attribute nothing (fail clo
 | Nothing changed since the previous Turn's dirty set    | Continue (start and dispatch)                         | `WORKFLOW_BASELINE_CHANGED`       |
 | No uncommitted file without a type in a Spec directory | proposal and finalize                                 | `WORKFLOW_UNREGISTERED_DOCUMENTS` |
 | No SpecFlow file differs from its Engine post-image    | proposal and finalize                                 | `WORKFLOW_ENGINE_FILE_EDITED`     |
-| Declared paths equal the dirty set outside SpecFlow's  | proposal and finalize                                 | `WORKFLOW_UNDECLARED_CHANGES`     |
+| Changed files equal the dirty set outside SpecFlow's   | proposal and finalize                                 | `WORKFLOW_UNDECLARED_CHANGES`     |
 | No untracked Git repository inside the checkout        | proposal and finalize                                 | `WORKFLOW_NESTED_REPOSITORY`      |
 
 "Outside SpecFlow's" means outside the Specification directories (from the configured

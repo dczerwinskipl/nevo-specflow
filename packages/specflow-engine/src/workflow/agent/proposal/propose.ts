@@ -7,7 +7,13 @@ import { finishDigest } from '../../operations/actors';
 import { planFinish, type FinishStepInput } from '../../operations/finish';
 import { isoNow, loadSubject } from '../../operations/loaded-execution';
 import { agentAttemptBindingOf, type AgentActor, type WorkflowSubject } from '../../state/model';
-import { assertAgentFinishAttribution, type AgentDeclaredChanges } from '../boundary';
+import {
+  judgeAgentFinishChanges,
+  resolveAgentFinishChanges,
+  type AgentDeclaredChanges,
+  type AgentFinishChanges,
+} from '../boundary';
+import { whitespaceCandidates, whitespaceOnlyMessage } from '../boundary/whitespace';
 import type { AgentAttemptDependencies } from '../dependencies';
 import { sameAttempt, type AgentAttemptJournal, type AgentFinishProposal } from '../journal/model';
 
@@ -29,10 +35,19 @@ export interface ProposeAgentFinishInput {
   /** The agent's finish input: result, feedback, artifacts and, for a producing step, its drafts. */
   readonly input: FinishStepInput['input'];
   /**
-   * The files outside the Engine's folders the attempt changed (`changes.paths`, B3 rule 4); absent
-   * declares none.
+   * The files outside the Engine's folders the attempt changed (`changes.paths`, B3 rule 4): an
+   * explicit list must equal the changed files (an empty one declares none); absent, the Engine takes
+   * the changed files it detects.
    */
   readonly changes?: AgentDeclaredChanges;
+}
+
+/** An informational notice of a finish proposal; it never refuses it. */
+export interface AgentFinishNotice {
+  /** `whitespace-only`: accepted files whose change is only whitespace or line endings. */
+  readonly code: 'whitespace-only';
+  readonly paths: readonly string[];
+  readonly message: string;
 }
 
 export interface ProposeAgentFinishResult {
@@ -42,6 +57,17 @@ export interface ProposeAgentFinishResult {
    */
   readonly kind: 'recorded' | 'replaced' | 'replayed';
   readonly proposal: AgentFinishProposal;
+  /**
+   * The changed files the proposal carries (what the attempt commit takes besides SpecFlow's own
+   * files), `declared` by the agent or `detected`; `gitEnabled: false` when nothing is detected,
+   * judged or committed.
+   */
+  readonly changes: {
+    readonly source: 'declared' | 'detected';
+    readonly paths: readonly string[];
+    readonly gitEnabled: boolean;
+  };
+  readonly notices: readonly AgentFinishNotice[];
 }
 
 function mismatch(message: string): never {
@@ -53,8 +79,10 @@ function mismatch(message: string): never {
  * submission with the rules of an owner's finish (`planFinish`: legal transition, feedback, exit
  * gates, open Tasks, draft conflicts), with what only the owner decides (D17,
  * `WORKFLOW_OWNER_DECISION_REQUIRED`) and with the attribution of the checkout's uncommitted work
- * against the declared `changes` (B6, B3: `assertAgentFinishAttribution`); a refusal throws its
- * reasons to the agent and records nothing.
+ * against the declared `changes` (B6, B3: `judgeAgentFinishChanges`); a refusal throws its
+ * reasons to the agent and records nothing. With no `changes` the proposal carries the changed files
+ * the Engine detects (the set an explicit list must equal); the result names the files it carries,
+ * with an informational notice of those whose change is only whitespace or line endings.
  * The proposal is not a transition: nothing in the execution store changes until it is finalized.
  *
  * Deduplicated by the finish digest: the same proposal again returns the recorded one (pending or
@@ -64,15 +92,15 @@ function mismatch(message: string): never {
  * refused, and so is any proposal once the owner returned the step during the attempt or took it
  * over (`WORKFLOW_ATTEMPT_MISMATCH`, D19).
  */
-export function proposeAgentFinish(
+export async function proposeAgentFinish(
   dependencies: AgentAttemptDependencies,
   request: ProposeAgentFinishInput,
 ): Promise<ProposeAgentFinishResult> {
   const { turn, input } = request;
   const { workflow } = dependencies;
-  const changes = declaredChanges(request.changes);
+  const declared = declaredPaths(request.changes);
 
-  return workflow.serialize(async () => {
+  const { kind, proposal, resolved, workspaceId } = await workflow.serialize(async () => {
     const journal = await dependencies.journal.read(turn.attemptId);
     // A late proposal of an attempt the owner returned or took over is refused as such, whether or
     // not its Turn's claim still admits it.
@@ -81,6 +109,11 @@ export function proposeAgentFinish(
       .admission({ operationId: turn.invocationId, form: 'turn' })
       .admitWrite({ specId: turn.subject.specId });
     assertCurrentTurn(journal, turn);
+    // Resolved before the replay check: with none declared, the same input with other changed files
+    // is another proposal.
+    const resolved = await resolveAgentFinishChanges(dependencies, journal.workspaceId, declared);
+    const changes = resolved.paths.length === 0 ? undefined : { paths: resolved.paths };
+    const section = { resolved, workspaceId: journal.workspaceId };
     const requestDigest = finishDigest({ step: turn.step, attempt: turn.attempt, input });
     const recorded = journal.proposal;
     // A refused proposal is judged again when it is submitted again: what refused it may have changed.
@@ -91,7 +124,7 @@ export function proposeAgentFinish(
       isDeepStrictEqual(recorded.changes, changes) &&
       isDeepStrictEqual(recorded.actor, turn.actor)
     ) {
-      return { kind: 'replayed', proposal: recorded };
+      return { kind: 'replayed' as const, proposal: recorded, ...section };
     }
 
     if (recorded?.state === 'finalized') {
@@ -123,7 +156,7 @@ export function proposeAgentFinish(
     }
 
     // B6 and B3: the attempt's uncommitted work must be attributable as the proposal declares it.
-    await assertAgentFinishAttribution(dependencies, journal.workspaceId, changes);
+    judgeAgentFinishChanges(resolved);
 
     const proposal: AgentFinishProposal = {
       requestDigest,
@@ -137,21 +170,54 @@ export function proposeAgentFinish(
     };
     await dependencies.journal.publish({ ...journal, proposal });
 
-    return { kind: recorded ? 'replaced' : 'recorded', proposal };
+    return { kind: recorded ? ('replaced' as const) : ('recorded' as const), proposal, ...section };
   });
+
+  return {
+    kind,
+    proposal,
+    changes: {
+      source: resolved.source,
+      paths: proposal.changes?.paths ?? [],
+      gitEnabled: resolved.facts !== undefined,
+    },
+    // Outside the control lock: informational, read from the checkout as the proposal judged it.
+    notices: await finishNotices(dependencies, workspaceId, resolved),
+  };
 }
 
-/** The declared changes as recorded: sorted, and absent when none is declared. */
-function declaredChanges(
-  changes: AgentDeclaredChanges | undefined,
-): { readonly paths: readonly string[] } | undefined {
+/**
+ * The declared paths, `undefined` when the request declares none (the Engine takes the detected set);
+ * the shape of each is checked when they are resolved.
+ */
+function declaredPaths(changes: AgentDeclaredChanges | undefined): readonly string[] | undefined {
   if (changes !== undefined && !Array.isArray(changes.paths)) {
     throw new WorkflowError('WORKFLOW_INPUT_INVALID', 'The declared changes list their paths.');
   }
 
-  return changes === undefined || changes.paths.length === 0
-    ? undefined
-    : { paths: [...changes.paths].sort() };
+  return changes?.paths;
+}
+
+/** The informational notices of an accepted proposal: its whitespace-only changed files. */
+async function finishNotices(
+  dependencies: AgentAttemptDependencies,
+  workspaceId: string,
+  resolved: AgentFinishChanges,
+): Promise<readonly AgentFinishNotice[]> {
+  const candidates = whitespaceCandidates(resolved.facts, resolved.paths);
+  let paths: readonly string[] = [];
+  try {
+    paths =
+      candidates.length > 0
+        ? await dependencies.boundary.whitespaceOnly(workspaceId, candidates)
+        : [];
+  } catch {
+    // A notice never refuses or fails a recorded proposal.
+  }
+
+  return paths.length > 0
+    ? [{ code: 'whitespace-only', paths, message: whitespaceOnlyMessage(paths) }]
+    : [];
 }
 
 /**

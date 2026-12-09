@@ -126,6 +126,9 @@ export async function semanticStatus(
     index: indexState,
     activity,
     failed: enabled && reason !== undefined && reason.code !== 'index-building',
+    ...(configuration.configSource === undefined
+      ? {}
+      : { configSource: configuration.configSource }),
   };
 
   return reason === undefined

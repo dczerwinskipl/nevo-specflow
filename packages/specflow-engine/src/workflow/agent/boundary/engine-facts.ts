@@ -9,9 +9,11 @@ import { listDocumentChangeJournals } from '../../../specs/documents/write/journ
 import { listLedgerRecords, readPayload } from '../../../specs/durable';
 import { listUncleanPaths } from '../../../specs/lifecycle/preflight';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
+import { executeGit } from '../../../git/process';
 import { readProjectGitPolicy } from '../../../version-control/worktrees/config';
 import type { AttributionFacts, EngineWriteFact } from './attribution';
 import { attributionFactsOf, type AttributionLayout, type EngineWrites } from './facts';
+import { classifyWhitespaceOnly, IGNORING_WHITESPACE_ARGS, NUMSTAT_ARGS } from './whitespace';
 
 /** A path below `from` as a checkout-relative POSIX path; `undefined` when it is not below it. */
 function inside(from: string, path: string): string | undefined {
@@ -156,4 +158,45 @@ export async function engineAttributionFacts(
     layoutOf(engine, workspace.root),
     await engineWritesOf(engine, workspaceId),
   );
+}
+
+/**
+ * Which of `paths` of a registered checkout changed only in whitespace or line endings
+ * (`classifyWhitespaceOnly`): two numstat diffs of the whole checkout against HEAD, plain and
+ * ignoring whitespace (a path list could outgrow the command line). Informational: anything Git
+ * cannot tell (Git off, no HEAD, a failed diff) is no notice.
+ */
+export async function engineWhitespaceOnlyPaths(
+  engine: SpecFlowEngine,
+  workspaceId: string,
+  paths: readonly string[],
+): Promise<readonly string[]> {
+  if (paths.length === 0) {
+    return [];
+  }
+
+  try {
+    if (!(await readProjectGitPolicy(engine.context)).policy.enabled) {
+      return [];
+    }
+
+    const workspace = (await readWorkspaceRegistry(engine.context)).workspaces.find(
+      (entry) => entry.workspaceId === workspaceId,
+    );
+    if (!workspace) {
+      return [];
+    }
+
+    const [plain, ignoring] = await Promise.all([
+      executeGit(workspace.root, [...NUMSTAT_ARGS, 'HEAD', '--']),
+      executeGit(workspace.root, [...NUMSTAT_ARGS, ...IGNORING_WHITESPACE_ARGS, 'HEAD', '--']),
+    ]);
+    if (plain.exitCode !== 0 || ignoring.exitCode !== 0) {
+      return [];
+    }
+
+    return classifyWhitespaceOnly(paths, plain.stdout, ignoring.stdout);
+  } catch {
+    return [];
+  }
 }

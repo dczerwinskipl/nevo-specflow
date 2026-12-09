@@ -72,6 +72,7 @@ export {
   readAgentAttempt,
   type AgentTurnIdentity,
   type ProposeAgentFinishInput,
+  type AgentFinishNotice,
   type ProposeAgentFinishResult,
 } from './proposal/propose';
 export {

@@ -14,7 +14,7 @@ import {
   TaskChangeResultSchema,
   TaskRemoveResultSchema,
 } from '../tasks/task-resource';
-import { AgentFinishProposalRequestSchema } from '../workflow/commands';
+import { AGENT_CHANGED_PATHS_MAX, AgentFinishProposalRequestSchema } from '../workflow/commands';
 
 /**
  * The agent broker (D11): the Runtime's per-user local endpoint through which the product CLI of a
@@ -303,7 +303,11 @@ export const AgentBrokerResultSchema = Type.Union([
   ),
   /**
    * The proposal is recorded (`recorded`, `replaced`, or `replayed` for the same one again); it is
-   * applied only once the Turn ended and the agent's process is proven stopped.
+   * applied only once the Turn ended and the agent's process is proven stopped, and until then
+   * another finish of the Turn replaces it. `changes` names the changed files it carries (what the
+   * attempt commit takes besides SpecFlow's own files): `declared` by the agent or `detected`;
+   * `gitEnabled: false` when nothing is detected or committed. `notices` are informational and never
+   * refuse it (`whitespace-only`: files whose change is only whitespace or line endings).
    */
   Type.Object(
     {
@@ -316,6 +320,24 @@ export const AgentBrokerResultSchema = Type.Union([
             Type.Literal('replayed'),
           ]),
           transition: Type.String(),
+          changes: Type.Object(
+            {
+              source: Type.Union([Type.Literal('declared'), Type.Literal('detected')]),
+              paths: Type.Array(Type.String(), { maxItems: AGENT_CHANGED_PATHS_MAX }),
+              gitEnabled: Type.Boolean(),
+            },
+            { additionalProperties: false },
+          ),
+          notices: Type.Array(
+            Type.Object(
+              {
+                code: Type.Literal('whitespace-only'),
+                paths: Type.Array(Type.String(), { maxItems: AGENT_CHANGED_PATHS_MAX }),
+                message: Type.String(),
+              },
+              { additionalProperties: false },
+            ),
+          ),
         },
         { additionalProperties: false },
       ),

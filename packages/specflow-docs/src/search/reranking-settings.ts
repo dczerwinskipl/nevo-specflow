@@ -1,4 +1,4 @@
-import { baseUrl, ENV_VAR_NAME, SECRET_KEY } from '../config/ai-endpoint';
+import { baseUrl, ENV_VAR_NAME, mergeAiEndpointLayers, SECRET_KEY } from '../config/ai-endpoint';
 import { onlyKeys, record, type ConfigRecord } from '../config/values';
 import { DocsConfigError } from '../errors';
 
@@ -66,14 +66,13 @@ export function parseRerankingLayer(top: ConfigRecord | undefined): ConfigRecord
 }
 
 export function mergeRerankingLayers(
-  project: ConfigRecord | undefined,
-  local: ConfigRecord | undefined,
+  ...layers: readonly (ConfigRecord | undefined)[]
 ): RerankingSettings | undefined {
-  if (project === undefined && local === undefined) {
+  const merged = mergeAiEndpointLayers(layers);
+  if (merged === undefined) {
     return undefined;
   }
 
-  const merged = { ...project, ...local };
   for (const key of ['baseUrl', 'minScore']) {
     if (merged[key] === undefined) {
       throw new DocsConfigError(`ai.reranking.${key} is required when ai.reranking is configured.`);

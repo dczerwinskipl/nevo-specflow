@@ -2,7 +2,7 @@
 // cross-spawn resolves Windows command shims/PATHEXT without shell:true, so
 // arguments stay structured rather than being concatenated into a shell command.
 
-import crossSpawn from 'cross-spawn';
+import { spawnSync } from 'cross-spawn';
 
 export interface RunOpts {
   readonly cwd?: string;
@@ -17,7 +17,7 @@ export class StepFailedError extends Error {
 
 /** Run a command to completion, returning trimmed stdout. Throws `StepFailedError` on failure. */
 export function run(command: string, args: readonly string[], opts: RunOpts = {}): string {
-  const result = crossSpawn.sync(command, [...args], {
+  const result = spawnSync(command, [...args], {
     cwd: opts.cwd,
     env: opts.env,
     encoding: 'utf8',

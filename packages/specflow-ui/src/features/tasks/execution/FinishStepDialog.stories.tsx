@@ -138,7 +138,7 @@ export const LastAttachmentAndLongPath: Story = {
       await expect(restored).toHaveFocus();
       await expect(restored).toHaveValue('');
       await userEvent.type(restored, 'evidence');
-      await expect(await page.findByRole('option')).toBeVisible();
+      await waitFor(() => expect(page.getByRole('option')).toBeVisible());
       await userEvent.keyboard('{Escape}');
       await waitFor(() => expect(page.queryByRole('listbox')).not.toBeInTheDocument());
     } finally {
@@ -154,7 +154,9 @@ export const Polish: Story = {
     const lookup = await page.findByRole('combobox', { name: 'Dołącz dokument' });
     await expect(lookup).toHaveAttribute('placeholder', 'Znajdź po tytule lub nazwie pliku');
     await userEvent.type(lookup, 'verification');
-    await expect(await page.findByRole('option', { name: /verification\.md/ })).toBeVisible();
+    await waitFor(() =>
+      expect(page.getByRole('option', { name: /verification\.md/ })).toBeVisible(),
+    );
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(page.queryByRole('listbox')).not.toBeInTheDocument());
   },

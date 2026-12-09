@@ -549,6 +549,34 @@ function ManagedSessionConversation({
     !messageWhileWorking;
   const archived = !!snapshot?.session.archivedAt;
   const viewOnly = isViewOnlySession(snapshot, !!state.pending);
+  const watchCheckoutLock =
+    !!snapshot &&
+    snapshot.session.mode === 'workspace-write' &&
+    !snapshot.activeTurn &&
+    !agentAttempt &&
+    !archived &&
+    !viewOnly;
+  useEffect(() => {
+    if (!watchCheckoutLock) {
+      return;
+    }
+
+    const refresh = () => {
+      if (document.visibilityState !== 'hidden') {
+        feed.refreshCheckoutLock();
+      }
+    };
+
+    const timer = window.setInterval(refresh, 4000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [feed, watchCheckoutLock]);
   // The workflow step the Session was made for: what its workflow says above the Composer and at
   // the end of the Turns that finished its attempts, contributed by the workflow's owner.
   const agentStep = snapshot?.session.agentStep;
@@ -1031,21 +1059,29 @@ function ManagedSessionConversation({
                         archived bar (full-session.md "Session actions"). */}
                     <div>
                       <div role="status">
-                        {snapshot.checkoutWriteLock?.active &&
-                        !agentAttempt &&
-                        !archived &&
-                        !viewOnly ? (
-                          <ComposerNotice className="mb-3 px-4 py-3">
-                            <InlineNote
-                              tone={
-                                snapshot.checkoutWriteLock.readOnlyFallback ? 'info' : 'attention'
-                              }
-                            >
-                              {snapshot.checkoutWriteLock.readOnlyFallback
-                                ? t('managedSession.checkoutWriteLock.readOnly')
-                                : t('managedSession.checkoutWriteLock.noReadOnly')}
-                            </InlineNote>
-                          </ComposerNotice>
+                        {!agentAttempt && !archived && !viewOnly ? (
+                          snapshot.activeTurn ? (
+                            snapshot.activeTurn.mode === 'read-only' &&
+                            snapshot.session.mode === 'workspace-write' ? (
+                              <ComposerNotice className="mb-3 px-4 py-3">
+                                <InlineNote tone="info">
+                                  {t('managedSession.checkoutWriteLock.activeTurnReadOnly')}
+                                </InlineNote>
+                              </ComposerNotice>
+                            ) : null
+                          ) : snapshot.checkoutWriteLock?.active ? (
+                            <ComposerNotice className="mb-3 px-4 py-3">
+                              <InlineNote
+                                tone={
+                                  snapshot.checkoutWriteLock.readOnlyFallback ? 'info' : 'attention'
+                                }
+                              >
+                                {snapshot.checkoutWriteLock.readOnlyFallback
+                                  ? t('managedSession.checkoutWriteLock.readOnly')
+                                  : t('managedSession.checkoutWriteLock.noReadOnly')}
+                              </InlineNote>
+                            </ComposerNotice>
+                          ) : null
                         ) : null}
                         {pairUnsupported &&
                         !agentAttempt &&

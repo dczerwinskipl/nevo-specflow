@@ -700,9 +700,98 @@ describe('ManagedSession checkout write-lock notice', () => {
     await settle();
 
     expect(
-      await screen.findByText(/Read-only mode: another agent is modifying this checkout/i),
+      await screen.findByText(
+        /Read-only mode for next message: another agent is modifying this checkout/i,
+      ),
     ).toBeTruthy();
     expect(screen.getByLabelText('Message')).toBeTruthy();
+  });
+
+  it('updates the notice live when another writer acquires and releases the lock while the Session stays open', async () => {
+    let locked = false;
+    const raw = sessionFixture();
+    const base: SessionSnapshot = {
+      ...raw,
+      session: { ...raw.session, mode: 'workspace-write' },
+    };
+    const start = vi.fn<ManagedSessionsApi['start']>();
+    const snapshot = vi.fn<ManagedSessionsApi['snapshot']>(() =>
+      Promise.resolve(
+        withRuntimeTitles({
+          ...base,
+          ...(locked ? { checkoutWriteLock: { active: true, readOnlyFallback: true } } : {}),
+        }),
+      ),
+    );
+    renderSession(start, { snapshot }, base);
+    await settle();
+
+    expect(screen.queryByText(/Read-only mode for next message/i)).toBeNull();
+
+    locked = true;
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(await screen.findByText(/Read-only mode for next message/i)).toBeTruthy();
+
+    locked = false;
+    await act(async () => {
+      window.dispatchEvent(new Event('focus'));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    expect(screen.queryByText(/Read-only mode for next message/i)).toBeNull();
+  });
+
+  it('distinguishes active Turn mode from next-Turn lock status', async () => {
+    const base = sessionFixture();
+    const writeActive: SessionSnapshot = {
+      ...base,
+      session: { ...base.session, mode: 'workspace-write' },
+      checkoutWriteLock: { active: true, readOnlyFallback: true },
+      activeTurn: {
+        turnId: 'turn-write',
+        state: 'active',
+        revision: 1,
+        startedAt: '2026-12-09T20:00:00.000Z',
+        mode: 'workspace-write',
+      },
+    };
+    renderSession(vi.fn<ManagedSessionsApi['start']>(), {}, writeActive);
+    await settle();
+    expect(screen.queryByText(/read-only/i)).toBeNull();
+
+    cleanup();
+
+    const readOnlyActive: SessionSnapshot = {
+      ...base,
+      session: { ...base.session, mode: 'workspace-write' },
+      activeTurn: {
+        turnId: 'turn-ro',
+        state: 'active',
+        revision: 1,
+        startedAt: '2026-12-09T20:00:00.000Z',
+        mode: 'read-only',
+      },
+    };
+    renderSession(vi.fn<ManagedSessionsApi['start']>(), {}, readOnlyActive);
+    await settle();
+    expect(await screen.findByText(/This Turn is running in read-only mode/i)).toBeTruthy();
+  });
+
+  it('surfaces checkout-write-locked-no-readonly refusal from api.start() and keeps the draft (Antigravity)', async () => {
+    const start = vi
+      .fn<ManagedSessionsApi['start']>()
+      .mockRejectedValue(attemptRefusal('checkout-write-locked-no-readonly'));
+    renderSession(start);
+    const editor = await typeAndSend('Explain this error');
+
+    expect(
+      await screen.findByText(
+        /Another agent is writing to this checkout, and this provider does not support read-only mode/i,
+      ),
+    ).toBeTruthy();
+    expect(editor.value).toBe('Explain this error');
   });
 
   it('shows the no-read-only warning on mobile width when provider does not support read-only fallback', async () => {

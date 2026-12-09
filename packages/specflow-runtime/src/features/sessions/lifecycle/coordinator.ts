@@ -739,7 +739,6 @@ export function createSessionCoordinator(
           ? { context: executionContext }
           : await sessionExecutionContext(sessionId, driver);
       const context = placement.context;
-      let downgraded = false;
       if (
         writing &&
         !options.agentAttempt &&
@@ -768,7 +767,6 @@ export function createSessionCoordinator(
           };
           await validate(driver, effectiveSelection);
           writing = false;
-          downgraded = true;
         }
       }
 
@@ -793,13 +791,9 @@ export function createSessionCoordinator(
           actor,
           sessionId,
           input,
-          ...(downgraded
-            ? {
-                effectiveMode: effectiveSelection.mode,
-                ...(effectiveSelection.providerModeId
-                  ? { effectiveProviderModeId: effectiveSelection.providerModeId }
-                  : {}),
-              }
+          effectiveMode: effectiveSelection.mode,
+          ...(effectiveSelection.providerModeId
+            ? { effectiveProviderModeId: effectiveSelection.providerModeId }
             : {}),
           ...(native
             ? {

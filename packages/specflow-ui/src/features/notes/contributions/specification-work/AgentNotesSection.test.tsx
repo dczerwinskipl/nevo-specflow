@@ -3,7 +3,6 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentNote } from '@nevo/specflow-contracts/documents';
-import type { SpecificationTaskResponse } from '@nevo/specflow-contracts/tasks';
 import { createSpecFlowQueryClient } from '../../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { createSpecFlowAppServices } from '../../../../services';
@@ -15,24 +14,16 @@ afterEach(cleanup);
 
 function renderSection(notes: readonly AgentNote[]) {
   const list = vi.fn(() => Promise.resolve({ notes: [...notes], total: notes.length }));
-  const defaults = createSpecFlowAppServices();
-  // T-02 is read with its title; T-07 was removed, so its read fails and the row keeps its id.
-  const getTask = vi.fn((_specId: string, taskId: string) =>
-    taskId === 'T-02'
-      ? Promise.resolve({
-          task: { id: 'T-02', title: 'Token exchange endpoint' },
-        } as unknown as SpecificationTaskResponse)
-      : Promise.reject(new Error('not found')),
-  );
-  const services = createSpecFlowAppServices({
-    agentNotesApi: { list },
-    taskApi: { ...defaults.taskApi, getTask },
-  });
+  const services = createSpecFlowAppServices({ agentNotesApi: { list } });
   const view = render(
     <QueryClientProvider client={createSpecFlowQueryClient()}>
       <TestServicesRouterContext services={services}>
         <LocalizationProvider instance={createSpecFlowI18n('en')}>
-          <AgentNotesSection specId="spec-1" />
+          <AgentNotesSection
+            specId="spec-1"
+            // T-02 is one of the Overview's Tasks; T-07 was removed, so its row keeps the id.
+            taskTitles={new Map([['T-02', 'Token exchange endpoint']])}
+          />
         </LocalizationProvider>
       </TestServicesRouterContext>
     </QueryClientProvider>,

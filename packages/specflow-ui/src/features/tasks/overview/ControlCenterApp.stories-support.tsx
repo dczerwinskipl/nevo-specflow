@@ -7,7 +7,6 @@ import type {
   TaskListResponse,
 } from '@nevo/specflow-contracts/specs/workspace';
 import type { AgentNote, ArchetypeCatalogue } from '@nevo/specflow-contracts/documents';
-import type { SpecificationTaskResponse } from '@nevo/specflow-contracts/tasks';
 import type { WorkflowActionProjection, WorkflowHistory } from '@nevo/specflow-contracts/workflow';
 import { createFixtureSpecsOverviewApi } from '../../../../test-support/specs/overview/api';
 import { createAuthStore } from '../../../auth/store';
@@ -20,11 +19,7 @@ import { createSpecFlowAppServices } from '../../../services';
 import type { DocumentApi } from '../../documents/api';
 import type { CheckoutGitApi } from '../../git/read-model';
 import { SPEC } from '../execution/projections.stories-support';
-import {
-  authoringApi,
-  taskDocumentApi,
-  taskResponse,
-} from '../pages/ProjectTaskAuthoring.stories-support';
+import { authoringApi, taskDocumentApi } from '../pages/ProjectTaskAuthoring.stories-support';
 import {
   controlCenterHistory,
   controlCenterProjection,
@@ -54,28 +49,9 @@ export interface ControlCenterSource {
   readonly git?: CheckoutGitApi;
   /** The agent notes of the Specification; absent: none. */
   readonly notes?: readonly AgentNote[];
-  /** One Task's read (its title for the agent notes); absent: never answers. */
-  readonly task?: (taskId: string) => SpecificationTaskResponse | undefined;
 }
 
 const never = () => new Promise<never>(() => undefined);
-
-/** A Task of the scenario as its page reads it: the authoring fixture under the listed id and title. */
-function scenarioTask(
-  scenario: ControlCenterScenario,
-  taskId: string,
-): SpecificationTaskResponse | undefined {
-  const listed = controlCenterTaskList(scenario)
-    .groups.flatMap((group) => group.tasks)
-    .find((task) => task.id === taskId);
-  if (!listed) {
-    return undefined;
-  }
-
-  const base = taskResponse('started');
-
-  return { ...base, task: { ...base.task, id: listed.id, title: listed.title ?? listed.id } };
-}
 
 function scenarioSource(scenario: ControlCenterScenario): ControlCenterSource {
   return {
@@ -100,11 +76,7 @@ function services(source: ControlCenterSource) {
     specsOverviewApi: createFixtureSpecsOverviewApi(),
     specificationApi: { getSpecificationWorkspace: source.workspace },
     taskApi: {
-      getTask: (_specId, taskId) => {
-        const task = source.task?.(taskId);
-
-        return task ? Promise.resolve(task) : never();
-      },
+      getTask: never,
       getTaskList: (_specId, query) => Promise.resolve(source.taskList(query)),
     },
     taskAuthoringApi: {
@@ -167,7 +139,7 @@ export function ControlCenterApp({
   const source = useMemo(
     () => ({
       ...scenarioSource(scenario),
-      ...(notes ? { notes, task: (taskId: string) => scenarioTask(scenario, taskId) } : {}),
+      ...(notes ? { notes } : {}),
     }),
     [scenario, notes],
   );

@@ -8,7 +8,6 @@ import { OperationalRow } from '../../../../shared/operational-list';
 import { formatRelativeTime, useNow } from '../../../../shared/operations/panel/relativeTime';
 import { productIcons } from '../../../../shared/product-icons';
 import { WorkspaceSection } from '../../../../shared/workspace-section';
-import { useSpecificationTask } from '../../../tasks';
 import { useAgentNotes } from '../../read-model';
 
 /** `src/a.ts:12-18`: where a note points, as the agent named it. */
@@ -22,11 +21,12 @@ function refText(ref: AgentNoteRef): string {
     : `${ref.path}:${ref.line}-${ref.endLine}`;
 }
 
-/** A Task by its title; its id only while the title is not known (a removed Task keeps its id). */
-function useTaskName(specId: string, taskId: string | undefined): string | undefined {
-  const task = useSpecificationTask(specId, taskId ?? '', undefined, taskId !== undefined);
-
-  return taskId === undefined ? undefined : (task.data?.task.title ?? taskId);
+/** A Task's title from the Overview's Tasks; its id when it is not among them (a removed Task). */
+function taskName(
+  titles: ReadonlyMap<string, string>,
+  taskId: string | undefined,
+): string | undefined {
+  return taskId === undefined ? undefined : (titles.get(taskId) ?? taskId);
 }
 
 function NoteDetails({ note }: { readonly note: AgentNote }) {
@@ -77,17 +77,17 @@ function NoteDetails({ note }: { readonly note: AgentNote }) {
 }
 
 function AgentNoteRow({
-  specId,
   note,
+  taskTitles,
   now,
 }: {
-  readonly specId: string;
   readonly note: AgentNote;
+  readonly taskTitles: ReadonlyMap<string, string>;
   readonly now: number;
 }) {
   const { t, i18n } = useTranslation();
-  const sourceTask = useTaskName(specId, note.source.taskId);
-  const targetTask = useTaskName(specId, note.target.taskId);
+  const sourceTask = taskName(taskTitles, note.source.taskId);
+  const targetTask = taskName(taskTitles, note.target.taskId);
   const step = note.source.stepTitle ?? note.source.step;
   const attempt = note.source.attempt;
   const kind = note.kind === 'issue' ? t('agentNotes.kind.issue') : t('agentNotes.kind.idea');
@@ -121,7 +121,14 @@ function AgentNoteRow({
  * Sessions section); Show details opens the Markdown body and the places it points to. Without
  * notes the section renders nothing, so it leaves no band.
  */
-export function AgentNotesSection({ specId }: { readonly specId: string }) {
+export function AgentNotesSection({
+  specId,
+  taskTitles,
+}: {
+  readonly specId: string;
+  /** The Specification's Task titles by id, as the Overview already holds them. */
+  readonly taskTitles: ReadonlyMap<string, string>;
+}) {
   const { t } = useTranslation();
   const { notes, total } = useAgentNotes(specId);
   const now = useNow();
@@ -136,7 +143,7 @@ export function AgentNotesSection({ specId }: { readonly specId: string }) {
       <WorkspaceSection.Header title={title} icon={productIcons.agent} count={total} />
       <InformationList>
         {notes.map((note) => (
-          <AgentNoteRow key={note.id} specId={specId} note={note} now={now} />
+          <AgentNoteRow key={note.id} note={note} taskTitles={taskTitles} now={now} />
         ))}
       </InformationList>
     </WorkspaceSection>

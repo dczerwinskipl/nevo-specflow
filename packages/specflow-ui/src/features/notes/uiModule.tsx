@@ -1,9 +1,21 @@
+import { useMemo } from 'react';
 import { contributeTo, type UiModule } from '../../app/ui-modules/contracts';
 import { specificationWorkSections, type SpecificationWorkSectionContext } from '../specs';
 import { AgentNotesSection } from './contributions/specification-work/AgentNotesSection';
 
-function SpecificationAgentNotes({ specId }: SpecificationWorkSectionContext) {
-  return <AgentNotesSection specId={specId} />;
+function SpecificationAgentNotes({ specId, data }: SpecificationWorkSectionContext) {
+  // Task titles from the workspace the Overview already read: no read per Task.
+  const taskTitles = useMemo(
+    () =>
+      new Map(
+        data.taskGroups.flatMap((group) =>
+          group.tasks.map((task): [string, string] => [task.id, task.title]),
+        ),
+      ),
+    [data.taskGroups],
+  );
+
+  return <AgentNotesSection specId={specId} taskTitles={taskTitles} />;
 }
 
 export const notesUiModule: UiModule = {

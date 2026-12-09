@@ -43,6 +43,21 @@ export async function isGitIgnored(root: string, relativePath: string): Promise<
   );
 }
 
+export async function isGitTracked(root: string, relativePath: string): Promise<boolean> {
+  const result = await runGit(root, ['ls-files', '--error-unmatch', '--', relativePath]);
+  if (result.code === 0) {
+    return true;
+  }
+
+  if (result.code === 1) {
+    return false;
+  }
+
+  throw new Error(
+    `Unable to verify Git tracking state for ${relativePath}: ${result.stderr.trim() || `git ls-files exited ${String(result.code)}`}`,
+  );
+}
+
 interface GitResult {
   readonly code: number;
   readonly stdout: string;

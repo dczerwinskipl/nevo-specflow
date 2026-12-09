@@ -121,6 +121,12 @@ export function addSemanticCommand(
 
 function printStatus(ctx: DocsCommandContext, report: SemanticStatus): void {
   ctx.stdout(`semantic search: ${report.enabled ? 'enabled' : 'not enabled'}`);
+  if (report.configSource !== undefined) {
+    ctx.stdout(
+      `config source: semantic from ${report.configSource.semantic}, endpoint from ${report.configSource.endpoint}`,
+    );
+  }
+
   if (report.endpoint === null) {
     ctx.stdout('endpoint: not configured');
   } else {

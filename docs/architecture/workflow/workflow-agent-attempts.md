@@ -61,8 +61,10 @@ exit gates, open Tasks, draft conflicts) plus the attribution checks, and record
 journal's `proposal` (`pending`), with its changed files (`changes.paths`) and the finish digest.
 The changed files are the agent's explicit list, validated against the dirty set (an empty list
 declares none and is refused while a file changed), or, with no `changes` in the request, the dirty
-set outside SpecFlow's itself (`detectedChangedPaths`, the set an explicit list must equal), resolved
-when the proposal is submitted; the finalize judges and commits the recorded list either way. With Git
+set outside SpecFlow's folders (`detectedChangedPaths`, the set an explicit list must equal),
+resolved when the proposal is submitted. The detected set is every dirty file there that the Engine
+did not write, whoever changed it (an owner's edit in the same checkout during the Turn included);
+`--changed` and `--no-changes` are the strict forms that refuse a file the agent did not name; the finalize judges and commits the recorded list either way. With Git
 off nothing is detected or checked, so no file is recorded. Only the
 attempt's current Turn submits, while its claim is `dispatched`; the same proposal again (same input,
 same changed files) is `replayed`, a different one `replaced` while not finalized; a proposal of a

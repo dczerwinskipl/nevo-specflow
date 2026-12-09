@@ -38,6 +38,13 @@ describe('whitespace-only changes', () => {
     ).toEqual(['App/App.csproj', 'src/indent.ts', 'src/autocrlf.ts']);
   });
 
+  it('never flags an entry with no line changed: a mode change, or content back to HEAD', () => {
+    // `0 0` in both diffs (chmod +x; or a staged change undone in the worktree).
+    const plain = numstat('0\t0\tbin/run.sh', '0\t0\tsrc/back.ts');
+
+    expect(classifyWhitespaceOnly(['bin/run.sh', 'src/back.ts'], plain, plain)).toEqual([]);
+  });
+
   it('considers only tracked files that are still there', () => {
     const fact = (path: string, extra: Partial<DirtyPathFact> = {}): DirtyPathFact => ({
       path,

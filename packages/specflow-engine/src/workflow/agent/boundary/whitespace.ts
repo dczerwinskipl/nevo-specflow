@@ -49,14 +49,15 @@ export function parseNumstat(output: string): ReadonlyMap<string, NumstatEntry> 
   return entries;
 }
 
-function noLines(entry: NumstatEntry | undefined): boolean {
-  return entry === undefined || ('added' in entry && entry.added === 0 && entry.deleted === 0);
+function hasLines(entry: NumstatEntry | undefined): boolean {
+  return entry !== undefined && 'added' in entry && entry.added + entry.deleted > 0;
 }
 
 /**
- * The candidates whose change is whitespace or line endings only: Git shows no line changed once
- * whitespace and CR at line ends are ignored, or none at all although Git status reports the file
- * (Git normalizes its line endings, `core.autocrlf`). A binary file is never one.
+ * The candidates whose change is whitespace or line endings only: lines changed, but none once
+ * whitespace and CR at line ends are ignored; or no diff entry at all although Git status reports
+ * the file (Git normalizes its line endings, `core.autocrlf`). A binary file is never one, nor is an
+ * entry with no line changed (`0 0`: a mode change, or content back to HEAD's).
  */
 export function classifyWhitespaceOnly(
   candidates: readonly string[],
@@ -68,11 +69,11 @@ export function classifyWhitespaceOnly(
 
   return candidates.filter((path) => {
     const entry = plain.get(path);
-    if (entry !== undefined && 'binary' in entry) {
-      return false;
+    if (entry === undefined) {
+      return true;
     }
 
-    return noLines(entry) || noLines(ignoring.get(path));
+    return hasLines(entry) && !hasLines(ignoring.get(path));
   });
 }
 

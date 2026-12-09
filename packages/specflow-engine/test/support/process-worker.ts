@@ -1,5 +1,7 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { access, lstat, readFile } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
+import { renameSync, writeFileSync } from 'node:fs';
+import { access, lstat, readFile, rename, writeFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -75,6 +77,25 @@ export function spawnVitestWorker(
       },
     ),
   );
+}
+
+/**
+ * Writes a marker another process watches for (`awaitProcessMarker` waits for it to EXIST, then
+ * reads it). A plain `writeFile` creates the file before it writes the content, so the watcher
+ * could read it empty or half written: the content goes to a temporary file first and the marker
+ * appears complete, with a rename.
+ */
+export async function writeProcessMarker(marker: string, content: string): Promise<void> {
+  const staged = `${marker}.${randomUUID()}.tmp`;
+  await writeFile(staged, content);
+  await rename(staged, marker);
+}
+
+/** `writeProcessMarker` for a synchronous callback. */
+export function writeProcessMarkerSync(marker: string, content: string): void {
+  const staged = `${marker}.${randomUUID()}.tmp`;
+  writeFileSync(staged, content);
+  renameSync(staged, marker);
 }
 
 /** Never treat an absent marker as a reason to wait after the worker has exited. */

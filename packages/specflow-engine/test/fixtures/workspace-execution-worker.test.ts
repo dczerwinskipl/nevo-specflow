@@ -1,4 +1,3 @@
-import { writeFile } from 'node:fs/promises';
 import { it } from 'vitest';
 import {
   admitWorkspaceExecution,
@@ -7,6 +6,7 @@ import {
   openSpecFlowEngine,
   type WorkspaceExecutionIntent,
 } from '../../src/testing';
+import { writeProcessMarker } from '../support/process-worker';
 
 it.skipIf(process.env.NEVO_EXECUTION_WORKER !== '1')(
   'durable external execution process checkpoint',
@@ -27,7 +27,7 @@ it.skipIf(process.env.NEVO_EXECUTION_WORKER !== '1')(
       });
     }
 
-    await writeFile(
+    await writeProcessMarker(
       process.env.NEVO_EXECUTION_MARKER!,
       JSON.stringify({ pid: process.pid, stage, operationId: intent.operationId }),
     );

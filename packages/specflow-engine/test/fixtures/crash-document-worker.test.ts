@@ -1,17 +1,16 @@
-import { writeFile } from 'node:fs/promises';
-
 import { it } from 'vitest';
 
 import { openSpecFlowEngine } from '../../src/testing';
 import { applyDocumentChange, resumeDocumentChange } from '../../src/specs/documents/api';
 import type { DocumentChangeRequest } from '../../src/specs/documents/changes/plan/request';
 import type { DocumentWriteHooks } from '../../src/specs/documents/write';
+import { writeProcessMarker } from '../support/process-worker';
 
 const enabled = process.env.NEVO_DOCUMENT_CRASH_WORKER === '1';
 
 /** Announce the cut point and never return: the test kills this process there. */
 async function hang(signal: string, stage: string): Promise<never> {
-  await writeFile(signal, JSON.stringify({ stage, pid: process.pid }));
+  await writeProcessMarker(signal, JSON.stringify({ stage, pid: process.pid }));
 
   return new Promise<never>(() => undefined);
 }

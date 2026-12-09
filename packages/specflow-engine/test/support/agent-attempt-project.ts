@@ -131,6 +131,13 @@ export interface AgentTurnOptions {
   /** The Turn's own writes, under its claim (the broker's identity). */
   readonly work: (owned: {
     readonly ownedExecution: { readonly operationId: string };
+    /** The Turn as the broker knows it (its attempt, Session and actor), e.g. for an agent note. */
+    readonly turn: {
+      readonly attemptId: string;
+      readonly subject: WorkflowSubject;
+      readonly sessionId: string;
+      readonly actor: AgentActor;
+    };
   }) => Promise<void>;
   readonly input?: FinishStepInput['input'];
   readonly declared?: readonly string[];
@@ -174,7 +181,10 @@ export async function agentAttempt(spec: Spec, options: AgentTurnOptions) {
   const target = { workspaceId, specId: spec.specId };
   await admitWorkspaceExecution(engine, intent, target);
   await markWorkspaceExecutionDispatched(engine, intent, target);
-  await options.work({ ownedExecution: { operationId: invocationId } });
+  await options.work({
+    ownedExecution: { operationId: invocationId },
+    turn: { attemptId: binding.attemptId, subject, sessionId, actor },
+  });
   if (options.propose !== false) {
     await proposeAgentFinish(agent, {
       turn: {

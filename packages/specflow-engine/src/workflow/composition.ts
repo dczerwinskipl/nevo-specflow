@@ -70,6 +70,7 @@ import {
 } from './operations/execution-read';
 import { guardCloseReservations } from './state/close-guard';
 import { listCloseJournals } from '../specs/lifecycle';
+import { listAgentNotes, readAgentNote } from './notes';
 
 /**
  * Production wiring of the workflow operations for one opened Engine: definitions from the Project
@@ -349,6 +350,12 @@ export const inspectActionsForRead = asReadRequest(inspectActions);
 export const readExecutionSnapshotForRead = asReadRequest(
   (workflow: Pick<WorkflowDependencies, 'store'>, specId: string) => workflow.store.read(specId),
 );
+
+/** {@link listAgentNotes} without Git (the agent notes of a Specification, ADR 0031). */
+export const listAgentNotesForRead = asReadRequest(listAgentNotes);
+
+/** {@link readAgentNote} without Git. */
+export const readAgentNoteForRead = asReadRequest(readAgentNote);
 
 /**
  * The post actions of an opened Engine (`operations/post-actions.ts`): after a step's finish, and

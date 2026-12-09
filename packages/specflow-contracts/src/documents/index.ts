@@ -4,6 +4,8 @@ import { SpecIdSchema } from '../identifiers';
 import { IdSchema } from './vocabulary';
 
 export * from '../identifiers';
+// Agent notes (ADR 0031) are records the Engine stores, like the identifiers it validates.
+export * from '../notes';
 export * from './authoring';
 export * from './catalogue';
 export * from './definition';

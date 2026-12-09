@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { LedgerEntry } from '../durable/ledger/model';
 import {
   foreignSharedOf,
+  orphanNoteOperationsOf,
   planOwnerCommit,
   startCommitPathsOf,
   withShared,
@@ -16,6 +17,7 @@ const runOf = (task: string) => `${DIR}/.execution/tasks/${task}.yaml`;
 const manifestOf = (task: string) => `${DIR}/tasks/${task}/task.yaml`;
 const draftOf = (task: string) => `${DIR}/tasks/${task}/task.md`;
 const DOCUMENT = `${DIR}/design.md`;
+const noteOf = (id: string) => `${DIR}/.execution/notes/${id}.yaml`;
 
 function entry(
   path: string,
@@ -322,5 +324,40 @@ describe('startCommitPathsOf', () => {
       operationIds: ['start-spec'],
       paths: [SPEC_RUN],
     });
+  });
+});
+
+describe('the agent notes an ended attempt left (ADR 0031)', () => {
+  const byTurn = (operationId: string, executionId: string) => ({
+    executions: [{ operationId, executionId }],
+  });
+  const entries = [
+    entry(noteOf('n-ended'), ['note-1'], byTurn('note-1', 'ended-turn')),
+    entry(noteOf('n-open'), ['note-2'], byTurn('note-2', 'open-turn')),
+    entry(runOf('a'), ['start-a']),
+  ];
+
+  it("are taken by an owner's commit, never a pending attempt's", () => {
+    const pending = new Set(['open-turn']);
+
+    expect(orphanNoteOperationsOf(entries, DIR, pending)).toEqual(['note-1']);
+    expect(orphanNoteOperationsOf(entries, DIR, undefined)).toEqual([]);
+    expect(
+      startCommitPathsOf({ entries, directory: DIR, pending, subject: { taskId: 'a' } }),
+    ).toEqual({ operationIds: ['start-a', 'note-1'], paths: [noteOf('n-ended'), runOf('a')] });
+    // With no operation of the owner's own, the start still takes the ended attempt's note.
+    expect(
+      startCommitPathsOf({ entries, directory: DIR, pending, subject: { taskId: 'b' } }),
+    ).toEqual({ operationIds: ['note-1'], paths: [noteOf('n-ended')] });
+  });
+
+  it('are left when their operation wrote anything else, or an owner wrote them', () => {
+    const mixed = [
+      entry(noteOf('n'), ['op'], byTurn('op', 'ended-turn')),
+      entry(DOCUMENT, ['op'], byTurn('op', 'ended-turn')),
+      entry(noteOf('m'), ['owner-op']),
+    ];
+
+    expect(orphanNoteOperationsOf(mixed, DIR, new Set())).toEqual([]);
   });
 });

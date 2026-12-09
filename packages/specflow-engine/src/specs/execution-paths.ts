@@ -15,6 +15,36 @@ export const EXECUTION_SPECIFICATION_FILE = 'specification.yaml';
 export const EXECUTION_RUNS_DIRECTORY = 'tasks';
 
 /**
+ * The folder of the agent notes (`<noteId>.yaml`, ADR 0031) in {@link EXECUTION_DIRECTORY}: one
+ * immutable file per note, created by an agent attempt's Turn and never rewritten.
+ */
+export const EXECUTION_NOTES_DIRECTORY = 'notes';
+
+/**
+ * Whether a checkout-relative path is an agent note of some Specification: a `.yaml` file directly
+ * in a `.execution/notes/` folder (no Specification document lives below `.execution/`).
+ */
+export function isAgentNotePath(path: string): boolean {
+  const segments = path.split('/');
+
+  return (
+    segments.length >= 3 &&
+    segments.at(-3) === EXECUTION_DIRECTORY &&
+    segments.at(-2) === EXECUTION_NOTES_DIRECTORY &&
+    (segments.at(-1) ?? '').endsWith('.yaml')
+  );
+}
+
+/** Whether a checkout-relative path is an agent note of the Specification in `directory`. */
+export function isAgentNotePathOf(directory: string, path: string): boolean {
+  const prefix = `${directory}/${EXECUTION_DIRECTORY}/${EXECUTION_NOTES_DIRECTORY}/`;
+
+  return (
+    path.startsWith(prefix) && path.endsWith('.yaml') && !path.slice(prefix.length).includes('/')
+  );
+}
+
+/**
  * The run record of a workflow subject, relative to the Specification directory: the Specification
  * run (`.execution/specification.yaml`) or a Task run (`.execution/tasks/<taskId>.yaml`).
  */

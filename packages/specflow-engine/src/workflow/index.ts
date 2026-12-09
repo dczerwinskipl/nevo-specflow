@@ -3,10 +3,12 @@ export {
   closeInProgress,
   openArchetypeEditing,
   inspectActionsForRead,
+  listAgentNotesForRead,
   loadExecutionCatalogue,
   openWorkflow,
   readExecutionForRead,
   readExecutionSnapshotForRead,
+  readAgentNoteForRead,
   readSpecificationListingForRead,
   readSpecificationListingsForRead,
   type OpenWorkflowOptions,
@@ -293,6 +295,15 @@ export type {
   StepDescription,
   TransitionDescription,
 } from './operations/step-context';
+export {
+  addAgentNote,
+  listAgentNotes,
+  readAgentNote,
+  type AddAgentNoteRequest,
+  type AddAgentNoteResult,
+  type AgentNoteFilter,
+  type AgentNoteTurn,
+} from './notes';
 export {
   assertAgentDraftTask,
   createTask,

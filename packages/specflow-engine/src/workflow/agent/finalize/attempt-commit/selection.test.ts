@@ -75,4 +75,17 @@ describe('the ledger entries of an attempt commit', () => {
       mixed: ['b.md'],
     });
   });
+
+  it("selects the agent notes the attempt's Turns added (ADR 0031)", () => {
+    const note = 'specs/active/s/.execution/notes/0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d.yaml';
+    const entries = ledger([
+      [note, OURS],
+      ['specs/active/s/.execution/notes/other.yaml', OTHER],
+    ]);
+
+    expect(selectAttemptLedgerEntries(entries, invocations)).toEqual({
+      paths: [note],
+      mixed: [],
+    });
+  });
 });

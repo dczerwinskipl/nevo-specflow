@@ -836,6 +836,66 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
       }
     ]
   },
+  "notes add": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      }
+    ],
+    "options": [
+      {
+        "flags": "--kind <kind>",
+        "long": "--kind",
+        "required": true,
+        "description": "issue or idea"
+      },
+      {
+        "flags": "--title <title>",
+        "long": "--title",
+        "required": true,
+        "description": "A short title"
+      },
+      {
+        "flags": "--content-file <path>",
+        "long": "--content-file",
+        "required": false,
+        "description": "The body (Markdown), read from this file"
+      },
+      {
+        "flags": "--stdin",
+        "long": "--stdin",
+        "required": false,
+        "description": "The body (Markdown), read from standard input"
+      },
+      {
+        "flags": "--target-task <task-id>",
+        "long": "--target-task",
+        "required": false,
+        "description": "The Task the note is about (default: the Specification)"
+      },
+      {
+        "flags": "--ref <path[:line[-endLine]]>",
+        "long": "--ref",
+        "required": false,
+        "description": "A checkout-relative file it points at (repeatable)"
+      },
+      {
+        "flags": "--project-root <path>",
+        "long": "--project-root",
+        "required": false,
+        "description": "Require this verified Project Home root"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the result as JSON"
+      }
+    ]
+  },
   "workflow finish": {
     "arguments": [
       {

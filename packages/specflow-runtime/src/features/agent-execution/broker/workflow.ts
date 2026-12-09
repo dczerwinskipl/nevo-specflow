@@ -1,4 +1,5 @@
 import {
+  addAgentNote,
   assertAgentDraftTask,
   createTask,
   editTask,
@@ -15,8 +16,9 @@ import type { BrokerWorkflow } from './dispatch';
 /**
  * The broker's workflow writes of an agent attempt's Turn: Task drafts of its producing step (create,
  * edit, remove, and the check before a draft's documents are written) and its
- * finish proposal, through the same Engine use cases as the owner's, as the Turn's owned execution
- * with the attempt's agent (from the capability binding, never from the request).
+ * finish proposal, through the same Engine use cases as the owner's, and its agent notes (ADR 0031),
+ * as the Turn's owned execution with the attempt's agent (from the capability binding, never from the
+ * request).
  */
 export function createEngineBrokerWorkflow(open: {
   /** The workflow operations whose writes the Turn's claim admits (`ownedExecution`). */
@@ -76,6 +78,24 @@ export function createEngineBrokerWorkflow(open: {
         actor: binding.actor,
         agentAttempt: { attemptId },
       });
+    },
+    async addNote(binding, noteId, input) {
+      const { attemptId } = attemptOf(binding);
+      const result = await addAgentNote(await open.workflow(owned(binding)), {
+        turn: {
+          attemptId,
+          subject:
+            binding.scope.taskId !== undefined
+              ? { kind: 'task', specId: binding.specId, taskId: binding.scope.taskId }
+              : { kind: 'specification', specId: binding.specId },
+          sessionId: binding.sessionId,
+          actor: binding.actor,
+        },
+        noteId,
+        input,
+      });
+
+      return { noteId: result.note.id, kind: result.kind };
     },
     async propose(binding, request) {
       const attempt = attemptOf(binding);

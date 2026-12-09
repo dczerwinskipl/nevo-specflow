@@ -361,12 +361,16 @@ describe('agent broker dispatch', () => {
       const removeTask = vi.fn((_binding: unknown, input: { taskId: string }) =>
         Promise.resolve({ taskId: input.taskId }),
       );
+      const addNote = vi.fn((_binding: unknown, noteId: string) =>
+        Promise.resolve({ noteId, kind: 'recorded' as const }),
+      );
       const workflow: BrokerWorkflow = {
         createTask: vi.fn(() => Promise.reject(new Error('unused'))),
         editTask: vi.fn(() => Promise.reject(new Error('unused'))),
         removeTask,
         assertDraftTask,
         propose: vi.fn(() => Promise.reject(new Error('unused'))),
+        addNote,
       };
       const dispatcher = createBrokerDispatcher({
         registry,
@@ -405,7 +409,7 @@ describe('agent broker dispatch', () => {
           operation,
         });
 
-      return { save, assertDraftTask, removeTask, dispatcher, request };
+      return { save, assertDraftTask, removeTask, addNote, dispatcher, request };
     }
 
     const draftSave = {
@@ -448,6 +452,34 @@ describe('agent broker dispatch', () => {
         taskId: 'api',
         expectedRevision: 'r1',
       });
+    });
+
+    it("adds an agent note as the bound attempt's, with the request's derived id (ADR 0031)", async () => {
+      const f = attemptFixture();
+      const note = {
+        name: 'notes.add',
+        specId: 'S1',
+        kind: 'issue',
+        title: 'Login ignores the locale',
+        body: 'Dates are formatted in en-US.',
+        targetTaskId: 'api',
+        refs: [{ path: 'src/login.ts', line: 3 }],
+      };
+      const noteId = brokerOperationId('inv-b', 'request-0002');
+      expect(await f.dispatcher.handle(f.request(note))).toEqual({
+        ok: true,
+        value: { operation: 'notes.add', result: { noteId, kind: 'recorded' } },
+      });
+      const { name: _name, specId: _spec, ...input } = note;
+      expect(f.addNote).toHaveBeenCalledWith(
+        expect.objectContaining({ invocationId: 'inv-b' }),
+        noteId,
+        input,
+      );
+      // Its source is the broker's: a request naming the attempt or the Session is refused.
+      expect(
+        await f.dispatcher.handle(f.request({ ...note, source: { sessionId: 'forged' } })),
+      ).toMatchObject({ ok: false, error: { code: 'AGENT_REQUEST_REFUSED' } });
     });
   });
 });

@@ -4084,5 +4084,23 @@
       "uncommitted_other": "{{names}} to pliki niezapisane w commicie; zakończenie kroku ich nie zapisuje.",
       "commitFirst": "Najpierw zapisz w commicie"
     }
+  },
+  "agentNotes": {
+    "title": "Notatki agentów",
+    "kind": {
+      "issue": "Problem",
+      "idea": "Pomysł"
+    },
+    "source": {
+      "task": "Z {{task}}, krok {{step}}, próba {{attempt}}",
+      "specification": "Z kroku {{step}}, próba {{attempt}}"
+    },
+    "target": {
+      "task": "Dotyczy {{task}}",
+      "specification": "Dotyczy całej specyfikacji"
+    },
+    "showDetails": "Pokaż szczegóły",
+    "hideDetails": "Ukryj szczegóły",
+    "refs": "Miejsca w repozytorium"
   }
 }

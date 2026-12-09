@@ -23,6 +23,7 @@ import { createProjectInitCommand, type ProjectInitCommandContext } from './init
 import { createProjectInspectCommand } from './project/inspect-command';
 import { resolveDocsProject } from './project/docs-project';
 import { createSpecsCommand } from './specs/command';
+import { createNotesCommand } from './notes/command';
 import { createTasksCommand } from './tasks/command';
 import { createWorkflowCommand } from './workflow/command';
 import { startProjectRuntime } from './runtime/start-project-runtime';
@@ -98,6 +99,15 @@ export function createProgram(io: ProgramIO): Command {
       stderr: io.stderr,
       ...(io.readStdin ? { readStdin: io.readStdin } : {}),
       ...(io.osUser ? { osUser: io.osUser } : {}),
+      ...(agentRoute.kind === 'broker' ? { broker: agentRoute.transport } : {}),
+    }),
+  );
+  program.addCommand(
+    createNotesCommand({
+      cwd: io.cwd ?? '.',
+      stdout: io.stdout,
+      stderr: io.stderr,
+      ...(io.readStdin ? { readStdin: io.readStdin } : {}),
       ...(agentRoute.kind === 'broker' ? { broker: agentRoute.transport } : {}),
     }),
   );

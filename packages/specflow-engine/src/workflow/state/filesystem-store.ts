@@ -1,9 +1,15 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
+import {
+  AGENT_NOTES_PER_SPECIFICATION_MAX,
+  type AgentNote,
+} from '@nevo/specflow-contracts/documents';
+
 import { sha256Hex } from '../../hash';
 import {
   EXECUTION_DIRECTORY,
+  EXECUTION_NOTES_DIRECTORY,
   EXECUTION_RUNS_DIRECTORY,
   EXECUTION_SPECIFICATION_FILE,
 } from '../../specs/execution-paths';
@@ -23,6 +29,7 @@ import {
   type TaskManifest,
 } from '../../tasks/resource/model';
 import { WorkflowError } from '../errors';
+import { byCreation, parseAgentNote, serializeAgentNote } from '../notes/codec';
 import {
   isValidTaskId,
   JOURNAL_BYTES_MAX,
@@ -38,6 +45,7 @@ import {
 import {
   JOURNAL_FOLDER_SEGMENTS,
   holdsPlannedRevision,
+  isNoteId,
   isTaskDocumentPath,
   parseJournal,
   pendingJournal,
@@ -119,6 +127,10 @@ import {
  * change is checked whole before its journal is written: an invalid record, or a change that would
  * add an issue, writes nothing.
  *
+ * Agent notes (`.execution/notes/<id>.yaml`, ADR 0031) are created with a change like any target and
+ * never rewritten; they are not part of the snapshot and are read with `readNotes` only. In
+ * `.execution/notes/` only `<uuid>.yaml` files are notes; every other name is ignored.
+ *
  * In `.execution/tasks/` only `<name>.yaml` files that are not dot-files are records; below `tasks/`
  * only the index and plain directories named like a Task id are read. Every other name (editor swap
  * files, `Thumbs.db`, `.gitkeep`, merge leftovers) is ignored; a run record name that is not a valid
@@ -134,6 +146,7 @@ const INTERRUPTED_CHANGE_SUMMARY = 'finish an interrupted workflow change';
 const DEFAULT_CHANGE_SUMMARY = 'update the workflow state';
 const RUNS_DIRECTORY = EXECUTION_RUNS_DIRECTORY;
 const RUN_FILE_SUFFIX = '.yaml';
+const NOTES_DIRECTORY = EXECUTION_NOTES_DIRECTORY;
 
 export interface FilesystemWorkflowStoreOptions {
   /** `<home>/.nevo/local/state` of the Project Home. */
@@ -160,6 +173,7 @@ interface Folders {
   readonly execution: RecordFolder;
   readonly runs: RecordFolder;
   readonly tasks: RecordFolder;
+  readonly notes: RecordFolder;
   readonly journal: RecordFolder;
 }
 
@@ -176,6 +190,10 @@ const SPECIFICATION: JournalTarget = { target: 'specification' };
 const INDEX: JournalTarget = { target: 'task-index' };
 const runTarget = (taskId: string): JournalTarget => ({ target: 'task-run', taskId });
 const manifestTarget = (taskId: string): JournalTarget => ({ target: 'task-manifest', taskId });
+const noteTarget = (noteId: string): JournalTarget => ({ target: 'note', noteId });
+const noteFileName = (noteId: string) => `${noteId}${RUN_FILE_SUFFIX}`;
+const isNoteFileName = (name: string) =>
+  name.endsWith(RUN_FILE_SUFFIX) && isNoteId(name.slice(0, -RUN_FILE_SUFFIX.length));
 
 /** Where a target lives relative to the Specification directory (POSIX). */
 function pathOfTarget(target: JournalTarget): string {
@@ -190,6 +208,8 @@ function pathOfTarget(target: JournalTarget): string {
       return `${TASKS_FOLDER}/${target.taskId}/${TASK_MANIFEST_FILE}`;
     case 'task-document':
       return `${TASKS_FOLDER}/${target.taskId}/${target.path}`;
+    case 'note':
+      return `${EXECUTION_DIRECTORY}/${NOTES_DIRECTORY}/${noteFileName(target.noteId)}`;
   }
 }
 
@@ -248,6 +268,7 @@ function createStore(
       execution: { root, segments: [EXECUTION_DIRECTORY] },
       runs: { root, segments: [EXECUTION_DIRECTORY, RUNS_DIRECTORY] },
       tasks: { root, segments: [TASKS_FOLDER] },
+      notes: { root, segments: [EXECUTION_DIRECTORY, NOTES_DIRECTORY] },
       journal: { root: options.stateRoot, segments: [...JOURNAL_FOLDER_SEGMENTS] },
     };
   }
@@ -292,6 +313,13 @@ function createStore(
           maxBytes: TEXT_CONTENT_MAX_BYTES,
         };
       }
+
+      case 'note':
+        return {
+          folder: folders.notes,
+          name: noteFileName(target.noteId),
+          maxBytes: RECORD_BYTES_MAX,
+        };
     }
   }
 
@@ -513,6 +541,10 @@ function createStore(
     await removeStageFiles(folders.execution, (name) => name === SPECIFICATION_FILE);
     await removeStageFiles(folders.runs, isRunFileName);
     await removeStageFiles(folders.tasks, (name) => name === TASK_INDEX_FILE);
+    if ((change.notes ?? []).length > 0) {
+      await removeStageFiles(folders.notes, isNoteFileName);
+    }
+
     const taskIds = new Set([
       ...(change.manifests ?? []).map((write) => write.taskId),
       ...(change.documents ?? []).map((write) => write.taskId),
@@ -617,6 +649,18 @@ function createStore(
       await plan(runTarget(write.taskId), write.expected, () => serializeTaskRunRecord(next));
     }
 
+    for (const note of change.notes ?? []) {
+      const target = noteTarget(note.id);
+      if ((await readTarget(folders, target)) !== undefined) {
+        throw new WorkflowError(
+          'WORKFLOW_STATE_CONFLICT',
+          `The agent note "${note.id}" exists already.`,
+        );
+      }
+
+      writes.push({ ...target, text: serializeAgentNote(note), expected: null, pre: null });
+    }
+
     // The whole state the change produces is checked before the journal exists.
     assertNoNewIssues(
       current.snapshot.issues,
@@ -648,6 +692,47 @@ function createStore(
       assertSpecId(specId);
 
       return apply(specId, change);
+    },
+
+    async readNotes(specId): Promise<readonly AgentNote[]> {
+      assertSpecId(specId);
+      const folders = await foldersOf(specId);
+      const journalText = await readJournalText(specId, folders);
+      const journal = journalText === undefined ? undefined : parseJournal(journalText, specId);
+      // Stage files are dot-files too.
+      const names = (await listFolder(folders.notes)).filter(
+        (name) => !name.startsWith('.') && isNoteFileName(name),
+      );
+      const texts = new Map<string, string>();
+      for (const write of journal?.writes ?? []) {
+        if (write.target === 'note' && write.text !== null) {
+          if (!holdsPlannedRevision(await readTarget(folders, write), write)) {
+            throw conflictWithJournal(specId, folders);
+          }
+
+          texts.set(write.noteId, write.text);
+        }
+      }
+
+      const ids = new Set([...names.map((name) => name.slice(0, -RUN_FILE_SUFFIX.length))]);
+      texts.forEach((_text, id) => ids.add(id));
+      if (ids.size > AGENT_NOTES_PER_SPECIFICATION_MAX) {
+        throw new WorkflowError(
+          'WORKFLOW_STATE_CORRUPT',
+          'The Specification holds more agent notes than it may have.',
+        );
+      }
+
+      const files = await readRecordFiles(
+        folders.notes,
+        names.filter((name) => !texts.has(name.slice(0, -RUN_FILE_SUFFIX.length))),
+        RECORD_BYTES_MAX,
+      );
+      for (const [name, text] of files) {
+        texts.set(name.slice(0, -RUN_FILE_SUFFIX.length), text);
+      }
+
+      return [...texts].map(([id, text]) => parseAgentNote(text, id)).sort(byCreation);
     },
 
     async taskFolderExists(specId, taskId): Promise<boolean> {

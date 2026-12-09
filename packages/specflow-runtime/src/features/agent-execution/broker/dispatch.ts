@@ -20,6 +20,7 @@ import type {
   TaskChangeResult,
   TaskRemoveResult,
 } from '@nevo/specflow-contracts/tasks';
+import type { AddAgentNoteInput, AddAgentNoteResult } from '@nevo/specflow-contracts/notes';
 import type { AgentFinishProposalRequest } from '@nevo/specflow-contracts/workflow';
 import { DocumentError, admitAgentOperation, type OwnedExecution } from '@nevo/specflow-engine';
 import { Type, type Static, type TSchema } from 'typebox';
@@ -83,6 +84,15 @@ export interface BrokerWorkflow {
     binding: CapabilityBinding,
     input: AgentFinishProposalRequest,
   ): Promise<{ readonly kind: 'recorded' | 'replaced' | 'replayed'; readonly transition: string }>;
+  /**
+   * An agent note of the bound attempt (ADR 0031), with `noteId` the request's derived operation id:
+   * the same request again replays the same note.
+   */
+  addNote(
+    binding: CapabilityBinding,
+    noteId: string,
+    input: AddAgentNoteInput,
+  ): Promise<AddAgentNoteResult>;
 }
 
 /** Turns an Engine refusal into the agent's answer; anything else is not a refusal. */
@@ -373,6 +383,15 @@ export function createBrokerDispatcher(options: {
         value = {
           operation: operation.name,
           result: await (options.workflow ?? unavailable()).removeTask(binding, input),
+        };
+        break;
+      }
+
+      case 'notes.add': {
+        const { name: _name, specId: _spec, ...input } = operation;
+        value = {
+          operation: operation.name,
+          result: await (options.workflow ?? unavailable()).addNote(binding, operationId, input),
         };
         break;
       }

@@ -463,18 +463,20 @@ describe('Claude full-message protocol', () => {
       (kind) => ignored.push(kind),
     );
     const accept = (frame: Record<string, unknown>) => protocol.accept(JSON.stringify(frame));
-    await accept({ type: 'system', subtype: 'code_change_published', session_id: sessionId });
-    await accept({ type: 'system', subtype: 'code_change_published', session_id: sessionId });
+    await accept({ type: 'system', subtype: 'future_system_event', session_id: sessionId });
+    await accept({ type: 'system', subtype: 'future_system_event', session_id: sessionId });
     await accept({ type: 'future_frame', session_id: 'another-session', payload: { a: 1 } });
     // Known as harmless: no warning.
     await accept({ type: 'command_lifecycle', session_id: sessionId });
-    expect(ignored).toEqual(['system/code_change_published', 'future_frame']);
+    await accept({ type: 'system', subtype: 'vcs_state_changed', session_id: sessionId });
+    await accept({ type: 'system', subtype: 'code_change_published', session_id: sessionId });
+    expect(ignored).toEqual(['system/future_system_event', 'future_frame']);
     expect(
       facts
         .filter((fact) => fact.kind === 'text' && fact.notice === 'warning')
         .map((fact) => (fact.kind === 'text' ? fact.text : '')),
     ).toEqual([
-      'Claude sent output SpecFlow does not know (system/code_change_published). SpecFlow ignored it and the Turn went on.',
+      'Claude sent output SpecFlow does not know (system/future_system_event). SpecFlow ignored it and the Turn went on.',
       'Claude sent output SpecFlow does not know (future_frame). SpecFlow ignored it and the Turn went on.',
     ]);
     // Never interpreted: no correlation from the foreign session id, no terminal state.

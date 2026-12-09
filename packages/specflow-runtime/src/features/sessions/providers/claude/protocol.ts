@@ -130,6 +130,15 @@ const KNOWN_SYSTEM_SUBTYPES: ReadonlySet<string> = new Set([
  * warning: `command_lifecycle` (seen 2026-12-01 with Claude 2.1.312, before `system/init`).
  */
 const HARMLESS_FRAME_TYPES: ReadonlySet<string> = new Set(['command_lifecycle']);
+/**
+ * `system` subtypes known to carry nothing SpecFlow acts on (Claude's own VCS/publishing
+ * bookkeeping), ignored without a warning: `vcs_state_changed` and `code_change_published`
+ * (seen 2026-12-09 with Claude 2.1.337 during Git operations).
+ */
+const HARMLESS_SYSTEM_SUBTYPES: ReadonlySet<string> = new Set([
+  'vcs_state_changed',
+  'code_change_published',
+]);
 
 /**
  * What SpecFlow does with a frame it does not act on (ADR 0026, owner 2026-12-01): a frame type or
@@ -151,6 +160,10 @@ export function ignoredClaudeFrame(
 
   if (!KNOWN_FRAME_TYPES.has(frame.type)) {
     return { kind: boundedKind(frame.type), harmless: false };
+  }
+
+  if (frame.type === 'system' && HARMLESS_SYSTEM_SUBTYPES.has(String(frame.subtype))) {
+    return { kind: `system/${String(frame.subtype)}`, harmless: true };
   }
 
   if (frame.type === 'system' && !KNOWN_SYSTEM_SUBTYPES.has(String(frame.subtype))) {

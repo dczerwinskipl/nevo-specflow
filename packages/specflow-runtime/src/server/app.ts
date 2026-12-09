@@ -239,7 +239,7 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
   // Project mode: the Engine's workflow operations, opened per request with the definitions and
   // the documentation of each Specification's checkout (for `project-document` context
   // references) as they are now.
-  const projectDocument = openProjectDocumentLookup(docsFeature.activeDocumentIds);
+  const projectDocument = openProjectDocumentLookup(docsFeature.activeDocumentFiles);
   // Demo mode: the same operations over the demo's in-memory workflow state.
   const taskEngine =
     demo?.taskEngine ??

@@ -239,15 +239,21 @@ function renderEntry(entry: ContextEntry, full: string): string {
     return `- instructions (${need}): ${meaningfulLine(entry.text, full)}`;
   }
 
+  // A section reference: its full id after the document id, its lines in the file (for a ranged
+  // read) and the section's own size and digest.
+  const ref = entry.section !== undefined ? `${entry.ref}#${entry.section}` : entry.ref;
   const facts = [
     entry.path !== undefined ? `path ${meaningfulLine(entry.path, full)}` : undefined,
+    entry.startLine !== undefined && entry.endLine !== undefined
+      ? `lines ${entry.startLine}-${entry.endLine}`
+      : undefined,
     entry.files !== undefined ? `${entry.files} files` : undefined,
     entry.bytes !== undefined ? `${entry.bytes} bytes` : undefined,
     entry.sha256 !== undefined ? `sha256 ${entry.sha256}` : undefined,
     entry.missing ? 'missing' : undefined,
   ].filter((fact) => fact !== undefined);
 
-  return `- ${entry.kind} ${meaningfulLine(entry.ref, full)} (${need}${facts.length ? '; ' + facts.join(', ') : ''})`;
+  return `- ${entry.kind} ${meaningfulLine(ref, full)} (${need}${facts.length ? '; ' + facts.join(', ') : ''})`;
 }
 
 /**

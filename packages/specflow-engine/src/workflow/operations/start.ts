@@ -149,9 +149,9 @@ async function startSubject(
     // an awaited process artifact is listed apart from the stale references.
     assertContextResolved(
       loaded.task.taskId,
-      (await unresolvedContext(dependencies, subject.specId, loaded.task)).filter(
-        (issue) => issue.entry.required,
-      ),
+      (
+        await unresolvedContext(dependencies, subject.specId, loaded.task.taskId, loaded.task)
+      ).filter((issue) => issue.entry.required),
       'The next step cannot start until they exist, or are replaced or removed.',
     );
   }

@@ -110,7 +110,10 @@ sequenceDiagram
    digest is what the attempt (a new attempt) and the Turn record. A folder or glob reference's
    digest leaves out SpecFlow's own state, which the Engine writes itself (any `.execution` folder
    below `specs/`, and the Engine's namespaces: the Project Home's configuration folder and a local
-   state root inside the checkout), so the start's own run record never changes it. A retried
+   state root inside the checkout), so the start's own run record never changes it. A reference to
+   a section of a document is pinned by that section's bytes and briefed with its lines
+   (`id#section`, `lines a-b`; see [context sections](../workflow/workflow-tasks.md#context-sections)),
+   so an edit elsewhere in the file does not change the digest. A retried
    request whose Turn is not dispatched yet reads the context again (`readAgentTurnContext`) and is
    refused `WORKFLOW_STATE_CONFLICT` when its digest is not the Turn's; Continue briefs a new Turn
    with the current context. A Continue's `message` (the owner's note for the agent, at most

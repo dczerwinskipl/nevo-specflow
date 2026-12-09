@@ -62,7 +62,7 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "name": "document-id",
         "required": true,
         "variadic": false,
-        "description": "Document id"
+        "description": "Document id, or <document-id>#<section> for one section with its subsections (a section id, or its last slug when only one section ends in it)"
       }
     ],
     "options": [
@@ -736,7 +736,7 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "flags": "--context <kind:value>",
         "long": "--context",
         "required": false,
-        "description": "A required context entry (repeatable): task-doc|spec-doc|project-doc|path|instructions; prefix artifact: for a process artifact that may not exist yet"
+        "description": "A required context entry (repeatable): task-doc|spec-doc|project-doc (<id>, or <id>#<section> for one section)|path|instructions; prefix artifact: for a process artifact that may not exist yet"
       },
       {
         "flags": "--context-file <path>",
@@ -820,7 +820,7 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "flags": "--context <kind:value>",
         "long": "--context",
         "required": false,
-        "description": "A required context entry (repeatable): task-doc|spec-doc|project-doc|path|instructions; prefix artifact: for a process artifact that may not exist yet"
+        "description": "A required context entry (repeatable): task-doc|spec-doc|project-doc (<id>, or <id>#<section> for one section)|path|instructions; prefix artifact: for a process artifact that may not exist yet"
       },
       {
         "flags": "--context-file <path>",

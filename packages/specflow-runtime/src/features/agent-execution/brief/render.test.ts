@@ -91,6 +91,57 @@ describe('agent brief', () => {
     `);
   });
 
+  it('renders a section reference with its full id, lines, size and digest', () => {
+    const context = {
+      ...base,
+      subject: { specId: 'S1', taskId: 'T1' },
+      task: { id: 'T1', title: 'Do', type: 'impl' },
+      agent: {
+        ...agent,
+        taskContext: {
+          digest: 'abc',
+          entries: [
+            {
+              kind: 'specification-document',
+              ref: 'architecture',
+              path: 'specs/active/s1/architecture.md',
+              section: 'architecture/policy-resolution',
+              startLine: 12,
+              endLine: 40,
+              bytes: 812,
+              sha256: 'h',
+              required: true,
+            },
+            {
+              kind: 'specification-document',
+              ref: 'architecture',
+              section: 'policy-resolution',
+              required: false,
+              missing: true,
+            },
+            {
+              kind: 'specification-document',
+              ref: 'architecture',
+              section: 'storage',
+              required: false,
+              missing: true,
+            },
+          ],
+        },
+      },
+    } as unknown as StepContext;
+
+    const brief = renderAgentBrief({ context, scope });
+    expect(brief).toContain(
+      '- specification-document architecture#architecture/policy-resolution (required; path specs/active/s1/architecture.md, lines 12-40, 812 bytes, sha256 h)',
+    );
+    // Optional sections that do not resolve keep the id the Task declares.
+    expect(brief).toContain(
+      '- specification-document architecture#policy-resolution (optional; missing)',
+    );
+    expect(brief).toContain('- specification-document architecture#storage (optional; missing)');
+  });
+
   it('renders a Task subject with references and digests', () => {
     const context = {
       ...base,

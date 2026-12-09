@@ -1,5 +1,6 @@
-import type { TaskContextEntry } from '../../tasks/resource/model';
-import type { TaskContextLookup } from '../../tasks/resource/validate';
+import { documentOutline } from '../../specs/documents/sections';
+import type { TaskContextEntry, TaskDocumentEntry } from '../../tasks/resource/model';
+import type { DocumentContextEntry, TaskContextLookup } from '../../tasks/resource/validate';
 import type { GateDocuments } from '../gates/read';
 
 /**
@@ -33,6 +34,12 @@ export interface TaskReferences extends GateDocuments {
    */
   path(specId: string, path: string): Promise<boolean>;
   /**
+   * The text of a referenced document's file in the Specification's checkout, for a context entry
+   * that names one of its sections; `undefined` when the document has no readable file (also a
+   * project document whose file the documentation does not name). Absent: no section resolves.
+   */
+  documentText?(specId: string, document: DocumentTextRef): Promise<string | undefined>;
+  /**
    * Seam of the Task-scoped Documents (T5): a change of one of the Task's documents is pending, so
    * the Task cannot be removed.
    */
@@ -46,6 +53,14 @@ export interface TaskReferences extends GateDocuments {
    */
   taskDocumentRevisions(specId: string, taskId: string): Promise<readonly TaskDocumentRevision[]>;
 }
+
+/**
+ * A document whose text a section reference reads: a Specification or project document by its id,
+ * a Task document by its registered path (relative to the Task folder).
+ */
+export type DocumentTextRef =
+  | { readonly kind: 'specification-document' | 'project-document'; readonly id: string }
+  | { readonly kind: 'task-document'; readonly taskId: string; readonly path: string };
 
 export interface TaskDocumentRevision {
   /** Relative to the Task folder. */
@@ -96,6 +111,12 @@ export function readScopedReferences(references: TaskReferences): TaskReferences
         }
       : {}),
     path: (specId, path) => once(key('path', specId, path), () => references.path(specId, path)),
+    ...(references.documentText
+      ? {
+          documentText: (specId: string, document: DocumentTextRef) =>
+            once(key('text', specId, document), () => references.documentText!(specId, document)),
+        }
+      : {}),
     pendingDocumentChange: async (specId, taskId) => (await pending(specId)).has(taskId),
     pendingDocumentChanges: pending,
     documentsOfType: (scope, type) =>
@@ -107,18 +128,32 @@ export function readScopedReferences(references: TaskReferences): TaskReferences
   };
 }
 
+/** The Task whose context is looked up: its id and document registry. */
+export interface ContextOwner {
+  readonly taskId: string;
+  readonly documents: readonly TaskDocumentEntry[];
+  /**
+   * Texts of Task documents not written yet, by document id (a create checks the `task.md` it is
+   * about to write); they take the place of the files.
+   */
+  readonly pendingTexts?: ReadonlyMap<string, string>;
+}
+
 /**
  * The synchronous lookup `validateTaskContext` takes, answered beforehand for exactly the given
- * entries (every other reference reads as missing).
+ * entries (every other reference reads as missing). The text of a document is read only for an entry
+ * that names a section.
  */
 export async function contextLookupFor(
   references: TaskReferences,
   specId: string,
+  owner: ContextOwner,
   entries: readonly TaskContextEntry[],
 ): Promise<TaskContextLookup> {
   const specification = new Set<string>();
   const project = new Set<string>();
   const paths = new Set<string>();
+  const sections = new Map<DocumentContextEntry, readonly string[] | undefined>();
   for (const entry of entries) {
     if (entry.kind === 'specification-document') {
       if (await references.specificationDocument(specId, entry.id)) {
@@ -131,11 +166,46 @@ export async function contextLookupFor(
     } else if (entry.kind === 'path' && (await references.path(specId, entry.path))) {
       paths.add(entry.path);
     }
+
+    if (entry.kind !== 'path' && entry.kind !== 'instructions' && entry.section !== undefined) {
+      const text = await documentTextOf(references, specId, owner, entry);
+      sections.set(
+        entry,
+        text === undefined ? undefined : documentOutline(text).map((section) => section.id),
+      );
+    }
   }
 
   return {
     specificationDocument: (id) => specification.has(id),
     projectDocument: (id) => project.has(id),
     path: (path) => paths.has(path),
+    sections: (entry) => sections.get(entry),
   };
+}
+
+async function documentTextOf(
+  references: TaskReferences,
+  specId: string,
+  owner: ContextOwner,
+  entry: DocumentContextEntry,
+): Promise<string | undefined> {
+  if (entry.kind !== 'task-document') {
+    return references.documentText?.(specId, { kind: entry.kind, id: entry.id });
+  }
+
+  const pending = owner.pendingTexts?.get(entry.id);
+  if (pending !== undefined) {
+    return pending;
+  }
+
+  const registered = owner.documents.find((document) => document.id === entry.id);
+
+  return registered
+    ? references.documentText?.(specId, {
+        kind: 'task-document',
+        taskId: owner.taskId,
+        path: registered.path,
+      })
+    : undefined;
 }

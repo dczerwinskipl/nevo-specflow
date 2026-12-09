@@ -76,6 +76,7 @@ export {
 } from './proposal/propose';
 export {
   readAgentTurnContext,
+  readCurrentAgentTurnContext,
   startAgentAttempt,
   type AgentTurnContextInput,
   type StartAgentAttemptInput,

@@ -136,7 +136,10 @@ against another basis is refused `TURN_CONFLICT`. The Turn keeps its delivery pe
 request (its own text, a tool Work, a question or permission), never at admission, dispatch or
 correlation (Codex and Antigravity correlate before the input is sent): a refused or failed
 dispatch, a Turn a Runtime restart settles `interrupted`, or a process stopped before the model
-answered records nothing. A `context-compacted` fact (the provider summarised the conversation)
+answered records nothing. A Turn that reached dispatch (`provider_contexts.dispatched`) on the
+resumed native conversation and settles with its delivery still pending may have delivered it, so
+its settle deletes the rows whose digest differs from the pending entry (the sections it sent
+changed, withdrew or added) and keeps the ones it sent unchanged. A `context-compacted` fact (the provider summarised the conversation)
 deletes the Session's registry and the Turn's pending delivery: the epoch of the key is "since the
 last reported compaction". Providers and their signals are in
 [agent step execution](../runtime/agent-step-execution.md#incremental-brief).

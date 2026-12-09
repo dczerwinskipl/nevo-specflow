@@ -739,7 +739,7 @@ describe('agent step execution', () => {
     expect(f.messages.slice(0, 3)).toEqual([full, full, full]);
     expect(f.messages[3]).not.toContain('## Rules');
     expect(f.messages[3]).toContain('## Delivered earlier in this conversation');
-    expect(f.messages[3]).toContain('Rules (');
+    expect(f.messages[3]).toContain('they still apply: Rules.');
     expect(f.messages[3]).toContain('`nevo-specflow workflow brief spec-1`');
     expect(f.messages[3]).toContain('Purpose: split it.');
     expect(

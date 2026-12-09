@@ -36,7 +36,7 @@ import { createSessionManagement } from './session-management';
 import { createFingerprint, createSessionAssociations } from './associations';
 import { createSessionCatalogue } from './catalogue';
 import { answeredQuestion } from './answered-question';
-import { admitBriefDelivery, readBriefDeliveries } from './brief-deliveries';
+import { admitBriefDelivery, readBriefDeliveries, settleBriefDelivery } from './brief-deliveries';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -427,6 +427,8 @@ export async function runSessionWorker(): Promise<void> {
       }
     }
 
+    // A dispatched request the model never answered may still be in the native transcript.
+    settleBriefDelivery({ get, run }, s.snapshot.session.sessionId, t);
     saveTurn(s.snapshot.session.sessionId, t);
     refreshAttention(s, t);
     telemetry.terminal(s, t);

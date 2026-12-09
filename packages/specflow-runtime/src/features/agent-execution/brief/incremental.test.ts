@@ -147,11 +147,17 @@ describe('incremental brief', () => {
     const first = incrementalBrief(sections, [], RECOVERY);
     const again = incrementalBrief(sections, confirm([], first), RECOVERY);
 
-    expect(ids(again.sections)).toEqual(['header', 'delivery', 'purpose', 'operations-allowed']);
+    expect(ids(again.sections)).toEqual([
+      'header',
+      'delivery',
+      'purpose',
+      'operations-allowed',
+      'finishing',
+    ]);
     expect(again.updated).toEqual([]);
     expect(again.withdrawn).toEqual([]);
     expect(text(again, 'delivery')).toContain(
-      'Left out because SpecFlow delivered them earlier in this conversation and they are unchanged; they still apply: Archetype (',
+      'Left out because SpecFlow delivered them earlier in this conversation and they are unchanged; they still apply: Archetype, Your role,',
     );
     expect(text(again, 'delivery')).toContain(
       `If you do not have them in your context any more, print the full brief of this Turn with ${RECOVERY}.`,
@@ -176,6 +182,7 @@ describe('incremental brief', () => {
       'handoff',
       'previous-attempt',
       'operations-allowed',
+      'finishing',
     ]);
     expect(text(retry, 'header')).toContain('Attempt 2.');
     expect(text(retry, 'handoff')).toContain('Split the resolver');
@@ -199,8 +206,8 @@ describe('incremental brief', () => {
     expect(next.updated).toEqual(['documents']);
     expect(text(next, 'documents')).toBe(
       [
-        UPDATED_MARK,
         '## Documents',
+        UPDATED_MARK,
         '<untrusted source="documents">',
         '- overview [overview] Overview - specs/active/s/overview.md (revision r2)',
         '</untrusted>',
@@ -331,7 +338,11 @@ describe('incremental brief', () => {
     expect(text(next, 'operations-allowed')).not.toContain('`specs documents add`');
     expect(next.updated).toContain('operations-syntax');
     expect(text(next, 'operations-syntax')).not.toContain('specs documents add');
-    expect(text(next, 'operations-syntax')!.startsWith(UPDATED_MARK)).toBe(true);
+    // The mark follows the section's heading.
+    expect(text(next, 'operations-syntax')!.split('\n').slice(0, 2)).toEqual([
+      '## Operation syntax',
+      UPDATED_MARK,
+    ]);
     // Registering a document needs an operation the Turn lost: withdrawn by name.
     expect(next.withdrawn).toEqual(['document-registration']);
     expect(text(next, 'delivery')).toContain('No longer applies in this Turn');

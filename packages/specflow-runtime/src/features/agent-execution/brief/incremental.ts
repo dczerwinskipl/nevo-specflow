@@ -10,8 +10,8 @@ import type { BriefSection, BriefSectionId } from './render';
  * version.
  *
  * - new (never delivered in this conversation): sent;
- * - unchanged: left out, named with its short digest in the `delivery` notice;
- * - changed: sent again, marked updated (it replaces the earlier version);
+ * - unchanged: left out, named in the `delivery` notice;
+ * - changed: sent again, marked updated after its heading (it replaces the earlier version);
  * - delivered earlier but not part of this Turn's brief: withdrawn by name in the notice;
  * - an always-sent section ({@link ALWAYS_SENT}): sent every Turn whatever was delivered.
  *
@@ -20,15 +20,18 @@ import type { BriefSection, BriefSectionId } from './render';
  */
 
 /**
- * Sent in every Turn: the attempt's parameters, the step's goal, the handoff and the operations this
- * Turn may call, so the current execution context and permissions are never only "earlier in this
- * conversation". The owner's answers and messages are appended by the request itself, always.
+ * Sent in every Turn: the attempt's parameters, the step's goal and instructions, the handoff, the
+ * operations this Turn may call and how the step finishes (its exit contract), so the current
+ * execution context and permissions are never only "earlier in this conversation". The owner's
+ * answers and messages are appended by the request itself, always.
  */
 export const ALWAYS_SENT: ReadonlySet<BriefSectionId> = new Set<BriefSectionId>([
   'header',
   'purpose',
+  'step-instructions',
   'handoff',
   'operations-allowed',
+  'finishing',
 ]);
 
 /** A section's name in the `delivery` notice. */
@@ -59,7 +62,7 @@ export const BRIEF_SECTION_TITLES: Readonly<Record<BriefSectionId, string>> = {
   'owner-messages': 'Messages from the owner',
 };
 
-/** The line that marks a section sent again because it changed. */
+/** The line that marks a section sent again because it changed (after its `#` heading, if any). */
 export const UPDATED_MARK =
   '[Updated: this section changed since SpecFlow delivered it earlier in this conversation; this version replaces it.]';
 
@@ -113,7 +116,7 @@ export function incrementalBrief(
 ): IncrementalBrief {
   const known = new Map(delivered.map((entry) => [entry.section, entry.sha256]));
   const sent: BriefSection[] = [];
-  const omitted: { id: BriefSectionId; sha: string }[] = [];
+  const omitted: BriefSectionId[] = [];
   const updated: BriefSectionId[] = [];
   const record: BriefDeliveryEntry[] = [];
   for (const section of full) {
@@ -123,10 +126,16 @@ export function incrementalBrief(
     if (before === undefined || ALWAYS_SENT.has(section.id)) {
       sent.push(section);
     } else if (before === sha) {
-      omitted.push({ id: section.id, sha });
+      omitted.push(section.id);
     } else {
       updated.push(section.id);
-      sent.push({ id: section.id, lines: [UPDATED_MARK, ...section.lines] });
+      const [first = '', ...rest] = section.lines;
+      sent.push({
+        id: section.id,
+        lines: first.startsWith('#')
+          ? [first, UPDATED_MARK, ...rest]
+          : [UPDATED_MARK, ...section.lines],
+      });
     }
   }
 
@@ -144,16 +153,16 @@ export function incrementalBrief(
     ? sent.flatMap((section) => (section.id === 'header' ? [section, notice] : [section]))
     : sent;
 
-  return { sections, omitted: omitted.map((entry) => entry.id), updated, withdrawn, record };
+  return { sections, omitted, updated, withdrawn, record };
 }
 
 /**
  * The `delivery` notice: which sections this request leaves out because the conversation holds them
- * unchanged (each with a short digest), the read that prints them all, and which sections delivered
+ * unchanged, the read that prints them all, and which sections delivered
  * earlier no longer apply. Absent when nothing is left out or withdrawn (a full brief).
  */
 function deliveryNotice(
-  omitted: readonly { readonly id: BriefSectionId; readonly sha: string }[],
+  omitted: readonly BriefSectionId[],
   withdrawn: readonly string[],
   recovery: string,
 ): BriefSection | undefined {
@@ -167,9 +176,7 @@ function deliveryNotice(
       '## Delivered earlier in this conversation',
       ...(omitted.length > 0
         ? [
-            `Left out because SpecFlow delivered them earlier in this conversation and they are unchanged; they still apply: ${omitted
-              .map(({ id, sha }) => `${titleOf(id)} (${sha.slice(0, 8)})`)
-              .join(', ')}.`,
+            `Left out because SpecFlow delivered them earlier in this conversation and they are unchanged; they still apply: ${omitted.map(titleOf).join(', ')}.`,
             `If you do not have them in your context any more, print the full brief of this Turn with ${recovery}.`,
           ]
         : []),

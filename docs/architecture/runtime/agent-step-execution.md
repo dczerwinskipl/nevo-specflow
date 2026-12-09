@@ -318,13 +318,13 @@ A Turn's request carries only what the native conversation it resumes does not h
 Session's brief delivery registry (`briefDeliveries`: the last delivered sha256 of each section of
 `sha256(id + text)`, see [session storage](../ai/session-storage-and-lifecycle.md#durable-model-and-indexed-access)) and compares section by section:
 
-| Section state                                                     | In the request                                                   |
-| ----------------------------------------------------------------- | ---------------------------------------------------------------- |
-| always sent: `header`, `purpose`, `handoff`, `operations-allowed` | sent every Turn, whatever was delivered                          |
-| new (not in the registry)                                         | sent                                                             |
-| unchanged                                                         | left out, named with its short digest in the `delivery` notice   |
-| changed (A, then B, then A again is a change)                     | sent whole, its first line marks it updated                      |
-| delivered earlier, not in this Turn's brief                       | withdrawn by name in the `delivery` notice ("No longer applies") |
+| Section state                                                                                       | In the request                                                   |
+| --------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| always sent: `header`, `purpose`, `step-instructions`, `handoff`, `operations-allowed`, `finishing` | sent every Turn, whatever was delivered                          |
+| new (not in the registry)                                                                           | sent                                                             |
+| unchanged                                                                                           | left out, named by its title in the `delivery` notice            |
+| changed (A, then B, then A again is a change)                                                       | sent whole, marked updated under its heading                     |
+| delivered earlier, not in this Turn's brief                                                         | withdrawn by name in the `delivery` notice ("No longer applies") |
 
 The `delivery` notice follows the header: which sections are left out (each still applies) and the
 read that prints them, `nevo-specflow workflow brief <spec> [--task <id>]`; it is absent from a full
@@ -341,7 +341,11 @@ The Turn's start carries `briefDelivery` (every section's digest, `null` for a w
 the registry `basis` it was composed against; another basis is refused `TURN_CONFLICT`). It is
 recorded only at the model's first answer to the Turn, so a failed send, a Turn interrupted by a
 Runtime restart before dispatch or a process stopped before the model answered never counts as
-delivered: a re-send after it is full; one after a confirmed delivery is incremental. The request
+delivered: a re-send after it is full; one after a confirmed delivery is incremental. A Turn that
+reached dispatch and ends before the model answered may still have put its request into the native
+conversation, so its settle forgets every registry row whose digest differs from what that Turn sent
+(changed, withdrawn or new sections); rows it sent unchanged stay, and the next Turn sends the others
+whole. A Turn that ended before dispatch leaves the registry as it was. The request
 origin names the left-out sections (`omittedSections`); the stored request text is what was sent.
 
 Compaction and native-conversation signals, per provider (verified in code and protocol tests):
@@ -357,8 +361,12 @@ without its signal) leaves the registry in place: the next Turn is still increme
 relies on the `delivery` notice and `workflow brief`. A native conversation that is confirmed but no
 longer exists on the provider's side cannot be told apart. `workflow brief` prints the brief of the
 attempt's last Turn without the owner's messages and answers that Turn carried (they are in the
-Session's conversation), and it is refused like a Turn briefed again when the Task context changed
-since that Turn was bound. Owner messages are still marked delivered when the Turn is bound, not when
+Session's conversation). When the Task context changed since that Turn was bound it prints the
+current brief, first line "Task context changed since this Turn started; sections below reflect the
+current files."; it is refused only without an active agent attempt. A compaction reported within a
+Turn before the model's first answer forgets the registry and the pending delivery, but that Turn's
+request may already lack the left-out sections: the agent relies on the `delivery` notice and
+`workflow brief`; SpecFlow sends no nudge in the middle of a Turn. Owner messages are still marked delivered when the Turn is bound, not when
 the provider takes them (unchanged by this work).
 
 **What the owner sees.** The Turn's request entry carries `origin` (`specflow-step-brief`: subject,

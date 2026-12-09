@@ -1782,13 +1782,85 @@ describe('brief delivery registry', () => {
     expect((await deliveries(sessionId)).sections).toEqual([]);
   });
 
-  it('records nothing for a Turn the model never answered (stopped, interrupted)', async () => {
+  it('forgets what a dispatched Turn sent differently when the model never answered it (A, B stopped, A)', async () => {
+    const { sessionId } = await create('claude');
+    const workspace = join(directory, 'workspace');
+    const C = 'c'.repeat(64);
+    await turn(
+      sessionId,
+      workspace,
+      [
+        { section: 'rules', sha256: A },
+        { section: 'role', sha256: C },
+        { section: 'documents', sha256: C },
+      ],
+      true,
+    );
+    // Sent B and withdrew `documents`, then stopped before the model answered: the request may be
+    // in the native transcript, so neither can count as unchanged; `role` was sent unchanged.
+    await turn(
+      sessionId,
+      workspace,
+      [
+        { section: 'rules', sha256: B },
+        { section: 'role', sha256: C },
+        { section: 'documents', sha256: null },
+      ],
+      false,
+    );
+
+    expect((await deliveries(sessionId)).sections).toEqual([{ section: 'role', sha256: C }]);
+  });
+
+  it('keeps the registry when a Turn ends before its dispatch', async () => {
     const { sessionId } = await create('claude');
     const workspace = join(directory, 'workspace');
     await turn(sessionId, workspace, [{ section: 'rules', sha256: A }], true);
-    await turn(sessionId, workspace, [{ section: 'rules', sha256: B }], false);
+    const { basis } = await deliveries(sessionId);
+    const admitted = await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      ...nativeOf(workspace),
+      input: { requestId: randomUUID(), message: 'Brief' },
+      briefDelivery: { basis, sections: [{ section: 'rules', sha256: B }] },
+    });
+    await store!.call({
+      op: 'fact',
+      sessionId,
+      ...admitted,
+      driverSeq: 1,
+      fact: { kind: 'outcome', outcome: 'failed' },
+    });
 
     expect((await deliveries(sessionId)).sections).toEqual([{ section: 'rules', sha256: A }]);
+  });
+
+  it('drops the pending delivery of a Turn compacted before the model answered', async () => {
+    const { sessionId } = await create('claude');
+    const workspace = join(directory, 'workspace');
+    await turn(sessionId, workspace, [{ section: 'rules', sha256: A }], true);
+    const { basis } = await deliveries(sessionId);
+    const next = await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      ...nativeOf(workspace),
+      input: { requestId: randomUUID(), message: 'Brief' },
+      briefDelivery: { basis, sections: [{ section: 'rules', sha256: B }] },
+    });
+    const fact = (driverSeq: number, f: DriverFact) =>
+      store!.call({ op: 'fact', sessionId, ...next, driverSeq, fact: f });
+    await store!.call({ op: 'dispatch-intent', sessionId, ...next });
+    await fact(1, {
+      kind: 'correlation',
+      providerSessionId: next.providerContext!.nativeSessionId,
+    });
+    await fact(2, { kind: 'context-compacted' });
+    await fact(3, { kind: 'text', key: 'answer', channel: 'answer', text: 'On it.' });
+    await fact(4, { kind: 'outcome', outcome: 'completed' });
+
+    expect((await deliveries(sessionId)).sections).toEqual([]);
   });
 
   it('records nothing before a Runtime restart settles an undispatched Turn', async () => {

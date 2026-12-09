@@ -14,6 +14,7 @@ import {
   recordAgentOwnerMessage,
   readAgentAttemptWork,
   readAgentTurnContext,
+  readCurrentAgentTurnContext,
   readExecutionSnapshotForRead,
   resolveSpecificationForRead,
   returnDuringAgentAttempt,
@@ -227,17 +228,17 @@ async function renderedBrief(
 
 /**
  * The full brief of the current Turn of the subject's active agent attempt (`workflow brief`, the
- * agent's recovery read when it lost sections an incremental brief left out): rendered exactly as
- * a Turn briefed again is (`readAgentTurnContext`, the attempt's last Turn), every section, without
- * the owner's messages and answers a Turn's request carried. Refused (`WORKFLOW_POSITION_INVALID`)
- * when no agent attempt is active, and like that Turn's brief when its Task context changed since
- * it was bound (`WORKFLOW_STATE_CONFLICT`). Read-only.
+ * agent's recovery read when it lost sections an incremental brief left out): rendered from the step
+ * context now, as a Turn briefed again is (the attempt's last Turn), every section, without the
+ * owner's messages and answers a Turn's request carried. A Task context that changed since that Turn
+ * was bound is not refused: the current brief is rendered and `contextChanged` says so. Refused
+ * (`WORKFLOW_POSITION_INVALID`) only when no agent attempt is active. Read-only.
  */
 export async function renderCurrentAgentBrief(
   attempts: AgentAttemptDependencies,
   subject: WorkflowSubject,
   agentInstructions?: string,
-): Promise<AgentBrief> {
+): Promise<{ readonly brief: AgentBrief; readonly contextChanged: boolean }> {
   return inOperation(attempts, async () => {
     const active = await activeAgentAttempt(attempts.workflow, subject);
     const turn = active ? (await attempts.journal.read(active.attemptId))?.turns.at(-1) : undefined;
@@ -248,16 +249,16 @@ export async function renderCurrentAgentBrief(
       );
     }
 
-    return renderedBrief(
-      attempts,
-      active.attemptId,
-      await readAgentTurnContext(attempts, {
-        subject,
-        attemptId: active.attemptId,
-        invocationId: turn.invocationId,
-      }),
-      agentInstructions,
-    );
+    const { context, contextChanged } = await readCurrentAgentTurnContext(attempts, {
+      subject,
+      attemptId: active.attemptId,
+      invocationId: turn.invocationId,
+    });
+
+    return {
+      brief: await renderedBrief(attempts, active.attemptId, context, agentInstructions),
+      contextChanged,
+    };
   });
 }
 

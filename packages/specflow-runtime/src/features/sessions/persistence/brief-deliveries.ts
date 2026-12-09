@@ -160,6 +160,48 @@ export function confirmBriefDelivery(
 }
 
 /**
+ * A Turn settles with its delivery still pending (the model never answered). Once its request was
+ * dispatched it may be in the native transcript anyway (Claude writes it before calling the model,
+ * Codex once `turn/start` was accepted), so every section it sent differently from the registry (a
+ * changed, new or withdrawn one) is forgotten: the next Turn sends it whole. Unchanged sections stay.
+ * A Turn that never reached its dispatch sent nothing, so the registry stays as it was.
+ */
+export function settleBriefDelivery(
+  db: Pick<StoreDatabase, 'get' | 'run'>,
+  sessionId: string,
+  turn: StoredTurn,
+): void {
+  const pending = turn.briefDelivery;
+  if (!pending) {
+    return;
+  }
+
+  delete turn.briefDelivery;
+  const dispatched = db.get('SELECT dispatched FROM provider_contexts WHERE session=?', sessionId);
+  const native = resumedNative(db, sessionId);
+  if (!dispatched?.dispatched || !native) {
+    return;
+  }
+
+  for (const entry of pending.sections) {
+    const stored = db.get(
+      'SELECT sha256 FROM brief_deliveries WHERE session=? AND native=? AND section=?',
+      sessionId,
+      native,
+      entry.section,
+    )?.sha256;
+    if (stored !== undefined && stored !== entry.sha256) {
+      db.run(
+        'DELETE FROM brief_deliveries WHERE session=? AND native=? AND section=?',
+        sessionId,
+        native,
+        entry.section,
+      );
+    }
+  }
+}
+
+/**
  * The provider reported its native context compacted: the conversation no longer holds what was
  * delivered verbatim, so the Session's registry is forgotten, and so is the Turn's own pending
  * delivery (its next Turn gets the full brief).

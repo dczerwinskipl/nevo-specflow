@@ -538,10 +538,36 @@ export interface AgentTurnContextInput {
  * failure between the start and the dispatch): read now, and refused (`WORKFLOW_STATE_CONFLICT`)
  * unless its Task context digest is the one the Turn was bound with. Read-only.
  */
-export function readAgentTurnContext(
+export async function readAgentTurnContext(
   dependencies: AgentAttemptDependencies,
   input: AgentTurnContextInput,
 ): Promise<StepContext & { readonly agent: AgentStepContext }> {
+  const { context, contextChanged } = await readTurnContext(dependencies, input);
+  if (contextChanged) {
+    assertBriefedContext(context.turn, context.agent.taskContext?.digest);
+  }
+
+  return context.value;
+}
+
+/**
+ * The step context of a bound Turn read now, for `workflow brief` (the agent's read of its current
+ * brief): like {@link readAgentTurnContext}, but a Task context that changed since the Turn was bound
+ * is reported (`contextChanged`) instead of refused, so the agent reads the current one. Read-only.
+ */
+export async function readCurrentAgentTurnContext(
+  dependencies: AgentAttemptDependencies,
+  input: AgentTurnContextInput,
+): Promise<{
+  readonly context: StepContext & { readonly agent: AgentStepContext };
+  readonly contextChanged: boolean;
+}> {
+  const { context, contextChanged } = await readTurnContext(dependencies, input);
+
+  return { context: context.value, contextChanged };
+}
+
+function readTurnContext(dependencies: AgentAttemptDependencies, input: AgentTurnContextInput) {
   const { workflow } = dependencies;
 
   return workflow.serialize(async () => {
@@ -561,8 +587,10 @@ export function readAgentTurnContext(
       PRIOR_WORK_BRIEF_LIMITS,
     );
     const agent = context.agent!;
-    assertBriefedContext(turn, agent.taskContext?.digest);
 
-    return { ...context, agent };
+    return {
+      context: { turn, agent, value: { ...context, agent } },
+      contextChanged: turn.contextDigest !== agent.taskContext?.digest,
+    };
   });
 }

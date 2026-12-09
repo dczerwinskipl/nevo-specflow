@@ -1,0 +1,183 @@
+import { createHash } from 'node:crypto';
+
+import type { BriefSection, BriefSectionId } from './render';
+
+/**
+ * The incremental brief (ADR 0026 D13, owner decision of 2026-12-09, superseding "no delta brief"):
+ * what a Turn's request carries of the full brief, given the sections SpecFlow already delivered
+ * into the same native conversation (the Session's brief delivery registry). Deterministic, no
+ * model call: each section is compared by the sha256 of its id and text with the last delivered
+ * version.
+ *
+ * - new (never delivered in this conversation): sent;
+ * - unchanged: left out, named with its short digest in the `delivery` notice;
+ * - changed: sent again, marked updated (it replaces the earlier version);
+ * - delivered earlier but not part of this Turn's brief: withdrawn by name in the notice;
+ * - an always-sent section ({@link ALWAYS_SENT}): sent every Turn whatever was delivered.
+ *
+ * With nothing delivered (a fresh Session, a new native conversation, a context the provider
+ * reported compacted) every section is new and the result is the full brief, unchanged.
+ */
+
+/**
+ * Sent in every Turn: the attempt's parameters, the step's goal, the handoff and the operations this
+ * Turn may call, so the current execution context and permissions are never only "earlier in this
+ * conversation". The owner's answers and messages are appended by the request itself, always.
+ */
+export const ALWAYS_SENT: ReadonlySet<BriefSectionId> = new Set<BriefSectionId>([
+  'header',
+  'purpose',
+  'handoff',
+  'operations-allowed',
+]);
+
+/** A section's name in the `delivery` notice. */
+export const BRIEF_SECTION_TITLES: Readonly<Record<BriefSectionId, string>> = {
+  header: 'Brief header',
+  delivery: 'Delivery notice',
+  purpose: 'Purpose',
+  'step-instructions': 'Step instructions',
+  archetype: 'Archetype',
+  role: 'Your role',
+  task: 'Task',
+  dependencies: "What this Task's dependencies delivered",
+  handoff: 'Handoff from the previous step',
+  'previous-attempt': "This step's previous attempt",
+  'task-context': 'Task context',
+  documents: 'Documents',
+  'document-registration': 'Registering a document',
+  'task-types': 'Task types',
+  tasks: 'Tasks of this Specification',
+  'repository-instructions': 'Repository instructions',
+  'repository-knowledge': 'Repository knowledge',
+  'operations-allowed': 'Operations you may call in this Turn',
+  'operations-syntax': 'Operation syntax',
+  finishing: 'Finishing this step',
+  'draft-tasks': 'Task drafts of this step',
+  rules: 'Rules',
+  'owner-answers': 'Answers the owner gave',
+  'owner-messages': 'Messages from the owner',
+};
+
+/** The line that marks a section sent again because it changed. */
+export const UPDATED_MARK =
+  '[Updated: this section changed since SpecFlow delivered it earlier in this conversation; this version replaces it.]';
+
+/** A section's fingerprint: the sha256 of its id and its text. */
+export function sectionDigest(section: BriefSection): string {
+  return createHash('sha256')
+    .update(`${section.id}\n${section.lines.join('\n')}`)
+    .digest('hex');
+}
+
+/** A section SpecFlow delivered into the native conversation: its id and fingerprint. */
+export interface DeliveredSection {
+  readonly section: string;
+  readonly sha256: string;
+}
+
+/**
+ * What a Turn records once its provider confirmed the delivery: every section of the full brief by
+ * its fingerprint (sent or left out, both are in the conversation now), and each withdrawn section
+ * with `sha256: null` (forgotten, so it is announced once).
+ */
+export interface BriefDeliveryEntry {
+  readonly section: string;
+  readonly sha256: string | null;
+}
+
+export interface IncrementalBrief {
+  /** The sections the request carries, in the brief's order, the `delivery` notice after `header`. */
+  readonly sections: readonly BriefSection[];
+  /** The ids of the sections left out as already delivered unchanged. */
+  readonly omitted: readonly BriefSectionId[];
+  /** The ids of the sections sent again because they changed. */
+  readonly updated: readonly BriefSectionId[];
+  /** The ids of the sections delivered earlier that this Turn's brief no longer has. */
+  readonly withdrawn: readonly string[];
+  /** What the Turn records once its delivery is confirmed. */
+  readonly record: readonly BriefDeliveryEntry[];
+}
+
+const titleOf = (id: string): string =>
+  id in BRIEF_SECTION_TITLES ? BRIEF_SECTION_TITLES[id as BriefSectionId] : id;
+
+/**
+ * The incremental brief of `full` (the full brief's sections) for a conversation that already holds
+ * `delivered`. `recovery` is the read that prints the full brief of this Turn.
+ */
+export function incrementalBrief(
+  full: readonly BriefSection[],
+  delivered: readonly DeliveredSection[],
+  recovery: string,
+): IncrementalBrief {
+  const known = new Map(delivered.map((entry) => [entry.section, entry.sha256]));
+  const sent: BriefSection[] = [];
+  const omitted: { id: BriefSectionId; sha: string }[] = [];
+  const updated: BriefSectionId[] = [];
+  const record: BriefDeliveryEntry[] = [];
+  for (const section of full) {
+    const sha = sectionDigest(section);
+    record.push({ section: section.id, sha256: sha });
+    const before = known.get(section.id);
+    if (before === undefined || ALWAYS_SENT.has(section.id)) {
+      sent.push(section);
+    } else if (before === sha) {
+      omitted.push({ id: section.id, sha });
+    } else {
+      updated.push(section.id);
+      sent.push({ id: section.id, lines: [UPDATED_MARK, ...section.lines] });
+    }
+  }
+
+  const present = new Set<string>(full.map((section) => section.id));
+  const withdrawn = delivered
+    .map((entry) => entry.section)
+    .filter((id) => !present.has(id))
+    .sort();
+  for (const section of withdrawn) {
+    record.push({ section, sha256: null });
+  }
+
+  const notice = deliveryNotice(omitted, withdrawn, recovery);
+  const sections = notice
+    ? sent.flatMap((section) => (section.id === 'header' ? [section, notice] : [section]))
+    : sent;
+
+  return { sections, omitted: omitted.map((entry) => entry.id), updated, withdrawn, record };
+}
+
+/**
+ * The `delivery` notice: which sections this request leaves out because the conversation holds them
+ * unchanged (each with a short digest), the read that prints them all, and which sections delivered
+ * earlier no longer apply. Absent when nothing is left out or withdrawn (a full brief).
+ */
+function deliveryNotice(
+  omitted: readonly { readonly id: BriefSectionId; readonly sha: string }[],
+  withdrawn: readonly string[],
+  recovery: string,
+): BriefSection | undefined {
+  if (omitted.length === 0 && withdrawn.length === 0) {
+    return undefined;
+  }
+
+  return {
+    id: 'delivery',
+    lines: [
+      '## Delivered earlier in this conversation',
+      ...(omitted.length > 0
+        ? [
+            `Left out because SpecFlow delivered them earlier in this conversation and they are unchanged; they still apply: ${omitted
+              .map(({ id, sha }) => `${titleOf(id)} (${sha.slice(0, 8)})`)
+              .join(', ')}.`,
+            `If you do not have them in your context any more, print the full brief of this Turn with ${recovery}.`,
+          ]
+        : []),
+      ...(withdrawn.length > 0
+        ? [
+            `No longer applies in this Turn (delivered earlier in this conversation): ${withdrawn.map(titleOf).join(', ')}. Do not follow those sections any more; this brief replaces them.`,
+          ]
+        : []),
+    ],
+  };
+}

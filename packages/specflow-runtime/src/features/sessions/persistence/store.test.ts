@@ -1712,3 +1712,180 @@ describe("SpecFlow's own request", () => {
     expect(sessionValidators.snapshot(snapshot)).toBe(true);
   });
 });
+
+/**
+ * The brief delivery registry (incremental brief): a section counts as delivered only once the
+ * provider's model answered the Turn in the native conversation the next Turn resumes; it keeps the
+ * last delivered version, and a compaction or a new native conversation forgets it.
+ */
+describe('brief delivery registry', () => {
+  const A = 'a'.repeat(64);
+  const B = 'b'.repeat(64);
+  const nativeOf = (workspace: string) => ({
+    nativeWorkspace: workspace,
+    nativeScope: 'account',
+  });
+  const deliveries = (sessionId: string) =>
+    store!.call<{ basis: string; sections: { section: string; sha256: string }[] }>({
+      op: 'brief-deliveries',
+      sessionId,
+    });
+
+  /** Starts a Turn delivering `sections`; `answered`: the model answers it, then it completes. */
+  async function turn(
+    sessionId: string,
+    workspace: string,
+    sections: { section: string; sha256: string | null }[],
+    answered: boolean,
+    providerSessionId?: string,
+  ) {
+    const { basis } = await deliveries(sessionId);
+    const admitted = await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      ...nativeOf(workspace),
+      input: { requestId: randomUUID(), message: 'Brief' },
+      briefDelivery: { basis, sections },
+    });
+    const fact = (driverSeq: number, f: DriverFact) =>
+      store!.call({ op: 'fact', sessionId, ...admitted, driverSeq, fact: f });
+    await store!.call({ op: 'dispatch-intent', sessionId, ...admitted });
+    await fact(1, {
+      kind: 'correlation',
+      providerSessionId: providerSessionId ?? admitted.providerContext!.nativeSessionId,
+    });
+    // Correlation alone is no proof the model received the request.
+    const afterCorrelation = await deliveries(sessionId);
+    if (answered) {
+      await fact(2, { kind: 'text', key: 'answer', channel: 'answer', text: 'On it.' });
+      await fact(3, { kind: 'outcome', outcome: 'completed' });
+    } else {
+      await fact(2, { kind: 'outcome', outcome: 'interrupted' });
+    }
+
+    return { admitted, afterCorrelation };
+  }
+
+  it('records the sections only once the model answered, and keeps the last delivered version', async () => {
+    const { sessionId } = await create('claude');
+    const workspace = join(directory, 'workspace');
+    const first = await turn(sessionId, workspace, [{ section: 'rules', sha256: A }], true);
+    expect(first.afterCorrelation.sections).toEqual([]);
+    expect((await deliveries(sessionId)).sections).toEqual([{ section: 'rules', sha256: A }]);
+
+    await turn(sessionId, workspace, [{ section: 'rules', sha256: B }], true);
+    expect((await deliveries(sessionId)).sections).toEqual([{ section: 'rules', sha256: B }]);
+
+    // A withdrawn section is forgotten, so it is sent whole when it returns.
+    await turn(sessionId, workspace, [{ section: 'rules', sha256: null }], true);
+    expect((await deliveries(sessionId)).sections).toEqual([]);
+  });
+
+  it('records nothing for a Turn the model never answered (stopped, interrupted)', async () => {
+    const { sessionId } = await create('claude');
+    const workspace = join(directory, 'workspace');
+    await turn(sessionId, workspace, [{ section: 'rules', sha256: A }], true);
+    await turn(sessionId, workspace, [{ section: 'rules', sha256: B }], false);
+
+    expect((await deliveries(sessionId)).sections).toEqual([{ section: 'rules', sha256: A }]);
+  });
+
+  it('records nothing before a Runtime restart settles an undispatched Turn', async () => {
+    const { sessionId } = await create('claude');
+    const workspace = join(directory, 'workspace');
+    const { basis } = await deliveries(sessionId);
+    await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      ...nativeOf(workspace),
+      input: { requestId: randomUUID(), message: 'Brief' },
+      briefDelivery: { basis, sections: [{ section: 'rules', sha256: A }] },
+    });
+    await store!.close();
+    store = await openSessionStore({ directory, projectId: 'project' });
+
+    expect((await deliveries(sessionId)).sections).toEqual([]);
+  });
+
+  it('forgets everything when the provider reports the context compacted', async () => {
+    const { sessionId } = await create('claude');
+    const workspace = join(directory, 'workspace');
+    const { admitted } = await turn(sessionId, workspace, [], false);
+    expect(admitted.providerContext?.resume).toBe(false);
+    await turn(sessionId, workspace, [{ section: 'rules', sha256: A }], true);
+    expect((await deliveries(sessionId)).sections).toHaveLength(1);
+
+    const { basis } = await deliveries(sessionId);
+    const next = await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      ...nativeOf(workspace),
+      input: { requestId: randomUUID(), message: 'Brief' },
+      briefDelivery: { basis, sections: [] },
+    });
+    const fact = (driverSeq: number, f: DriverFact) =>
+      store!.call({ op: 'fact', sessionId, ...next, driverSeq, fact: f });
+    await store!.call({ op: 'dispatch-intent', sessionId, ...next });
+    await fact(1, {
+      kind: 'correlation',
+      providerSessionId: next.providerContext!.nativeSessionId,
+    });
+    await fact(2, { kind: 'context-compacted' });
+    await fact(3, { kind: 'outcome', outcome: 'completed' });
+
+    expect((await deliveries(sessionId)).sections).toEqual([]);
+  });
+
+  it('counts nothing as delivered when the next Turn starts a new native conversation', async () => {
+    const { sessionId } = await create('claude');
+    const workspace = join(directory, 'workspace');
+    const { basis } = await deliveries(sessionId);
+    const start = await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      ...nativeOf(workspace),
+      input: { requestId: randomUUID(), message: 'Brief' },
+      briefDelivery: { basis, sections: [{ section: 'rules', sha256: A }] },
+    });
+    await store!.call({ op: 'dispatch-intent', sessionId, ...start });
+    // The provider never confirmed its native context: nothing is resumed, nothing is recorded.
+    await store!.call({
+      op: 'fact',
+      sessionId,
+      ...start,
+      driverSeq: 1,
+      fact: { kind: 'text', key: 'answer', channel: 'answer', text: 'Hello' },
+    });
+    await store!.call({
+      op: 'fact',
+      sessionId,
+      ...start,
+      driverSeq: 2,
+      fact: { kind: 'outcome', outcome: 'failed' },
+    });
+
+    expect((await deliveries(sessionId)).sections).toEqual([]);
+  });
+
+  it('refuses a Turn composed against another registry state', async () => {
+    const { sessionId } = await create('claude');
+    const workspace = join(directory, 'workspace');
+    const stale = (await deliveries(sessionId)).basis;
+    await turn(sessionId, workspace, [{ section: 'rules', sha256: A }], true);
+
+    await expect(
+      store!.call({
+        op: 'start',
+        actor: 'user',
+        sessionId,
+        ...nativeOf(workspace),
+        input: { requestId: randomUUID(), message: 'Brief' },
+        briefDelivery: { basis: stale, sections: [] },
+      }),
+    ).rejects.toMatchObject({ code: 'TURN_CONFLICT' });
+  });
+});

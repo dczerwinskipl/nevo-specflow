@@ -118,7 +118,13 @@ launch, workMode?}`; there is no `freshOnly` or `independent` flag. `canStartFre
 - Reviews continue their own earlier Session on a re-review, and a requested change goes back to the
   implementer's Session, without a graph edge naming it.
 - The handoff and artifact semantics are unchanged: a continued Session still gets the step's brief
-  with the previous step's hand-off.
+  with the previous step's hand-off. Amended 2026-12-09 (owner decision D3, superseding the earlier
+  "no delta brief"): in a continued Session that brief is incremental. The header, the step's
+  purpose, the hand-off, the operations allowed in the Turn and the owner's messages are sent every
+  Turn; every other section is left out while the same native conversation holds it unchanged,
+  sent again marked updated when it changed, and withdrawn by name when it no longer applies. A new
+  native conversation or a reported compaction gets the full brief, and `workflow brief` prints the
+  full brief whenever the agent lost what was left out ([ADR 0026 D13](0026-agent-step-execution.md#d13--context-as-references)).
 
 ## Rejected
 

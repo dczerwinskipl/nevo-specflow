@@ -326,7 +326,15 @@ export function createClaudeProtocol(
         );
       }
 
-      // The other known subtypes (init, status, compact_boundary, api_retry, session_state_changed,
+      if (frame.subtype === 'compact_boundary') {
+        // Claude compacted the conversation (automatically or by /compact): the brief sections
+        // SpecFlow delivered are no longer in it verbatim, so the next Turn gets the full brief.
+        await emit({ kind: 'context-compacted' });
+
+        return;
+      }
+
+      // The other known subtypes (init, status, api_retry, session_state_changed,
       // post_turn_summary) carry nothing more to publish; an unknown one never reaches here.
 
       return;

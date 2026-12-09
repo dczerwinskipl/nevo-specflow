@@ -163,6 +163,25 @@ own messages, below and D23), and generates the operations section
 and exact CLI forms from the same command table the CLI routing reads, filtered by the Turn's scope.
 `nevo-specflow workflow context` prints the same data.
 
+**Incremental brief** (owner decisions D1–D3 of 2026-12-09, superseding "no delta brief"; dogfood:
+a re-sent attempt repeated 94% of its brief, one Session got the same 11.4k brief eight times, a
+retry after review repeated 82%). The brief is a list of sections with stable ids; a Turn's request
+carries only what the native conversation it resumes does not hold, compared deterministically by
+the sha256 of each section's id and text, without any model call: a new section is sent, an
+unchanged one is left out (named with a short digest), a changed one is sent again marked updated,
+and one delivered earlier that no longer applies is withdrawn by name. The header (attempt and
+finish identity), the step's purpose, the handoff, the operations allowed in this Turn and the
+owner's answers and messages are sent every Turn, so the current context and permissions are never
+only "earlier in this conversation"; the full operation syntax is sent only when new or changed.
+The Session store keeps the last delivered version per section and native conversation, recorded
+only once the provider's model answered the Turn, and forgets it when the provider reports a
+compaction; a new native conversation has none, so it gets the full brief. Where a provider reports
+no compaction, nothing detects one: the omission line names `nevo-specflow workflow brief`, a read
+that prints the full brief of the current Turn. Security is unchanged: a narrower scope is always
+visible in the allowed operations, and the syntax and registration sections it changes are sent
+again or withdrawn. The generated brief stays separate from the archetype's and profile's own
+instructions.
+
 The brief points to the repository's own rules for agents (dogfood 4b): the Claude provider runs
 with no setting sources, so it reads no `CLAUDE.md`, and Claude Code does not read `AGENTS.md`. A
 Repository instructions section names the file the project sets in `sessions.agentInstructions` (a

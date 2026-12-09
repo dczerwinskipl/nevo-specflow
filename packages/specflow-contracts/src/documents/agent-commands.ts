@@ -110,6 +110,12 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     form: (c) => `workflow context ${c.specId}${task(c)}`,
     purpose: 'See the step context.',
   },
+  'workflow brief': {
+    placement: 'read',
+    form: (c) => `workflow brief ${c.specId}${task(c)}`,
+    purpose:
+      'Print the full brief of this Turn, every section included (when this conversation no longer holds a section SpecFlow left out as delivered earlier).',
+  },
   'project inspect': { placement: 'read' },
   'definitions list': { placement: 'read' },
   'definitions show': { placement: 'read' },

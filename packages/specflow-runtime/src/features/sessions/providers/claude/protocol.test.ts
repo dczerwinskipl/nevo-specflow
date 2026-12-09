@@ -695,6 +695,16 @@ describe('Claude full-message protocol', () => {
       f.accept({ type: 'system', subtype: 'status', session_id: 'other' }),
     ).rejects.toThrow('supported protocol');
   });
+  it('reports a compaction of the conversation (compact_boundary) so the next brief is full', async () => {
+    const f = fixture();
+    await f.accept({
+      type: 'system',
+      subtype: 'compact_boundary',
+      compact_metadata: { trigger: 'auto', pre_tokens: 180000 },
+    });
+
+    expect(f.facts.filter((fact) => fact.kind === 'context-compacted')).toHaveLength(1);
+  });
   it('never interprets prose, an unknown result subtype or successful OS exit as success', async () => {
     const f = fixture();
     await f.assistant('msg_1', [{ type: 'text', text: 'Success!' }]);

@@ -58,6 +58,8 @@ export interface BriefInput {
 /** The stable ids of the brief's sections, in the order they are rendered. */
 export const BRIEF_SECTION_IDS = [
   'header',
+  // Only in an incremental brief (`incremental.ts`): what this request leaves out or withdraws.
+  'delivery',
   'purpose',
   'step-instructions',
   'archetype',

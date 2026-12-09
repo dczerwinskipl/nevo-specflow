@@ -123,6 +123,24 @@ four columns by decoding each existing snapshot once (`created_seq` in `createdA
 rowid). Version 3 also creates the association tables ([association persistence](session-association-and-list.md#authorization-and-associations)), empty: Sessions created before it
 are standalone. Versions 0-3 are accepted; a later version is refused.
 
+**Brief delivery registry** (`brief_deliveries`, `persistence/brief-deliveries.ts`; created with
+the other tables, no version bump): for agent step execution's incremental brief, per Session and
+correlated native conversation (`sessions.native`), the last version of each brief section SpecFlow
+delivered and that is still in effect (`section`, `sha256`, the `turn` and `delivered_at`). Only the
+current state is kept (A, then B, then A again counts A as changed), and a withdrawn section is
+deleted. The next Turn reads it (`brief-deliveries`) only when it will resume that native
+conversation (a confirmed provider context, the admission's own rule); otherwise it reads nothing
+and gets the full brief. The read returns a `basis` digest; a start carrying `briefDelivery` composed
+against another basis is refused `TURN_CONFLICT`. The Turn keeps its delivery pending
+(`StoredTurn.briefDelivery`) and records it only at the first fact that is the model's answer to the
+request (its own text, a tool Work, a question or permission), never at admission, dispatch or
+correlation (Codex and Antigravity correlate before the input is sent): a refused or failed
+dispatch, a Turn a Runtime restart settles `interrupted`, or a process stopped before the model
+answered records nothing. A `context-compacted` fact (the provider summarised the conversation)
+deletes the Session's registry and the Turn's pending delivery: the epoch of the key is "since the
+last reported compaction". Providers and their signals are in
+[agent step execution](../runtime/agent-step-execution.md#incremental-brief).
+
 Session create allocates an ID and configuration before provider execution. Native correlation
 may arrive later and must pass the same epoch/invocation fence. A stale callback never binds or
 mutates a replacement/terminal Turn. Provider configuration is pinned at Session create; optional
@@ -286,6 +304,7 @@ Delete is a hard delete inside one Worker transaction. It refuses with SESSION_D
 a detached nonterminal Turn carries an unsettled Engine effect binding, and with TURN_CONFLICT
 while any other Turn is nonterminal or unknown or the coordinator still holds a live invocation for
 the Session. Otherwise it removes every Session-owned row: the Session record, provider context,
+brief delivery registry,
 Turns, conversation entries, Work, actions, content with its chunks and revisions, text keys,
 interactions, idempotency records scoped to the Session (the project-scoped create record is kept
 on purpose), fact/usage/telemetry deduplication rows of its invocations, Session usage, telemetry

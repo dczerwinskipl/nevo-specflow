@@ -380,8 +380,8 @@ export const TurnErrorSchema = Type.Object(
 );
 /**
  * Who wrote a `request` entry when it was not a person: `specflow-step-brief`, the brief agent step
- * execution sent to start or continue an agent attempt. The entry's `text` is the full brief (its
- * `content` reference reads all of it); a client shows a short line naming the step and the attempt
+ * execution sent to start or continue an agent attempt. The entry's `text` is the brief as sent (its
+ * `content` reference reads all of it): the full brief, or an incremental one (`omittedSections`); a client shows a short line naming the step and the attempt
  * and opens the brief on demand. `handoff` is what the previous step handed over, as data.
  */
 export const RequestOriginSchema = Type.Object(
@@ -405,6 +405,12 @@ export const RequestOriginSchema = Type.Object(
      * owner's own message, after the brief (after "execution resumed" for a Continue).
      */
     ownerNote: Type.Optional(text(4000)),
+    /**
+     * The brief's sections this request left out because SpecFlow delivered them unchanged earlier
+     * in the same native conversation (an incremental brief), by section id. Absent: the full brief.
+     * `nevo-specflow workflow brief` prints the full brief of the Turn.
+     */
+    omittedSections: Type.Optional(Type.Array(text(64), { maxItems: 32 })),
     handoff: Type.Optional(
       Type.Object(
         {

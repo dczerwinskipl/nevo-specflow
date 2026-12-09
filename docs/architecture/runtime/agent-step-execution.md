@@ -311,10 +311,61 @@ an attempt whose journal this Project Home lacks (another clone) is `unknown`, a
 `workflow context` prints all of it complete (text) and holds it in `--json`; that is the read the
 brief names where it cuts.
 
+### Incremental brief
+
+A Turn's request carries only what the native conversation it resumes does not hold yet
+(`brief/incremental.ts`, ADR 0026 D13, owner decisions D1-D3 of 2026-12-09). Dispatch reads the
+Session's brief delivery registry (`briefDeliveries`: the last delivered sha256 of each section of
+`sha256(id + text)`, see [session storage](../ai/session-storage-and-lifecycle.md#durable-model-and-indexed-access)) and compares section by section:
+
+| Section state                                                     | In the request                                                   |
+| ----------------------------------------------------------------- | ---------------------------------------------------------------- |
+| always sent: `header`, `purpose`, `handoff`, `operations-allowed` | sent every Turn, whatever was delivered                          |
+| new (not in the registry)                                         | sent                                                             |
+| unchanged                                                         | left out, named with its short digest in the `delivery` notice   |
+| changed (A, then B, then A again is a change)                     | sent whole, its first line marks it updated                      |
+| delivered earlier, not in this Turn's brief                       | withdrawn by name in the `delivery` notice ("No longer applies") |
+
+The `delivery` notice follows the header: which sections are left out (each still applies) and the
+read that prints them, `nevo-specflow workflow brief <spec> [--task <id>]`; it is absent from a full
+brief. With nothing delivered (a fresh Session, a new native conversation, a compaction) every
+section is new and the request is the full brief, unchanged. The owner's answers and messages are
+appended every time, as before. `previous-attempt` is deduplicated by its digest like any other
+section (it carries the commit sha, which even the Session that ran that attempt never saw). The
+withdrawal rule covers every recorded section: switching a reviewer Session to the task planner
+announces its `step-instructions` withdrawn and sends the changed `role`, `archetype` and
+`operations-syntax`; a narrower scope is always visible in `operations-allowed`, its syntax is sent
+again marked updated and a `document-registration` it no longer admits is withdrawn.
+
+The Turn's start carries `briefDelivery` (every section's digest, `null` for a withdrawn one, and
+the registry `basis` it was composed against; another basis is refused `TURN_CONFLICT`). It is
+recorded only at the model's first answer to the Turn, so a failed send, a Turn interrupted by a
+Runtime restart before dispatch or a process stopped before the model answered never counts as
+delivered: a re-send after it is full; one after a confirmed delivery is incremental. The request
+origin names the left-out sections (`omittedSections`); the stored request text is what was sent.
+
+Compaction and native-conversation signals, per provider (verified in code and protocol tests):
+
+| Provider    | New native conversation                                                     | Compaction signal                                                                                               |
+| ----------- | --------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
+| Claude      | reserved id, resumed only when confirmed (`persistence/worker.ts`, `start`) | `system/compact_boundary` frame (`providers/claude/protocol.ts`), reported as `context-compacted`               |
+| Codex       | provider-assigned thread, resumed when confirmed                            | `item/completed` of a `contextCompaction` item (`providers/codex/protocol.ts`), reported as `context-compacted` |
+| Antigravity | provider-assigned conversation, resumed when confirmed                      | none in its protocol: no detection is built; the agent recovers with `workflow brief`                           |
+
+**Limitations.** A compaction a provider does not report (Antigravity, or one a provider performs
+without its signal) leaves the registry in place: the next Turn is still incremental and the agent
+relies on the `delivery` notice and `workflow brief`. A native conversation that is confirmed but no
+longer exists on the provider's side cannot be told apart. `workflow brief` prints the brief of the
+attempt's last Turn without the owner's messages and answers that Turn carried (they are in the
+Session's conversation), and it is refused like a Turn briefed again when the Task context changed
+since that Turn was bound. Owner messages are still marked delivered when the Turn is bound, not when
+the provider takes them (unchanged by this work).
+
 **What the owner sees.** The Turn's request entry carries `origin` (`specflow-step-brief`: subject,
 optional Task, step, attempt, handoff as data, `continuation: true` when the Turn is a Continue
-of the same attempt rather than its start, and `ownerNote`, the owner's note sent with it); the entry's text is the full brief (its content
-reference reads all of it). A fresh Session is titled "<step title> · attempt <n>" (and the Task
+of the same attempt rather than its start, `ownerNote`, the owner's note sent with it, and
+`omittedSections`, the sections an incremental brief left out); the entry's text is the brief as
+sent (its content reference reads all of it). A fresh Session is titled "<step title> · attempt <n>" (and the Task
 title), created in `auto` when the provider runs the model in auto, else `acceptEdits`; a continued
 Session keeps its own mode (the option's `workMode`, by the catalogue's title, which Run with agent
 and Continue show). While the Turn waits on a pending question or permission of its Session,

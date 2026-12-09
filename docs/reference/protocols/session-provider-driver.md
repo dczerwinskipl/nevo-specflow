@@ -104,6 +104,7 @@ facts by owner epoch, active invocation and terminal state before canonical muta
 | progress            | positive semantic activity (`waiting`/`responding`) with a bounded label, distinct from a decorative thinking flag                                                                                                       |
 | outcome             | completed/failed/cancelled/interrupted, structured `{code, message}` error if relevant                                                                                                                                   |
 | lost                | operation liveness/correlation cannot be established; Runtime enters unknown if settlement is unproven                                                                                                                   |
+| context-compacted   | the provider compacted (summarised) the native conversation (Claude `system/compact_boundary`, Codex completed `contextCompaction` item); Runtime forgets the Session's brief delivery registry                          |
 
 Process settlement is not a fact: it arrives through `ProviderOperation.settlement`.
 

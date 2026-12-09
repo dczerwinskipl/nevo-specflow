@@ -29,7 +29,8 @@ import { defaultAgentAllowlist } from '@nevo/specflow-contracts/runtime';
 import { SessionError, type SessionCoordinator } from '../../sessions';
 import { AgentUnavailableError } from '../../workflow';
 import { renderOwnerAnswers, renderOwnerMessages, type OwnerAnswer } from '../brief/owner-messages';
-import type { BriefSection } from '../brief/render';
+import { incrementalBrief } from '../brief/incremental';
+import { renderBriefSections, type BriefSection } from '../brief/render';
 import {
   agentLimitDetail,
   chosenLaunch,
@@ -63,6 +64,7 @@ export type AgentStepSessions = Pick<
   | 'hasSession'
   | 'hasTurn'
   | 'undeliveredAnswers'
+  | 'briefDeliveries'
   | 'acceptsTurnInput'
   | 'deliver'
   | 'turnEnded'
@@ -1434,8 +1436,16 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
       const answers = bound.previousTurnId
         ? await sessions.undeliveredAnswers(sessionId, bound.previousTurnId)
         : [];
+      // Only what the native conversation this Turn resumes does not hold yet (unchanged sections
+      // are named, changed ones sent again, withdrawn ones announced); all of it in a new one.
+      const delivered = await sessions.briefDeliveries(sessionId);
+      const incremental = incrementalBrief(
+        brief.sections,
+        delivered.sections,
+        `\`nevo-specflow workflow brief ${subject.specId}${subject.kind === 'task' ? ` --task ${subject.taskId}` : ''}\``,
+      );
       const message = [
-        brief.text,
+        renderBriefSections(incremental.sections),
         // Answers the owner gave that never reached the agent: it is not asked them again. Only
         // what the owner answered; a question not listed stays unanswered.
         ...prefixed(renderOwnerAnswers(answers.map(ownerAnswerOf))),
@@ -1464,7 +1474,14 @@ export function createAgentStepExecution(dependencies: AgentStepExecutionDepende
           agentPermissions: { allow: await allowlistOf(bound.actor) },
           // The request is SpecFlow's brief, marked so a client shows it as such (the agent's
           // message is unchanged).
-          origin: requestOriginOf(subject, brief, bound.kind === 'continued', request.message),
+          origin: {
+            ...requestOriginOf(subject, brief, bound.kind === 'continued', request.message),
+            ...(incremental.omitted.length > 0
+              ? { omittedSections: [...incremental.omitted] }
+              : {}),
+          },
+          // Recorded as delivered only once the provider answered this Turn.
+          briefDelivery: { basis: delivered.basis, sections: incremental.record },
           // Shown as the owner's own messages after the brief.
           ...(carried.length > 0
             ? {

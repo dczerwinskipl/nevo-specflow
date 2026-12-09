@@ -6,6 +6,7 @@ import type {
 } from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
 
+import { renderBriefSections, type BriefSection } from '../brief/render';
 import type { ActiveAgentAttempt, AgentStepEngine } from './engine-port';
 import { SessionError } from '../../sessions';
 import {
@@ -14,6 +15,9 @@ import {
   requestOriginOf,
   type AgentStepSessions,
 } from './operation';
+
+/** A brief made of these sections, with its text. */
+const briefOf = (sections: BriefSection[]) => ({ sections, text: renderBriefSections(sections) });
 
 const SPEC = 'spec-1';
 const subject: WorkflowSubject = { kind: 'specification', specId: SPEC };
@@ -118,6 +122,8 @@ function fakes(
     busy?: Set<string>;
     /** Providers that are not ready (signed out, not installed). */
     notReady?: readonly string[];
+    /** The full brief's sections the Engine renders now (each start and retry). */
+    briefSections?: () => BriefSection[];
   } = {},
 ) {
   const live: {
@@ -143,6 +149,11 @@ function fakes(
   const calls: string[] = [];
   /** The message of every Turn the Sessions started, in order. */
   const messages: string[] = [];
+  /**
+   * The Session's brief delivery registry; `confirm`: each started Turn's provider answers it (else
+   * its delivery is never confirmed, as after a process stopped before the model answered).
+   */
+  const delivery = { confirm: true, registry: new Map<string, string>() };
   /** The provider mode of every Session created, in order. */
   const createdModes: (string | undefined)[] = [];
   const createdTitles: (string | undefined)[] = [];
@@ -233,7 +244,13 @@ function fakes(
 
       return Promise.resolve({
         attemptId: ATTEMPT,
-        brief: { step: { id: 'breakdown', title: 'Break it down' }, attempt: 1, text: 'started' },
+        brief: {
+          step: { id: 'breakdown', title: 'Break it down' },
+          attempt: 1,
+          ...(options.briefSections
+            ? briefOf(options.briefSections())
+            : briefOf([{ id: 'header', lines: ['started'] }])),
+        },
       });
     },
     brief: (_subject, _attemptId, invocationId) =>
@@ -242,7 +259,9 @@ function fakes(
         : Promise.resolve({
             step: { id: 'breakdown', title: 'Break it down' },
             attempt: 1,
-            text: `retried ${invocationId}`,
+            ...(options.briefSections
+              ? briefOf(options.briefSections())
+              : briefOf([{ id: 'header', lines: [`retried ${invocationId}`] }])),
           }),
     work: () =>
       Promise.resolve({
@@ -383,6 +402,17 @@ function fakes(
         return Promise.reject(new Error('lost'));
       }
 
+      if (delivery.confirm) {
+        // The provider answered the Turn: what it delivered is recorded (the store's rule).
+        for (const entry of turnOptions?.briefDelivery?.sections ?? []) {
+          if (entry.sha256 === null) {
+            delivery.registry.delete(entry.section);
+          } else {
+            delivery.registry.set(entry.section, entry.sha256);
+          }
+        }
+      }
+
       turns.add(turnOptions!.ids!.turnId);
 
       return Promise.resolve({ turnId: turnOptions!.ids!.turnId });
@@ -418,6 +448,11 @@ function fakes(
     hasTurn: (_sessionId, turnId) => Promise.resolve(turns.has(turnId)),
     undeliveredAnswers: (_sessionId, turnId) =>
       Promise.resolve(options.undelivered?.[turnId] ?? []),
+    briefDeliveries: () =>
+      Promise.resolve({
+        basis: 'b'.repeat(64),
+        sections: [...delivery.registry].map(([section, sha256]) => ({ section, sha256 })),
+      }),
     acceptsTurnInput: () => options.noLiveInput !== true,
     hasEntry: (_sessionId, entryId) => Promise.resolve(entries.has(entryId)),
     homeSpecOf: () => Promise.resolve(home.specId),
@@ -464,6 +499,7 @@ function fakes(
     calls,
     operations,
     messages,
+    delivery,
     createdModes,
     createdTitles,
     origins,
@@ -627,7 +663,7 @@ describe('agent step execution', () => {
     // The Session create replays (same request id); the Turn starts once it was not admitted.
     expect(calls.filter((call) => call.startsWith('session.start'))).toHaveLength(2);
     // The start briefs with the context it recorded; the retry asks the Engine for the bound Turn's.
-    expect(messages).toEqual(['started', `retried ${derivedId(id, 'invocation')}`]);
+    expect(messages).toEqual(['started\n', `retried ${derivedId(id, 'invocation')}\n`]);
   });
 
   it('refuses the same request id with another payload instead of finishing the earlier choice', async () => {
@@ -675,6 +711,40 @@ describe('agent step execution', () => {
       undefined,
       true,
     ]);
+  });
+
+  it('(e) re-sends the attempt after a process stop incrementally once its delivery was confirmed, whole when it never was', async () => {
+    const sections = (): BriefSection[] => [
+      { id: 'header', lines: ['# Brief: Break it down', 'Attempt 1.'] },
+      { id: 'purpose', lines: ['Purpose: split it.'] },
+      { id: 'rules', lines: ['## Rules', '- Ask the owner.'] },
+      { id: 'operations-allowed', lines: ['## Operations you may call in this Turn'] },
+    ];
+    const f = fakes({ briefSections: sections });
+    // The provider never answered the first Turn (it stopped first): nothing counts as delivered.
+    f.delivery.confirm = false;
+    await f.execution.startAgentStepExecution(request('00000000-0000-4000-8000-0000000000e1'));
+    await f.execution.startAgentStepExecution(
+      request('00000000-0000-4000-8000-0000000000e2', { attempt: 1 }),
+    );
+    // This Turn's provider answers it: from now on the conversation holds the brief.
+    f.delivery.confirm = true;
+    for (const id of ['e3', 'e4']) {
+      await f.execution.startAgentStepExecution(
+        request(`00000000-0000-4000-8000-0000000000${id}`, { attempt: 1 }),
+      );
+    }
+
+    const full = renderBriefSections(sections());
+    expect(f.messages.slice(0, 3)).toEqual([full, full, full]);
+    expect(f.messages[3]).not.toContain('## Rules');
+    expect(f.messages[3]).toContain('## Delivered earlier in this conversation');
+    expect(f.messages[3]).toContain('Rules (');
+    expect(f.messages[3]).toContain('`nevo-specflow workflow brief spec-1`');
+    expect(f.messages[3]).toContain('Purpose: split it.');
+    expect(
+      f.origins.map((origin) => (origin as { omittedSections?: string[] }).omittedSections),
+    ).toEqual([undefined, undefined, undefined, ['rules']]);
   });
 
   it('carries the answers the owner gave that never reached the agent, and only those, into a Continue', async () => {
@@ -1173,7 +1243,7 @@ describe('Hand to agent', () => {
       },
     ]);
     // What the agent receives is unchanged.
-    expect(messages).toEqual(['started']);
+    expect(messages).toEqual(['started\n']);
   });
 });
 
@@ -1194,7 +1264,7 @@ describe('requestOriginOf', () => {
             artifacts: [],
           },
           handoffNames: { fromTitle: 'Review the breakdown', label: 'Changes requested' },
-          text: 'brief',
+          ...briefOf([{ id: 'header', lines: ['brief'] }]),
         },
       ),
     ).toMatchObject({
@@ -1616,7 +1686,7 @@ describe('the Session a new agent attempt works in (ADR 0030)', () => {
       expect(calls.filter((call) => call.startsWith('session.start'))).toEqual([
         `session.start ${sessionId}`,
       ]);
-      expect(messages).toEqual(['started']);
+      expect(messages).toEqual(['started\n']);
       expect(origins).toMatchObject([{ kind: 'specflow-step-brief' }]);
     },
   );

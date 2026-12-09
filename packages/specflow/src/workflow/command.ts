@@ -21,12 +21,14 @@ import {
   WorkflowError,
   type WorkflowSubject,
 } from '@nevo/specflow-engine';
+import { readCurrentAgentBrief } from '@nevo/specflow-runtime';
 import { Command } from 'commander';
 
 import type { AgentBrokerTransport, BrokerOperation } from '../agent-broker/client';
 import { runBrokeredWrite } from '../agent-broker/routing';
 import { runExecution, type ExecutionOutput, type ExecutionSession } from '../execution-session';
 import { localOwner } from '../local-actor';
+import { projectDocumentLookup } from '../project-document-lookup';
 import { parsePositiveInt, readStructuredFile } from '../structured-input';
 import {
   actionLines,
@@ -160,6 +162,27 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
         subjectOf(specId, options),
       );
       emit(options, result, contextLines(result));
+    });
+  });
+
+  common(
+    workflow
+      .command('brief')
+      .description(
+        "Print the full brief of the current Turn of the active agent attempt, every section included: the agent's read when its conversation no longer holds a section an incremental brief left out as delivered earlier (read-only)",
+      ),
+  ).action(async (specId: string, options: CommonOptions) => {
+    await run(options, 'read', async ({ engine }) => {
+      const text = await readCurrentAgentBrief({
+        attempts: await openAgentAttempts(engine, { projectDocument: projectDocumentLookup() }),
+        subject: subjectOf(specId, options),
+        projectConfigPath: engine.context.project.projectConfigPath,
+      });
+      if (options.json) {
+        context.stdout(JSON.stringify({ text }));
+      } else {
+        context.stdout(text.trimEnd());
+      }
     });
   });
 

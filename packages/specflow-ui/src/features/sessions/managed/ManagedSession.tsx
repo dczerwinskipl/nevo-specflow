@@ -748,7 +748,7 @@ function ManagedSessionConversation({
                       hasOlder: snapshot.history.hasOlder,
                     }),
                     workflowNotice ? (snapshot.session.stepAttempts ?? []) : [],
-                    snapshot.activeTurn?.turnId,
+                    snapshot.entries,
                   ).map((item) => {
                     switch (item.type) {
                       case 'attempt-end':

@@ -754,8 +754,10 @@ or is blocked, the workflow is completed, a step only the owner does, and a view
 step. The entry has the notice's lines without its surface and shadow; the conversation goes on
 under it, and the Composer's space is the conversation's again. The Runtime names, for each agent
 attempt that worked in the Session, the Turn that finished it (`stepAttempts`, from the attempt's
-own journal: its last Turn once it ended; no new record). When that Turn is not loaded yet (older
-history), the entry appears once the history is read that far; nothing pages history to show it.
+own journal: its last Turn once it ended; no new record). The entry needs that Turn's end
+in the loaded conversation (the Turn's outcome, the last thing a settled Turn writes): when the
+Turn is older history, or the loaded window stops inside it, the entry appears once its end is
+read; it never shows mid-Turn, and nothing pages history to show it.
 Once the owner continues the Session for another step (or the step again), the earlier attempt's
 entry stays at the end of its Turn, as it was then ("Implementation · Done", "Then here: Review"),
 and only the latest attempt has the notice that acts. Four states are worded apart, and "done" or "completed" is never said before the

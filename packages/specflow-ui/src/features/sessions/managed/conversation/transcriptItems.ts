@@ -334,19 +334,24 @@ function turnOf(item: TranscriptItem): string | undefined {
 }
 
 /**
- * Places each ended step attempt of the Session right after the last loaded item of the Turn that
- * finished it (`finishedTurnId`), so what the owner writes later stays below it. An attempt whose
- * Turn is not in the loaded history (older than the window, or still running) has no place yet: it
- * appears once that Turn is loaded, never by paging for it.
+ * Places each ended step attempt of the Session right after the Turn that finished it
+ * (`finishedTurnId`), so what the owner writes later stays below it. Only where the Turn's real end
+ * is loaded: its `outcome` entry, the last one a Turn writes once it settles. An attempt whose Turn
+ * ended outside the loaded window (older history, or a window that stops mid-Turn) has no place
+ * yet: it appears once that end is loaded, never by paging for it.
  */
 export function withAttemptEnds(
   items: readonly TranscriptItem[],
   attempts: readonly { readonly attemptId: string; readonly finishedTurnId?: string }[],
-  runningTurnId: string | undefined,
+  /** The loaded window's entries, which the items were made of. */
+  entries: readonly ConversationEntry[],
 ): TranscriptItem[] {
+  const ended = new Set(
+    entries.filter((entry) => entry.kind === 'outcome').map((entry) => entry.turnId),
+  );
   const after = new Map<number, AttemptEndItem[]>();
   for (const { attemptId, finishedTurnId } of attempts) {
-    if (finishedTurnId === undefined || finishedTurnId === runningTurnId) {
+    if (finishedTurnId === undefined || !ended.has(finishedTurnId)) {
       continue;
     }
 

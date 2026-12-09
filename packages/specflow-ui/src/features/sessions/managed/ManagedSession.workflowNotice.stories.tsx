@@ -729,6 +729,8 @@ function reviewHereSession(): SessionSnapshot {
           kind: 'answer',
           text: '**Approved.** Every acceptance criterion has a test; the cookie flags are right.',
         },
+        // The Turn settled: its end is loaded, so the Review's entry has its place.
+        { kind: 'outcome', text: 'completed' },
       ]),
     ],
     session: {

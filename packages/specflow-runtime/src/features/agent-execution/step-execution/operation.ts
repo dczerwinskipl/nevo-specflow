@@ -203,7 +203,6 @@ function ownerAnswerOf(question: NonNullable<WorkSummary['question']>): OwnerAns
 }
 
 /** A section after the brief: an empty line before it, when it has lines. */
-/** A section appended after the brief, a blank line before it; none: nothing. */
 const prefixed = (section: BriefSection | undefined): string[] =>
   section ? ['', ...section.lines] : [];
 

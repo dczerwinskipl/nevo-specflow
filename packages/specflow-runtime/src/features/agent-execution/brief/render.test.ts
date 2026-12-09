@@ -371,7 +371,31 @@ describe('agent brief: what the agent would otherwise search for', () => {
     const text = renderAgentBrief({ context: many, scope });
     expect(text).toContain('- t39 [');
     expect(text).not.toContain('- t40 [');
-    expect(text).toContain('- and 5 more: see `tasks list`.');
+    expect(text).toContain('- and 5 more, not shown here: `nevo-specflow tasks list S1`');
+  });
+
+  it('counts exactly the Tasks it leaves out when long lines also hit the text budget', () => {
+    const long = {
+      ...context,
+      existingTasks: Array.from({ length: 50 }, (_, index) => ({
+        id: `t${String(index)}`,
+        title: 'T'.repeat(150),
+        type: 'implementation',
+        dependsOn: [],
+        status: 'draft',
+        state: 'not-started',
+        readiness: 'ready',
+      })),
+    } as unknown as StepContext;
+    const tasks = composeAgentBrief({ context: long, scope })
+      .find((section) => section.id === 'tasks')!
+      .lines.join('\n');
+    const shown = tasks.match(/^- t\d+ \[/gm)!.length;
+
+    expect(shown).toBeLessThan(40);
+    expect(tasks).toContain(
+      `- and ${String(50 - shown)} more, not shown here: \`nevo-specflow tasks list S1\``,
+    );
   });
 
   it("points to the repository's instructions for agents, and forbids reverting the attempt's own work", () => {
@@ -778,7 +802,7 @@ describe('agent brief: sections that apply to the Turn', () => {
     expect(handoff).not.toContain('truncated');
     expect(handoff).toContain('- a0/');
     expect(handoff).toMatch(
-      /- and \d+ more, not shown here: `nevo-specflow workflow context spec-1 --task txn-spi --json` \(field handoff\)\nFeedback:\n/,
+      /- and \d+ more, not shown here: `nevo-specflow workflow context spec-1 --task txn-spi`, which prints the whole handoff\nFeedback:\n/,
     );
 
     const corrupt = renderAgentBrief({
@@ -786,7 +810,7 @@ describe('agent brief: sections that apply to the Turn', () => {
       scope: taskScope(2),
     });
     expect(corrupt).toContain(
-      '[truncated at 16384 of 16390 characters; read all of it with `nevo-specflow workflow context spec-1 --task txn-spi --json` (field handoff.feedback)]',
+      '[truncated at 16384 of 16390 characters; read all of it with `nevo-specflow workflow context spec-1 --task txn-spi`, which prints the whole handoff]',
     );
   });
 

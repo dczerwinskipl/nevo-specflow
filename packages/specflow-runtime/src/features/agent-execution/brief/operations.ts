@@ -103,7 +103,9 @@ export function renderOperationSyntax(scope: AgentWriteScope, context: AgentForm
     '',
     ...renderApprovals(),
     '',
-    'Writes:',
+    scope.attempt !== undefined
+      ? 'Writes (the `--step` and `--attempt` values of `workflow finish` are in the header):'
+      : 'Writes:',
     ...writeOperations(scope, context).map(line),
     '',
     'Reads:',

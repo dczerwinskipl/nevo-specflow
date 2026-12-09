@@ -122,12 +122,14 @@ export function untrusted(
 
 /**
  * A list in a labelled fence: whole entries up to the budget, then how many are left out and the
- * read that lists them all. Never cut inside an entry.
+ * read that lists them all. Never cut inside an entry. `hidden` counts entries the caller already
+ * left out, so the count is exact.
  */
 function untrustedList(
   source: string,
   entries: readonly string[],
   rest: string,
+  hidden = 0,
   budget = BRIEF_TEXT_BUDGET,
 ): string {
   const shown: string[] = [];
@@ -141,7 +143,7 @@ function untrustedList(
     size += entry.length + 1;
   }
 
-  const more = entries.length - shown.length;
+  const more = entries.length - shown.length + hidden;
 
   return fence(
     source,
@@ -294,7 +296,9 @@ function renderHandoff(context: StepContext, fullRead: string): string[] {
       handoff.artifacts.length === 0 ? 'Artifacts: none' : 'Artifacts:',
       ...artifacts,
       ...(more > 0
-        ? [`- and ${String(more)} more, not shown here: ${fullRead} (field handoff)`]
+        ? [
+            `- and ${String(more)} more, not shown here: ${fullRead}, which prints the whole handoff`,
+          ]
         : []),
     );
   } else {
@@ -312,7 +316,7 @@ function renderHandoff(context: StepContext, fullRead: string): string[] {
       : [
           feedback.length <= BRIEF_HANDOFF_FEEDBACK_BUDGET
             ? neutralise(feedback)
-            : `${neutralise(feedback.slice(0, BRIEF_HANDOFF_FEEDBACK_BUDGET))}\n[truncated at ${BRIEF_HANDOFF_FEEDBACK_BUDGET} of ${feedback.length} characters; read all of it with ${fullRead} (field handoff.feedback)]`,
+            : `${neutralise(feedback.slice(0, BRIEF_HANDOFF_FEEDBACK_BUDGET))}\n[truncated at ${BRIEF_HANDOFF_FEEDBACK_BUDGET} of ${feedback.length} characters; read all of it with ${fullRead}, which prints the whole handoff]`,
         ]),
   ].join('\n');
 
@@ -476,7 +480,7 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
     ]);
   }
 
-  add('handoff', renderHandoff(context, reads.stepContextJson));
+  add('handoff', renderHandoff(context, reads.stepContext));
 
   if (agent?.taskContext) {
     add('task-context', [
@@ -513,24 +517,19 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
 
   if (context.existingTasks?.length) {
     const shown = context.existingTasks.slice(0, BRIEF_TASKS_SHOWN);
-    const more = context.existingTasks.length - shown.length;
     add('tasks', [
       '## Tasks of this Specification',
       "Each Task's documents are in its folder `tasks/<task-id>/` of the Specification folder.",
       untrustedList(
         'tasks',
-        [
-          ...shown.map(
-            (task) =>
-              `- ${oneLine(task.id)} [${oneLine(task.type)}] ${oneLine(task.title)} - ${task.status}${
-                task.dependsOn.length
-                  ? `; depends on ${task.dependsOn.map(oneLine).join(', ')}`
-                  : ''
-              }`,
-          ),
-          ...(more > 0 ? [`- and ${String(more)} more: see \`tasks list\`.`] : []),
-        ],
+        shown.map(
+          (task) =>
+            `- ${oneLine(task.id)} [${oneLine(task.type)}] ${oneLine(task.title)} - ${task.status}${
+              task.dependsOn.length ? `; depends on ${task.dependsOn.map(oneLine).join(', ')}` : ''
+            }`,
+        ),
         reads.tasks,
+        context.existingTasks.length - shown.length,
       ),
     ]);
   }

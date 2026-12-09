@@ -268,8 +268,9 @@ neither when the scope may not register or classify. The scope itself never chan
 **Nothing cut silently.** The handoff is rendered as fields (from step, result, transition,
 artifacts, feedback), never raw JSON. Its feedback is never cut (its budget is the stored feedback
 limit, 16 384 characters); artifacts past their own budget are counted with the read that shows the
-whole handoff (`workflow context <spec> [--task <id>] --json`, whose text output also prints the
-handoff). Other free text is cut at 4000 characters with its sha256 and the same read, and a list
+whole handoff (`workflow context <spec> [--task <id>]`, whose text output prints it complete).
+Other free text is cut at 4000 characters with its sha256 and `workflow context ... --json` (which
+holds it), and a list
 (documents, Task context, types, Tasks) is cut between entries, saying how many are left out and
 which read lists them (`specs documents list`, `workflow context`, `tasks list`).
 

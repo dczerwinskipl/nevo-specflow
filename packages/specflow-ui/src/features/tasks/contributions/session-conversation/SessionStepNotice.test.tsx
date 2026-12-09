@@ -36,7 +36,6 @@ import {
 import { SESSION_ID, agentOptions } from '../../execution/agent/agentStart.stories-support';
 import { POLL_MS } from '../../execution/agent/usePolling';
 import { managedProviders } from '../../../sessions/start/catalogue/providerDescriptors.stories-support';
-import { ELSEWHERE_POLL_MS } from './StepContinueNotice';
 import {
   RESULT_ARTIFACTS,
   resultAttemptHistory,
@@ -49,7 +48,31 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.unstubAllGlobals();
+  // Back to jsdom's own visibility (the document's prototype says `visible`).
+  Reflect.deleteProperty(document, 'visibilityState');
 });
+
+/** Long enough for any poll: five minutes. */
+const LONG_MS = 5 * 60_000;
+
+/** The tab hides or becomes visible again, as the browser says it (`visibilitychange`). */
+function tabBecomes(state: DocumentVisibilityState) {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
+  act(() => {
+    document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+  });
+}
+
+/** The owner comes back to the tab: it becomes visible and its window takes the focus, together. */
+function ownerComesBack() {
+  tabBecomes('visible');
+  act(() => {
+    window.dispatchEvent(new Event('focus'));
+  });
+}
+
+/** Lets every pending read settle. */
+const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 0)));
 
 const never = () => new Promise<never>(() => undefined);
 /** The Runtime's answer to a Continue that went through, in `sessionId`. */
@@ -446,17 +469,24 @@ describe('a step that goes on in another Session', () => {
     await waitFor(() => expect(pushed).toEqual([`/sessions/${SESSION_ID}?collection=current`]));
   });
 
-  it('reads again, slowly, where the step goes on while it says so', async () => {
+  it('reads where the step goes on again when the owner comes back, never on a timer', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    const { taskActions } = renderNotice(attempt('stopped'), { sessionId: 's-earlier' });
+    const { taskActions, read } = renderNotice(attempt('stopped'), { sessionId: 's-earlier' });
     await screen.findByText('This step goes on in another session.');
+    await read();
+    await settle();
     const reads = taskActions.mock.calls.length;
 
     act(() => {
-      vi.advanceTimersByTime(ELSEWHERE_POLL_MS);
+      vi.advanceTimersByTime(LONG_MS);
     });
+    await settle();
+    expect(taskActions.mock.calls.length).toBe(reads);
+    tabBecomes('hidden');
+    ownerComesBack();
+    await settle();
 
-    await waitFor(() => expect(taskActions.mock.calls.length).toBe(reads + 1));
+    expect(taskActions.mock.calls.length).toBe(reads + 1);
   });
 });
 
@@ -952,32 +982,27 @@ describe('after this Session’s attempt ended', () => {
     expect(screen.queryByTitle('Review · Approved')).toBeNull();
   });
 
-  it('reads again only slowly while the next step’s agent works in another Session', async () => {
+  it('never polls while the next step’s agent works in another Session', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     const { taskActions } = renderNotice(reviewActiveElsewhere());
 
     expect(await screen.findByText('Next: Review is in progress')).toBeTruthy();
     const reads = taskActions.mock.calls.length;
     act(() => {
-      vi.advanceTimersByTime(POLL_MS);
+      vi.advanceTimersByTime(LONG_MS);
     });
-    expect(taskActions.mock.calls.length).toBe(reads);
-    act(() => {
-      vi.advanceTimersByTime(ELSEWHERE_POLL_MS - POLL_MS);
-    });
+    await settle();
 
-    await waitFor(() => expect(taskActions.mock.calls.length).toBe(reads + 1));
+    expect(taskActions.mock.calls.length).toBe(reads);
   });
 
-  it('stops offering Run with agent once the next step started in another Session or tab', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+  it('stops offering Run with agent once the owner comes back from the tab that started the next step', async () => {
     const { taskActions } = renderNotice(finished());
 
     expect(await screen.findByRole('button', { name: 'Run in a new session' })).toBeTruthy();
     taskActions.mockImplementation(() => Promise.resolve(reviewActiveElsewhere()));
-    act(() => {
-      vi.advanceTimersByTime(ELSEWHERE_POLL_MS);
-    });
+    tabBecomes('hidden');
+    ownerComesBack();
 
     expect(await screen.findByText('Next: Review is in progress')).toBeTruthy();
     expect(runWithAgent()).toBeNull();
@@ -1142,6 +1167,104 @@ describe('where the Session’s notice shows', () => {
   });
 });
 
+describe('the projection follows the owner back to the tab', () => {
+  it('reads it again when the tab becomes visible again, however fresh the last read', async () => {
+    const { taskActions, read } = renderNotice(finished());
+    await read();
+    await settle();
+    const reads = taskActions.mock.calls.length;
+
+    // Well within the 30 s the application's reads stay fresh.
+    tabBecomes('hidden');
+    tabBecomes('visible');
+
+    await waitFor(() => expect(taskActions.mock.calls.length).toBe(reads + 1));
+  });
+
+  it('reads once when the tab’s visibility and the window’s focus come back together', async () => {
+    const { taskActions, read } = renderNotice(finished());
+    await read();
+    await settle();
+    const reads = taskActions.mock.calls.length;
+    tabBecomes('hidden');
+
+    ownerComesBack();
+    await settle();
+
+    expect(taskActions.mock.calls.length).toBe(reads + 1);
+  });
+
+  it('reads nothing when the tab hides or the window loses focus', async () => {
+    const { taskActions, read } = renderNotice(finished());
+    await read();
+    await settle();
+    const reads = taskActions.mock.calls.length;
+
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+    tabBecomes('hidden');
+    await settle();
+
+    expect(taskActions.mock.calls.length).toBe(reads);
+  });
+
+  it('reads nothing for an archived Specification when the owner comes back', async () => {
+    const { taskActions } = renderNotice(attempt('stopped'), { collection: 'archive' });
+    tabBecomes('hidden');
+    ownerComesBack();
+    await settle();
+
+    expect(taskActions).not.toHaveBeenCalled();
+  });
+
+  it('pauses the poll of a commit being saved while the tab is hidden', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const { taskActions } = renderNotice(heldBy(finished(), { reason: 'attempt-commit-pending' }));
+    expect(await screen.findByText(/Waiting for another agent/)).toBeTruthy();
+    await settle();
+    const reads = taskActions.mock.calls.length;
+
+    tabBecomes('hidden');
+    act(() => {
+      vi.advanceTimersByTime(POLL_MS * 5);
+    });
+    await settle();
+
+    expect(taskActions.mock.calls.length).toBe(reads);
+  });
+
+  it.each([
+    ['this Session’s stopped agent', () => attempt('stopped')],
+    ['a result waiting for Confirm', () => awaitingAcceptance()],
+    ['the next step waiting to be started', () => finished()],
+    [
+      'a workflow that ended',
+      (): WorkflowActionProjection => ({
+        ...finished(),
+        position: { kind: 'terminal', outcome: 'completed' },
+      }),
+    ],
+    [
+      'a Session the workflow moved past',
+      () => handedOffFrom({ step: 'review', attempt: 1, title: 'Review' }),
+    ],
+  ])('never polls %s', async (_case, projection) => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const { taskActions, read } = renderNotice(projection());
+    await read();
+    await settle();
+    const reads = taskActions.mock.calls.length;
+
+    act(() => {
+      vi.advanceTimersByTime(LONG_MS);
+    });
+    await settle();
+
+    expect(taskActions.mock.calls.length).toBe(reads);
+  });
+});
+
 describe('the Session’s attempts follow the workflow', () => {
   const open = [sessionAttempt({ finishedTurnId: undefined })];
   /** The next step (Review) started: its attempt 1 is the run's active one. */
@@ -1244,6 +1367,20 @@ describe('the Session’s attempts follow the workflow', () => {
     projectionRead(client, after());
 
     await waitFor(() => expect(refreshAttempts).toHaveBeenCalledOnce());
+  });
+
+  it('never reads them again when the read on the owner’s return shows the same run', async () => {
+    const { taskActions, refreshAttempts, read } = renderNotice(finished(), { attempts: open });
+    await read();
+    await settle();
+    const reads = taskActions.mock.calls.length;
+
+    tabBecomes('hidden');
+    ownerComesBack();
+    await waitFor(() => expect(taskActions.mock.calls.length).toBe(reads + 1));
+    await settle();
+
+    expect(refreshAttempts).not.toHaveBeenCalled();
   });
 
   it('never reads them again for what leaves the workflow as it was', async () => {

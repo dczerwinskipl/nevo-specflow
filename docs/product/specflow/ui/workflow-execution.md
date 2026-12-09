@@ -724,9 +724,9 @@ and optional details folded away; at most one icon.
   nothing to do here, so a flat entry in the conversation (below), not a notice above the Composer:
   the step title, "This step goes on in another session.", and **Go to the session** (a secondary
   action). A message sent in this Session then starts an ordinary conversation Turn (with no open
-  attempt here, the Runtime does not route it to the step), and the Composer's placeholder says so. While this state is shown, the notice
-  reads the projection again every 30 seconds (only that one query, not while the tab is hidden),
-  so it gives way once the step ends or comes back here.
+  attempt here, the Runtime does not route it to the step), and the Composer's placeholder says so. It is not polled: the
+  projection is read again when the owner comes back to the tab (below), so it gives way once the
+  step ends or comes back here.
 - **View-only** (the Session's `manage` capability is off): the step title and its state with Open
   the Task; no Resume agent, Check again or "resume with a message" line. The Session's own
   view-only line explains why.
@@ -852,13 +852,27 @@ same projection again, and the preview shows it from the shared cache.
 "Chat with Claude – it does not resume the step…": a message is a conversation with this Session's
 agent and never resumes the step or starts the next one. The notice itself does not repeat it.
 
-**The notice stays current without a global poll.** What finishes by itself is read again as the
-Now block polls: this attempt's own commit, the commit of its result waiting for confirmation, and
-a commit a next step's start waits for. Everything else changes when someone acts, possibly in
-another Session or browser tab, so while the notice shows an outcome or a moved-on line it reads
-the subject's projection again every 30 seconds (only that one query), as the "goes on in another
-Session" notice does: a start another tab already used turns into "Next: Review is in
-progress". A Turn starting or ending in the Session reads it again too.
+**The notice stays current without a global poll** (owner decision 2026-12-09). It reads only the
+subject's projection (the Now block's read), and only:
+
+- when the owner comes back to the tab (it becomes visible again), however fresh the last read: a
+  start another tab already used turns into "Next: Review is in progress". A hidden tab or a window
+  losing focus reads nothing;
+- when a Turn starts or ends in the Session, and after any command of the tab;
+- by polling only what finishes by itself, as the Now block polls (every 4 seconds): this attempt's
+  own commit, the commit of its result waiting for confirmation, and a commit a next step's start
+  waits for. No poll runs while the tab is hidden.
+
+| State                                                                                  | Read again                                  |
+| -------------------------------------------------------------------------------------- | ------------------------------------------- |
+| The result is being saved                                                              | every 4 s, and when the owner comes back    |
+| This Session's agent stopped                                                           | when the owner comes back                   |
+| A result waits for Confirm, or the next step waits to be started                       | when the owner comes back                   |
+| The step goes on in another Session, the workflow moved past this Session, or it ended | when the owner comes back, never on a timer |
+| The tab is hidden                                                                      | nothing                                     |
+
+A slow poll for the states waiting for the owner (stopped agent, Confirm, next step) is one
+setting, off. A read that shows the same execution never reads the Session again.
 
 **A start belongs to where it is offered, not to the outcome shown.** The dialog keeps the
 step it was opened for; if the projection changes while it is open or its start is sent, the dialog

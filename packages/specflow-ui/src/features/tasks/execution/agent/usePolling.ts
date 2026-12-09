@@ -5,13 +5,17 @@ export const POLL_MS = 4000;
 
 /**
  * Runs `tick` every few seconds while `active`, only while the page is visible (a hidden tab does
- * not poll), and stops as soon as `active` is false.
+ * not poll), and stops as soon as `active` is false. An interval of `false` never polls.
  */
-export function usePolling(active: boolean, tick: () => unknown, intervalMs = POLL_MS) {
+export function usePolling(
+  active: boolean,
+  tick: () => unknown,
+  intervalMs: number | false = POLL_MS,
+) {
   const latest = useRef(tick);
   latest.current = tick;
   useEffect(() => {
-    if (!active) {
+    if (!active || intervalMs === false) {
       return undefined;
     }
 

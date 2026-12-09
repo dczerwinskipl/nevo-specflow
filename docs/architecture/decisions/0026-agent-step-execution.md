@@ -399,13 +399,38 @@ journal once the attempt ended, so a client places what the attempt ended with a
 is derived from the run's attempt records and journals at read time; nothing new is stored. Only the
 latest 50 attempts of a Session are named (only their journals are read), so only those get a
 history entry. They are the workflow's, not live activity, and a read costs a workflow open (about
-85–110 ms measured with 5–50 attempts), so the live stream never reads or carries them: a client
+85–110 ms measured with 5–50 attempts of one Task, growing with the Specification's Tasks:
+below), so the live stream never reads or carries them: a client
 keeps the ones it read and reads the Session again when the subject's workflow projection shows a
 change of its execution (an attempt started, ended, taken over, rejected or confirmed, or the next
 step started), never on text, tool or Session metadata changes. Once more on opening the Session,
 when the first projection shows that the latest attempt's entry belongs in the history but its
 finishing Turn is not known yet (the attempt ended after the Session was read). Of overlapping
 reads, only the latest one applies.
+
+**When a Session reads the projection again** (owner decision 2026-12-09). The Session's notice
+reads the subject's workflow projection (`GET …/workflow/actions` of the Specification or the
+Task, the Now block's read): when the tab becomes visible again (TanStack Query
+`refetchOnWindowFocus: 'always'` on that query alone, whatever its 30 s freshness; the application
+default stays off, and TanStack Query v5 counts a tab becoming visible, not a window focus without
+it, so the two arriving together read once), when a Turn starts or ends in the Session, and after a
+command of the tab (its invalidation). It polls only what ends by itself: a commit being saved, or
+the commit a next step's start waits for, every 4 s, never in a hidden tab. A Session's stopped
+agent, a result waiting for Confirm and the next step waiting to be started wait for the owner:
+read on return only (a 30 s poll for exactly these states is one constant, `OWNER_WAIT_POLL_MS`,
+off). A step going on in another Session, a Session the workflow moved past and an ended workflow
+are never polled. A read showing the same execution never reads the Session again.
+
+Measured before deciding (real Runtime over HTTP, an Engine project in git with the shipped
+definitions, every Task with five ended agent attempts and their journals, the Session naming 50 of
+them, 30 reads after 3 warm-ups, Windows development machine; 200 Tasks is the most a
+Specification may hold):
+
+| Tasks | Specification projection median / p95 | Task projection median / p95 | Session read with `stepAttempts` median / p95 | fs operations per read (spec / task / Session) | git processes per read |
+| ----- | ------------------------------------- | ---------------------------- | --------------------------------------------- | ---------------------------------------------- | ---------------------- |
+| 10    | 97 / 106 ms                           | 92 / 111 ms                  | 363 / 385 ms                                  | 802 / 757 / 2948                               | 0                      |
+| 100   | 330 / 373 ms                          | 325 / 347 ms                 | 1167 / 1227 ms                                | 1972 / 1927 / 5828                             | 0                      |
+| 200   | 632 / 764 ms                          | 602 / 655 ms                 | 2227 / 2357 ms                                | 3272 / 3227 / 9028                             | 0                      |
 
 ### D19 — Stop, Return, Take over
 

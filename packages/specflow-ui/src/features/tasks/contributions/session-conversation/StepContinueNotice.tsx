@@ -32,10 +32,12 @@ import {
 } from './sessionStepState';
 
 /**
- * How often an old Session reads where its step goes on (only while it says so): that work ends
- * without anything happening in this Session, and nothing else reads it again here.
+ * The slow poll while the step waits for the owner here: this Session's agent stopped, a result
+ * waits for Confirm, or the next step waits to be started. Off: the projection is read again when
+ * the owner comes back to the tab, on each Turn of this Session and after any command of this tab.
+ * `30_000` turns a 30 s poll on for exactly these states.
  */
-export const ELSEWHERE_POLL_MS = 30_000;
+export const OWNER_WAIT_POLL_MS: number | false = false;
 
 /**
  * Above the Composer of a Session made for a workflow step (workflow-execution.md "Continue from
@@ -113,10 +115,14 @@ export function StepContinueNotice({
       commands.continueAttempt.reset();
     }
   });
-  // Where the step goes on is read again slowly while this Session says so: that work ends
-  // elsewhere, and only this one query is read.
-  const elsewhere = current && goesOnElsewhere(projection, sessionId, step.stepId);
-  usePolling(elsewhere, () => refetch(), ELSEWHERE_POLL_MS);
+  // This Session's stopped agent waits for the owner: read again when the owner comes back to the
+  // tab, slowly only when OWNER_WAIT_POLL_MS says so. Where the step goes on in another Session is
+  // read again only when the owner comes back.
+  usePolling(
+    ownAttempt && !needsPolling(projection) && !continueChecking,
+    () => refetch(),
+    OWNER_WAIT_POLL_MS,
+  );
   // While this notice says the agent cannot resume, a message must not try to resume it either:
   // the Composer keeps the draft and says why in its empty field.
   const resumable = ownAttempt ? continuableAttemptOf(projection) : undefined;

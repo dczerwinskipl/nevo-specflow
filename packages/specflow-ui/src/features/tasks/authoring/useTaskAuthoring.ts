@@ -8,14 +8,24 @@ import { useAppServices } from '../../../app/useAppServices';
 import { taskKeys } from '../queries';
 import { invalidateAfterTaskChange, taskAuthoringKeys } from './queries';
 
-/** What the owner may do with one Task now (lifecycle actions and the start blockers). */
-export function useTaskActions(specId: string, taskId: string, enabled = true) {
+/**
+ * What the owner may do with one Task now (lifecycle actions and the start blockers).
+ * `refetchOnWindowFocus: 'always'` reads it again whenever the tab becomes visible again, however
+ * fresh the last read.
+ */
+export function useTaskActions(
+  specId: string,
+  taskId: string,
+  enabled = true,
+  refetchOnWindowFocus: 'always' | false = false,
+) {
   const { taskAuthoringApi } = useAppServices();
 
   return useQuery({
     queryKey: taskAuthoringKeys.taskActions(specId, taskId),
     queryFn: ({ signal }) => taskAuthoringApi.taskActions(specId, taskId, signal),
     enabled,
+    refetchOnWindowFocus,
   });
 }
 

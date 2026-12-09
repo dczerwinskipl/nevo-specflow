@@ -7,10 +7,15 @@ import { useTaskActions } from '../../authoring/useTaskAuthoring';
 import { SPECIFICATION_NOW_HEADING } from '../../execution/specification/SpecificationWorkflow';
 import { TASK_NOW_HEADING } from '../../execution/TaskNow';
 
-/** The workflow projection of the Session's subject: its Task's, else its Specification's. */
+/**
+ * The workflow projection of the Session's subject: its Task's, else its Specification's. It is read
+ * again whenever the owner comes back to the tab (it becomes visible again), however fresh the last
+ * read: what another tab or Session did shows then, without a poll (workflow-execution.md "Continue
+ * from the agent's Session").
+ */
 export function useSubjectProjection(specId: string, taskId: string | undefined, enabled: boolean) {
-  const specification = useSpecificationActions(specId, enabled && taskId === undefined);
-  const task = useTaskActions(specId, taskId ?? '', enabled && taskId !== undefined);
+  const specification = useSpecificationActions(specId, enabled && taskId === undefined, 'always');
+  const task = useTaskActions(specId, taskId ?? '', enabled && taskId !== undefined, 'always');
 
   return taskId === undefined ? specification : task;
 }

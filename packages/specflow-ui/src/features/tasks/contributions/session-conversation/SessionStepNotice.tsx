@@ -10,7 +10,7 @@ import { usePolling } from '../../execution/agent/usePolling';
 import { EarlierAttemptEntry } from './EarlierAttemptEntry';
 import { movedOnLine } from './nextStep';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
-import { ELSEWHERE_POLL_MS, ElsewhereNotice, StepContinueNotice } from './StepContinueNotice';
+import { ElsewhereNotice, OWNER_WAIT_POLL_MS, StepContinueNotice } from './StepContinueNotice';
 import { outcomePlacement, StepOutcomeNotice } from './StepOutcomeNotice';
 import { useNextStepStart } from './useNextStepStart';
 import {
@@ -179,13 +179,17 @@ export function SessionStepNotice(made: SessionWorkflowNoticeContext) {
       refreshAttempts();
     }
   }, [execution, anchorMissing, refreshAttempts]);
-  // Anything else changes when someone acts, possibly in another Session or tab: while this notice
-  // (or the Session's latest entry) offers or describes what comes next, it is read again slowly.
-  usePolling(
-    !settling && projection !== undefined && (state === 'ended' || state === 'stale'),
-    () => refetch(),
-    ELSEWHERE_POLL_MS,
-  );
+  // Anything else changes when someone acts, possibly in another Session or tab: the projection is
+  // read again when the owner comes back to this tab (`useSubjectProjection`), never on a timer for
+  // a Session the workflow moved past or a workflow that ended. A result waiting for Confirm, or
+  // the next step waiting to be started, waits for the owner: slowly polled only when
+  // OWNER_WAIT_POLL_MS says so.
+  const waitsForOwner =
+    !settling &&
+    state === 'ended' &&
+    (projection?.position.kind === 'awaiting-confirmation' ||
+      projection?.position.kind === 'ready');
+  usePolling(waitsForOwner, () => refetch(), OWNER_WAIT_POLL_MS);
   // Run with agent belongs to this notice, not to the outcome it is offered in: the projection may
   // change while its dialog is open or its start is sent, and neither may be lost or redirected.
   const start = useNextStepStart({

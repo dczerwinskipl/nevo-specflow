@@ -25,6 +25,8 @@ import type { WorkflowDefinition, WorkStep } from '../definitions/model';
 import { assertNoAttemptCommitWait } from '../attempt-commit-admission';
 import { admitAgentTurn, assertOwnerStateCommitted } from './boundary';
 import { agentContextInSection, resolveStepProfile, stepContextInSection } from './context/read';
+import { withAttemptCommits } from './context/attempt-commits';
+import { PRIOR_WORK_BRIEF_LIMITS } from '../operations/prior-work';
 import type { AgentAttemptDependencies } from './dependencies';
 import {
   AGENT_ATTEMPT_JOURNAL_VERSION,
@@ -371,7 +373,14 @@ async function startInOperation(
 
     const binding = await bindTurn(dependencies, input, agent.taskContext?.digest);
 
-    return { kind: started.kind, subject, context: { ...started.context, agent }, binding };
+    // The commits of the agent attempts its prior work names, from their local journals.
+    const context = await withAttemptCommits(
+      dependencies.context,
+      started.context,
+      PRIOR_WORK_BRIEF_LIMITS,
+    );
+
+    return { kind: started.kind, subject, context: { ...context, agent }, binding };
   });
 }
 
@@ -545,7 +554,12 @@ export function readAgentTurnContext(
       );
     }
 
-    const context = await stepContextInSection(workflow, dependencies.context, input.subject);
+    const context = await stepContextInSection(
+      workflow,
+      dependencies.context,
+      input.subject,
+      PRIOR_WORK_BRIEF_LIMITS,
+    );
     const agent = context.agent!;
     assertBriefedContext(turn, agent.taskContext?.digest);
 

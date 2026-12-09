@@ -52,6 +52,41 @@ Readiness, Task facts and statuses are derived from these, never stored.
 - **Handoff.** The step context carries what the previous attempt handed over: its transition, result,
   feedback and artifacts, or the owner's feedback after a return.
 
+### Handoffs across a person's step, a return or a rejection
+
+The handoff is the last record's (`handoffOf`). Some records pass on what they received rather than
+replace it, and the step context then also carries the earlier handoff (`handoffTrail`,
+`operations/prior-work.ts`). A record **passes through** when it is:
+
+- the owner's return (a return record, or an attempt ended `returned`);
+- an attempt whose held result the owner rejected;
+- a person's finished attempt, whatever its feedback: the person's decision is the handoff itself
+  and is shown as such, and what they decided on still applies;
+- a wait step's attempt with no feedback.
+
+An agent's attempt (with any feedback) and a wait step's attempt with feedback (the Engine's account
+of escalated Tasks) **supersede**: the handoff before them is not carried. The trail is built from
+the record the handoff comes from (the active attempt left out): while that record passes through,
+the handoff it itself received (the last handoff among the records with a lower sequence) becomes
+the next entry, labelled `person`, `wait`, `return` or `rejection`, and the walk continues from that
+entry's record. It stops at the first record that supersedes (it is the last entry) and at the start
+of the run. An attempt of the active attempt's own step follows the same rule: a rejected or
+returned one passes through, so repeated rejections keep the review they all answered, and one that
+supersedes ends the walk, so a retry never receives remarks a newer review replaced. The only entry
+left out is the transition handoff of the step's previous attempt itself, which the step context
+shows on its own (`previousAttempt`); leaving it out never ends the walk early. The trail in the step
+context is complete; the agent brief shows its first 3 entries and says how many more there are,
+which `workflow context` prints.
+
+So the feedback that reaches a retry is the one that belongs to it: after review 1 fails,
+implement 2 and review 2 fails, implement 3 gets review 2 and no trail, because review 2 superseded
+review 1. After a review passes and a person's gate approves (with or without feedback), the next
+step gets the gate's decision as its handoff and the review behind it. After the owner rejects a held result, the step gets the
+rejection, the review that result was answering and, as its previous attempt, the rejected result.
+After review 1 fails and the owner rejects implement 2 and then implement 3, implement 4 gets the
+last rejection as its handoff, the earlier rejection and review 1 as its trail, and implement 3 as
+its previous attempt.
+
 ### Input and history bounds
 
 - **Input limits.** Finish and return input must fit the stored records. Feedback has at most 16 384

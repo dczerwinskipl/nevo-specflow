@@ -179,28 +179,39 @@ ai:
 ```
 
 An endpoint in the committed project configuration is used as it is, with no local confirmation:
-once `docs.search.semantic` is `true` and the endpoint is set (in either file), the first `search`,
-`semantic index` or Runtime start sends document sections (their text with the document's title, id,
-summary, scope, areas, tags and read_when) to it to embed them, and every search sends the query.
-Configure in `.nevo/config.yaml` only an endpoint every contributor may send the documentation to; a
-workstation that must not use it sets its own `baseUrl` and `model` in `.nevo/local/config.yaml`
-(`docs.search.semantic` is a project setting and cannot be turned off locally).
+once `docs.search.semantic` is enabled and the endpoint is set (in either file), the first
+`search`, `semantic index` or Runtime start sends document sections (their text with the document's
+title, id, summary, scope, areas, tags and read_when) to it to embed them, and every search sends
+the query. Configure in `.nevo/config.yaml` only an endpoint every contributor may send the
+documentation to; a workstation that must not use it sets `docs.search.semantic: false` or its own
+`baseUrl` and `model` in `.nevo/local/config.yaml`.
 
-The Runtime embeds only through the `ai.embeddings` of its own, trusted configuration (the two files
-of the checkout it runs in, normally Project Home). It never reads `ai.embeddings` from another
-checkout, so a branch's configuration can switch semantic search off for that workspace
-(`docs.search.semantic: false`) but never redirect where document text is sent. The CLI keeps using
-the configuration of the checkout it runs in. Semantic search is therefore on for a workspace only
-when that checkout opts in (`docs.search.semantic: true`) and the Runtime has a trusted
-`ai.embeddings` ([ADR 0022 section 3](../../architecture/decisions/0022-workspace-scoped-documentation-reader.md)).
-If a worktree's own local configuration points the CLI at a different endpoint or model than the
-Runtime's, the two index identities differ and the CLI and the Runtime rebuild each other's shared
-index of that checkout: searches answer lexically with `index-building` until a rebuild finishes.
+The Runtime embeds only through the `ai.embeddings` (and `ai.reranking`) of its own, trusted
+Project Home configuration (loaded at Runtime start; changing the endpoint requires a Runtime
+restart). It never reads `ai.embeddings` or `.nevo/local/config.yaml` from another checkout, so a
+branch's configuration can prohibit semantic search for that workspace
+(`docs.search.semantic: false`) but never redirect where document text is sent. Semantic search is
+enabled for a workspace when its checkout does not prohibit it (`false`), either the checkout's
+`docs.search.semantic` or Project Home's local `docs.search.semantic` enables it (with Project
+Home's local value able to enable when omitted or turn it off locally), and the Runtime has a
+trusted `ai.embeddings` ([ADR 0022 section 3](../../architecture/decisions/0022-workspace-scoped-documentation-reader.md)).
 
-The two files merge key by key, the local value winning; the example resolves to the remote
-endpoint and model with the project's `queryInstruction`. Either file alone may configure the
-endpoint. After merging, `baseUrl` and `model` are required; a minimal endpoint is
-`ai.embeddings: { baseUrl, model }`.
+In a linked worktree, the CLI keeps `docs.root`, `docs.yaml` and project-level
+`docs.search.semantic` checkout-specific, while inheriting Project Home's effective AI
+infrastructure (`ai.embeddings`, `ai.reranking`) and workstation `docs.search.semantic` by default
+so the CLI and Runtime share the same embedding space. A conscious, untracked worktree-local
+`.nevo/local/config.yaml` (not matching the Engine's unmodified Create copy) may override
+`docs.search.semantic`, `ai.embeddings` and `ai.reranking` for the CLI; if that override points the
+CLI at a different endpoint or model than the Runtime's, the two index identities differ and the
+CLI and Runtime rebuild each other's shared index of that checkout (`index-building` until a
+rebuild finishes).
+
+The layers merge key by key, higher layers winning; the example resolves to the remote endpoint and
+model with the project's `queryInstruction`. Whenever a higher layer changes `baseUrl` (under
+normalized URL comparison), any inherited `apiKeyEnv` from lower layers is dropped so credentials
+are never forwarded to a different endpoint unless the higher layer explicitly declares its own
+`apiKeyEnv`. Either file alone may configure the endpoint. After merging, `baseUrl` and `model` are
+required; a minimal endpoint is `ai.embeddings: { baseUrl, model }`.
 
 | Key                | Meaning                                                                                   | Default             |
 | ------------------ | ----------------------------------------------------------------------------------------- | ------------------- |
@@ -440,17 +451,22 @@ recorded probe vector (reproduced by this checkout's endpoint) and the fingerpri
 documentation settings (`docs.root`, `docs.yaml`, `docs.search.semantic`). Any difference copies
 nothing and the index is built normally. The copy is written like any other write of the index
 (writer lock, write admission), and the following refresh re-embeds only what differs (see
-[seeding](../cli/nevo-specflow-docs.md#semantic-status-and-semantic-index)). The worktree's own
-`.nevo/local/config.yaml` decides the endpoint for the CLI; a seed only happens when it matches the
-Project Home's. The Runtime seeds a workspace's missing index from Project Home the same way, with
-these differences: it starts on the first documentation request after a workspace corpus opens; it
-runs once per opened instance, so again after the instance is evicted or the settings change; it
-runs only with semantic search on; and it embeds the probe through the Runtime's trusted endpoint,
-not the worktree's local configuration.
+[seeding](../cli/nevo-specflow-docs.md#semantic-status-and-semantic-index)). Because the CLI in a
+linked worktree inherits Project Home's effective AI configuration by default (ignoring unmodified
+Create copies of `.nevo/local/config.yaml`), seeding matches automatically unless a conscious
+worktree-local CLI override changes the endpoint or model. The Runtime seeds a workspace's missing
+index from Project Home the same way, with these differences: it starts on the first documentation
+request after a workspace corpus opens; it runs once per opened instance, so again after the
+instance is evicted or the settings change; it runs only with semantic search on; and it embeds the
+probe through the Runtime's trusted endpoint, not the worktree's local configuration.
 
-The local configuration is gitignored, so a new linked worktree would have none: when the Engine
-creates a linked worktree it copies Project Home's `.nevo/local/config.yaml` into it when the
-worktree has none, and records the copy's SHA-256. Close deletes `.nevo/local/cache/` with the
-worktree, and deletes the local configuration only while it still matches that recorded copy. A
-local configuration that was edited, that the Engine did not copy, or that cannot be read stops Close until it is moved
-or deleted by hand, so a worktree's own settings are never lost silently.
+The local configuration is gitignored, so when the Engine creates a linked worktree it copies
+Project Home's `.nevo/local/config.yaml` into it when the worktree has none, and records the copy's
+SHA-256. For documentation commands, an unmodified Create copy is ignored so updates to Project
+Home's `ai.embeddings`, `ai.reranking` and local `docs.search.semantic` propagate to existing
+worktrees automatically; a consciously edited (untracked) local configuration overrides the CLI,
+and an unreadable local configuration or copy record fails explicitly. Close deletes
+`.nevo/local/cache/` with the worktree, and deletes the local configuration only while it still
+matches that recorded copy. A local configuration that was edited, that the Engine did not copy, or
+that cannot be read stops Close until it is moved or deleted by hand, so a worktree's own settings
+are never lost silently.

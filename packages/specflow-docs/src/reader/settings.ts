@@ -3,10 +3,10 @@
 // `docs.search.semantic` preference when provided. Other namespaces are not read, so an `ai:`
 // block of a worktree can neither fail the read nor reach an embedding endpoint (ADR 0022).
 
-import { lstatSync, statSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { DocsConfigError, DocsLinkRejectedError } from '../errors';
+import { DocsConfigError } from '../errors';
 import { DOCS_FILE_NAME, type CorpusSettings, type DocsFileSettings } from '../config/docs-file';
 import {
   parseLocalDocsSemantic,
@@ -14,7 +14,7 @@ import {
   resolveSemanticEnabled,
   type DocsSettings,
 } from '../config/docs-settings';
-import { loadDocsFile, readTopLevel } from '../config/load-docs-settings';
+import { loadDocsFile, readTopLevel, rejectLink } from '../config/load-docs-settings';
 import { corpusSettingsFingerprint } from '../config/settings-fingerprint';
 
 export type CheckoutDocsSettings =
@@ -119,17 +119,4 @@ export function readCheckoutDocsSettings(
     corpus,
     fingerprint: corpusSettingsFingerprint(corpus, docs.search.semantic),
   };
-}
-
-/** Throw when any segment of `segments` below `base` exists and is a symbolic link or junction. */
-function rejectLink(base: string, segments: readonly string[]): void {
-  let current = base;
-  for (const segment of segments) {
-    current = join(current, segment);
-    if (lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) {
-      throw new DocsLinkRejectedError(
-        `${segments.join('/')} must not be a symbolic link or junction (${segment}).`,
-      );
-    }
-  }
 }

@@ -194,21 +194,27 @@ workspace response carries the bound `workspaceId`.
   CLI, without cross-worktree disclosure.
 - Project-scoped access is a tightening: Specification- or Session-scoped users who could search the
   documentation no longer can.
-- A worktree's branch cannot change where the Runtime sends documentation; it can only turn
-  semantic search off. The CLI in a worktree still uses that worktree's configuration, as everywhere
-  else.
+- A worktree's branch cannot change where the Runtime sends documentation; it can only prohibit
+  semantic search (`docs.search.semantic: false`). In a linked worktree, the CLI inherits Project
+  Home's effective AI infrastructure (`ai.embeddings`, `ai.reranking`) and workstation
+  `docs.search.semantic` by default, while allowing a conscious, untracked worktree-local
+  `.nevo/local/config.yaml` override.
 - Each worktree costs a disk copy of the index; re-embedding is limited to what differs from
   Project Home when the identity matches.
 - An invalid document no longer hides the rest of the documentation, and `docs check` remains the
   gate that reports it.
-- The CLI and the Runtime in one checkout share its index. They agree while the checkout's local
-  configuration is the copy the Engine placed there from Project Home; when either side is changed
-  so that their embedding identities differ, whichever writes next rebuilds the index. This is
-  accepted and visible as `index-building`; there is no coordination mechanism for it.
+- The CLI and the Runtime in one checkout share its index. Because both default to Project Home's
+  effective AI configuration (ignoring unmodified historical Create copies of
+  `.nevo/local/config.yaml`), they agree on the embedding space by default; only when a conscious
+  worktree-local CLI override changes the endpoint or model (or before a Runtime restart after
+  changing Project Home's endpoint) do their identities differ, in which case whichever writes next
+  rebuilds the index. This is accepted and visible as `index-building`; there is no coordination
+  mechanism for it.
 - The CLI and the Runtime spawn one `git check-ignore` per index write batch; this is accepted for
   correctness.
-- Worktrees created before this change have no copied local configuration; their CLI searches have
-  no workstation endpoint until it is added.
+- Worktrees created manually (`git worktree add`) or before a Project Home endpoint was configured
+  automatically inherit Project Home's effective AI configuration and local `docs.search.semantic`
+  preference without requiring manual file copies.
 - Deferred: related suggestions, live filesystem events, Specification and code corpora, a shared
   embedding cache, an HTTP status endpoint and detailed status, local images, `ETag`/`304`, and a
   branch label in the picker.

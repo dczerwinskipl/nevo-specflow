@@ -9,9 +9,22 @@ import { join } from 'node:path';
 
 import { parse } from 'yaml';
 
-import { DocsConfigError } from '../errors';
+import { DocsConfigError, DocsLinkRejectedError } from '../errors';
 import { parseDocsConfiguration, type DocsConfiguration } from './docs-configuration';
 import { DOCS_FILE_NAME, parseDocsFile, type DocsFileSettings } from './docs-file';
+
+/** Throw when any segment of `segments` below `base` exists and is a symbolic link or junction. */
+export function rejectLink(base: string, segments: readonly string[]): void {
+  let current = base;
+  for (const segment of segments) {
+    current = join(current, segment);
+    if (lstatSync(current, { throwIfNoEntry: false })?.isSymbolicLink()) {
+      throw new DocsLinkRejectedError(
+        `${segments.join('/')} must not be a symbolic link or junction (${segment}).`,
+      );
+    }
+  }
+}
 
 /** Matches Engine's `LocalConfigCopyState` without coupling `@nevo/specflow-docs` to the Engine. */
 export type WorktreeLocalConfigState =
@@ -22,6 +35,10 @@ export interface DocsConfigPaths {
   readonly projectConfigPath: string;
   /** `.nevo/local/config.yaml` of the current checkout. */
   readonly localConfigPath: string;
+  /** Current checkout root, used for full-path symlink/junction checks when present. */
+  readonly root?: string;
+  /** Project Home root when running in a linked worktree, used for full-path symlink checks. */
+  readonly homeRoot?: string;
   /**
    * When running in a linked worktree, Project Home's `.nevo/config.yaml` and
    * `.nevo/local/config.yaml` provide the default effective AI infrastructure and workstation
@@ -89,6 +106,15 @@ export function loadDocsSettings(paths: DocsConfigPaths): DocsConfiguration {
       paths.localConfigState === 'changed' ||
       paths.localConfigState === 'unrecorded' ||
       paths.localConfigState === undefined;
+
+    if (paths.homeRoot !== undefined) {
+      rejectLink(paths.homeRoot, ['.nevo', 'config.yaml']);
+      rejectLink(paths.homeRoot, ['.nevo', 'local', 'config.yaml']);
+    }
+
+    if (useWorktreeLocal && paths.root !== undefined) {
+      rejectLink(paths.root, ['.nevo', 'local', 'config.yaml']);
+    }
 
     return parseDocsConfiguration({
       project: readTopLevel(paths.projectConfigPath),

@@ -1117,13 +1117,53 @@ describe('where the Session’s notice shows', () => {
     expect(history()).toEqual([]);
   });
 
-  it('keeps an earlier attempt’s notice where it was once the next step ran in this Session', async () => {
+  /** The subject's history: this Session's Implementation 2, then `after` (the next record). */
+  const historyWith = (after: Record<string, unknown>) => () =>
+    Promise.resolve({
+      subject: { kind: 'task' as const, specId: SPEC, taskId: TASK },
+      items: [
+        // The Review this Session ran later, after whatever came first.
+        {
+          kind: 'attempt' as const,
+          sequence: 9,
+          step: 'review',
+          stepTitle: 'Review',
+          attempt: 2,
+          startedAt: '2026-11-14T11:00:00Z',
+          actor: agentActor,
+        },
+        { sequence: 3, ...after },
+        {
+          kind: 'attempt' as const,
+          sequence: 2,
+          step: 'implement',
+          stepTitle: 'Implementation',
+          attempt: 2,
+          startedAt: '2026-11-14T08:00:00Z',
+          endedAt: '2026-11-14T09:00:00Z',
+          actor: agentActor,
+          outcome: { kind: 'transition' as const, transition: 'done', artifacts: [] },
+          transitionLabel: 'Done',
+        },
+      ],
+    }) as ReturnType<WorkflowExecutionApi['history']>;
+  const reviewBy = (actor: Record<string, unknown>) => ({
+    kind: 'attempt',
+    step: 'review',
+    stepTitle: 'Review',
+    attempt: 1,
+    startedAt: '2026-11-14T09:10:00Z',
+    actor,
+  });
+  /** This Session's Implementation 2 (finished in Turn 1), then its Review, still open. */
+  function renderEarlier(after: Record<string, unknown>) {
     const earlier = sessionAttempt({
       attemptId: '1b2c3d4e-0000-4000-8000-000000000001',
       finishedTurnId: 'turn-1',
     });
-    const review = sessionAttempt({ stepId: 'review', stepTitle: 'Review', attempt: 1 });
-    const { history } = renderNotice(
+    const review = sessionAttempt({ stepId: 'review', stepTitle: 'Review', attempt: 2 });
+
+    return renderNotice(
       {
         ...finished(),
         position: {
@@ -1135,35 +1175,62 @@ describe('where the Session’s notice shows', () => {
             purpose: 'Review of the change.',
             executors: ['agent'],
           },
-          attempt: { number: 1, startedAt: '2026-11-14T09:20:00Z', actor: agentActor },
+          attempt: { number: 2, startedAt: '2026-11-14T11:00:00Z', actor: agentActor },
           exits: [],
         },
       },
       {
         attempts: [earlier, { ...review, finishedTurnId: undefined }],
-        history: () =>
-          Promise.resolve({
-            subject: { kind: 'task', specId: SPEC, taskId: TASK },
-            items: [
-              {
-                kind: 'attempt',
-                sequence: 2,
-                step: 'implement',
-                stepTitle: 'Implementation',
-                attempt: 2,
-                startedAt: '2026-11-14T08:00:00Z',
-                endedAt: '2026-11-14T09:00:00Z',
-                outcome: { kind: 'transition', transition: 'done', artifacts: [] },
-                transitionLabel: 'Done',
-              },
-            ],
-          }),
+        history: historyWith(after),
       },
     );
+  }
+
+  it('keeps an earlier attempt’s notice where it was, and says nothing more when the next step ran here', async () => {
+    const { history } = renderEarlier(reviewBy(agentActor));
 
     expect(history()).toHaveLength(1);
-    expect(await within(history()[0]!).findByTitle('Implementation · Done')).toBeTruthy();
-    expect(within(history()[0]!).getByText('Then here: Review')).toBeTruthy();
+    const entry = history()[0]!;
+    expect(await within(entry).findByTitle('Implementation · Done')).toBeTruthy();
+    // The result comes from the history the hand-off is read from: nothing more is said.
+    expect(within(entry).queryByText(/Handed|Returned/)).toBeNull();
+    expect(within(entry).queryByRole('button')).toBeNull();
+  });
+
+  it('names the step it was handed off to in another Session, its role and the way there', async () => {
+    const { history, pushed } = renderEarlier(
+      reviewBy({
+        class: 'agent',
+        details: { archetype: 'solution-designer', provider: 'claude', sessionId: 's-other' },
+      }),
+    );
+
+    const entry = history()[0]!;
+    expect(await within(entry).findByText('Handed off to: Review')).toBeTruthy();
+    expect(within(entry).getByText('Solution designer')).toBeTruthy();
+    fireEvent.click(within(entry).getByRole('button', { name: 'Open session' }));
+
+    await waitFor(() => expect(pushed).toEqual(['/sessions/s-other?collection=current']));
+  });
+
+  it('says the step was handed back to the owner', async () => {
+    const { history } = renderEarlier(
+      reviewBy({ class: 'human', details: { actorId: 'owner', trust: 'local' } }),
+    );
+
+    const entry = history()[0]!;
+    expect(await within(entry).findByText('Handed back to you: Review')).toBeTruthy();
+    expect(within(entry).queryByRole('button')).toBeNull();
+  });
+
+  it('says the owner returned the work to an earlier step', async () => {
+    const { history } = renderEarlier({
+      kind: 'return',
+      at: '2026-11-14T09:10:00Z',
+      to: 'implement',
+    });
+
+    expect(await within(history()[0]!).findByText('Returned to Implementation')).toBeTruthy();
   });
 });
 

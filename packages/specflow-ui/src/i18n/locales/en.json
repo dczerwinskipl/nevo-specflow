@@ -3512,8 +3512,9 @@
       "history": {
         "label": "{{step}}, attempt {{attempt}}",
         "ended": "Attempt {{attempt}} ended",
-        "nextHere": "Then here: {{step}}",
-        "nextAttemptHere": "Then here: {{step}}, attempt {{attempt}}"
+        "handedTo": "Handed off to: {{step}}",
+        "handedToYou": "Handed back to you: {{step}}",
+        "openSession": "Open session"
       },
       "result": {
         "title": "Result",

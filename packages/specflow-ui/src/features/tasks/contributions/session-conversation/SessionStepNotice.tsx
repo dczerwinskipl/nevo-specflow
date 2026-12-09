@@ -241,7 +241,7 @@ export function SessionStepHistoryEntry(made: SessionWorkflowHistoryContext) {
   if (latestSessionAttempt(attempts, step.taskId)?.attemptId !== attemptId) {
     const next = attempts.slice(index + 1).find((candidate) => candidate.taskId === step.taskId);
 
-    return next ? <EarlierAttemptEntry context={context} attempt={own} next={next} /> : null;
+    return next ? <EarlierAttemptEntry context={context} attempt={own} /> : null;
   }
 
   if (!projection || placementOf(state, projection, context, attempt) !== 'history') {

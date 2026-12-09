@@ -764,8 +764,20 @@ in the loaded conversation (the Turn's outcome, the last thing a settled Turn wr
 Turn is older history, or the loaded window stops inside it, the entry appears once its end is
 read; it never shows mid-Turn, and nothing pages history to show it.
 Once the owner continues the Session for another step (or the step again), the earlier attempt's
-entry stays at the end of its Turn, as it was then ("Implementation · Done", "Then here: Review"),
-and only the latest attempt has the notice that acts. Four states are worded apart, and "done" or "completed" is never said before the
+entry stays at the end of its Turn and only the latest attempt has the notice that acts (owner
+decision 2026-12-09). The entry says what the attempt finished, with what result
+("Implementation · Done"), and where the workflow handed the work right after it: the subject's
+next record in its workflow history, never merely the next attempt this Session ran:
+
+- the next step ran in **another agent's Session**: "Handed off to: Review", the step's role
+  ("Solution designer", from the attempt's archetype) and **Open session**, a link-style action;
+- the next step ran **in this Session**: nothing more; the brief below says what comes now;
+- the next step went **back to the owner** (their own attempt): "Handed back to you: Review";
+- the owner **returned** the work to an earlier step: "Returned to Implementation".
+
+It is derived from the subject's workflow history the entry already reads (the attempts' order and
+actors, whose agent records name their Session); nothing new is read or stored. In Polish the UI
+calls a workflow attempt "próba" everywhere (the brief's header "Review · próba 3" included). Four states are worded apart, and "done" or "completed" is never said before the
 workflow took the result:
 
 - **The agent finished, its work is being saved** ("Implementation · The agent finished", "Saving

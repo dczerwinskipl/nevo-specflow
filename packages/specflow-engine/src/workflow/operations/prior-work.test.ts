@@ -527,7 +527,7 @@ describe('attempt commits', () => {
       attemptCommits: (_specId: string, ids: readonly string[]) => {
         batches.push([...ids]);
 
-        return Promise.resolve(new Map(ids.map((id) => [id, { state: 'none' }])));
+        return Promise.resolve(new Map(ids.map((id) => [id, { state: 'none' as const }])));
       },
     };
 

@@ -1,10 +1,9 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
-import { BackLink, LocationLink } from './LocationLink';
+import { BackLink, flowBackClassName, LocationLink } from './LocationLink';
 import {
   Breadcrumbs,
   BreadcrumbItem,
   cn,
-  hitAreaClassName,
   Icon,
   Typography,
   WorkspaceHeader,
@@ -350,11 +349,6 @@ export function ViewPageTitle({
   );
 }
 
-const flowBackButtonClassName = [
-  'inline-flex min-w-0 items-center gap-1.5 text-content-secondary outline-none focus-visible:outline-2 focus-visible:outline-focus-ring disabled:opacity-50',
-  hitAreaClassName,
-].join(' ');
-
 function FlowBackContent({ children }: { children: ReactNode }) {
   return (
     // One flex row: the DS Link wraps its children in a label span, so the icon and text must
@@ -393,12 +387,7 @@ export function FlowBack<TLink>({
           <FlowBackContent>{label}</FlowBackContent>
         </BackLink>
       ) : (
-        <button
-          type="button"
-          className={flowBackButtonClassName}
-          disabled={disabled}
-          onClick={onBack}
-        >
+        <button type="button" className={flowBackClassName} disabled={disabled} onClick={onBack}>
           <FlowBackContent>{label}</FlowBackContent>
         </button>
       )}

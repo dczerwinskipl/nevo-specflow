@@ -28,6 +28,21 @@ related:
 - [Submission, progress and return paths](specification-create-progress.md): immutable operation identity,
   status monitoring, progress steps and reopening the retained draft.
 
+## Form presentation
+
+Both creation paths keep the body Back to ways to start immediately above the focusable H1,
+without introductory copy or section dividers. Name and goal stay together; archetype controls stay
+with their document choices. The existing Agent section and its availability rules are unchanged.
+The first scan is name/goal and archetype, then agent (when applicable) and workspace decisions.
+
+Workspace summaries sit directly below the workspace choices without an accent container or a stack
+of info icons. Neutral facts use supporting text; uncommitted changes and target drift keep warning
+indicators. The selected branch appears in the current-folder tile or existing-workspace picker;
+commit copy refers to that branch instead of repeating it. Shared changes/history, unmanaged
+workspaces and inherited targets remain visible. New workspace keeps its three decision rows.
+Long branch values wrap in rows/options; a shortened picker value can be read in full by opening
+its keyboard- and touch-accessible option list. No punctuation is appended to the selected branch.
+
 ## User choices
 
 Creating a Specification requires a title (maximum 200 characters at HTTP). The three placement
@@ -41,15 +56,15 @@ the end), in a bar as high as the navigation's account row; only the form above 
 went wrong after a submit is explained at the end of the form, above that action.
 
 **Layout.** The form is shown in the Focused frame (the design-system Bounded workspace rule). It is
-one column below a 992 px form column (`62rem`) and two columns from it. The threshold is a container
+one column below a 832 px form column (`52rem`) and two columns from it. The threshold is a container
 query on the form column, never a viewport breakpoint: whether the navigation is open or closed,
-at any window width or zoom, the form is two columns exactly when its column is at least 992 px
+at any window width or zoom, the form is two columns exactly when its column is at least 832 px
 wide (a phone or 200% zoom is always one column). The left
 column holds what is created: the name, the goal and the archetype with its documents. The right
 column holds where it is created: the workspace place and its Git settings. DOM order is the reading
 and keyboard order: Tab moves through the whole left column, then the right column, then the Create
 button. Below the threshold the form keeps its reading column (`content-form`, left-aligned); from it
-the form grows to at most two control widths and the gap between them (72rem), left-aligned, and the
+the form grows to at most two control widths and the gap between them (70rem), left-aligned, and the
 Create button still ends on the form's edge. There is no preview panel and no Secondary. Controls
 keep their maximum widths however wide the frame is: text inputs and text areas, the Git rows and
 their fields, and the agent's fields and the Agent section's intro stop at about 34rem. In two
@@ -65,7 +80,8 @@ form's order (the name, the archetype, then the workspace and Git fields: the ti
 workspace, Start from, Merge into, the slug, the branch name), brought into view with its message.
 The pinned footer sits under the scrolling form, never over it, so a field in view is never
 covered.
-The footer hint has a quiet **Go to the field** action that does the same. With several problems at
+The footer shows the blocking reason once as a quiet action that leads to the field; it does not
+repeat a separate **Go to the field** or **Enter the name** instruction. With several problems at
 once it always leads to the first one in that order. Fields validate inline with `aria-invalid` and
 a message tied to them by `aria-describedby`; a missing value (the empty name, an empty picker) is
 flagged only once the owner typed and left the field empty, or tried Create, never before. A reason

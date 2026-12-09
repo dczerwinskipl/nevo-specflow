@@ -1,7 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { isHttpClientError } from '@nevo/http-client';
 import { useTranslation } from 'react-i18next';
-import { Separator, Typography, cn, useWorkspaceCapabilities } from '@nevo/ui';
+import { Typography, cn, useWorkspaceCapabilities } from '@nevo/ui';
 import type { DemoCatalogue } from '@nevo/specflow-contracts/demo';
 import { FlowBack } from '../../../../app/navigation/ApplicationLocation';
 import { useAppServices } from '../../../../app/useAppServices';
@@ -336,11 +336,6 @@ export function CreateDemoForm({
       showRequired={tried}
     />,
   ].filter(Boolean);
-  const separated = (sections: ReactNode[], column: string) =>
-    sections.flatMap((section, index) => [
-      index > 0 ? <Separator key={`separator-${column}-${index}`} /> : null,
-      section,
-    ]);
   // Under the last section, in the scrolling form: what went wrong and how to go on. The pinned
   // footer stays one line; a failure is revealed here (`useRevealFailure`).
   const failureRegion = (
@@ -424,7 +419,7 @@ export function CreateDemoForm({
         />
       }
     >
-      <div className={cn('grid gap-8', createFormWidth)}>
+      <div className={cn('grid gap-6', createFormWidth)}>
         <CreateFormHeader
           headingRef={headingRef}
           lead={
@@ -435,13 +430,10 @@ export function CreateDemoForm({
             />
           }
           heading={t('create.heading.specification')}
-          subheading={t('create.subheading.withArchetype')}
         />
         <div className={createFormColumns}>
-          <div className={createFormColumn}>{separated(whatSections, 'what')}</div>
-          {/* Between the stacked columns only: side by side, the gap separates them. */}
-          <Separator className="@min-[62rem]:hidden" />
-          <div className={createFormColumn}>{separated(whoAndWhereSections, 'who')}</div>
+          <div className={createFormColumn}>{whatSections}</div>
+          <div className={createFormColumn}>{whoAndWhereSections}</div>
         </div>
         {failureRegion}
         {region}

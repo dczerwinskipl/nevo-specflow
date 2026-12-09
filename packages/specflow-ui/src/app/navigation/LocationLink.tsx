@@ -1,6 +1,12 @@
 import { forwardRef, type AnchorHTMLAttributes } from 'react';
 import { createLink } from '@tanstack/react-router';
-import { cn, hitAreaBlockClassName, Link } from '@nevo/ui';
+import { cn, hitAreaBlockClassName, Link, linkVariants } from '@nevo/ui';
+
+/** Shared link/button treatment for a body Back, including local flow steps. */
+export const flowBackClassName = cn(
+  linkVariants({ layout: 'standalone', tone: 'muted' }),
+  'min-w-0 gap-1.5 outline-none focus-visible:outline-2 focus-visible:outline-focus-ring active:bg-surface-hover disabled:pointer-events-none disabled:opacity-50',
+);
 /**
  * Breadcrumbs own current-page semantics; ancestors still use canonical router links. The block-axis
  * hit area lifts the one-line label to the target-size floor without changing how it looks.
@@ -37,7 +43,7 @@ export const BackLink = createLink(
         ref={ref}
         layout="standalone"
         tone="muted"
-        className={cn('min-w-0 gap-1.5', className)}
+        className={cn(flowBackClassName, className)}
         aria-current={undefined}
       />
     );

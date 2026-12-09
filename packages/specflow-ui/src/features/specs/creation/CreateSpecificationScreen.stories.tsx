@@ -684,15 +684,14 @@ export const SingleModeModel: Story = {
     await expect(canvas.getByText(/Agent pracuje w trybie/)).toBeVisible();
   },
 };
-export const SeparatorsOnlyBetweenRenderedSections: Story = {
+export const CompactSectionsKeepOnlyTheFooterDivider: Story = {
   play: async ({ canvas, userEvent }) => {
     await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
-    // Manual mode has no agent section: basics | archetype | git, then the divider above the pinned
-    // footer.
-    await expect(canvas.getAllByRole('separator')).toHaveLength(3);
+    // Whitespace groups the form; only the pinned footer retains its divider.
+    await expect(canvas.getAllByRole('separator')).toHaveLength(1);
     await userEvent.click(canvas.getByRole('button', { name: /Wróć do sposobów rozpoczęcia/ }));
     await userEvent.click(canvas.getByRole('button', { name: /Z agentem/ }));
-    await expect(canvas.getAllByRole('separator')).toHaveLength(4);
+    await expect(canvas.getAllByRole('separator')).toHaveLength(1);
   },
 };
 
@@ -1082,7 +1081,7 @@ export const WorkspaceSectionGeometryInTheForm: Story = {
         canvas.getByRole('radio', { name }).closest('label')!.getBoundingClientRect(),
       ) as [DOMRect, DOMRect, DOMRect];
     // One column wide enough (below the two-column threshold): three equal tiles on one row.
-    await settle(1200);
+    await settle(800);
     const [a, b, c] = tileRects();
     await expect(Math.abs(a.top - c.top)).toBeLessThan(1);
     await expect(Math.abs(a.width - b.width)).toBeLessThan(1);
@@ -1522,7 +1521,7 @@ export const RefetchInvalidatingAChangedRowFlagsItsField: Story = {
   },
 };
 
-/* A3 Create: two columns from a 992 px form column, and a blocked Create that leads to its field. */
+/* A3 Create: two columns from a 832 px form column, and a blocked Create that leads to its field. */
 const formColumn = (canvas: Canvas) =>
   canvas
     .getByRole('heading', { name: 'Nowa specyfikacja' })
@@ -1534,15 +1533,15 @@ const sideBySide = (canvas: Canvas, rightStart = 'Miejsce pracy') => {
   return place.left > name.right && place.top < name.bottom + 40;
 };
 
-export const TwoColumnsFromA992PxFormColumn: Story = {
+export const TwoColumnsFromA832PxFormColumn: Story = {
   render: () => <Fixture />,
   parameters: { a11y: { test: 'off' } },
   play: async ({ canvas, userEvent }) => {
     await openManualForm(canvas, userEvent);
-    // The frame follows the window 1:1 below its maximum: find the window of a 992 px form column.
+    // The frame follows the window 1:1 below its maximum: find the window of a 832 px form column.
     for (const [column, columns] of [
-      [992, true],
-      [991, false],
+      [832, true],
+      [831, false],
     ] as const) {
       // Converge on the window whose form column is exactly this wide.
       let viewport = 1300;
@@ -1651,7 +1650,9 @@ export const BlockedCreateLeadsToTheFirstFaultyFieldAndSendsNothing: Story = {
     ).toBeVisible();
     // The footer's own action does the same.
     name.focus();
-    await userEvent.click(canvas.getByRole('button', { name: 'Przejdź do pola' }));
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Wpisz nazwę gałęzi albo użyj „Przywróć domyślne”.' }),
+    );
     await waitFor(() => expect(branch).toHaveFocus());
     await expect(createRequests).toHaveLength(0);
   },
@@ -1674,7 +1675,9 @@ export const LedFieldStaysClearOfThePinnedFooterOnMobile: Story = {
       scroller.getBoundingClientRect().bottom - 1,
     );
     scroller.scrollTop = 0;
-    await userEvent.click(canvas.getByRole('button', { name: 'Przejdź do pola' }));
+    await userEvent.click(
+      canvas.getByRole('button', { name: 'Wpisz nazwę gałęzi albo użyj „Przywróć domyślne”.' }),
+    );
     await waitFor(() => expect(branch).toHaveFocus());
     const error = canvas.getByText(/^Wpisz nazwę gałęzi/, { selector: '.field-error' });
     // The led field and its message are brought into the scroll viewport, which ends above the footer.

@@ -219,12 +219,21 @@ describe('a blocked Create on a project Runtime', () => {
     expect(onProjectStarted).not.toHaveBeenCalled();
   });
 
-  it('the footer names the reason and offers "Enter the name", which does the same', async () => {
+  it('the footer shows one actionable reason, which leads to the invalid field', async () => {
     renderProject();
     await formReady();
     const footer = document.querySelector('footer')!;
-    expect(within(footer).getByText('Enter a name to create the specification.')).toBeTruthy();
-    fireEvent.click(within(footer).getByRole('button', { name: 'Enter the name' }));
+    expect(within(footer).getAllByText('Enter a name to create the specification.')).toHaveLength(
+      1,
+    );
+    expect(within(footer).queryByRole('button', { name: 'Enter the name' })).toBeNull();
+    const description = createButton().getAttribute('aria-describedby')!;
+    expect(document.getElementById(description)?.textContent).toBe(
+      'Enter a name to create the specification.',
+    );
+    fireEvent.click(
+      within(footer).getByRole('button', { name: 'Enter a name to create the specification.' }),
+    );
     await waitFor(() => expect(document.activeElement).toBe(nameField()));
   });
 
@@ -279,7 +288,9 @@ describe('a blocked Create in the demo', () => {
     fireEvent.submit(nameField().form!);
     await waitFor(() => expect(document.activeElement).toBe(nameField()));
     submit.focus();
-    fireEvent.click(screen.getByRole('button', { name: 'Enter the name' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Enter a name to create the specification.' }),
+    );
     await waitFor(() => expect(document.activeElement).toBe(nameField()));
 
     expect(create).not.toHaveBeenCalled();

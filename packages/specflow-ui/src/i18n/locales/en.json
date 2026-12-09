@@ -534,9 +534,6 @@
     "heading": {
       "specification": "New specification"
     },
-    "subheading": {
-      "withArchetype": "Name the work, choose the archetype that matches it and where it lives."
-    },
     "agent": {
       "initialTitle": "Initial agent session",
       "introInitial": "Choose the executor of the first Spec Writer session. Later sessions can use other agents.",
@@ -744,7 +741,6 @@
     "workspace": {
       "heading": "Workspace",
       "enableGit": "New workspace requires Git. A project maintainer can set git.enabled: true in the Project Home’s .nevo/config.yaml, commit the configuration, then refresh the options.",
-      "intro": "Choose where the specification and its changes will live.",
       "refreshOptions": "Refresh workspace options",
       "refreshOptionsAction": "Refresh options",
       "refreshing": "Refreshing options…",
@@ -841,8 +837,7 @@
         "commit": "Commit"
       },
       "main": {
-        "onBranch": "The specification will be created on branch <branch/>. We do not create a new branch or worktree and do not switch the current branch.",
-        "noBranch": "The specification will be created in the current folder. We do not create a new branch or worktree."
+        "noBranch": "The specification will be created in the current folder, without a new branch, worktree or branch switch."
       },
       "inherited": {
         "pinned": "Merges into the workspace on <branch/>, set when this workspace was created.",
@@ -856,8 +851,6 @@
         "placeholder": "Choose a workspace",
         "unmanaged": "Not managed by Nevo",
         "outside": "Outside Nevo",
-        "joins": "The specification will join <branch/>.",
-        "joinsNoBranch": "The specification will join this workspace.",
         "unmanagedNote": "This workspace was added outside Nevo and is not managed by it."
       },
       "errors": {
@@ -952,9 +945,6 @@
         "noteNoTarget": "No project target is configured, so closing the work will need one. Creation is not blocked."
       },
       "folderWillBeCreated": "Created together with the workspace.",
-      "commit": {
-        "willCommit": "The specification files will be committed to branch <branch/>."
-      },
       "protectedSuggestion": {
         "text": "A new workspace is not affected by protected branches.",
         "action": "Use New workspace"

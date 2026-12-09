@@ -19,10 +19,12 @@ import {
   unavailableProviders,
 } from '../../../sessions/start/catalogue/providerDescriptors.stories-support';
 import { providerLimitsScenario } from '../../../sessions/limits/providerLimits.stories-support';
+import { settleViewport } from '../../../../test-support/viewportSettle.stories-support';
 import { CreateSpecificationScreen } from '../CreateSpecificationScreen';
 import { catalogue as storyCatalogue } from '../options/creationCatalogue.stories-support';
 import {
   createOptionsWireFixture,
+  type OptionsVariant,
   workspaceApiFixture,
 } from '../options/creationOptions.stories-support';
 import { createSessionOperationStorage } from '../operation/createOperationStorage';
@@ -44,11 +46,13 @@ function Fixture({
   admission = {},
   admissionFails = false,
   limits = { items: [] },
+  optionsVariant = 'default',
   onProjectStarted = () => undefined,
 }: {
   providers?: ProviderDescriptor[];
   /** The providers' account limits the agent tiles read (none by default). */
   limits?: ProviderLimits;
+  optionsVariant?: OptionsVariant;
   /** What the project says about starting a new agent now (its limit of agents at once). */
   admission?: AgentAdmissionCheck;
   /** The project's limit cannot be checked (the Runtime does not answer). */
@@ -62,11 +66,11 @@ function Fixture({
 
     return createSpecFlowAppServices({
       runtimeInfoApi: { getInfo: () => Promise.resolve({ dataMode: 'project' }) },
-      workspaceApi: workspaceApiFixture('default'),
+      workspaceApi: workspaceApiFixture(optionsVariant),
       projectCreationApi: {
         ...defaults.projectCreationApi,
         archetypes: () => Promise.resolve(catalogue),
-        createOptions: () => Promise.resolve(createOptionsWireFixture('default')),
+        createOptions: () => Promise.resolve(createOptionsWireFixture(optionsVariant)),
         agentAdmission: () =>
           admissionFails ? Promise.reject(new Error('unavailable')) : Promise.resolve(admission),
       },
@@ -76,7 +80,7 @@ function Fixture({
         providerLimits: () => Promise.resolve(limits),
       },
     });
-  }, [providers, admission, admissionFails, limits]);
+  }, [providers, admission, admissionFails, limits, optionsVariant]);
 
   return (
     <QueryClientProvider client={client}>
@@ -372,4 +376,122 @@ export const Screen: Story = { tags: ['!contract'] };
 export const ScreenNoAgent: Story = {
   tags: ['!contract'],
   args: { providers: unavailableProviders },
+};
+
+/** The visual slice preserves the same draft and workspace choices in both creation paths. */
+export const CompactFormAcrossViewports: Story = {
+  args: { optionsVariant: 'long-names' },
+  play: async ({ canvas, userEvent }) => {
+    await userEvent.click(await canvas.findByRole('button', { name: /^Ręcznie/ }));
+    const name = await canvas.findByRole('textbox', { name: 'Nazwa specyfikacji' });
+    await userEvent.type(name, 'Limity płatności');
+    await userEvent.click(canvas.getByRole('radio', { name: /Feature/ }));
+    const places = ['Nowe środowisko pracy', 'Bieżący katalog', 'Istniejące środowisko pracy'];
+    for (const mode of ['manual', 'agent']) {
+      if (mode === 'agent') {
+        await userEvent.click(canvas.getByRole('button', { name: 'Wróć do sposobów rozpoczęcia' }));
+        await userEvent.click(await canvas.findByRole('button', { name: /^Z agentem/ }));
+        await expect(
+          await canvas.findByRole('textbox', { name: 'Nazwa specyfikacji' }),
+        ).toHaveValue('Limity płatności');
+        await expect(await canvas.findByRole('heading', { name: 'Agent' })).toBeVisible();
+      }
+
+      for (const [width, height] of [
+        [1440, 900],
+        [1024, 768],
+        [768, 1024],
+        [844, 390],
+        [375, 812],
+        [320, 640],
+      ] as const) {
+        await settleViewport(width, height);
+        const scroller = canvas
+          .getByRole('heading', { level: 1, name: 'Nowa specyfikacja' })
+          .closest('form')!
+          .querySelector('.scroll-area-viewport')!;
+        scroller.scrollTop = 0;
+        await expect(
+          canvas.getByRole('button', { name: 'Wróć do sposobów rozpoczęcia' }),
+        ).toBeVisible();
+        const heading = canvas
+          .getByRole('heading', { level: 1, name: 'Nowa specyfikacja' })
+          .getBoundingClientRect();
+        const field = canvas
+          .getByRole('textbox', { name: 'Nazwa specyfikacji' })
+          .getBoundingClientRect();
+        await expect(field.top - heading.bottom).toBeLessThan(56);
+        for (const place of places) {
+          await userEvent.click(canvas.getByRole('radio', { name: place }).closest('label')!);
+          if (place === places[2]) {
+            await userEvent.click(
+              await canvas.findByRole('combobox', { name: 'Środowisko pracy' }),
+            );
+            const branch = await within(document.body).findByRole('option', {
+              name: /very-long-descriptive/,
+            });
+            await expect(
+              getComputedStyle(branch.querySelector('.wrap-anywhere')!).overflowWrap,
+            ).toBe('anywhere');
+            await userEvent.click(branch);
+          }
+
+          await expect(canvas.getByRole('textbox', { name: 'Nazwa specyfikacji' })).toHaveValue(
+            'Limity płatności',
+          );
+          const summary = canvas.getByRole('group', { name: 'Podsumowanie środowiska pracy' });
+          await expect(summary.querySelectorAll('.lucide-info')).toHaveLength(0);
+          await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+          const bounds = summary.getBoundingClientRect();
+          await expect(bounds.right).toBeLessThanOrEqual(width + 1);
+          await expect(bounds.left).toBeGreaterThanOrEqual(0);
+        }
+      }
+    }
+
+    await settleViewport();
+  },
+};
+
+/** Parallel method tiles share their content row, including when a reason sits below one tile. */
+export const EqualMethodTileHeights: Story = {
+  play: async ({ canvas }) => {
+    await canvas.findByRole('button', { name: /^Ręcznie/ });
+    for (const width of [1440, 1024, 768, 375, 320]) {
+      await settleViewport(width, 900);
+      await waitFor(
+        async () => {
+          const bounds = [/^Ręcznie/, /^Z agentem/].map((name) =>
+            canvas.getByRole('button', { name }).getBoundingClientRect(),
+          );
+          await expect(Math.max(...bounds.map((rect) => rect.right))).toBeLessThanOrEqual(width);
+        },
+        { timeout: 5000 },
+      );
+      const manual = canvas.getByRole('button', { name: /^Ręcznie/ }).getBoundingClientRect();
+      const agent = canvas.getByRole('button', { name: /^Z agentem/ }).getBoundingClientRect();
+      if (agent.left > manual.right) {
+        await expect(Math.abs(manual.height - agent.height)).toBeLessThan(1);
+        await expect(Math.abs(manual.top - agent.top)).toBeLessThan(1);
+      }
+
+      await expect(Math.max(manual.right, agent.right)).toBeLessThanOrEqual(width);
+    }
+
+    await settleViewport();
+  },
+};
+
+export const EqualMethodTileHeightsWithUnavailableAgent: Story = {
+  args: { providers: unavailableProviders },
+  play: async ({ canvas }) => {
+    await settleViewport(1440, 900);
+    const agent = await canvas.findByRole('button', { name: /^Z agentem/ });
+    await waitFor(() => expect(agent).toHaveAttribute('aria-disabled', 'true'));
+    const manual = canvas.getByRole('button', { name: /^Ręcznie/ });
+    await expect(
+      Math.abs(manual.getBoundingClientRect().height - agent.getBoundingClientRect().height),
+    ).toBeLessThan(1);
+    await expect(canvas.getByRole('button', { name: 'Jak naprawić' })).toBeVisible();
+  },
 };

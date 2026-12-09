@@ -62,8 +62,7 @@ import {
   guardTaskDocumentChanges,
   type PendingTaskDocumentChange,
 } from './state/task-document-guard';
-import { checkoutPathExists } from './checkout-paths';
-import { readCheckoutText } from './agent/context/file-fact';
+import { checkoutPathExists, readCheckoutText } from './checkout-paths';
 import {
   readExecution,
   readSpecificationListing,

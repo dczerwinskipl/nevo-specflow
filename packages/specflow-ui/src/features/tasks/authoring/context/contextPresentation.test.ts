@@ -2,10 +2,20 @@ import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
 
 import { referenceKey, type ContextRow, type TaskContextEntry } from './contextModel';
-import { entryDetails, entryName, entryState, type ContextNames } from './contextPresentation';
+import {
+  entryDetails,
+  entryName,
+  entryState,
+  isSectionProblem,
+  type ContextNames,
+} from './contextPresentation';
 
-const t = ((key: string, options?: { ref?: string }) =>
-  options?.ref ? `${key}(${options.ref})` : key) as unknown as TFunction;
+const t = ((key: string, options?: { ref?: string; section?: string }) =>
+  key.endsWith('sectionAmbiguous')
+    ? `${key}(${options?.section})`
+    : options?.ref
+      ? `${key}(${options.ref})`
+      : key) as unknown as TFunction;
 const names: ContextNames = {
   taskDocuments: new Map([['task', 'task.md']]),
   specificationDocuments: new Map([['architecture', 'architecture.md']]),
@@ -31,10 +41,24 @@ describe('context rows of a document section', () => {
     );
   });
 
+  it('treats only section problems as needing attention rather than missing', () => {
+    expect(isSectionProblem('section-not-found')).toBe(true);
+    expect(isSectionProblem('section-ambiguous')).toBe(true);
+    expect(isSectionProblem('not-found')).toBe(false);
+  });
+
   it.each([
-    ['section-not-found', 'taskAuthoring.context.sectionNotFoundLabel'],
-    ['section-ambiguous', 'taskAuthoring.context.sectionAmbiguousLabel'],
-  ] as const)('labels a %s problem and explains it', (reason, label) => {
+    [
+      'section-not-found',
+      'taskAuthoring.context.sectionNotFoundLabel',
+      'architecture#architecture/policy-resolution',
+    ],
+    [
+      'section-ambiguous',
+      'taskAuthoring.context.sectionAmbiguousLabel',
+      'architecture/policy-resolution',
+    ],
+  ] as const)('labels a %s problem and explains it', (reason, label, named) => {
     const row: ContextRow = {
       index: 1,
       entry: section,
@@ -46,8 +70,6 @@ describe('context rows of a document section', () => {
       text: `${label} · taskAuthoring.context.requiredShort`,
       attention: true,
     });
-    expect(entryDetails(row, t)[1]).toBe(
-      `${label.replace('Label', '')}(architecture#architecture/policy-resolution)`,
-    );
+    expect(entryDetails(row, t)[1]).toBe(`${label.replace('Label', '')}(${named})`);
   });
 });

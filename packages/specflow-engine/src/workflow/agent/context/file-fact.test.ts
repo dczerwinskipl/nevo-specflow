@@ -4,7 +4,8 @@ import { join } from 'node:path';
 
 import { afterEach, describe, expect, it } from 'vitest';
 
-import { checkoutSpelling, fileFact, isCheckoutRelative, isEngineStatePath } from './file-fact';
+import { isCheckoutRelative } from '../../checkout-paths';
+import { checkoutSpelling, fileFact, isEngineStatePath } from './file-fact';
 
 let base: string | undefined;
 afterEach(async () => {

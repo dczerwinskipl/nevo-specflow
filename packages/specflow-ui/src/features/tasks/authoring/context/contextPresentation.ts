@@ -42,6 +42,14 @@ export function entryName(entry: TaskContextEntry, names: ContextNames): string 
   }
 }
 
+/**
+ * Whether a reference fails on its section: the document is there, but the section names none or
+ * several of its sections, so the entry needs attention rather than being missing.
+ */
+export function isSectionProblem(reason: string): boolean {
+  return reason === 'section-not-found' || reason === 'section-ambiguous';
+}
+
 /** The short label of a reference that does not resolve. */
 const UNRESOLVED_LABEL = {
   'not-found': 'taskAuthoring.context.notFoundLabel',
@@ -103,10 +111,10 @@ export function entryDetails(row: ContextRow, t: TFunction): string[] {
     return [
       kind,
       !entry.required
-        ? problem.reason === 'section-not-found' || problem.reason === 'section-ambiguous'
+        ? isSectionProblem(problem.reason)
           ? t('taskAuthoring.context.sectionOptional', { ref })
           : t('taskAuthoring.context.notFoundOptional', { ref })
-        : t(UNRESOLVED_DETAILS[problem.reason], { ref }),
+        : t(UNRESOLVED_DETAILS[problem.reason], { ref, section: entry.section }),
       ...artifact,
     ];
   }

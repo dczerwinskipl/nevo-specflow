@@ -1,10 +1,11 @@
-import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
-import { isAbsolute, join, relative, sep } from 'node:path';
+import { readFile, readdir } from 'node:fs/promises';
+import { join } from 'node:path';
 
 import { sha256Hex } from '../../../hash';
 import { resolveDocumentSection } from '../../../specs/documents/sections';
 import { EXECUTION_DIRECTORY } from '../../../specs/execution-paths';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
+import { isAbsentFile, regularFileInside } from '../../checkout-paths';
 import { AGENT_CONTEXT_REFERENCE_BYTES_MAX } from '../../limits';
 import type { ContextFileFact, HashBudget } from '../../operations/agent-step-context';
 
@@ -21,20 +22,6 @@ export function isEngineStatePath(path: string, namespaces: readonly string[]): 
   return (
     (segments[0] === SPECIFICATION_ROOT && segments.slice(1, -1).includes(EXECUTION_DIRECTORY)) ||
     namespaces.some((namespace) => path === namespace || path.startsWith(`${namespace}/`))
-  );
-}
-
-/**
- * A reference is a checkout-relative path with `/` separators: no leading `/`, no drive letter, no
- * backslash and no empty, `.` or `..` segment. Anything else never names a file of the checkout.
- */
-export function isCheckoutRelative(path: string): boolean {
-  return (
-    path !== '' &&
-    !path.startsWith('/') &&
-    !path.includes('\\') &&
-    !/^[A-Za-z]:/u.test(path) &&
-    !path.split('/').some((segment) => segment === '' || segment === '.' || segment === '..')
   );
 }
 
@@ -57,46 +44,6 @@ export async function checkoutSpelling(root: string, path: string): Promise<stri
 
   return spelled.join('/');
 }
-
-/** Failures that mean "no such file here": the path cannot name one (or names none). */
-const ABSENT_CODES = new Set(['ENOENT', 'ENOTDIR', 'EINVAL', 'ENAMETOOLONG']);
-
-/**
- * A regular file inside the checkout: its absolute path and size, or `undefined` for a symlinked
- * file, a folder, a missing file and a path that resolves outside the checkout.
- */
-async function regularFileInside(
-  root: string,
-  path: string,
-): Promise<{ readonly absolute: string; readonly size: number } | undefined> {
-  if (!isCheckoutRelative(path)) {
-    return undefined;
-  }
-
-  const absolute = join(root, ...path.split('/'));
-  try {
-    const status = await lstat(absolute);
-    if (!status.isFile()) {
-      return undefined;
-    }
-
-    const inside = relative(await realpath(root), await realpath(absolute));
-    if (inside === '..' || inside.startsWith(`..${sep}`) || isAbsolute(inside)) {
-      return undefined;
-    }
-
-    return { absolute, size: status.size };
-  } catch (error) {
-    if (isAbsent(error)) {
-      return undefined;
-    }
-
-    throw error;
-  }
-}
-
-const isAbsent = (error: unknown): boolean =>
-  error instanceof Error && 'code' in error && ABSENT_CODES.has(String(error.code));
 
 /**
  * A regular file inside the checkout as a reference sees it: its size and the digest of the bytes
@@ -156,32 +103,7 @@ export async function fileFact(
       section: { id, startLine, endLine },
     };
   } catch (error) {
-    if (isAbsent(error)) {
-      return undefined;
-    }
-
-    throw error;
-  }
-}
-
-/**
- * The text of a regular file inside the checkout (UTF-8), at most `maxBytes`; `undefined` when it is
- * not such a file or is larger. For a section reference's outline (`TaskReferences.documentText`).
- */
-export async function readCheckoutText(
-  root: string,
-  path: string,
-  maxBytes: number = AGENT_CONTEXT_REFERENCE_BYTES_MAX,
-): Promise<string | undefined> {
-  const file = await regularFileInside(root, path);
-  if (!file || file.size > maxBytes) {
-    return undefined;
-  }
-
-  try {
-    return (await readFile(file.absolute)).toString('utf8');
-  } catch (error) {
-    if (isAbsent(error)) {
+    if (isAbsentFile(error)) {
       return undefined;
     }
 

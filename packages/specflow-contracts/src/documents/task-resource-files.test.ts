@@ -50,7 +50,7 @@ const manifest = (): TaskManifestFile => ({
     {
       kind: 'project-document',
       id: 'architecture.workflow.workflow-tasks',
-      section: 'kontekst-zadań',
+      section: 'обзор',
       required: false,
     },
     { kind: 'path', path: 'packages/specflow-engine/src/**/*.ts', required: true, note: 'Code.' },

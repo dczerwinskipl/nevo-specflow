@@ -13,7 +13,8 @@ import { checkoutFilesOf } from '../../checkout-paths';
 import { AGENT_CONTEXT_DOCUMENTS_MAX, AGENT_CONTEXT_FOLDER_FILES_MAX } from '../../limits';
 import type { ContextDocument } from '../../operations/agent-step-context';
 import { engineNamespacesOf } from '../boundary/engine-facts';
-import { checkoutSpelling, fileFact, isCheckoutRelative, isEngineStatePath } from './file-fact';
+import { isCheckoutRelative } from '../../checkout-paths';
+import { checkoutSpelling, fileFact, isEngineStatePath } from './file-fact';
 import type { AgentContextSource } from './gather';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
 

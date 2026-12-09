@@ -653,6 +653,7 @@ export function createSessionFeed(
         const reason = refusalReason(error);
         next.sendFailure = released
           ? reason === 'mode-model-unsupported' ||
+            reason === 'checkout-write-locked-no-readonly' ||
             reason === 'agent-attempt-closed' ||
             reason === 'agent-attempt-refused' ||
             reason === 'agent-outcome-unknown'
@@ -679,9 +680,49 @@ export function createSessionFeed(
       }
 
       const session = withAttemptsOf(state.snapshot.session, fresh.session);
-      notify({ ...state, snapshot: { ...state.snapshot, session } });
+      const nextSnapshot: SessionSnapshot = { ...state.snapshot, session };
+      if (fresh.checkoutWriteLock) {
+        nextSnapshot.checkoutWriteLock = fresh.checkoutWriteLock;
+      } else {
+        delete nextSnapshot.checkoutWriteLock;
+      }
+
+      notify({ ...state, snapshot: nextSnapshot });
     } catch {
       // The next Session read says it.
+    }
+  }
+
+  let lockReads = 0;
+  /** Re-reads only the advisory checkout write-lock state while the Session stays open. */
+  async function refreshCheckoutLock() {
+    if (!state.snapshot || state.snapshot.session.archivedAt || state.snapshot.activeTurn) {
+      return;
+    }
+
+    const read = ++lockReads;
+    try {
+      const fresh = await api.snapshot(sessionId);
+      if (read !== lockReads || !state.snapshot) {
+        return;
+      }
+
+      const prev = state.snapshot.checkoutWriteLock;
+      const next = fresh.checkoutWriteLock;
+      if (prev?.active === next?.active && prev?.readOnlyFallback === next?.readOnlyFallback) {
+        return;
+      }
+
+      const nextSnapshot: SessionSnapshot = { ...state.snapshot };
+      if (next) {
+        nextSnapshot.checkoutWriteLock = next;
+      } else {
+        delete nextSnapshot.checkoutWriteLock;
+      }
+
+      notify({ ...state, snapshot: nextSnapshot });
+    } catch {
+      // Advisory only; keep last known state until the next read.
     }
   }
 
@@ -804,6 +845,7 @@ export function createSessionFeed(
      * the Turn that finished an attempt the last read did not know as ended yet.
      */
     refreshAttempts: () => void refreshAttempt(),
+    refreshCheckoutLock: () => void refreshCheckoutLock(),
     /**
      * Another view sends a command on the Session's agent attempt: the Composer sends nothing until
      * every hold is released (each release acts once).

@@ -91,6 +91,32 @@ export const buildReferencedSchemaSerializer: SerializerFactory = (externalSchem
       }
     }
 
-    return fastJsonStringify(schema as Schema, { ...options, schema: subset });
+    return compileOnce(schema as Schema, { ...options, schema: subset });
   };
 };
+
+/**
+ * Compiled serializers by their complete input: the route schema, the shared schemas it was given
+ * and the compiler options, as JSON. Compiling every route's serializer takes seconds of
+ * synchronous work (1.5 s on a developer machine, 2 to 6 s on a Windows CI runner) during which the
+ * event loop does nothing else; a Runtime started again in the same process (a restart, every
+ * Runtime of a test file) reuses what an earlier one compiled. A compiled serializer is a pure
+ * function of that input, so equal JSON reuses an equal serializer and any change compiles anew.
+ */
+const compiled = new Map<string, (data: unknown) => string>();
+
+function compileOnce(schema: Schema, options: Options): (data: unknown) => string {
+  // Options JSON cannot express (a function, e.g. a custom AJV plugin) are never shared.
+  if (Object.values(options).some((value) => typeof value === 'function')) {
+    return fastJsonStringify(schema, options);
+  }
+
+  const key = JSON.stringify([schema, options]);
+  let serialize = compiled.get(key);
+  if (!serialize) {
+    serialize = fastJsonStringify(schema, options);
+    compiled.set(key, serialize);
+  }
+
+  return serialize;
+}

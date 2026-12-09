@@ -951,7 +951,12 @@ export async function runSessionWorker(): Promise<void> {
           });
         }
 
-        const writing = (c.input.mode ?? s.snapshot.session.mode) === 'workspace-write';
+        const turnMode = c.effectiveMode ?? c.input.mode ?? s.snapshot.session.mode;
+        const turnProviderModeId =
+          c.effectiveMode !== undefined
+            ? c.effectiveProviderModeId
+            : (c.input.providerModeId ?? s.snapshot.session.providerModeId);
+        const writing = turnMode === 'workspace-write';
         if (
           writing &&
           (!c.nativeWorkspace ||
@@ -1075,12 +1080,8 @@ export async function runSessionWorker(): Promise<void> {
           work: emptyWorkAggregate(),
           summary: {
             turnId: tid,
-            mode: c.input.mode ?? s.snapshot.session.mode,
-            ...((c.input.providerModeId ?? s.snapshot.session.providerModeId)
-              ? {
-                  providerModeId: c.input.providerModeId ?? s.snapshot.session.providerModeId,
-                }
-              : {}),
+            mode: turnMode,
+            ...(turnProviderModeId ? { providerModeId: turnProviderModeId } : {}),
             revision: 1,
             state: 'active',
             createdAt: date,

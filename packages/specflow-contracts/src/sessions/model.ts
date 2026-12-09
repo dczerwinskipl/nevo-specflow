@@ -479,6 +479,14 @@ export const HistoryCursorSchema = Type.Object(
   { hasOlder: Type.Boolean(), before: Type.Optional(text(2048)) },
   closed,
 );
+export const CheckoutWriteLockSchema = Type.Object(
+  {
+    active: Type.Boolean(),
+    /** Whether the Session's provider supports running a read-only Turn while writes are locked. */
+    readOnlyFallback: Type.Boolean(),
+  },
+  closed,
+);
 export const SessionSnapshotSchema = Type.Object(
   {
     session: SessionInfoSchema,
@@ -489,6 +497,8 @@ export const SessionSnapshotSchema = Type.Object(
     interaction: Type.Optional(InteractionSchema),
     entries: Type.Array(ConversationEntrySchema, { maxItems: 40 }),
     history: HistoryCursorSchema,
+    /** Present while another unsettled writer holds this Session's checkout write lock. */
+    checkoutWriteLock: Type.Optional(CheckoutWriteLockSchema),
   },
   closed,
 );

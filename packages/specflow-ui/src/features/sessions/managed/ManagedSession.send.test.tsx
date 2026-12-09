@@ -128,7 +128,7 @@ describe('the Composer Send', () => {
 
     const editor = await typeAndSend('Please review');
 
-    expect(screen.getByText(/writing to this project right now/)).toBeTruthy();
+    expect(screen.getByText(/writing to this checkout right now/)).toBeTruthy();
     expect(editor.disabled).toBe(false);
     expect(editor.value).toBe('Please review');
     expect(screen.getByRole('button', { name: 'Send' })).toBeTruthy();
@@ -686,5 +686,50 @@ describe("the Composer of an open agent attempt's Session", () => {
 
     expect(screen.getByText(copy)).toBeTruthy();
     expect(editor.value).toBe('Too late?');
+  });
+});
+
+describe('ManagedSession checkout write-lock notice', () => {
+  it('shows a discreet read-only notice above the composer when checkoutWriteLock supports read-only fallback', async () => {
+    const start = vi.fn<ManagedSessionsApi['start']>();
+    const snap: SessionSnapshot = {
+      ...sessionFixture(),
+      checkoutWriteLock: { active: true, readOnlyFallback: true },
+    };
+    renderSession(start, {}, snap);
+    await settle();
+
+    expect(
+      await screen.findByText(/Read-only mode: another agent is modifying this checkout/i),
+    ).toBeTruthy();
+    expect(screen.getByLabelText('Message')).toBeTruthy();
+  });
+
+  it('shows the no-read-only warning on mobile width when provider does not support read-only fallback', async () => {
+    installWorkspaceWidth(375);
+    const start = vi.fn<ManagedSessionsApi['start']>();
+    const snap: SessionSnapshot = {
+      ...sessionFixture(),
+      checkoutWriteLock: { active: true, readOnlyFallback: false },
+    };
+    const api = { ...fixtureApi(withRuntimeTitles(snap)), start };
+    render(
+      <LocalizationProvider instance={createSpecFlowI18n('en')}>
+        <QueryClientProvider
+          client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
+        >
+          <NotificationProvider>
+            <AppShell navigation={<div>Navigation</div>}>
+              <AppWorkspaceProvider>
+                <ManagedSession sessionId={fixtureSessionId} owner="owner-1" api={api} />
+              </AppWorkspaceProvider>
+            </AppShell>
+          </NotificationProvider>
+        </QueryClientProvider>
+      </LocalizationProvider>,
+    );
+    await settle();
+
+    expect(await screen.findByText(/this provider does not support read-only mode/i)).toBeTruthy();
   });
 });

@@ -1031,6 +1031,22 @@ function ManagedSessionConversation({
                         archived bar (full-session.md "Session actions"). */}
                     <div>
                       <div role="status">
+                        {snapshot.checkoutWriteLock?.active &&
+                        !agentAttempt &&
+                        !archived &&
+                        !viewOnly ? (
+                          <ComposerNotice className="mb-3 px-4 py-3">
+                            <InlineNote
+                              tone={
+                                snapshot.checkoutWriteLock.readOnlyFallback ? 'info' : 'attention'
+                              }
+                            >
+                              {snapshot.checkoutWriteLock.readOnlyFallback
+                                ? t('managedSession.checkoutWriteLock.readOnly')
+                                : t('managedSession.checkoutWriteLock.noReadOnly')}
+                            </InlineNote>
+                          </ComposerNotice>
+                        ) : null}
                         {pairUnsupported &&
                         !agentAttempt &&
                         !state.pending &&
@@ -1345,6 +1361,7 @@ const explainedSendFailures = [
   // The Session (not a Turn above) needs recovery: nothing above to check.
   'SESSION_RECOVERY_REQUIRED_SESSION',
   'mode-model-unsupported',
+  'checkout-write-locked-no-readonly',
   'agent-attempt-closed',
   'agent-attempt-refused',
   // The Turn's outcome turned unknown before the Send reached it: check the outcome first.

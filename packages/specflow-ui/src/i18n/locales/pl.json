@@ -1855,7 +1855,8 @@
     "sendFailure": {
       "unconfirmed": "SpecFlow nie dostał odpowiedzi, więc nie wie, czy wiadomość dotarła. Ponów wysyła tę samą wiadomość; nie wykona się dwa razy.",
       "too-long": "Wiadomość jest za długa. Skróć ją i wyślij ponownie.",
-      "TURN_CONFLICT": "Agent albo zmiana specyfikacji zapisuje teraz w tym projekcie. Wiadomość zostaje; wyślij ją, gdy ta praca się skończy.",
+      "TURN_CONFLICT": "Agent albo zmiana specyfikacji zapisuje teraz w tym checkoucie. Wiadomość zostaje; wyślij ją, gdy ta praca się skończy.",
+      "checkout-write-locked-no-readonly": "Inny agent zapisuje teraz w tym checkoucie, a ten dostawca nie obsługuje trybu tylko do odczytu. Wiadomość zostaje; wyślij ją, gdy ta praca się skończy.",
       "PROVIDER_UNAVAILABLE": "Dostawca agenta jest teraz niedostępny. Wiadomość zostaje; wyślij ją, gdy dostawca będzie dostępny.",
       "PROVIDER_AUTH_REQUIRED": "Dostawca wymaga ponownego zalogowania (dla Claude w Claude CLI). Wiadomość zostaje; wyślij ją po zalogowaniu.",
       "MODEL_UNSUPPORTED": "Wybrany model jest niedostępny. Wybierz inny model i wyślij ponownie.",
@@ -1867,6 +1868,10 @@
       "agent-attempt-refused": "Agent nie może teraz kontynuować tej próby, więc nic nie wysłano. Twoja wiadomość została zachowana; powód widać w sekcji Teraz specyfikacji.",
       "agent-outcome-unknown": "SpecFlow nie wie, czy ostatnia tura agenta nadal trwa, więc nic nie wysłano. Najpierw użyj Sprawdź wynik w sekcji Teraz specyfikacji, potem wyślij ponownie. Twoja wiadomość została zachowana.",
       "refused": "Wiadomość nie została wysłana. Wiadomość zostaje; spróbuj ponownie albo zmień model lub tryb pracy."
+    },
+    "checkoutWriteLock": {
+      "readOnly": "Tryb tylko do odczytu: inny agent modyfikuje ten checkout. Możesz kontynuować rozmowę, ale zmiany plików są tymczasowo niedostępne.",
+      "noReadOnly": "Zapis tymczasowo zablokowany: inny agent modyfikuje ten checkout, a ten dostawca nie obsługuje trybu tylko do odczytu."
     },
     "savedRequestUnreadable": "Nie można odczytać zapisanego żądania",
     "savedRequestUnreadableBody": "Ta przeglądarka zachowała żądanie, którego nie da się odczytać. Mogło już zostać zastosowane. Odrzucenie go pozwala wysłać nowe.",
@@ -2163,7 +2168,8 @@
       "claude-policy-check-failed": "SpecFlow nie mógł sprawdzić ustawień Claude na tym komputerze. Spróbuj ponownie; jeśli to się powtarza, uruchom Runtime ponownie.",
       "project-busy": "Agent nie wystartował: w tym momencie inna operacja SpecFlow zmieniała projekt. Nic nie zostało zapisane. Spróbuj ponownie.",
       "execution-workspace-unavailable": "Agent nie wystartował: obszar roboczy, dla którego go uruchomiono, był niedostępny (przeniesiony, usunięty albo nie jest już powiązany z tą specyfikacją). Nic nie zostało zapisane. Sprawdź obszar roboczy, a potem spróbuj ponownie.",
-      "TURN_CONFLICT": "Inny agent lub zmiana specyfikacji wciąż zapisuje w tym projekcie. Poczekaj, aż się zakończy, albo sprawdź wynik tury o nieznanym wyniku, a potem wyślij wiadomość ponownie.",
+      "checkout-write-locked-no-readonly": "Inny agent wciąż zapisuje w tym checkoucie, a ten dostawca nie obsługuje trybu tylko do odczytu. Poczekaj, aż ta praca się zakończy, a potem wyślij wiadomość ponownie.",
+      "TURN_CONFLICT": "Inny agent lub zmiana specyfikacji wciąż zapisuje w tym checkoucie. Poczekaj, aż się zakończy, albo sprawdź wynik tury o nieznanym wyniku, a potem wyślij wiadomość ponownie.",
       "PROCESS_STOPPED": "Proces agenta zatrzymał się, zanim SpecFlow zdążył zapisać, jak zakończyła się tura.",
       "failed": "Agent nie zdołał dokończyć tej tury.",
       "cancelled": "Agent został zatrzymany, zanim skończył.",

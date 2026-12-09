@@ -1,4 +1,4 @@
-import { access, writeFile } from 'node:fs/promises';
+import { access } from 'node:fs/promises';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { it } from 'vitest';
@@ -14,6 +14,7 @@ import {
   workspaceRegistryPath,
 } from '../../src/testing';
 import { writeJsonAtomically } from '../../src/project/fs/atomic-json';
+import { writeProcessMarker } from '../support/process-worker';
 
 it.skipIf(!process.env.NEVO_REGISTRY_WORKER)('independent registry mutation process', async () => {
   const home = process.env.NEVO_REGISTRY_HOME!;
@@ -22,7 +23,7 @@ it.skipIf(!process.env.NEVO_REGISTRY_WORKER)('independent registry mutation proc
   const mode = process.env.NEVO_REGISTRY_MODE!;
   const targetId = process.env.NEVO_REGISTRY_TARGET!;
   const context = await resolveProjectHome({ cwd: home });
-  await writeFile(ready, 'ready');
+  await writeProcessMarker(ready, 'ready');
   const deadline = Date.now() + 25000;
   while (true) {
     try {

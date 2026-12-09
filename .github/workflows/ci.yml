@@ -90,6 +90,9 @@ jobs:
       - name: Windows engine shard audit
         run: node tools/ci-engine-shard-audit.mjs
 
+      - name: Package test parts audit
+        run: node tools/ci-package-shards.mjs --audit
+
       # Resolve the Turbo task graph and fan out independent package jobs.
       # PRs select affected workspaces, then defer known process/browser-heavy packages;
       # main, release, scheduled and manual runs execute the full package suite.
@@ -101,6 +104,12 @@ jobs:
           node --input-type=module <<'NODE'
           import fs from 'node:fs';
           import { execFileSync } from 'node:child_process';
+          import { pathToFileURL } from 'node:url';
+
+          // Packages split into several jobs (vitest --shard), audited above.
+          const { shardsOf } = await import(
+            pathToFileURL(`${process.cwd()}/tools/ci-package-shards.mjs`).href
+          );
 
           const plan = JSON.parse(fs.readFileSync('.turbo-test-plan.json', 'utf8'));
           const packages = [
@@ -127,15 +136,23 @@ jobs:
             ? packages.filter((packageName) => !deferredOnPr.has(packageName))
             : packages;
 
-          const toTest = (packageName, filters = []) => ({
-            package: packageName,
-            label: packageName.startsWith('nevo-repo-')
+          const toTest = (packageName, filters = [], shard = '') => {
+            const name = packageName.startsWith('nevo-repo-')
               ? `tool/${packageName.slice('nevo-repo-'.length)}`
-              : packageName,
-            // Space-separated vitest path filters; empty = the whole package suite.
-            filters: filters.join(' '),
-          });
-          const tests = selectedPackages.map((packageName) => toTest(packageName));
+              : packageName;
+
+            return {
+              package: packageName,
+              label: shard ? `${name} ${shard}` : name,
+              // Space-separated vitest path filters; empty = the whole package suite.
+              filters: filters.join(' '),
+              // vitest --shard part (e.g. 1/2); empty = the package runs in one job.
+              shard,
+            };
+          };
+          const tests = selectedPackages.flatMap((packageName) =>
+            shardsOf(packageName).map((shard) => toTest(packageName, [], shard)),
+          );
 
           if (isPr) {
             const scope = JSON.parse(
@@ -199,7 +216,15 @@ jobs:
         if: github.event_name != 'pull_request' || (matrix.package != '@nevo/specflow-engine' && matrix.package != 'nevo-repo-storybook')
         env:
           PACKAGE: ${{ matrix.package }}
-        run: pnpm exec turbo run test --filter="$PACKAGE"
+          SHARD: ${{ matrix.shard }}
+        shell: bash
+        # A split package runs one part; args after -- reach its `vitest run`.
+        run: |
+          if [ -n "$SHARD" ]; then
+            pnpm exec turbo run test --filter="$PACKAGE" -- "--shard=$SHARD"
+          else
+            pnpm exec turbo run test --filter="$PACKAGE"
+          fi
 
   # Cheap one-OS packaged boundary on relevant PRs. Main retains the
   # comprehensive Ubuntu/Windows/macOS smoke matrix after merge.

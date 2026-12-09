@@ -1,7 +1,7 @@
 import { lstat, readFile } from 'node:fs/promises';
 import { createHash, scrypt } from 'node:crypto';
 import { join, resolve, isAbsolute } from 'node:path';
-import type { ProviderEnvironment } from '../process';
+import { WINDOWS_BASE_ENVIRONMENT, type ProviderEnvironment } from '../process';
 import { SessionError } from '../../errors';
 
 import { claudeExecutableHash } from './identity-hash';
@@ -99,19 +99,7 @@ export async function inspectClaudeInstallation(
   // additions must not accidentally enable a helper, gateway, alternate profile or FD auth.
   if (
     Object.keys(env).some(
-      (key) =>
-        ![
-          'PATH',
-          'PATHEXT',
-          'SYSTEMROOT',
-          'WINDIR',
-          'USERPROFILE',
-          'APPDATA',
-          'LOCALAPPDATA',
-          'TEMP',
-          'TMP',
-          'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS',
-        ].includes(key),
+      (key) => ![...WINDOWS_BASE_ENVIRONMENT, 'CLAUDE_CODE_DISABLE_BACKGROUND_TASKS'].includes(key),
     )
   ) {
     unavailable();

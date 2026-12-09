@@ -5,7 +5,11 @@ export interface ProviderEnvironment {
     Record<string, 'platform' | 'inherited' | 'configured' | 'secret' | 'runtime'>
   >;
 }
-const windowsBase = [
+/**
+ * Standard Windows OS/shell variables inherited for provider processes and toolchains
+ * (including `ProgramFiles(x86)` / `CommonProgramFiles(x86)` required by NuGet and .NET SDKs).
+ */
+export const WINDOWS_BASE_ENVIRONMENT: readonly string[] = [
   'PATH',
   'PATHEXT',
   'SYSTEMROOT',
@@ -15,7 +19,14 @@ const windowsBase = [
   'LOCALAPPDATA',
   'TEMP',
   'TMP',
+  'PROGRAMFILES',
+  'PROGRAMFILES(X86)',
+  'PROGRAMDATA',
+  'ALLUSERSPROFILE',
+  'COMMONPROGRAMFILES',
+  'COMMONPROGRAMFILES(X86)',
 ];
+const windowsBaseSet = new Set(WINDOWS_BASE_ENVIRONMENT);
 const posixBase = ['PATH', 'HOME', 'TMPDIR'];
 const reserved = (key: string) =>
   key.toUpperCase().startsWith('NEVO_') ||
@@ -73,11 +84,10 @@ export function projectProviderEnvironment(options: {
     Object.create(null) as typeof sources;
   const normalize = (key: string) => (windows ? key.toUpperCase() : key);
   function put(key: string, value: string, source: (typeof sources)[string]) {
-    if (
-      !/^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ||
-      value.includes('\0') ||
-      Buffer.byteLength(value) > 32768
-    ) {
+    const validKey =
+      /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) ||
+      (windows && source === 'platform' && windowsBaseSet.has(normalize(key)));
+    if (!validKey || value.includes('\0') || Buffer.byteLength(value) > 32768) {
       throw new Error('Invalid provider environment entry.');
     }
 
@@ -110,7 +120,7 @@ export function projectProviderEnvironment(options: {
     }
   }
 
-  inherit(windows ? windowsBase : posixBase, 'platform');
+  inherit(windows ? WINDOWS_BASE_ENVIRONMENT : posixBase, 'platform');
   inherit(options.inherit ?? [], 'inherited');
   for (const [key, value] of Object.entries(options.configured ?? {})) {
     put(key, value, 'configured');

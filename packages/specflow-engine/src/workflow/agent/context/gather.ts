@@ -10,6 +10,7 @@ import { effectiveContextOf } from '../../operations/task-policy';
 import type { WorkflowDependencies } from '../../operations/loaded-execution';
 import type { TaskContextEntry } from '../../../tasks/resource/model';
 import { compileAgentContext } from './compile';
+import type { PriorAttemptCommit } from '../../operations/prior-work';
 import type {
   AgentStepContext,
   ContextArchetype,
@@ -65,6 +66,15 @@ export interface AgentContextSource {
     path: string,
     budget: HashBudget,
   ): Promise<(ContextFileFact & { readonly spelled?: string }) | undefined>;
+  /**
+   * The commits of the agent attempts `attemptIds` of the Specification, from their local journals
+   * (`attemptCommitOf`), by attempt id: `unknown` when this Project Home has no journal of one. One
+   * batch: the Specification is resolved once. Lock-free.
+   */
+  attemptCommits(
+    specId: string,
+    attemptIds: readonly string[],
+  ): Promise<ReadonlyMap<string, PriorAttemptCommit>>;
 }
 
 /** The agent profile a step's agent archetype names (`profile`, a repository-relative path). */

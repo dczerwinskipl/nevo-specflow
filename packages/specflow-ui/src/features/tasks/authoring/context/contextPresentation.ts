@@ -114,7 +114,10 @@ export function entryDetails(row: ContextRow, t: TFunction): string[] {
         ? isSectionProblem(problem.reason)
           ? t('taskAuthoring.context.sectionOptional', { ref })
           : t('taskAuthoring.context.notFoundOptional', { ref })
-        : t(UNRESOLVED_DETAILS[problem.reason], { ref, section: entry.section }),
+        : t(UNRESOLVED_DETAILS[problem.reason], {
+            ref,
+            section: 'section' in entry ? entry.section : undefined,
+          }),
       ...artifact,
     ];
   }

@@ -117,6 +117,7 @@ function renderFinish(context: StepContext): string[] {
       : 'Finish with exactly one of these `--result` values; no other value is accepted:',
     ...lines,
     'Do not commit anything yourself. Once you finished and your Turn ended, SpecFlow makes the commit of this attempt itself (when the project uses Git), with your saved documents and Tasks; so when you report, do not call your saves uncommitted.',
+    'SpecFlow takes the files you changed outside SpecFlow itself and lists them in the answer to your finish; read that list (and any note about whitespace-only changes) before you stop. You may instead name them with `--changed <path>` (repeatable) or declare none with `--no-changes`; an explicit list must match the changed files exactly.',
     ...(context.finish.tasks
       ? [
           `Tasks: ${context.finish.tasks.rule}`,

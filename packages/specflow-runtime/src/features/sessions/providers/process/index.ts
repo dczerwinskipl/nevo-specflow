@@ -1,4 +1,5 @@
 export {
+  WINDOWS_BASE_ENVIRONMENT,
   projectProviderEnvironment,
   withRuntimeEntries,
   type ProviderEnvironment,

@@ -9,7 +9,7 @@ import { serializeTaskIndex, serializeTaskManifest } from '../../tasks/resource/
 import { TASK_MANIFEST_FILE, type TaskIndex, type TaskManifest } from '../../tasks/resource/model';
 
 import { WorkflowError } from '../errors';
-import { byCreation, parseAgentNote, serializeAgentNote } from '../notes/codec';
+import { byCreation, parseAgentNote, serializeAgentNote } from './note-codec';
 import { serializeSpecificationRecord, serializeTaskRunRecord } from './codec';
 import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
 import type { AppliedExecutionChange, ExecutionSnapshot, Versioned, WorkflowStore } from './store';

@@ -14,7 +14,8 @@ import {
   TaskChangeResultSchema,
   TaskRemoveResultSchema,
 } from '../tasks/task-resource';
-import { AddAgentNoteInputSchema, AddAgentNoteResultSchema } from '../notes/agent-note';
+import { AddAgentNoteInputSchema } from '../documents/agent-note-files';
+import { AddAgentNoteResultSchema } from '../notes/agent-note';
 import { AgentFinishProposalRequestSchema } from '../workflow/commands';
 
 /**

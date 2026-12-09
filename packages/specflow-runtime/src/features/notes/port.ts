@@ -1,4 +1,4 @@
-import type { AgentNote } from '@nevo/specflow-contracts/notes';
+import type { AgentNote } from '@nevo/specflow-contracts/documents';
 import {
   listAgentNotesForRead,
   readAgentNoteForRead,

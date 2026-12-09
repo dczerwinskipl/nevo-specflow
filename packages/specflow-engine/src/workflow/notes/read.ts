@@ -9,8 +9,8 @@ export interface AgentNoteFilter {
 }
 
 /**
- * A Specification's agent notes (ADR 0031), oldest first: at most `AGENT_NOTES_PER_SPECIFICATION_MAX`,
- * only those about `targetTaskId` when it is given. Read on its own, never with the execution
+ * A Specification's agent notes (ADR 0031), oldest first, all of them (merged checkouts may hold
+ * more than an add admits), only those about `targetTaskId` when it is given. Read on its own, never with the execution
  * snapshot (#333).
  */
 export function listAgentNotes(

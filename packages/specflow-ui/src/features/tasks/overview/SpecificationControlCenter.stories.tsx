@@ -157,6 +157,6 @@ export const WithAgentNotes: Story = {
   play: async ({ canvasElement }) => {
     const section = await within(canvasElement).findByRole('region', { name: 'Agent notes' }, wait);
     await userEvent.click(within(section).getAllByRole('button', { name: 'Show details' })[0]!);
-    await expect(within(section).getByText('src/auth/logout.ts:18-31')).toBeVisible();
+    await expect(within(section).getByText('src/auth/refresh.ts:18-31')).toBeVisible();
   },
 };

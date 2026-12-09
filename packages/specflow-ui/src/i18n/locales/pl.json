@@ -4092,7 +4092,7 @@
       "idea": "Pomysł"
     },
     "source": {
-      "task": "Z {{task}}, krok {{step}}, próba {{attempt}}",
+      "task": "Z {{task}}: {{step}}, próba {{attempt}}",
       "specification": "Z kroku {{step}}, próba {{attempt}}"
     },
     "target": {

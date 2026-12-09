@@ -175,8 +175,9 @@ export interface WorkflowStore {
   taskFolderExists(specId: string, taskId: string): Promise<boolean>;
   /**
    * The Specification's agent notes, with a pending change laid over, oldest first. Separate from
-   * {@link read}: no workflow operation plans against them (#333). A note that does not read back,
-   * or more notes than `AGENT_NOTES_PER_SPECIFICATION_MAX`, fail closed (`WORKFLOW_STATE_CORRUPT`).
+   * {@link read}: no workflow operation plans against them (#333). A note that does not read back
+   * fails closed (`WORKFLOW_STATE_CORRUPT`). Any number is read: the limit is a refusal on add only,
+   * and merged checkouts may hold more.
    */
   readNotes(specId: string): Promise<readonly AgentNote[]>;
 }

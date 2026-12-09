@@ -1,4 +1,4 @@
-import type { AgentNoteKind, AgentNoteRef } from '@nevo/specflow-contracts/notes';
+import type { AgentNoteKind, AgentNoteRef } from '@nevo/specflow-contracts/documents';
 import { listAgentNotes, readAgentNote } from '@nevo/specflow-engine';
 import { Command, InvalidArgumentError, Option } from 'commander';
 

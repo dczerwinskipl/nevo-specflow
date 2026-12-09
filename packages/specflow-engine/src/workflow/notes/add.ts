@@ -1,5 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
+import { findStep } from '@nevo/workflow';
+
 import {
   AddAgentNoteInputSchema,
   AGENT_NOTE_SCHEMA_VERSION,
@@ -143,7 +145,7 @@ export function addAgentNote(
       );
     }
 
-    const run = loadSubject(dependencies.catalogue, snapshot, turn.subject).run;
+    const { run, definition } = loadSubject(dependencies.catalogue, snapshot, turn.subject);
     const position = run.position;
     const active = activeAttempt(run);
     if (
@@ -172,6 +174,8 @@ export function addAgentNote(
       );
     }
 
+    const title = findStep(definition, position.step)?.title.trim().slice(0, 200);
+    const stepTitle = title === '' ? undefined : title;
     const { details } = turn.actor;
     const note: AgentNote = {
       schemaVersion: AGENT_NOTE_SCHEMA_VERSION,
@@ -181,6 +185,7 @@ export function addAgentNote(
       body: input.body,
       source: {
         step: position.step,
+        ...(stepTitle !== undefined ? { stepTitle } : {}),
         attempt: position.attempt,
         attemptId: turn.attemptId,
         sessionId: turn.sessionId,

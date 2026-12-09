@@ -1,4 +1,4 @@
-import type { AgentNote } from '@nevo/specflow-contracts/notes';
+import type { AgentNote } from '@nevo/specflow-contracts/documents';
 
 const targetOf = (note: AgentNote): string =>
   note.target.taskId === undefined ? 'Specification' : `Task ${note.target.taskId}`;

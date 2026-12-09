@@ -73,6 +73,7 @@ describe('addAgentNote', () => {
         body: input.body,
         source: {
           step: 'requirements',
+          stepTitle: 'Gather requirements',
           attempt: 1,
           attemptId: ATTEMPT_ID,
           sessionId: 'session-a',

@@ -1,5 +1,5 @@
 import { createAuthorization } from '@nevo/authorization';
-import type { AgentNote } from '@nevo/specflow-contracts/notes';
+import type { AgentNote } from '@nevo/specflow-contracts/documents';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import { WorkflowError } from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
@@ -55,7 +55,7 @@ describe('agent note routes', () => {
     const list = await app.inject(`/api/specs/${SPEC}/notes?targetTaskId=api`);
     expect(list.statusCode).toBe(200);
     expect(list.headers['cache-control']).toBe('no-store');
-    expect(list.json()).toEqual({ notes: [note] });
+    expect(list.json()).toEqual({ notes: [note], total: 1 });
     expect(calls).toEqual([[SPEC, { targetTaskId: 'api' }]]);
     expect((await app.inject(`/api/specs/${SPEC}/notes/${note.id}`)).json()).toEqual({ note });
     expect(

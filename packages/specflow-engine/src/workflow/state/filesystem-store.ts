@@ -1,10 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { join } from 'node:path';
 
-import {
-  AGENT_NOTES_PER_SPECIFICATION_MAX,
-  type AgentNote,
-} from '@nevo/specflow-contracts/documents';
+import { type AgentNote } from '@nevo/specflow-contracts/documents';
 
 import { sha256Hex } from '../../hash';
 import {
@@ -29,7 +26,7 @@ import {
   type TaskManifest,
 } from '../../tasks/resource/model';
 import { WorkflowError } from '../errors';
-import { byCreation, parseAgentNote, serializeAgentNote } from '../notes/codec';
+import { byCreation, parseAgentNote, serializeAgentNote } from './note-codec';
 import {
   isValidTaskId,
   JOURNAL_BYTES_MAX,
@@ -712,15 +709,6 @@ function createStore(
 
           texts.set(write.noteId, write.text);
         }
-      }
-
-      const ids = new Set([...names.map((name) => name.slice(0, -RUN_FILE_SUFFIX.length))]);
-      texts.forEach((_text, id) => ids.add(id));
-      if (ids.size > AGENT_NOTES_PER_SPECIFICATION_MAX) {
-        throw new WorkflowError(
-          'WORKFLOW_STATE_CORRUPT',
-          'The Specification holds more agent notes than it may have.',
-        );
       }
 
       const files = await readRecordFiles(

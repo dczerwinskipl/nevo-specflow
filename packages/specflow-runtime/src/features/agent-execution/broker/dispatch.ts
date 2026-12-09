@@ -20,7 +20,8 @@ import type {
   TaskChangeResult,
   TaskRemoveResult,
 } from '@nevo/specflow-contracts/tasks';
-import type { AddAgentNoteInput, AddAgentNoteResult } from '@nevo/specflow-contracts/notes';
+import type { AddAgentNoteInput } from '@nevo/specflow-contracts/documents';
+import type { AddAgentNoteResult } from '@nevo/specflow-contracts/notes';
 import type { AgentFinishProposalRequest } from '@nevo/specflow-contracts/workflow';
 import { DocumentError, admitAgentOperation, type OwnedExecution } from '@nevo/specflow-engine';
 import { Type, type Static, type TSchema } from 'typebox';

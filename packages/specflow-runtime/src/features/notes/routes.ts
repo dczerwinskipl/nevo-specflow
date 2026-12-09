@@ -10,6 +10,7 @@ import {
   AgentNoteParamsSchema,
   AgentNoteResponseSchema,
 } from '@nevo/specflow-contracts/notes';
+import { AGENT_NOTES_LIST_MAX } from '@nevo/specflow-contracts/documents';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import { WorkflowErrorSchema } from '@nevo/specflow-contracts/workflow';
 import type { FastifyPluginCallback, FastifyReply } from 'fastify';
@@ -90,21 +91,23 @@ export const agentNotesEndpoint: FastifyPluginCallback<AgentNotesRoutesOptions> 
         tags,
         summary: "List a Specification's agent notes",
         description:
-          'The non-blocking observations agent attempts recorded (ADR 0031), oldest first, at most AGENT_NOTES_PER_SPECIFICATION_MAX; with targetTaskId only those about that Task. Requires spec.view at trusted Specification scope. Cache-Control: no-store.',
+          'The non-blocking observations agent attempts recorded (ADR 0031), oldest first, at most AGENT_NOTES_LIST_MAX of them with total counting every matching note (total above the list length: the list was cut); with targetTaskId only those about that Task. Requires spec.view at trusted Specification scope. Cache-Control: no-store.',
         params: AgentNoteListParamsSchema,
         querystring: AgentNoteListQuerySchema,
         response: { 200: AgentNoteListResponseSchema, ...errors },
       },
     },
     (request, reply) =>
-      answering(reply, async () => ({
-        notes: await backend().list(
+      answering(reply, async () => {
+        const notes = await backend().list(
           request.params.specId,
           request.query.targetTaskId !== undefined
             ? { targetTaskId: request.query.targetTaskId }
             : {},
-        ),
-      })),
+        );
+
+        return { notes: notes.slice(0, AGENT_NOTES_LIST_MAX), total: notes.length };
+      }),
   );
 
   typed.get(

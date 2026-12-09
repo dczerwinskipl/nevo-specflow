@@ -44,6 +44,11 @@ interface OperationalRowBaseProps {
   readonly primaryAriaLabel?: string;
   readonly supporting?: ReactNode | SemanticSupporting;
   readonly metadata?: ReactNode;
+  /**
+   * Content under the row's title and facts lines, full width at every size and interactive (an
+   * in-place disclosure and what it opens, e.g. an agent note's body).
+   */
+  readonly details?: ReactNode;
   readonly trailing?: ReactNode;
   readonly leading?: ReactNode;
   readonly interactive?: boolean;

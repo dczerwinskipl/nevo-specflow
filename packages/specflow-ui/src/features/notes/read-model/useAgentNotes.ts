@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import type { AgentNote } from '@nevo/specflow-contracts/notes';
+import type { AgentNote } from '@nevo/specflow-contracts/documents';
 import { useAppServices } from '../../../app/useAppServices';
 
 export const agentNotesKey = (specId: string) => ['notes', 'list', specId] as const;
@@ -20,5 +20,5 @@ export function useAgentNotes(specId: string) {
     refetchOnWindowFocus: true,
   });
 
-  return { ...query, notes: query.data?.notes ?? NO_NOTES };
+  return { ...query, notes: query.data?.notes ?? NO_NOTES, total: query.data?.total ?? 0 };
 }

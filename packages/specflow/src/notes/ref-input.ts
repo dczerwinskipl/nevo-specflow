@@ -1,4 +1,4 @@
-import type { AgentNoteRef } from '@nevo/specflow-contracts/notes';
+import type { AgentNoteRef } from '@nevo/specflow-contracts/documents';
 import { InvalidArgumentError } from 'commander';
 
 const LINES = /^(.*):(\d+)(?:-(\d+))?$/u;

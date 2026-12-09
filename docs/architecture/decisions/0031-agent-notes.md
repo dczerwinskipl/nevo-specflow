@@ -41,19 +41,26 @@ not need to block it.
 
 ## Decision
 
-1. **Record.** `AgentNote` (`@nevo/specflow-contracts/notes`, schema version 1): `id`, `kind`
+1. **Record.** `AgentNote` (stored file schema in `@nevo/specflow-contracts/documents`,
+   `agent-note-files.ts`, schema version 1; HTTP and broker result schemas in `.../notes`): `id`, `kind`
    (`issue | idea`), `title` (at most 200 characters), `body` (bounded markdown), `source {step,
-attempt, attemptId, sessionId, taskId?}`, `target {taskId?}` (absent: the whole Specification),
+stepTitle?, attempt, attemptId, sessionId, taskId?}` (`stepTitle`: the step's title in the pinned
+   definition, for display), `target {taskId?}` (absent: the whole Specification),
    `refs [{path, line?, endLine?}]` (repository-relative paths), `createdAt` and `actor {archetype,
 provider, model}`. One immutable file per note: `<spec>/.execution/notes/<id>.yaml`. Create only:
    no status, owner, lifecycle, accept or reject; a note is never edited or removed by SpecFlow.
 2. **Written through the broker.** `notes add` is a brokered command (`notes.add`); the agent gives
-   kind, title, body, an optional target Task and refs. The source and actor are filled by the
-   Engine from the broker's binding and the run's active attempt, never from the request (a forged
-   `source`/`sessionId` is refused like every decided field). The note id is the broker operation id,
+   kind, title, body, an optional target Task and refs. The request cannot carry a source: the broker's
+   `notes.add` operation schema is closed (`additionalProperties: false`), so a request naming
+   `source`, `sessionId`, `actor` or any other field is refused (`AGENT_REQUEST_REFUSED`) before it
+   reaches the Engine. The Engine then fills the source and actor from the broker's binding (attempt,
+   Session, actor) and the run's active attempt (step, attempt number, Task), and refuses a Turn whose
+   attempt is no longer the active one (`WORKFLOW_ATTEMPT_MISMATCH`). The note id is the broker operation id,
    so a retried request returns `replayed` and other content under the same id fails
    `WORKFLOW_NOTE_EXISTS`. The target must be a registered Task; a terminal Specification refuses
-   (`WORKFLOW_SPECIFICATION_ENDED`); at most 500 notes per Specification.
+   (`WORKFLOW_SPECIFICATION_ENDED`); an add is refused once the Specification holds 500 notes. Reads
+   tolerate more (checkouts merged in parallel can hold more): the HTTP list returns at most 500,
+   oldest first, with `total` counting every matching note.
 3. **A capability of its own.** `notes.add` is a separate operation in the closed list of agent write
    operations and is in every attempt scope (never ad-hoc). Note registration is independent of code
    modification: a future read-only attempt (a read-only reviewer) can be granted `notes.add` alone.

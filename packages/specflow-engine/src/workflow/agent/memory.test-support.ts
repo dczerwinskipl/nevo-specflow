@@ -60,6 +60,8 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
     }[],
     /** What the attribution checks read; `undefined` is Git off (nothing is checked). */
     attribution: undefined as AttributionFacts | undefined,
+    /** The paths whose change Git reports as whitespace or line endings only (`whitespaceOnly`). */
+    whitespaceOnly: [] as string[],
     /** The operation of each post action run (`agentPostActionRunId`), in order. */
     postActionRuns: [] as string[],
     postActionResults: [{ action: 'attempt-commit', status: 'completed' }] as PostActionResult[],
@@ -208,7 +210,11 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
     }),
     attributedStore: () => workflow.store,
     newId: () => attemptId,
-    boundary: { facts: () => Promise.resolve(state.attribution) },
+    boundary: {
+      facts: () => Promise.resolve(state.attribution),
+      whitespaceOnly: (_workspaceId, paths) =>
+        Promise.resolve(paths.filter((path) => state.whitespaceOnly.includes(path))),
+    },
     ledger: () => Promise.resolve([...state.ledger]),
     specification: () => Promise.resolve(undefined),
     ownerWorkflowState: () => Promise.resolve([...state.ownerWorkflowState]),

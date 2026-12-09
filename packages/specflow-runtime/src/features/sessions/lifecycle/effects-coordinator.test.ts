@@ -244,9 +244,8 @@ it('commits a writable outcome only after effect settlement and never reruns an 
   const f = await fixture();
   const input = { requestId: randomUUID(), message: 'Write once' };
   const admitted = await runtime!.start('actor', f.sessionId, input);
-  await vi.waitFor(async () =>
-    expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn).toBeUndefined(),
-  );
+  await runtime!.turnEnded(admitted.turnId);
+  expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn).toBeUndefined();
   expect(f.phase()).toBe('settled');
   expect(f.start).toHaveBeenCalledTimes(1);
   expect(await runtime!.start('actor', f.sessionId, input)).toEqual(admitted);
@@ -258,9 +257,10 @@ it.each(['same-binding', 'changed-account', 'changed-workspace'])(
     const f = await fixture(true);
     const input = { requestId: randomUUID(), message: 'Do not resend' };
     const admitted = await runtime!.start('actor', f.sessionId, input);
-    await vi.waitFor(async () =>
-      expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn?.state).toBe('unknown'),
-    );
+    // The Turn's end, its settlement included, not a wall-clock window: on a slow runner the chain
+    // of durable writes before it can take longer than any fixed poll allows.
+    await runtime!.turnEnded(admitted.turnId);
+    expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn?.state).toBe('unknown');
     expect(f.phase()).toBe('settled');
     await f.reopen(change === 'changed-workspace' ? '2'.repeat(64) : undefined);
     if (change === 'changed-account') {
@@ -296,10 +296,11 @@ it.each(['same-binding', 'changed-account', 'changed-workspace'])(
 // pressed Check outcome. The same positive evidence settles it as soon as the Turn detaches.
 it('settles a Turn whose claim admission failed as not started, without a click or a restart', async () => {
   const f = await fixture(false, undefined, 1);
-  await runtime!.start('actor', f.sessionId, { requestId: randomUUID(), message: 'Write' });
-  await vi.waitFor(async () =>
-    expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn).toBeUndefined(),
-  );
+  const { turnId } = await runtime!.start('actor', f.sessionId, {
+    requestId: randomUUID(),
+    message: 'Write',
+  });
+  await runtime!.turnEnded(turnId);
   const snapshot = await runtime!.snapshot(f.sessionId, 'actor');
   expect(snapshot.entries.at(-1)).toMatchObject({ kind: 'outcome', text: { text: 'interrupted' } });
   expect(
@@ -314,12 +315,14 @@ it('settles a Turn whose claim admission failed as not started, without a click 
 it('keeps the Turn unknown and reports why when the settlement at its end fails', async () => {
   const warn = vi.fn();
   const f = await fixture(false, undefined, 1, { fails: true, log: { warn } });
-  await runtime!.start('actor', f.sessionId, { requestId: randomUUID(), message: 'Write' });
-  await vi.waitFor(() =>
-    expect(warn).toHaveBeenCalledWith(
-      expect.objectContaining({ sessionId: f.sessionId }),
-      'A Turn with an unknown outcome could not be settled when it ended.',
-    ),
+  const { turnId } = await runtime!.start('actor', f.sessionId, {
+    requestId: randomUUID(),
+    message: 'Write',
+  });
+  await runtime!.turnEnded(turnId);
+  expect(warn).toHaveBeenCalledWith(
+    expect.objectContaining({ sessionId: f.sessionId }),
+    'A Turn with an unknown outcome could not be settled when it ended.',
   );
   expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn?.state).toBe('unknown');
   // The failure that ended it unknown was reported too, with what the Engine said.
@@ -343,9 +346,8 @@ it('settles once when Check outcome races the settlement at the end of the Turn'
   await vi.waitFor(() => expect(f.reconciles()).toBe(2));
   gate.resolve();
   await expect(checked).resolves.toMatchObject({ outcome: 'interrupted' });
-  await vi.waitFor(async () =>
-    expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn).toBeUndefined(),
-  );
+  await runtime!.turnEnded(turnId);
+  expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn).toBeUndefined();
   const snapshot = await runtime!.snapshot(f.sessionId, 'actor');
   expect(snapshot.entries.filter((entry) => entry.kind === 'outcome')).toHaveLength(1);
   expect(warn).not.toHaveBeenCalledWith(
@@ -400,10 +402,12 @@ it('settles a lost Turn and its claim as interrupted on native-stop evidence, ne
   const agent = await agentProcess();
   try {
     const f = await fixture(false, agent.identity);
-    await runtime!.start('actor', f.sessionId, { requestId: randomUUID(), message: 'Write' });
-    await vi.waitFor(async () =>
-      expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn?.state).toBe('unknown'),
-    );
+    const started = await runtime!.start('actor', f.sessionId, {
+      requestId: randomUUID(),
+      message: 'Write',
+    });
+    await runtime!.turnEnded(started.turnId);
+    expect((await runtime!.snapshot(f.sessionId, 'actor')).activeTurn?.state).toBe('unknown');
     expect(f.phase()).toBe('unknown');
 
     // Startup recovery: the recorded process still runs, so the Turn and the claim stay held.

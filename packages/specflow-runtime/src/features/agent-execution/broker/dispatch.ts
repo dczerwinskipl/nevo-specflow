@@ -32,6 +32,12 @@ import type {
 } from '../capability/registry';
 import { brokerOperationId } from './operation-id';
 
+/** What a recorded finish proposal answers the agent (`workflow.finish` in the broker results). */
+export type AgentFinishProposalResult = Extract<
+  AgentBrokerResult,
+  { operation: 'workflow.finish' }
+>['result'];
+
 /**
  * The Engine document use cases the broker calls: the same ones the UI's routes call. `taskId`
  * names a Task's documents (the Task-document use case), absent the Specification's own.
@@ -82,7 +88,7 @@ export interface BrokerWorkflow {
   propose(
     binding: CapabilityBinding,
     input: AgentFinishProposalRequest,
-  ): Promise<{ readonly kind: 'recorded' | 'replaced' | 'replayed'; readonly transition: string }>;
+  ): Promise<AgentFinishProposalResult>;
 }
 
 /** Turns an Engine refusal into the agent's answer; anything else is not a refusal. */

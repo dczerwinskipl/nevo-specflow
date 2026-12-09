@@ -195,9 +195,9 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     form: (c) =>
       `workflow finish ${c.specId}${task(c)} --step ${c.attempt?.step ?? '<step-id>'} --attempt ${
         c.attempt !== undefined ? String(c.attempt.attempt) : '<number>'
-      }${finishResult(c)} [--feedback <text>] [--artifact <ref>] [--tasks-file <file>] [--changed <path>]`,
+      }${finishResult(c)} [--feedback <text>] [--artifact <ref>] [--tasks-file <file>]`,
     purpose:
-      'Propose the result of your attempt once its work is done; name every file you changed outside SpecFlow with --changed. It is applied after you stop.',
+      'Propose the result of your attempt once its work is done. SpecFlow takes the files you changed outside SpecFlow and lists them in its answer. It is applied after you stop.',
   },
 };
 

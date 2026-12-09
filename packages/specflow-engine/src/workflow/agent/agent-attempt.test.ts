@@ -453,7 +453,7 @@ describe('agent finish proposal', () => {
     });
 
     const replayed = await proposeAgentFinish(dependencies, { turn: turnOf(), input: {} });
-    expect(replayed).toEqual({ kind: 'replayed', proposal: recorded.proposal });
+    expect(replayed).toMatchObject({ kind: 'replayed', proposal: recorded.proposal });
 
     const replaced = await proposeAgentFinish(dependencies, {
       turn: turnOf(),

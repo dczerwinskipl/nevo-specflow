@@ -97,7 +97,12 @@ export function createEngineBrokerWorkflow(open: {
         ...(changes !== undefined ? { changes } : {}),
       });
 
-      return { kind: result.kind, transition: result.proposal.transition };
+      return {
+        kind: result.kind,
+        transition: result.proposal.transition,
+        changes: { ...result.changes, paths: [...result.changes.paths] },
+        notices: result.notices.map((notice) => ({ ...notice, paths: [...notice.paths] })),
+      };
     },
   };
 }

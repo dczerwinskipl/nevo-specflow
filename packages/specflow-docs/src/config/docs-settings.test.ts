@@ -93,6 +93,7 @@ describe('loadDocsSettings', () => {
     expect(loadDocsSettings(project({}))).toEqual({
       docs: DEFAULT_DOCS_SETTINGS,
       embeddings: undefined,
+      configSource: { semantic: 'default', endpoint: 'none' },
     });
   });
 
@@ -104,10 +105,77 @@ describe('loadDocsSettings', () => {
     expect(loadDocsSettings(paths).docs.root).toBe('handbook');
   });
 
-  it('rejects a local docs section', () => {
+  it('rejects project-owned docs keys in local config while allowing docs.search.semantic', () => {
     const paths = project({ '.nevo/local/config.yaml': 'docs:\n  root: mine\n' });
     expect(() => loadDocsSettings(paths)).toThrow(DocsConfigError);
-    expect(() => loadDocsSettings(paths)).toThrow(/project-owned and cannot be set locally/);
+    expect(() => loadDocsSettings(paths)).toThrow(
+      /only 'docs\.search\.semantic' can be set locally/,
+    );
+
+    const enabledLocally = project({
+      '.nevo/local/config.yaml': 'docs:\n  search:\n    semantic: true\n',
+    });
+    expect(loadDocsSettings(enabledLocally)).toMatchObject({
+      docs: { root: 'docs', search: { semantic: true } },
+      configSource: { semantic: 'home-local', endpoint: 'none' },
+    });
+  });
+
+  it('inherits Project Home AI config in linked worktrees based on localConfigState', () => {
+    const home = project({
+      '.nevo/config.yaml': 'ai:\n  embeddings:\n    model: home-model\n',
+      '.nevo/local/config.yaml':
+        'docs:\n  search:\n    semantic: true\nai:\n  embeddings:\n    baseUrl: http://127.0.0.1:11434/v1\n',
+    });
+    const worktree = project({
+      '.nevo/config.yaml':
+        'docs:\n  root: custom-docs\nai:\n  embeddings:\n    model: branch-model\n',
+      '.nevo/local/config.yaml':
+        'ai:\n  embeddings:\n    baseUrl: http://10.0.0.2:11434/v1\n    model: stale-copy-model\n',
+    });
+
+    // Unchanged Create copy is ignored -> inherits Project Home (and ignores branch project AI config).
+    const unchanged = loadDocsSettings({
+      ...worktree,
+      homeProjectConfigPath: home.projectConfigPath,
+      homeLocalConfigPath: home.localConfigPath,
+      localConfigState: 'unchanged',
+    });
+    expect(unchanged.docs).toEqual({ root: 'custom-docs', search: { semantic: true } });
+    expect(unchanged.embeddings).toMatchObject({
+      baseUrl: 'http://127.0.0.1:11434/v1',
+      model: 'home-model',
+    });
+    expect(unchanged.configSource).toEqual({
+      semantic: 'home-local',
+      endpoint: 'project-home',
+    });
+
+    // Changed or unrecorded local file acts as explicit CLI override.
+    const changed = loadDocsSettings({
+      ...worktree,
+      homeProjectConfigPath: home.projectConfigPath,
+      homeLocalConfigPath: home.localConfigPath,
+      localConfigState: 'changed',
+    });
+    expect(changed.embeddings).toMatchObject({
+      baseUrl: 'http://10.0.0.2:11434/v1',
+      model: 'stale-copy-model',
+    });
+    expect(changed.configSource).toEqual({
+      semantic: 'home-local',
+      endpoint: 'worktree-override',
+    });
+
+    // Unreadable local config or copy record fails explicitly.
+    expect(() =>
+      loadDocsSettings({
+        ...worktree,
+        homeProjectConfigPath: home.projectConfigPath,
+        homeLocalConfigPath: home.localConfigPath,
+        localConfigState: 'unreadable',
+      }),
+    ).toThrow(DocsConfigError);
   });
 
   it('names the project file in a namespace problem', () => {

@@ -892,7 +892,13 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
         "flags": "--changed <path>",
         "long": "--changed",
         "required": false,
-        "description": "Inside an agent Turn: a file you changed outside SpecFlow, checkout-relative (repeatable)"
+        "description": "Inside an agent Turn, optional: a file you changed outside SpecFlow, checkout-relative (repeatable); the list must equal the changed files. Without it SpecFlow takes the changed files it detects"
+      },
+      {
+        "flags": "--no-changes",
+        "long": "--no-changes",
+        "required": false,
+        "description": "Inside an agent Turn, optional: declare that you changed no file outside SpecFlow; refused if one changed"
       },
       {
         "flags": "--task <task-id>",

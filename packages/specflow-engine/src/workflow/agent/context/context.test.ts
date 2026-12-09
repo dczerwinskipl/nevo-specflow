@@ -160,8 +160,41 @@ describe('compileAgentContext', () => {
       /overview#storage": section-ambiguous; .*architecture\/storage, architecture\/storage~2/u,
     );
     expect(compile(false).taskContext?.entries).toEqual([
-      { kind: 'specification-document', ref: 'overview', required: false, missing: true },
+      {
+        kind: 'specification-document',
+        ref: 'overview',
+        section: 'storage',
+        required: false,
+        missing: true,
+      },
     ]);
+  });
+
+  it('keeps the declared id of an optional section that does not resolve, in the brief and digest', () => {
+    const missing = (section: string): ContextEntryFact => ({
+      entry: { ...overview, section, required: false },
+      sectionIssue: { reason: 'not-found', candidates: ['architecture'] },
+    });
+    const compile = (...sections: string[]) =>
+      compileAgentContext({ ...base, taskId: 't', entries: sections.map(missing) }).taskContext;
+
+    expect(compile('policy-resolution', 'storage')?.entries).toEqual([
+      {
+        kind: 'specification-document',
+        ref: 'overview',
+        section: 'policy-resolution',
+        required: false,
+        missing: true,
+      },
+      {
+        kind: 'specification-document',
+        ref: 'overview',
+        section: 'storage',
+        required: false,
+        missing: true,
+      },
+    ]);
+    expect(compile('policy-resolution')?.digest).not.toBe(compile('storage')?.digest);
   });
 
   it('names the field and the accepted form of each reference kind (B7)', () => {

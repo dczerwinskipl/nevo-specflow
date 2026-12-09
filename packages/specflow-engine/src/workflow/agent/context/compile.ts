@@ -136,6 +136,9 @@ function compileTaskContext(
     const ref = entry.kind === 'path' ? entry.path : entry.id;
     const file = fact.found?.file;
     const section = file?.section;
+    // A section that does not resolve keeps the id the Task declares, so two missing sections of
+    // one document stay two references (in the brief and in the digest).
+    const sectionId = section?.id ?? (entry.kind === 'path' ? undefined : entry.section);
     if (
       file &&
       (file.sha256 === undefined || (!file.files && file.bytes > AGENT_CONTEXT_REFERENCE_BYTES_MAX))
@@ -150,9 +153,8 @@ function compileTaskContext(
       kind: entry.kind,
       ref,
       ...(file?.path !== undefined ? { path: file.path } : {}),
-      ...(section
-        ? { section: section.id, startLine: section.startLine, endLine: section.endLine }
-        : {}),
+      ...(sectionId !== undefined ? { section: sectionId } : {}),
+      ...(section ? { startLine: section.startLine, endLine: section.endLine } : {}),
       ...(file ? { bytes: file.bytes } : {}),
       ...(file?.files !== undefined ? { files: file.files } : {}),
       ...(file?.sha256 !== undefined ? { sha256: file.sha256 } : {}),

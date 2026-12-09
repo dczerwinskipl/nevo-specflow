@@ -89,11 +89,23 @@ function AddContextForm({
   const [submitted, setSubmitted] = useState(false);
   const added = new Set(existing.map(referenceKey));
   const named = kind === 'path' || kind === 'instructions' || artifact;
-  const missing = named ? value.trim() === '' : picked.length === 0;
   // A section names a part of one document: the Engine checks that it resolves when the list is saved.
   const sectioned = kind === 'specification-document' || kind === 'project-document';
   const sectionFor = sectioned && section.trim() !== '' ? section.trim() : undefined;
-  const sectionOfMany = sectionFor !== undefined && !named && picked.length > 1;
+  // A document is already added only for the exact reference this adds: the whole document without
+  // a section, `<id>#<section>` with one, so a section of a listed document can still be added.
+  const isAdded = (id: string) =>
+    added.has(
+      referenceKey({
+        kind: kind === 'project-document' ? kind : 'specification-document',
+        id,
+        required: true,
+        ...(sectionFor !== undefined ? { section: sectionFor } : {}),
+      }),
+    );
+  const adding = picked.filter((id) => !isAdded(id));
+  const missing = named ? value.trim() === '' : adding.length === 0;
+  const sectionOfMany = sectionFor !== undefined && !named && adding.length > 1;
 
   const entryFor = (reference: string): TaskContextEntry => {
     const common = {
@@ -123,7 +135,7 @@ function AddContextForm({
       return;
     }
 
-    onAdd(named ? [entryFor(value.trim())] : picked.map(entryFor));
+    onAdd(named ? [entryFor(value.trim())] : adding.map(entryFor));
   };
 
   const togglePicked = (id: string, checked: boolean) =>
@@ -201,7 +213,7 @@ function AddContextForm({
                 ...(document.filename
                   ? { description: document.filename, searchText: document.filename }
                   : {}),
-                ...(added.has(`specification-document:${document.id}`)
+                ...(isAdded(document.id)
                   ? { unavailable: t('taskAuthoring.context.alreadyInContext'), added: true }
                   : {}),
               }))}
@@ -215,11 +227,7 @@ function AddContextForm({
               }}
             />
           ) : (
-            <ProjectDocumentPicker
-              picked={picked}
-              added={(id) => added.has(`project-document:${id}`)}
-              onToggle={togglePicked}
-            />
+            <ProjectDocumentPicker picked={picked} added={isAdded} onToggle={togglePicked} />
           )}
           {submitted && missing && !named ? (
             <InlineNote tone="danger">{t('taskAuthoring.context.nothingChosen')}</InlineNote>
@@ -274,9 +282,9 @@ function AddContextForm({
           {t('common.cancel')}
         </Button>
         <Button type="submit" form={formId} disabled={pending}>
-          {named || picked.length === 0
+          {named || adding.length === 0
             ? t('taskAuthoring.context.confirm')
-            : t('taskAuthoring.context.confirmCount', { count: picked.length })}
+            : t('taskAuthoring.context.confirmCount', { count: adding.length })}
         </Button>
       </DialogFooter>
     </>

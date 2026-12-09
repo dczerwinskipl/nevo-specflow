@@ -1181,6 +1181,22 @@ describe('the projection follows the owner back to the tab', () => {
     await waitFor(() => expect(taskActions.mock.calls.length).toBe(reads + 1));
   });
 
+  it('reads it again when a visible window that lost the focus takes it back', async () => {
+    const { taskActions, read } = renderNotice(finished());
+    await read();
+    await settle();
+    const reads = taskActions.mock.calls.length;
+
+    act(() => {
+      window.dispatchEvent(new Event('blur'));
+    });
+    act(() => {
+      window.dispatchEvent(new Event('focus'));
+    });
+
+    await waitFor(() => expect(taskActions.mock.calls.length).toBe(reads + 1));
+  });
+
   it('reads once when the tab’s visibility and the window’s focus come back together', async () => {
     const { taskActions, read } = renderNotice(finished());
     await read();

@@ -410,16 +410,22 @@ reads, only the latest one applies.
 
 **When a Session reads the projection again** (owner decision 2026-12-09). The Session's notice
 reads the subject's workflow projection (`GET …/workflow/actions` of the Specification or the
-Task, the Now block's read): when the tab becomes visible again (TanStack Query
-`refetchOnWindowFocus: 'always'` on that query alone, whatever its 30 s freshness; the application
-default stays off, and TanStack Query v5 counts a tab becoming visible, not a window focus without
-it, so the two arriving together read once), when a Turn starts or ends in the Session, and after a
-command of the tab (its invalidation). It polls only what ends by itself: a commit being saved, or
-the commit a next step's start waits for, every 4 s, never in a hidden tab. A Session's stopped
-agent, a result waiting for Confirm and the next step waiting to be started wait for the owner:
-read on return only (a 30 s poll for exactly these states is one constant, `OWNER_WAIT_POLL_MS`,
-off). A step going on in another Session, a Session the workflow moved past and an ended workflow
-are never polled. A read showing the same execution never reads the Session again.
+Task, the Now block's read) on three occasions:
+
+- the owner comes back: the tab becomes visible again, or its visible window takes the focus back.
+  That query alone opts in with TanStack Query `refetchOnWindowFocus: 'always'`, whatever its 30 s
+  freshness. The application default stays off, so no other query reads on return unless it opts
+  in. The application's query client sets TanStack's `focusManager` event listener to
+  `visibilitychange` and the window's `focus` and `blur`: a return both announce reads once, and
+  losing the focus or hiding the tab reads nothing;
+- a Turn starts or ends in the Session;
+- a command of the tab invalidates it.
+
+It polls only what ends by itself: a commit being saved, or the commit a next step's start waits
+for, every 4 s, never in a hidden tab. Nothing else is polled: not a Session's stopped agent, a
+result waiting for Confirm or the next step waiting to be started (they wait for the owner), and not
+a step going on in another Session, a Session the workflow moved past or an ended workflow (they are
+history here). A read showing the same execution never reads the Session again.
 
 Measured before deciding (real Runtime over HTTP, an Engine project in git with the shipped
 definitions, every Task with five ended agent attempts and their journals, the Session naming 50 of

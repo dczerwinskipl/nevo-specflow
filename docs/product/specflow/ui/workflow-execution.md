@@ -855,24 +855,26 @@ agent and never resumes the step or starts the next one. The notice itself does 
 **The notice stays current without a global poll** (owner decision 2026-12-09). It reads only the
 subject's projection (the Now block's read), and only:
 
-- when the owner comes back to the tab (it becomes visible again), however fresh the last read: a
-  start another tab already used turns into "Next: Review is in progress". A hidden tab or a window
-  losing focus reads nothing;
+- when the owner comes back: the tab becomes visible again, or its window takes the focus back
+  (a second window beside this one), however fresh the last read. A start another tab or window
+  already used turns into "Next: Review is in progress". Both arriving together read once; a hidden
+  tab or a window losing focus reads nothing;
 - when a Turn starts or ends in the Session, and after any command of the tab;
 - by polling only what finishes by itself, as the Now block polls (every 4 seconds): this attempt's
   own commit, the commit of its result waiting for confirmation, and a commit a next step's start
-  waits for. No poll runs while the tab is hidden.
+  waits for. No poll runs while the tab is hidden, and nothing else is polled.
 
-| State                                                                                  | Read again                                  |
-| -------------------------------------------------------------------------------------- | ------------------------------------------- |
-| The result is being saved                                                              | every 4 s, and when the owner comes back    |
-| This Session's agent stopped                                                           | when the owner comes back                   |
-| A result waits for Confirm, or the next step waits to be started                       | when the owner comes back                   |
-| The step goes on in another Session, the workflow moved past this Session, or it ended | when the owner comes back, never on a timer |
-| The tab is hidden                                                                      | nothing                                     |
+| State                                                                                  | Read again                                                   |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| The result is being saved                                                              | every 4 s, and when the owner comes back                     |
+| This Session's agent stopped                                                           | when the owner comes back, on a Turn or a command of the tab |
+| A result waits for Confirm, or the next step waits to be started                       | when the owner comes back, on a Turn or a command of the tab |
+| The step goes on in another Session, the workflow moved past this Session, or it ended | when the owner comes back, never on a timer                  |
+| The tab is hidden                                                                      | nothing                                                      |
 
-A slow poll for the states waiting for the owner (stopped agent, Confirm, next step) is one
-setting, off. A read that shows the same execution never reads the Session again.
+What runs in another Session (the step goes on there, or the next step runs there) is history here:
+it is read again only on the owner's return. A read that shows the same execution never reads the
+Session again.
 
 **A start belongs to where it is offered, not to the outcome shown.** The dialog keeps the
 step it was opened for; if the projection changes while it is open or its start is sent, the dialog

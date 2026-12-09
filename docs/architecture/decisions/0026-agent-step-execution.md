@@ -393,13 +393,16 @@ committed attempt records that name its Session; nothing is migrated. Every Sess
 the single Session, its live projection and the Overview's Sessions) carries the same facts as
 `agentStep` (`stepId`, `stepTitle`, `attempt`, `taskId`, `taskTitle`) for a caller who may view
 the Specification, so a client words the Session's lines without parsing its title. The single
-Session and its live projection also carry `stepAttempts` for that caller: each agent attempt that
+Session read (not its live projection) also carries `stepAttempts` for that caller: each agent attempt that
 worked in the Session (step, attempt, Task) with `finishedTurnId`, the last Turn of its attempt
 journal once the attempt ended, so a client places what the attempt ended with after that Turn. It
 is derived from the run's attempt records and journals at read time; nothing new is stored. Only the
 latest 50 attempts of a Session are named (only their journals are read), so only those get a
-history entry; the live stream reads them once per batch of events, with the reader's access
-checked again.
+history entry. They are the workflow's, not live activity, and a read costs a workflow open (about
+85–110 ms measured with 5–50 attempts), so the live stream never reads or carries them: a client
+keeps the ones it read and reads the Session again when the subject's workflow projection shows a
+change of its execution (an attempt started, ended, taken over, rejected or confirmed, or the next
+step started), never on text, tool or Session metadata changes.
 
 ### D19 — Stop, Return, Take over
 

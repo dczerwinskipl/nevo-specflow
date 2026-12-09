@@ -8,7 +8,7 @@ import { createStreamWakeup } from './wakeup';
 import { authorizeSession, authorizedIdentity } from './authorization';
 import { effectiveEvent } from './projection';
 import type { AgentTurnAdmission } from '../effects/engine';
-import type { AgentStepOf, StepAttemptsOf } from './agent-step';
+import type { AgentStepOf } from './agent-step';
 import { telemetryAccess } from './telemetry';
 
 /**
@@ -77,7 +77,6 @@ export function createSessionStreams<RawServer extends RawServerBase>(
       suppliedAfter?: string,
       agentStepOf?: AgentStepOf,
       attemptMessaging?: AgentTurnAdmission['attemptMessaging'],
-      stepAttemptsOf?: StepAttemptsOf,
     ) {
       const header = request.headers['last-event-id'];
       if (
@@ -165,9 +164,6 @@ export function createSessionStreams<RawServer extends RawServerBase>(
             break;
           }
 
-          // A Session's attempts are read at most once per batch (a catch-up replay is one batch),
-          // with the reader's access checked again; every frame of the batch carries that read.
-          let stepAttempts: ReturnType<StepAttemptsOf> | undefined;
           for (const event of batch.events) {
             if (event.eventSeq !== after + 1) {
               raw.write('event: resync-required\ndata: {}\n\n');
@@ -182,15 +178,11 @@ export function createSessionStreams<RawServer extends RawServerBase>(
               // Read once per stream: the attempt a Session was made for does not change.
               agentStep ??= agentStepOf(request, identity);
               const origin = await agentStep;
+              // The Session's step attempts (`stepAttempts`) are the workflow's, not live activity:
+              // only the Session read carries them; the client reads them again when the workflow
+              // changes.
               if (origin) {
                 projected.session.agentStep = origin;
-                if (stepAttemptsOf) {
-                  stepAttempts ??= stepAttemptsOf(request, identity);
-                  const attempts = await stepAttempts;
-                  if (attempts) {
-                    projected.session.stepAttempts = attempts;
-                  }
-                }
               }
             }
 

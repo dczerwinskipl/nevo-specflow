@@ -396,7 +396,6 @@ export function registerSessionRoutes<RawServer extends RawServerBase>(
             query(request).after,
             agentStepOf,
             options.attemptMessaging,
-            stepAttemptsOf,
           );
         },
       );

@@ -164,9 +164,9 @@ async function streamed(server: FastifyInstance, sessionId: string, until: strin
   return text.split('event: session-change').slice(1);
 }
 
-it('carries the attempts on the live stream, read once for a replayed batch, to a Specification viewer only', async () => {
+it('leaves the attempts to the Session read: the live stream never reads or carries them', async () => {
   const origins = new Map<string, AgentStepOrigin>();
-  let server = await open('developer', { projectId: 'project' }, origins);
+  const server = await open('developer', { projectId: 'project' }, origins);
   const created = await server.inject({
     method: 'POST',
     url: '/api/specs/S/sessions',
@@ -187,13 +187,12 @@ it('carries the attempts on the live stream, read once for a replayed batch, to 
   const frames = await streamed(server, sessionId, '"title":"Second"');
   const projected = frames.filter((frame) => frame.includes('"projection"'));
   expect(projected.length).toBeGreaterThan(1);
-  for (const frame of projected) {
-    expect(frame).toContain('"stepAttempts":' + JSON.stringify(stepAttempts));
-  }
-
+  // The step the Session was made for still travels with each projection; its attempts do not.
+  expect(projected.every((frame) => frame.includes('"agentStep"'))).toBe(true);
+  expect(frames.join('')).not.toContain('stepAttempts');
+  expect(attemptReads).toBe(0);
+  // The Session read carries them.
+  const snapshot = await server.inject(`/api/sessions/${sessionId}`);
+  expect(snapshot.json<SessionSnapshot>().session.stepAttempts).toEqual(stepAttempts);
   expect(attemptReads).toBe(1);
-
-  server = await open('viewer', { sessionId }, origins);
-  const restricted = await streamed(server, sessionId, '"title":"Second"');
-  expect(restricted.join('')).not.toContain('stepAttempts');
 });

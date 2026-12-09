@@ -754,7 +754,12 @@ or is blocked, the workflow is completed, a step only the owner does, and a view
 step. The entry has the notice's lines without its surface and shadow; the conversation goes on
 under it, and the Composer's space is the conversation's again. The Runtime names, for each agent
 attempt that worked in the Session, the Turn that finished it (`stepAttempts`, from the attempt's
-own journal: its last Turn once it ended; no new record). The entry needs that Turn's end
+own journal: its last Turn once it ended; no new record). Only the Session read names them, not
+its live changes: the Session reads them again when the workflow projection the notice reads shows
+that the subject's execution changed (an attempt started here, ended, was taken over, rejected or
+confirmed, or the next step started), so an attempt's end shows once the workflow wrote it, never
+on the Turn's end alone, and text, tool or rename changes read nothing. The conversation window,
+the scroll position and the Composer stay as they are. The entry needs that Turn's end
 in the loaded conversation (the Turn's outcome, the last thing a settled Turn writes): when the
 Turn is older history, or the loaded window stops inside it, the entry appears once its end is
 read; it never shows mid-Turn, and nothing pages history to show it.

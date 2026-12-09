@@ -233,7 +233,8 @@ export const SessionInfoSchema = Type.Object(
     /**
      * The agent step attempts that worked in this Session, oldest first (the latest 50), each with
      * the Turn that finished it ({@link SessionStepAttemptSchema}). Present with `agentStep`, to the
-     * same callers.
+     * same callers, in the Session read only: a live change never carries them (the client keeps
+     * the ones it read and reads the Session again when the workflow changes).
      */
     stepAttempts: Type.Optional(
       Type.Array(SessionStepAttemptSchema, { maxItems: SessionLimits.stepAttempts }),

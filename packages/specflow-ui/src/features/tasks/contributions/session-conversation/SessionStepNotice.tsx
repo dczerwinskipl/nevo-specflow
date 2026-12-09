@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type {
@@ -45,6 +45,31 @@ function withLatestStep<Context extends SessionWorkflowNoticeContext>(context: C
         },
       }
     : context;
+}
+
+/**
+ * What of the subject's workflow the Session's step attempts follow: where the run is, which agent
+ * attempt is open, and which attempt the last hand-off came from. A text, tool or Session metadata
+ * change never changes it.
+ */
+function executionKey(projection: WorkflowActionProjection): string {
+  const { position, agentAttempt, handoff } = projection;
+
+  return JSON.stringify([
+    position.kind,
+    'step' in position
+      ? position.step.id
+      : position.kind === 'ready'
+        ? position.next.step.id
+        : null,
+    position.kind === 'active' || position.kind === 'awaiting-confirmation'
+      ? position.attempt.number
+      : null,
+    agentAttempt?.attemptId ?? null,
+    handoff?.kind ?? null,
+    handoff?.kind === 'transition' ? [handoff.from.step, handoff.from.attempt] : null,
+    handoff?.kind === 'return' ? handoff.at : (handoff?.from.at ?? null),
+  ]);
 }
 
 /** What the workflow says of the Session's step now: its projection and the state it is in. */
@@ -127,6 +152,33 @@ export function SessionStepNotice(made: SessionWorkflowNoticeContext) {
     (end !== undefined &&
       projection?.actions.start?.unavailable?.reason === 'attempt-commit-pending');
   usePolling(settling, () => refetch());
+  // The Session's step attempts (`stepAttempts`, from the Session read only) change with the
+  // workflow: an attempt starts here, ends, is taken over, rejected, confirmed, or the next step
+  // starts. Whenever the projection read here (again on each Turn's start and end, by the polling
+  // above and the Continue notice's while an attempt settles, and after any command of this tab,
+  // which refreshes the shared projection) shows such a change, the Session is read again. It
+  // follows the projection, never the Turn event alone: a Turn may settle before the attempt's end
+  // is written, and the projection shows that end only once the run record holding it is written,
+  // so the Session read that follows finds it too.
+  // The first projection may also show an end the Session's last read did not know yet: when the
+  // notice belongs in the transcript and its attempt's finishing Turn is unknown, once.
+  const execution = projection ? executionKey(projection) : undefined;
+  const placement = placementOf(state, projection, context, attempt);
+  const anchorMissing =
+    placement === 'history' &&
+    latestSessionAttempt(attempts, step.taskId)?.finishedTurnId === undefined;
+  const seenExecution = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (execution === undefined || execution === seenExecution.current) {
+      return;
+    }
+
+    const first = seenExecution.current === undefined;
+    seenExecution.current = execution;
+    if (!first || anchorMissing) {
+      refreshAttempts();
+    }
+  }, [execution, anchorMissing, refreshAttempts]);
   // Anything else changes when someone acts, possibly in another Session or tab: while this notice
   // (or the Session's latest entry) offers or describes what comes next, it is read again slowly.
   usePolling(
@@ -134,17 +186,6 @@ export function SessionStepNotice(made: SessionWorkflowNoticeContext) {
     () => refetch(),
     ELSEWHERE_POLL_MS,
   );
-  // The notice moves into the transcript: the Turn that finished the attempt must be known. An
-  // attempt that ended after the Session's last read is read again, once for each such state.
-  const placement = placementOf(state, projection, context, attempt);
-  const latest = latestSessionAttempt(attempts, step.taskId);
-  const anchorMissing = placement === 'history' && latest?.finishedTurnId === undefined;
-  const position = projection?.position.kind;
-  useEffect(() => {
-    if (anchorMissing) {
-      refreshAttempts();
-    }
-  }, [anchorMissing, refreshAttempts, position, state]);
   // Run with agent belongs to this notice, not to the outcome it is offered in: the projection may
   // change while its dialog is open or its start is sent, and neither may be lost or redirected.
   const start = useNextStepStart({

@@ -1142,6 +1142,123 @@ describe('where the Session’s notice shows', () => {
   });
 });
 
+describe('the Session’s attempts follow the workflow', () => {
+  const open = [sessionAttempt({ finishedTurnId: undefined })];
+  /** The next step (Review) started: its attempt 1 is the run's active one. */
+  const reviewStarted = (): WorkflowActionProjection => ({
+    ...finished(),
+    position: {
+      kind: 'active',
+      step: {
+        id: 'review',
+        title: 'Review',
+        kind: 'work',
+        purpose: 'Review of the change.',
+        executors: ['agent'],
+      },
+      attempt: { number: 1, startedAt: '2026-11-14T09:20:00Z', actor: agentActor },
+      exits: [],
+    },
+  });
+  /** The owner took the stopped attempt over: the owner's attempt 3 of the step is active. */
+  const takenOver = (): WorkflowActionProjection => {
+    const { agentAttempt: _gone, ...stopped } = attempt('stopped');
+    if (stopped.position.kind !== 'active') {
+      throw new Error('The stopped fixture is active.');
+    }
+
+    const number = stopped.position.attempt.number;
+
+    return {
+      ...stopped,
+      position: {
+        ...stopped.position,
+        attempt: {
+          ...stopped.position.attempt,
+          number: number + 1,
+          takenOverFrom: { attempt: number },
+        },
+      },
+    };
+  };
+
+  /** The owner rejected the result: the step is returned to ready with the feedback. */
+  const rejected = (): WorkflowActionProjection => ({
+    ...finished(),
+    handoff: { kind: 'return', at: '2026-11-14T10:00:00Z', feedback: 'Not yet.' },
+  });
+  /** The shared projection, read anew (a command of any view of this tab, or a poll). */
+  const projectionRead = (
+    client: ReturnType<typeof renderNotice>['client'],
+    next: WorkflowActionProjection,
+  ) =>
+    act(() => {
+      client.setQueryData(taskAuthoringKeys.taskActions(SPEC, TASK), next);
+    });
+
+  it('reads them again when the Turn that ends the attempt is followed by its end in the workflow', async () => {
+    const { taskActions, refreshAttempts, turn, read } = renderNotice(attempt('working'), {
+      runningTurnId: 'turn-2',
+      attempts: open,
+    });
+    await read();
+    taskActions.mockResolvedValue(finished());
+    turn(undefined);
+
+    await waitFor(() => expect(refreshAttempts).toHaveBeenCalledOnce());
+  });
+
+  it('waits for the workflow when the Turn settles before the attempt’s end is written', async () => {
+    const { taskActions, refreshAttempts, turn, read } = renderNotice(attempt('working'), {
+      runningTurnId: 'turn-2',
+      attempts: open,
+    });
+    await read();
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    // The Turn ended; the run does not show it yet: the projection read on the Turn's end is the
+    // same, and nothing is read again on the Turn event alone.
+    const reads = taskActions.mock.calls.length;
+    turn(undefined);
+    await waitFor(() => expect(taskActions.mock.calls.length).toBe(reads + 1));
+    expect(refreshAttempts).not.toHaveBeenCalled();
+    // The attempt is read again while it settles; once the workflow shows its end, so is the Session.
+    taskActions.mockResolvedValue(finished());
+    act(() => {
+      vi.advanceTimersByTime(POLL_MS);
+    });
+
+    await waitFor(() => expect(refreshAttempts).toHaveBeenCalledOnce());
+  });
+
+  it.each([
+    ['another attempt starts in this Session', finished, () => attempt('working')],
+    ['the owner takes the attempt over', () => attempt('stopped'), takenOver],
+    ['the owner rejects the result', awaitingAcceptance, rejected],
+    ['the owner confirms the result', awaitingAcceptance, finished],
+    ['the next step starts', finished, reviewStarted],
+  ])('reads them again when %s', async (_case, before, after) => {
+    const { client, refreshAttempts, read } = renderNotice(before(), { attempts: open });
+    await read();
+    expect(refreshAttempts).not.toHaveBeenCalled();
+
+    projectionRead(client, after());
+
+    await waitFor(() => expect(refreshAttempts).toHaveBeenCalledOnce());
+  });
+
+  it('never reads them again for what leaves the workflow as it was', async () => {
+    const { client, refreshAttempts, turn, read } = renderNotice(finished(), { attempts: open });
+    await read();
+    // A conversation Turn here, and a fresh read showing the same run.
+    turn('turn-3');
+    turn(undefined);
+    projectionRead(client, finished());
+    await read();
+
+    expect(refreshAttempts).not.toHaveBeenCalled();
+  });
+});
+
 describe('a Session reused for a later step', () => {
   it('speaks of its latest attempt, not of the one it was made for', async () => {
     const implementation = sessionAttempt({

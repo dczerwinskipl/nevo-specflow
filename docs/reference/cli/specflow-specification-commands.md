@@ -165,7 +165,7 @@ the revision of what it changes, and an `--operation-id <uuid>` (generated when 
 | Command                                                                                                                    | Engine function                                                                                                                                                                          |
 | -------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `specs documents list <spec-id>`                                                                                           | `readSpecificationDocumentTree`                                                                                                                                                          |
-| `specs documents read <spec-id> <document-id> [--task <task-id>]`                                                          | `readSpecificationDocument` / `readTaskDocument`                                                                                                                                         |
+| `specs documents read <spec-id> <document-id>[#<section>] [--task <task-id>]`                                              | `readSpecificationDocument` / `readTaskDocument`; with `#<section>` only that section (`resolveDocumentSection`)                                                                         |
 | `specs documents validate <spec-id>`                                                                                       | `readSpecificationDocumentTree` (completeness, issues)                                                                                                                                   |
 | `specs documents add <spec-id> (--path <p> [--type <t>] (--content-file <f> \| --stdin) \| --template <id> [--path <p>])`  | `applyDocumentChange` (`create`); `--path` is relative to the Specification folder (the Task folder with `--task`), and a path starting with `specs/` is refused `DOCUMENT_PATH_INVALID` |
 | `specs documents folder <spec-id> <path>`                                                                                  | `applyDocumentChange` (`folder`)                                                                                                                                                         |
@@ -191,6 +191,13 @@ Every command accepts `--project-root <path>` and `--json`; every write command 
   (`task.md`) and cannot be deleted or renamed. `list --task` prints the Task registry (`registryRevision`, each
   document with the `revision` a save names); `validate` has no Task scope. `read` prints the text (or, with
   `--json`, the document with its revision).
+- **Sections.** `read <spec-id> <document-id>#<section>` (also with `--task`) prints only that section: its heading
+  line to its last line, subsections included; with `--json` the document's `revision` stays the whole file's and
+  `section {id, startLine, endLine}` names the full section id and its lines in the file. Sections are those of
+  `docs get <id>#<section>` (the semantic search outline: heading slugs joined by `/`, `~<n>` for a repeated
+  sibling, `_top` before the first heading; a leading frontmatter block is not a section). A section resolves by
+  its full id, else by its last slug when exactly one section ends in it; otherwise the read fails naming the
+  document's sections (not found) or the matching full ids (ambiguous).
 - **Revisions.** `--expected-revision` is the `revision` of the document (or of the folder, for a folder
   target) that `list --json` shows. A stale revision is `DOCUMENT_REVISION_CONFLICT`.
 - **Templates.** `add --template <id>` renders the template of the Specification's archetype from the project's
@@ -311,11 +318,15 @@ run. Every command accepts `--project-root <path>` and `--json`.
   refusal prints `CODE: message` (`AGENT_*` codes, or the Engine's own) and exits 1; see
   [agent step execution](../../architecture/runtime/agent-step-execution.md#broker).
 - **Context.** `--context <kind:value>` (repeatable) adds a required entry; kinds are `task-doc`, `spec-doc`,
-  `project-doc` (document ids), `path` and `instructions` (the text). `--context-file <path>` reads a YAML or JSON
+  `project-doc` (document ids), `path` and `instructions` (the text). A document kind may name one section of the
+  document: `spec-doc:architecture#policy-resolution`, `task-doc:task#acceptance`, `project-doc:<id>#<section>`
+  (`section:` in a context file; never on `path`). `--context-file <path>` reads a YAML or JSON
   list in the shape of the `context` of `task.yaml` (optional entries, notes); its entries come first. On `edit`,
   context options replace the whole list and `--default-context` restores the default. The Engine checks that
   every entry resolves; a `project-doc` entry resolves to an active document of the project documentation
-  (a deprecated or superseded one does not). The prefix `artifact:` marks a reference as a **process artifact**
+  (a deprecated or superseded one does not). A section resolves by its full id (as `docs get <id>#<section>`
+  shows it), else by its last slug when exactly one section ends in it; otherwise the refusal says
+  `section-not-found` (listing the document's sections) or `section-ambiguous` (listing the matching full ids). The prefix `artifact:` marks a reference as a **process artifact**
   that another step or Task produces (`--context artifact:task-doc:findings`, `artifact: true` in a context
   file; not for `instructions`): it is accepted while missing and shown as awaited, and a required one still
   refuses a start until it exists (the refusal lists it as `awaited artifact`). Context is what the Task needs

@@ -123,6 +123,12 @@ describe('validateTaskContext', () => {
     specificationDocument: (id: string) => id === 'overview',
     projectDocument: (id: string) => id === 'architecture.workflow.workflow-kernel',
     path: (path: string) => path.startsWith('packages/'),
+    sections: (entry: { readonly id: string }) =>
+      entry.id === 'overview'
+        ? ['_top', 'architecture', 'architecture/policy-resolution', 'api/policy-resolution']
+        : entry.id === 'task'
+          ? ['task', 'task/acceptance']
+          : undefined,
   };
 
   it('resolves every kind and reports the missing references in list order', () => {
@@ -148,6 +154,50 @@ describe('validateTaskContext', () => {
       [3, 'not-found'],
       [5, 'not-found'],
       [7, 'not-found'],
+    ]);
+  });
+
+  it('resolves a section by full id or unique last slug and names candidates otherwise', () => {
+    const context: TaskManifest['context'] = [
+      { kind: 'task-document', id: 'task', section: 'acceptance', required: true },
+      { kind: 'specification-document', id: 'overview', section: 'architecture', required: true },
+      {
+        kind: 'specification-document',
+        id: 'overview',
+        section: 'api/policy-resolution',
+        required: true,
+      },
+      {
+        kind: 'specification-document',
+        id: 'overview',
+        section: 'policy-resolution',
+        required: true,
+      },
+      { kind: 'specification-document', id: 'overview', section: 'missing', required: false },
+      // A document without a readable file has no section.
+      {
+        kind: 'project-document',
+        id: 'architecture.workflow.workflow-kernel',
+        section: 'kernel',
+        required: true,
+      },
+      // The document itself does not resolve: its section is not checked.
+      { kind: 'specification-document', id: 'design', section: 'x', required: true },
+    ];
+
+    expect(
+      validateTaskContext(manifest('api', { context }), lookup).map(
+        ({ index, reason, candidates }) => [index, reason, candidates],
+      ),
+    ).toEqual([
+      [3, 'section-ambiguous', ['architecture/policy-resolution', 'api/policy-resolution']],
+      [
+        4,
+        'section-not-found',
+        ['_top', 'architecture', 'architecture/policy-resolution', 'api/policy-resolution'],
+      ],
+      [5, 'section-not-found', []],
+      [6, 'not-found', undefined],
     ]);
   });
 

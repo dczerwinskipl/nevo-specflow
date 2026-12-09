@@ -8026,6 +8026,18 @@
                                         "enum": [
                                           "not-found"
                                         ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "section-not-found"
+                                        ]
+                                      },
+                                      {
+                                        "type": "string",
+                                        "enum": [
+                                          "section-ambiguous"
+                                        ]
                                       }
                                     ]
                                   }
@@ -12095,6 +12107,12 @@
                                     },
                                     "artifact": {
                                       "type": "boolean"
+                                    },
+                                    "section": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 500,
+                                      "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                                     }
                                   },
                                   "additionalProperties": false
@@ -12127,6 +12145,12 @@
                                     },
                                     "artifact": {
                                       "type": "boolean"
+                                    },
+                                    "section": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 500,
+                                      "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                                     }
                                   },
                                   "additionalProperties": false
@@ -12159,6 +12183,12 @@
                                     },
                                     "artifact": {
                                       "type": "boolean"
+                                    },
+                                    "section": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 500,
+                                      "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                                     }
                                   },
                                   "additionalProperties": false
@@ -12274,6 +12304,12 @@
                                     },
                                     "artifact": {
                                       "type": "boolean"
+                                    },
+                                    "section": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 500,
+                                      "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                                     }
                                   },
                                   "additionalProperties": false
@@ -12306,6 +12342,12 @@
                                     },
                                     "artifact": {
                                       "type": "boolean"
+                                    },
+                                    "section": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 500,
+                                      "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                                     }
                                   },
                                   "additionalProperties": false
@@ -12338,6 +12380,12 @@
                                     },
                                     "artifact": {
                                       "type": "boolean"
+                                    },
+                                    "section": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 500,
+                                      "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                                     }
                                   },
                                   "additionalProperties": false
@@ -12426,6 +12474,18 @@
                                   "enum": [
                                     "not-found"
                                   ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "section-not-found"
+                                  ]
+                                },
+                                {
+                                  "type": "string",
+                                  "enum": [
+                                    "section-ambiguous"
+                                  ]
                                 }
                               ]
                             }
@@ -12468,6 +12528,12 @@
                                     },
                                     "artifact": {
                                       "type": "boolean"
+                                    },
+                                    "section": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 500,
+                                      "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                                     }
                                   },
                                   "additionalProperties": false
@@ -12500,6 +12566,12 @@
                                     },
                                     "artifact": {
                                       "type": "boolean"
+                                    },
+                                    "section": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 500,
+                                      "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                                     }
                                   },
                                   "additionalProperties": false
@@ -12532,6 +12604,12 @@
                                     },
                                     "artifact": {
                                       "type": "boolean"
+                                    },
+                                    "section": {
+                                      "type": "string",
+                                      "minLength": 1,
+                                      "maxLength": 500,
+                                      "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                                     }
                                   },
                                   "additionalProperties": false
@@ -12645,6 +12723,12 @@
                             },
                             "artifact": {
                               "type": "boolean"
+                            },
+                            "section": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 500,
+                              "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                             }
                           },
                           "additionalProperties": false
@@ -12677,6 +12761,12 @@
                             },
                             "artifact": {
                               "type": "boolean"
+                            },
+                            "section": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 500,
+                              "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                             }
                           },
                           "additionalProperties": false
@@ -12709,6 +12799,12 @@
                             },
                             "artifact": {
                               "type": "boolean"
+                            },
+                            "section": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 500,
+                              "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                             }
                           },
                           "additionalProperties": false
@@ -16944,8 +17040,26 @@
                           "enum": [
                             "not-found"
                           ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "section-not-found"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "section-ambiguous"
+                          ]
                         }
                       ]
+                    },
+                    "candidates": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
                     }
                   }
                 }
@@ -45930,6 +46044,18 @@
                                                               "enum": [
                                                                 "not-found"
                                                               ]
+                                                            },
+                                                            {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "section-not-found"
+                                                              ]
+                                                            },
+                                                            {
+                                                              "type": "string",
+                                                              "enum": [
+                                                                "section-ambiguous"
+                                                              ]
                                                             }
                                                           ]
                                                         }
@@ -49127,6 +49253,12 @@
                             },
                             "artifact": {
                               "type": "boolean"
+                            },
+                            "section": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 500,
+                              "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                             }
                           },
                           "additionalProperties": false
@@ -49159,6 +49291,12 @@
                             },
                             "artifact": {
                               "type": "boolean"
+                            },
+                            "section": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 500,
+                              "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                             }
                           },
                           "additionalProperties": false
@@ -49191,6 +49329,12 @@
                             },
                             "artifact": {
                               "type": "boolean"
+                            },
+                            "section": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 500,
+                              "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                             }
                           },
                           "additionalProperties": false
@@ -49765,6 +49909,12 @@
                                       },
                                       "artifact": {
                                         "type": "boolean"
+                                      },
+                                      "section": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 500,
+                                        "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                                       }
                                     },
                                     "additionalProperties": false
@@ -49797,6 +49947,12 @@
                                       },
                                       "artifact": {
                                         "type": "boolean"
+                                      },
+                                      "section": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 500,
+                                        "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                                       }
                                     },
                                     "additionalProperties": false
@@ -49829,6 +49985,12 @@
                                       },
                                       "artifact": {
                                         "type": "boolean"
+                                      },
+                                      "section": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 500,
+                                        "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                                       }
                                     },
                                     "additionalProperties": false
@@ -50428,6 +50590,18 @@
                                                   "type": "string",
                                                   "enum": [
                                                     "not-found"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "section-not-found"
+                                                  ]
+                                                },
+                                                {
+                                                  "type": "string",
+                                                  "enum": [
+                                                    "section-ambiguous"
                                                   ]
                                                 }
                                               ]
@@ -53445,6 +53619,12 @@
                                 },
                                 "artifact": {
                                   "type": "boolean"
+                                },
+                                "section": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 500,
+                                  "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                                 }
                               },
                               "additionalProperties": false
@@ -53477,6 +53657,12 @@
                                 },
                                 "artifact": {
                                   "type": "boolean"
+                                },
+                                "section": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 500,
+                                  "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                                 }
                               },
                               "additionalProperties": false
@@ -53509,6 +53695,12 @@
                                 },
                                 "artifact": {
                                   "type": "boolean"
+                                },
+                                "section": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 500,
+                                  "pattern": "^(?:_top|[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?(?:/[\\p{L}\\p{N}]+(?:-[\\p{L}\\p{N}]+)*(?:~[1-9][0-9]{0,5})?)*)$"
                                 }
                               },
                               "additionalProperties": false
@@ -73879,6 +74071,18 @@
                                                                                   "type": "string",
                                                                                   "enum": [
                                                                                     "not-found"
+                                                                                  ]
+                                                                                },
+                                                                                {
+                                                                                  "type": "string",
+                                                                                  "enum": [
+                                                                                    "section-not-found"
+                                                                                  ]
+                                                                                },
+                                                                                {
+                                                                                  "type": "string",
+                                                                                  "enum": [
+                                                                                    "section-ambiguous"
                                                                                   ]
                                                                                 }
                                                                               ]

@@ -32,6 +32,13 @@ Amended 2026-11-14 ([ADR 0023](0023-neutral-workflow-coordinator-and-manual-exec
 Engine depends on the internal, product-neutral workflow kernel `@nevo/workflow`
 (`@nevo/specflow-engine -> @nevo/workflow`); its rules are under "Dependency direction".
 
+Amended 2026-12-09 (Task context section references): the Engine depends on the pure Markdown
+section outline of the neutral semantic search package
+(`@nevo/specflow-engine -> @nevo/ai-semantic-search/markdown-sections`), so a section reference
+(`<document>#<section>` in a Task's context and in `specs documents read`) means exactly the section
+`docs get <id>#<section>` and the semantic index mean, from one algorithm instead of a copy. The rule
+is under "Dependency direction".
+
 ## Context
 
 Nevo SpecFlow is installed and updated as one npm-distributed product. The public
@@ -73,6 +80,7 @@ Arrows point from a consumer to a dependency:
 @nevo/specflow
   |-> @nevo/specflow-engine --> @nevo/specflow-contracts/documents (neutral vocabulary and schemas only)
   |                         \-> @nevo/workflow (neutral workflow kernel, Node only)
+  |                         \-> @nevo/ai-semantic-search/markdown-sections (pure section outline only)
   |-> @nevo/specflow-runtime -> @nevo/specflow-engine (application API, never ./testing)
   |                            \-> @nevo/specflow-contracts -> @nevo/authorization
   |                            \-> neutral foundations as needed
@@ -95,7 +103,10 @@ package reachable below it.
 - `@nevo/specflow-engine` MAY import the neutral documents vocabulary and schemas from
   `@nevo/specflow-contracts/documents` (archetype and template definitions, document ids, limits and
   error codes) and nothing else from that package. It MUST NOT import Runtime, UI, the product
-  composition root or the authorization policy, and no other contracts entry point.
+  composition root or the authorization policy, and no other contracts entry point. It MAY import
+  `@nevo/ai-semantic-search/markdown-sections` (the pure Markdown section outline: section ids and
+  line ranges) and nothing else from that package: no embedding, index, ranking or search module
+  (amended 2026-12-09).
 - `@nevo/workflow` is an internal, product-neutral, Node-only source package (private, bundled into
   `@nevo/specflow`, never published on its own). It is a pure decision library over values: it MUST
   NOT import any workspace package, the file system, the network, a process API or a UI, HTTP or CLI

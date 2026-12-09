@@ -645,7 +645,16 @@ export const BROKEN_REASONS = [
   'cancelled-while-active',
   'position',
 ] as const;
-export const CONTEXT_ISSUE_REASONS = ['not-registered', 'not-found'] as const;
+/**
+ * Why a context reference does not resolve. `section-not-found` / `section-ambiguous`: the document
+ * exists but its `section` names no section of it, or only a last slug that several sections end in.
+ */
+export const CONTEXT_ISSUE_REASONS = [
+  'not-registered',
+  'not-found',
+  'section-not-found',
+  'section-ambiguous',
+] as const;
 /** The context entry kinds that can be a process artifact (every reference, not `instructions`). */
 const ARTIFACT_CONTEXT_KINDS = TASK_CONTEXT_KINDS.filter(
   (kind): kind is Exclude<(typeof TASK_CONTEXT_KINDS)[number], 'instructions'> =>

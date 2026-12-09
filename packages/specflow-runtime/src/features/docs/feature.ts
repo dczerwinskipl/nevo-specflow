@@ -56,15 +56,16 @@ export interface CreateDocsFeatureOptions {
 export type ReleaseWorkspaceDocs = (workspaceId: string) => Promise<WorkspaceDocsRelease>;
 
 /**
- * The stable ids of the active documents a registered workspace's documentation serves now (its
- * tree), through the same availability check and corpus instance as the docs routes. Empty when the
- * workspace or its documentation is unavailable or not configured, or without an Engine.
+ * The active documents a registered workspace's documentation serves now (its tree): each stable id
+ * with its file, relative to the checkout with `/` separators, through the same availability check
+ * and corpus instance as the docs routes. Empty when the workspace or its documentation is
+ * unavailable or not configured, or without an Engine.
  */
-export type WorkspaceDocumentIds = (workspaceId: string) => Promise<ReadonlySet<string>>;
+export type WorkspaceDocumentFiles = (workspaceId: string) => Promise<ReadonlyMap<string, string>>;
 
 export interface DocsFeature extends RuntimeFeature {
   readonly releaseWorkspaceDocs: ReleaseWorkspaceDocs;
-  readonly activeDocumentIds: WorkspaceDocumentIds;
+  readonly activeDocumentFiles: WorkspaceDocumentFiles;
 }
 
 const NOTHING_HELD: WorkspaceDocsRelease = { end: () => undefined };
@@ -81,11 +82,16 @@ export function createDocsFeature(options: CreateDocsFeatureOptions): DocsFeatur
     authorizationResources: [DocsCapabilities],
     releaseWorkspaceDocs: (workspaceId) =>
       corpora === undefined ? Promise.resolve(NOTHING_HELD) : corpora.release(workspaceId),
-    activeDocumentIds: async (workspaceId) => {
+    activeDocumentFiles: async (workspaceId) => {
       const tree = await operations?.tree(workspaceId);
 
-      return new Set(
-        tree?.kind === 'ok' ? tree.value.documents.map((document) => document.documentId) : [],
+      return new Map(
+        tree?.kind === 'ok'
+          ? tree.value.documents.map((document) => [
+              document.documentId,
+              `${tree.docsRoot}/${document.path}`,
+            ])
+          : [],
       );
     },
     register(app) {

@@ -2,7 +2,7 @@
 // the frontmatter leg of `search`. Term-coverage first, then a small field-weight tie-breaker, then
 // id order. Reads only structured frontmatter.
 
-import { tokenize as tokenizeText } from '@nevo/ai-semantic-search';
+import { filterLexicalQueryTerms, tokenize as tokenizeText } from '@nevo/ai-semantic-search';
 
 import { asString, type DocRecord } from './contract';
 
@@ -209,7 +209,9 @@ export function rankByContent(
   query: string,
   limit: number,
 ): ScoredDoc[] {
-  const queryTokens = tokenize(query);
+  const queryTokens = [
+    ...new Set(filterLexicalQueryTerms(tokenizeText(query)).map(foldEnglishPlural)),
+  ];
   const documentFrequency = new Map(queryTokens.map((token) => [token, 0]));
   for (const doc of docs) {
     const tokens = new Set(

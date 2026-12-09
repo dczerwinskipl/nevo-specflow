@@ -43,7 +43,8 @@ import {
   useHeldAttemptCommit,
   type AttemptCommitHold,
 } from './useAttemptCommit';
-import { ConfirmApplies, NotDeliveredMessages, RejectResultDialog } from './ConfirmationParts';
+import { ConfirmApplies, NotDeliveredMessages } from './ConfirmationParts';
+import { useResultConfirmation } from './useResultConfirmation';
 import { LastHandoff } from '../progress/LastHandoff';
 import { commitLine } from '../progress/handoffView';
 import { useAgentAttemptCommands } from './useAgentAttemptCommands';
@@ -336,9 +337,8 @@ function useAgentAttemptNowParts({
       commands.continueAttempt.reset();
     }
   });
-  const [rejecting, setRejecting] = useState(false);
-  /** The feedback a Reject starts with (the owner messages the agent never got), if any. */
-  const [rejectFeedback, setRejectFeedback] = useState<string | undefined>();
+  // Confirm and Reject, the same in the agent's Session (its notice reuses this owner).
+  const confirmation = useResultConfirmation({ projection, commands });
   /** When the owner opened the take-over dialog; `undefined` while it is closed. */
   const [takeOverOpenedAt, setTakeOverOpenedAt] = useState<number | undefined>();
   const setTakingOver = (open: boolean) => setTakeOverOpenedAt(open ? Date.now() : undefined);
@@ -391,24 +391,15 @@ function useAgentAttemptNowParts({
     </Button>
   );
 
-  if (position.kind === 'awaiting-confirmation') {
+  if (position.kind === 'awaiting-confirmation' && confirmation) {
     const { attempt, proposal } = position;
     const sessionId = attempt.actor.class === 'agent' ? attempt.actor.details.sessionId : undefined;
     const provider = attempt.actor.class === 'agent' ? attempt.actor.details.provider : undefined;
     const finished = when(attempt.endedAt ?? attempt.startedAt);
-    const result = transitionLabel(proposal.transition);
+    // Confirm and Reject wait while the commit of the agent's work runs or failed; the one note below
+    // says why for both.
+    const { result, failed } = confirmation;
     const text = t('workflowExecution.confirmation.line', { at: finished });
-    // Confirm and Reject wait while the commit of the agent's work runs or failed; the one note says
-    // why for both. A Confirm refused for it (the projection had not said so yet) is answered by the
-    // re-read, not an alert.
-    const commitWaits =
-      actions.confirm?.unavailable !== undefined || actions.reject?.unavailable !== undefined;
-    const confirmError =
-      commands.confirm.isError &&
-      workflowRefusalOf(commands.confirm.error).code !== 'WORKFLOW_ATTEMPT_COMMIT_REQUIRED'
-        ? commands.confirm.error
-        : undefined;
-    const failed = confirmError ?? (commands.reject.isError ? commands.reject.error : undefined);
     // A made commit is one line of the result; a running or failed one keeps its own note.
     const committedLine = commitLine(t, confirmationCommit);
 
@@ -453,13 +444,10 @@ function useAgentAttemptNowParts({
           {position.notDelivered?.length ? (
             <NotDeliveredMessages
               messages={position.notDelivered}
-              {...(actions.reject
+              {...(confirmation.rejectWith
                 ? {
-                    onSendBack: () => {
-                      commands.reject.reset();
-                      setRejectFeedback(position.notDelivered!.join('\n\n'));
-                      setRejecting(true);
-                    },
+                    onSendBack: () =>
+                      confirmation.rejectWith?.(position.notDelivered!.join('\n\n')),
                   }
                 : {})}
             />
@@ -475,61 +463,16 @@ function useAgentAttemptNowParts({
               }
             />
           ) : null}
-          {failed && !rejecting ? <WorkflowRefusalAlert error={failed} /> : null}
+          {failed ? <WorkflowRefusalAlert error={failed} /> : null}
         </div>
       ),
       actions: (
         <>
-          {actions.confirm ? (
-            <Button
-              onClick={() =>
-                commands.confirm.mutate({
-                  step: position.step.id,
-                  attempt: attempt.number,
-                  confirmsDigest: position.confirmsDigest,
-                })
-              }
-              disabled={commands.confirm.isPending || commitWaits}
-              aria-busy={commands.confirm.isPending}
-            >
-              {commands.confirm.isPending
-                ? t('workflowExecution.confirmation.confirming')
-                : t('workflowExecution.confirmation.confirm')}
-            </Button>
-          ) : null}
-          {actions.reject ? (
-            <Button
-              variant="secondary"
-              onClick={() => {
-                commands.reject.reset();
-                setRejectFeedback(undefined);
-                setRejecting(true);
-              }}
-              disabled={commands.confirm.isPending || commitWaits}
-            >
-              {t('workflowExecution.confirmation.reject')}
-            </Button>
-          ) : null}
+          {confirmation.confirm}
+          {confirmation.reject}
         </>
       ),
-      dialogs: actions.reject ? (
-        <RejectResultDialog
-          open={rejecting}
-          onOpenChange={setRejecting}
-          stepTitle={position.step.title}
-          result={result}
-          keepsDrafts={(position.confirms.approvesDrafts ?? []).length > 0}
-          pending={commands.reject.isPending}
-          error={commands.reject.error}
-          {...(rejectFeedback !== undefined ? { initialFeedback: rejectFeedback } : {})}
-          onSubmit={(feedback) =>
-            commands.reject.mutate(
-              { step: position.step.id, attempt: attempt.number, feedback },
-              { onSuccess: () => setRejecting(false) },
-            )
-          }
-        />
-      ) : null,
+      dialogs: confirmation.dialog,
       keepsMenu: true,
       showHandoff: false,
     };
@@ -758,6 +701,8 @@ function useAgentAttemptNowParts({
       actions: (
         <>
           <Button
+            // Play: the agent resumes (as every agent start and resume).
+            leadingIcon="circle-play"
             onClick={() => {
               // A missing Turn is retried as it was; a Continue asks for an optional note first.
               if (missing) {

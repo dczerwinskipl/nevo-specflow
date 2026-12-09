@@ -106,6 +106,7 @@ export function createSessionStreams<RawServer extends RawServerBase>(
        */
       let agentAttempt: ReturnType<NonNullable<typeof attemptMessaging>> | undefined;
       let agentAttemptReadAt = 0;
+      /** The Session's step attempts: an attempt ends with a Turn or the Session's change. */
       const initialAccess = telemetryAccess(request, identity).accessRevision;
       const admission = admit(principal);
       if (!admission) {
@@ -177,6 +178,9 @@ export function createSessionStreams<RawServer extends RawServerBase>(
               // Read once per stream: the attempt a Session was made for does not change.
               agentStep ??= agentStepOf(request, identity);
               const origin = await agentStep;
+              // The Session's step attempts (`stepAttempts`) are the workflow's, not live activity:
+              // only the Session read carries them; the client reads them again when the workflow
+              // changes.
               if (origin) {
                 projected.session.agentStep = origin;
               }

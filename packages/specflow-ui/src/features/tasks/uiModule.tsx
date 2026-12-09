@@ -1,7 +1,10 @@
 import { contributeTo, type UiModule } from '../../app/ui-modules/contracts';
 import { specificationAttentionItems, specificationWorkSections } from '../specs';
 import { sessionWorkflowNotices } from '../sessions';
-import { SessionStepNotice } from './contributions/session-conversation/SessionStepNotice';
+import {
+  SessionStepHistoryEntry,
+  SessionStepNotice,
+} from './contributions/session-conversation/SessionStepNotice';
 import { taskAttentionEntry } from './contributions/specification-overview/attentionEntries';
 import { TasksSummarySection } from './contributions/specification-overview/TasksSummarySection';
 
@@ -33,6 +36,7 @@ export const tasksUiModule: UiModule = {
     contributeTo(sessionWorkflowNotices, {
       id: 'specflow.tasks.session-step',
       Component: SessionStepNotice,
+      HistoryEntry: SessionStepHistoryEntry,
     }),
   ],
 };

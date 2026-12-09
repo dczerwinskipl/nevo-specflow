@@ -2189,9 +2189,9 @@
     "messageActions": "Akcje wiadomości",
     "brief": {
       "title": "Co otrzymał agent",
-      "subject": "{{step}} · podejście {{attempt}}",
-      "subjectTask": "{{step}} zadania {{task}} · podejście {{attempt}}",
-      "intro": "Co SpecFlow polecił agentowi na start tego podejścia.",
+      "subject": "{{step}} · próba {{attempt}}",
+      "subjectTask": "{{step}} zadania {{task}} · próba {{attempt}}",
+      "intro": "Co SpecFlow polecił agentowi na start tej próby.",
       "source": {
         "stepPurpose": "Cel kroku",
         "stepInstructions": "Instrukcje kroku",
@@ -2204,14 +2204,14 @@
       "openFull": "Zobacz pełny brief",
       "ownerNote": "Twoja wskazówka dla agenta",
       "resumed": "Wznowiono wykonanie",
-      "continue": "Kontynuacja podejścia {{attempt}}",
+      "continue": "Kontynuacja próby {{attempt}}",
       "openContinuation": "Zobacz brief kontynuacji",
-      "introContinuation": "Co SpecFlow polecił agentowi przy kontynuacji tego podejścia.",
+      "introContinuation": "Co SpecFlow polecił agentowi przy kontynuacji tej próby.",
       "handoff": {
-        "from": "Z kroku {{step}} · podejście {{attempt}}",
+        "from": "Z kroku {{step}} · próba {{attempt}}",
         "returned": "Powrót do tego kroku",
         "artifacts": "Przekazane pliki",
-        "fromUnnamed": "Z poprzedniego kroku · podejście {{attempt}}"
+        "fromUnnamed": "Z poprzedniego kroku · próba {{attempt}}"
       },
       "fullText": "Pełny tekst wysłany agentowi",
       "fullTextNote": "Dokładnie tak, jak otrzymał go agent, z regułami i odwołaniami SpecFlow."
@@ -2228,7 +2228,7 @@
     },
     "composerPlaceholder": "Napisz do {{agent}}…",
     "composerPlaceholderWorking": "Dodaj instrukcję dla {{agent}}…",
-    "composerPlaceholderContinue": "Kontynuuj rozmowę z {{agent}}…",
+    "composerPlaceholderContinue": "Rozmowa z {{agent}} – nie wznawia kroku…",
     "continueAttempt": "Wznów z wiadomością",
     "attemptMessage": {
       "state": {
@@ -2749,7 +2749,7 @@
         "newSession": "Nowa sesja",
         "label": "Sesja",
         "keepsHistory": "Agent zachowa historię tej rozmowy.",
-        "originTitle": "{{step}} · podejście {{attempt}}",
+        "originTitle": "{{step}} · próba {{attempt}}",
         "earlier": "Wcześniejsza sesja",
         "gone": "Ta sesja już nie istnieje.",
         "notChosen": "Nie wybrano agenta ani modelu",
@@ -2921,7 +2921,7 @@
         "hiddenNeedYou_few": "({{count}} czekają na Ciebie)",
         "hiddenNeedYou_many": "({{count}} czeka na Ciebie)",
         "hiddenNeedYou_other": "({{count}} czeka na Ciebie)",
-        "attempt": "{{step}} · podejście {{attempt}}",
+        "attempt": "{{step}} · próba {{attempt}}",
         "state": {
           "working": "Agent pracuje",
           "waiting-for-owner": "Czeka na Twoją odpowiedź",
@@ -3251,8 +3251,8 @@
       "agentCommit": {
         "title": "Praca agenta, której commit się nie udał",
         "lead": "Agent skończył krok, ale Git nie przyjął jego commita. Pliki zostają bez commita, dopóki commit nie zostanie wykonany.",
-        "stepTask": "{{step}} zadania {{task}}, podejście {{attempt}}",
-        "stepSpecification": "{{step}} tej specyfikacji, podejście {{attempt}}",
+        "stepTask": "{{step}} zadania {{task}}, próba {{attempt}}",
+        "stepSpecification": "{{step}} tej specyfikacji, próba {{attempt}}",
         "reason_one": "commit się nie udał: {{reason}} ({{code}}). {{count}} plik.",
         "reason_few": "commit się nie udał: {{reason}} ({{code}}). {{count}} pliki.",
         "reason_many": "commit się nie udał: {{reason}} ({{code}}). {{count}} plików.",
@@ -3321,16 +3321,16 @@
       "continue": "Wznów agenta",
       "retryStart": "Spróbuj uruchomić ponownie",
       "line": {
-        "working": "Podejście {{attempt}} · agent pracuje od {{since}}",
-        "stopping": "Podejście {{attempt}} · zatrzymywanie agenta",
-        "unknown": "Podejście {{attempt}} · wynik pracy agenta jest nieznany",
-        "sessionMissing": "Podejście {{attempt}} · agent się nie uruchomił",
-        "stopped": "Podejście {{attempt}} · agent zatrzymał się bez wyniku · {{at}}",
-        "refused": "Podejście {{attempt}} · wynik agenta nie został przyjęty",
-        "applying": "Podejście {{attempt}} · agent zaproponował wynik",
-        "returnRequested": "Podejście {{attempt}} · zażądano powrotu · czekanie na zatrzymanie agenta",
-        "returnStopped": "Podejście {{attempt}} · zażądano powrotu · agent się zatrzymał",
-        "waiting": "Podejście {{attempt}} · agent pracuje od {{since}} · czeka na Ciebie"
+        "working": "Próba {{attempt}} · agent pracuje od {{since}}",
+        "stopping": "Próba {{attempt}} · zatrzymywanie agenta",
+        "unknown": "Próba {{attempt}} · wynik pracy agenta jest nieznany",
+        "sessionMissing": "Próba {{attempt}} · agent się nie uruchomił",
+        "stopped": "Próba {{attempt}} · agent zatrzymał się bez wyniku · {{at}}",
+        "refused": "Próba {{attempt}} · wynik agenta nie został przyjęty",
+        "applying": "Próba {{attempt}} · agent zaproponował wynik",
+        "returnRequested": "Próba {{attempt}} · zażądano powrotu · czekanie na zatrzymanie agenta",
+        "returnStopped": "Próba {{attempt}} · zażądano powrotu · agent się zatrzymał",
+        "waiting": "Próba {{attempt}} · agent pracuje od {{since}} · czeka na Ciebie"
       },
       "stoppingNote": "Poproszono agenta o zatrzymanie. Krok {{step}} pozostaje zablokowany, dopóki SpecFlow nie zobaczy, że proces agenta się zakończył; wtedy można kontynuować lub wrócić.",
       "unknown": {
@@ -3371,7 +3371,7 @@
       "takeOver": "Przejmij",
       "takingOver": "Przejmowanie…",
       "keptLead": "Zachowano do tej pory:",
-      "seeAttempt": "Zobacz podejście",
+      "seeAttempt": "Zobacz próbę",
       "keptFiles_one": " i {{count}} zmieniony plik",
       "keptFiles_few": " i {{count}} zmienione pliki",
       "keptFiles_many": " i {{count}} zmienionych plików",
@@ -3382,10 +3382,10 @@
       "keptFilesOnly_other": "{{count}} zmienionego pliku",
       "returning": "Wracanie…",
       "stopAgain": "Zatrzymaj ponownie",
-      "returnNote": "Poproszono o powrót do kroku {{target}}. SpecFlow najpierw zatrzymuje agenta: krok wraca do {{target}} dopiero po zakończeniu jego procesu, więc nic, co jeszcze zapisze, nie zginie ani nie wmiesza się w następne podejście.",
+      "returnNote": "Poproszono o powrót do kroku {{target}}. SpecFlow najpierw zatrzymuje agenta: krok wraca do {{target}} dopiero po zakończeniu jego procesu, więc nic, co jeszcze zapisze, nie zginie ani nie wmiesza się w następną próbę.",
       "returnStopFailed": "SpecFlow nie mógł zatrzymać agenta, więc może on nadal pracować. Powrót do {{target}} czeka, aż agent się zatrzyma.",
       "returnNextAction": "Agent się zatrzymał. Powrót do {{target}} zostanie zastosowany przy Twojej następnej akcji w tym kroku: wybierz Powrót w menu.",
-      "returnRefused": "Powrót do {{target}} nie został zastosowany: {{reason}} ({{code}}). Podejście pozostaje bez zmian.",
+      "returnRefused": "Powrót do {{target}} nie został zastosowany: {{reason}} ({{code}}). Próba pozostaje bez zmian.",
       "continueDialog": {
         "title": "Kontynuuj: {{step}}",
         "description": "Agent kontynuuje próbę {{attempt}} w tej samej sesji, z zakresem tej próby.",
@@ -3396,7 +3396,7 @@
       },
       "takeOverDialog": {
         "title": "Przejmij krok {{step}}",
-        "description": "Podejście agenta kończy się jako przejęte i zaczyna się Twoje własne podejście {{attempt}}. Krok kończysz samodzielnie.",
+        "description": "Próba agenta kończy się jako przejęta i zaczyna się Twoja własna próba {{attempt}}. Krok kończysz samodzielnie.",
         "stays": "Praca agenta zostaje",
         "staysFiles_one": "Praca agenta zostaje: {{count}} plik",
         "staysFiles_few": "Praca agenta zostaje: {{count}} pliki",
@@ -3426,9 +3426,9 @@
     },
     "sessionNotice": {
       "state": {
-        "stopped": "Podejście {{attempt}} · Przerwane",
-        "refused": "Podejście {{attempt}} · Wynik nieprzyjęty",
-        "missing": "Podejście {{attempt}} · Nie uruchomiło się"
+        "stopped": "Próba {{attempt}} · Przerwana",
+        "refused": "Próba {{attempt}} · Wynik nieprzyjęty",
+        "missing": "Próba {{attempt}} · Nie uruchomiła się"
       },
       "withMessage": "Możesz też wznowić wiadomością.",
       "blocked": {
@@ -3440,35 +3440,34 @@
         "gone": "Jego sesja już nie istnieje.",
         "details": "Szczegóły blokady"
       },
-      "elsewhere": "Krok jest kontynuowany w innej sesji.",
-      "chatHere": "Wiadomość wysłana tutaj rozpocznie zwykłą rozmowę i nie wznowi kroku.",
-      "openElsewhere": "Przejdź do sesji",
       "composerBlocked": "Wznowienie zablokowane — powód wyżej.",
       "next": {
         "agentFinished": "Agent zakończył pracę",
+        "alsoApproves_one": "Zatwierdzi również {{count}} zadanie.",
+        "alsoApproves_few": "Zatwierdzi również {{count}} zadania.",
+        "alsoApproves_many": "Zatwierdzi również {{count}} zadań.",
+        "alsoApproves_other": "Zatwierdzi również {{count}} zadania.",
+        "alsoRecords_one": "Zapisze też decyzję o {{count}} zadaniu.",
+        "alsoRecords_few": "Zapisze też decyzje o {{count}} zadaniach.",
+        "alsoRecords_many": "Zapisze też decyzje o {{count}} zadaniach.",
+        "alsoRecords_other": "Zapisze też decyzje o {{count}} zadania.",
         "saving": "Zapisywanie wyniku",
         "saveFailed": "Nie zapisano wyniku",
-        "confirm": "Wynik do potwierdzenia: {{result}}",
-        "reviewResult": "Przejrzyj wynik",
+        "confirmLabel": "Wynik do potwierdzenia:",
+        "openResult": "{{result}} – podgląd wyniku",
         "whoYou": "Ten krok wykonujesz Ty.",
         "roleFallback": "Agent",
-        "blocked": "Dalej: {{step}} — nie można jeszcze zacząć",
-        "blockedNone": "Workflow nie może jeszcze iść dalej",
-        "waiting": "Workflow czeka na kroku {{step}}",
-        "active": "Dalej: {{step}} — w toku",
-        "nextConfirm": "Dalej: {{step}} czeka na potwierdzenie",
         "completedTask": "Workflow zadania zakończony",
         "completedSpecification": "Workflow specyfikacji zakończony",
-        "closeSpecification": "Zamknij specyfikację na jej stronie.",
         "abandonedTask": "Workflow zadania porzucony",
         "abandonedSpecification": "Workflow specyfikacji porzucony",
         "openTask": "Otwórz zadanie",
         "openSpecification": "Otwórz specyfikację",
         "stale": {
-          "laterAttempt": "Trwa późniejsze podejście do kroku {{step}} (podejście {{attempt}}).",
-          "laterAttemptConfirm": "Późniejsze podejście do kroku {{step}} (podejście {{attempt}}) czeka na potwierdzenie.",
+          "laterAttempt": "Trwa późniejsza próba kroku {{step}} (próba {{attempt}}).",
+          "laterAttemptConfirm": "Późniejsza próba kroku {{step}} (próba {{attempt}}) czeka na potwierdzenie.",
           "returned": "Krok {{step}} został zwrócony i zostanie wykonany ponownie.",
-          "again": "Krok {{step}} zostanie wykonany ponownie w nowym podejściu.",
+          "again": "Krok {{step}} zostanie wykonany ponownie w nowej próbie.",
           "at": "Workflow poszedł dalej — teraz: {{step}}.",
           "next": "Workflow poszedł dalej — następny krok: {{step}}.",
           "confirm": "Workflow poszedł dalej — {{step}} czeka na potwierdzenie.",
@@ -3483,8 +3482,8 @@
         "runFresh": "Uruchom w nowej sesji",
         "newSession": "Nowa sesja",
         "continueHere": "Kontynuuj tutaj",
-        "continueEarlier": "Kontynuuj wcześniejszą sesję",
-        "earlierSession": "Wcześniejsza sesja",
+        "continueEarlier": "Uruchom krok we wcześniejszej sesji",
+        "earlierSession": "Wcześniejsza",
         "whoAgentOrManual": "{{role}} lub ręcznie"
       },
       "preview": {
@@ -3501,6 +3500,23 @@
           "reuse": "Domyślnie {{role}} kontynuuje swoją wcześniejszą sesję: widzi tamtą rozmowę i dostaje brief kroku.",
           "orYou": "Możesz też wykonać go samodzielnie w widoku kroku."
         }
+      },
+      "history": {
+        "label": "{{step}}, próba {{attempt}}",
+        "ended": "Próba {{attempt}} zakończona",
+        "handedTo": "Przekazano do: {{step}}",
+        "handedToYou": "Przekazano Tobie: {{step}}",
+        "goesOnElsewhere": "Ta próba trwa w innej sesji.",
+        "inThisSession": "W tej sesji",
+        "openSession": "Otwórz sesję"
+      },
+      "result": {
+        "title": "Wynik",
+        "notWaiting": "Ten wynik nie czeka już na Twoje potwierdzenie.",
+        "artifacts": "Przekazywane pliki",
+        "decision": "Twoja decyzja",
+        "rejectLeads": "Odrzucenie cofa krok {{step}} do startu z Twoją uwagą jako przekazaniem.",
+        "rejectLeadsDrafts": "Odrzucenie cofa krok {{step}} do startu z Twoją uwagą jako przekazaniem; zadania robocze i dokumenty agenta zostają."
       }
     },
     "confirmation": {
@@ -3531,7 +3547,7 @@
       "rejectDescription": "Krok {{step}} wraca do stanu gotowego do startu, a Twoja uwaga staje się jego przekazaniem. Propozycja agenta „{{result}}” nie jest stosowana.",
       "rejectDescriptionDrafts": "Krok {{step}} wraca do stanu gotowego do startu, a Twoja uwaga staje się jego przekazaniem. Propozycja agenta „{{result}}” nie jest stosowana; zadania robocze i dokumenty, które agent napisał, zostają bez zmian.",
       "feedbackLabel": "Co należy zmienić (wymagane)",
-      "feedbackHint": "Następne podejście przeczyta to jako pierwsze, niezależnie od tego, czy uruchomisz je sam, czy z agentem.",
+      "feedbackHint": "Następna próba przeczyta to jako pierwsze, niezależnie od tego, czy uruchomisz ją sam, czy z agentem.",
       "resultHeading": "Wynik agenta"
     },
     "attemptCommit": {
@@ -3585,7 +3601,7 @@
       }
     },
     "attemptHistory": {
-      "truncated": "Starsze podejścia nie są pokazane.",
+      "truncated": "Starsze próby nie są pokazane.",
       "stopped": "Agent zatrzymał się bez wyniku · {{at}}.",
       "outcome": {
         "takenOverBy": "Przejęte przez: {{who}}",

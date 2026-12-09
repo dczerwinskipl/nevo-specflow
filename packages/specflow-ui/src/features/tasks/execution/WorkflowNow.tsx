@@ -33,7 +33,6 @@ import { CommitResultNote } from './CommitResultNote';
 import { useLatestCommitResult } from './commitResult';
 import { useViewer } from './useViewer';
 import { WorkflowRefusalAlert } from './WorkflowRefusalAlert';
-import { productIcons } from '../../../shared/product-icons';
 import { CommitPanel } from '../../git';
 import { uncommittedArtifacts, useCheckoutGitState } from '../../git/read-model';
 
@@ -381,7 +380,7 @@ export function WorkflowNow({
     <Button
       key="hand-to-agent"
       variant="secondary"
-      leadingIcon={productIcons.agent}
+      leadingIcon="circle-play"
       onClick={() => setDialog('hand')}
       disabled={busy}
     >
@@ -416,7 +415,7 @@ export function WorkflowNow({
           <Button
             key="run-with-agent"
             variant="secondary"
-            leadingIcon={productIcons.agent}
+            leadingIcon="circle-play"
             onClick={() => setDialog('agent')}
             disabled={busy}
           >

@@ -22,6 +22,7 @@ import {
   WorkflowRunPositionSchema,
   WorkflowStepSchema,
   WorkflowSubjectSchema,
+  TERMINAL_OUTCOMES,
 } from './projection';
 import { AGENT_OWNER_NOTE_MAX_LENGTH } from '../documents/agent-commands';
 
@@ -997,6 +998,24 @@ export const WorkflowHistorySchema = Type.Object(
           outcome: Type.Optional(AttemptOutcomeSchema),
           /** The workflow's label of the transition the attempt took ("Breakdown approved"). */
           transitionLabel: Type.Optional(Type.String()),
+          /**
+           * Where the transition the attempt took handed the work, from the definition the run is
+           * pinned to: the step it went to, or the end of the workflow. Only for a performed
+           * transition: a result held for confirmation has none until it is confirmed.
+           */
+          transitionTarget: Type.Optional(
+            Type.Union([
+              Type.Object({
+                kind: Type.Literal('step'),
+                step: StepId,
+                stepTitle: Type.String(),
+              }),
+              Type.Object({
+                kind: Type.Literal('terminal'),
+                outcome: literals(TERMINAL_OUTCOMES),
+              }),
+            ]),
+          ),
           /** The owner's decision on a result held for confirmation (absent while it waits). */
           confirmation: Type.Optional(
             Type.Object({

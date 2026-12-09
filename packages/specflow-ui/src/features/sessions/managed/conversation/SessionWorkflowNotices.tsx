@@ -1,6 +1,7 @@
 import { useUiModules } from '../../../../app/ui-modules/UiModulesProvider';
 import {
   sessionWorkflowNotices,
+  type SessionWorkflowHistoryContext,
   type SessionWorkflowNoticeContext,
 } from '../../extensions/sessionWorkflowNotices';
 import { ComposerNotice } from './ComposerNotice';
@@ -19,6 +20,31 @@ export function SessionWorkflowNotices(context: SessionWorkflowNoticeContext) {
           <Component {...context} />
         </ComposerNotice>
       ))}
+    </>
+  );
+}
+
+/**
+ * What the workflow says of one ended attempt of the Session, flat in the transcript at the end of
+ * the Turn that finished it (no elevation, it scrolls with the conversation); nothing, and no empty
+ * band, when a contribution has nothing to say there.
+ */
+export function SessionWorkflowHistoryEntries(context: SessionWorkflowHistoryContext) {
+  const notices = useUiModules().get(sessionWorkflowNotices);
+
+  return (
+    <>
+      {notices.map(({ id, HistoryEntry }) =>
+        HistoryEntry ? (
+          <div
+            key={id}
+            data-workflow-history-entry={context.attemptId}
+            className="min-w-0 rounded-composite border border-divider empty:hidden"
+          >
+            <HistoryEntry {...context} />
+          </div>
+        ) : null,
+      )}
     </>
   );
 }

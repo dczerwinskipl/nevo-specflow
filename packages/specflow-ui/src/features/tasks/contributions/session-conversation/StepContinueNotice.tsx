@@ -24,18 +24,7 @@ import { useStartedSessionIntent } from '../../execution/agent/startedSessionInt
 import { usePolling } from '../../execution/agent/usePolling';
 import { useCheckContinueAgain } from '../../execution/agent/useCheckContinueAgain';
 import { SessionNoticeLayout } from './SessionNoticeLayout';
-import {
-  goesOnElsewhere,
-  openSubjectLabel,
-  useShowStep,
-  useSubjectProjection,
-} from './sessionStepState';
-
-/**
- * How often an old Session reads where its step goes on (only while it says so): that work ends
- * without anything happening in this Session, and nothing else reads it again here.
- */
-export const ELSEWHERE_POLL_MS = 30_000;
+import { openSubjectLabel, useShowStep, useSubjectProjection } from './sessionStepState';
 
 /**
  * Above the Composer of a Session made for a workflow step (workflow-execution.md "Continue from
@@ -113,10 +102,9 @@ export function StepContinueNotice({
       commands.continueAttempt.reset();
     }
   });
-  // Where the step goes on is read again slowly while this Session says so: that work ends
-  // elsewhere, and only this one query is read.
-  const elsewhere = current && goesOnElsewhere(projection, sessionId, step.stepId);
-  usePolling(elsewhere, () => refetch(), ELSEWHERE_POLL_MS);
+  // A stopped agent here waits for the owner, and where the step goes on in another Session ends
+  // there: neither is polled. The projection is read again when the owner comes back to the tab
+  // (`useSubjectProjection`), on each Turn of this Session and after any command of this tab.
   // While this notice says the agent cannot resume, a message must not try to resume it either:
   // the Composer keeps the draft and says why in its empty field.
   const resumable = ownAttempt ? continuableAttemptOf(projection) : undefined;
@@ -137,29 +125,10 @@ export function StepContinueNotice({
   }
 
   const stepTitle = projection.position.step.title;
+  // The step going on in another Session is nothing to act on here: the record at the end of this
+  // Session's attempt says where it was handed (`AttemptHandoffEntry`).
   if (view.sessionId !== sessionId) {
-    if (!elsewhere) {
-      return null;
-    }
-
-    return (
-      <SessionNoticeLayout
-        label={stepTitle}
-        title={stepTitle}
-        meta={[
-          t('workflowExecution.sessionNotice.elsewhere'),
-          // Verified: with no open attempt here, a message starts the Session's own Turn.
-          ...(canManage ? [t('workflowExecution.sessionNotice.chatHere')] : []),
-        ]}
-        actions={
-          openSession ? (
-            <Button size="sm" onClick={() => openSession(view.sessionId)}>
-              {t('workflowExecution.sessionNotice.openElsewhere')}
-            </Button>
-          ) : undefined
-        }
-      />
-    );
+    return null;
   }
 
   // While a Turn runs here the Session shows the agent's work itself.
@@ -242,6 +211,7 @@ export function StepContinueNotice({
           {canManage ? (
             <Button
               size="sm"
+              leadingIcon="circle-play"
               // Waiting for the Composer's own send it is not the action to take: no strong fill.
               variant={composerBusy && !continuing ? 'secondary' : 'primary'}
               onClick={() =>

@@ -374,16 +374,19 @@ RESULT                        Copy    the original output, verbatim, no gutter
     and the next Continue after the check carries it.
   - Take over stays the explicit action on the Specification.
 - **Workflow step notice.** In a Session made for a workflow step (`session.agentStep`, of a
-  Specification the association names), the workflow adds one notice above the Composer about that
-  step ([Continue from the agent's Session](workflow-execution.md#continue-from-the-agents-session)):
+  Specification the association names), the workflow adds one notice about that step: above the
+  Composer while there is something to do here, else flat in the conversation at the end of the
+  Turn that finished the attempt ([Continue from the agent's Session](workflow-execution.md#continue-from-the-agents-session)):
   **Resume agent** (or **Retry start**) when this Session's attempt stopped, why the agent cannot
-  resume (with Check again and the details folded away), **Go to the session** the step goes on
-  in, or, once the attempt is over, its outcome, the next step (its name opens the step's preview
-  in the existing secondary tabs) and **Run agent** (or one quiet line when the workflow moved past
-  this Session); the Composer then says "Continue the conversation with Claude…". The notice picks one of
-  these states itself. The Session screen only places it (the `sessionWorkflowNotices` extension
-  point) and gives it the step the Session was made for (its id, title, attempt and Task) and the
-  Session's state: whether a message continues the attempt, whether the Composer is busy, the
+  resume (with Check again and the details folded away), or, once the attempt is over, its
+  outcome, the next step (its name opens the step's preview in the existing secondary tabs) and
+  **Run agent**; in the conversation, each attempt's hand-off record (its result, the step it
+  handed off to, and who took it over with **Open session**); the Composer then says "Chat with Claude – it does not resume the step…". The
+  notice picks one of these states, and where it shows, itself. The Session screen only places it
+  (the `sessionWorkflowNotices` extension point: a `Component` above the Composer and a
+  `HistoryEntry` after the finishing Turn of each attempt in `session.stepAttempts`, earlier
+  attempts' entries included) and gives it the step the Session was made for (its id, title,
+  attempt and Task), the Session's attempts and the Session's state: whether a message continues the attempt, whether the Composer is busy, the
   `manage` capability, a hold that keeps the Composer from sending while the notice resumes the
   agent, and a block with a short reason while the notice says the agent cannot resume: the
   Composer then sends no new message to the stopped attempt (typing stays, a kept request is still

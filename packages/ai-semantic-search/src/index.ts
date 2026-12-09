@@ -79,8 +79,15 @@ export {
   type SearchResult,
   type SearchVectors,
   type UnitHit,
+  type UnitRankings,
 } from './search/search';
-export { RRF_K, reciprocalRankFusion } from './ranking/rrf';
+export {
+  RRF_K,
+  reciprocalRankFusion,
+  weightedReciprocalRankFusion,
+  type WeightedRanking,
+} from './ranking/rrf';
+export { filterLexicalQueryTerms } from './ranking/query-terms';
 export { tokenize } from './ranking/tokenize';
 export { sameIdentity, validateChange } from './indexing/vector-store/vector-store';
 export {

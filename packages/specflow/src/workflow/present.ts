@@ -338,10 +338,36 @@ export function startLines(result: StartResult): string[] {
   return lines;
 }
 
+/** What the previous step handed over, complete: the agent brief points here when it leaves some out. */
+function handoffLines(context: StepContext): string[] {
+  const handoff = context.handoff;
+  if (!handoff) {
+    return [];
+  }
+
+  const feedback = handoff.feedback
+    ? ['Feedback:', ...handoff.feedback.split(/\r?\n/).map((line) => `  ${line}`)]
+    : ['Feedback: none'];
+  if (handoff.kind === 'return') {
+    return [`Handoff: returned to this step at ${handoff.at}`, ...feedback];
+  }
+
+  const from = context.handoffNames?.fromTitle;
+
+  return [
+    `Handoff: from step ${from !== undefined ? `${from} (${handoff.from.step})` : handoff.from.step} attempt ${String(handoff.from.attempt)}, transition ${handoff.transition}${handoff.result !== undefined ? `, result ${handoff.result}` : ''}`,
+    ...(handoff.artifacts.length > 0
+      ? ['Artifacts:', ...handoff.artifacts.map((artifact) => `  ${artifact}`)]
+      : []),
+    ...feedback,
+  ];
+}
+
 /** `workflow context`: what the active attempt works from; references by digest, never content. */
 export function contextLines(context: StepContext): string[] {
   const lines = [
     `Context: ${subjectLabel(context.subject)}, step ${named(context.step)} (attempt ${context.attempt})`,
+    ...handoffLines(context),
   ];
   const agent = context.agent;
   if (!agent) {

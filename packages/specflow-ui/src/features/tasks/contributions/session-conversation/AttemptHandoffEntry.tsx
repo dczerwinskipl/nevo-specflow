@@ -88,9 +88,26 @@ export function AttemptHandoffEntry({
       candidate.step === attempt.stepId &&
       candidate.attempt === attempt.attempt,
   );
+  // A result the owner rejected, or not decided yet, was not taken: said so, and nothing handed off.
+  // The history names a decided confirmation only; a transition of the definition with neither a
+  // decision nor a target is one still held for confirmation.
+  const decision =
+    item?.confirmation?.state ??
+    (item?.outcome?.kind === 'transition' &&
+    item.transitionLabel !== undefined &&
+    item.transitionTarget === undefined
+      ? 'pending'
+      : undefined);
   const result =
     item?.outcome?.kind === 'transition'
-      ? (item.transitionLabel ?? item.outcome.transition)
+      ? [
+          item.transitionLabel ?? item.outcome.transition,
+          ...(decision === 'rejected'
+            ? [t('workflowExecution.attemptHistory.outcome.rejected')]
+            : decision === 'pending'
+              ? [t('workflowExecution.attemptHistory.outcome.awaitingConfirmation')]
+              : []),
+        ].join(' · ')
       : t('workflowExecution.sessionNotice.history.ended', { attempt: attempt.attempt });
 
   /** "Returned to Implementation": the step as the history names it. */

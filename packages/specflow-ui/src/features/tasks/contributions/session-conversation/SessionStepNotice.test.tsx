@@ -1697,6 +1697,63 @@ describe('an attempt’s record, wherever the workflow is now', () => {
   );
 });
 
+describe('a record’s facts as they change', () => {
+  it('reads the history again when the subject’s execution changes, and names who took over', async () => {
+    const history = vi.fn(historyOf(implementDone()));
+    const { client, taskActions } = renderNotice(finished(), { canManage: false, history });
+    expect(await screen.findByText('Handed off to: Review')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Open session' })).toBeNull();
+    const reads = history.mock.calls.length;
+
+    // Review started in another tab: the projection read on return shows it, the history has it.
+    history.mockImplementation(reviewStarted);
+    taskActions.mockImplementation(() => Promise.resolve(reviewActiveElsewhere()));
+    await act(() =>
+      client.invalidateQueries({ queryKey: taskAuthoringKeys.taskActions(SPEC, TASK) }),
+    );
+
+    expect(await screen.findByRole('button', { name: 'Open session' })).toBeTruthy();
+    expect(screen.getByText(/^Reviewer · Claude/)).toBeTruthy();
+    expect(history.mock.calls.length).toBeGreaterThan(reads);
+  });
+
+  /** Implementation 2's Done, held for confirmation (`decided`: what the owner decided). */
+  const held = (decided?: 'rejected') => {
+    const { transitionTarget: _none, ...record } = implementDone();
+
+    return historyOf({
+      ...record,
+      ...(decided
+        ? {
+            confirmation: {
+              state: decided,
+              at: '2026-11-14T09:20:00Z',
+              actor: {
+                class: 'human',
+                details: { actorId: 'runtime:trusted-local', trust: 'local' },
+              },
+            },
+          }
+        : {}),
+    });
+  };
+
+  it.each([
+    ['rejected', 'Implementation · Done · Result rejected'],
+    ['still waiting for the owner', 'Implementation · Done · Waiting for your confirmation'],
+  ] as const)('says a result %s was not taken, and hands nothing off', async (decided, lead) => {
+    const { history } = renderNotice(finished(), {
+      canManage: false,
+      history: held(decided === 'rejected' ? 'rejected' : undefined),
+    });
+
+    const entry = history()[0]!;
+    expect(await within(entry).findByTitle(lead)).toBeTruthy();
+    expect(entry.textContent).not.toMatch(/Handed|completed|session/i);
+    expect(within(entry).queryByRole('button')).toBeNull();
+  });
+});
+
 describe('the records of a reworked step', () => {
   // Implementation 1 → Review 1 (changes requested) → Implementation 2 → Review 2 (approved), each
   // in its own Session: every record leads to the Session of the attempt that took over from it.

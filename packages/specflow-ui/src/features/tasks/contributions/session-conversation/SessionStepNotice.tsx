@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import type {
   SessionWorkflowHistoryContext,
@@ -162,6 +163,7 @@ export function SessionStepNotice(made: SessionWorkflowNoticeContext) {
     placement === 'history' &&
     latestSessionAttempt(attempts, step.taskId)?.finishedTurnId === undefined;
   const seenExecution = useRef<string | undefined>(undefined);
+  const queryClient = useQueryClient();
   useEffect(() => {
     if (execution === undefined || execution === seenExecution.current) {
       return;
@@ -169,10 +171,16 @@ export function SessionStepNotice(made: SessionWorkflowNoticeContext) {
 
     const first = seenExecution.current === undefined;
     seenExecution.current = execution;
+    // The same change wrote the subject's history: the hand-off records read it again (who took
+    // the work over, a result confirmed or rejected).
+    if (!first) {
+      void queryClient.invalidateQueries({ queryKey: ['workflow', 'history', specId] });
+    }
+
     if (!first || anchorMissing) {
       refreshAttempts();
     }
-  }, [execution, anchorMissing, refreshAttempts]);
+  }, [execution, anchorMissing, refreshAttempts, queryClient, specId]);
   // Anything else changes when someone acts, possibly in another Session or tab: the projection is
   // read again when the owner comes back to this tab (`useSubjectProjection`), never on a timer.
   // Run with agent belongs to this notice, not to the outcome it is offered in: the projection may

@@ -7,11 +7,12 @@ import {
 import type { AgentWriteOperation, AgentWriteScope } from '@nevo/specflow-engine';
 
 /**
- * The operations section of the agent brief (D13). Its forms come from the one command table the CLI
- * routing also reads (`AGENT_COMMANDS`), and a write is listed only when the broker scope admits its
- * operation, so the brief never names a command that is refused. An operation added to the scope
- * (the attempt scope's Task drafts and finish proposal) without a table entry throws here, which
- * the operations test catches.
+ * The operations sections of the agent brief (D13): the names allowed in this Turn
+ * (`operations-allowed`) and their full syntax (`operations-syntax`). Its forms come from the one
+ * command table the CLI routing also reads (`AGENT_COMMANDS`), and a write is listed only when the
+ * broker scope admits its operation, so the brief never names a command that is refused. An
+ * operation added to the scope (the attempt scope's Task drafts and finish proposal) without a
+ * table entry throws here, which the operations test catches.
  */
 export interface BriefOperation {
   readonly path: string;
@@ -66,8 +67,30 @@ export function readOperations(context: AgentFormContext): readonly BriefOperati
     .flatMap(([path]) => operationOf(path, context) ?? []);
 }
 
-/** The operations section: the writes of the scope, then the reads. */
-export function renderOperations(scope: AgentWriteScope, context: AgentFormContext): string {
+/**
+ * The operations allowed in this Turn by name only: the writes the scope admits, then the reads. A
+ * short section, so a change of the scope is always visible even where the full syntax is not.
+ */
+export function renderAllowedOperations(
+  scope: AgentWriteScope,
+  context: AgentFormContext,
+): string[] {
+  const names = (operations: readonly BriefOperation[]) =>
+    operations.map((operation) => `\`${operation.path}\``).join(', ');
+
+  return [
+    '## Operations you may call in this Turn',
+    `Writes (${scope.taskId !== undefined ? `Task ${scope.taskId} of ` : ''}Specification ${scope.specId}): ${names(writeOperations(scope, context))}.`,
+    `Reads: ${names(readOperations(context))}.`,
+    'Other product CLI commands are refused. Each form follows under "Operation syntax".',
+  ];
+}
+
+/**
+ * The full syntax of the allowed operations: how they run, what runs without the owner, then each
+ * write of the scope and each read with its form and options. It names no attempt number.
+ */
+export function renderOperationSyntax(scope: AgentWriteScope, context: AgentFormContext): string[] {
   const line = (operation: BriefOperation) =>
     [
       `- \`${operation.form}\` - ${operation.purpose}`,
@@ -75,17 +98,19 @@ export function renderOperations(scope: AgentWriteScope, context: AgentFormConte
     ].join('\n');
 
   return [
-    '## Operations you may call in this Turn',
-    'Run them with the product CLI. Add `--json` for machine output. Other product CLI commands are refused.',
+    '## Operation syntax',
+    'Run them with the product CLI. Add `--json` for machine output.',
     '',
     ...renderApprovals(),
     '',
-    `Writes (${scope.taskId !== undefined ? `Task ${scope.taskId} of ` : ''}Specification ${scope.specId}):`,
+    scope.attempt !== undefined
+      ? 'Writes (the `--step` and `--attempt` values of `workflow finish` are in the header):'
+      : 'Writes:',
     ...writeOperations(scope, context).map(line),
     '',
     'Reads:',
     ...readOperations(context).map(line),
-  ].join('\n');
+  ];
 }
 
 /**

@@ -250,8 +250,37 @@ with their exact forms, from the same table (`AGENT_COMMANDS`), so it never name
 Its "Finishing this step" section lists every result of the bound step (`--result` value, label,
 transition, target, feedback); the `workflow finish` form shows `--result (pass | fail)`, or no
 `--result` for a single-exit step. Its rules name the command size limit (7000 bytes; a longer Bash
-command is denied with its size, the limit and `--content-file` as the remedy) and that `--path` is
-relative to the Specification folder.
+command is denied with its size, the limit and `--content-file` as the remedy), that `--path` is
+relative to the Specification folder, and that SpecFlow's own records (the Specification's
+`specification.yaml`, `.execution/**`, `tasks/index.yaml` and `tasks/<id>/task.yaml`) change during
+the attempt and are committed by SpecFlow, so the agent never edits, reverts or declares them.
+
+**Sections.** The brief is an ordered list of sections with stable ids (`BRIEF_SECTION_IDS`:
+`header`, `purpose`, `step-instructions`, `archetype`, `role`, `task`, `handoff`, `task-context`,
+`documents`, `document-registration`, `task-types`, `tasks`, `repository-instructions`,
+`repository-knowledge`, `operations-allowed`, `operations-syntax`, `finishing`, `draft-tasks`,
+`rules`; the request appends `owner-answers` and `owner-messages`). Only `header` is
+attempt-specific (the attempt number and the attempt's `--step`/`--attempt`); every other section is
+a pure function of its own data, so another attempt of the same step renders it identically, and
+the syntax shows `--attempt <number>`. `operations-allowed` names the allowed writes and reads;
+`operations-syntax` gives their full forms. A section is rendered only when it applies: the document
+type catalogue, the template ids and what the Specification archetype requires
+(`document-registration`) only for a Specification subject whose scope may register or classify a
+document; a Task subject with that scope gets one line pointing to `workflow context` for the types;
+neither when the scope may not register or classify. The scope itself never changes with this.
+
+**Nothing cut silently.** The handoff is rendered as fields (from step, result, transition,
+artifacts, feedback), never raw JSON. Its feedback is never cut (its budget is the stored feedback
+limit, 16 384 characters); artifacts past their own budget are counted with the read that shows the
+whole handoff (`workflow context <spec> [--task <id>]`, whose text output prints it complete).
+Other free text is cut at 4000 characters with its sha256 and `workflow context ... --json` (which
+holds it), and a list
+(documents, Task context, types, Tasks) is cut between entries, saying how many are left out and
+which read lists them (`specs documents list` for a Specification; `workflow context` for a Task,
+whose documents are the Specification's and the Task's; `tasks list`). A single-line value is bounded
+at 200 characters: a title plainly (`...`), an instruction entry, a reference or a path with
+`[cut at 200 of N characters, sha256 <12 hex>; full text: workflow context ...]`, so the read is
+named and a change past the cut still changes the line.
 
 **What the owner sees.** The Turn's request entry carries `origin` (`specflow-step-brief`: subject,
 optional Task, step, attempt, handoff as data, `continuation: true` when the Turn is a Continue

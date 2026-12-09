@@ -50,6 +50,11 @@ export function applySessionEvent(
     next.session = stepAttempts ? { ...p.session, stepAttempts } : p.session;
     if (p.activeTurn) {
       next.activeTurn = p.activeTurn;
+      // If this Session's Turn actually acquired workspace-write, any earlier checkout write-lock
+      // hint from another writer is stale.
+      if (p.activeTurn.mode === 'workspace-write') {
+        delete next.checkoutWriteLock;
+      }
     } else {
       delete next.activeTurn;
     }

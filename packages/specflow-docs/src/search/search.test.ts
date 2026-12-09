@@ -899,3 +899,103 @@ describe('vector-only candidate verification', () => {
     expect(verify).not.toHaveBeenCalled();
   });
 });
+
+describe('query framing, heading weighting and single-stage fusion', () => {
+  it('ranks a heading match above a conversational-frame summary hit and does not highlight framing words', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'specflow-docs-quality-'));
+    mkdirSync(join(dir, 'docs'), { recursive: true });
+    try {
+      writeFileSync(
+        join(dir, 'docs', 'processing-model.md'),
+        [
+          '---',
+          'id: development.processing-model',
+          'type: hub',
+          'title: Processing model',
+          'status: current',
+          'summary: Message dispatch pipeline and handler registration.',
+          '---',
+          '',
+          '# Processing model',
+          '',
+          '## Handler resolution',
+          '',
+          'Register a handler implementation to handle incoming messages in the pipeline.',
+          '',
+        ].join('\n'),
+      );
+      writeFileSync(
+        join(dir, 'docs', 'inbox-outbox.md'),
+        [
+          '---',
+          'id: guides.inbox-outbox',
+          'type: hub',
+          'title: Inbox and outbox',
+          'status: current',
+          'summary: Guaranteed delivery in your own handler with idempotent storage.',
+          '---',
+          '',
+          '# Inbox and outbox',
+          '',
+          '## Delivery',
+          '',
+          'Use inbox storage when running work in your own handler.',
+          '',
+        ].join('\n'),
+      );
+      writeFileSync(
+        join(dir, 'docs', 'session-policy.md'),
+        [
+          '---',
+          'id: reference.session-policy',
+          'type: hub',
+          'title: Session policy',
+          'status: current',
+          'summary: Configure own vs any session policy scopes.',
+          '---',
+          '',
+          '# Session policy',
+          '',
+          '## Scopes',
+          '',
+          'The own vs any session policy controls principal access.',
+          '',
+        ].join('\n'),
+      );
+
+      const corpus = openFileSystemCorpus(dir, DEFAULT_DOCS_SETTINGS);
+      const search = openDocsSearch({
+        corpus,
+        configuration: { docs: DEFAULT_DOCS_SETTINGS, embeddings: undefined },
+        env: {},
+        index: openDocsIndex(dir, corpus, { writable: true }),
+      });
+
+      const natural = await searchDocumentation(search, {
+        query: 'how do I write my own handler',
+        limit: 5,
+        includeProposals: false,
+        snippets: true,
+        refresh: false,
+      });
+      expect(natural.results[0]?.id).toBe('development.processing-model');
+      const inboxHit = natural.results.find((hit) => hit.id === 'guides.inbox-outbox');
+      const inboxSnippet = inboxHit?.sections[0]?.snippet ?? '';
+      const highlighted = (inboxHit?.sections[0]?.snippetMatches ?? []).map((range) =>
+        inboxSnippet.slice(range.start, range.end).toLowerCase(),
+      );
+      expect(highlighted).not.toContain('own');
+
+      const policy = await searchDocumentation(search, {
+        query: 'own vs any session policy',
+        limit: 5,
+        includeProposals: false,
+        snippets: true,
+        refresh: false,
+      });
+      expect(policy.results[0]?.id).toBe('reference.session-policy');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

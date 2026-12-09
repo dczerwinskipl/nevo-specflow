@@ -8,6 +8,7 @@ const knownReasons = [
   'claude-policy-check-failed',
   'project-busy',
   'execution-workspace-unavailable',
+  'checkout-write-locked-no-readonly',
 ] as const;
 /** Error codes the Runtime records without words of its own in the conversation. */
 const explainedCodes = ['TURN_CONFLICT', 'PROCESS_STOPPED'] as const;

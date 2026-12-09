@@ -1,4 +1,5 @@
 import { useId, useState, type FormEvent } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
@@ -19,7 +20,7 @@ import { TextAction } from '../../../../shared/actions';
 import type { NowLinks } from '../StartBlockerLines';
 import { WorkflowRefusalAlert } from '../WorkflowRefusalAlert';
 
-type Confirmation = Extract<
+export type Confirmation = Extract<
   WorkflowActionProjection['position'],
   { kind: 'awaiting-confirmation' }
 >;
@@ -60,6 +61,23 @@ export function NotDeliveredMessages({
   );
 }
 
+/** Where Confirm takes the run, in the owner's words: "moves to Review", "completes the workflow". */
+function confirmGoesTo(t: TFunction, confirmation: Confirmation): string {
+  const { target, targetTitle } = confirmation.proposal.transition;
+
+  return target.kind === 'step'
+    ? t('workflowExecution.confirmation.movesTo', { step: targetTitle ?? target.step })
+    : t(`workflowExecution.confirmation.ends.${target.outcome}`);
+}
+
+/**
+ * Where Confirm takes the run, as one short sentence ("Confirming moves to Review."), for a place
+ * that keeps to one line; {@link ConfirmApplies} says all that Confirm applies.
+ */
+export function confirmGoesToLine(t: TFunction, confirmation: Confirmation): string {
+  return t('workflowExecution.confirmation.applies', { what: confirmGoesTo(t, confirmation) });
+}
+
 /** What Confirm applies, in the owner's words: the drafts it approves and where the run goes. */
 export function ConfirmApplies({
   confirmation,
@@ -69,14 +87,10 @@ export function ConfirmApplies({
   readonly links: NowLinks;
 }) {
   const { t, i18n } = useTranslation();
-  const { proposal, confirms } = confirmation;
+  const { confirms } = confirmation;
   const drafts = confirms.approvesDrafts ?? [];
   const decisions = confirms.taskDecisions ?? [];
-  const { target, targetTitle } = proposal.transition;
-  const goesTo =
-    target.kind === 'step'
-      ? t('workflowExecution.confirmation.movesTo', { step: targetTitle ?? target.step })
-      : t(`workflowExecution.confirmation.ends.${target.outcome}`);
+  const goesTo = confirmGoesTo(t, confirmation);
   const parts = [
     drafts.length > 0
       ? t('workflowExecution.confirmation.approvesDrafts', {

@@ -273,7 +273,7 @@ export const InterruptionChangesUnknown: Story = {
 const resumedPlay: Story['play'] = async ({ canvasElement }) => {
   const canvas = within(canvasElement);
   await canvas.findByText('Wznowiono wykonanie');
-  await expect(canvas.getByText('Kontynuacja podejścia 1')).toBeVisible();
+  await expect(canvas.getByText('Kontynuacja próby 1')).toBeVisible();
   // Two briefs in the conversation: the start, and the continuation that names no new attempt.
   const briefs = canvasElement.querySelectorAll('[data-entry-origin]');
   await expect(briefs).toHaveLength(2);

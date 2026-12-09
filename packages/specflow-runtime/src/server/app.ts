@@ -23,6 +23,7 @@ import {
   DEFAULT_MAX_CONCURRENT_AGENTS,
   createSessionsFeature,
   type AgentStepOrigins,
+  type SessionStepAttempts,
   type AgentTurnAdmission,
   type SessionsRuntime,
   projectSessionStoreDirectory,
@@ -119,6 +120,8 @@ export interface RuntimeAppDependencies {
     targets?: AssociationTargets;
     /** Agent step origins of Sessions (default: the Engine's attempt records, project mode). */
     agentStepOrigins?: AgentStepOrigins;
+    /** The agent step attempts of a Session (default: the agent-execution feature, project mode). */
+    stepAttempts?: SessionStepAttempts;
     /** Agent attempt Turns of Sessions (default: the agent-execution feature, project mode). */
     agentTurns?: AgentTurnAdmission;
   };
@@ -282,7 +285,11 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
           invocationCapabilities: agentExecution.capabilities,
           settleAgentAttempt: agentExecution.settleAgentAttempt,
           agentTurns: agentExecution.agentTurns,
+          stepAttempts: agentExecution.stepAttempts,
         }
+      : {}),
+    ...(dependencies.sessions?.stepAttempts
+      ? { stepAttempts: dependencies.sessions.stepAttempts }
       : {}),
     ...(dependencies.sessions?.agentTurns ? { agentTurns: dependencies.sessions.agentTurns } : {}),
     config: mode === 'project' ? config.sessions : undefined,

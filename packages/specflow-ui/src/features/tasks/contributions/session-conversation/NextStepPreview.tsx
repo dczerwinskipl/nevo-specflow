@@ -1,25 +1,11 @@
 import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  AppContent,
-  Button,
-  ScrollArea,
-  Spinner,
-  Typography,
-  defineSecondaryStack,
-} from '@nevo/ui';
+import { AppContent, ScrollArea, Spinner, Typography, defineSecondaryStack } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { TextAction } from '../../../../shared/actions';
 import { translateNow } from '../../../../i18n/message';
-import {
-  executionLine,
-  movedOnLine,
-  nextStepActionDescription,
-  nextStepActionLabel,
-  nextStepActions,
-  nextStepOffer,
-  whoLine,
-} from './nextStep';
+import { executionLine, movedOnLine, nextStepOffer, whoLine } from './nextStep';
+import { NextStepStartButtons } from './NextStepStartButtons';
 import {
   openSubjectLabel,
   sessionAttemptEnd,
@@ -183,17 +169,7 @@ function NextStepScreen({ data }: { readonly data: NextStepPreviewData }) {
           </TextAction>
           {current?.canRun && canManage ? (
             <div className="flex flex-wrap gap-2">
-              {nextStepActions(current.next, sessionId).map((action) => (
-                <Button
-                  key={action.kind}
-                  size="sm"
-                  variant={action.primary ? 'primary' : 'secondary'}
-                  title={nextStepActionDescription(t, action)}
-                  onClick={() => start.run({ ...current.start, session: action.selection })}
-                >
-                  {nextStepActionLabel(t, action)}
-                </Button>
-              ))}
+              <NextStepStartButtons offer={current} sessionId={sessionId} onRun={start.run} />
             </div>
           ) : null}
         </div>

@@ -38,7 +38,7 @@ type Story = StoryObj<typeof meta>;
 async function openBrief(canvasElement: HTMLElement) {
   const canvas = within(canvasElement);
   await canvas.findByText('Wygenerowane przez SpecFlow');
-  await expect(canvas.getByText('Break the solution down · podejście 2')).toBeVisible();
+  await expect(canvas.getByText('Break the solution down · próba 2')).toBeVisible();
   // The step's purpose as the instruction; nothing else of the brief, no markers.
   await expect(
     canvas.getByText('Draft Tasks that together cover the solution, each one verifiable.'),
@@ -55,7 +55,7 @@ async function openBrief(canvasElement: HTMLElement) {
   // The hand-off reads as words from the request's own fields, never as JSON; each heading once.
   const handoff = body.getByRole('region', { name: 'Przekazanie z poprzedniego kroku' });
   await expect(handoff).toHaveTextContent(
-    'Z kroku Review the breakdown · podejście 1 · Changes requested',
+    'Z kroku Review the breakdown · próba 1 · Changes requested',
   );
   await expect(handoff).toHaveTextContent('Two findings need changes');
   await expect(handoff.textContent).not.toContain('"transition"');

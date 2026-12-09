@@ -4,10 +4,15 @@ import { access, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { bootstrapProjectHome } from '../src/testing';
-import { inspectProjectControlLock, projectControlLockPath } from '../src/project/control-lock';
+import {
+  inspectProjectControlLock,
+  projectControlLockPath,
+  releaseAbandonedProjectControlLock,
+  withProjectControlLock,
+} from '../src/project/control-lock';
 import { ownExecutorIdentity } from '../src/project/process/executor-identity';
 import { createGitTestProject } from './support/git-project';
 import {
@@ -15,6 +20,29 @@ import {
   spawnVitestWorker,
   type IndependentVitestWorker,
 } from './support/process-worker';
+
+/** Runs once right after the named file is unlinked, before the unlinking caller resumes. */
+const afterUnlink = vi.hoisted(() => ({
+  path: undefined as string | undefined,
+  run: undefined as (() => Promise<void>) | undefined,
+}));
+
+vi.mock('../src/project/fs/windows-safe-fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../src/project/fs/windows-safe-fs')>();
+
+  return {
+    ...actual,
+    unlinkWindowsSafe: async (path: string) => {
+      await actual.unlinkWindowsSafe(path);
+      const run = path === afterUnlink.path ? afterUnlink.run : undefined;
+      if (run !== undefined) {
+        afterUnlink.path = undefined;
+        afterUnlink.run = undefined;
+        await run();
+      }
+    },
+  };
+});
 
 const roots: string[] = [];
 const workers: IndependentVitestWorker[] = [];
@@ -96,4 +124,38 @@ describe('two processes release the same abandoned control lock (ADR 0027)', () 
       expect((await inspectProjectControlLock(engine.context)).status).toBe('free');
     }
   }, 240000);
+});
+
+describe('two sections of one process hand the control lock over', () => {
+  it('never takes the lock of a section that got it while the previous one was still releasing it', async () => {
+    const root = await createGitTestProject('specflow-lock-handover-', 'runtime: {}\n');
+    roots.push(root);
+    const { context } = await bootstrapProjectHome(root);
+    let leave!: () => void;
+    const left = new Promise<void>((resolve) => (leave = resolve));
+    let enter!: () => void;
+    const entered = new Promise<void>((resolve) => (enter = resolve));
+    let second: Promise<void> | undefined;
+    // The first section's lock file is gone, and the second section takes the lock before the
+    // first one resumes.
+    afterUnlink.path = projectControlLockPath(context);
+    afterUnlink.run = async () => {
+      second = withProjectControlLock(context, async () => {
+        enter();
+        await left;
+      });
+      await entered;
+    };
+
+    await withProjectControlLock(context, () => Promise.resolve());
+
+    // The second section still holds it: a waiter of this process never judges it abandoned.
+    expect(await releaseAbandonedProjectControlLock(context)).toEqual({
+      status: 'kept',
+      reason: 'held-by-this-process',
+    });
+    leave();
+    await expect(second).resolves.toBeUndefined();
+    expect((await inspectProjectControlLock(context)).status).toBe('free');
+  }, 60000);
 });

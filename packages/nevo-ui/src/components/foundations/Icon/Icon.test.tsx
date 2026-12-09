@@ -73,6 +73,11 @@ describe('Icon', () => {
     expect(isIconName('ban')).toBe(false);
   });
 
+  it('registers the start glyph', () => {
+    expect(renderToStaticMarkup(<Icon name="circle-play" />)).toContain('<svg');
+    expect(iconAssetRef('circle-play', 'sm')).toBe('Icon/circle-play/sm');
+  });
+
   it('registers the open checklist glyph beside the met one', () => {
     expect(renderToStaticMarkup(<Icon name="circle" />)).toContain('<svg');
     expect(iconAssetRef('circle', 'sm')).toBe('Icon/circle/sm');

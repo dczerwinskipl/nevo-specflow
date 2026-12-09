@@ -721,11 +721,12 @@ and optional details folded away; at most one icon.
   was lost) is still retried: it was sent before, and its retry runs it at most once. Once the
   refusal is gone (Check again, or a new read), the Composer resumes with a message again.
 - **The step goes on in another Session** (the active attempt of the same step works elsewhere):
-  the step title, "This step goes on in another session.", and **Go to the session**. A message sent
-  in this Session then starts an ordinary conversation Turn (with no open attempt here, the Runtime
-  does not route it to the step), and the notice says so. While this state is shown, the notice
-  reads the projection again every 30 seconds (only that one query, not while the tab is hidden),
-  so it gives way once the step ends or comes back here.
+  nothing to do here, so a flat entry in the conversation (below), not a notice above the Composer:
+  the attempt's record, "This attempt goes on in another session." and **Open session** (a link,
+  to the Session the attempt's own history record names). A message sent in this Session then starts an ordinary conversation Turn (with no open
+  attempt here, the Runtime does not route it to the step), and the Composer's placeholder says so. It is not polled: the
+  projection is read again when the owner comes back to the tab (below), so it gives way once the
+  step ends or comes back here.
 - **View-only** (the Session's `manage` capability is off): the step title and its state with Open
   the Task; no Resume agent, Check again or "resume with a message" line. The Session's own
   view-only line explains why.
@@ -738,18 +739,90 @@ and optional details folded away; at most one icon.
   provider stop cause (for example a quota) is the Turn outcome's own message in the conversation;
   the notice does not repeat it.
 
-**What comes next.** Once this Session's attempt is over, the same notice place says how it ended
-and what comes next, from the projection alone (no model call, no sequence written into the UI);
-nothing starts without the owner's click. One component picks the state, so the Session never
-shows two notices. Four states are worded apart, and "done" or "completed" is never said before the
+**What comes next.** Once this Session's attempt is over, the notice says how it ended and what
+comes next, from the projection alone (no model call, no sequence written into the UI); nothing
+starts without the owner's click. One component picks the state, so the Session never shows two
+notices for its latest attempt.
+
+**Where the notice shows.** Above the Composer only while the owner has something to do there: the
+agent can be resumed (or cannot, with Check again), its result waits for confirmation, its work is
+being saved or was not saved, or the next step can be started from this Session (the owner manages
+it and a start is available, or a commit holds the start). Everything else, which no click here
+changes, is a flat entry in the conversation at the end of the Turn that finished the attempt (the
+step goes on in another Session, the next step is the owner's own or the viewer cannot start it, or
+the workflow moved on in any way): the attempt's hand-off record (below), never what the workflow is
+doing now. The entry has the notice's lines without its surface and shadow; the conversation goes on
+under it, and the Composer's space is the conversation's again. The Runtime names, for each agent
+attempt that worked in the Session, the Turn that finished it (`stepAttempts`, from the attempt's
+own journal: its last Turn once it ended; no new record). Only the Session read names them, not
+its live changes: the Session reads them again when the workflow projection the notice reads shows
+that the subject's execution changed (an attempt of the subject started, in this Session or another,
+ended, was taken over, rejected or confirmed, or the next step started), so an attempt's end shows once the workflow wrote it, never
+on the Turn's end alone, and text, tool or rename changes read nothing. The conversation window,
+the scroll position and the Composer stay as they are. The entry needs that Turn's end
+in the loaded conversation (the Turn's outcome, the last thing a settled Turn writes): when the
+Turn is older history, or the loaded window stops inside it, the entry appears once its end is
+read; it never shows mid-Turn, and nothing pages history to show it.
+Once the owner continues the Session for another step (or the step again), the earlier attempt's
+entry stays at the end of its Turn and only the latest attempt has the notice that acts (owner
+decision 2026-12-09).
+
+**The hand-off record.** Every entry in the conversation, for the Session's latest attempt and its
+earlier ones alike, is one record of an event that happened (owner decision 2026-12-09, round 3),
+rendered by one component. It answers three questions, each from the subject's workflow history
+only, never from the projection or the next attempt this Session ran, so it reads the same however
+far the workflow moved since (the next step running, the workflow completed, later rework):
+
+| Part                                                      | From                                                                   |
+| --------------------------------------------------------- | ---------------------------------------------------------------------- |
+| What finished, with what result ("Implementation · Done") | the finished attempt's record                                          |
+| Who the work was handed to ("Handed off to: Review")      | the transition it performed (`transitionTarget`)                       |
+| Where it goes on (recipient and Session)                  | the actor of the target step's attempt right after it, once it started |
+| "Task workflow completed" and **Open the Task**           | only an attempt whose transition ended the workflow                    |
+| "Returned to Implementation"                              | the owner's Return, its own record                                     |
+
+The history's attempt items carry `transitionTarget` (`{kind: 'step', step, stepTitle}` or
+`{kind: 'terminal', outcome}`), resolved by the engine from the run's pinned definition the history
+already loads, and only for a transition that was performed: a result still waiting for
+confirmation, or rejected, hands nothing off. The recipient is the subject's next history record
+(by sequence) when it is an attempt of the target step; nothing is stored for it. Layout (mock
+owner-dogfood-3523 B): no icons, no buttons with a border, actions as link-style text at the end of
+their line (under it on a narrow phone):
+
+- the next step runs in **another Session**: "Handed off to: Review", then one muted line with the
+  role and the agent that ran it ("Reviewer · Claude · Opus 5.5", from its attempt record and its
+  Session) and **Open session** at its end;
+- the next step ran **in this Session**: "Handed off to: Review" and "Reviewer · In this session",
+  no link;
+- the next step **has not started**: "Handed off to: Review" alone (never the step's default
+  provider or model);
+- the next step went **back to the owner** (their own attempt): "Handed back to you: Review";
+  another person: "Handed off to: Review" and their name;
+- the owner **returned** the work before the next step started: "Handed off to: Review" and
+  "Returned to Implementation"; returned during the attempt: "Returned to Implementation";
+- the attempt **completed the workflow**: "Task workflow completed" (or Specification, or
+  abandoned) and **Open the Task** (or the Specification), only in that attempt's Session.
+
+In Polish the UI
+calls a workflow attempt "próba" everywhere (the brief's header "Review · próba 3" included). Four states are worded apart, and "done" or "completed" is never said before the
 workflow took the result:
 
 - **The agent finished, its work is being saved** ("Implementation · The agent finished", "Saving
   the result" with the compact busy mark after the words): no action. If saving failed: "The result
   was not saved" and **Open the Task** (Retry commit is in the Now block).
-- **The agent finished, its result waits for the owner's confirmation** ("Result to confirm:
-  Done"): **Review result** leads to the Now block itself, where Confirm and Reject are, with the
-  effects the owner reads before deciding. They are not repeated in the notice.
+- **The agent finished, its result waits for the owner's confirmation** ("Implementation · The
+  agent finished", "Result to confirm: Design approved ›", one short line "Confirming moves to
+  Review." or "Confirming completes the workflow.", and one more only when Confirm does more than
+  that: "It also approves 3 tasks." for the drafts it approves, "It also records a decision on 1
+  task." for the Task decisions it records, from the projection's `confirms` (what the Now block's
+  note says, without its list; the result's preview has the details)): **Reject** and **Confirm** (primary, last), the
+  Now block's own actions with the same rules, Reject dialog, stale protection (Confirm names the
+  step, the attempt and the digest of what it applies as shown) and disabled state while the
+  attempt commit runs or failed. While the commit runs the line says "Saving the result" and no
+  decision is offered; once it failed, "The result was not saved" and **Open the Task** (Retry
+  commit is in the Now block). The result's name opens its preview (below), where the owner reads
+  what Confirm applies before deciding; a viewer gets the preview and Open the Task. The Now block
+  keeps Confirm and Reject too: the Session adds a path, it does not move it.
 - **The step is done and the workflow moved on**: three short lines and one action. "Implementation
   · Done" (the step and the result as the workflow definition names them, in the quiet colour: a
   configured result says nothing of success, "Changes required" is one too), "Next: Review ›" (the
@@ -757,29 +830,35 @@ workflow took the result:
   manually" when the owner may do the step too, "You do this step." Role, step and result names come
   from the project's configuration and are not translated. At most two starts (ADR 0030), the
   workflow's preferred one primary and last: **Run in a new session** when only a new session can
-  start; otherwise **New session** and **Continue here** (this session) or **Earlier session**
-  (another session of the run; the tooltip says "Continue the earlier session"). Only starts that
+  start; otherwise **New session** and **Continue here** (this session) or **Earlier** (another
+  session of the run; the tooltip says "Run the step in the earlier session", and the accessible
+  name is the visible label). Every button that starts or resumes an agent's work (these four, in the notice and the
+  preview, **Resume agent** in the notice and the Now block, the Now block's **Run with agent** and
+  **Hand to agent**, and the start and continue dialogs' submit) leads with the start mark, a
+  circled play (`circle-play`): the agent starts or resumes the work. The owner's own **Start
+  <step>** has no icon, so it reads apart from Run with agent beside it; what only opens something
+  (Open the Task, Open session), Confirm and Reject have no icon either. The start dialog's Session choice keeps its own labels. Only starts that
   are available are offered. When the preferred session cannot be continued now (the dialog says
   why), **New session** is primary and another session that can be continued is offered beside it
   (with none, **Run in a new session** alone); when no new session may start, the notice continues
   the session that can be continued. "A new session may start" is the definitions' answer, not the preselected agent's
   readiness: a down agent is the dialog's to explain, where another agent can be picked. Each opens the start dialog with its own choice selected;
-  a third choice is only in the dialog. The starts sit beside the
-  lines at its own width where the notice is wide enough (24rem of the notice's own width, so also
-  a Session beside an open preview), and under them in a narrower notice (a phone), so the lines
-  keep the whole width: two starts share one row at equal widths (secondary left, primary right)
-  and stack only when their labels do not fit (320 px, long names). It opens the same start dialog as the Now block whenever the step's executors
+  a third choice is only in the dialog. Where the workspace does not split (a phone whatever its
+  width, and a desktop workspace under 840 px, as with the navigation open) the actions are always
+  under the lines; where the workspace splits they sit
+  beside the lines at their own width when the notice is wide enough (24rem of the notice's own
+  width, so also a Session beside an open preview), and under them in a narrower notice (a Session
+  beside a wide Secondary), so the lines keep the whole width. Under the lines two actions share
+  one row at equal widths (secondary left, primary right) and stack only when their labels do not
+  fit (320 px, long names). The same holds for Reject and Confirm. It opens the same start dialog as the Now block whenever the step's executors
   include an agent: an agent that cannot start yet (none chosen for the role, a dirty checkout…) is
   explained by the dialog before anything is sent, and where the owner may choose one the dialog
   lets them. A step only the owner does gets no button: its preview leads to the step. A start held
   by an agent's commit in the Specification says why in place of the quiet line: "Waiting for
   another agent's work to be saved" while it runs (no action; it comes back by itself), "Another
-  agent's work was not saved – retry it from its step" with **Open the Task** when it failed. A
-  next step already running elsewhere: "Next: Review is in progress" and **Go to the session**; its
-  result waiting: "Next: Review waits for your confirmation"; blocked or waiting: one line and Open
-  the Task.
-- **The whole workflow is completed** (or abandoned): "Task workflow completed" with **Open the
-  Task**; for a Specification, "Close the Specification from its page." (Close stays there).
+  agent's work was not saved – retry it from its step" with **Open the Task** when it failed. Once
+  the next step started, ran or the workflow ended, nothing here acts: the attempt's hand-off record
+  (above) says where its work went.
 
 **Long names.** Long configured names stay bounded: the step and its result each keep to their own
 line, cut with an ellipsis (both in full on hover, and in the preview's **Previous step**, where
@@ -806,16 +885,32 @@ a viewer gets none. It reads nothing of its own: the Session's notice under it r
 same projection again, and the preview shows it from the shared cache.
 
 **A message continues the conversation.** Once the step's attempt is over, the Composer says
-"Continue the conversation with Claude…": a message is a conversation with this Session's agent and
-never starts the next step.
+"Chat with Claude – it does not resume the step…": a message is a conversation with this Session's
+agent and never resumes the step or starts the next one. The notice itself does not repeat it.
 
-**The notice stays current without a global poll.** What finishes by itself is read again as the
-Now block polls: this attempt's own commit, the commit of its result waiting for confirmation, and
-a commit a next step's start waits for. Everything else changes when someone acts, possibly in
-another Session or browser tab, so while the notice shows an outcome or a moved-on line it reads
-the subject's projection again every 30 seconds (only that one query), as the "goes on in another
-Session" notice does: a start another tab already used turns into "Next: Review is in
-progress". A Turn starting or ending in the Session reads it again too.
+**The notice stays current without a global poll** (owner decision 2026-12-09). It reads only the
+subject's projection (the Now block's read), and only:
+
+- when the owner comes back: the tab becomes visible again, or its window takes the focus back
+  (a second window beside this one), however fresh the last read. A start another tab or window
+  already used turns into "Next: Review is in progress". Both arriving together read once; a hidden
+  tab or a window losing focus reads nothing;
+- when a Turn starts or ends in the Session, and after any command of the tab;
+- by polling only what finishes by itself, as the Now block polls (every 4 seconds): this attempt's
+  own commit, the commit of its result waiting for confirmation, and a commit a next step's start
+  waits for. No poll runs while the tab is hidden, and nothing else is polled.
+
+| State                                                                                  | Read again                                                   |
+| -------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| The result is being saved                                                              | every 4 s, and when the owner comes back                     |
+| This Session's agent stopped                                                           | when the owner comes back, on a Turn or a command of the tab |
+| A result waits for Confirm, or the next step waits to be started                       | when the owner comes back, on a Turn or a command of the tab |
+| The step goes on in another Session, the workflow moved past this Session, or it ended | when the owner comes back, never on a timer                  |
+| The tab is hidden                                                                      | nothing                                                      |
+
+What runs in another Session (the step goes on there, or the next step runs there) is history here:
+it is read again only on the owner's return. A read that shows the same execution never reads the
+Session again.
 
 **A start belongs to where it is offered, not to the outcome shown.** The dialog keeps the
 step it was opened for; if the projection changes while it is open or its start is sent, the dialog
@@ -839,7 +934,23 @@ progress (attempt 3).", "Implementation was returned and runs again.", "Implemen
 a new attempt.", or "The workflow moved on — next: Review.". When the projection cannot prove it,
 the line is the stale one too: it never guesses.
 
-**Open the Task (or Open the Specification, never a chevron) and Review result land on the Now
+**The result's preview.** The result's name in the notice opens it in the existing secondary tabs,
+as the next step's preview opens (a "Result" tab beside the Session from the split width, one per
+Session and attempt; a screen over the Session below it). It holds what the owner reads before
+deciding, with the Now block's own parts: the step's name and "The agent finished", the agent's
+result (Last hand-off: the result, the agent, the time, the work commit, and **View feedback**,
+which opens the [Feedback view](#feedback) of that attempt), the files the result hands over (as
+the history's changed files: a Task's registered documents open in the preview, other files and a
+Specification's are names only, as in its Now block), **Your decision**: what Confirm applies (the
+Now block's note: drafts it approves, decisions it records, where the run goes, with **See tasks**
+for a Specification's drafts) and where Reject leads ("Rejecting returns Implementation to ready to
+start, with your feedback as its hand-off.", adding "the agent's draft tasks and documents stay"
+when Confirm would approve drafts), the owner's messages the agent never got, and **Open the
+Task**. The decision stays in the notice (and the Now block). Once the
+result no longer waits, the preview says so ("This result no longer waits for your
+confirmation.") with only Open the Task. It reads nothing of its own.
+
+**Open the Task (or Open the Specification, never a chevron) lands on the Now
 block** (its heading, by the page's section
 anchor): the route scrolls it into view and moves focus to it once it rendered, waiting a few
 seconds for the page's data. Navigating on (or leaving) before then drops the wait, so focus never
@@ -882,7 +993,9 @@ id>` on `<branch>`: N documents and N files." Without an id (every path already 
 
 ### Pending owner confirmation
 
-The attempt is finished and committed before the owner decides.
+The attempt is finished and committed before the owner decides. The agent's Session offers the same
+Confirm and Reject in its notice, with a preview of the result
+([Continue from the agent's Session](#continue-from-the-agents-session)); this block keeps them.
 
 - "Waiting for your confirmation · the agent finished <time> · <Session>"; under the step's purpose
   the agent's result in the Last hand-off component, labelled "The agent's result" (its result,

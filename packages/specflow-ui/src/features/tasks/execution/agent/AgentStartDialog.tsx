@@ -647,7 +647,8 @@ export function AgentStartDialog({
             {t('common.cancel')}
           </Button>
           <Button
-            leadingIcon={productIcons.agent}
+            // Play: the agent starts (every agent start and resume has it).
+            leadingIcon="circle-play"
             onClick={submit}
             disabled={!canStart}
             aria-busy={start.isPending}

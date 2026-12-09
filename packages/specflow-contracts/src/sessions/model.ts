@@ -15,6 +15,8 @@ export const SessionLimits = {
   subscriberBytes: 256 * 1024,
   replayCount: 10_000,
   replayAgeMs: 86_400_000,
+  /** The latest agent attempts a Session read names (`SessionInfo.stepAttempts`). */
+  stepAttempts: 50,
 } as const;
 /** The UUID format of every Sessions API identifier: lowercase, as the Session store generates it. */
 const SESSION_UUID_PATTERN = '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
@@ -158,6 +160,27 @@ export const AgentStepOriginSchema = Type.Object(
 );
 export type AgentStepOrigin = Static<typeof AgentStepOriginSchema>;
 
+/**
+ * An agent step attempt that worked in a Session, oldest first in `SessionInfo.stepAttempts`: a
+ * Session reused by later attempts (of the same step, or of the next steps) holds them all.
+ * `finishedTurnId`: the Turn that finished the attempt (the last Turn bound to it), absent while it
+ * is open; a client places what the workflow says of an ended attempt at the end of that Turn, and
+ * shows it once that Turn is in the history it loaded. Derived on each read from the attempt
+ * records and their journals, never stored.
+ */
+export const SessionStepAttemptSchema = Type.Object(
+  {
+    attemptId: SessionUuidSchema,
+    stepId: text(128),
+    stepTitle: text(512),
+    attempt: Type.Integer({ minimum: 1 }),
+    taskId: Type.Optional(text(128)),
+    finishedTurnId: Type.Optional(TurnIdSchema),
+  },
+  closed,
+);
+export type SessionStepAttempt = Static<typeof SessionStepAttemptSchema>;
+
 export const SessionInfoSchema = Type.Object(
   {
     sessionId: SessionIdSchema,
@@ -207,6 +230,15 @@ export const SessionInfoSchema = Type.Object(
     createdAt: text(40),
     updatedAt: text(40),
     agentStep: Type.Optional(AgentStepOriginSchema),
+    /**
+     * The agent step attempts that worked in this Session, oldest first (the latest 50), each with
+     * the Turn that finished it ({@link SessionStepAttemptSchema}). Present with `agentStep`, to the
+     * same callers, in the Session read only: a live change never carries them (the client keeps
+     * the ones it read and reads the Session again when the workflow changes).
+     */
+    stepAttempts: Type.Optional(
+      Type.Array(SessionStepAttemptSchema, { maxItems: SessionLimits.stepAttempts }),
+    ),
     /**
      * The agent attempt that works (`open`) or last worked in this Session. While `open`, an owner
      * message (Start a Turn) belongs to that attempt, with its scope, permissions and journal, never

@@ -1,5 +1,14 @@
-import { readAgentSessionOrigins, type WorkflowDependencies } from '@nevo/specflow-engine';
-import type { AgentStepOrigin } from '@nevo/specflow-contracts/sessions';
+import {
+  readAgentSessionAttempts,
+  readAgentSessionOrigins,
+  type AgentAttemptJournal,
+  type WorkflowDependencies,
+} from '@nevo/specflow-engine';
+import {
+  SessionLimits,
+  type AgentStepOrigin,
+  type SessionStepAttempt,
+} from '@nevo/specflow-contracts/sessions';
 
 import { GENERIC_AGENT_SESSION_TITLE, sessionTitleOf } from './operation';
 
@@ -36,6 +45,36 @@ export async function agentStepOrigins(
       },
     ]),
   );
+}
+
+/**
+ * The agent step attempts that worked in one Session of a Specification, oldest first, each with
+ * the Turn that finished it (the last Turn its journal bound), as Session reads expose them
+ * (`stepAttempts`): derived from the committed attempt records and journals, never stored.
+ */
+export async function sessionStepAttempts(
+  workflow: Pick<WorkflowDependencies, 'catalogue' | 'store'>,
+  journals: { read(attemptId: string): Promise<AgentAttemptJournal | undefined> },
+  specId: string,
+  sessionId: string,
+): Promise<readonly SessionStepAttempt[]> {
+  // The latest ones the Session's read carries (`SessionInfo.stepAttempts`): no other journal read.
+  const attempts = await readAgentSessionAttempts(
+    workflow,
+    journals,
+    specId,
+    sessionId,
+    SessionLimits.stepAttempts,
+  );
+
+  return attempts.map((attempt) => ({
+    attemptId: attempt.attemptId,
+    stepId: attempt.step.id,
+    stepTitle: attempt.step.title,
+    attempt: attempt.attempt,
+    ...(attempt.task ? { taskId: attempt.task.id } : {}),
+    ...(attempt.finishedTurnId !== undefined ? { finishedTurnId: attempt.finishedTurnId } : {}),
+  }));
 }
 
 /** The title of an agent step Session from its origin (`sessionTitleOf`). */

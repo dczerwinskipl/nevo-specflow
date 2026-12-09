@@ -30,7 +30,7 @@ export function pathParts(
 }
 
 /** One changed path: the file name, then its folder in the muted tone. */
-function PathLine({
+export function PathLine({
   path,
   directory,
   onOpen,

@@ -74,10 +74,10 @@ describe('the ways to start the next step (ADR 0030)', () => {
   it('names a Session other than the one in view as the earlier one', () => {
     expect(buttonsOf(agentOptions['fresh-or-earlier'])).toEqual([
       'New session',
-      'Earlier session (primary)',
+      'Earlier (primary)',
     ]);
     expect(buttonsOf(agentOptions['fresh-or-current'], 'another-session')).toEqual([
-      'Earlier session',
+      'Earlier',
       'New session (primary)',
     ]);
   });
@@ -173,16 +173,16 @@ describe('the notice offers only starts that are available (ADR 0030)', () => {
   it.each([
     ['fresh', false, true, ['Run in a new session (primary)']],
     ['fresh', false, false, ['Run in a new session (primary)']],
-    ['fresh', true, true, ['Earlier session', 'New session (primary)']],
-    ['fresh', true, false, ['Earlier session (primary)']],
-    ['available', false, true, ['New session', 'Earlier session (primary)']],
-    ['available', false, false, ['Earlier session (primary)']],
-    ['available', true, true, ['New session', 'Earlier session (primary)']],
-    ['available', true, false, ['Earlier session (primary)']],
+    ['fresh', true, true, ['Earlier', 'New session (primary)']],
+    ['fresh', true, false, ['Earlier (primary)']],
+    ['available', false, true, ['New session', 'Earlier (primary)']],
+    ['available', false, false, ['Earlier (primary)']],
+    ['available', true, true, ['New session', 'Earlier (primary)']],
+    ['available', true, false, ['Earlier (primary)']],
     ['unavailable', false, true, ['Run in a new session (primary)']],
     ['unavailable', false, false, ['Run in a new session (primary)']],
-    ['unavailable', true, true, ['Earlier session', 'New session (primary)']],
-    ['unavailable', true, false, ['Earlier session (primary)']],
+    ['unavailable', true, true, ['Earlier', 'New session (primary)']],
+    ['unavailable', true, false, ['Earlier (primary)']],
   ] as const)(
     'preferred %s, another Session to continue: %s, a new Session can start: %s',
     (preferred, other, fresh, buttons) => {

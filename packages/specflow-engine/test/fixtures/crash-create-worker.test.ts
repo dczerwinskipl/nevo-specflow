@@ -1,5 +1,3 @@
-import { writeFile } from 'node:fs/promises';
-
 import { it } from 'vitest';
 
 import {
@@ -9,6 +7,7 @@ import {
 } from '../../src/testing';
 import { writeJsonAtomically } from '../../src/project/fs/atomic-json';
 import { withCreateJournalLock, createJournalPath } from '../../src/specs/create/journal';
+import { writeProcessMarker } from '../support/process-worker';
 
 const enabled = process.env.NEVO_CREATE_CRASH_WORKER === '1';
 
@@ -30,7 +29,10 @@ it.skipIf(!enabled)(
           { incomplete: true },
           {
             beforePublish: async () => {
-              await writeFile(signal, JSON.stringify({ stage: 'staged', pid: process.pid }));
+              await writeProcessMarker(
+                signal,
+                JSON.stringify({ stage: 'staged', pid: process.pid }),
+              );
 
               return new Promise<void>(() => undefined);
             },
@@ -49,7 +51,7 @@ it.skipIf(!enabled)(
             return;
           }
 
-          await writeFile(signal, JSON.stringify({ stage, pid: process.pid }));
+          await writeProcessMarker(signal, JSON.stringify({ stage, pid: process.pid }));
           await new Promise<void>(() => undefined);
         },
       });
@@ -80,7 +82,7 @@ it.skipIf(!enabled)(
         throw new Error('Unexpected successful recovery: ' + result.specId);
       }
 
-      await writeFile(signal, JSON.stringify(result));
+      await writeProcessMarker(signal, JSON.stringify(result));
     } catch (error) {
       if (
         expectedError &&
@@ -89,7 +91,7 @@ it.skipIf(!enabled)(
         'code' in error &&
         error.code === expectedError
       ) {
-        await writeFile(signal, 'expected:' + expectedError);
+        await writeProcessMarker(signal, 'expected:' + expectedError);
 
         return;
       }

@@ -1,5 +1,5 @@
 import { createAuthorization } from '@nevo/authorization';
-import type { AgentNote } from '@nevo/specflow-contracts/documents';
+import { AGENT_NOTES_LIST_MAX, type AgentNote } from '@nevo/specflow-contracts/documents';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import { WorkflowError } from '@nevo/specflow-engine';
 import { describe, expect, it } from 'vitest';
@@ -65,6 +65,31 @@ describe('agent note routes', () => {
 
     user = stranger;
     expect((await app.inject(`/api/specs/${SPEC}/notes`)).statusCode).toBe(403);
+    await app.close();
+  });
+
+  it('returns at most AGENT_NOTES_LIST_MAX notes and counts every one in total', async () => {
+    const app = routeTestApp();
+    registerRuntimeErrorHandler(app);
+    app.decorateRequest('authz', {
+      getter: () => createRequestAuthorization({ mode: 'subject', subject: viewer }, policy),
+    });
+    const many = Array.from({ length: AGENT_NOTES_LIST_MAX + 1 }, (_, index) => ({
+      ...note,
+      id: `0b9a8c7d-6e5f-4a3b-9c2d-${index.toString(16).padStart(12, '0')}`,
+    }));
+    app.register(agentNotesEndpoint, {
+      port: { list: () => Promise.resolve(many), read: () => Promise.resolve(note) },
+    });
+
+    const body = (await app.inject(`/api/specs/${SPEC}/notes`)).json<{
+      notes: AgentNote[];
+      total: number;
+    }>();
+    expect(body.total).toBe(AGENT_NOTES_LIST_MAX + 1);
+    expect(body.notes.map((entry) => entry.id)).toEqual(
+      many.slice(0, AGENT_NOTES_LIST_MAX).map((entry) => entry.id),
+    );
     await app.close();
   });
 });

@@ -55,10 +55,12 @@ describe('AgentNotesSection', () => {
     );
     const row = title.closest<HTMLElement>('[data-agent-note]')!;
     await waitFor(() =>
-      expect(row.textContent).toContain('From Token exchange endpoint: Implementation, attempt 1'),
+      expect(row.textContent).toContain(
+        'From Token exchange endpoint: Implementation, attempt 1 · About T-07',
+      ),
     );
     await waitFor(() => expect(row.textContent).toContain('About T-07'));
-    expect(screen.getByText('About the Specification')).toBeTruthy();
+    expect(screen.getByText(/attempt 2 · About the Specification$/)).toBeTruthy();
     expect(screen.queryByText('src/auth/refresh.ts:18-31')).toBeNull();
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Show details' })[0]!);

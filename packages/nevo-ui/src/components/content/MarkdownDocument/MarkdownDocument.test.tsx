@@ -14,6 +14,19 @@ describe('MarkdownDocument', () => {
     expect(embedded).toContain('<h6');
     expect(embedded.match(/class="[^"]*"/g)).toEqual(standalone.match(/class="[^"]*"/g));
   });
+  it('draws compact headings at label size without the divider, and changes nothing by default', () => {
+    const source = '# Section\n\n## Subsection\n\n### Detail';
+    const compact = renderToStaticMarkup(
+      <MarkdownDocument source={source} headingSize="compact" />,
+    );
+    const standalone = renderToStaticMarkup(<MarkdownDocument source={source} />);
+    expect(compact).not.toContain('border-b');
+    expect(compact).not.toMatch(/title-(lg|md|sm)/);
+    expect(standalone).toContain('border-b');
+    expect(renderToStaticMarkup(<MarkdownDocument source={source} headingSize="document" />)).toBe(
+      standalone,
+    );
+  });
   it('hides HTML comments and keeps any other raw HTML as text', () => {
     const html = renderToStaticMarkup(
       <MarkdownDocument

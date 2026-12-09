@@ -137,6 +137,14 @@ describe('addAgentNote', () => {
     await expect(addAgentNote(workflow, { turn, noteId: NOTE_ID, input })).rejects.toMatchObject({
       code: 'WORKFLOW_INPUT_INVALID',
     });
+
+    // A merge of parallel checkouts can hold more than an add admits: reads tolerate it.
+    await workflow.store.apply(SPEC, {
+      notes: [agentNote('00000000-0000-4000-8000-ffffffffffff', '2026-12-09T09:30:00.000Z')],
+    });
+    expect(await listAgentNotes(workflow, SPEC)).toHaveLength(
+      AGENT_NOTES_PER_SPECIFICATION_MAX + 1,
+    );
   });
 
   it('refuses a Specification whose workflow ended', async () => {

@@ -62,6 +62,12 @@ export interface MarkdownDocumentProps {
    * such as a history entry's feedback. Headings and code keep their sizes.
    */
   textSize?: 'document' | 'compact';
+  /**
+   * The size of the headings. `document` (default) keeps the document's heading scale; `compact`
+   * draws every heading at most `label-md` and without the level-2 divider, so headings inside a
+   * dense row never outsize the row's own title. Opt-in: other callers are unchanged.
+   */
+  headingSize?: 'document' | 'compact';
 }
 
 export interface MarkdownDocumentLabels {
@@ -231,7 +237,9 @@ function markdownComponents(
   renderImage?: (props: MarkdownDocumentImageProps) => ReactNode,
   diagrams = false,
   textSize: 'document' | 'compact' = 'document',
+  headingSize: 'document' | 'compact' = 'document',
 ): Components {
+  const compactHeadings = headingSize === 'compact';
   const body = textSize === 'compact' ? 'body-sm' : 'body-lg';
   const cell = textSize === 'compact' ? 'body-sm' : 'body-md';
   const heading = (level: number) =>
@@ -242,8 +250,12 @@ function markdownComponents(
       <Typography
         {...sourceLine(rest)}
         as={heading(1)}
-        className="mb-3 mt-8 text-content-primary first:mt-0"
-        variant="title-lg"
+        className={
+          compactHeadings
+            ? 'mb-2 mt-4 text-content-primary first:mt-0'
+            : 'mb-3 mt-8 text-content-primary first:mt-0'
+        }
+        variant={compactHeadings ? 'label-md' : 'title-lg'}
       >
         {children}
       </Typography>
@@ -252,8 +264,12 @@ function markdownComponents(
       <Typography
         {...sourceLine(rest)}
         as={heading(2)}
-        className="mb-3 mt-6 border-b border-divider pb-2 text-content-primary first:mt-0"
-        variant="title-md"
+        className={
+          compactHeadings
+            ? 'mb-2 mt-4 text-content-primary first:mt-0'
+            : 'mb-3 mt-6 border-b border-divider pb-2 text-content-primary first:mt-0'
+        }
+        variant={compactHeadings ? 'label-md' : 'title-md'}
       >
         {children}
       </Typography>
@@ -262,8 +278,12 @@ function markdownComponents(
       <Typography
         {...sourceLine(rest)}
         as={heading(3)}
-        className="mb-2 mt-5 text-content-primary first:mt-0"
-        variant="title-sm"
+        className={
+          compactHeadings
+            ? 'mb-2 mt-4 text-content-primary first:mt-0'
+            : 'mb-2 mt-5 text-content-primary first:mt-0'
+        }
+        variant={compactHeadings ? 'label-md' : 'title-sm'}
       >
         {children}
       </Typography>
@@ -452,6 +472,7 @@ export function MarkdownDocument({
   headingOffset = 0,
   diagrams = false,
   textSize = 'document',
+  headingSize = 'document',
 }: MarkdownDocumentProps) {
   const {
     completedTask,
@@ -491,6 +512,7 @@ export function MarkdownDocument({
         renderImage,
         diagrams,
         textSize,
+        headingSize,
       ),
     [
       completedTask,
@@ -509,6 +531,7 @@ export function MarkdownDocument({
       renderImage,
       diagrams,
       textSize,
+      headingSize,
     ],
   );
 

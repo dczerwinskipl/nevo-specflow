@@ -54,6 +54,7 @@ function NoteDetails({ note }: { readonly note: AgentNote }) {
                 labels={labels}
                 headingOffset={3}
                 textSize="compact"
+                headingSize="compact"
               />
             </div>
             {note.refs.length > 0 ? (
@@ -93,6 +94,9 @@ function AgentNoteRow({
   const source = sourceTask
     ? t('agentNotes.source.task', { task: sourceTask, step, attempt })
     : t('agentNotes.source.specification', { step, attempt });
+  const target = targetTask
+    ? t('agentNotes.target.task', { task: targetTask })
+    : t('agentNotes.target.specification');
   const time = formatRelativeTime(note.createdAt, now, i18n.language);
 
   return (
@@ -100,16 +104,10 @@ function AgentNoteRow({
       primary={note.title}
       titleAs="span"
       factsLayout="inline"
-      compactFacts={
-        time
-          ? [kind, { text: source, maxWidth: '32rem' }, time]
-          : [kind, { text: source, maxWidth: '32rem' }]
-      }
-      supporting={
-        targetTask
-          ? t('agentNotes.target.task', { task: targetTask })
-          : t('agentNotes.target.specification')
-      }
+      // Short facts like the Sessions rows; where the note comes from and what it is about is the
+      // supporting line, which wraps at every width so the step and attempt are never cut.
+      compactFacts={time ? [kind, time] : [kind]}
+      supporting={`${source} · ${target}`}
       details={<NoteDetails note={note} />}
       dataAttributes={{ 'data-agent-note': note.id }}
     />

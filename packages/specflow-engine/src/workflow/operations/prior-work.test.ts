@@ -293,6 +293,44 @@ describe('compilePriorWork', () => {
     });
   });
 
+  it('repeated rejections keep the review they all answered and each earlier decision', () => {
+    const rejected = (feedback: string): Partial<AttemptRecord> => ({
+      confirmation: { state: 'rejected', at: `at-${feedback}`, actor: owner, feedback },
+    });
+    const { run, attempt } = history()
+      .finish('implement', agent(), 'implemented', 'First')
+      .finish('review', agent(), 'changes-requested', 'Review 1: fix A')
+      .finish('implement', agent(), 'implemented', 'Second', rejected('Owner: not like this'))
+      .finish('implement', agent(), 'implemented', 'Third', rejected('Owner: still not'))
+      .active('implement');
+
+    const work = priorWork(run, 'implement', attempt);
+
+    expect(attempt).toBe(4);
+    expect(work.previousAttempt).toMatchObject({ attempt: 3, feedback: 'Third' });
+    expect(work.handoffTrail).toEqual([
+      {
+        passedThroughBy: 'rejection',
+        handoff: {
+          kind: 'return',
+          by: 'rejection',
+          at: 'at-Owner: not like this',
+          feedback: 'Owner: not like this',
+        },
+      },
+      {
+        passedThroughBy: 'rejection',
+        handoff: {
+          kind: 'attempt',
+          attempt: expect.objectContaining({
+            step: 'review',
+            feedback: 'Review 1: fix A',
+          }) as unknown,
+        },
+      },
+    ]);
+  });
+
   it('keeps the whole trail up to the first superseding record, and stops at its own step', () => {
     const many = history().finish('implement', agent(), 'implemented', 'Delivered');
     for (const gate of ['a', 'b', 'c', 'd']) {

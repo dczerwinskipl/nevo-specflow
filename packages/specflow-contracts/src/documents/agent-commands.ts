@@ -81,8 +81,9 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
   },
   'specs documents read': {
     placement: 'read',
-    form: (c) => `specs documents read ${c.specId} <document-id>${task(c)}`,
-    purpose: 'Read one document.',
+    form: (c) => `specs documents read ${c.specId} <document-id[#section]>${task(c)}`,
+    purpose:
+      'Read one document, or with #<section> only that section (a section id or its last slug).',
   },
   'specs documents validate': {
     placement: 'read',
@@ -169,7 +170,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     placement: 'brokered',
     operation: 'tasks.create',
     form: (c) =>
-      `tasks create ${c.specId} --id <task-id> --title <title> --type <task-type> [--summary <text>] [--depends-on <task-id>] [--content-file <file> | --stdin]`,
+      `tasks create ${c.specId} --id <task-id> --title <title> --type <task-type> [--summary <text>] [--depends-on <task-id>] [--context <kind:value>] [--context-file <file>] [--content-file <file> | --stdin]`,
     purpose:
       'Draft a Task of this step (it stays a draft; list it in your finish to keep it, the owner approves it).',
   },
@@ -177,7 +178,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     placement: 'brokered',
     operation: 'tasks.edit',
     form: (c) =>
-      `tasks edit ${c.specId} <task-id> --expected-revision <revision> [--title <title>] [--summary <text>] [--depends-on <task-id>]`,
+      `tasks edit ${c.specId} <task-id> --expected-revision <revision> [--title <title>] [--summary <text>] [--depends-on <task-id>] [--context <kind:value>] [--context-file <file>]`,
     purpose:
       'Change a draft Task this step drafted (in any attempt); the revision comes from "tasks inspect".',
   },

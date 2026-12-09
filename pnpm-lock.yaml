@@ -328,6 +328,9 @@ importers:
 
   packages/specflow-engine:
     dependencies:
+      '@nevo/ai-semantic-search':
+        specifier: workspace:*
+        version: link:../ai-semantic-search
       '@nevo/specflow-contracts':
         specifier: workspace:*
         version: link:../specflow-contracts

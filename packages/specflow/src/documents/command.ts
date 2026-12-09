@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
+import { splitSectionReference } from '@nevo/specflow-engine';
 import { Command, InvalidArgumentError } from 'commander';
 
 import type { AgentBrokerTransport } from '../agent-broker/client';
@@ -10,6 +11,7 @@ import { readContentInput } from './content-input';
 import { drainDocumentQueueAtExit } from './drain';
 import {
   contentLines,
+  sectionRead,
   statusLines,
   taskTreeLines,
   treeLines,
@@ -261,12 +263,19 @@ export function createDocumentsCommand(context: DocumentsCommandContext): Comman
   scoped(
     documents
       .command('read')
-      .description('Print the text of a document of a Specification (or of a Task)')
+      .description(
+        'Print the text of a document of a Specification (or of a Task), or of one of its sections',
+      )
       .argument('<spec-id>', 'Specification UUID')
-      .argument('<document-id>', 'Document id'),
-  ).action(async (specId: string, documentId: string, options: ScopeOptions) => {
+      .argument(
+        '<document-id>',
+        'Document id, or <document-id>#<section> for one section with its subsections (a section id, or its last slug when only one section ends in it)',
+      ),
+  ).action(async (specId: string, reference: string, options: ScopeOptions) => {
     await run(options, async ({ engine }) => {
-      const document = await api.readContent(engine, specId, documentId, options.task);
+      const { document: documentId, section } = splitSectionReference(reference);
+      const read = await api.readContent(engine, specId, documentId, options.task);
+      const document = section === undefined ? read : sectionRead(read, section);
       emit(options, document, contentLines(document));
     });
   });

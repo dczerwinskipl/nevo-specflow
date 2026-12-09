@@ -138,7 +138,7 @@ export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSo
           : {}),
       };
     },
-    async documentFile(scope, documentId, budget) {
+    async documentFile(scope, documentId, budget, section) {
       const { workspaceRoot } = await specificationFolder(scope.specId);
       const document = (
         scope.kind === 'task'
@@ -146,7 +146,7 @@ export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSo
           : await specificationDocuments(scope.specId)
       ).find((candidate) => candidate.id === documentId);
 
-      return document ? fileFact(workspaceRoot, document.path, budget) : undefined;
+      return document ? fileFact(workspaceRoot, document.path, budget, section) : undefined;
     },
     async singleFile(specId, path, budget) {
       const { workspaceRoot } = await specificationFolder(specId);
@@ -159,12 +159,16 @@ export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSo
 
       return spelled === path ? fact : { ...fact, spelled };
     },
-    async checkoutFile(specId, path, budget) {
+    async checkoutFile(specId, path, budget, section) {
       if (!isCheckoutRelative(path)) {
         return undefined;
       }
 
       const { workspaceRoot } = await specificationFolder(specId);
+      if (section !== undefined) {
+        return fileFact(workspaceRoot, path, budget, section);
+      }
+
       const single = GLOB_CHARACTERS.test(path)
         ? undefined
         : await fileFact(workspaceRoot, path, budget);

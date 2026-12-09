@@ -106,6 +106,64 @@ describe('compileAgentContext', () => {
     );
   });
 
+  it('references a section by its lines and digests its bytes, not where it lies', () => {
+    const entry: TaskContextEntry = { ...overview, section: 'policy-resolution' };
+    const at = (startLine: number, sha256 = 'c'.repeat(64)): ContextEntryFact => ({
+      entry,
+      found: {
+        file: {
+          path: document.path,
+          bytes: 40,
+          sha256,
+          section: { id: 'architecture/policy-resolution', startLine, endLine: startLine + 3 },
+        },
+      },
+    });
+    const context = compileAgentContext({ ...base, taskId: 't', entries: [at(5)] });
+
+    expect(context.taskContext?.entries).toEqual([
+      {
+        kind: 'specification-document',
+        ref: 'overview',
+        path: document.path,
+        section: 'architecture/policy-resolution',
+        startLine: 5,
+        endLine: 8,
+        bytes: 40,
+        sha256: 'c'.repeat(64),
+        required: true,
+      },
+    ]);
+    const digest = (fact: ContextEntryFact) =>
+      compileAgentContext({ ...base, taskId: 't', entries: [fact] }).taskContext?.digest;
+    expect(digest(at(9))).toBe(context.taskContext?.digest);
+    expect(digest(at(5, 'd'.repeat(64)))).not.toBe(context.taskContext?.digest);
+  });
+
+  it('refuses a required section that does not resolve, naming the candidates', () => {
+    const compile = (required: boolean) =>
+      compileAgentContext({
+        ...base,
+        taskId: 't',
+        entries: [
+          {
+            entry: { ...overview, section: 'storage', required },
+            sectionIssue: {
+              reason: 'ambiguous',
+              candidates: ['architecture/storage', 'architecture/storage~2'],
+            },
+          },
+        ],
+      });
+
+    expect(() => compile(true)).toThrow(
+      /overview#storage": section-ambiguous; .*architecture\/storage, architecture\/storage~2/u,
+    );
+    expect(compile(false).taskContext?.entries).toEqual([
+      { kind: 'specification-document', ref: 'overview', required: false, missing: true },
+    ]);
+  });
+
   it('names the field and the accepted form of each reference kind (B7)', () => {
     const message = (entry: TaskContextEntry): string => {
       try {

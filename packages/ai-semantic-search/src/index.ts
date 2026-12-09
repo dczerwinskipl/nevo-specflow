@@ -36,6 +36,7 @@ export {
   CHUNK_OVERLAP_CHARS,
   PREAMBLE_SECTION_ID,
   chunkMarkdownUnit,
+  markdownSectionEndLine,
   splitMarkdownSections,
   type MarkdownSection,
 } from './chunking/markdown-chunker';

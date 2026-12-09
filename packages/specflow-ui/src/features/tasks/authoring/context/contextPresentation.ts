@@ -20,17 +20,43 @@ export const kindIcon: Record<TaskContextEntry['kind'], IconGlyph> = {
   instructions: productIcons.instructions,
 };
 
-/** The row's name: a document's file name, the path, or the instruction text. */
+/**
+ * The row's name: a document's file name (`document › section` for one of its sections), the path,
+ * or the instruction text.
+ */
 export function entryName(entry: TaskContextEntry, names: ContextNames): string {
   switch (entry.kind) {
-    case 'task-document':
-      return names.taskDocuments.get(entry.id) ?? entry.id;
-    case 'specification-document':
-      return names.specificationDocuments.get(entry.id) ?? entry.id;
-    default:
+    case 'path':
+    case 'instructions':
       return referenceOf(entry);
+    default: {
+      const document =
+        entry.kind === 'task-document'
+          ? (names.taskDocuments.get(entry.id) ?? entry.id)
+          : entry.kind === 'specification-document'
+            ? (names.specificationDocuments.get(entry.id) ?? entry.id)
+            : entry.id;
+
+      return entry.section !== undefined ? `${document} › ${entry.section}` : document;
+    }
   }
 }
+
+/** The short label of a reference that does not resolve. */
+const UNRESOLVED_LABEL = {
+  'not-found': 'taskAuthoring.context.notFoundLabel',
+  'not-registered': 'taskAuthoring.context.notRegisteredLabel',
+  'section-not-found': 'taskAuthoring.context.sectionNotFoundLabel',
+  'section-ambiguous': 'taskAuthoring.context.sectionAmbiguousLabel',
+} as const;
+
+/** The explanation of a required reference that does not resolve. */
+const UNRESOLVED_DETAILS = {
+  'not-found': 'taskAuthoring.context.notFound',
+  'not-registered': 'taskAuthoring.context.notRegistered',
+  'section-not-found': 'taskAuthoring.context.sectionNotFound',
+  'section-ambiguous': 'taskAuthoring.context.sectionAmbiguous',
+} as const;
 
 /**
  * The row's trailing label (the shared document row's state): the problem the projection reports
@@ -48,14 +74,7 @@ export function entryState(row: ContextRow, t: TFunction): TreeRowState {
   }
 
   if (problem?.kind === 'unresolved') {
-    return {
-      text: `${
-        problem.reason === 'not-registered'
-          ? t('taskAuthoring.context.notRegisteredLabel')
-          : t('taskAuthoring.context.notFoundLabel')
-      } · ${need}`,
-      attention: true,
-    };
+    return { text: `${t(UNRESOLVED_LABEL[problem.reason])} · ${need}`, attention: true };
   }
 
   return {
@@ -84,10 +103,10 @@ export function entryDetails(row: ContextRow, t: TFunction): string[] {
     return [
       kind,
       !entry.required
-        ? t('taskAuthoring.context.notFoundOptional', { ref })
-        : problem.reason === 'not-registered'
-          ? t('taskAuthoring.context.notRegistered', { ref })
-          : t('taskAuthoring.context.notFound', { ref }),
+        ? problem.reason === 'section-not-found' || problem.reason === 'section-ambiguous'
+          ? t('taskAuthoring.context.sectionOptional', { ref })
+          : t('taskAuthoring.context.notFoundOptional', { ref })
+        : t(UNRESOLVED_DETAILS[problem.reason], { ref }),
       ...artifact,
     ];
   }

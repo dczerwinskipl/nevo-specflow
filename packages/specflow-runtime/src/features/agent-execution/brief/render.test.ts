@@ -75,6 +75,37 @@ describe('agent brief', () => {
     `);
   });
 
+  it('renders a section reference with its full id, lines, size and digest', () => {
+    const context = {
+      ...base,
+      subject: { specId: 'S1', taskId: 'T1' },
+      task: { id: 'T1', title: 'Do', type: 'impl' },
+      agent: {
+        ...agent,
+        taskContext: {
+          digest: 'abc',
+          entries: [
+            {
+              kind: 'specification-document',
+              ref: 'architecture',
+              path: 'specs/active/s1/architecture.md',
+              section: 'architecture/policy-resolution',
+              startLine: 12,
+              endLine: 40,
+              bytes: 812,
+              sha256: 'h',
+              required: true,
+            },
+          ],
+        },
+      },
+    } as unknown as StepContext;
+
+    expect(renderAgentBrief({ context, scope })).toContain(
+      '- specification-document architecture#architecture/policy-resolution (required; path specs/active/s1/architecture.md, lines 12-40, 812 bytes, sha256 h)',
+    );
+  });
+
   it('renders a Task subject with references and digests', () => {
     const context = {
       ...base,

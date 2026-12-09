@@ -1,4 +1,8 @@
-import type { DocumentChangeResult } from '@nevo/specflow-engine';
+import {
+  describeSectionCandidates,
+  resolveDocumentSection,
+  type DocumentChangeResult,
+} from '@nevo/specflow-engine';
 
 import type {
   DocumentContentResult,
@@ -137,6 +141,36 @@ export function contentLines(document: DocumentContentResult): string[] {
   }
 
   return [document.content];
+}
+
+/**
+ * `read <spec> <document-id>#<section>`: the document read with `content` cut to that section (its
+ * heading line to its last line, subsections included) and `section` naming its full id and its
+ * lines in the file. The section resolves as a Task context section does (`resolveDocumentSection`:
+ * its full id, else a last slug only one section ends in); otherwise the read fails naming the
+ * section ids it could mean.
+ */
+export function sectionRead(document: DocumentContentResult, section: string) {
+  if (!('content' in document) || typeof document.content !== 'string') {
+    throw new Error(`The document "${document.id}" is not text; it has no sections.`);
+  }
+
+  const resolution = resolveDocumentSection(document.content, section);
+  if (resolution.kind === 'ambiguous') {
+    throw new Error(
+      `The section "${section}" of the document "${document.id}" is ambiguous; give the full id of one: ${describeSectionCandidates(resolution.candidates)}.`,
+    );
+  }
+
+  if (resolution.kind !== 'found') {
+    throw new Error(
+      `The document "${document.id}" has no section "${section}"; its sections: ${describeSectionCandidates(resolution.candidates)}.`,
+    );
+  }
+
+  const { id, startLine, endLine, text } = resolution.section;
+
+  return { ...document, section: { id, startLine, endLine }, content: text };
 }
 
 /** Issues after which Close archive refuses, or whose registration points at nothing. */

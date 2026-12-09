@@ -1862,7 +1862,7 @@ async function contextBlockersOf(
   dependencies: ActionDependencies,
   task: ExecutionTask,
 ): Promise<StartBlocker[]> {
-  const issues = (await unresolvedContext(dependencies, task.specId, task)).filter(
+  const issues = (await unresolvedContext(dependencies, task.specId, task.taskId, task)).filter(
     (issue) => issue.entry.required,
   );
   const stale = issues.filter((issue) => !isAwaited(issue));

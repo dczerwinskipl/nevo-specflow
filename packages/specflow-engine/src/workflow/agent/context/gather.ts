@@ -34,20 +34,26 @@ export interface AgentContextSource {
     readonly documentTypes: readonly ContextDocumentType[];
     readonly archetype?: ContextArchetype;
   }>;
-  /** The file of a registered document; absent when the registered document has no file. */
+  /**
+   * The file of a registered document; absent when the registered document has no file. With
+   * `section`, the fact of that section (`fileFact`).
+   */
   documentFile(
     scope: GateScopeRef,
     documentId: string,
     budget: HashBudget,
+    section?: string,
   ): Promise<ContextFileFact | undefined>;
   /**
    * What a `path` reference names in the checkout: a file (`path`, digest), or a folder or glob (the
-   * digest of its sorted file list); absent when it does not resolve. Hashing spends `budget`.
+   * digest of its sorted file list); absent when it does not resolve. Hashing spends `budget`. With
+   * `section` (a project document's file), only a single file, and the fact of that section.
    */
   checkoutFile(
     specId: string,
     path: string,
     budget: HashBudget,
+    section?: string,
   ): Promise<ContextFileFact | undefined>;
   /**
    * One regular file of the checkout by its exact path, never a folder or a glob (the agent
@@ -169,7 +175,12 @@ async function resolveEntries(
       case 'task-document': {
         const registered = task.documents.some((document) => document.id === entry.id);
         const file = registered
-          ? await source.documentFile({ kind: 'task', specId, taskId }, entry.id, budget)
+          ? await source.documentFile(
+              { kind: 'task', specId, taskId },
+              entry.id,
+              budget,
+              entry.section,
+            )
           : undefined;
         facts.push(registered ? found(entry, file) : { entry });
         break;
@@ -178,7 +189,12 @@ async function resolveEntries(
       case 'specification-document': {
         const registered = await references.specificationDocument(specId, entry.id);
         const file = registered
-          ? await source.documentFile({ kind: 'specification', specId }, entry.id, budget)
+          ? await source.documentFile(
+              { kind: 'specification', specId },
+              entry.id,
+              budget,
+              entry.section,
+            )
           : undefined;
         facts.push(registered ? found(entry, file) : { entry });
         break;
@@ -193,7 +209,10 @@ async function resolveEntries(
         // Its file, when the documentation names it, is hashed into the digest like a path.
         const path = await references.projectDocumentPath?.(specId, entry.id);
         facts.push(
-          found(entry, path ? await source.checkoutFile(specId, path, budget) : undefined),
+          found(
+            entry,
+            path ? await source.checkoutFile(specId, path, budget, entry.section) : undefined,
+          ),
         );
         break;
       }
@@ -212,6 +231,16 @@ async function resolveEntries(
   return facts;
 }
 
+/**
+ * A reference whose document (or path) resolves. A section that the file does not have, or a
+ * section of a document without a readable file, does not resolve (`sectionIssue`).
+ */
 function found(entry: TaskContextEntry, file: ContextFileFact | undefined): ContextEntryFact {
+  const section =
+    entry.kind === 'path' || entry.kind === 'instructions' ? undefined : entry.section;
+  if (section !== undefined && (file === undefined || file.sectionIssue !== undefined)) {
+    return { entry, sectionIssue: file?.sectionIssue ?? { reason: 'not-found', candidates: [] } };
+  }
+
   return { entry, found: file ? { file } : {} };
 }

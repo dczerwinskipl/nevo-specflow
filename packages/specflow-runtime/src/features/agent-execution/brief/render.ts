@@ -80,15 +80,21 @@ function renderEntry(entry: ContextEntry): string {
     return `- instructions (${need}): ${oneLine(entry.text)}`;
   }
 
+  // A section reference: its full id after the document id, its lines in the file (for a ranged
+  // read) and the section's own size and digest.
+  const ref = entry.section !== undefined ? `${entry.ref}#${entry.section}` : entry.ref;
   const facts = [
     entry.path !== undefined ? `path ${oneLine(entry.path)}` : undefined,
+    entry.startLine !== undefined && entry.endLine !== undefined
+      ? `lines ${entry.startLine}-${entry.endLine}`
+      : undefined,
     entry.files !== undefined ? `${entry.files} files` : undefined,
     entry.bytes !== undefined ? `${entry.bytes} bytes` : undefined,
     entry.sha256 !== undefined ? `sha256 ${entry.sha256}` : undefined,
     entry.missing ? 'missing' : undefined,
   ].filter((fact) => fact !== undefined);
 
-  return `- ${entry.kind} ${oneLine(entry.ref)} (${need}${facts.length ? '; ' + facts.join(', ') : ''})`;
+  return `- ${entry.kind} ${oneLine(ref)} (${need}${facts.length ? '; ' + facts.join(', ') : ''})`;
 }
 
 /**

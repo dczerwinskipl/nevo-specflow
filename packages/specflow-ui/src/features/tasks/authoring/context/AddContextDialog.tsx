@@ -84,11 +84,16 @@ function AddContextForm({
   const [required, setRequired] = useState('required');
   const [note, setNote] = useState('');
   const [value, setValue] = useState('');
+  const [section, setSection] = useState('');
   const [picked, setPicked] = useState<readonly string[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const added = new Set(existing.map(referenceKey));
   const named = kind === 'path' || kind === 'instructions' || artifact;
   const missing = named ? value.trim() === '' : picked.length === 0;
+  // A section names a part of one document: the Engine checks that it resolves when the list is saved.
+  const sectioned = kind === 'specification-document' || kind === 'project-document';
+  const sectionFor = sectioned && section.trim() !== '' ? section.trim() : undefined;
+  const sectionOfMany = sectionFor !== undefined && !named && picked.length > 1;
 
   const entryFor = (reference: string): TaskContextEntry => {
     const common = {
@@ -101,14 +106,20 @@ function AddContextForm({
       case 'path':
         return { kind, path: reference, ...common, ...(artifact ? { artifact } : {}) };
       default:
-        return { kind, id: reference, ...common, ...(artifact ? { artifact } : {}) };
+        return {
+          kind,
+          id: reference,
+          ...(sectionFor !== undefined ? { section: sectionFor } : {}),
+          ...common,
+          ...(artifact ? { artifact } : {}),
+        };
     }
   };
 
   const submit = (event: FormEvent) => {
     event.preventDefault();
     setSubmitted(true);
-    if (missing || pending) {
+    if (missing || sectionOfMany || pending) {
       return;
     }
 
@@ -212,6 +223,24 @@ function AddContextForm({
           )}
           {submitted && missing && !named ? (
             <InlineNote tone="danger">{t('taskAuthoring.context.nothingChosen')}</InlineNote>
+          ) : null}
+          {sectioned ? (
+            <Field invalid={submitted && sectionOfMany}>
+              <Field.Label>{t('taskAuthoring.context.sectionLabel')}</Field.Label>
+              <TextInput
+                className="font-mono"
+                value={section}
+                spellCheck={false}
+                onChange={(event) => setSection(event.target.value)}
+              />
+              {submitted && sectionOfMany ? (
+                <Field.Error>{t('taskAuthoring.context.sectionOneDocument')}</Field.Error>
+              ) : (
+                <Field.Description>
+                  {t('taskAuthoring.context.sectionDescription')}
+                </Field.Description>
+              )}
+            </Field>
           ) : null}
           <div className="grid gap-2">
             <Typography as="p" variant="label-sm" id={`${formId}-required`}>

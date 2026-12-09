@@ -73,6 +73,42 @@ describe('fileFact', () => {
   });
 });
 
+describe('fileFact of a section', () => {
+  it('pins the section bytes, so an edit elsewhere in the file keeps its digest', async () => {
+    base = await mkdtemp(join(tmpdir(), 'agent-context-'));
+    const write = (text: string) => writeFile(join(base!, 'architecture.md'), text);
+    const fact = () =>
+      fileFact(base!, 'architecture.md', { remaining: 10_000 }, 'policy-resolution');
+    const section = '## Policy resolution\nThe effective policy wins.\n';
+
+    await write(`# Architecture\n\n${section}\n## Storage\nFiles.\n`);
+    const before = await fact();
+    expect(before).toMatchObject({
+      path: 'architecture.md',
+      bytes: Buffer.byteLength(section),
+      section: { id: 'architecture/policy-resolution', startLine: 3, endLine: 4 },
+    });
+
+    await write(`# Architecture\n\nA new intro line.\n\n${section}\n## Storage\nMore files.\n`);
+    const after = await fact();
+    expect(after?.sha256).toBe(before?.sha256);
+    expect(after?.section).toEqual({
+      id: 'architecture/policy-resolution',
+      startLine: 5,
+      endLine: 6,
+    });
+
+    expect(
+      await fileFact(base, 'architecture.md', { remaining: 10_000 }, 'deployment'),
+    ).toMatchObject({
+      sectionIssue: {
+        reason: 'not-found',
+        candidates: ['architecture', 'architecture/policy-resolution', 'architecture/storage'],
+      },
+    });
+  });
+});
+
 describe('isEngineStatePath', () => {
   it("leaves SpecFlow's own state out of a folder or glob digest, nothing else", () => {
     const namespaces = ['.nevo'];

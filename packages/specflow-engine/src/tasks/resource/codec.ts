@@ -119,7 +119,11 @@ export function contextPathProblem(path: string): string | undefined {
   return undefined;
 }
 
-/** The identity of a context entry: its kind and its reference (or text). */
+/**
+ * The identity of a context entry: its kind and its reference (or text); a document reference that
+ * names a section is `<kind>:<id>#<section>`, so the whole document and each of its sections are
+ * different entries.
+ */
 export function contextKey(entry: TaskContextEntry): string {
   switch (entry.kind) {
     case 'path':
@@ -127,7 +131,7 @@ export function contextKey(entry: TaskContextEntry): string {
     case 'instructions':
       return `instructions:${entry.text}`;
     default:
-      return `${entry.kind}:${entry.id}`;
+      return `${entry.kind}:${entry.id}${entry.section !== undefined ? `#${entry.section}` : ''}`;
   }
 }
 

@@ -368,7 +368,9 @@ export function contextLines(context: StepContext): string[] {
       lines.push(
         entry.kind === 'instructions'
           ? `  instructions${entry.required ? '' : ' (optional)'}: ${entry.text}`
-          : `  ${entry.kind} ${entry.ref}${entry.path !== undefined ? ` -> ${entry.path}` : ''}` +
+          : `  ${entry.kind} ${entry.ref}${entry.section !== undefined ? `#${entry.section}` : ''}` +
+              `${entry.path !== undefined ? ` -> ${entry.path}` : ''}` +
+              `${entry.startLine !== undefined ? `:${String(entry.startLine)}-${String(entry.endLine)}` : ''}` +
               `${entry.sha256 !== undefined ? ` sha256:${entry.sha256.slice(0, 12)} ${String(entry.bytes)} bytes` : ''}` +
               `${entry.required ? '' : ' (optional)'}${entry.missing ? ' (missing)' : ''}`,
       );

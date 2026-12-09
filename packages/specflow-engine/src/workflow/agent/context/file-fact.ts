@@ -2,6 +2,7 @@ import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
 import { isAbsolute, join, relative, sep } from 'node:path';
 
 import { sha256Hex } from '../../../hash';
+import { resolveDocumentSection } from '../../../specs/documents/sections';
 import { EXECUTION_DIRECTORY } from '../../../specs/execution-paths';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
 import { AGENT_CONTEXT_REFERENCE_BYTES_MAX } from '../../limits';
@@ -61,16 +62,13 @@ export async function checkoutSpelling(root: string, path: string): Promise<stri
 const ABSENT_CODES = new Set(['ENOENT', 'ENOTDIR', 'EINVAL', 'ENAMETOOLONG']);
 
 /**
- * A regular file inside the checkout as a reference sees it: its size and the digest of the bytes
- * that were read (size and digest come from the same read). The digest is left out when the file is
- * over the per-file budget or the remaining aggregate `budget`; the caller refuses then. A symlinked
- * file, a folder, a missing file and a path that resolves outside the checkout are not files here.
+ * A regular file inside the checkout: its absolute path and size, or `undefined` for a symlinked
+ * file, a folder, a missing file and a path that resolves outside the checkout.
  */
-export async function fileFact(
+async function regularFileInside(
   root: string,
   path: string,
-  budget: HashBudget,
-): Promise<ContextFileFact | undefined> {
+): Promise<{ readonly absolute: string; readonly size: number } | undefined> {
   if (!isCheckoutRelative(path)) {
     return undefined;
   }
@@ -87,21 +85,103 @@ export async function fileFact(
       return undefined;
     }
 
-    const limit = Math.min(AGENT_CONTEXT_REFERENCE_BYTES_MAX, budget.remaining);
-    if (status.size > limit) {
-      return { path, bytes: status.size };
+    return { absolute, size: status.size };
+  } catch (error) {
+    if (isAbsent(error)) {
+      return undefined;
     }
 
-    const bytes = await readFile(absolute);
+    throw error;
+  }
+}
+
+const isAbsent = (error: unknown): boolean =>
+  error instanceof Error && 'code' in error && ABSENT_CODES.has(String(error.code));
+
+/**
+ * A regular file inside the checkout as a reference sees it: its size and the digest of the bytes
+ * that were read (size and digest come from the same read). The digest is left out when the file is
+ * over the per-file budget or the remaining aggregate `budget`; the caller refuses then. A symlinked
+ * file, a folder, a missing file and a path that resolves outside the checkout are not files here.
+ *
+ * With `section` (a document reference that names one section, `resolveDocumentSection`), `bytes`
+ * and `sha256` describe that section's bytes and `section` its full id and lines, so an edit
+ * elsewhere in the file does not change the digest; a section that does not resolve comes back as
+ * `sectionIssue` with the section ids it could mean. The whole file is read either way (and spends
+ * the budget).
+ */
+export async function fileFact(
+  root: string,
+  path: string,
+  budget: HashBudget,
+  section?: string,
+): Promise<ContextFileFact | undefined> {
+  const file = await regularFileInside(root, path);
+  if (!file) {
+    return undefined;
+  }
+
+  try {
+    const limit = Math.min(AGENT_CONTEXT_REFERENCE_BYTES_MAX, budget.remaining);
+    if (file.size > limit) {
+      return { path, bytes: file.size };
+    }
+
+    const bytes = await readFile(file.absolute);
     if (bytes.length > limit) {
       return { path, bytes: bytes.length };
     }
 
     budget.remaining -= bytes.length;
+    if (section === undefined) {
+      return { path, bytes: bytes.length, sha256: sha256Hex(bytes) };
+    }
 
-    return { path, bytes: bytes.length, sha256: sha256Hex(bytes) };
+    const resolution = resolveDocumentSection(bytes.toString('utf8'), section);
+    if (resolution.kind !== 'found') {
+      return {
+        path,
+        bytes: bytes.length,
+        sectionIssue: { reason: resolution.kind, candidates: resolution.candidates },
+      };
+    }
+
+    const { id, startLine, endLine, text } = resolution.section;
+    const sectionBytes = Buffer.from(text, 'utf8');
+
+    return {
+      path,
+      bytes: sectionBytes.length,
+      sha256: sha256Hex(sectionBytes),
+      section: { id, startLine, endLine },
+    };
   } catch (error) {
-    if (error instanceof Error && 'code' in error && ABSENT_CODES.has(String(error.code))) {
+    if (isAbsent(error)) {
+      return undefined;
+    }
+
+    throw error;
+  }
+}
+
+/**
+ * The text of a regular file inside the checkout (UTF-8), at most `maxBytes`; `undefined` when it is
+ * not such a file or is larger. For a section reference's outline (`TaskReferences.documentText`).
+ */
+export async function readCheckoutText(
+  root: string,
+  path: string,
+  maxBytes: number = AGENT_CONTEXT_REFERENCE_BYTES_MAX,
+): Promise<string | undefined> {
+  const file = await regularFileInside(root, path);
+  if (!file || file.size > maxBytes) {
+    return undefined;
+  }
+
+  try {
+    return (await readFile(file.absolute)).toString('utf8');
+  } catch (error) {
+    if (isAbsent(error)) {
       return undefined;
     }
 

@@ -14,7 +14,10 @@ export interface ContextRow {
   readonly locked: boolean;
   /** As the Engine reads it now. */
   readonly problem?:
-    | { readonly kind: 'unresolved'; readonly reason: 'not-found' | 'not-registered' }
+    | {
+        readonly kind: 'unresolved';
+        readonly reason: 'not-found' | 'not-registered' | 'section-not-found' | 'section-ambiguous';
+      }
     | { readonly kind: 'awaited' };
 }
 
@@ -122,7 +125,10 @@ export function movable(view: ContextView, row: ContextRow) {
   };
 }
 
-/** The identity of a reference (`contextKey` of the Engine), to tell already-added entries apart. */
+/**
+ * The identity of a reference (`contextKey` of the Engine), to tell already-added entries apart: a
+ * section of a document is `<kind>:<id>#<section>`, another entry than the whole document.
+ */
 export function referenceKey(entry: TaskContextEntry): string {
   switch (entry.kind) {
     case 'path':
@@ -130,11 +136,11 @@ export function referenceKey(entry: TaskContextEntry): string {
     case 'instructions':
       return `instructions:${entry.text}`;
     default:
-      return `${entry.kind}:${entry.id}`;
+      return `${entry.kind}:${referenceOf(entry)}`;
   }
 }
 
-/** What a row names: the referenced id or path, or the instruction text. */
+/** What a row names: the referenced id (`<id>#<section>` for a section) or path, or the text. */
 export function referenceOf(entry: TaskContextEntry): string {
   switch (entry.kind) {
     case 'path':
@@ -142,7 +148,7 @@ export function referenceOf(entry: TaskContextEntry): string {
     case 'instructions':
       return entry.text;
     default:
-      return entry.id;
+      return entry.section !== undefined ? `${entry.id}#${entry.section}` : entry.id;
   }
 }
 

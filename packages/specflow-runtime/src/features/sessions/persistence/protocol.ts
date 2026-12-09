@@ -169,6 +169,13 @@ export type StoreCommand =
       actor: string;
       sessionId: string;
       input: StartTurn;
+      /**
+       * Effective per-Turn mode when the coordinator narrows a conversational Turn (e.g. read-only
+       * fallback while another writer holds the checkout), without mutating `input` (idempotency
+       * fingerprint) or `session.mode`.
+       */
+      effectiveMode?: SessionInfo['mode'];
+      effectiveProviderModeId?: string;
       nativeWorkspace?: string;
       nativeScope?: string;
       nativeContextMode?: 'reserved' | 'provider-assigned';

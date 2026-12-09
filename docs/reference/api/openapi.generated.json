@@ -24730,6 +24730,22 @@
                         }
                       },
                       "additionalProperties": false
+                    },
+                    "checkoutWriteLock": {
+                      "type": "object",
+                      "required": [
+                        "active",
+                        "readOnlyFallback"
+                      ],
+                      "properties": {
+                        "active": {
+                          "type": "boolean"
+                        },
+                        "readOnlyFallback": {
+                          "type": "boolean"
+                        }
+                      },
+                      "additionalProperties": false
                     }
                   },
                   "additionalProperties": false

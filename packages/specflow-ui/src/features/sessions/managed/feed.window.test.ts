@@ -288,3 +288,36 @@ describe('the Session’s step attempts', () => {
     feed.disconnect();
   });
 });
+
+describe('reading the Session’s step attempts again', () => {
+  it('keeps the latest read when an earlier one answers after it', async () => {
+    const { feed, snapshotRead } = scripted(live(range(1, 3)));
+    feed.connect();
+    await vi.waitFor(() => expect(feed.getSnapshot().connection).toBe('connected'));
+    const older = Promise.withResolvers<SessionSnapshot>();
+    const newer = Promise.withResolvers<SessionSnapshot>();
+    snapshotRead.mockReturnValueOnce(older.promise).mockReturnValueOnce(newer.promise);
+    const attempt = {
+      attemptId: 'a1',
+      stepId: 'implement',
+      stepTitle: 'Implementation',
+      attempt: 1,
+    };
+    const read = (stepAttempts: unknown[]) =>
+      ({
+        ...live(range(1, 3)),
+        session: { sessionId: 'session', stepAttempts },
+      }) as SessionSnapshot;
+    feed.refreshAttempts();
+    feed.refreshAttempts();
+    newer.resolve(read([{ ...attempt, finishedTurnId: 't3' }]));
+    await vi.waitFor(() =>
+      expect(feed.getSnapshot().snapshot?.session.stepAttempts?.[0]?.finishedTurnId).toBe('t3'),
+    );
+    older.resolve(read([attempt]));
+    await older.promise;
+    await Promise.resolve();
+    expect(feed.getSnapshot().snapshot?.session.stepAttempts?.[0]?.finishedTurnId).toBe('t3');
+    feed.disconnect();
+  });
+});

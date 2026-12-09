@@ -641,10 +641,13 @@ export function createSessionFeed(
    * Reads the Session's agent attempts again, nothing else: the open one (its waiting messages) and
    * the step attempts with the Turns that finished them.
    */
+  let attemptReads = 0;
   async function refreshAttempt() {
+    // Only the latest read applies: an earlier one answering later holds older attempts.
+    const read = ++attemptReads;
     try {
       const fresh = await api.snapshot(sessionId);
-      if (!state.snapshot) {
+      if (read !== attemptReads || !state.snapshot) {
         return;
       }
 

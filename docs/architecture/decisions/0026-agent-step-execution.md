@@ -402,7 +402,10 @@ history entry. They are the workflow's, not live activity, and a read costs a wo
 85–110 ms measured with 5–50 attempts), so the live stream never reads or carries them: a client
 keeps the ones it read and reads the Session again when the subject's workflow projection shows a
 change of its execution (an attempt started, ended, taken over, rejected or confirmed, or the next
-step started), never on text, tool or Session metadata changes.
+step started), never on text, tool or Session metadata changes. Once more on opening the Session,
+when the first projection shows that the latest attempt's entry belongs in the history but its
+finishing Turn is not known yet (the attempt ended after the Session was read). Of overlapping
+reads, only the latest one applies.
 
 ### D19 — Stop, Return, Take over
 

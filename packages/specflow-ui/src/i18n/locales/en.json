@@ -1871,7 +1871,7 @@
     },
     "checkoutWriteLock": {
       "readOnly": "Read-only mode for next message: another agent is modifying this checkout. You can continue the conversation, but file changes are temporarily unavailable.",
-      "activeTurnReadOnly": "This Turn is running in read-only mode. File changes will be available again once the other agent finishes.",
+      "activeTurnReadOnly": "This turn is running in read-only mode. File changes are disabled for this turn.",
       "noReadOnly": "Writes temporarily locked: another agent is modifying this checkout, and this provider does not support read-only mode."
     },
     "savedRequestUnreadable": "Saved request can't be read",

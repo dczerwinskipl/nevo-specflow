@@ -1871,7 +1871,7 @@
     },
     "checkoutWriteLock": {
       "readOnly": "Tryb tylko do odczytu dla następnej wiadomości: inny agent modyfikuje ten checkout. Możesz kontynuować rozmowę, ale zmiany plików są tymczasowo niedostępne.",
-      "activeTurnReadOnly": "Ta tura działa w trybie tylko do odczytu. Zmiany plików będą ponownie dostępne po zakończeniu pracy drugiego agenta.",
+      "activeTurnReadOnly": "Ta tura działa w trybie tylko do odczytu. Zmiany plików są w tej turze wyłączone.",
       "noReadOnly": "Zapis tymczasowo zablokowany: inny agent modyfikuje ten checkout, a ten dostawca nie obsługuje trybu tylko do odczytu."
     },
     "savedRequestUnreadable": "Nie można odczytać zapisanego żądania",

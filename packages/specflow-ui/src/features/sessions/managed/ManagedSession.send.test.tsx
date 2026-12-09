@@ -692,8 +692,10 @@ describe("the Composer of an open agent attempt's Session", () => {
 describe('ManagedSession checkout write-lock notice', () => {
   it('shows a discreet read-only notice above the composer when checkoutWriteLock supports read-only fallback', async () => {
     const start = vi.fn<ManagedSessionsApi['start']>();
+    const base = sessionFixture();
     const snap: SessionSnapshot = {
-      ...sessionFixture(),
+      ...base,
+      session: { ...base.session, mode: 'workspace-write' },
       checkoutWriteLock: { active: true, readOnlyFallback: true },
     };
     renderSession(start, {}, snap);
@@ -705,6 +707,67 @@ describe('ManagedSession checkout write-lock notice', () => {
       ),
     ).toBeTruthy();
     expect(screen.getByLabelText('Message')).toBeTruthy();
+  });
+
+  it('tracks checkoutWriteLock based on the selected composer mode rather than only session.mode', async () => {
+    const base = sessionFixture();
+    const lockedReadOnlySession: SessionSnapshot = {
+      ...base,
+      session: { ...base.session, mode: 'read-only', providerModeId: 'plan' },
+      checkoutWriteLock: { active: true, readOnlyFallback: true },
+    };
+    const provider = {
+      ...providerFixture(),
+      modes: ['read-only', 'workspace-write'] as ('read-only' | 'workspace-write')[],
+      defaultModeId: 'plan',
+      providerModes: [
+        {
+          modeId: 'plan',
+          nativeMode: 'plan',
+          title: 'Plan',
+          mode: 'read-only' as const,
+          readiness: 'ready' as const,
+        },
+        {
+          modeId: 'auto',
+          nativeMode: 'auto',
+          title: 'Auto',
+          mode: 'workspace-write' as const,
+          readiness: 'ready' as const,
+        },
+      ],
+    };
+    const snapshot = vi.fn<ManagedSessionsApi['snapshot']>(() =>
+      Promise.resolve(withRuntimeTitles(lockedReadOnlySession)),
+    );
+    renderSession(
+      vi.fn<ManagedSessionsApi['start']>(),
+      { snapshot, providers: () => Promise.resolve({ items: [provider] }) },
+      lockedReadOnlySession,
+    );
+    await settle();
+
+    // When the composer is in read-only (Plan), no write-lock notice is shown.
+    expect(screen.queryByText(/Read-only mode for next message/i)).toBeNull();
+
+    // Switching the composer to workspace-write (Auto) surfaces the write-lock notice and enables lock polling.
+    const modeTrigger = await screen.findByRole('button', { name: /Work mode/i });
+    fireEvent.pointerDown(modeTrigger);
+    fireEvent.click(modeTrigger);
+    const autoItem = await screen.findByRole('menuitemradio', { name: 'Auto' });
+    fireEvent.click(autoItem);
+    await settle();
+
+    expect(await screen.findByText(/Read-only mode for next message/i)).toBeTruthy();
+
+    // Switching back to Plan hides the notice again.
+    fireEvent.pointerDown(modeTrigger);
+    fireEvent.click(modeTrigger);
+    const planItem = await screen.findByRole('menuitemradio', { name: 'Plan' });
+    fireEvent.click(planItem);
+    await settle();
+
+    expect(screen.queryByText(/Read-only mode for next message/i)).toBeNull();
   });
 
   it('updates the notice live when another writer acquires and releases the lock while the Session stays open', async () => {
@@ -797,8 +860,10 @@ describe('ManagedSession checkout write-lock notice', () => {
   it('shows the no-read-only warning on mobile width when provider does not support read-only fallback', async () => {
     installWorkspaceWidth(375);
     const start = vi.fn<ManagedSessionsApi['start']>();
+    const base = sessionFixture();
     const snap: SessionSnapshot = {
-      ...sessionFixture(),
+      ...base,
+      session: { ...base.session, mode: 'workspace-write' },
       checkoutWriteLock: { active: true, readOnlyFallback: false },
     };
     const api = { ...fixtureApi(withRuntimeTitles(snap)), start };

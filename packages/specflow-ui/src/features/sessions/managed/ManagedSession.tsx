@@ -549,13 +549,14 @@ function ManagedSessionConversation({
     !messageWhileWorking;
   const archived = !!snapshot?.session.archivedAt;
   const viewOnly = isViewOnlySession(snapshot, !!state.pending);
+  const selectedWorkMode = workModeId
+    ? provider?.providerModes?.find((item) => item.modeId === workModeId)?.mode
+    : undefined;
+  const nextTurnWrites =
+    (state.workModeOverride?.mode ?? selectedWorkMode ?? snapshot?.session.mode) ===
+    'workspace-write';
   const watchCheckoutLock =
-    !!snapshot &&
-    snapshot.session.mode === 'workspace-write' &&
-    !snapshot.activeTurn &&
-    !agentAttempt &&
-    !archived &&
-    !viewOnly;
+    !!snapshot && nextTurnWrites && !snapshot.activeTurn && !agentAttempt && !archived && !viewOnly;
   useEffect(() => {
     if (!watchCheckoutLock) {
       return;
@@ -1069,7 +1070,7 @@ function ManagedSessionConversation({
                                 </InlineNote>
                               </ComposerNotice>
                             ) : null
-                          ) : snapshot.checkoutWriteLock?.active ? (
+                          ) : nextTurnWrites && snapshot.checkoutWriteLock?.active ? (
                             <ComposerNotice className="mb-3 px-4 py-3">
                               <InlineNote
                                 tone={

@@ -1,4 +1,10 @@
-import { baseUrl, ENV_VAR_NAME, nonEmptyString, SECRET_KEY } from '../config/ai-endpoint';
+import {
+  baseUrl,
+  ENV_VAR_NAME,
+  mergeAiEndpointLayers,
+  nonEmptyString,
+  SECRET_KEY,
+} from '../config/ai-endpoint';
 // The `ai.embeddings` configuration namespace (ADR 0020, architecture.runtime.configuration). It may
 // appear in the project and in the local file; the local value wins per key. Secrets are never read
 // from configuration: `apiKeyEnv` names the environment variable that holds the key, and a key that
@@ -123,18 +129,18 @@ export function parseEmbeddingsLayer(value: unknown): ConfigRecord | undefined {
 }
 
 /**
- * Merge validated layers (local wins per key) and require a complete endpoint; `undefined` means no
- * endpoint is configured.
+ * Merge validated layers (later layers win per key; changing `baseUrl` drops any inherited
+ * `apiKeyEnv`) and require a complete endpoint; `undefined` means no endpoint is configured.
  */
 export function mergeEmbeddingsLayers(
-  project: ConfigRecord | undefined,
-  local: ConfigRecord | undefined,
+  ...layers: readonly (ConfigRecord | undefined)[]
 ): EmbeddingsSettings | undefined {
-  if (project === undefined && local === undefined) {
+  const combined = mergeAiEndpointLayers(layers);
+  if (combined === undefined) {
     return undefined;
   }
 
-  const merged: ConfigRecord = { protocol: DEFAULT_EMBEDDINGS_PROTOCOL, ...project, ...local };
+  const merged: ConfigRecord = { protocol: DEFAULT_EMBEDDINGS_PROTOCOL, ...combined };
   for (const key of ['baseUrl', 'model'] as const) {
     if (merged[key] === undefined) {
       throw new DocsConfigError(

@@ -388,13 +388,41 @@ export function createSessionFeed(
     }
   }
 
+  /**
+   * The generation of the reads that bring the Session's agent attempts (a Session read on resync,
+   * or {@link refreshAttempt}): only the latest one started applies them, an earlier one answering
+   * later holds older attempts.
+   */
+  let attemptReads = 0;
+
+  /** `session` with the agent attempts of `source` (the open one and the step attempts). */
+  function withAttemptsOf(
+    session: SessionSnapshot['session'],
+    source: SessionSnapshot['session'],
+  ): SessionSnapshot['session'] {
+    const { agentAttempt: _agent, stepAttempts: _steps, ...rest } = session;
+
+    return {
+      ...rest,
+      ...(source.agentAttempt ? { agentAttempt: source.agentAttempt } : {}),
+      ...(source.stepAttempts ? { stepAttempts: source.stepAttempts } : {}),
+    };
+  }
+
   async function run(signal: AbortSignal, token: number) {
     try {
       while (!signal.aborted && token === generation) {
-        const fresh = await api.snapshot(sessionId, signal);
+        const attemptsRead = ++attemptReads;
+        const read = await api.snapshot(sessionId, signal);
         if (signal.aborted || token !== generation) {
           return;
         }
+
+        // A later attempts read started meanwhile: the attempts shown are at least as new.
+        const fresh =
+          attemptsRead === attemptReads || !state.snapshot
+            ? read
+            : { ...read, session: withAttemptsOf(read.session, state.snapshot.session) };
 
         // After `latest()` the window is replaced outright by the live end.
         const old = replaceOnNextSnapshot ? undefined : state.snapshot;
@@ -641,9 +669,8 @@ export function createSessionFeed(
    * Reads the Session's agent attempts again, nothing else: the open one (its waiting messages) and
    * the step attempts with the Turns that finished them.
    */
-  let attemptReads = 0;
   async function refreshAttempt() {
-    // Only the latest read applies: an earlier one answering later holds older attempts.
+    // Only the latest read applies ({@link attemptReads}).
     const read = ++attemptReads;
     try {
       const fresh = await api.snapshot(sessionId);
@@ -651,19 +678,7 @@ export function createSessionFeed(
         return;
       }
 
-      const session = { ...state.snapshot.session };
-      if (fresh.session.agentAttempt) {
-        session.agentAttempt = fresh.session.agentAttempt;
-      } else {
-        delete session.agentAttempt;
-      }
-
-      if (fresh.session.stepAttempts) {
-        session.stepAttempts = fresh.session.stepAttempts;
-      } else {
-        delete session.stepAttempts;
-      }
-
+      const session = withAttemptsOf(state.snapshot.session, fresh.session);
       notify({ ...state, snapshot: { ...state.snapshot, session } });
     } catch {
       // The next Session read says it.

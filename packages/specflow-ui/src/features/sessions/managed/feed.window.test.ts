@@ -320,4 +320,62 @@ describe('reading the Session’s step attempts again', () => {
     expect(feed.getSnapshot().snapshot?.session.stepAttempts?.[0]?.finishedTurnId).toBe('t3');
     feed.disconnect();
   });
+
+  const stepAttempt = {
+    attemptId: 'a1',
+    stepId: 'implement',
+    stepTitle: 'Implementation',
+    attempt: 1,
+  };
+  const withRead = (eventSeq: number, finishedTurnId?: string) =>
+    ({
+      ...live(range(1, 3), eventSeq),
+      session: {
+        sessionId: 'session',
+        stepAttempts: [{ ...stepAttempt, ...(finishedTurnId ? { finishedTurnId } : {}) }],
+      },
+    }) as SessionSnapshot;
+  const finishedTurn = (feed: ReturnType<typeof scripted>['feed']) =>
+    feed.getSnapshot().snapshot?.session.stepAttempts?.[0]?.finishedTurnId;
+
+  it('keeps a resync’s newer Session read when an earlier attempts read answers after it', async () => {
+    const { feed, push, snapshotRead } = scripted(withRead(0));
+    feed.connect();
+    await vi.waitFor(() => expect(feed.getSnapshot().connection).toBe('connected'));
+    const older = Promise.withResolvers<SessionSnapshot>();
+    snapshotRead
+      .mockReturnValueOnce(older.promise)
+      .mockReturnValueOnce(Promise.resolve(withRead(5, 't3')));
+    feed.refreshAttempts();
+    push(undefined);
+    await vi.waitFor(() => expect(seq(feed)).toBe(5));
+    expect(finishedTurn(feed)).toBe('t3');
+
+    older.resolve(withRead(0));
+    await older.promise;
+    await Promise.resolve();
+
+    expect(finishedTurn(feed)).toBe('t3');
+    feed.disconnect();
+  });
+
+  it('keeps a later attempts read when a resync’s earlier Session read answers after it', async () => {
+    const { feed, push, snapshotRead } = scripted(withRead(0));
+    feed.connect();
+    await vi.waitFor(() => expect(feed.getSnapshot().connection).toBe('connected'));
+    const resync = Promise.withResolvers<SessionSnapshot>();
+    snapshotRead
+      .mockReturnValueOnce(resync.promise)
+      .mockReturnValueOnce(Promise.resolve(withRead(6, 't3')));
+    push(undefined);
+    await vi.waitFor(() => expect(snapshotRead).toHaveBeenCalledTimes(2));
+    feed.refreshAttempts();
+    await vi.waitFor(() => expect(finishedTurn(feed)).toBe('t3'));
+
+    resync.resolve(withRead(5));
+    await vi.waitFor(() => expect(seq(feed)).toBe(5));
+
+    expect(finishedTurn(feed)).toBe('t3');
+    feed.disconnect();
+  });
 });

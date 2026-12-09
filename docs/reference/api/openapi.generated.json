@@ -45032,7 +45032,7 @@
         "tags": [
           "Workflow"
         ],
-        "description": "The non-blocking observations agent attempts recorded (ADR 0031), oldest first, at most AGENT_NOTES_PER_SPECIFICATION_MAX; with targetTaskId only those about that Task. Requires spec.view at trusted Specification scope. Cache-Control: no-store.",
+        "description": "The non-blocking observations agent attempts recorded (ADR 0031), oldest first, at most AGENT_NOTES_LIST_MAX of them with total counting every matching note (total above the list length: the list was cut); with targetTaskId only those about that Task. Requires spec.view at trusted Specification scope. Cache-Control: no-store.",
         "parameters": [
           {
             "schema": {
@@ -45064,7 +45064,8 @@
                 "schema": {
                   "type": "object",
                   "required": [
-                    "notes"
+                    "notes",
+                    "total"
                   ],
                   "properties": {
                     "notes": {
@@ -45130,6 +45131,11 @@
                             ],
                             "properties": {
                               "step": {
+                                "type": "string",
+                                "minLength": 1,
+                                "maxLength": 200
+                              },
+                              "stepTitle": {
                                 "type": "string",
                                 "minLength": 1,
                                 "maxLength": 200
@@ -45222,6 +45228,10 @@
                         "additionalProperties": false
                       },
                       "maxItems": 500
+                    },
+                    "total": {
+                      "type": "integer",
+                      "minimum": 0
                     }
                   },
                   "additionalProperties": false
@@ -45443,6 +45453,11 @@
                           ],
                           "properties": {
                             "step": {
+                              "type": "string",
+                              "minLength": 1,
+                              "maxLength": 200
+                            },
+                            "stepTitle": {
                               "type": "string",
                               "minLength": 1,
                               "maxLength": 200

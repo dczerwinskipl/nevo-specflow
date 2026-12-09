@@ -692,10 +692,17 @@ describe('Task drafts of an agent attempt (D11 point 7)', () => {
     const { dependencies, workflow } = agentDependencies();
     await specificationWithDrafts(workflow);
     await work(workflow, specification, { result: 'fail', feedback: 'Split the API.' });
-    await startAgentAttempt(
+    const started = await startAgentAttempt(
       dependencies,
       startInput({ actor: planner, expected: { step: 'breakdown' } }),
     );
+    // The brief's prior work: the review's feedback is the handoff, attempt 1 its own previous work.
+    expect(started.context.handoff).toMatchObject({ feedback: 'Split the API.' });
+    expect(started.context.previousAttempt).toMatchObject({
+      step: 'breakdown',
+      attempt: 1,
+      actor: { class: 'agent', provider: 'claude' },
+    });
     const turn = { actor: planner, agentAttempt: { attemptId: ATTEMPT_ID } };
     const revision = async (taskId: string) =>
       loadTask(workflow.catalogue, await workflow.store.read(SPEC), taskId).manifest.revision;

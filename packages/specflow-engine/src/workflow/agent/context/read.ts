@@ -20,6 +20,7 @@ import {
   type AgentContextSource,
   type ProfileReference,
 } from './gather';
+import { withAttemptCommits } from './attempt-commits';
 
 /** The agent profile the work step's agent archetype names, if any. */
 export function profileOfStep(
@@ -108,7 +109,7 @@ export async function stepContextInSection(
     );
   }
 
-  return compileStepContext({
+  const context = compileStepContext({
     subject,
     run: loaded.run,
     definition: loaded.definition,
@@ -126,6 +127,8 @@ export async function stepContextInSection(
     allowedTaskTypes: snapshot.specification?.value.taskTypes ?? [ANY_TASK_TYPE],
     ...executionTasks(dependencies.catalogue, snapshot),
   });
+
+  return withAttemptCommits(source, context);
 }
 
 /**

@@ -11,7 +11,12 @@ import type {
   ContextDocument,
   ContextEntry,
   ContextProfile,
+  HandoffTrailEntry,
+  PriorAttempt,
+  PriorAttemptActor,
+  PriorAttemptCommit,
   StepContext,
+  StepDependency,
 } from '@nevo/specflow-engine';
 
 import { renderAllowedOperations, renderOperationSyntax } from './operations';
@@ -56,7 +61,9 @@ export const BRIEF_SECTION_IDS = [
   'archetype',
   'role',
   'task',
+  'dependencies',
   'handoff',
+  'previous-attempt',
   'task-context',
   'documents',
   'document-registration',
@@ -92,6 +99,18 @@ export const BRIEF_HANDOFF_METADATA_BUDGET = 4000;
 const LINE_BUDGET = 200;
 /** Tasks listed by name in the brief; the rest are counted and left to `tasks list`. */
 export const BRIEF_TASKS_SHOWN = 40;
+/** Direct dependencies shown with what they delivered; the rest are counted with the full read. */
+export const BRIEF_DEPENDENCIES_SHOWN = 10;
+/**
+ * The feedback of a dependency's attempt or of the step's previous attempt shown inline
+ * (characters); longer is cut with its length and the full read. An earlier handoff passed on
+ * through a gate, a return or a rejection is a handoff: it has the handoff's budget.
+ */
+export const BRIEF_PRIOR_FEEDBACK_BUDGET = 1500;
+/** Files of an attempt's commit listed by name; the rest are left to `git show --stat <sha>`. */
+export const BRIEF_COMMIT_FILES_SHOWN = 30;
+/** Artifacts of a prior attempt listed by name; the rest are counted with the full read. */
+export const BRIEF_PRIOR_ARTIFACTS_SHOWN = 10;
 
 const neutralise = (text: string): string => text.replace(/<(\/?)untrusted/gi, '<$1 untrusted');
 const flat = (text: string): string => text.replace(/\s+/g, ' ').trim();
@@ -301,6 +320,12 @@ function renderHandoff(context: StepContext, fullRead: string): string[] {
           ]
         : []),
     );
+    if (context.handoffAttempt) {
+      fields.push(
+        `Handed over by: ${actorPhrase(context.handoffAttempt.actor)}`,
+        ...commitLines(context.handoffAttempt),
+      );
+    }
   } else {
     fields.push(
       `Returned to this step at ${oneLine(handoff.at)}: the run was sent back here (a return, or a rejected result).`,
@@ -320,7 +345,228 @@ function renderHandoff(context: StepContext, fullRead: string): string[] {
         ]),
   ].join('\n');
 
-  return ['## Handoff from the previous step', fence('handoff', body)];
+  return [
+    '## Handoff from the previous step',
+    fence('handoff', body),
+    ...renderHandoffTrail(context.handoffTrail ?? [], fullRead),
+  ];
+}
+
+/** A prior attempt's actor in one phrase: `agent claude/sonnet`, `a person`, or the Engine. */
+function actorPhrase(actor: PriorAttemptActor | undefined): string {
+  if (!actor) {
+    return 'the Engine (a wait step)';
+  }
+
+  return actor.class === 'human'
+    ? 'a person'
+    : `agent ${oneLine(actor.provider ?? 'unknown')}${actor.model !== undefined ? `/${oneLine(actor.model)}` : ''}`;
+}
+
+const stepName = (attempt: Pick<PriorAttempt, 'step' | 'stepTitle'>): string =>
+  attempt.stepTitle !== undefined
+    ? `${oneLine(attempt.stepTitle)} (${oneLine(attempt.step)})`
+    : oneLine(attempt.step);
+
+/**
+ * What an attempt committed, from its local journal: the sha and up to
+ * {@link BRIEF_COMMIT_FILES_SHOWN} files, then how many more with `git show --stat`. A person's
+ * attempt has no attempt commit; an agent attempt without a journal here names the grep that finds
+ * its commit by its trailer. Nothing when the commit was not looked up.
+ */
+function commitLines(attempt: Pick<PriorAttempt, 'actor' | 'agentAttemptId' | 'commit'>): string[] {
+  if (attempt.actor?.class === 'human') {
+    return ["Commit: none by SpecFlow (a person's attempt)."];
+  }
+
+  const commit: PriorAttemptCommit | undefined = attempt.commit;
+  if (!commit) {
+    return [];
+  }
+
+  switch (commit.state) {
+    case 'committed': {
+      const files = commit.files;
+      const owner = commit.byOwner ? ' (committed by the owner)' : '';
+      if (files === undefined) {
+        return [`Commit: ${commit.sha}${owner}; files: \`git show --stat ${commit.sha}\`.`];
+      }
+
+      const shown = files.slice(0, BRIEF_COMMIT_FILES_SHOWN);
+      const more = files.length - shown.length;
+      const rest =
+        more > 0 || commit.truncated
+          ? [
+              `  - and ${more > 0 ? String(more) : 'possibly'} more${commit.truncated ? ' (SpecFlow keeps only the first paths of a commit)' : ''}: \`git show --stat ${commit.sha}\``,
+            ]
+          : [];
+
+      return [
+        `Commit: ${commit.sha}${owner}; ${String(files.length)}${commit.truncated ? '+' : ''} file${files.length === 1 && !commit.truncated ? '' : 's'} besides SpecFlow's records:`,
+        ...shown.map((file) => `  - ${neutralise(flat(file))}`),
+        ...rest,
+      ];
+    }
+
+    case 'none':
+      return ['Commit: none (the attempt committed nothing).'];
+    case 'pending':
+    case 'failed':
+      return [`Commit: not made yet (its attempt commit is ${commit.state}).`];
+    case 'unknown':
+      return [
+        attempt.agentAttemptId !== undefined
+          ? `Commit: not recorded in this Project Home (it ran in another clone); find it with \`git log --grep "Nevo-Attempt: ${oneLine(attempt.agentAttemptId)}"\`.`
+          : 'Commit: not recorded in this Project Home.',
+      ];
+  }
+}
+
+/** Free text inside a fence, cut at `budget` with its length and the read that shows all of it. */
+function boundedText(text: string, budget: number, fullRead: string): string {
+  return text.length <= budget
+    ? neutralise(text)
+    : `${neutralise(text.slice(0, budget))}\n[cut at ${String(budget)} of ${String(text.length)} characters; read all of it with ${fullRead}]`;
+}
+
+/**
+ * One prior attempt as fields, for inside a fence: who, the result, the commit, the artifacts (up
+ * to {@link BRIEF_PRIOR_ARTIFACTS_SHOWN}) and the feedback cut at `feedbackBudget`.
+ */
+function priorAttemptLines(
+  attempt: PriorAttempt,
+  feedbackBudget: number,
+  fullRead: string,
+): string[] {
+  const decision =
+    attempt.confirmation === 'rejected'
+      ? '; the owner rejected this result'
+      : attempt.confirmation === 'pending'
+        ? '; this result waits for the owner'
+        : '';
+  const artifacts = attempt.artifacts.slice(0, BRIEF_PRIOR_ARTIFACTS_SHOWN);
+  const moreArtifacts = attempt.artifacts.length - artifacts.length;
+  const feedback = attempt.feedback ?? '';
+
+  return [
+    `Step ${stepName(attempt)}, attempt ${String(attempt.attempt)}, by ${actorPhrase(attempt.actor)}: result ${
+      attempt.result !== undefined ? oneLine(attempt.result) : 'none'
+    } (transition ${oneLine(attempt.transition)})${decision}`,
+    ...commitLines(attempt),
+    ...(attempt.artifacts.length > 0
+      ? [
+          'Artifacts:',
+          ...artifacts.map((artifact) => `  - ${neutralise(flat(artifact))}`),
+          ...(moreArtifacts > 0
+            ? [`  - and ${String(moreArtifacts)} more, not shown here: ${fullRead}`]
+            : []),
+        ]
+      : []),
+    ...(feedback === ''
+      ? ['Feedback: none']
+      : ['Feedback:', boundedText(feedback, feedbackBudget, fullRead)]),
+  ];
+}
+
+/**
+ * What the Task's direct dependencies delivered (`dependencies`): up to
+ * {@link BRIEF_DEPENDENCIES_SHOWN} of them, each with the last finished attempt of every step its run
+ * reached. The content is a function of the dependencies' runs alone, so it is the same in every
+ * attempt of every step of this Task.
+ */
+function renderDependencies(dependencies: readonly StepDependency[], fullRead: string): string[] {
+  const shown = dependencies.slice(0, BRIEF_DEPENDENCIES_SHOWN);
+  const more = dependencies.length - shown.length;
+  const blocks = shown.map((dependency) => {
+    const where =
+      dependency.status === 'broken' || dependency.status === 'missing'
+        ? dependency.status === 'broken'
+          ? 'its record is broken (restore it from Git)'
+          : 'no such Task'
+        : dependency.state === 'terminal'
+          ? (dependency.outcome ?? 'ended')
+          : `${dependency.status}, ${dependency.state ?? 'not-started'}`;
+    const unknownCommit = dependency.steps.some(
+      (step) => step.actor?.class === 'human' || step.commit?.state === 'unknown',
+    );
+
+    return [
+      `### Dependency ${oneLine(dependency.id)}${dependency.title !== undefined ? `: ${oneLine(dependency.title)}` : ''} (${where})`,
+      ...(dependency.steps.length === 0 ? ['No finished attempt.'] : []),
+      ...dependency.steps.flatMap((step) => [
+        ...priorAttemptLines(step, BRIEF_PRIOR_FEEDBACK_BUDGET, fullRead),
+        '',
+      ]),
+      ...(unknownCommit
+        ? [
+            `The agent commits of this Task in Git: \`git log --grep "Nevo-Task: ${oneLine(dependency.id)}"\`.`,
+          ]
+        : []),
+    ]
+      .join('\n')
+      .trimEnd();
+  });
+
+  return [
+    "## What this Task's dependencies delivered",
+    "Each Task this one depends on, with the last finished attempt of every step of its run: its result, its feedback (the executor's own account) and, for an agent's attempt, the commit with the files it changed. Build on that work instead of searching for it; read the code with `git show <sha>`.",
+    fence('dependencies', blocks.join('\n\n')),
+    ...(more > 0
+      ? [`And ${String(more)} more dependencies, not shown here: ${fullRead} lists them all.`]
+      : []),
+  ];
+}
+
+/**
+ * The step's own last finished attempt before this one: what a fresh Session needs to continue its
+ * own work (`previous-attempt`).
+ */
+function renderPreviousAttempt(attempt: PriorAttempt, fullRead: string): string[] {
+  return [
+    "## This step's previous attempt",
+    `Attempt ${String(attempt.attempt)} of this step finished before this one. If this conversation does not hold it, this is its own account and its commit; continue from that work.`,
+    fence(
+      'previous-attempt',
+      priorAttemptLines(attempt, BRIEF_PRIOR_FEEDBACK_BUDGET, fullRead).join('\n'),
+    ),
+  ];
+}
+
+const PASSED_THROUGH: Readonly<Record<HandoffTrailEntry['passedThroughBy'], string>> = {
+  person:
+    "came from a person's attempt with no or short feedback, so it passes on the handoff that attempt received",
+  return:
+    "is the owner's return; the handoff before it still applies, unless the owner's feedback says otherwise",
+  rejection:
+    "is the owner's rejection of a result; the handoff that result answered still applies, unless the rejection says otherwise",
+};
+
+/**
+ * The earlier handoffs a pass-through record did not supersede (`handoffTrail`), oldest last, each
+ * labelled with why the record after it passed it on. Feedback has the handoff's budget.
+ */
+function renderHandoffTrail(trail: readonly HandoffTrailEntry[], fullRead: string): string[] {
+  return trail.flatMap((entry, index) => {
+    const handoff = entry.handoff;
+    const body =
+      handoff.kind === 'attempt'
+        ? priorAttemptLines(handoff.attempt, BRIEF_HANDOFF_FEEDBACK_BUDGET, fullRead)
+        : [
+            `The owner's ${handoff.by === 'rejection' ? 'rejection of a result' : 'return'} at ${oneLine(handoff.at)}.`,
+            ...(handoff.feedback
+              ? [
+                  'Feedback:',
+                  boundedText(handoff.feedback, BRIEF_HANDOFF_FEEDBACK_BUDGET, fullRead),
+                ]
+              : ['Feedback: none']),
+          ];
+
+    return [
+      `### Earlier handoff ${String(index + 1)} of ${String(trail.length)}`,
+      `The handoff ${index === 0 ? 'above' : 'before this one'} ${PASSED_THROUGH[entry.passedThroughBy]}:`,
+      fence('handoff', body.join('\n')),
+    ];
+  });
 }
 
 const renderDocument = (document: ContextDocument): string =>
@@ -480,7 +726,14 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
     ]);
   }
 
+  if (context.dependencies?.length) {
+    add('dependencies', renderDependencies(context.dependencies, reads.stepContext));
+  }
+
   add('handoff', renderHandoff(context, reads.stepContext));
+  if (context.previousAttempt) {
+    add('previous-attempt', renderPreviousAttempt(context.previousAttempt, reads.stepContext));
+  }
 
   if (agent?.taskContext) {
     add('task-context', [

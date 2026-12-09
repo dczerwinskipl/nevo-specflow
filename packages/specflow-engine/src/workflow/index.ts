@@ -293,6 +293,16 @@ export type {
   StepDescription,
   TransitionDescription,
 } from './operations/step-context';
+export type {
+  EarlierHandoff,
+  HandoffTrailEntry,
+  PassThrough,
+  PriorAttempt,
+  PriorAttemptActor,
+  PriorAttemptCommit,
+  PriorWork,
+  StepDependency,
+} from './operations/prior-work';
 export {
   assertAgentDraftTask,
   createTask,

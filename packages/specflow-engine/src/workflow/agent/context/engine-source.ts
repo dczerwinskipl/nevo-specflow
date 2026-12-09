@@ -15,6 +15,8 @@ import type { ContextDocument } from '../../operations/agent-step-context';
 import { engineNamespacesOf } from '../boundary/engine-facts';
 import { checkoutSpelling, fileFact, isCheckoutRelative, isEngineStatePath } from './file-fact';
 import type { AgentContextSource } from './gather';
+import { filesystemAgentAttemptJournal } from '../journal/store';
+import { attemptCommitOf } from './attempt-commits';
 import { SPECIFICATION_ROOT } from '../../../specs/repository';
 
 const GLOB_CHARACTERS = /[*?[\]{}]/u;
@@ -147,6 +149,14 @@ export function engineAgentContextSource(engine: SpecFlowEngine): AgentContextSo
       ).find((candidate) => candidate.id === documentId);
 
       return document ? fileFact(workspaceRoot, document.path, budget) : undefined;
+    },
+    async attemptCommit(specId, attemptId) {
+      const journal = await filesystemAgentAttemptJournal(engine.context).read(attemptId);
+      if (!journal) {
+        return { state: 'unknown' };
+      }
+
+      return attemptCommitOf(journal, (await specificationFolder(specId)).folder);
     },
     async singleFile(specId, path, budget) {
       const { workspaceRoot } = await specificationFolder(specId);

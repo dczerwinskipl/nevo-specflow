@@ -14,6 +14,7 @@ import type {
 import type { WorkflowStore } from '../state/store';
 import type { AttributionFacts } from './boundary/attribution';
 import type { AgentContextSource } from './context/gather';
+import { attemptCommitOf } from './context/attempt-commits';
 import type { AgentAttemptDependencies } from './dependencies';
 import type { FinalizeBoundary } from './finalize/finalize';
 import { memoryAgentAttemptJournal } from './journal/memory.test-support';
@@ -105,6 +106,12 @@ export function memoryAgentDependencies(catalogue: ExecutionCatalogue, attemptId
       Promise.resolve({ path: `${documentId}.md`, bytes: 10, sha256: state.documentSha }),
     checkoutFile: () => Promise.resolve(undefined),
     singleFile: () => Promise.resolve(undefined),
+    // The commit of an attempt as its memory journal records it.
+    attemptCommit: async (_specId, attemptId) => {
+      const recorded = await journal.read(attemptId);
+
+      return recorded ? attemptCommitOf(recorded, undefined) : { state: 'unknown' };
+    },
   };
   const serialize = workflow.serialize;
   const lockedWorkflow = {

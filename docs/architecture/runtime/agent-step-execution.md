@@ -252,7 +252,8 @@ relative to the Specification folder, and that SpecFlow's own records (the Speci
 the attempt and are committed by SpecFlow, so the agent never edits, reverts or declares them.
 
 **Sections.** The brief is an ordered list of sections with stable ids (`BRIEF_SECTION_IDS`:
-`header`, `purpose`, `step-instructions`, `archetype`, `role`, `task`, `handoff`, `task-context`,
+`header`, `purpose`, `step-instructions`, `archetype`, `role`, `task`, `dependencies`, `handoff`,
+`previous-attempt`, `task-context`,
 `documents`, `document-registration`, `task-types`, `tasks`, `repository-instructions`,
 `repository-knowledge`, `operations-allowed`, `operations-syntax`, `finishing`, `draft-tasks`,
 `rules`; the request appends `owner-answers` and `owner-messages`). Only `header` is
@@ -273,6 +274,33 @@ Other free text is cut at 4000 characters with its sha256 and `workflow context 
 holds it), and a list
 (documents, Task context, types, Tasks) is cut between entries, saying how many are left out and
 which read lists them (`specs documents list`, `workflow context`, `tasks list`).
+
+**Prior work.** The step context carries the work done before the attempt, derived from the run
+records alone (`operations/prior-work.ts`, no stored data of its own); the brief renders it:
+
+- `dependencies` (a Task subject): each direct dependency (`dependsOn`, declared order) with its
+  status and, for every step its run reached, that step's last finished attempt: actor (provider
+  and model for an agent), result, transition, artifacts, feedback (the executor's own account of
+  what it delivered) and, for an agent attempt, its commit. The rule names no step. The brief shows
+  10 dependencies, 1 500 characters of each feedback, 10 artifacts and 30 files of each commit, each
+  cut with its exact count and its read; the content depends only on the dependencies' runs, so it
+  renders the same in every attempt of every step of the Task.
+- `previous-attempt` (attempt 2 or later): the step's own last finished attempt in this run, with
+  its feedback and commit, so a retry in a fresh Session knows its earlier work (left out when the
+  handoff is that very attempt).
+- In `handoff`: who handed over (`handoffAttempt`) and, for an agent attempt, its commit, so a
+  reviewer knows which code state the implementer's feedback describes (the sha only; nothing is
+  verified, #254); then the earlier handoffs a pass-through record did not supersede
+  (`handoffTrail`, see [handoffs across a person's step, a return or a rejection](../workflow/workflow-runs-and-handoffs.md#handoffs-across-a-persons-step-a-return-or-a-rejection)),
+  each labelled with why it was passed on and with the handoff's feedback budget.
+
+The commit of an agent attempt is only in its local attempt journal (`AgentCommitSummary`): the
+agent context read fills it (`withAttemptCommits`, `AgentContextSource.attemptCommit`) with the sha
+and the committed files without SpecFlow's own records. A person's attempt has no attempt commit;
+an attempt whose journal this Project Home lacks (another clone) is `unknown`, and the brief names
+`git log --grep "Nevo-Attempt: <id>"` (and, for a dependency, `git log --grep "Nevo-Task: <id>"`).
+`workflow context` prints all of it complete (text) and holds it in `--json`; that is the read the
+brief names where it cuts.
 
 **What the owner sees.** The Turn's request entry carries `origin` (`specflow-step-brief`: subject,
 optional Task, step, attempt, handoff as data, `continuation: true` when the Turn is a Continue

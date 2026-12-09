@@ -5,6 +5,7 @@ import {
   abandonWorkspaceExecutionAdmission,
   settleWorkspaceExecution,
   inspectWorkspaceExecution,
+  listUnsettledWorkspaceExecutions,
   ProjectControlLockError,
   WorkspaceExecutionError,
   type SpecFlowEngine,
@@ -12,6 +13,7 @@ import {
   type WorkspaceExecutionReceipt,
 } from '@nevo/specflow-engine';
 import { createHash } from 'node:crypto';
+import { resolve } from 'node:path';
 import type { SessionEffects, SessionEffectIdentity } from '../lifecycle/effects';
 import type { SessionInfo, StartTurnResult } from '@nevo/specflow-contracts/sessions';
 import { SessionError } from '../errors';
@@ -223,6 +225,31 @@ export function createEngineSessionEffects(
   }
 
   return {
+    async hasActiveWriter(workspace, query) {
+      const targetRoot = resolve(workspace);
+      let after: string | undefined;
+      for (;;) {
+        const page = await listUnsettledWorkspaceExecutions(engine, {
+          limit: 100,
+          ...(after ? { after } : {}),
+        });
+        for (const record of page.items) {
+          if (
+            record.phase !== 'settled' &&
+            resolve(record.workspace.root) === targetRoot &&
+            record.intent.ownerId !== query?.excludeSessionId
+          ) {
+            return true;
+          }
+        }
+
+        if (!page.nextAfter) {
+          return false;
+        }
+
+        after = page.nextAfter;
+      }
+    },
     async admit(identity) {
       const target = await claimTarget(identity);
       if (!target) {

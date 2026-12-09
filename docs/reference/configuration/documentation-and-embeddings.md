@@ -36,11 +36,12 @@ owns the configuration namespaces `docs`, `ai.embeddings` and optional `ai.reran
 Runtime config loading validate the namespaces with the same rules. All three files are optional; a
 missing file or key means the default.
 
-| Settings                | `.nevo/config.yaml` (project) | `.nevo/local/config.yaml` (local)    | `<docs.root>/docs.yaml` |
-| ----------------------- | ----------------------------- | ------------------------------------ | ----------------------- |
-| `docs` (root, search)   | allowed                       | rejected                             | —                       |
-| taxonomy, path prefixes | rejected                      | rejected (as part of `docs`)         | allowed                 |
-| `ai.embeddings`         | allowed (team default)        | allowed; the local value wins by key | —                       |
+| Settings                        | `.nevo/config.yaml` (project) | `.nevo/local/config.yaml` (local)               | `<docs.root>/docs.yaml` |
+| ------------------------------- | ----------------------------- | ----------------------------------------------- | ----------------------- |
+| `docs.root`                     | allowed                       | rejected                                        | —                       |
+| `docs.search.semantic`          | allowed (`false` prohibits)   | allowed (workstation preference, inherited)     | —                       |
+| taxonomy, path prefixes         | rejected                      | rejected (as part of `docs`)                    | allowed                 |
+| `ai.embeddings`, `ai.reranking` | allowed (team default)        | allowed; the local value wins by key (safe URL) | —                       |
 
 The `docs` command reads only these two namespaces and `docs.yaml`; other namespaces (including
 `runtime` and other `ai` keys) are neither required nor validated by it.

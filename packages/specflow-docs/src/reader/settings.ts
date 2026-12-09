@@ -1,13 +1,19 @@
 // The documentation settings of one checkout, as a reader needs them: only the `docs` namespace of
-// `<checkout>/.nevo/config.yaml` plus `<docs.root>/docs.yaml`. Other namespaces are not read, so an
-// `ai:` block of a worktree can neither fail the read nor reach an embedding endpoint (ADR 0022).
+// `<checkout>/.nevo/config.yaml` plus `<docs.root>/docs.yaml`, combined with Project Home's local
+// `docs.search.semantic` preference when provided. Other namespaces are not read, so an `ai:`
+// block of a worktree can neither fail the read nor reach an embedding endpoint (ADR 0022).
 
 import { lstatSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import { DocsConfigError, DocsLinkRejectedError } from '../errors';
 import { DOCS_FILE_NAME, type CorpusSettings, type DocsFileSettings } from '../config/docs-file';
-import { parseDocsConfig, type DocsSettings } from '../config/docs-settings';
+import {
+  parseLocalDocsSemantic,
+  parseProjectDocsConfig,
+  resolveSemanticEnabled,
+  type DocsSettings,
+} from '../config/docs-settings';
 import { loadDocsFile, readTopLevel } from '../config/load-docs-settings';
 import { corpusSettingsFingerprint } from '../config/settings-fingerprint';
 
@@ -31,9 +37,40 @@ export type CheckoutDocsSettings =
 export interface ReadCheckoutDocsSettingsOptions {
   /** Refuse a symbolic link or junction at `docs.root`, `.nevo/config.yaml` or `docs.yaml`. */
   readonly rejectLinks: boolean;
+  /**
+   * Optional workstation-local `docs.search.semantic` read from Project Home's
+   * `.nevo/local/config.yaml`. Applies unless the checkout's project config explicitly sets
+   * `docs.search.semantic: false`.
+   */
+  readonly homeLocalSemantic?: boolean | undefined;
 }
 
 const CONFIG_PATH = ['.nevo', 'config.yaml'];
+const LOCAL_CONFIG_PATH = ['.nevo', 'local', 'config.yaml'];
+
+/**
+ * Read Project Home's workstation-local `docs.search.semantic` preference from
+ * `<homeRoot>/.nevo/local/config.yaml`. Ignores all other namespaces; throws `DocsConfigError` for
+ * invalid `docs` keys and `DocsLinkRejectedError` for a refused symlink or junction.
+ */
+export function readHomeLocalDocsSemantic(
+  homeRoot: string,
+  { rejectLinks }: { readonly rejectLinks: boolean },
+): boolean | undefined {
+  if (rejectLinks) {
+    rejectLink(homeRoot, LOCAL_CONFIG_PATH);
+  }
+
+  try {
+    return parseLocalDocsSemantic(readTopLevel(join(homeRoot, ...LOCAL_CONFIG_PATH))?.docs);
+  } catch (err) {
+    if (err instanceof DocsConfigError) {
+      throw new DocsConfigError(`${LOCAL_CONFIG_PATH.join('/')}: ${err.message}`, { cause: err });
+    }
+
+    throw err;
+  }
+}
 
 /**
  * Read the documentation settings of `checkoutRoot`. Throws `DocsConfigError` when the `docs`
@@ -41,7 +78,7 @@ const CONFIG_PATH = ['.nevo', 'config.yaml'];
  */
 export function readCheckoutDocsSettings(
   checkoutRoot: string,
-  { rejectLinks }: ReadCheckoutDocsSettingsOptions,
+  { rejectLinks, homeLocalSemantic }: ReadCheckoutDocsSettingsOptions,
 ): CheckoutDocsSettings {
   if (rejectLinks) {
     rejectLink(checkoutRoot, CONFIG_PATH);
@@ -49,7 +86,9 @@ export function readCheckoutDocsSettings(
 
   let docs: DocsSettings;
   try {
-    docs = parseDocsConfig(readTopLevel(join(checkoutRoot, ...CONFIG_PATH))?.docs);
+    const parsed = parseProjectDocsConfig(readTopLevel(join(checkoutRoot, ...CONFIG_PATH))?.docs);
+    const resolved = resolveSemanticEnabled(parsed.semanticDeclared, homeLocalSemantic);
+    docs = { root: parsed.settings.root, search: { semantic: resolved.enabled } };
   } catch (err) {
     if (err instanceof DocsConfigError) {
       throw new DocsConfigError(`${CONFIG_PATH.join('/')}: ${err.message}`, { cause: err });

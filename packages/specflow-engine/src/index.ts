@@ -41,6 +41,10 @@ export {
   type WorkspaceRegistry,
   type WorkspaceRegistryErrorCode,
 } from './project/workspace/registry/registry';
+export {
+  inspectLocalConfigCopy,
+  type LocalConfigCopyState,
+} from './project/workspace/local-config-copy';
 
 export {
   inspectWorkspaceForRead,

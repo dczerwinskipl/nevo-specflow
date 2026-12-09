@@ -112,14 +112,23 @@ workspace response carries the bound `workspaceId`.
 
 - **Own index.** Every checkout has its own index in `<checkout>/.nevo/local/cache/docs-index/`,
   shared by the CLI and the Runtime for that checkout. Indexes are never shared between checkouts.
-- **Runtime egress.** The Runtime MUST embed only through the `ai.embeddings` of its own (trusted)
-  configuration, and MUST NOT read `ai.embeddings` from a selected worktree. Semantic search is on
-  for a workspace only when that checkout's `docs.search.semantic` is `true` and the Runtime's
-  trusted configuration has `ai.embeddings`; Project Home's `docs.search.semantic` plays no role for
-  other checkouts. A checkout can therefore switch semantic search off for itself but never
-  redirect it; a branch without the opt-in stays lexical.
-- **CLI.** `nevo-specflow docs` always uses the configuration of the checkout it runs in, with no
-  fallback to Project Home. The CLI keeps ADR 0020's local trust model.
+- **Runtime egress.** The Runtime MUST embed only through the `ai.embeddings` (and `ai.reranking`)
+  of its own (trusted) Project Home configuration, and MUST NOT read AI settings or local
+  configuration from a selected worktree. Semantic search is enabled for a workspace when the
+  checkout does not explicitly prohibit it (`docs.search.semantic: false`), either the checkout's
+  `docs.search.semantic` or Project Home's local `docs.search.semantic` enables it (with Project
+  Home's local value able to enable when omitted or disable locally), and the Runtime has a trusted
+  `ai.embeddings`. A checkout can therefore prohibit semantic search for itself (`false`) but never
+  redirect where document text is sent.
+- **CLI.** In a linked worktree, `nevo-specflow docs` keeps `docs.root`, `docs.yaml` and
+  project-level `docs.search.semantic` checkout-specific, while inheriting the effective Project
+  Home AI infrastructure (`ai.embeddings`, `ai.reranking`) and workstation `docs.search.semantic`
+  by default so CLI and Runtime share the same embedding space. A conscious worktree-local
+  `.nevo/local/config.yaml` (state `changed` or `unrecorded` under `inspectLocalConfigCopy`) may
+  override `docs.search.semantic`, `ai.embeddings` and `ai.reranking` for CLI; an unmodified
+  historical Create copy (`unchanged`) is ignored so Project Home updates propagate, and an
+  `unreadable` local config or copy record fails explicitly. Changing `baseUrl` in a higher layer
+  never inherits `apiKeyEnv` from a lower layer.
 - **Seeding.** When a checkout has no index, the CLI and the Runtime seed it with a copy of
   Project Home's index when the identity matches, and MUST NOT copy it otherwise. The identity is
   ADR 0021's index identity, the probe fingerprint and the fingerprint of the effective

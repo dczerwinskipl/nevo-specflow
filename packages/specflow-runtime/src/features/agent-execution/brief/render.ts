@@ -163,12 +163,32 @@ export function oneLine(text: string): string {
   return neutralise(bounded);
 }
 
+/**
+ * A single-line value that carries meaning (an instruction, a reference, a path): bounded like
+ * {@link oneLine}, but a cut says so, with the full length, a short sha256 of the whole value (so a
+ * change after the cut still changes the line) and the read (`full`) that prints all of it.
+ */
+export function meaningfulLine(text: string, full: string): string {
+  const flattened = flat(text);
+  if (flattened.length <= LINE_BUDGET) {
+    return neutralise(flattened);
+  }
+
+  const digest = createHash('sha256').update(text).digest('hex').slice(0, 12);
+
+  return `${neutralise(flattened.slice(0, LINE_BUDGET))}... [cut at ${LINE_BUDGET} of ${flattened.length} characters, sha256 ${digest}; full text: ${full}]`;
+}
+
 const subjectLabel = (context: StepContext): string =>
   context.task
     ? `Task ${context.task.id} of Specification ${context.subject.specId}`
     : `Specification ${context.subject.specId}`;
 
-/** The agent reads that show what a section may leave out, for this subject. */
+/**
+ * The agent reads that show what a section may leave out, for this subject. A Task's documents are
+ * the Specification's and the Task's: `workflow context` lists them all (`specs documents list
+ * --task` lists only the Task's own).
+ */
 function readsOf(scope: AgentWriteScope, context: StepContext) {
   const taskId = context.task?.id ?? scope.taskId;
   const task = taskId !== undefined ? ` --task ${taskId}` : '';
@@ -176,26 +196,30 @@ function readsOf(scope: AgentWriteScope, context: StepContext) {
   return {
     stepContext: `\`nevo-specflow workflow context ${scope.specId}${task}\``,
     stepContextJson: `\`nevo-specflow workflow context ${scope.specId}${task} --json\``,
-    documents: `\`nevo-specflow specs documents list ${scope.specId}${task}\``,
+    documents:
+      taskId !== undefined
+        ? `\`nevo-specflow workflow context ${scope.specId}${task}\``
+        : `\`nevo-specflow specs documents list ${scope.specId}\``,
     tasks: `\`nevo-specflow tasks list ${scope.specId}\``,
   };
 }
 
-function renderEntry(entry: ContextEntry): string {
+/** A Task context entry; `full` is the read that prints a cut instruction or reference whole. */
+function renderEntry(entry: ContextEntry, full: string): string {
   const need = entry.required ? 'required' : 'optional';
   if (entry.kind === 'instructions') {
-    return `- instructions (${need}): ${oneLine(entry.text)}`;
+    return `- instructions (${need}): ${meaningfulLine(entry.text, full)}`;
   }
 
   const facts = [
-    entry.path !== undefined ? `path ${oneLine(entry.path)}` : undefined,
+    entry.path !== undefined ? `path ${meaningfulLine(entry.path, full)}` : undefined,
     entry.files !== undefined ? `${entry.files} files` : undefined,
     entry.bytes !== undefined ? `${entry.bytes} bytes` : undefined,
     entry.sha256 !== undefined ? `sha256 ${entry.sha256}` : undefined,
     entry.missing ? 'missing' : undefined,
   ].filter((fact) => fact !== undefined);
 
-  return `- ${entry.kind} ${oneLine(entry.ref)} (${need}${facts.length ? '; ' + facts.join(', ') : ''})`;
+  return `- ${entry.kind} ${meaningfulLine(entry.ref, full)} (${need}${facts.length ? '; ' + facts.join(', ') : ''})`;
 }
 
 /**
@@ -323,9 +347,10 @@ function renderHandoff(context: StepContext, fullRead: string): string[] {
   return ['## Handoff from the previous step', fence('handoff', body)];
 }
 
-const renderDocument = (document: ContextDocument): string =>
-  `- ${oneLine(document.id)} [${oneLine(document.type)}] ${oneLine(document.title)} - ${oneLine(
+const renderDocument = (document: ContextDocument, full: string): string =>
+  `- ${oneLine(document.id)} [${oneLine(document.type)}] ${oneLine(document.title)} - ${meaningfulLine(
     document.path,
+    full,
   )} (revision ${oneLine(document.revision)}${document.templateOnly ? ', template content only' : ''})`;
 
 /**
@@ -486,7 +511,11 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
     add('task-context', [
       `## Task context (digest ${agent.taskContext.digest})`,
       'References only: read each file yourself.',
-      untrustedList('task.context', agent.taskContext.entries.map(renderEntry), reads.stepContext),
+      untrustedList(
+        'task.context',
+        agent.taskContext.entries.map((entry) => renderEntry(entry, reads.stepContext)),
+        reads.stepContext,
+      ),
     ]);
   }
 
@@ -494,7 +523,11 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
     add('documents', [
       '## Documents',
       agent.documents.length
-        ? untrustedList('documents', agent.documents.map(renderDocument), reads.documents)
+        ? untrustedList(
+            'documents',
+            agent.documents.map((document) => renderDocument(document, reads.documents)),
+            reads.documents,
+          )
         : fence('documents', '- none'),
     ]);
   }

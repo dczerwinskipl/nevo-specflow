@@ -865,9 +865,78 @@ describe('agent brief: sections that apply to the Turn', () => {
       .find((section) => section.id === 'documents')!
       .lines.join('\n');
 
+    // A Task's documents are the Specification's and the Task's: `workflow context` lists them all,
+    // `specs documents list --task` only the Task's own.
     expect(documents).toMatch(
-      /\n- d\d+ \[note\] Note - specs\/active\/s\/notes\/\d+\.md \(revision r+\)\n- and \d+ more, not shown here: `nevo-specflow specs documents list spec-1 --task txn-spi`\n<\/untrusted>$/,
+      /\n- d\d+ \[note\] Note - specs\/active\/s\/notes\/\d+\.md \(revision r+\)\n- and \d+ more, not shown here: `nevo-specflow workflow context spec-1 --task txn-spi`\n<\/untrusted>$/,
     );
+
+    const ofSpecification = {
+      ...many,
+      subject: { specId: 'spec-1' },
+      task: undefined,
+      agent: { ...many.agent!, taskContext: undefined },
+    } as unknown as StepContext;
+    const specDocuments = composeAgentBrief({
+      context: ofSpecification,
+      scope: deriveAgentScope({ kind: 'ad-hoc', specId: 'spec-1' }),
+    })
+      .find((section) => section.id === 'documents')!
+      .lines.join('\n');
+    expect(specDocuments).toContain(
+      'more, not shown here: `nevo-specflow specs documents list spec-1`',
+    );
+  });
+
+  it('marks a cut instruction or reference with its length, a short digest and the full read; titles stay plain', () => {
+    const instruction = (tail: string) => 'Keep the resolver pure. '.repeat(12) + tail;
+    const withEntries = (text: string) => {
+      const context = taskContext(1);
+
+      return {
+        ...context,
+        task: { ...context.task!, title: 'T'.repeat(250) },
+        agent: {
+          ...context.agent!,
+          taskContext: {
+            digest: 'c'.repeat(64),
+            entries: [
+              { kind: 'instructions', text, required: true },
+              {
+                kind: 'path',
+                ref: `src/${'deep/'.repeat(50)}a.ts`,
+                required: false,
+                missing: true,
+              },
+            ],
+          },
+        },
+      } as unknown as StepContext;
+    };
+
+    const section = (text: string) =>
+      composeAgentBrief({ context: withEntries(text), scope: taskScope(1) })
+        .find((candidate) => candidate.id === 'task-context')!
+        .lines.join('\n');
+    const first = section(instruction('Tail one.'));
+    const length = instruction('Tail one.').length;
+
+    expect(first).toMatch(
+      new RegExp(
+        `- instructions \\(required\\): Keep the resolver pure\\..*\\.\\.\\. \\[cut at 200 of ${String(length)} characters, sha256 [0-9a-f]{12}; full text: \`nevo-specflow workflow context spec-1 --task txn-spi\`\\]`,
+      ),
+    );
+    expect(first).toMatch(
+      /- path src\/[a-z/]+\.\.\. \[cut at 200 of 258 characters, sha256 [0-9a-f]{12}; full text: `nevo-specflow workflow context spec-1 --task txn-spi`\] \(optional; missing\)/,
+    );
+    // A change after the cut still changes the section (S3 compares sections by content).
+    expect(section(instruction('Tail two.'))).not.toBe(first);
+
+    const brief = renderAgentBrief({
+      context: withEntries(instruction('x')),
+      scope: taskScope(1),
+    });
+    expect(brief).toContain(`Task: ${'T'.repeat(200)}... (type implementation)`);
   });
 
   it("tells the agent SpecFlow's own records are not its work", () => {

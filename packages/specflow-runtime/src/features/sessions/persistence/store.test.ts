@@ -1796,8 +1796,9 @@ describe('brief delivery registry', () => {
       ],
       true,
     );
-    // Sent B and withdrew `documents`, then stopped before the model answered: the request may be
-    // in the native transcript, so neither can count as unchanged; `role` was sent unchanged.
+    // Sent B and withdrew `documents`, then stopped before the model answered: B may be in the
+    // native transcript, so it cannot count as unchanged; `role` was sent unchanged, and the
+    // withdrawn `documents` stays recorded so the next Turn announces the withdrawal again.
     await turn(
       sessionId,
       workspace,
@@ -1809,7 +1810,40 @@ describe('brief delivery registry', () => {
       false,
     );
 
-    expect((await deliveries(sessionId)).sections).toEqual([{ section: 'role', sha256: C }]);
+    expect((await deliveries(sessionId)).sections).toEqual([
+      { section: 'documents', sha256: C },
+      { section: 'role', sha256: C },
+    ]);
+  });
+
+  it('keeps a withdrawn section recorded when the dispatch failed before the model answered', async () => {
+    const { sessionId } = await create('claude');
+    const workspace = join(directory, 'workspace');
+    await turn(
+      sessionId,
+      workspace,
+      [
+        { section: 'rules', sha256: A },
+        { section: 'documents', sha256: B },
+      ],
+      true,
+    );
+    // The withdrawal of `documents` was dispatched but the provider failed (for example its
+    // sign-in) before the model answered: the next Turn must still see it to withdraw it again.
+    await turn(
+      sessionId,
+      workspace,
+      [
+        { section: 'rules', sha256: A },
+        { section: 'documents', sha256: null },
+      ],
+      false,
+    );
+
+    expect((await deliveries(sessionId)).sections).toEqual([
+      { section: 'documents', sha256: B },
+      { section: 'rules', sha256: A },
+    ]);
   });
 
   it('keeps the registry when a Turn ends before its dispatch', async () => {

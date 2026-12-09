@@ -42,6 +42,16 @@ function operationOf(path: string, context: AgentFormContext): BriefOperation | 
   return { path, form: `${executable} ${form}`, purpose: entry.purpose ?? '', options };
 }
 
+/** The attempt's exact `workflow finish` command line (the context names its step and attempt). */
+export function finishCommand(context: AgentFormContext): string {
+  const form = AGENT_COMMANDS['workflow finish']?.form;
+  if (!form) {
+    throw new Error('The agent command table has no form for workflow finish.');
+  }
+
+  return `${executable} ${form(context)}`;
+}
+
 /** The writes the scope admits with their exact CLI forms, in the scope's order. */
 export function writeOperations(
   scope: AgentWriteScope,
@@ -104,7 +114,7 @@ export function renderOperationSyntax(scope: AgentWriteScope, context: AgentForm
     ...renderApprovals(),
     '',
     scope.attempt !== undefined
-      ? 'Writes (the `--step` and `--attempt` values of `workflow finish` are in the header):'
+      ? 'Writes (your exact `workflow finish` command is under "Finishing this step"):'
       : 'Writes:',
     ...writeOperations(scope, context).map(line),
     '',

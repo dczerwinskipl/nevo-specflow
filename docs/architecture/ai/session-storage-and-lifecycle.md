@@ -138,8 +138,9 @@ correlation (Codex and Antigravity correlate before the input is sent): a refuse
 dispatch, a Turn a Runtime restart settles `interrupted`, or a process stopped before the model
 answered records nothing. A Turn that reached dispatch (`provider_contexts.dispatched`) on the
 resumed native conversation and settles with its delivery still pending may have delivered it, so
-its settle deletes the rows whose digest differs from the pending entry (the sections it sent
-changed, withdrew or added) and keeps the ones it sent unchanged. A `context-compacted` fact (the provider summarised the conversation)
+its settle deletes the rows whose digest differs from a section the pending entry sent (changed or
+added); it keeps the ones it sent unchanged and the ones it withdrew, so the next Turn announces a
+withdrawal again even when the dispatch failed before the provider took it. A `context-compacted` fact (the provider summarised the conversation)
 deletes the Session's registry and the Turn's pending delivery: the epoch of the key is "since the
 last reported compaction". Providers and their signals are in
 [agent step execution](../runtime/agent-step-execution.md#incremental-brief).

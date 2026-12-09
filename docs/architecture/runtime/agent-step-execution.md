@@ -261,10 +261,10 @@ the attempt and are committed by SpecFlow, so the agent never edits, reverts or 
 `documents`, `document-registration`, `task-types`, `tasks`, `repository-instructions`,
 `repository-knowledge`, `operations-allowed`, `operations-syntax`, `finishing`, `draft-tasks`,
 `rules`; the request appends `owner-answers` and `owner-messages`). Only `header` and
-`operations-syntax` are attempt-specific (the attempt number, and the attempt's `--step` and
-`--attempt` in the header and in the `workflow finish` form, so the agent copies the form as it is);
-every other section is a pure function of its own data, so another attempt of the same step renders
-it identically. `operations-allowed` names the allowed writes and reads;
+`finishing` are attempt-specific (the attempt number and the attempt's `--step` and `--attempt`;
+`finishing` gives the attempt's exact `workflow finish` command line, so the agent copies it as it
+is), and both are sent every Turn; every other section is a pure function of its own data, so
+another attempt of the same step renders it identically, and the syntax shows `--attempt <number>`. `operations-allowed` names the allowed writes and reads;
 `operations-syntax` gives their full forms. A section is rendered only when it applies: the document
 type catalogue, the template ids and what the Specification archetype requires
 (`document-registration`) only for a Specification subject whose scope may register or classify a
@@ -348,9 +348,10 @@ recorded only at the model's first answer to the Turn, so a failed send, a Turn 
 Runtime restart before dispatch or a process stopped before the model answered never counts as
 delivered: a re-send after it is full; one after a confirmed delivery is incremental. A Turn that
 reached dispatch and ends before the model answered may still have put its request into the native
-conversation, so its settle forgets every registry row whose digest differs from what that Turn sent
-(changed, withdrawn or new sections); rows it sent unchanged stay, and the next Turn sends the others
-whole. A Turn that ended before dispatch leaves the registry as it was. The request
+conversation, so its settle forgets every registry row whose digest differs from a section that Turn
+sent (changed or new); rows it sent unchanged stay, and so do rows it withdrew, since the dispatch
+may have failed before the provider took the request (a spawn or sign-in failure): the next Turn
+sends the changed sections whole and announces the withdrawal again. A Turn that ended before dispatch leaves the registry as it was. The request
 origin names the left-out sections (`omittedSections`); the stored request text is what was sent.
 
 Compaction and native-conversation signals, per provider (verified in code and protocol tests):

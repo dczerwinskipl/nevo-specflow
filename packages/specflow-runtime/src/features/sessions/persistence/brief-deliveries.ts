@@ -162,9 +162,11 @@ export function confirmBriefDelivery(
 /**
  * A Turn settles with its delivery still pending (the model never answered). Once its request was
  * dispatched it may be in the native transcript anyway (Claude writes it before calling the model,
- * Codex once `turn/start` was accepted), so every section it sent differently from the registry (a
- * changed, new or withdrawn one) is forgotten: the next Turn sends it whole. Unchanged sections stay.
- * A Turn that never reached its dispatch sent nothing, so the registry stays as it was.
+ * Codex once `turn/start` was accepted), so every section it sent with a different content than the
+ * registry holds (a changed or new one) is forgotten: the next Turn sends it whole. Unchanged
+ * sections stay, and so do withdrawn ones: the dispatch may have failed before the provider took the
+ * request (a spawn or sign-in failure), so the next Turn announces the withdrawal again. A Turn that
+ * never reached its dispatch sent nothing, so the registry stays as it was.
  */
 export function settleBriefDelivery(
   db: Pick<StoreDatabase, 'get' | 'run'>,
@@ -190,7 +192,7 @@ export function settleBriefDelivery(
       native,
       entry.section,
     )?.sha256;
-    if (stored !== undefined && stored !== entry.sha256) {
+    if (entry.sha256 !== null && stored !== undefined && stored !== entry.sha256) {
       db.run(
         'DELETE FROM brief_deliveries WHERE session=? AND native=? AND section=?',
         sessionId,

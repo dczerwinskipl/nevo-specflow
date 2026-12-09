@@ -69,17 +69,23 @@ of escalated Tasks) **supersede**: the handoff before them is not carried. The t
 the record the handoff comes from (the active attempt left out): while that record passes through,
 the handoff it itself received (the last handoff among the records with a lower sequence) becomes
 the next entry, labelled `person`, `wait`, `return` or `rejection`, and the walk continues from that
-entry's record. It stops at the first record that supersedes (it is the last entry), at an attempt
-of the active attempt's own step (the step's previous attempt is shown on its own; this is what keeps
-a retry from receiving remarks its own step already answered) and at the start of the run. The trail
-in the step context is complete; the agent brief shows its first 3 entries and says how many more
-there are, which `workflow context` prints.
+entry's record. It stops at the first record that supersedes (it is the last entry) and at the start
+of the run. An attempt of the active attempt's own step follows the same rule: a rejected or
+returned one passes through, so repeated rejections keep the review they all answered, and one that
+supersedes ends the walk, so a retry never receives remarks a newer review replaced. The only entry
+left out is the transition handoff of the step's previous attempt itself, which the step context
+shows on its own (`previousAttempt`); leaving it out never ends the walk early. The trail in the step
+context is complete; the agent brief shows its first 3 entries and says how many more there are,
+which `workflow context` prints.
 
 So the feedback that reaches a retry is the one that belongs to it: after review 1 fails,
 implement 2 and review 2 fails, implement 3 gets review 2 and no trail, because review 2 superseded
 review 1. After a review passes and a person's gate approves (with or without feedback), the next
 step gets the gate's decision as its handoff and the review behind it. After the owner rejects a held result, the step gets the
 rejection, the review that result was answering and, as its previous attempt, the rejected result.
+After review 1 fails and the owner rejects implement 2 and then implement 3, implement 4 gets the
+last rejection as its handoff, the earlier rejection and review 1 as its trail, and implement 3 as
+its previous attempt.
 
 ### Input and history bounds
 

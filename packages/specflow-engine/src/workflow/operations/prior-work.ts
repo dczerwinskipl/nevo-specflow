@@ -283,17 +283,23 @@ function earlierHandoffOf(
  *    itself received (`handoffOf` over the records before it) as the next trail entry, labelled
  *    with why it was passed through; continue from that entry's record.
  * 3. Stop at the first record that supersedes (an agent's attempt, a wait step's attempt with
- *    feedback): it is the last entry. Stop also at an attempt of the active attempt's own step (the
- *    previous-attempt part shows it) and at the start of the run. The trail is complete; the brief
- *    shows its first entries and counts the rest.
+ *    feedback): it is the last entry. Stop also at the start of the run. The trail is complete; the
+ *    brief shows its first entries and counts the rest.
+ *
+ * An attempt of the active attempt's own step is walked like any other record: a rejected or
+ * returned one passes its handoff through, so repeated rejections never lose the review they all
+ * answered. The one entry left out is the transition handoff of the step's previous attempt itself
+ * (`previous`), which the previous-attempt part shows; the walk still stops there when it
+ * supersedes, and goes on when it passes through.
  *
  * So after review 1 fails, implement 2 and review 2 fails, implement 3 gets review 2 as its handoff
- * and no trail: review 2 superseded review 1.
+ * and no trail: review 2 superseded review 1. After review 1 fails and the owner rejects implement 2
+ * and implement 3, implement 4 gets the last rejection, the earlier rejection and review 1.
  */
 function handoffTrailOf(
   catalogue: PriorWorkInput['catalogue'],
   run: WorkflowRun,
-  step: string,
+  previous: AttemptRecord | undefined,
 ): HandoffTrailEntry[] {
   const trail: HandoffTrailEntry[] = [];
   let current = handoffRecordOf(run)?.record;
@@ -305,14 +311,18 @@ function handoffTrailOf(
 
     const history = before(run, current);
     const earlier = handoffRecordOf(history);
-    if (!earlier || (!isReturnRecord(earlier.record) && earlier.record.step === step)) {
+    if (!earlier) {
       break;
     }
 
-    trail.push({
-      passedThroughBy,
-      handoff: earlierHandoffOf(catalogue, history, earlier.record, earlier.handoff),
-    });
+    // The previous attempt's own transition is shown on its own; any other handoff is an entry.
+    if (!(earlier.handoff.kind === 'transition' && earlier.record === previous)) {
+      trail.push({
+        passedThroughBy,
+        handoff: earlierHandoffOf(catalogue, history, earlier.record, earlier.handoff),
+      });
+    }
+
     current = earlier.record;
   }
 
@@ -382,7 +392,6 @@ export function compilePriorWork(input: PriorWorkInput): PriorWork {
   const handoffAgentAttemptId = handoffRecord
     ? agentAttemptBindingOf(handoffRecord)?.attemptId
     : undefined;
-  const trail = handoffTrailOf(input.catalogue, run, input.step);
   // The step's own last finished attempt before this one, unless the handoff is that very attempt.
   const previousRecord =
     input.attempt > 1
@@ -396,6 +405,7 @@ export function compilePriorWork(input: PriorWorkInput): PriorWork {
           .sort((left, right) => left.attempt - right.attempt)
           .at(-1)
       : undefined;
+  const trail = handoffTrailOf(input.catalogue, run, previousRecord);
   const previousAttempt =
     previousRecord && !(latest?.handoff.kind === 'transition' && latest.record === previousRecord)
       ? priorAttemptOf(input.catalogue, run, previousRecord)

@@ -155,10 +155,12 @@ export const AGENT_CHANGED_PATH_LENGTH_MAX = 1024;
 
 /**
  * An agent's finish proposal for its own attempt (agent step execution, D12): the owner's finish input and the
- * files outside SpecFlow's own folders the attempt changed (`changes.paths`, B3). The declared set
- * must equal what is uncommitted outside the Specification directories and SpecFlow's namespace:
- * an undeclared changed file or a declared file that is not changed refuses the proposal
- * (`WORKFLOW_UNDECLARED_CHANGES`). Absent `changes` declares no file.
+ * files outside SpecFlow's own folders the attempt changed (`changes.paths`, B3). Absent `changes`:
+ * SpecFlow takes the changed files it detects (what is uncommitted outside the Specification
+ * directories and SpecFlow's namespace and not its own write). Present, the declared set must equal
+ * that set: an undeclared changed file or a declared file that is not changed refuses the proposal
+ * (`WORKFLOW_UNDECLARED_CHANGES`); `paths: []` declares that the attempt changed no file. With Git
+ * off nothing is detected or checked, so absent `changes` carries no file.
  */
 export const AgentFinishProposalRequestSchema = Type.Object(
   {
@@ -166,7 +168,10 @@ export const AgentFinishProposalRequestSchema = Type.Object(
     changes: Type.Optional(
       Type.Object(
         {
-          /** Checkout-relative paths with `/` separators, as `git status` names them; each once. */
+          /**
+           * Checkout-relative paths with `/` separators, as `git status` names them; each once. An
+           * empty list declares no changed file.
+           */
           paths: Type.Array(
             Type.String({ minLength: 1, maxLength: AGENT_CHANGED_PATH_LENGTH_MAX }),
             { maxItems: AGENT_CHANGED_PATHS_MAX },

@@ -21,6 +21,7 @@ import type {
   WorkflowSubject,
   TakeOverAgentAttemptResult,
 } from '@nevo/specflow-engine';
+import type { AgentBrokerResult } from '@nevo/specflow-contracts/runtime';
 
 /** A step as a person reads it: `Title (id)`, or the id alone when there is no title. */
 export function named(step: { readonly id: string; readonly title?: string }): string {
@@ -414,6 +415,43 @@ export function finishLines(result: FinishStepResult): string[] {
     // The finish is recorded either way; the commit of the state reports on its own line: a failure,
     // or the state it left uncommitted because someone edited it since the Engine wrote it.
     ...postActionLines(result.postActions ?? []),
+  ];
+}
+
+/** The answer to an agent's finish proposal (`workflow finish` inside an agent Turn). */
+export type FinishProposalResult = Extract<
+  AgentBrokerResult,
+  { operation: 'workflow.finish' }
+>['result'];
+
+const PROPOSAL_PATHS_SHOWN = 100;
+
+/**
+ * `workflow finish` inside an agent Turn: the recorded proposal, the changed files it carries (what
+ * the attempt commit takes besides SpecFlow's own files), its informational notices, and that
+ * another finish of the Turn replaces it until the Turn ends.
+ */
+export function proposalLines(result: FinishProposalResult): string[] {
+  const { changes } = result;
+  const shown = changes.paths.slice(0, PROPOSAL_PATHS_SHOWN);
+  const more = changes.paths.length - shown.length;
+  const files = !changes.gitEnabled
+    ? ['Changed files: not tracked (the project does not use Git; SpecFlow commits nothing).']
+    : changes.paths.length === 0
+      ? [
+          `Changed files outside SpecFlow (${changes.source}): none; only SpecFlow's own files are committed.`,
+        ]
+      : [
+          `Changed files outside SpecFlow (${changes.source}), committed with this attempt:`,
+          ...shown.map((path) => `- ${path}`),
+          ...(more > 0 ? [`- and ${String(more)} more (see --json)`] : []),
+        ];
+
+  return [
+    `Proposal ${result.kind}: ${result.transition}.`,
+    ...files,
+    ...result.notices.map((notice) => `Note: ${notice.message}`),
+    'It is applied once this Turn ends; until then finishing again replaces it. Stop now, unless you change something and finish again.',
   ];
 }
 

@@ -3,6 +3,7 @@ import { dirname, join } from 'node:path';
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { executeGit } from '../../src/git/process';
 import { sha256Hex } from '../../src/hash';
 import { listUncleanPaths } from '../../src/specs/lifecycle/preflight';
 import {
@@ -19,6 +20,11 @@ import {
   type EngineWrites,
 } from '../../src/workflow/agent/boundary/facts';
 import type { AgentDirtySet } from '../../src/workflow/agent/journal/model';
+import {
+  classifyWhitespaceOnly,
+  IGNORING_WHITESPACE_ARGS,
+  NUMSTAT_ARGS,
+} from '../../src/workflow/agent/boundary/whitespace';
 import { commitStaged, createGitTestProject, git } from '../support/git-project';
 import { writeSpecificationManifestFixture } from '../support/manifest-fixture';
 
@@ -84,6 +90,7 @@ beforeAll(async () => {
   await put(`${SPEC}/overview.md`, '# Demo\n');
   await put(TASK, '# Task\n');
   await put('src/a.ts', 'export const a = 1;\n');
+  await put('App/App.csproj', '<Project>\n  <PropertyGroup />\n</Project>\n');
   git(root, 'add', '-A');
   commitStaged(root, 'fixture');
 });
@@ -233,6 +240,21 @@ describe('agent attempt attribution on a Git checkout', () => {
         attribution: { paths: [], count: 0, incomplete: true },
       }) as Error,
     );
+  });
+});
+
+describe('whitespace-only changes on a Git checkout', () => {
+  it('tells a project file saved with CRLF from a real change (the finish notice)', async () => {
+    await put('App/App.csproj', '<Project>\r\n  <PropertyGroup />\r\n</Project>\r\n');
+    await put('src/a.ts', 'export const a = 2;\n');
+    const [plain, ignoring] = await Promise.all([
+      executeGit(root, [...NUMSTAT_ARGS, 'HEAD', '--']),
+      executeGit(root, [...NUMSTAT_ARGS, ...IGNORING_WHITESPACE_ARGS, 'HEAD', '--']),
+    ]);
+
+    expect(
+      classifyWhitespaceOnly(['App/App.csproj', 'src/a.ts'], plain.stdout, ignoring.stdout),
+    ).toEqual(['App/App.csproj']);
   });
 });
 

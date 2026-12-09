@@ -12,6 +12,7 @@ import {
   ownerStateUncommitted,
   assertDeclaredPathsShape,
   assertFinishAttribution,
+  detectedChangedPaths,
   type AttributionFacts,
 } from './attribution';
 
@@ -23,9 +24,23 @@ export {
   type DirtyPathFact,
 } from './attribution';
 
-/** The changed files an agent finish proposal declares (`changes.paths`, B3 rule 4). */
+/**
+ * The changed files an agent finish proposal declares (`changes.paths`, B3 rule 4); an empty list
+ * declares that the attempt changed none.
+ */
 export interface AgentDeclaredChanges {
   readonly paths: readonly string[];
+}
+
+/**
+ * The changed files an agent finish is judged with: `declared` by the agent, or (no declaration)
+ * `detected` from the checkout; `paths` sorted; `facts` the checkout as read (`undefined` with Git
+ * off: nothing is detected, judged or committed, so a detected set is empty).
+ */
+export interface AgentFinishChanges {
+  readonly source: 'declared' | 'detected';
+  readonly paths: readonly string[];
+  readonly facts: AttributionFacts | undefined;
 }
 
 export interface AgentTurnAdmissionInput {
@@ -192,4 +207,37 @@ export async function assertAgentFinishAttribution(
   }
 
   return facts;
+}
+
+/**
+ * The changed files of an agent finish proposal, read once from the checkout: the declared paths
+ * (their shape checked first), or with none declared the detected set (`detectedChangedPaths`). Judge
+ * them with {@link judgeAgentFinishChanges}.
+ */
+export async function resolveAgentFinishChanges(
+  dependencies: Pick<AgentAttemptDependencies, 'boundary'>,
+  workspaceId: string,
+  declared: readonly string[] | undefined,
+): Promise<AgentFinishChanges> {
+  if (declared !== undefined) {
+    assertDeclaredPathsShape(declared);
+  }
+
+  const facts = await dependencies.boundary.facts(workspaceId);
+  if (declared !== undefined) {
+    return { source: 'declared', paths: [...declared].sort(), facts };
+  }
+
+  return {
+    source: 'detected',
+    paths: facts === undefined ? [] : detectedChangedPaths(facts),
+    facts,
+  };
+}
+
+/** The attribution checks of an agent finish on the changes resolved for it (nothing with Git off). */
+export function judgeAgentFinishChanges(changes: AgentFinishChanges): void {
+  if (changes.facts !== undefined) {
+    assertFinishAttribution(changes.facts, changes.paths);
+  }
 }

@@ -298,6 +298,10 @@ describe('agent brief', () => {
     expect(brief).toContain('This step has one result: finish it without `--result`.');
     expect(brief).toContain('This attempt in `workflow finish`: `--step draft --attempt 1`.');
     expect(brief).toMatch(/workflow finish S1 --step <step-id> --attempt <number> \[--feedback/);
+    // SpecFlow takes the changed files; an explicit list is optional and validated.
+    expect(brief).not.toMatch(/`nevo-specflow workflow finish [^`]*--changed/);
+    expect(brief).toContain('SpecFlow takes the files you changed outside SpecFlow itself');
+    expect(brief).toContain('an explicit list must match the changed files exactly');
   });
 });
 

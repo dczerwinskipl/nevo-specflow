@@ -135,8 +135,11 @@ started is never changed by the agent: the refusal says so, and to drop it the a
 ### D12 — A finish proposal finalized with the claim settlement
 
 The agent submits the owner's finish input plus the files it changed outside SpecFlow
-(`changes.paths`). The Engine validates it completely with an owner's finish rules and the
-attribution checks, and records it in the attempt's local journal; nothing in the execution store
+(`changes.paths`; without them the Engine takes the changed files it detects, the set an explicit
+list must equal, and names them in its answer: every dirty file outside SpecFlow's folders the
+Engine did not write, whoever changed it; an explicit list or an explicit none is the strict form).
+The Engine validates it completely with an owner's finish rules and the attribution checks, and
+records it in the attempt's local journal; nothing in the execution store
 changes during the Turn. Same proposal again is a replay; a different one replaces it while not
 finalized; a proposal of an earlier or stopped Turn is refused.
 

@@ -150,7 +150,7 @@ export function createWorkflowCommand(context: WorkflowCommandContext): Command 
     workflow
       .command('context')
       .description(
-        'Show what the active attempt works from: documents, document types and the Task context as references with digests (read-only)',
+        'Show what the active attempt works from: the handoff from the previous step, documents, document types and the Task context as references with digests (read-only)',
       ),
   ).action(async (specId: string, options: CommonOptions) => {
     await run(options, 'read', async ({ engine, workflow: dependencies }) => {

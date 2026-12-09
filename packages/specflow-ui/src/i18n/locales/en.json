@@ -1855,7 +1855,8 @@
     "sendFailure": {
       "unconfirmed": "SpecFlow got no answer, so it does not know whether the message arrived. Retry sends the same message; it will not run twice.",
       "too-long": "The message is too long. Shorten it and send again.",
-      "TURN_CONFLICT": "An agent or a specification change is writing to this project right now. Your message is kept; send it again when that work finishes.",
+      "TURN_CONFLICT": "An agent or a specification change is writing to this checkout right now. Your message is kept; send it again when that work finishes.",
+      "checkout-write-locked-no-readonly": "Another agent is writing to this checkout, and this provider does not support read-only mode. Your message is kept; send it again when that work finishes.",
       "PROVIDER_UNAVAILABLE": "The agent's provider is not available right now. Your message is kept; send it again once the provider is available.",
       "PROVIDER_AUTH_REQUIRED": "The provider needs you to sign in again (for Claude, in the Claude CLI). Your message is kept; send it again after signing in.",
       "MODEL_UNSUPPORTED": "The chosen model is not available. Pick another model and send again.",
@@ -1867,6 +1868,11 @@
       "agent-attempt-refused": "The agent cannot continue this attempt now, so nothing was sent. Your message is kept; the specification's Now says why.",
       "agent-outcome-unknown": "SpecFlow cannot tell whether the agent's last Turn is still running, so nothing was sent. Use Check outcome in the specification's Now first, then send again. Your message is kept.",
       "refused": "The message was not sent. Your message is kept; try again, or change the model or work mode."
+    },
+    "checkoutWriteLock": {
+      "readOnly": "Read-only mode for next message: another agent is modifying this checkout. You can continue the conversation, but file changes are temporarily unavailable.",
+      "activeTurnReadOnly": "This turn is running in read-only mode. File changes are disabled for this turn.",
+      "noReadOnly": "Writes temporarily locked: another agent is modifying this checkout, and this provider does not support read-only mode."
     },
     "savedRequestUnreadable": "Saved request can't be read",
     "savedRequestUnreadableBody": "This browser kept a request that could not be read. It may already have been applied. Discarding it lets you send a new one.",
@@ -2163,7 +2169,8 @@
       "claude-policy-check-failed": "SpecFlow could not check Claude's settings on this computer. Try again; if it keeps failing, restart the Runtime.",
       "project-busy": "The agent did not start: another SpecFlow operation was changing the project at that moment. Nothing was written. Try again.",
       "execution-workspace-unavailable": "The agent did not start: the workspace it was started for was not available (moved, removed or no longer bound to this specification). Nothing was written. Check the workspace, then try again.",
-      "TURN_CONFLICT": "Another agent or a specification change is still writing to this project. Wait until it finishes, or check the outcome of a Turn whose outcome is unknown, then send the message again.",
+      "checkout-write-locked-no-readonly": "Another agent is still writing to this checkout, and this provider does not support read-only mode. Wait until that work finishes, then send the message again.",
+      "TURN_CONFLICT": "Another agent or a specification change is still writing to this checkout. Wait until it finishes, or check the outcome of a Turn whose outcome is unknown, then send the message again.",
       "PROCESS_STOPPED": "The agent process stopped before SpecFlow could record how the Turn ended.",
       "failed": "The agent could not finish this Turn.",
       "cancelled": "The agent was stopped before it finished.",

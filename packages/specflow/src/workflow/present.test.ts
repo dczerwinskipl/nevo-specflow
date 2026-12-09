@@ -422,6 +422,40 @@ describe('contextLines', () => {
       '  instructions (optional): Be brief.',
     ]);
   });
+
+  it('shows the whole handoff: where it came from, its artifacts and every line of its feedback', () => {
+    const base = { subject, step: { id: 'implement', title: 'Implement' }, attempt: 2 };
+    const transition = {
+      ...base,
+      handoff: {
+        kind: 'transition',
+        from: { step: 'review', attempt: 1 },
+        transition: 'changes',
+        result: 'fail',
+        feedback: 'Fix A.\nFix B.',
+        artifacts: ['src/a.ts'],
+      },
+      handoffNames: { fromTitle: 'Review' },
+    } as unknown as Parameters<typeof contextLines>[0];
+    const returned = {
+      ...base,
+      handoff: { kind: 'return', at: 'T' },
+    } as unknown as Parameters<typeof contextLines>[0];
+
+    expect(contextLines(transition)).toEqual([
+      'Context: Task build, step Implement (implement) (attempt 2)',
+      'Handoff: from step Review (review) attempt 1, transition changes, result fail',
+      'Artifacts:',
+      '  src/a.ts',
+      'Feedback:',
+      '  Fix A.',
+      '  Fix B.',
+    ]);
+    expect(contextLines(returned).slice(1)).toEqual([
+      'Handoff: returned to this step at T',
+      'Feedback: none',
+    ]);
+  });
 });
 
 describe('an agent result that waits for the owner (D17)', () => {

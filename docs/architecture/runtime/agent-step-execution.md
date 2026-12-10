@@ -279,7 +279,8 @@ the attempt and are committed by SpecFlow, so the agent never edits, reverts or 
 **Sections.** The brief is an ordered list of sections with stable ids (`BRIEF_SECTION_IDS`:
 `header`, `purpose`, `step-instructions`, `archetype`, `role`, `task`, `dependencies`, `handoff`,
 `previous-attempt`, `task-context`,
-`documents`, `document-registration`, `task-types`, `tasks`, `repository-instructions`,
+`documents`, `document-registration`, `task-types`, `tasks`, `notes`, `notes-handling`,
+`repository-instructions`,
 `repository-knowledge`, `operations-allowed`, `operations-syntax`, `finishing`, `draft-tasks`,
 `rules`; the request appends `owner-answers` and `owner-messages`). Only `header` and
 `finishing` are attempt-specific (the attempt number and the attempt's `--step` and `--attempt`;
@@ -291,6 +292,16 @@ type catalogue, the template ids and what the Specification archetype requires
 (`document-registration`) only for a Specification subject whose scope may register or classify a
 document; a Task subject with that scope gets one line pointing to `workflow context` for the types;
 neither when the scope may not register or classify. The scope itself never changes with this.
+
+**Agent notes.** `notes` shows the agent notes of the step context (`StepContext.notes`, ADR 0032
+"Delivery to agents"): for a Task step the notes about its Task, for a Specification step every note
+of the Specification; the open ones (with why one is open again: reopened with its reason, its
+resolution's Task removed or cancelled, or a conflict) and those an earlier agent attempt of this
+run resolved or rejected. `notes-handling` holds the owner's instructions verbatim and the forms of
+`notes list`, `notes read` and the note changes the scope admits; it is rendered only when the scope
+may resolve and reject notes and `notes` is present. `finishing` adds one line counting the open
+notes in scope; it is a reminder, not a gate. Ad-hoc Turns get no brief: `nevo-specflow notes
+--help` carries the same instructions and forms.
 
 **Nothing cut silently.** The handoff is rendered as fields (from step, result, transition,
 artifacts, feedback), never raw JSON. Its feedback is never cut (its budget is the stored feedback

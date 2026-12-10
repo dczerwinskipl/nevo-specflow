@@ -298,7 +298,9 @@ export function createDocumentsCommand(context: DocumentsCommandContext): Comman
   writing(
     documents
       .command('add')
-      .description('Create a document from text (--content-file or --stdin) or from a template')
+      .description(
+        'Create a document from text (--content-file or --stdin) or from a template; an observation for the owner is an agent note ("notes add"), not a document',
+      )
       .argument('<spec-id>', 'Specification UUID')
       .option(
         '--path <path>',

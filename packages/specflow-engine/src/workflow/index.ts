@@ -298,6 +298,12 @@ export type {
   TransitionDescription,
 } from './operations/step-context';
 export { PRIOR_WORK_BRIEF_LIMITS } from './operations/prior-work';
+export {
+  type StepNote,
+  type StepNoteDecision,
+  type StepNoteOpenAgain,
+  type StepNotes,
+} from './notes/step-notes';
 export type {
   EarlierHandoff,
   HandoffTrailEntry,

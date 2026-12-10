@@ -254,6 +254,78 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
       }
     ]
   },
+  "notes list": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      }
+    ],
+    "options": [
+      {
+        "flags": "--status <status>",
+        "long": "--status",
+        "required": false,
+        "description": "Only the notes in this status"
+      },
+      {
+        "flags": "--target-task <task-id>",
+        "long": "--target-task",
+        "required": false,
+        "description": "Only the notes about this Task"
+      },
+      {
+        "flags": "--specification",
+        "long": "--specification",
+        "required": false,
+        "description": "Only the notes about the whole Specification"
+      },
+      {
+        "flags": "--project-root <path>",
+        "long": "--project-root",
+        "required": false,
+        "description": "Require this verified Project Home root"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the result as JSON"
+      }
+    ]
+  },
+  "notes read": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      },
+      {
+        "name": "note-id",
+        "required": true,
+        "variadic": false,
+        "description": "Note id"
+      }
+    ],
+    "options": [
+      {
+        "flags": "--project-root <path>",
+        "long": "--project-root",
+        "required": false,
+        "description": "Require this verified Project Home root"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the result as JSON"
+      }
+    ]
+  },
   "docs get": {
     "arguments": [
       {

@@ -15,7 +15,9 @@ summary: >
   never decided by timestamp. Agents change notes through the broker (`notes.resolve`,
   `notes.reject`, `notes.reopen`, `notes.retarget`) within their scope; the owner through HTTP and
   the CLI. Event files are committed exactly like note files, so an `implemented` resolution is
-  trustworthy only when it was committed by its attempt's commit together with the fix.
+  trustworthy only when it was committed by its attempt's commit together with the fix. An agent
+  attempt's brief carries the notes in its scope and the owner's handling instructions (S3); an
+  ad-hoc Session gets them from `notes --help`.
 related:
   - adr.0031-agent-notes
   - adr.0026-agent-step-execution
@@ -34,8 +36,8 @@ Current. Owner decisions of the agent notes management initiative (#350), slice 
 (D1–D7, P1–P5). It **amends** [ADR 0031](0031-agent-notes.md): a note is no longer only "create
 only, no status"; the note file itself stays immutable and readable unchanged, and its lifecycle is
 recorded beside it. It also amends ADR 0026's attempt scope and D11b ad-hoc scope (four more
-operations each). How notes reach agent briefs (S3) and how the owner handles them in the UI (S2) are
-not part of this decision.
+operations each). How the owner handles notes in the UI (S2) is not part of this decision; how
+notes reach agents (S3, same day) is recorded under "Delivery to agents" below.
 
 ## Context
 
@@ -72,7 +74,7 @@ tell open observations from handled ones.
 task-cancelled, taskId, taskTitle?}`, the title the Task has now while it is registered, else the
    one the resolution stored): a derived reopen, computed at read time, never written. The state keeps
    the event that decided the status, so the owner sees the note as handled once and open again,
-   never as if it was never handled. Filters, counts, validation (and later brief selection) use the
+   never as if it was never handled. Filters, counts, validation and brief selection use the
    effective status. The Specification snapshot is read for this only when a note has a Task
    resolution.
 3. **Retarget does not close (P1).** Moving a note to a Task (`notes edit --target-task`) keeps its
@@ -155,6 +157,37 @@ existing commit paths:
 - **Manual discard.** A `git restore`/`git clean` or a manual worktree removal can lose an
   uncommitted event, as ADR 0031 accepts for notes; the note then reads as before the change.
 
+## Delivery to agents (S3)
+
+Owner decisions D5 and P4 of #350 (2026-12-10). Notes reach an agent as data the Engine compiles,
+never through archetype prompts, and notes stay non-blocking: no gate, no attention item.
+
+1. **Step context.** `StepContext.notes` (`workflow/notes/step-notes.ts`, `selectStepNotes`) is
+   compiled with the step context (`stepContextInSection`), so a Turn's brief, `workflow brief` and
+   `workflow context` agree. Selection is structural: a Task step gets the notes whose effective
+   target is its Task; a Specification step every note of the Specification (its scope may change
+   them all). Two groups by effective status: _open_ (a derived reopen and an unresolved conflict
+   included, each with why it is open again), and _resolved in the work under review_: a `done` or
+   `rejected` note whose deciding event an agent attempt of **this run before the current attempt**
+   recorded. The window is the run's whole history before the attempt, so a review run again after
+   requested changes still sees what the first implementation attempt resolved (P4); the owner's and
+   ad-hoc Turns' changes are not work under review. Each group keeps 20 entries and counts the rest.
+2. **Brief sections.** `notes` (after `tasks`): each entry with its id, kind, title, target, source,
+   recording date, why it is open again, refs and its observation cut at 1000 characters (resolved
+   ones with the resolution, its Task, refs, the attempt and the reason), in a fence, 8000 + 4000
+   characters, the rest counted with the exact `notes list` read. `notes-handling`: the owner's
+   instructions verbatim (`AGENT_NOTES_HANDLING_INSTRUCTIONS`) and the forms of `notes list|read`
+   and of the changes the scope admits; only when the scope may resolve and reject notes and the
+   `notes` section is present. `finishing` gets one line counting the open notes in scope. Both are
+   ordinary incremental sections: resent with the updated mark when a note changes, withdrawn by
+   name when none is left. The bound context digest is unchanged, so a note change never refuses a
+   Turn retry.
+3. **Ad-hoc Sessions** get no brief (a Session's ad-hoc Turn carries the owner's text only). Their
+   guidance is the CLI itself: `nevo-specflow notes --help` prints the same owner instructions and
+   every note command form, the `notes` group's description and `specs documents add` say an
+   observation is a note, not a document, and `notes list <spec> --status open` lists the open ones.
+   No new delivery mechanism is added for them.
+
 ## Consequences
 
 - Stored notes read unchanged; a list read costs one file per note and per event. Measured on a
@@ -163,4 +196,6 @@ existing commit paths:
   at 2000 notes × 2 events. Reading the files in parallel roughly halves it; not done until needed.
 - An identical change repeated by the CLI in the same agent Turn (the same content, so the same
   request id) replays the earlier event; after a reopen, the reason must differ to resolve again.
-- Delivery to briefs (S3) and the owner's handling in the Overview (S2) build on this state.
+- Delivery to agents (S3) is built on this state; the owner's handling in the UI (S2) too.
+- A Turn reads the notes once per brief (one file per note and event); `workflow finish` never checks
+  them.

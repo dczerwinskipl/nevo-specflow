@@ -1,6 +1,7 @@
 import {
   AGENT_COMMAND_USAGE,
   AGENT_COMMANDS,
+  AGENT_NOTE_COMMANDS,
   AGENT_SCRATCH_DIRECTORY,
   type AgentFormContext,
 } from '@nevo/specflow-contracts/runtime';
@@ -75,6 +76,24 @@ export function readOperations(context: AgentFormContext): readonly BriefOperati
   return Object.entries(AGENT_COMMANDS)
     .filter(([, entry]) => entry.placement === 'read')
     .flatMap(([path]) => operationOf(path, context) ?? []);
+}
+
+/**
+ * The agent note commands this Turn may run, in the table's order: the reads, and each change only
+ * when the scope admits its operation (`notes-handling`).
+ */
+export function noteOperations(
+  scope: AgentWriteScope,
+  context: AgentFormContext,
+): readonly BriefOperation[] {
+  return AGENT_NOTE_COMMANDS.flatMap((path) => {
+    const operation = AGENT_COMMANDS[path]?.operation;
+    if (operation !== undefined && !scope.operations.includes(operation)) {
+      return [];
+    }
+
+    return operationOf(path, context) ?? [];
+  });
 }
 
 /**

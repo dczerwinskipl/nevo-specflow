@@ -122,8 +122,18 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     purpose:
       'Print the full brief of this Turn, every section included (when this conversation no longer holds a section SpecFlow left out as delivered earlier).',
   },
-  'notes list': { placement: 'read' },
-  'notes read': { placement: 'read' },
+  'notes list': {
+    placement: 'read',
+    form: (c) =>
+      `notes list ${c.specId} [--status (open | done | rejected | all)] [--target-task <task-id> | --specification]`,
+    purpose:
+      "List the Specification's agent notes with their status and what they are about (open includes a note that needs handling again).",
+  },
+  'notes read': {
+    placement: 'read',
+    form: (c) => `notes read ${c.specId} <note-id>`,
+    purpose: 'Read one agent note whole: its observation, status, resolution and history.',
+  },
   'project inspect': { placement: 'read' },
   'definitions list': { placement: 'read' },
   'definitions show': { placement: 'read' },
@@ -252,6 +262,24 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
       'Propose the result of your attempt once its work is done. SpecFlow takes the files you changed outside SpecFlow and lists them in its answer. It is applied after you stop.',
   },
 };
+
+/**
+ * The owner's instructions for handling agent notes (#350, owner decision of 2026-12-10), verbatim:
+ * the agent brief's "Handling agent notes" section and the `notes` command's help show exactly this
+ * text. Do not reword it.
+ */
+export const AGENT_NOTES_HANDLING_INSTRUCTIONS =
+  'When working on a Specification or Task, process relevant open notes within your authorized scope. – If you implement a fix addressing a note, resolve the note with a description of the change and supporting evidence. – If you create or update a Task that explicitly covers a note, resolve the note and reference that Task. – If you verify that a note has already been addressed, resolve it with evidence. – Reject invalid or intentionally declined notes with an explicit reason, subject to owner approval boundaries. – Leave a note open only when it has not been addressed or transferred into an actionable Task. Do not leave addressed notes open. Record their resolution before finishing your workflow step. Note changes must follow the existing commit policy.';
+
+/** The agent note commands, in the order the brief and the `notes` help list them. */
+export const AGENT_NOTE_COMMANDS = [
+  'notes list',
+  'notes read',
+  'notes resolve',
+  'notes reject',
+  'notes reopen',
+  'notes edit',
+] as const;
 
 const pathsOf = (placement: AgentCommandPlacement): ReadonlySet<string> =>
   new Set(

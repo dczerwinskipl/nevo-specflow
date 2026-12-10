@@ -168,8 +168,9 @@ function attemptSource(
  *   document writes (automatic commits on: the document queue commits it; off: it stays in the
  *   uncommitted-changes ledger and the next owner commit of execution state takes it).
  *
- * - Idempotent by `noteId`: the same request again returns the stored note (`replayed`); other
- *   content under that id is refused `WORKFLOW_NOTE_EXISTS`.
+ * - Idempotent by `noteId`: the same request again returns the stored note (`replayed`), first
+ *   finishing the note's change if it stopped midway (the store's pending journal, published and
+ *   recorded once); other content under that id is refused `WORKFLOW_NOTE_EXISTS`.
  * - An attempt's note only from the attempt's agent, while its attempt is active
  *   (`WORKFLOW_ATTEMPT_MISMATCH`); never for a Specification whose workflow ended
  *   (`WORKFLOW_SPECIFICATION_ENDED`).
@@ -191,6 +192,12 @@ export function addAgentNote(
     const existing = notes.find((note) => note.id === noteId);
     if (existing !== undefined) {
       if (sameNote(existing, turn, input)) {
+        // Reads overlay a pending journal: a note whose change stopped before its files or its
+        // commit record were in place is finished here, as the next change would (once, same id).
+        if (await dependencies.holds.pendingExecutionChange(specId)) {
+          await dependencies.store.apply(specId, {});
+        }
+
         return { kind: 'replayed', note: existing };
       }
 

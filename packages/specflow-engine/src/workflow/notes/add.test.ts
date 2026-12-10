@@ -1,3 +1,7 @@
+import { mkdir, mkdtemp, readdir, realpath, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
 import { AGENT_NOTES_PER_SPECIFICATION_MAX } from '@nevo/specflow-contracts/documents';
 import { beforeAll, describe, expect, it } from 'vitest';
 
@@ -16,6 +20,9 @@ import {
 } from '../operations/operations.test-support';
 import type { AgentActor } from '../state/model';
 import { parseAgentNote, serializeAgentNote } from '../state/note-codec';
+import { createFilesystemWorkflowStoreForTest } from '../state/filesystem-store';
+import { hasPendingExecutionChange } from '../state/pending-task-change';
+import type { ExecutionChange, ExecutionStateCommits } from '../state/store';
 import { agentNote } from '../state/store-contract.test-support';
 import { addAgentNote, type AgentNoteTurn } from './add';
 import { listAgentNotes, readAgentNote } from './read';
@@ -298,5 +305,118 @@ describe('addAgentNote', () => {
         source: { kind: 'session', sessionId: 'session-2', step: 'implement' } as never,
       }),
     ).toThrow(expect.objectContaining({ code: 'WORKFLOW_INPUT_INVALID' }) as Error);
+  });
+
+  describe('a replay of a note whose change stopped midway', () => {
+    const sessionTurn: AgentNoteTurn = {
+      kind: 'session',
+      specId: SPEC,
+      sessionId: 'session-chat',
+      actor: {
+        class: 'agent',
+        details: { provider: 'codex', model: 'gpt-5', sessionId: 'session-chat' },
+      },
+    };
+
+    it('finishes the stored change once (note file, commit record, journal) and replays', async () => {
+      const root = await realpath(await mkdtemp(join(tmpdir(), 'agent-note-replay-')));
+      try {
+        const stateRoot = join(root, 'state');
+        const specificationDirectory = join(root, 'checkout', 'specs', 'one');
+        await mkdir(specificationDirectory, { recursive: true });
+        // A commit policy that, like the document journal store, records an operation id once.
+        const recorded = new Map<string, readonly string[]>();
+        let records = 0;
+        const commits: ExecutionStateCommits = {
+          admit: (_specId, _paths, operationId) =>
+            Promise.resolve({
+              record: (_summary, writes) => {
+                records += 1;
+                if (!recorded.has(operationId)) {
+                  recorded.set(
+                    operationId,
+                    writes.map((write) => write.path),
+                  );
+                }
+
+                return Promise.resolve();
+              },
+            }),
+        };
+        const options = {
+          stateRoot,
+          specificationDirectory: () => Promise.resolve(specificationDirectory),
+          commits,
+        };
+        let stop = true;
+        // Stops after the journal is published, before the note file and its commit record.
+        const store = createFilesystemWorkflowStoreForTest(options, () =>
+          stop ? Promise.reject(new Error('stopped')) : Promise.resolve(),
+        );
+        const workflow = {
+          ...memoryDependencies(catalogue),
+          store,
+          holds: {
+            pendingExecutionChange: (specId: string) =>
+              hasPendingExecutionChange(stateRoot, specId),
+            operationInProgress: () => Promise.resolve(false),
+          },
+        };
+        const notes = () =>
+          readdir(join(specificationDirectory, '.execution', 'notes')).catch(() => []);
+
+        await expect(
+          addAgentNote(workflow, { turn: sessionTurn, noteId: NOTE_ID, input }),
+        ).rejects.toThrow('stopped');
+        expect(await hasPendingExecutionChange(stateRoot, SPEC)).toBe(true);
+        expect(await notes()).toEqual([]);
+        expect(records).toBe(0);
+
+        stop = false;
+        const replay = await addAgentNote(workflow, { turn: sessionTurn, noteId: NOTE_ID, input });
+        expect(replay).toMatchObject({ kind: 'replayed', note: { id: NOTE_ID } });
+        expect(await hasPendingExecutionChange(stateRoot, SPEC)).toBe(false);
+        expect(await notes()).toEqual([`${NOTE_ID}.yaml`]);
+        expect([...recorded]).toEqual([[NOTE_ID, [`.execution/notes/${NOTE_ID}.yaml`]]]);
+        expect(records).toBe(1);
+
+        // Once finished, another replay changes nothing.
+        expect(
+          (await addAgentNote(workflow, { turn: sessionTurn, noteId: NOTE_ID, input })).kind,
+        ).toBe('replayed');
+        expect(records).toBe(1);
+        expect(await notes()).toEqual([`${NOTE_ID}.yaml`]);
+      } finally {
+        await rm(root, { recursive: true, force: true });
+      }
+    });
+
+    it('finishes a pending change on an attempt’s replay too, and none when nothing is pending', async () => {
+      const workflow = await activeAttempt();
+      const added = await addAgentNote(workflow, { turn, noteId: NOTE_ID, input });
+      const applied: ExecutionChange[] = [];
+      let pending = true;
+      const spied = {
+        ...workflow,
+        holds: { ...workflow.holds, pendingExecutionChange: () => Promise.resolve(pending) },
+        store: {
+          ...workflow.store,
+          apply: (specId: string, change: ExecutionChange) => {
+            applied.push(change);
+
+            return workflow.store.apply(specId, change);
+          },
+        },
+      };
+
+      expect(await addAgentNote(spied, { turn, noteId: NOTE_ID, input })).toEqual({
+        kind: 'replayed',
+        note: added.note,
+      });
+      expect(applied).toEqual([{}]);
+      pending = false;
+      await addAgentNote(spied, { turn, noteId: NOTE_ID, input });
+      expect(applied).toEqual([{}]);
+    });
   });
 });

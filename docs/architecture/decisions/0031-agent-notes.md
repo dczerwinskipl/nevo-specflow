@@ -69,8 +69,9 @@ provider, model?}`. One immutable file per note: `<spec>/.execution/notes/<id>.y
    Session, actor) and the run's active attempt (step, attempt number, Task), and refuses a Turn whose
    attempt is no longer the active one (`WORKFLOW_ATTEMPT_MISMATCH`); for an ad-hoc Turn the binding
    names no attempt, and the source is its Session alone. The note id is the broker operation id,
-   so a retried request returns `replayed` and other content under the same id fails
-   `WORKFLOW_NOTE_EXISTS`. The target must be a registered Task; a terminal Specification refuses
+   so a retried request returns `replayed` (first finishing the note's store change if it stopped
+   midway, through the store's journal recovery: the note file and its commit record once, under
+   the same id) and other content under the same id fails `WORKFLOW_NOTE_EXISTS`. The target must be a registered Task; a terminal Specification refuses
    (`WORKFLOW_SPECIFICATION_ENDED`); an add is refused once the Specification holds 500 notes. Reads
    tolerate more (checkouts merged in parallel can hold more): the HTTP list returns at most 500,
    oldest first, with `total` counting every matching note.

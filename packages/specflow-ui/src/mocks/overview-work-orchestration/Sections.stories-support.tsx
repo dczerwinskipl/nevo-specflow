@@ -89,7 +89,12 @@ export function MockSessionsSection({
   const shown = sessions.slice(0, max);
 
   return (
-    <WorkspaceSection aria-labelledby={headingId} data-mock-section="sessions">
+    <WorkspaceSection
+      aria-labelledby={headingId}
+      data-mock-section="sessions"
+      data-mock-sessions-total={sessions.length}
+      data-mock-sessions-shown={unreadable ? 0 : shown.length}
+    >
       <WorkspaceSection.Header
         id={headingId}
         headingTag="h2"
@@ -381,7 +386,7 @@ export function DependsOnSection({
   );
 }
 
-/** Context (the Task view): what the agent reads, in order (Engine default, task.md first). */
+/** Context (the Task view): the Task's context paths in order (default context; no claim about the brief). */
 export function ContextSection() {
   const copy = useCopy();
   const rows = [

@@ -5360,6 +5360,60 @@
       ]
     },
     {
+      "id": "ideas.specflow-ui.overview-work-orchestration.design",
+      "type": "engineering",
+      "title": "Specification and Task Overview — work orchestration design (mock v4)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/design.md",
+      "read_when": [
+        "implementing the redesigned Specification or Task Overview",
+        "reviewing the Overview work-orchestration Storybook mock"
+      ],
+      "summary": "Design of the redesigned Specification Overview and Task Overview as rendered in the Storybook mock (v4): one NOW grammar, the owner decisions of 2026-12-10, the open O4/O5 variants, contract gaps and the doc impacts to apply during implementation.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration",
+        "product.specflow.ui.specification-overview"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "mobile",
+        "storybook-mock",
+        "design",
+        "tasks",
+        "sessions"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.task-scope",
+      "type": "engineering",
+      "title": "Task scope authority — summary vs task.md analysis",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/task-scope-analysis.md",
+      "read_when": [
+        "deciding whether task.md or the task summary holds a Task's scope"
+      ],
+      "summary": "Facts on how the agent brief, initial task.md generation and editing paths treat the task summary and task.md, with risks and owner questions.",
+      "related": [],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow",
+        "ai"
+      ],
+      "tags": [
+        "tasks",
+        "task-md",
+        "brief",
+        "overview"
+      ]
+    },
+    {
       "id": "ideas.specflow-ui.storybook-rework",
       "type": "engineering",
       "title": "Storybook rework — open follow-ups",

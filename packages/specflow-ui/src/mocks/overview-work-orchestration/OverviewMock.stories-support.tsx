@@ -9,6 +9,7 @@ import {
   AppWorkspaceProvider,
   Button,
   Icon,
+  IconButton,
   MarkdownDocument,
   actionVariantClasses,
   Typography,
@@ -21,9 +22,10 @@ import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow
 import type { AppLocale } from '../../i18n';
 import { productIcons } from '../../shared/product-icons';
 import { workspaceSectionDivider } from '../../shared/workspace-section';
-import { DisclosureToggle } from '../../shared/actions';
+import { Pencil } from 'lucide-react';
 import { CopyableIdentifier } from '../../shared/clipboard/CopyableIdentifier';
 import { mapWorkspaceResponse } from '../../features/specs/read-model/mapWorkspaceResponse';
+import { SpecificationActivityHistory } from '../../features/specs/workspace/activity/SpecificationActivityHistory';
 import { SpecificationSummarySection } from '../../features/specs/workspace/sections';
 import {
   WorkspaceProvider,
@@ -93,7 +95,7 @@ import {
  * Run with agent opens the real launch dialog, Finish opens the real dialog.
  */
 
-export type SecondaryPanel = 'workflow';
+export type SecondaryPanel = 'workflow' | 'history';
 
 export interface OverviewMockProps {
   readonly scenario: SpecScenario;
@@ -111,6 +113,8 @@ export interface OverviewMockProps {
   /** Width of the secondary column (CSS px). */
   readonly sidebar?: number;
   readonly secondary?: SecondaryPanel;
+  /** v4 task scope: the "Task scope" row starts expanded (task.md shown). */
+  readonly scopeOpen?: boolean;
   readonly git?: GitCase;
   /** The Commit panel is open (the Git blocker's repair target). */
   readonly commitOpen?: boolean;
@@ -400,6 +404,55 @@ function SpecOverview({
   );
 }
 
+/**
+ * v4 Task scope (owner's direction; authority still O5): one row, document icon and a link-style
+ * label that expands task.md in place, the edit pencil and the chevron on the right. Expanded:
+ * task.md rendered as markdown (Scope / Acceptance criteria / Out of scope) with a "task.md" caption.
+ */
+function TaskScope({ open, onToggle }: { readonly open: boolean; readonly onToggle: () => void }) {
+  const copy = useCopy();
+
+  return (
+    <div className="mt-2 grid gap-2 border-y border-divider" data-mock-scope="">
+      <div className="flex min-w-0 items-center gap-1">
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={onToggle}
+          className="flex min-h-10 min-w-0 flex-1 cursor-pointer items-center gap-2 rounded-control text-left text-body-md font-medium text-content-link hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring pointer-coarse:min-h-11"
+        >
+          <Icon name={productIcons.document.item} size="sm" className="text-content-secondary" />
+          <span className="min-w-0 truncate">{copy.taskScope}</span>
+        </button>
+        <IconButton
+          icon={Pencil}
+          size="sm"
+          variant="ghost"
+          aria-label={copy.editTaskScope}
+          className="pointer-coarse:size-11"
+        />
+        <IconButton
+          icon={open ? 'chevron-down' : 'chevron-right'}
+          size="sm"
+          variant="ghost"
+          aria-label={copy.taskScope}
+          aria-expanded={open}
+          onClick={onToggle}
+          className="pointer-coarse:size-11"
+        />
+      </div>
+      {open ? (
+        <div className="grid gap-1 pb-3" data-mock-scope-body="">
+          <MarkdownDocument source={T07_TASK_MD} />
+          <Typography as="p" variant="body-sm" className="font-mono text-content-muted">
+            {copy.taskMdCaption}
+          </Typography>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 /* ---------------------------------------------------------------------------------------------- */
 /* Task Overview                                                                                    */
 /* ---------------------------------------------------------------------------------------------- */
@@ -413,7 +466,7 @@ function TaskOverview({
 }) {
   const copy = useCopy();
   const { t } = useTranslation();
-  const [scopeOpen, setScopeOpen] = useState(false);
+  const [scopeOpen, setScopeOpen] = useState(props.scopeOpen ?? false);
   const scenario = props.scenario;
   const title = taskTitleOf(scenario, FOCUS_TASK);
   const groups = taskGroupsOf(scenario);
@@ -440,50 +493,36 @@ function TaskOverview({
           >
             {title}
           </Typography>
-          <Typography
-            variant="body-sm"
-            className="flex min-w-0 items-center gap-1.5 text-content-muted"
-          >
-            <Icon name={productIcons.task.item} size="sm" className="text-content-secondary" />
-            <span className="min-w-0">
-              <span className="font-medium text-content-secondary">
-                {t('taskAuthoring.page.kind')}
+          {/* v4 identity: title → type (with its key) → one-line summary → Task scope (task.md). */}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+            <Typography
+              variant="body-sm"
+              className="flex min-w-0 items-center gap-1.5 text-content-muted"
+            >
+              <Icon name={productIcons.task.item} size="sm" className="text-content-secondary" />
+              <span className="min-w-0">
+                <span className="font-medium text-content-secondary">
+                  {t('taskAuthoring.page.kind')}
+                </span>
+                {' · Backend'}
               </span>
-              {' · Backend'}
-            </span>
-          </Typography>
-          <CopyableIdentifier
-            value={FOCUS_TASK}
-            copyLabel="Copy key"
-            copiedLabel="Copied"
-            failedLabel="Copy failed"
-          />
+            </Typography>
+            <CopyableIdentifier
+              value={FOCUS_TASK}
+              copyLabel="Copy key"
+              copiedLabel="Copied"
+              failedLabel="Copy failed"
+            />
+          </div>
           {scenario === 'stale' ? (
             <div className="mt-2">
               <StaleNotice />
             </div>
           ) : null}
-          {/* O5 (open): the summary (task.yaml) leads; task.md, what the agent reads first, in place. */}
-          <Typography as="p" variant="body-md" className="mt-2 text-content-secondary">
+          <Typography as="p" variant="body-md" className="mt-1 text-content-secondary">
             {T07_SUMMARY}
           </Typography>
-          <div className="mt-1 grid gap-2" data-mock-scope="">
-            <DisclosureToggle
-              className="w-fit pointer-coarse:min-h-11"
-              expanded={scopeOpen}
-              onClick={() => setScopeOpen((open) => !open)}
-            >
-              {scopeOpen ? copy.hideTaskMd : copy.showTaskMd}
-            </DisclosureToggle>
-            {scopeOpen ? (
-              <div className="grid gap-2 border-l-2 border-border-subtle pl-3">
-                <MarkdownDocument source={T07_TASK_MD} />
-                <Typography as="p" variant="body-sm" className="text-content-muted">
-                  {copy.scopeNote}
-                </Typography>
-              </div>
-            ) : null}
-          </div>
+          <TaskScope open={scopeOpen} onToggle={() => setScopeOpen((open) => !open)} />
         </div>
       }
       main={[
@@ -604,18 +643,23 @@ function Screen(props: OverviewMockProps) {
   // with Back (mock-only stand-in for a stacked Secondary push).
   const { supportsSplit } = useWorkspaceCapabilities();
   const panelScreen = !supportsSplit && secondary !== undefined;
-  const panelBody = isTask ? (
-    <WorkflowInspector
-      openTasks={0}
-      steps={TASK_STEPS}
-      visited={taskVisitedOf(props.scenario)}
-      workflow={taskWorkflow}
-      current={focusWork?.step.id ?? 'implement'}
-      allowReturn={false}
-    />
-  ) : (
-    <WorkflowInspector openTasks={open.total - open.completed} />
-  );
+  const panelBody =
+    secondary === 'history' ? (
+      <div className="p-4">
+        <SpecificationActivityHistory specId={SPEC_ID} events={data?.activityEvents ?? []} />
+      </div>
+    ) : isTask ? (
+      <WorkflowInspector
+        openTasks={0}
+        steps={TASK_STEPS}
+        visited={taskVisitedOf(props.scenario)}
+        workflow={taskWorkflow}
+        current={focusWork?.step.id ?? 'implement'}
+        allowReturn={false}
+      />
+    ) : (
+      <WorkflowInspector openTasks={open.total - open.completed} />
+    );
 
   return (
     <WorkspaceProvider runtime={runtime}>
@@ -660,7 +704,9 @@ function Screen(props: OverviewMockProps) {
                     presentation: 'icon' as const,
                     label: 'Activity history',
                     direct: 'always' as const,
-                    onPress: () => undefined,
+                    pressed: secondary === 'history',
+                    onPress: () =>
+                      setSecondary((open) => (open === 'history' ? undefined : 'history')),
                   },
                 ]}
               />
@@ -687,7 +733,12 @@ function Screen(props: OverviewMockProps) {
           <AppWorkspace.Secondary
             open={secondary !== undefined}
             onOpenChange={(next) => !next && setSecondary(undefined)}
-            header={<WorkspaceHeader as="h2" title={copy.inspectorTitle} />}
+            header={
+              <WorkspaceHeader
+                as="h2"
+                title={secondary === 'history' ? copy.history : copy.inspectorTitle}
+              />
+            }
           >
             <AppContent>
               <AppWorkspaceBody padding="none" scroll="area">

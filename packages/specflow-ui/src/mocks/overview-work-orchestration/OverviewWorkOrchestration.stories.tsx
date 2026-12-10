@@ -4,7 +4,7 @@ import { OverviewMock } from './OverviewMock.stories-support';
 
 /*
  * PRESENTATION MOCK ONLY (docs/ideas/specflow-ui/overview-work-orchestration.md; design notes in the
- * owner's nevo-verify/overview-redesign/design-v3/design.md). Not production code: in-memory
+ * owner's nevo-verify/overview-redesign/design-v4/design.md (copy: docs/ideas/specflow-ui/overview-work-orchestration/design.md)). Not production code: in-memory
  * Runtime fakes, no tests, no Chromatic snapshots. Real Nevo UI and SpecFlow components wherever
  * one shows the same thing; the mock's own composition only where the redesign changes it.
  * The viewport decides the layout (screenshots are taken at the device widths).
@@ -52,11 +52,11 @@ export const Default: Story = {
     scenario: { control: 'select', options: SCENARIOS },
     view: { control: 'inline-radio', options: ['spec', 'task'] },
     heading: { control: 'inline-radio', options: ['section', 'none'] },
-    progressText: { control: 'inline-radio', options: ['a', 'b', 'c'] },
+    progressText: { control: 'inline-radio', options: ['a', 'b', 'c', 'd'] },
     tasksMode: { control: 'inline-radio', options: ['full', 'preview'] },
     tasksCollapsed: { control: 'inline-radio', options: ['done', 'done-waiting'] },
     mobileOrder: { control: 'inline-radio', options: ['sessions-first', 'tasks-first'] },
-    secondary: { control: 'inline-radio', options: [undefined, 'workflow'] },
+    secondary: { control: 'inline-radio', options: [undefined, 'workflow', 'history'] },
     git: { control: 'inline-radio', options: ['clean', 'dirty', 'commit-failed'] },
     locale: { control: 'inline-radio', options: ['en', 'pl'] },
     breakpoint: { control: { type: 'number', min: 700, max: 1600, step: 8 } },
@@ -164,6 +164,32 @@ export const TaskStale: Story = { ...capture, args: { view: 'task', scenario: 's
 export const TaskGitBlocker: Story = {
   ...capture,
   args: { view: 'task', scenario: 'git-blocker', git: 'dirty' },
+};
+
+/* v4 */
+export const SpecProgressPhaseBar: Story = { ...capture, args: { progressText: 'd' } };
+export const SpecProgressPhaseBarPolish: Story = {
+  ...capture,
+  args: { progressText: 'd', locale: 'pl' },
+};
+export const SpecProgressPhaseOnlyPolish: Story = {
+  ...capture,
+  args: { progressText: 'b', locale: 'pl' },
+};
+export const SpecLastCompletedManualOtherTask: Story = {
+  ...capture,
+  args: { scenario: 'manual-other' },
+};
+export const SpecLastCompletedSpecLevel: Story = { ...capture, args: { scenario: 'spec-latest' } };
+export const SpecHistoryOpen: Story = { ...capture, args: { secondary: 'history' } };
+export const SpecLongNamesWorkflowOpen: Story = {
+  ...capture,
+  args: { scenario: 'long-names', secondary: 'workflow' },
+};
+export const TaskScopeExpanded: Story = { ...capture, args: { view: 'task', scopeOpen: true } };
+export const TaskManualOtherTask: Story = {
+  ...capture,
+  args: { view: 'task', scenario: 'manual-other' },
 };
 
 /* Current production Overview over the same fixture (comparison baseline) */

@@ -389,6 +389,31 @@ session association and activity contract; agent/manual action hierarchy;
 whether Task needs an additional results section. Documents and Notes in
 secondary are a candidate within selected layout, not a hard invariant.
 
+### Owner decisions on the Storybook mock (2026-12-10)
+
+Decided against the reviewed mock (design and screenshots in
+[overview-work-orchestration/design.md](overview-work-orchestration/design.md)).
+These are redesign decisions for later implementation. They do not yet change
+the documented behavior of the current product.
+
+| Topic                           | Decision                                                                                                                                            |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Primary action                  | Run with agent is primary when the agent can run; manual work is secondary.                                                                         |
+| Tasks on Specification Overview | Full grouped list; only Done collapsed by default.                                                                                                  |
+| Layout                          | Main + Secondary from 1040 px content width, 320 px secondary column; verify the boundary (1039/1040/1041, hysteresis), open panels and long names. |
+| Next suggestions                | At most three in total, continuations of started tasks before fresh tasks.                                                                          |
+| NOW groups                      | Empty groups (Needs you, In progress, Next) are not rendered.                                                                                       |
+| Sessions                        | The collection keeps its most recent sessions even when NOW links to them.                                                                          |
+| Last completed                  | Latest actual completed execution across the specification and all its tasks, including manual work.                                                |
+| Documentation                   | Decisions stay in Ideas until implemented; normative UI docs change with the implementation.                                                        |
+
+Still open: the progress presentation during task execution (phase-only vs a
+compact workflow bar that emphasizes the task-execution phase without effort
+percentages) and task scope authority (direction: `task.md` holds the real
+scope, the summary is a short line for lists; pending analysis of the agent
+brief, initial `task.md` generation and existing tasks; no sync or migration
+without agreement).
+
 ## 12. Starting prompt
 
 > Use docs/ideas/specflow-ui/overview-work-orchestration.md as explicitly

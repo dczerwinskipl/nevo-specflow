@@ -72,7 +72,11 @@ export type SpecScenario =
   /** Two items need you (a confirmation and a question) while another agent works. */
   | 'several'
   /** T-07 approved: the Task is done (terminal). */
-  | 'terminal';
+  | 'terminal'
+  /** T-07's agent works; the latest completed work is yours, done by hand on another Task (T-13). */
+  | 'manual-other'
+  /** The latest completed work is the Specification's own step (you approved the added tasks). */
+  | 'spec-latest';
 
 type Group = 'in-progress' | 'ready' | 'waiting' | 'done';
 
@@ -413,6 +417,14 @@ export function worksOf(scenario: SpecScenario): readonly GapWork[] {
       ];
     case 'terminal':
       return [{ taskId: 'T-07', step: REVIEW, attempt: 2, state: 'done', at: ago(2) }, ...FRESH];
+    case 'manual-other':
+      return [
+        t07Attempt2('agent-working', 3),
+        { taskId: 'T-13', step: REVIEW, attempt: 1, state: 'ready-for-review', at: ago(5) },
+        fresh('T-08'),
+        fresh('T-12'),
+        fresh('T-14'),
+      ];
     default:
       return [REVIEWING, ...FRESH];
   }
@@ -934,13 +946,49 @@ export function lastCompletedOf(
         ...base,
       ];
       break;
+    case 'manual-other':
+      // Done by hand: actor You, no Session, no hand-off text, so no links.
+      items = [
+        {
+          subject: task('T-13'),
+          step: 'Implementation',
+          attempt: 1,
+          outcome: 'Ready for review',
+          tone: 'done',
+          actor: 'You',
+          at: ago(5),
+          commit: 'e5d21b7',
+          hasFeedback: false,
+        },
+        changesRequested(9),
+        ...base,
+      ];
+      break;
+    case 'spec-latest':
+      items = [
+        {
+          subject: { kind: 'specification' },
+          step: 'Approve the tasks',
+          attempt: 2,
+          outcome: 'Tasks approved',
+          tone: 'done',
+          actor: 'You',
+          at: ago(20),
+          hasFeedback: false,
+        },
+        ...base,
+      ];
+      break;
     default:
       items = base;
   }
 
+  // The latest completed execution across the whole Specification (any Task or the Specification).
+  const sorted = [...items].sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+
   return taskId === undefined
-    ? items
-    : items.filter((item) => item.subject.kind === 'task' && item.subject.taskId === taskId);
+    ? sorted
+    : sorted.filter((item) => item.subject.kind === 'task' && item.subject.taskId === taskId);
 }
 
 /* ---------------------------------------------------------------------------------------------- */
@@ -1381,18 +1429,26 @@ export function taskNotesOf(taskId: string): readonly AgentNoteEntry[] {
 /* Task scope (T-07)                                                                                */
 /* ---------------------------------------------------------------------------------------------- */
 
-/** `task.yaml` summary (metadata). */
+/** `task.yaml` summary (metadata): one line. */
 export const T07_SUMMARY =
-  'Publish session lifecycle events only after the store transaction commits, and replay the ones a crash left unpublished.';
+  'Publish session events only after the store commit; replay what a crash left unpublished.';
 
-/** `task.md` (the Task document the agent brief reads first). */
+/** `task.md` (the Task's scope document; a context path of the Task). */
 export const T07_TASK_MD = [
-  '## Goal',
-  'Session lifecycle events (created, turn finished, archived) are published only after the store transaction that records them has committed.',
-  '## Acceptance',
+  '## Scope',
+  'Session lifecycle events (`session.created`, `turn.finished`, `session.archived`) are written to an outbox table in the same store transaction that records the change. A publisher sends them after the commit and marks them sent.',
+  '',
+  '- Add the `session_outbox` table (id, event type, payload, created at, sent at).',
+  '- Write the outbox row inside `SessionStore.commit()`; publish from the outbox only.',
+  '- On startup, replay rows without `sent at`, oldest first, once.',
+  '',
+  '## Acceptance criteria',
   '- An event whose transaction rolls back is never published.',
-  '- After a crash between commit and publish, startup replays the unpublished events once.',
-  '- The outbox table is covered by the consistency checker (T-11).',
+  '- A crash between commit and publish loses no event: the next start publishes it exactly once.',
+  '- A test kills the process between commit and publish and checks the replay.',
+  '- The consistency checker (T-11) reports outbox rows older than 5 minutes.',
+  '',
   '## Out of scope',
-  'Migrating the association registry itself (T-09).',
+  '- Migrating the session association registry itself (T-09).',
+  '- Delivery to remote subscribers; events stay in-process.',
 ].join('\n');

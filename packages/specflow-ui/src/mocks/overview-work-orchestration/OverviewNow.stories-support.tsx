@@ -7,6 +7,7 @@ import {
   Icon,
   InformationList,
   InlineNote,
+  ProgressDistribution,
   Spinner,
   Typography,
   cn,
@@ -18,12 +19,16 @@ import { formatRelativeTime, useNow } from '../../shared/operations/panel/relati
 import { productIcons } from '../../shared/product-icons';
 import { SessionProviderIcon } from '../../features/sessions';
 import { WorkspaceSection } from '../../shared/workspace-section';
-import { TaskProgress } from '../../features/tasks/execution/progress/TaskProgress';
+import {
+  TaskProgress,
+  taskProgressParts,
+} from '../../features/tasks/execution/progress/TaskProgress';
 import { StepProgress } from '../../features/tasks/execution/progress/StepProgress';
 import { stepTrack } from '../../features/tasks/execution/presentation';
 import { useCopy } from './copy.stories-support';
 import {
   FOCUS_TASK,
+  SPEC_STEPS,
   groupOfState,
   lastCompletedOf,
   progressOf,
@@ -142,10 +147,22 @@ export function primaryKeyOf(
     return `row:${progress.taskId}`;
   }
 
-  const start = works.find((work) => groupOfState(work.state) === 'next');
+  const start = nextOf(works)[0];
 
   return start ? `row:${start.taskId}` : undefined;
 }
+
+/**
+ * O6 = A: Next suggests at most 3 in total, continuations of started Tasks (after feedback, ready
+ * for review) before fresh starts; plan order within each.
+ */
+const continuation = (work: GapWork) =>
+  work.state === 'ready-after-feedback' || work.state === 'ready-for-review';
+export const nextOf = (works: readonly GapWork[]) => {
+  const next = works.filter((work) => groupOfState(work.state) === 'next');
+
+  return [...next.filter(continuation), ...next.filter((work) => !continuation(work))];
+};
 
 export const outcomeHoldOf = (works: readonly GapWork[]) =>
   works.find((work) => work.state === 'unknown')?.taskId;
@@ -256,15 +273,18 @@ function Facts({
 function Group({
   label,
   count,
+  trailing,
   children,
 }: {
   readonly label: string;
   readonly count?: number;
+  /** v4: the group's own link on its label line ("All ready tasks"), not a line of its own. */
+  readonly trailing?: ReactNode;
   readonly children: ReactNode;
 }) {
   return (
     <section className="grid min-w-0 gap-0.5" aria-label={label}>
-      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2">
         <Typography as="h3" variant="label-sm" className="text-content-secondary">
           {label}
         </Typography>
@@ -273,6 +293,7 @@ function Group({
             {count}
           </Typography>
         ) : null}
+        {trailing ? <span className="ml-auto text-body-sm">{trailing}</span> : null}
       </div>
       <ul className="grid min-w-0">{children}</ul>
     </section>
@@ -555,26 +576,36 @@ export function LastCompleted({
               </span>
             }
             {...(showSubject && taskId ? { onOpen: () => handlers.onOpenTask(taskId) } : {})}
+            {...(item.sessionId || item.hasFeedback
+              ? {
+                  actions: (
+                    // Only links that exist: a manual completion has no Session (and no
+                    // hand-off text unless one was written).
+                    <span className="flex flex-wrap gap-x-5 text-body-sm">
+                      {item.sessionId ? (
+                        <TextAction
+                          chevron="navigate"
+                          className={touch}
+                          onClick={() => handlers.onOpenSession(item.sessionId!)}
+                        >
+                          {copy.openSession}
+                        </TextAction>
+                      ) : null}
+                      {item.hasFeedback ? (
+                        <TextAction
+                          chevron="navigate"
+                          className={touch}
+                          onClick={handlers.onOpenFeedback}
+                        >
+                          {copy.viewFeedback}
+                        </TextAction>
+                      ) : null}
+                    </span>
+                  ),
+                }
+              : {})}
           />
         </ul>
-        {item.sessionId || item.hasFeedback ? (
-          <div className="flex flex-wrap gap-x-5 pl-8 text-body-sm">
-            {item.sessionId ? (
-              <TextAction
-                chevron="navigate"
-                className={touch}
-                onClick={() => handlers.onOpenSession(item.sessionId!)}
-              >
-                {copy.openSession}
-              </TextAction>
-            ) : null}
-            {item.hasFeedback ? (
-              <TextAction chevron="navigate" className={touch} onClick={handlers.onOpenFeedback}>
-                {copy.viewFeedback}
-              </TextAction>
-            ) : null}
-          </div>
-        ) : null}
       </div>
     );
   };
@@ -584,21 +615,23 @@ export function LastCompleted({
       className="grid min-w-0 gap-1.5 border-t border-divider pt-3"
       data-now-last-completed=""
     >
-      <Typography as="h3" variant="label-sm" className="text-content-secondary">
-        {copy.lastCompleted}
-      </Typography>
+      <div className="flex min-w-0 flex-wrap items-center gap-x-2">
+        <Typography as="h3" variant="label-sm" className="text-content-secondary">
+          {copy.lastCompleted}
+        </Typography>
+        {items.length > 1 ? (
+          <DisclosureToggle
+            className={cn('ml-auto w-fit text-body-sm', touch)}
+            expanded={expanded}
+            onClick={() => setExpanded((open) => !open)}
+          >
+            {expanded ? copy.hideEarlier : copy.earlierResults(items.length - 1)}
+          </DisclosureToggle>
+        ) : null}
+      </div>
       <InformationList aria-label={copy.lastCompleted} className="grid gap-2">
         {visible.map(row)}
       </InformationList>
-      {items.length > 1 ? (
-        <DisclosureToggle
-          className={cn('w-fit', touch)}
-          expanded={expanded}
-          onClick={() => setExpanded((open) => !open)}
-        >
-          {expanded ? copy.hideEarlier : copy.earlierResults(items.length - 1)}
-        </DisclosureToggle>
-      ) : null}
     </section>
   );
 }
@@ -627,7 +660,7 @@ function NowFrame({
   onOpenWorkflow,
   children,
 }: {
-  readonly heading: 'section' | 'none';
+  readonly heading: 'section' | 'none' | 'phase';
   readonly headingId: string;
   readonly onOpenWorkflow: () => void;
   readonly children: ReactNode;
@@ -680,7 +713,11 @@ function WorkGroups({
   return (
     <>
       {order.map((group) => {
-        const members = works.filter((work) => groupOfState(work.state) === group);
+        const members =
+          group === 'next'
+            ? nextOf(works)
+            : works.filter((work) => groupOfState(work.state) === group);
+        // An empty group never renders (no label without rows).
         if (members.length === 0) {
           return null;
         }
@@ -690,7 +727,19 @@ function WorkGroups({
 
         return (
           <div key={group} className="grid gap-1">
-            <Group label={groupLabel(copy, group)} count={members.length}>
+            <Group
+              label={groupLabel(copy, group)}
+              count={members.length}
+              {...(hidden > 0
+                ? {
+                    trailing: (
+                      <TextAction chevron="navigate" className={touch} onClick={onAllReady}>
+                        {copy.allReady}
+                      </TextAction>
+                    ),
+                  }
+                : {})}
+            >
               {shown.map((work) => (
                 <WorkItemRow
                   key={work.taskId}
@@ -703,14 +752,6 @@ function WorkGroups({
                 />
               ))}
             </Group>
-            {hidden > 0 ? (
-              <p className="pl-8 text-body-sm">
-                <span className="text-content-muted">{copy.moreReady(hidden)} · </span>
-                <TextAction chevron="navigate" className={touch} onClick={onAllReady}>
-                  {copy.allReady}
-                </TextAction>
-              </p>
-            ) : null}
           </div>
         );
       })}
@@ -758,13 +799,81 @@ function GitBlocker({
 /* The Specification's NOW (Task execution phase)                                                   */
 /* ---------------------------------------------------------------------------------------------- */
 
-export type ProgressText = 'a' | 'b' | 'c';
+/**
+ * O4 D: the workflow's phases from its semantics, not names or indexes. The wait step that waits
+ * for the Tasks to finish (kind `wait`) is the execution phase; the steps before it are
+ * Preparation, the steps after it Finish. Widths are emphasis, not effort: one short segment per
+ * preparation or finish step, one wide segment for execution. Done steps success, the current
+ * phase info (highlighted), the rest track.
+ */
+function PhaseBar({ current }: { readonly current: string }) {
+  const copy = useCopy();
+  const wait = SPEC_STEPS.findIndex((step) => step.kind === 'wait');
+  const at = SPEC_STEPS.findIndex((step) => step.id === current);
+  const preparation = SPEC_STEPS.slice(0, wait);
+  const finish = SPEC_STEPS.slice(wait + 1);
+  const phase = at < wait ? 'preparation' : at === wait ? 'execution' : 'finish';
+  // Grey for the short phases (done darker than to come), blue for the phase the run is in.
+  const tone = (index: number) =>
+    index === at ? 'bg-status-info' : index < at ? 'bg-content-muted/65' : 'bg-progress-track';
+  const label = (name: string, active: boolean) => (
+    <span
+      className={cn(
+        'whitespace-nowrap text-body-sm',
+        active ? 'font-medium text-status-info' : 'text-content-muted',
+      )}
+    >
+      {name}
+    </span>
+  );
+  const prepFlex = `${preparation.length} 1 0`;
+  const finishFlex = `${Math.max(finish.length, 1)} 1 0`;
+
+  return (
+    <div
+      className="grid gap-1"
+      role="img"
+      aria-label={`${copy.preparation} · ${copy.execution} · ${copy.finishPhase}`}
+      data-mock-phase-bar=""
+    >
+      <div className="flex h-progress-track w-full gap-1">
+        <div className="flex min-w-0 gap-0.5" style={{ flex: prepFlex }}>
+          {preparation.map((step, index) => (
+            <div key={step.id} className={cn('h-full flex-1 rounded-[2px]', tone(index))} />
+          ))}
+        </div>
+        <div className={cn('min-w-0 rounded-[2px]', tone(wait))} style={{ flex: '6 1 0' }} />
+        <div className="flex min-w-0 gap-0.5" style={{ flex: finishFlex }}>
+          {finish.map((step, index) => (
+            <div
+              key={step.id}
+              className={cn('h-full flex-1 rounded-[2px]', tone(wait + 1 + index))}
+            />
+          ))}
+        </div>
+      </div>
+      {/* Labels: the outer phases at the edges, Execution centred between them (never overlapping). */}
+      <div className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-2">
+        {label(copy.preparation, phase === 'preparation')}
+        <span className="min-w-0 truncate text-center text-body-sm">
+          {label(copy.execution, phase === 'execution')}
+        </span>
+        {label(copy.finishPhase, phase === 'finish')}
+      </div>
+    </div>
+  );
+}
+
+export type ProgressText = 'a' | 'b' | 'c' | 'd';
 
 export interface OverviewNowProps extends NowHandlers {
   readonly scenario: SpecScenario;
   /** `section`: the shared "Now" section title leads; `none`: the step title leads. */
   readonly heading?: 'section' | 'none';
-  /** O4: A "Step 9 of 10 · Task execution"; B phase name only; C step track beside the task bar. */
+  /**
+   * O4: A "Step 9 of 10 · Task execution"; B phase name only; C step track beside the task bar;
+   * D (owner, v4) step title as the card header, phase bar (Preparation · Execution · Finish), then tasks.
+   */
   readonly progressText?: ProgressText;
   /** A Run with agent was sent for this Task and its Session is not created yet. */
   readonly launching?: string;
@@ -811,6 +920,77 @@ export function OverviewNow({
       </div>
     );
   const track = stepTrack(t, specProjectionOf(scenario));
+  const blocker = gitBlocked ? (
+    <GitBlocker primary={primaryKey === 'blocker'} disabled={stale} onCommit={handlers.onCommit} />
+  ) : null;
+  const work = (
+    <>
+      <WorkGroups
+        works={works}
+        options={{
+          context: 'spec',
+          gitBlocked,
+          stale,
+          outcomeHold: outcomeHoldOf(works),
+          handlers,
+          scenario,
+        }}
+        {...(launching ? { launching } : {})}
+        primaryKey={primaryKey}
+        onAllReady={handlers.onOpenReadyTasks}
+      />
+      {works.length === 0 ? <InlineNote icon="clock">{copy.nothingToStart}</InlineNote> : null}
+      <LastCompleted items={lastCompletedOf(scenario)} handlers={handlers} />
+    </>
+  );
+
+  if (progressText === 'd') {
+    const progress = progressOf(scenario);
+
+    return (
+      <NowFrame heading="phase" headingId={headingId} onOpenWorkflow={handlers.onOpenWorkflow}>
+        <div className="flex min-w-0 items-center justify-between gap-3">
+          <Typography
+            as="h2"
+            variant="title-sm"
+            id={headingId}
+            className="[overflow-wrap:anywhere]"
+          >
+            {stepTitle}
+          </Typography>
+          <TextAction
+            chevron="navigate"
+            className={cn('text-body-sm', touch)}
+            onClick={handlers.onOpenWorkflow}
+          >
+            {copy.workflow}
+          </TextAction>
+        </div>
+        <PhaseBar current="wait-for-tasks" />
+        <div className="grid gap-2 border-t border-divider pt-3" data-mock-progress="d">
+          <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3">
+            <p className="min-w-0 text-body-md text-content-secondary">
+              <span className="text-title-md font-semibold text-content-primary">
+                {progress.completed}
+              </span>{' '}
+              {copy.ofTasksDone(progress.total)}
+            </p>
+            <span className="text-body-sm text-content-secondary">
+              {running > 0
+                ? t('taskOverview.progress.inProgress', { count: running })
+                : t('taskOverview.progress.readyToStart', { count: ready })}
+            </span>
+          </div>
+          <ProgressDistribution
+            parts={taskProgressParts(progress, { ready, inProgress: running })}
+            aria-label={`${progress.completed} / ${progress.total}`}
+          />
+        </div>
+        {blocker}
+        {work}
+      </NowFrame>
+    );
+  }
 
   return (
     <NowFrame heading={heading} headingId={headingId} onOpenWorkflow={handlers.onOpenWorkflow}>
@@ -841,29 +1021,8 @@ export function OverviewNow({
       ) : (
         taskBar
       )}
-      {gitBlocked ? (
-        <GitBlocker
-          primary={primaryKey === 'blocker'}
-          disabled={stale}
-          onCommit={handlers.onCommit}
-        />
-      ) : null}
-      <WorkGroups
-        works={works}
-        options={{
-          context: 'spec',
-          gitBlocked,
-          stale,
-          outcomeHold: outcomeHoldOf(works),
-          handlers,
-          scenario,
-        }}
-        {...(launching ? { launching } : {})}
-        primaryKey={primaryKey}
-        onAllReady={handlers.onOpenReadyTasks}
-      />
-      {works.length === 0 ? <InlineNote icon="clock">{copy.nothingToStart}</InlineNote> : null}
-      <LastCompleted items={lastCompletedOf(scenario)} handlers={handlers} />
+      {blocker}
+      {work}
     </NowFrame>
   );
 }

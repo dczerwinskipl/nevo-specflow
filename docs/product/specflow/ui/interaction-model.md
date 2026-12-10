@@ -427,7 +427,7 @@ bars keep their meaning: the step track is a position, the Task bar a distributi
 (Continue, Start Implement, Approve). **Secondary** (`Button variant="secondary"`) is its
 alternative, at most one beside it (Take over, Run with agent). A **text action** (`TextAction` for
 an in-page action, `Link` for an address) leads to details (View dependencies, Open session, View
-full brief, View feedback). An **icon action** (`IconButton`, or a header action with
+brief sent, View feedback). An **icon action** (`IconButton`, or a header action with
 `presentation: 'icon'`) is a compact auxiliary action with a tooltip (copy, history, ⋯). Context in
 a Session is an icon action that shows its label from the split width (`labelWhenWide`), so it
 never competes with Continue or Start.

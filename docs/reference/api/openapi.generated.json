@@ -24752,6 +24752,14 @@
                                 "type": "string",
                                 "maxLength": 4000
                               },
+                              "omittedSections": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                },
+                                "maxItems": 32
+                              },
                               "handoff": {
                                 "type": "object",
                                 "required": [
@@ -26452,6 +26460,14 @@
                               "ownerNote": {
                                 "type": "string",
                                 "maxLength": 4000
+                              },
+                              "omittedSections": {
+                                "type": "array",
+                                "items": {
+                                  "type": "string",
+                                  "maxLength": 64
+                                },
+                                "maxItems": 32
                               },
                               "handoff": {
                                 "type": "object",

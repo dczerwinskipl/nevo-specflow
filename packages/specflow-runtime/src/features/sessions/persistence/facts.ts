@@ -23,9 +23,10 @@ import {
   hasToolActions,
 } from '../lifecycle/work-aggregate';
 import { decode, fail, stable, prefix } from './encoding';
+import { confirmBriefDelivery, confirmsDelivery, forgetBriefDeliveries } from './brief-deliveries';
 import type { createSessionTelemetry } from './telemetry';
 
-interface FactDependencies extends Pick<StoreDatabase, 'get' | 'run'> {
+interface FactDependencies extends Pick<StoreDatabase, 'get' | 'all' | 'run'> {
   telemetry: ReturnType<typeof createSessionTelemetry>;
   now(this: void): string;
   session(this: void, id: string): StoredSession;
@@ -62,6 +63,7 @@ interface FactDependencies extends Pick<StoreDatabase, 'get' | 'run'> {
 /** Fact normalization mutates the caller's transaction; it never owns a connection or commit. */
 export function createProviderFacts({
   get,
+  all,
   run,
   now,
   session,
@@ -134,6 +136,13 @@ export function createProviderFacts({
 
     run('INSERT INTO facts VALUES(?,?,?)', c.invocationId, c.driverSeq, hash);
     const f: DriverFact = c.fact;
+    if (f.kind === 'context-compacted') {
+      forgetBriefDeliveries({ run }, c.sessionId, t);
+    } else if (confirmsDelivery(f)) {
+      // The model answered the Turn's request: its brief sections are in the native conversation.
+      confirmBriefDelivery({ get, all, run }, c.sessionId, t, now());
+    }
+
     if (f.kind === 'outcome') {
       if (t.effectBinding && !effectVerified) {
         fail(

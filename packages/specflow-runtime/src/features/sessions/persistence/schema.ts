@@ -76,6 +76,7 @@ export function initializeSessionSchema(db: DatabaseSync, get: StoreDatabase['ge
     CREATE INDEX IF NOT EXISTS session_associations_spec ON session_associations(spec,created_seq);
     CREATE TABLE IF NOT EXISTS session_association_tasks(session TEXT NOT NULL REFERENCES session_associations(session),task TEXT NOT NULL,origin TEXT NOT NULL CHECK(origin IN ('user','workflow')),added INTEGER NOT NULL,PRIMARY KEY(session,task));
     CREATE INDEX IF NOT EXISTS session_association_tasks_task ON session_association_tasks(task,session);
+    CREATE TABLE IF NOT EXISTS brief_deliveries(session TEXT NOT NULL,native TEXT NOT NULL,section TEXT NOT NULL,sha256 TEXT NOT NULL,turn TEXT NOT NULL,delivered_at TEXT NOT NULL,PRIMARY KEY(session,native,section));
   `);
     // Re-read under the write lock: a concurrent opener may have completed the upgrade meanwhile.
     const current = Number(get('PRAGMA user_version')?.user_version ?? 0);

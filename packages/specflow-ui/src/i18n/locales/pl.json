@@ -2208,7 +2208,7 @@
       },
       "generated": "Wygenerowane przez SpecFlow",
       "titleTask": "{{step}} zadania {{task}}",
-      "openFull": "Zobacz pełny brief",
+      "openFull": "Zobacz wysłany brief",
       "ownerNote": "Twoja wskazówka dla agenta",
       "resumed": "Wznowiono wykonanie",
       "continue": "Kontynuacja próby {{attempt}}",

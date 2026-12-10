@@ -89,6 +89,8 @@ it('changes the local context epoch only after confirmed compaction and fences p
   );
   expect(epochs[0]).toBe(epochs[1]);
   expect(epochs[2]).not.toBe(epochs[1]);
+  // The compaction is reported once, so the next brief is full.
+  expect(f.facts.filter((fact) => fact.kind === 'context-compacted')).toHaveLength(1);
   expect(epochs[3]).toBe(epochs[2]);
   const other = fixture();
   await other.start();

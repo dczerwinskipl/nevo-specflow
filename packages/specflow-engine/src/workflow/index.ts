@@ -204,6 +204,7 @@ export {
   type RetryAgentAttemptCommitInput,
   type RetryAgentAttemptCommitResult,
   readAgentTurnContext,
+  readCurrentAgentTurnContext,
   startAgentAttempt,
   type AgentTurnContextInput,
   AGENT_ATTEMPT_EVENT_KINDS,

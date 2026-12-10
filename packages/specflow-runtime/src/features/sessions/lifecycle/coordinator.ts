@@ -30,6 +30,7 @@ import type {
 } from '../persistence/protocol';
 import type { SessionDriver, ProviderOperation, Invocation } from '../providers/driver';
 import { ProviderTimeouts } from '../providers/driver';
+import type { BriefDeliveries } from '../persistence/brief-deliveries';
 import { validateDriverFact } from '../providers/facts';
 import { nativeStopEvidence } from '../providers/process';
 import { executionBinding, type SessionEffects } from './effects';
@@ -51,6 +52,15 @@ export interface TurnStartOptions {
    * it as the owner's own `request` entries, in order.
    */
   readonly ownerMessages?: readonly { readonly messageId: string; readonly text: string }[];
+  /**
+   * In-process only (agent step execution): the brief sections this Turn delivers and the registry
+   * state (`briefDeliveries().basis`) its request was composed against; recorded once the provider
+   * answered the Turn.
+   */
+  readonly briefDelivery?: {
+    readonly basis: string;
+    readonly sections: readonly { readonly section: string; readonly sha256: string | null }[];
+  };
 }
 
 interface ActiveInvocation {
@@ -809,6 +819,14 @@ export function createSessionCoordinator(
           ...(options.ownerMessages?.length
             ? { ownerMessages: options.ownerMessages.map((message) => ({ ...message })) }
             : {}),
+          ...(options.briefDelivery
+            ? {
+                briefDelivery: {
+                  basis: options.briefDelivery.basis,
+                  sections: options.briefDelivery.sections.map((entry) => ({ ...entry })),
+                },
+              }
+            : {}),
         });
         if (!admitted.fresh) {
           return { turnId: admitted.turnId };
@@ -1112,6 +1130,12 @@ export function createSessionCoordinator(
      * The questions of the Turn `turnId` the owner answered whose answers never reached the agent
      * (the Turn ended before the native batch was answered), in the order asked.
      */
+    /**
+     * The brief sections SpecFlow delivered into the native conversation the Session's next Turn
+     * resumes (none when it starts a new one), with the registry state they were read at.
+     */
+    briefDeliveries: (sessionId: string) =>
+      call<BriefDeliveries>({ op: 'brief-deliveries', sessionId }),
     undeliveredAnswers: (sessionId: string, turnId: string) =>
       call<NonNullable<WorkSummary['question']>[]>({
         op: 'undelivered-answers',

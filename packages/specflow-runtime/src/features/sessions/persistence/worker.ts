@@ -36,6 +36,7 @@ import { createSessionManagement } from './session-management';
 import { createFingerprint, createSessionAssociations } from './associations';
 import { createSessionCatalogue } from './catalogue';
 import { answeredQuestion } from './answered-question';
+import { admitBriefDelivery, readBriefDeliveries, settleBriefDelivery } from './brief-deliveries';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -426,6 +427,8 @@ export async function runSessionWorker(): Promise<void> {
       }
     }
 
+    // A dispatched request the model never answered may still be in the native transcript.
+    settleBriefDelivery({ get, run }, s.snapshot.session.sessionId, t, completedAt);
     saveTurn(s.snapshot.session.sessionId, t);
     refreshAttention(s, t);
     telemetry.terminal(s, t);
@@ -498,6 +501,7 @@ export async function runSessionWorker(): Promise<void> {
 
   const { applyFact } = createProviderFacts({
     get,
+    all,
     run,
     now,
     session,
@@ -831,6 +835,12 @@ export async function runSessionWorker(): Promise<void> {
       return !!get('SELECT id FROM turns WHERE id=? AND session=?', c.turnId, c.sessionId);
     }
 
+    if (c.op === 'brief-deliveries') {
+      session(c.sessionId);
+
+      return readBriefDeliveries({ get, all }, c.sessionId);
+    }
+
     if (c.op === 'undelivered-answers') {
       // An answer is recorded on its question's Work when accepted; the Work completes only once
       // the provider took it (`response-delivered`).
@@ -1072,7 +1082,22 @@ export async function runSessionWorker(): Promise<void> {
           );
         }
 
+        if (c.briefDelivery) {
+          // Checked after the native context is admitted: composed against what this Turn resumes.
+          admitBriefDelivery({ get, all }, c.sessionId, c.briefDelivery);
+        }
+
         const t: StoredTurn = {
+          ...(c.briefDelivery
+            ? {
+                briefDelivery: {
+                  sections: c.briefDelivery.sections.map(({ section, sha256 }) => ({
+                    section,
+                    sha256,
+                  })),
+                },
+              }
+            : {}),
           ...(c.nativeContextMode ? { nativeContextMode: c.nativeContextMode } : {}),
           invocationId,
           ...(c.effectBinding ? { effectBinding: c.effectBinding } : {}),

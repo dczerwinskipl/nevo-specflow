@@ -21,7 +21,7 @@ import type {
 
 import { PRIOR_WORK_BRIEF_LIMITS } from '@nevo/specflow-engine';
 
-import { renderAllowedOperations, renderOperationSyntax } from './operations';
+import { finishCommand, renderAllowedOperations, renderOperationSyntax } from './operations';
 
 /**
  * Renders the agent brief (D13): the Engine owns the data (`StepContext` with its agent part), the
@@ -30,8 +30,8 @@ import { renderAllowedOperations, renderOperationSyntax } from './operations';
  *
  * The brief is an ordered list of sections, each with a stable id ({@link BriefSectionId}). A
  * section's content is a pure function of its own data: the attempt number and the attempt's
- * `workflow finish` identity are only in `header`, so the same step, Task and scope render the same
- * other sections in every attempt. A section is rendered only when it applies to this Turn (by its
+ * `workflow finish` identity are only in `header` and `finishing` (both sent every Turn), so the same
+ * step, Task and scope render the same other sections in every attempt. A section is rendered only when it applies to this Turn (by its
  * subject and the operations its scope admits), not by entity kind alone.
  *
  * The agent profile is the one definition value that is an instruction: a "Your role" section in
@@ -58,6 +58,8 @@ export interface BriefInput {
 /** The stable ids of the brief's sections, in the order they are rendered. */
 export const BRIEF_SECTION_IDS = [
   'header',
+  // Only in an incremental brief (`incremental.ts`): what this request leaves out or withdraws.
+  'delivery',
   'purpose',
   'step-instructions',
   'archetype',
@@ -255,8 +257,8 @@ function renderEntry(entry: ContextEntry, full: string): string {
 }
 
 /**
- * The attempt's own parameters, the only attempt-specific section: the subject, the attempt number
- * and, for an agent attempt, the `--step` and `--attempt` its `workflow finish` names.
+ * The attempt's own parameters: the subject, the attempt number and, for an agent attempt, the
+ * `--step` and `--attempt` its `workflow finish` names (`finishing` gives the whole command).
  */
 function renderHeader(context: StepContext, scope: AgentWriteScope): string[] {
   return [
@@ -274,7 +276,7 @@ function renderHeader(context: StepContext, scope: AgentWriteScope): string[] {
  * How the attempt finishes: each result value with its label, where it leads and whether it needs
  * feedback, exactly as the step declares them, so the agent never guesses a value (`--result`).
  */
-function renderFinish(context: StepContext): string[] {
+function renderFinish(context: StepContext, finish: string): string[] {
   const transitions = context.finish.transitions;
   const lines = transitions.map((transition) => {
     const value =
@@ -295,6 +297,7 @@ function renderFinish(context: StepContext): string[] {
       ? 'This step has one result: finish it without `--result`.'
       : 'Finish with exactly one of these `--result` values; no other value is accepted:',
     ...lines,
+    `Your finish command for this attempt: \`${finish}\`.`,
     'Do not commit anything yourself. Once you finished and your Turn ended, SpecFlow makes the commit of this attempt itself (when the project uses Git), with your saved documents and Tasks; so when you report, do not call your saves uncommitted.',
     'When the project uses Git, SpecFlow takes the files you changed outside SpecFlow itself and lists them in the answer to your finish; read that list (and any note about whitespace-only changes) before you stop. You may instead name them with `--changed <path>` (repeatable) or declare none with `--no-changes`; an explicit list must match the changed files exactly.',
     ...(context.finish.tasks
@@ -862,12 +865,21 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
     'Ask the documentation before searching the code for how something works or which rule applies: `nevo-specflow docs search <question...>` in your own words, `nevo-specflow docs find <terms...>` for known terms, then read what applies with `nevo-specflow docs get <ref...> --content`.',
   ]);
 
-  // The forms name no attempt number (`--attempt <number>`): the header gives it, so the same step
-  // renders the same operations in every attempt.
+  // The operation forms name no attempt number (`--attempt <number>`), so the same step renders the
+  // same syntax in every attempt; `finishing` gives this attempt's exact finish command.
   add('operations-allowed', renderAllowedOperations(scope, formContext));
   add('operations-syntax', renderOperationSyntax(scope, formContext));
   if (scope.attempt !== undefined) {
-    add('finishing', renderFinish(context));
+    add(
+      'finishing',
+      renderFinish(
+        context,
+        finishCommand({
+          ...formContext,
+          attempt: { step: scope.attempt.step, attempt: scope.attempt.attempt },
+        }),
+      ),
+    );
   }
 
   if (scope.draftTasks) {

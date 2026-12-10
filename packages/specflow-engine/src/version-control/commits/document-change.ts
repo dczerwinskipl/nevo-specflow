@@ -42,8 +42,10 @@ export type BlobState = string | null;
 /** Prefix of a state that is not a blob: a directory or submodule where a document is expected. */
 const NON_BLOB_PREFIX = 'non-blob:';
 
-/** A state for a path that holds something other than a document file; it equals no blob id. */
-export function nonBlobState(what: 'tree' | 'directory' | 'symlink' | 'committed-symlink'): string {
+/** A state for a path that cannot be represented as a verified blob id; it equals no blob id. */
+export function nonBlobState(
+  what: 'tree' | 'directory' | 'symlink' | 'committed-symlink' | 'auto-crlf-transform',
+): string {
   return NON_BLOB_PREFIX + what;
 }
 

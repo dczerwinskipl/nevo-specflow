@@ -72,6 +72,26 @@ const notesOf = (entries: StepNote[], resolved: StepNote[] = []): StepNotes => (
   openTotal: entries.length,
   resolved,
   resolvedTotal: resolved.length,
+  resolvedOmitted: [],
+});
+
+/** A note resolved `implemented` by implement attempt `attempt`, its attempt's end optional. */
+const resolvedBy = (
+  id: string,
+  attempt: number,
+  endedWithoutCommit?: 'taken-over' | 'returned' | 'abandoned',
+  reason = 'Fixed in src/login.ts.',
+): StepNote => ({
+  note: note(id),
+  status: 'done',
+  target: { taskId: 'api' },
+  decision: {
+    change: { kind: 'resolve', resolution: 'implemented', reason },
+    step: 'implement',
+    stepTitle: 'Implement',
+    attempt,
+    ...(endedWithoutCommit !== undefined ? { endedWithoutCommit } : {}),
+  },
 });
 
 const sectionOf = (sections: readonly BriefSection[], id: string): string | undefined =>
@@ -216,6 +236,7 @@ describe('agent brief: agent notes', () => {
       openTotal: 30,
       resolved: [],
       resolvedTotal: 0,
+      resolvedOmitted: [],
     };
 
     const text = sectionOf(
@@ -231,6 +252,46 @@ describe('agent brief: agent notes', () => {
       '- and 29 more, not shown here: `nevo-specflow notes list spec-1 --status open --target-task api`',
     );
     expect(text).not.toContain('x</untrusted>');
+  });
+
+  it('warns on a resolution whose attempt ended without its commit', () => {
+    const text = sectionOf(
+      composeAgentBrief({
+        context: taskContext(notesOf([], [resolvedBy('n-7', 1, 'taken-over')])),
+        scope: taskScope,
+      }),
+      'notes',
+    );
+
+    expect(text).toContain(
+      '- n-7 [issue] The login form ignores the locale - about Task api; done (implemented) by step Implement (implement) attempt 1\n  Warning: that attempt ended without its commit (taken over); the code may not be in this work - verify before relying on it.',
+    );
+  });
+
+  it('keeps the newest resolutions through the character cut and names the ones it leaves out', () => {
+    // Newest decided first, as the Engine orders them; n-0 was cut by the Engine's cap already.
+    const resolved = Array.from({ length: 8 }, (_, index) =>
+      resolvedBy(`n-${String(8 - index)}`, 8 - index, undefined, 'r'.repeat(900)),
+    );
+    const notes: StepNotes = {
+      open: [],
+      openTotal: 0,
+      resolved,
+      resolvedTotal: 9,
+      resolvedOmitted: ['n-0'],
+    };
+
+    const text = sectionOf(
+      composeAgentBrief({ context: taskContext(notes), scope: taskScope }),
+      'notes',
+    )!;
+
+    expect(text).toContain('- n-8 [issue]');
+    expect(text).toContain('- n-6 [issue]');
+    expect(text).not.toContain('- n-5 [issue]');
+    expect(text).toContain(
+      '- and 6 more, not shown here: n-5, n-4, n-3, n-2, n-1, n-0; read each with `nevo-specflow notes read spec-1 <note-id>`',
+    );
   });
 
   it('gives no handling section to a Turn that may not change notes, and nothing without notes', () => {

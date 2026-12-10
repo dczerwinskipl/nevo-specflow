@@ -14,15 +14,19 @@ import { agentAttemptBindingOf, type WorkflowRun, type WorkflowSubject } from '.
  *
  * - *open*: effective status `open` (a derived reopen and an unresolved conflict included) in the
  *   subject's scope: a Task subject the notes whose effective target is its Task; a Specification
- *   subject every note of the Specification, whatever its target (its scope may change them all);
+ *   subject every note of the Specification, whatever its target (its scope may change them all),
+ *   the notes about the whole Specification first (only a Specification step can handle them);
  * - *resolved in the work under review*: in the same scope, a `done` or `rejected` note whose
  *   deciding event an agent attempt of this run recorded before the current attempt. The window is
  *   the run's whole history before the current attempt, so a review run again after requested changes
  *   still sees what the first implementation attempt resolved (owner refinement P4). The owner's and
- *   ad-hoc Turns' changes are not work under review and are left out.
+ *   ad-hoc Turns' changes are not work under review and are left out. A deciding attempt that ended
+ *   without its commit (taken over, returned, abandoned) stays in, marked (`endedWithoutCommit`): its
+ *   resolution may have been committed without its fix (ADR 0032 P3).
  *
- * Each group keeps its first {@link STEP_NOTES_BRIEF_LIMITS} entries (open oldest first, resolved by
- * when they were decided) and counts all of them, so the brief names how many it leaves out.
+ * Each group keeps its first {@link STEP_NOTES_BRIEF_LIMITS} entries (open oldest first, resolved
+ * newest decided first, so a cut drops the earliest rounds) and counts all of them; the ids of the
+ * resolved notes past the cap are kept (`resolvedOmitted`), so the brief names them.
  */
 
 /** Entries kept per group; the rest are counted (`openTotal`, `resolvedTotal`). */
@@ -47,6 +51,8 @@ export interface StepNoteDecision {
   readonly step: string;
   readonly stepTitle?: string;
   readonly attempt: number;
+  /** The deciding attempt ended without its attempt commit: how (ADR 0032 P3). */
+  readonly endedWithoutCommit?: 'taken-over' | 'returned' | 'abandoned';
 }
 
 export interface StepNote {
@@ -65,6 +71,8 @@ export interface StepNotes {
   readonly openTotal: number;
   readonly resolved: readonly StepNote[];
   readonly resolvedTotal: number;
+  /** The ids of the resolved notes past the cap, in the group's order. */
+  readonly resolvedOmitted: readonly string[];
 }
 
 export interface StepNotesInput {
@@ -111,12 +119,13 @@ export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
   const current = input.run.attempts.find(
     (record) => record.step === input.step && record.attempt === input.attempt,
   );
-  const window = new Set(
+  // The agent attempts of this run before the current one, by their binding's attempt id.
+  const window = new Map(
     input.run.attempts.flatMap((record) => {
       const binding = agentAttemptBindingOf(record);
 
       return current !== undefined && record.sequence < current.sequence && binding
-        ? [binding.attemptId]
+        ? [[binding.attemptId, record] as const]
         : [];
     }),
   );
@@ -137,23 +146,32 @@ export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
       },
     ];
   });
+  // A stable sort: the notes about the whole Specification first, each part oldest first.
+  open.sort(
+    (left, right) =>
+      Number(left.target.taskId !== undefined) - Number(right.target.taskId !== undefined),
+  );
 
   const resolved = inScope
-    .flatMap((entry): { note: StepNote; at: string; id: string }[] => {
+    .flatMap((entry): { note: StepNote; sequence: number; at: string; id: string }[] => {
       const decided = entry.events.find((event) => event.id === entry.state.statusEventId);
       const { author } = decided ?? {};
+      const record = author?.kind === 'attempt' ? window.get(author.attemptId) : undefined;
       if (
         entry.state.status === 'open' ||
         decided === undefined ||
         author?.kind !== 'attempt' ||
-        !window.has(author.attemptId) ||
+        record === undefined ||
         (decided.change.kind !== 'resolve' && decided.change.kind !== 'reject')
       ) {
         return [];
       }
 
+      const ended = record.outcome?.kind;
+
       return [
         {
+          sequence: record.sequence,
           at: decided.at,
           id: decided.id,
           note: {
@@ -165,13 +183,23 @@ export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
               step: author.step,
               ...(author.stepTitle !== undefined ? { stepTitle: author.stepTitle } : {}),
               attempt: author.attempt,
+              ...(ended === 'taken-over' || ended === 'returned' || ended === 'abandoned'
+                ? { endedWithoutCommit: ended }
+                : {}),
             },
           },
         },
       ];
     })
+    // Newest decided first: the deciding attempt's place in the run, then the event.
     .sort((left, right) =>
-      left.at === right.at ? left.id.localeCompare(right.id) : left.at < right.at ? -1 : 1,
+      left.sequence !== right.sequence
+        ? right.sequence - left.sequence
+        : left.at === right.at
+          ? right.id.localeCompare(left.id)
+          : left.at < right.at
+            ? 1
+            : -1,
     )
     .map(({ note }) => note);
 
@@ -184,5 +212,6 @@ export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
     openTotal: open.length,
     resolved: resolved.slice(0, STEP_NOTES_BRIEF_LIMITS.resolved),
     resolvedTotal: resolved.length,
+    resolvedOmitted: resolved.slice(STEP_NOTES_BRIEF_LIMITS.resolved).map((entry) => entry.note.id),
   };
 }

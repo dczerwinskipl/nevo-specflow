@@ -180,7 +180,8 @@ export function untrusted(
 function untrustedList(
   source: string,
   entries: readonly string[],
-  rest: string,
+  /** The read that lists what is left out, or one built from how many entries are shown. */
+  rest: string | ((shown: number) => string),
   hidden = 0,
   budget = BRIEF_TEXT_BUDGET,
 ): string {
@@ -201,7 +202,11 @@ function untrustedList(
     source,
     [
       ...shown.map(neutralise),
-      ...(more > 0 ? [`- and ${String(more)} more, not shown here: ${rest}`] : []),
+      ...(more > 0
+        ? [
+            `- and ${String(more)} more, not shown here: ${typeof rest === 'string' ? rest : rest(shown.length)}`,
+          ]
+        : []),
     ].join('\n'),
   );
 }
@@ -712,6 +717,9 @@ const noteTarget = (target: StepNote['target']): string =>
     ? `about Task ${oneLine(target.taskId)}`
     : 'about the whole Specification';
 
+/** Omitted resolved notes named by id, at most this many; the rest are counted. */
+export const BRIEF_NOTES_OMITTED_IDS_SHOWN = 10;
+
 /** A text inside a list entry: cut at `budget` with its digest and the read, indented under it. */
 function noteText(text: string, budget: number, read: string): string {
   const shown =
@@ -803,9 +811,16 @@ function renderNotes(
           ]
         : [];
 
+    const ended = decision.endedWithoutCommit;
+
     return [
       [
         `${head(entry)}; ${outcome} by step ${stepName(decision)} attempt ${String(decision.attempt)}`,
+        ...(ended !== undefined
+          ? [
+              `  Warning: that attempt ended without its commit (${ended === 'taken-over' ? 'taken over' : ended}); the code may not be in this work - verify before relying on it.`,
+            ]
+          : []),
         ...task,
         ...noteRefs(change.refs),
         '  Reason:',
@@ -840,13 +855,28 @@ function renderNotes(
           untrustedList(
             'notes',
             resolved,
-            `\`nevo-specflow notes list ${scope.specId} --status all${target}\``,
+            (shown) => omittedNotes(notes, shown, scope.specId),
             notes.resolvedTotal - resolved.length,
             BRIEF_NOTES_RESOLVED_BUDGET,
           ),
         ]
       : []),
   ];
+}
+
+/**
+ * The resolved notes a cut leaves out, by id (newest decided first, as the group), with the read
+ * of each: those past the character budget, then those past the Engine's cap.
+ */
+function omittedNotes(notes: StepNotes, shown: number, specId: string): string {
+  const ids = [
+    ...notes.resolved.slice(shown).map((entry) => entry.note.id),
+    ...notes.resolvedOmitted,
+  ];
+  const named = ids.slice(0, BRIEF_NOTES_OMITTED_IDS_SHOWN).map(oneLine);
+  const unnamed = notes.resolvedTotal - shown - named.length;
+
+  return `${named.join(', ')}${unnamed > 0 ? ` and ${String(unnamed)} older` : ''}; read each with \`nevo-specflow notes read ${specId} <note-id>\``;
 }
 
 /**

@@ -297,6 +297,7 @@ describe('agent context of a step', () => {
       openTotal: 1,
       resolved: [],
       resolvedTotal: 0,
+      resolvedOmitted: [],
     });
   });
 

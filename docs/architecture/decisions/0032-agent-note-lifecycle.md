@@ -166,16 +166,22 @@ never through archetype prompts, and notes stay non-blocking: no gate, no attent
    compiled with the step context (`stepContextInSection`), so a Turn's brief, `workflow brief` and
    `workflow context` agree. Selection is structural: a Task step gets the notes whose effective
    target is its Task; a Specification step every note of the Specification (its scope may change
-   them all). Two groups by effective status: _open_ (a derived reopen and an unresolved conflict
+   them all), the notes about the whole Specification first. Two groups by effective status: _open_ (a derived reopen and an unresolved conflict
    included, each with why it is open again), and _resolved in the work under review_: a `done` or
    `rejected` note whose deciding event an agent attempt of **this run before the current attempt**
    recorded. The window is the run's whole history before the attempt, so a review run again after
    requested changes still sees what the first implementation attempt resolved (P4); the owner's and
-   ad-hoc Turns' changes are not work under review. Each group keeps 20 entries and counts the rest.
+   ad-hoc Turns' changes are not work under review. A deciding attempt that ended without its commit
+   (taken over, returned, abandoned) stays in the window, marked: its resolution may have been
+   committed without its fix (P3 above), and the brief warns to verify it before relying on it. Open
+   notes are kept oldest first, resolved ones newest decided first (by the deciding attempt's place
+   in the run), so a cut drops the earliest rounds, never the latest. Each group keeps 20 entries and
+   counts the rest; the ids of the resolved notes past the cap are kept.
 2. **Brief sections.** `notes` (after `tasks`): each entry with its id, kind, title, target, source,
    recording date, why it is open again, refs and its observation cut at 1000 characters (resolved
    ones with the resolution, its Task, refs, the attempt and the reason), in a fence, 8000 + 4000
-   characters, the rest counted with the exact `notes list` read. `notes-handling`: the owner's
+   characters; open notes left out are counted with the exact `notes list --status open` read,
+   resolved ones left out are named by id (up to 10, then counted) with the `notes read` form. `notes-handling`: the owner's
    instructions verbatim (`AGENT_NOTES_HANDLING_INSTRUCTIONS`) and the forms of `notes list|read`
    and of the changes the scope admits; only when the scope may resolve and reject notes and the
    `notes` section is present. `finishing` gets one line counting the open notes in scope. Both are

@@ -97,8 +97,8 @@ describe('selectStepNotes', () => {
     });
 
     expect(notes?.open.map((entry) => [entry.note.id, entry.target])).toEqual([
-      [id(1), { taskId: 'api' }],
       [id(2), {}],
+      [id(1), { taskId: 'api' }],
     ]);
   });
 
@@ -173,12 +173,8 @@ describe('selectStepNotes', () => {
     const notes = selectStepNotes({ entries, subject: task, run, step: 'review', attempt: 2 });
 
     expect(notes?.open).toEqual([]);
+    // Newest decided first.
     expect(notes?.resolved.map((entry) => [entry.note.id, entry.status, entry.decision])).toEqual([
-      [
-        id(1),
-        'done',
-        { change: implemented, step: 'implement', stepTitle: 'Step implement', attempt: 1 },
-      ],
       [
         id(2),
         'rejected',
@@ -189,7 +185,30 @@ describe('selectStepNotes', () => {
           attempt: 2,
         },
       ],
+      [
+        id(1),
+        'done',
+        { change: implemented, step: 'implement', stepTitle: 'Step implement', attempt: 1 },
+      ],
     ]);
+  });
+
+  it('marks a resolution whose attempt ended without its commit, and keeps it', () => {
+    const taken = noteOf(1, 'api');
+    const entries = [
+      foldAgentNote(taken, [by(1, taken.id, implemented, { step: 'implement', attempt: 1 })]),
+    ];
+    const run = runOf(
+      {
+        ...attempt('implement', 1, 1),
+        outcome: { kind: 'taken-over' },
+      },
+      attempt('review', 1, 2, false),
+    );
+
+    const notes = selectStepNotes({ entries, subject: task, run, step: 'review', attempt: 1 });
+
+    expect(notes?.resolved[0]?.decision?.endedWithoutCommit).toBe('taken-over');
   });
 
   it("leaves out the current attempt's own resolutions and those of other runs", () => {
@@ -227,5 +246,43 @@ describe('selectStepNotes', () => {
     expect(notes?.open).toHaveLength(STEP_NOTES_BRIEF_LIMITS.open);
     expect(notes?.open[0]?.note.id).toBe(id(1));
     expect(notes?.openTotal).toBe(count);
+  });
+
+  it('puts the notes about the whole Specification first on a Specification step', () => {
+    const entries = [noteOf(1, 'api'), noteOf(2), noteOf(3, 'web'), noteOf(4)].map((note) =>
+      foldAgentNote(note, []),
+    );
+    const notes = selectStepNotes({
+      entries,
+      subject: spec,
+      run: runOf(attempt('breakdown', 1, 1, false)),
+      step: 'breakdown',
+      attempt: 1,
+    });
+
+    expect(notes?.open.map((entry) => entry.note.id)).toEqual([id(2), id(4), id(1), id(3)]);
+  });
+
+  it('keeps the newest resolutions past the cap and names the older ones it leaves out', () => {
+    const count = STEP_NOTES_BRIEF_LIMITS.resolved + 2;
+    // Implement attempt n (sequence n) resolved note n; the review is the current attempt.
+    const entries = Array.from({ length: count }, (_, index) => {
+      const note = noteOf(index + 1, 'api');
+
+      return foldAgentNote(note, [
+        by(index + 1, note.id, implemented, { step: 'implement', attempt: index + 1 }),
+      ]);
+    });
+    const run = runOf(
+      ...Array.from({ length: count }, (_, index) => attempt('implement', index + 1, index + 1)),
+      attempt('review', 1, count + 1, false),
+    );
+
+    const notes = selectStepNotes({ entries, subject: task, run, step: 'review', attempt: 1 });
+
+    expect(notes?.resolved).toHaveLength(STEP_NOTES_BRIEF_LIMITS.resolved);
+    expect(notes?.resolved[0]?.note.id).toBe(id(count));
+    expect(notes?.resolvedTotal).toBe(count);
+    expect(notes?.resolvedOmitted).toEqual([id(2), id(1)]);
   });
 });

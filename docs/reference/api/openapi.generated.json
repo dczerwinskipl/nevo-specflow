@@ -45252,43 +45252,68 @@
                             "maxLength": 16000
                           },
                           "source": {
-                            "type": "object",
-                            "required": [
-                              "step",
-                              "attempt",
-                              "attemptId",
-                              "sessionId"
-                            ],
-                            "properties": {
-                              "step": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 200
+                            "anyOf": [
+                              {
+                                "type": "object",
+                                "required": [
+                                  "step",
+                                  "attempt",
+                                  "attemptId",
+                                  "sessionId"
+                                ],
+                                "properties": {
+                                  "step": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "stepTitle": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "attempt": {
+                                    "type": "integer",
+                                    "minimum": 1
+                                  },
+                                  "attemptId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "sessionId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  },
+                                  "taskId": {
+                                    "$ref": "#/components/schemas/TaskId"
+                                  }
+                                },
+                                "additionalProperties": false
                               },
-                              "stepTitle": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 200
-                              },
-                              "attempt": {
-                                "type": "integer",
-                                "minimum": 1
-                              },
-                              "attemptId": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 200
-                              },
-                              "sessionId": {
-                                "type": "string",
-                                "minLength": 1,
-                                "maxLength": 200
-                              },
-                              "taskId": {
-                                "$ref": "#/components/schemas/TaskId"
+                              {
+                                "type": "object",
+                                "required": [
+                                  "kind",
+                                  "sessionId"
+                                ],
+                                "properties": {
+                                  "kind": {
+                                    "type": "string",
+                                    "enum": [
+                                      "session"
+                                    ]
+                                  },
+                                  "sessionId": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
+                                  }
+                                },
+                                "additionalProperties": false
                               }
-                            },
-                            "additionalProperties": false
+                            ]
                           },
                           "target": {
                             "type": "object",
@@ -45574,43 +45599,68 @@
                           "maxLength": 16000
                         },
                         "source": {
-                          "type": "object",
-                          "required": [
-                            "step",
-                            "attempt",
-                            "attemptId",
-                            "sessionId"
-                          ],
-                          "properties": {
-                            "step": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 200
+                          "anyOf": [
+                            {
+                              "type": "object",
+                              "required": [
+                                "step",
+                                "attempt",
+                                "attemptId",
+                                "sessionId"
+                              ],
+                              "properties": {
+                                "step": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "stepTitle": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "attempt": {
+                                  "type": "integer",
+                                  "minimum": 1
+                                },
+                                "attemptId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "sessionId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                },
+                                "taskId": {
+                                  "$ref": "#/components/schemas/TaskId"
+                                }
+                              },
+                              "additionalProperties": false
                             },
-                            "stepTitle": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 200
-                            },
-                            "attempt": {
-                              "type": "integer",
-                              "minimum": 1
-                            },
-                            "attemptId": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 200
-                            },
-                            "sessionId": {
-                              "type": "string",
-                              "minLength": 1,
-                              "maxLength": 200
-                            },
-                            "taskId": {
-                              "$ref": "#/components/schemas/TaskId"
+                            {
+                              "type": "object",
+                              "required": [
+                                "kind",
+                                "sessionId"
+                              ],
+                              "properties": {
+                                "kind": {
+                                  "type": "string",
+                                  "enum": [
+                                    "session"
+                                  ]
+                                },
+                                "sessionId": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
+                                }
+                              },
+                              "additionalProperties": false
                             }
-                          },
-                          "additionalProperties": false
+                          ]
                         },
                         "target": {
                           "type": "object",

@@ -226,7 +226,10 @@ published change is ONE document operation of action `workflow` (contract
     `.execution/notes/` whose authors are only agent Turns that hold no waiting attempt commit and
     whose operations wrote notes only (a start's commit takes them the same way). A note of a Turn
     whose attempt commit waits stays with that commit, and a note never blocks a start: the owner
-    state blocker skips `.execution/notes/**`.
+    state blocker skips `.execution/notes/**`. A note of a Session's ad-hoc Turn (no attempt, so
+    never held by an attempt commit) is such an orphan once it is in the ledger (automatic commits
+    off); with them on, the queue commits it like any other execution-state change. Its store change
+    takes the note id as its operation id, so its commit state is the document operation of that id.
   - **Earlier operations.** An earlier uncommitted operation the closure reaches (through a file it
     shares with the trigger) travels with the commit only when every path it wrote is one of the
     trigger's own paths: its non-shared paths and the subject's run record (an owner's Take over of

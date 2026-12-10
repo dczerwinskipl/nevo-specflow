@@ -1,4 +1,5 @@
 import { useState, type ComponentProps, type ReactNode } from 'react';
+import type { TFunction } from 'i18next';
 import { CircleStop } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import {
@@ -19,10 +20,8 @@ import { formatRelativeTime, useNow } from '../../shared/operations/panel/relati
 import { productIcons } from '../../shared/product-icons';
 import { SessionProviderIcon } from '../../features/sessions';
 import { WorkspaceSection } from '../../shared/workspace-section';
-import {
-  TaskProgress,
-  taskProgressParts,
-} from '../../features/tasks/execution/progress/TaskProgress';
+import { taskProgressParts } from '../../features/tasks/execution/progress/TaskProgress';
+import { progressBlockMeasure } from '../../features/tasks/execution/progress/measure';
 import { StepProgress } from '../../features/tasks/execution/progress/StepProgress';
 import { stepTrack } from '../../features/tasks/execution/presentation';
 import { useCopy } from './copy.stories-support';
@@ -804,7 +803,7 @@ function GitBlocker({
  * for the Tasks to finish (kind `wait`) is the execution phase; the steps before it are
  * Preparation, the steps after it Finish. Widths are emphasis, not effort: one short segment per
  * preparation or finish step, one wide segment for execution. Done steps success, the current
- * phase info (highlighted), the rest track.
+ * step info (highlighted), the rest track: the Task bar's colours with the Task bar's meanings.
  */
 function PhaseBar({ current }: { readonly current: string }) {
   const copy = useCopy();
@@ -813,9 +812,10 @@ function PhaseBar({ current }: { readonly current: string }) {
   const preparation = SPEC_STEPS.slice(0, wait);
   const finish = SPEC_STEPS.slice(wait + 1);
   const phase = at < wait ? 'preparation' : at === wait ? 'execution' : 'finish';
-  // Grey for the short phases (done darker than to come), blue for the phase the run is in.
+  // The Task bar's tones with the same meanings (F1): done steps success, the step the run is in
+  // info, steps to come the empty track. No grey of the Task bar's "ready to start" appears here.
   const tone = (index: number) =>
-    index === at ? 'bg-status-info' : index < at ? 'bg-content-muted/65' : 'bg-progress-track';
+    index === at ? 'bg-status-info' : index < at ? 'bg-status-success' : 'bg-progress-track';
   const label = (name: string, active: boolean) => (
     <span
       className={cn(
@@ -864,6 +864,61 @@ function PhaseBar({ current }: { readonly current: string }) {
   );
 }
 
+/**
+ * The progress line's counts, the same rule for B and D: the Task states the bar colours, in the
+ * bar's order (in progress = blue, ready to start = grey), then on hold. Next counts work items:
+ * continuations of in-progress Tasks plus fresh starts, so Next is never more than these two
+ * numbers together and both are visible. Production `TaskProgress` shows only "ready to start"
+ * beside the count (implementation note: add the in-progress count there).
+ */
+function progressCounts(
+  t: TFunction,
+  counts: { readonly ready: number; readonly running: number; readonly onHold: number },
+) {
+  return [
+    ...(counts.running ? [t('taskOverview.progress.inProgress', { count: counts.running })] : []),
+    ...(counts.ready ? [t('taskOverview.progress.readyToStart', { count: counts.ready })] : []),
+    ...(counts.onHold ? [t('taskOverview.progress.onHold', { count: counts.onHold })] : []),
+  ].join(' · ');
+}
+
+/** B (and A/C): production `TaskProgress` block layout with {@link progressCounts} beside the count. */
+function MockTaskProgress({
+  progress,
+  ready,
+  running,
+}: {
+  readonly progress: ReturnType<typeof progressOf>;
+  readonly ready: number;
+  readonly running: number;
+}) {
+  const { t } = useTranslation();
+  const count = t('taskOverview.progress.tasksDone', {
+    completed: progress.completed,
+    total: progress.total,
+  });
+  const side = progressCounts(t, { ready, running, onHold: progress.onHold });
+
+  return (
+    <div className={cn('grid min-w-0 gap-2', progressBlockMeasure)} data-now-tasks-progress="">
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <Typography as="p" variant="title-sm" className="min-w-0">
+          {count}
+        </Typography>
+        {side ? (
+          <Typography as="p" variant="body-sm" className="min-w-0 text-content-secondary">
+            {side}
+          </Typography>
+        ) : null}
+      </div>
+      <ProgressDistribution
+        parts={taskProgressParts(progress, { ready, inProgress: running })}
+        aria-label={side ? `${count}: ${side}` : count}
+      />
+    </div>
+  );
+}
+
 export type ProgressText = 'a' | 'b' | 'c' | 'd';
 
 export interface OverviewNowProps extends NowHandlers {
@@ -899,7 +954,7 @@ export function OverviewNow({
   const stale = scenario === 'stale';
   const primaryKey = primaryKeyOf(works, gitBlocked, stale);
   const taskBar = (
-    <TaskProgress progress={progressOf(scenario)} ready={ready} inProgress={running} />
+    <MockTaskProgress progress={progressOf(scenario)} ready={ready} running={running} />
   );
 
   const stepTitle = 'Waiting for tasks';
@@ -976,9 +1031,7 @@ export function OverviewNow({
               {copy.ofTasksDone(progress.total)}
             </p>
             <span className="text-body-sm text-content-secondary">
-              {running > 0
-                ? t('taskOverview.progress.inProgress', { count: running })
-                : t('taskOverview.progress.readyToStart', { count: ready })}
+              {progressCounts(t, { ready, running, onHold: progress.onHold })}
             </span>
           </div>
           <ProgressDistribution

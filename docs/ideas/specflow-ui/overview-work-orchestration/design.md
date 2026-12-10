@@ -65,6 +65,26 @@ v4 Task scope row follows the owner's direction, §7).
 | Activity history     | The header's history action now opens the real `SpecificationActivityHistory` as the Secondary (empty with the mock fixture), so the boundary could be checked with it open.                                                                                                                                                                                                                                                      | 94, 95, 99                                                                     |
 | Removed claim        | The copy "task.md is what the agent reads first" is removed. The Context section no longer says "Always first"; it says "Context paths of this task, in order".                                                                                                                                                                                                                                                                   | 110a, task-*                                                                   |
 
+### Fixes after the v4 review
+
+The independent review of v4 (`review.md`) asked for these before the owner compares D and B:
+
+- **F1, phase bar colours (D).** Done preparation steps are now green, the step the run is in is
+  blue, and steps to come use the empty track: the Task bar's colours with the Task bar's
+  meanings. The Task bar's darker "ready to start" grey no longer appears in the phase bar.
+  I chose the done colour over a separate neutral scale: it keeps one colour language for both
+  bars and needs no new token.
+- **Progress counts (minors 2 and 3).** B and D now carry the same line beside the count:
+  "N in progress · N ready to start" (then "N on hold"), the Task states the bar colours. Next
+  keeps counting work items, continuations plus fresh starts, so it never exceeds the two numbers
+  together (§5 "Progress counts").
+- **Task scope disclosure (minor 4).** The collapsed row uses the in-place disclosure chevron
+  (down, turned up while open, as `DisclosureToggle`), no longer the navigation chevron ›.
+- **Duplicate primary rule (minor 1).** §5 keeps one copy, with "continuations first".
+- **"Always first" in production (minor 5).** See §7: it stays tied to O5.
+
+All screenshots were taken again after these fixes.
+
 ## 2. Use cases
 
 | #   | Use case                           | Where it is answered                                                                                                                                   | Stories                                                                                      |
@@ -134,7 +154,7 @@ Waiting for tasks                                   Workflow ›      ← D: ste
 ▬▬▬▬▬▬▬▬ ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬ ▬                                       (B: "Now" + "Waiting for tasks · Task execution")
 Preparation        Execution          Finish
 ──────────
-6 of 16 tasks done                                  1 in progress
+6 of 16 tasks done                 1 in progress · 3 ready to start
 ▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬▬
 [blocker note + Commit changes…]                    ← only when the checkout blocks agents
 Needs you n                                         ← never rendered when empty
@@ -181,27 +201,14 @@ navigation only.
 2. Otherwise, the first Needs you row.
 3. Otherwise, the checkout blocker's Commit changes….
 4. Otherwise, the first In progress row with a command.
-5. Otherwise, the first Next row.
-
-There is at most one filled button on the page. With the blocker shown, the Repository block's Commit is secondary.
-
-**Disabled commands while stale (N4):** everything in the "Real action" column except navigation.
-
-**Launch pending (n1):** "Creating session…" with a disabled "Starting…" follows the in-flight start (armed → settled/released), not the dialog.
-
-**Primary rule (both screens):**
-
-1. None while the page is stale, or while any agent outcome is unknown.
-2. Otherwise, the first Needs you row.
-3. Otherwise, the checkout blocker's Commit changes….
-4. Otherwise, the first In progress row with a command.
 5. Otherwise, the first Next row (continuations first).
 
 **Other rules:**
 
 - At most one filled button on the page. With the blocker shown, the Repository block's Commit is secondary.
-- **Stale page:** every command that changes state is disabled in place, the reason is in the page notice, and Retry reads the page again. Navigation stays live.
-- **Launch pending:** the row's "Creating session…" follows the in-flight start, not the dialog.
+- **Stale page:** every command that changes state (everything in the "Real action" column except navigation) is disabled in place, the reason is in the page notice, and Retry reads the page again. Navigation stays live.
+- **Launch pending:** the row's "Creating session…" with a disabled "Starting…" follows the in-flight start (armed → settled/released), not the dialog.
+- **Progress counts (B and D, the same rule):** the line beside "6 of 16 tasks done" names the Task states the bar colours, in the bar's order: "N in progress · N ready to start", then "N on hold". It counts Tasks. The Next group counts work items: continuations of in-progress Tasks (ready for review, changes requested) plus fresh starts. Next is therefore never more than the two numbers together, and both stay visible. In `spec-continuations` the line reads "2 in progress · 3 ready to start" and Next reads 5. D's right-hand text is this same line; it no longer swaps "ready to start" for "in progress".
 - **Last completed:**
   - It shows the latest completed execution of the whole Specification (Tasks and the Specification).
   - A result that still waits for confirmation never appears here.
@@ -215,17 +222,22 @@ Variant **B** (v3 default):
 
 - the "Now" section header (with Workflow);
 - "Waiting for tasks · Task execution";
-- the Task bar ("6 of 16 tasks done · 4 ready to start").
+- the Task bar ("6 of 16 tasks done", "1 in progress · 3 ready to start" on the right).
 
 Variant **D** (owner's proposal):
 
 1. The card header is the step title, "Waiting for tasks", with "Workflow ›" on the right.
 2. A compact workflow bar:
-   - each preparation step is a short grey segment (done steps darker);
-   - the execution phase is one wide blue segment;
-   - each finish step is a short segment.
+   - each preparation step is a short segment, green once done;
+   - the execution phase is one wide blue segment (the step the run is in);
+   - each finish step is a short segment in the empty-track colour until it starts.
+
+   The colours are the Task bar's, with the Task bar's meanings: green done, blue current or in
+   progress, empty track still to come. The Task bar's darker "ready to start" grey never appears
+   in the phase bar (review F1).
+
 3. Labels under the bar: Preparation (left), **Execution / Realizacja** (centred, highlighted) and Finish (right).
-4. A divider, then "**6** of 16 tasks done" (large number), "1 in progress" right-aligned, and the Task bar.
+4. A divider, then "**6** of 16 tasks done" (large number), the progress counts right-aligned ("1 in progress · 3 ready to start", §5), and the Task bar.
 
 **Phases come from workflow semantics,** not from names or indexes:
 
@@ -237,12 +249,12 @@ Segment widths are emphasis only, not effort estimates. Today's projection `outl
 `stepCount` and `tasksStep` (the first step that produces tasks, which is not the wait step). D
 therefore needs the workflow definition read with step kinds (gap G3).
 
-|                                     | B            | D                                                                            |
-| ----------------------------------- | ------------ | ---------------------------------------------------------------------------- |
-| 375 (EN, touch): Sessions heading y | **1108 px**  | **1131 px** (+23)                                                            |
-| 375 (PL)                            | 1108 px      | 1131 px; labels Przygotowanie / Realizacja / Zakończenie fit without overlap |
-| 1500: NOW height                    | 503 px       | 514 px (+11); the phase bar replaces the "Now" title row                     |
-| Shots                               | 74, 74c, 77b | 76a, 76b, 77a, 77c                                                           |
+|                                     | B            | D                                                                         |
+| ----------------------------------- | ------------ | ------------------------------------------------------------------------- |
+| 375 (EN, touch): Sessions heading y | **1108 px**  | **1131 px** (+23)                                                         |
+| 375 (PL)                            | 1126 px      | 1147 px (+21); the longer Polish counts line wraps once; phase labels fit |
+| 1500: NOW height                    | 503 px       | 514 px (+11); the phase bar replaces the "Now" title row                  |
+| Shots                               | 74, 74c, 77b | 76a, 76b, 77a, 77c                                                        |
 
 **Recommendation: D.** For 23 px on a phone, D answers "where in the whole flow are we" truthfully:
 
@@ -267,9 +279,14 @@ Rendered (`task-review` collapsed, `task-scope-expanded`):
 1. Title.
 2. Task · type, with its key.
 3. Summary: one short line (`task.yaml`).
-4. A "Task scope" row: document icon, link-style label, edit pencil and chevron on the right. The row expands in place to task.md rendered as markdown (Scope / Acceptance criteria / Out of scope), with a small "task.md" caption.
+4. A "Task scope" row: document icon, link-style label, edit pencil and a disclosure chevron (down; up while open) on the right. The row expands in place to task.md rendered as markdown (Scope / Acceptance criteria / Out of scope), with a small "task.md" caption.
 
 The mock claims nothing about agent behaviour.
+
+**"Always first" in production is tied to O5.** Production still labels task.md "Always first" in
+the Task Context section (`en.json` `alwaysFirst`), although an explicit context list can omit
+task.md. Only the mock dropped the label (§1 "Removed claim"). Settle the production label
+together with O5 and G7: keep it only if implementation makes task.md always first.
 
 **Dependency, not current fact:** the direction needs the brief and the context to treat task.md
 as the scope, and today they do not:
@@ -311,7 +328,7 @@ Frontend only:
 - **F5** The launch row's pending state follows the start mutation.
 - **F6** A stale page disables state-changing commands.
 - **F7** `RepositoryBlock` gets a `commitEmphasis` prop (secondary while NOW carries the checkout blocker).
-- **F8** `TaskProgress` shows the "in progress" count on the right in variant D.
+- **F8** `TaskProgress` shows "N in progress · N ready to start" beside the count (B and D, §5 "Progress counts"); today it shows only "ready to start".
 
 Engine / Runtime / API:
 

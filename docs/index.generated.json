@@ -5390,6 +5390,37 @@
       ]
     },
     {
+      "id": "ideas.specflow-ui.overview-work-orchestration.review",
+      "type": "engineering",
+      "title": "Specification and Task Overview — work orchestration mock, independent UX review",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/review.md",
+      "read_when": [
+        "deciding the open O4 and O5 questions of the Overview redesign",
+        "implementing the redesigned Specification or Task Overview"
+      ],
+      "summary": "Independent UX review of the Overview work-orchestration Storybook mock across four design rounds. The v4 verdict is owner-decision-required: O4 (progress D vs B) and O5 (task scope authority) remain open. The review also lists the minor items to hand over to implementation.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration.design",
+        "ideas.specflow-ui.overview-work-orchestration.task-scope",
+        "ideas.specflow-ui.overview-work-orchestration"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "mobile",
+        "storybook-mock",
+        "review",
+        "tasks",
+        "sessions"
+      ]
+    },
+    {
       "id": "ideas.specflow-ui.overview-work-orchestration.task-scope",
       "type": "engineering",
       "title": "Task scope authority — summary vs task.md analysis",

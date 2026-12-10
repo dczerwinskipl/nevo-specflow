@@ -432,13 +432,17 @@ function TaskScope({ open, onToggle }: { readonly open: boolean; readonly onTogg
           className="pointer-coarse:size-11"
         />
         <IconButton
-          icon={open ? 'chevron-down' : 'chevron-right'}
+          // In-place disclosure (Visual conventions): chevron down, turned up while open.
+          icon="chevron-down"
           size="sm"
           variant="ghost"
           aria-label={copy.taskScope}
           aria-expanded={open}
           onClick={onToggle}
-          className="pointer-coarse:size-11"
+          className={cn(
+            'pointer-coarse:size-11 [&_svg]:transition-transform motion-reduce:[&_svg]:transition-none',
+            open && '[&_svg]:rotate-180',
+          )}
         />
       </div>
       {open ? (

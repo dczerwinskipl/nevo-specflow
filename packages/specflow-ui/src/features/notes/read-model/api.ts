@@ -6,7 +6,7 @@ import type {
   ResolveAgentNoteBody,
   RetargetAgentNoteBody,
 } from '@nevo/specflow-contracts/notes';
-import type { ApiTransport } from '../../api';
+import type { ApiTransport } from '../../../api';
 
 /** The owner's change of a note as the Runtime takes it: the action and its body (with `requestId`). */
 export type AgentNoteChangeRequest =

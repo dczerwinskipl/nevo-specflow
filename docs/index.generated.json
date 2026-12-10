@@ -3348,9 +3348,9 @@
       "status": "current",
       "file": "docs/design-system/implementation/react/component-input-and-overlay-patterns.md",
       "read_when": [
-        "implementing or reviewing choice surfaces, Select and Combobox, option pickers, context switchers, menu notes, Dialog footers, keyboard avoidance and Drawer sheets"
+        "implementing or reviewing choice surfaces, SegmentedControl layouts, Select and Combobox, option pickers, context switchers, menu notes, Dialog footers, keyboard avoidance and Drawer sheets"
       ],
-      "summary": "Component contracts for choice surfaces, Select and Combobox, option pickers, context switchers, menu notes, Dialog footers, keyboard avoidance and Drawer sheets.",
+      "summary": "Component contracts for choice surfaces, SegmentedControl layouts, Select and Combobox, option pickers, context switchers, menu notes, Dialog footers, keyboard avoidance and Drawer sheets.",
       "related": [
         "design-system.implementation.react.component-guidelines",
         "design-system.implementation.react.component-authoring-contract",

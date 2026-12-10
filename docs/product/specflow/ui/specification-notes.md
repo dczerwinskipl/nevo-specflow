@@ -41,7 +41,10 @@ No polling.
 - Phone: the list is a peer area (hamburger); a note is a stacked screen with the header Back, which
   returns to the list with its filter and its scroll position.
 - The filter (`status`, default Open) is the Sessions list's segmented control with counts: **Open**,
-  **Done**, **Rejected**, **All**, labels short enough to fit one row in both languages.
+  **Done**, **Rejected**, **All**, in the control's `fit` layout (owner, variant B): one row while
+  every label with its count fits the pane at its natural size, otherwise two columns (2×2). The
+  labels are never shortened and the counts never hidden; the arrow keys keep the one linear order
+  in both layouts.
   An empty filter says so with **Show all (N)**. A list that cannot be read shows the Sessions list's
   alert with **Retry**.
 

@@ -4,7 +4,7 @@ import type { ChangeAgentNoteResult } from '@nevo/specflow-contracts/notes';
 import { useAppServices } from '../../../app/useAppServices';
 import { writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
 import { sendRetained, type RequestAttempt } from '../../../shared/operations/retainedRequest';
-import type { AgentNoteChangeRequest } from '../api';
+import type { AgentNoteChangeRequest } from '../read-model';
 import { invalidateAgentNotes } from '../read-model';
 
 /** One owner change as the dialog sends it: the note, the action and its fields (no request id). */

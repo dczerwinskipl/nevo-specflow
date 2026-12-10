@@ -9,7 +9,7 @@ import type { AgentNoteListResponse, ChangeAgentNoteResult } from '@nevo/specflo
 import { HttpClientError } from '@nevo/http-client';
 import type { PostActionResult } from '@nevo/specflow-contracts/workflow';
 import { ApiError } from '../../../api';
-import type { AgentNotesApi } from '../api';
+import type { AgentNotesApi } from '../read-model';
 
 /*
  * Notes of the control center's "Single sign-on" Specification (`sso`, Tasks T-01 to T-07; T-06 is
@@ -365,6 +365,26 @@ export const closedNoteEntries: readonly AgentNoteEntry[] = [
 ];
 
 /** The list read of these entries: all of them, with their counts by effective status. */
+/** `count` copies of `entry`, each its own note (ids and titles numbered). */
+function copiesOf(entry: AgentNoteEntry, count: number, from: number): AgentNoteEntry[] {
+  return Array.from({ length: count }, (_, index) => {
+    const id = `${entry.note.id.slice(0, 24)}${(from + index).toString(16).padStart(12, '0')}`;
+
+    return {
+      ...entry,
+      note: { ...entry.note, id, title: `${entry.note.title} (${String(from + index)})` },
+      events: entry.events.map((event) => ({ ...event, noteId: id })),
+    };
+  });
+}
+
+/** Two- and three-digit counts: 12 open, 105 done, 11 rejected (128 in all). */
+export const manyNoteEntries: readonly AgentNoteEntry[] = [
+  ...copiesOf(openNote, 12, 1),
+  ...copiesOf(implementedNote, 105, 100),
+  ...copiesOf(rejectedNote, 11, 300),
+];
+
 export function agentNoteListOf(entries: readonly AgentNoteEntry[]): AgentNoteListResponse {
   const count = (status: string) => entries.filter((entry) => entry.state.status === status).length;
 

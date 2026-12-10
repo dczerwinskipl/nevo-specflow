@@ -13,6 +13,7 @@ import {
   type FixtureAgentNotesOptions,
   implementedNote,
   longNote,
+  manyNoteEntries,
   mixedNoteEntries,
   openNote,
   rejectedNote,
@@ -32,6 +33,7 @@ const notesSets = {
   closed: closedNoteEntries,
   noRejected: [openNote, taskCreatedNote, implementedNote],
   long: [longNote, ...allNoteEntries],
+  many: manyNoteEntries,
   none: [],
 } satisfies Record<string, readonly AgentNoteEntry[]>;
 
@@ -261,6 +263,18 @@ export const ResolveTasksUnavailable: Story = {
     await pageReady(canvasElement, openNote.note.title);
     const dialog = await openDialog(canvasElement, 'Resolve');
     await expect(within(dialog).getByRole('radio', { name: /Task created/ })).toBeDisabled();
+  },
+};
+
+/** Two- and three-digit counts: the filter takes two columns where one row does not fit. */
+export const LargeCounts: Story = {
+  tags: ['contract'],
+  args: { notes: 'many', path: notesPath() },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement);
+    const group = await within(canvasElement).findByRole('radiogroup', {}, wait);
+    await expect(within(group).getByRole('radio', { name: /All\s*128/ })).toBeVisible();
+    await waitFor(() => expect(group.dataset.segmentedControlLayout).toBe('columns'), wait);
   },
 };
 

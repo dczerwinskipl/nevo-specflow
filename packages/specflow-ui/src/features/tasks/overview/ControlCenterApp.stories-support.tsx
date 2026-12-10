@@ -18,7 +18,7 @@ import type { AppLocale } from '../../../i18n';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices } from '../../../services';
 import type { DocumentApi } from '../../documents/api';
-import type { AgentNotesApi } from '../../notes/api';
+import type { AgentNotesApi } from '../../notes/read-model';
 import { createFixtureAgentNotesApi } from '../../notes/page/noteEntries.stories-support';
 import type { CheckoutGitApi } from '../../git/read-model';
 import { SPEC } from '../execution/projections.stories-support';

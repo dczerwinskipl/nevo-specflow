@@ -269,6 +269,8 @@ function NotesWorkspace({
                   <div className={`${treePaneBlockClassName} pt-2 pb-1`}>
                     <SegmentedControl
                       aria-label={t('agentNotes.page.filter')}
+                      // One row while the labels with their counts fit the pane, else 2×2.
+                      layout="fit"
                       value={filter}
                       onValueChange={(value) => onFilterChange(value as AgentNoteFilter)}
                     >

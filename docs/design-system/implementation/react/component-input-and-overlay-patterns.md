@@ -5,9 +5,9 @@ title: Input selection and overlay patterns
 status: current
 scope: nevo-ui
 read_when:
-  - implementing or reviewing choice surfaces, Select and Combobox, option pickers, context switchers, menu notes, Dialog footers, keyboard avoidance and Drawer sheets
+  - implementing or reviewing choice surfaces, SegmentedControl layouts, Select and Combobox, option pickers, context switchers, menu notes, Dialog footers, keyboard avoidance and Drawer sheets
 summary: >-
-  Component contracts for choice surfaces, Select and Combobox, option pickers, context switchers, menu notes, Dialog footers, keyboard avoidance and Drawer sheets.
+  Component contracts for choice surfaces, SegmentedControl layouts, Select and Combobox, option pickers, context switchers, menu notes, Dialog footers, keyboard avoidance and Drawer sheets.
 related:
   - design-system.implementation.react.component-guidelines
   - design-system.implementation.react.component-authoring-contract
@@ -40,6 +40,23 @@ choice) is not a radio and keeps the recipe directly.
   name and the unavailable reason keep readable text roles (reason in `text-content-secondary`; the
   name may step down to `text-content-secondary` and the icon to `text-content-muted`). Use native
   `disabled` (or `aria-disabled` plus prevented interaction).
+
+## SegmentedControl layout
+
+`SegmentedControl` is one row sized by its content (`layout="row"`, the default). `layout="fit"` is
+opt-in for a control whose labels (with counts, or in a longer language) may not fit its container:
+it takes the full width and stays one row while every label fits there at its natural width, and
+otherwise uses two columns (2×2 for four options). Labels are never truncated or shortened.
+
+- The choice comes from the measured width one row needs (each label's natural width plus the
+  item's padding, the gaps and the control's padding) against the control's width: never a locale or
+  a breakpoint. That width does not depend on the layout in use, so the result is the same whichever
+  layout measured it and the control cannot oscillate at the threshold. It is measured before paint
+  and again when the control or a label is resized.
+- Keyboard: the radiogroup's one linear order in both layouts (Right/Down next, Left/Up previous,
+  wrapping; Home/End), as the WAI-ARIA radio group pattern defines it; Up/Down do not move between
+  rows. In two columns the group drops `aria-orientation`.
+- Existing consumers keep `row`; adopt `fit` per surface (first: the Notes list filter).
 
 ## Select items
 

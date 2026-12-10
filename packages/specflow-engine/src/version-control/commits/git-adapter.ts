@@ -25,7 +25,7 @@ import {
   chunkPaths,
   PathFactsError,
   readPathFacts,
-  rehashPreservedAutoCrlf,
+  readWorkingBlobIds,
   type GitReader,
 } from './path-facts';
 import {
@@ -343,31 +343,25 @@ export function createGitCommitPort(
         throw inspectionFailed('object-id');
       }
 
-      // `hash-object <file>` runs the file through the clean filters of its path (attributes),
-      // except it does not read the index: for a tracked `i/crlf` file under `text=auto`, fall
-      // back to the index-aware preserved-CRLF hash.
-      const stored = await run(root, [...EXACT_BYTES, 'hash-object', '--', path]);
       const committed = await run(root, [
         'rev-parse',
         '--verify',
         '--quiet',
         commitSha + ':' + path,
       ]);
-      if (stored.exitCode !== 0 || committed.exitCode !== 0) {
+      if (committed.exitCode !== 0) {
         return false;
       }
 
-      const committedId = committed.stdout.trim();
-      if (stored.stdout.trim() === committedId) {
-        return true;
-      }
-
       try {
-        const preserved = await rehashPreservedAutoCrlf({ run, exactBytes: EXACT_BYTES }, root, [
-          path,
-        ]);
+        const working = await readWorkingBlobIds({ run, exactBytes: EXACT_BYTES }, root, [path]);
+        const workingId = working.get(path);
 
-        return preserved.get(path) === committedId;
+        return (
+          workingId !== undefined &&
+          !isNonBlobState(workingId) &&
+          workingId === committed.stdout.trim()
+        );
       } catch (error) {
         if (error instanceof PathFactsError) {
           return false;

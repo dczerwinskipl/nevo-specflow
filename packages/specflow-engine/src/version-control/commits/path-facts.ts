@@ -90,24 +90,8 @@ export async function readPathFacts(
     kinds.set(path, await entry(join(root, ...path.split('/'))));
   }
 
-  const working = new Map<string, string>();
   const existing = paths.filter((path) => kinds.get(path) === 'file');
-  for (const chunk of chunkPaths(existing)) {
-    const hashed = await deps.run(root, [...deps.exactBytes, 'hash-object', '--', ...chunk]);
-    const lines = hashed.stdout.split('\n').filter(Boolean);
-    if (hashed.exitCode !== 0 || lines.length !== chunk.length) {
-      throw new PathFactsError('hash-object');
-    }
-
-    chunk.forEach((path, index) => {
-      const id = lines[index]!.trim();
-      if (!OBJECT_ID.test(id)) {
-        throw new PathFactsError('hash-object');
-      }
-
-      working.set(path, id);
-    });
-  }
+  const working = await readWorkingBlobIds(deps, root, existing);
 
   // One `ls-tree` per chunk answers for every path at once: a blob entry gives its id, a tree or a
   // submodule entry is not a blob, and no entry means the path is absent. (`rev-parse <rev>:<path>`
@@ -150,27 +134,6 @@ export async function readPathFacts(
     }
   }
 
-  // `git hash-object` does not read the index, so for a file already tracked with CRLF under
-  // `.gitattributes` `text=auto` it normalizes CRLF -> LF even though `git add` / `git commit`
-  // preserves the existing CRLF bytes. Re-hash only those mismatched paths without filters so
-  // `working` matches the blob id Git actually stores.
-  const mismatched = existing.filter((path) => {
-    const headId = head.get(path);
-
-    return (
-      headId !== null &&
-      headId !== undefined &&
-      !headId.startsWith('non-blob:') &&
-      working.get(path) !== headId
-    );
-  });
-  if (mismatched.length > 0) {
-    const preserved = await rehashPreservedAutoCrlf(deps, root, mismatched);
-    for (const [path, id] of preserved) {
-      working.set(path, id);
-    }
-  }
-
   return paths.map((path) => ({
     path,
     working: workingState(kinds.get(path), working.get(path)),
@@ -178,17 +141,97 @@ export async function readPathFacts(
   }));
 }
 
+/** Attributes that transform blob contents during `git add` in ways `--no-filters` would bypass. */
+const TRANSFORM_ATTRIBUTES = ['filter', 'ident', 'working-tree-encoding'] as const;
+
 /**
- * For paths already tracked in the index with CRLF (`i/crlf` or `i/mixed`) under `.gitattributes`
- * `text=auto` (and without a custom clean `filter=`), `git add` / `git commit` preserves CRLF
- * instead of converting CRLF -> LF, whereas `git hash-object` ignores the index and converts.
- * Returns the unfiltered blob id for each such path so verification matches what Git stores.
+ * Computes the blob id Git would store for each existing working-tree file, independent of which
+ * commit it will be compared against.
+ *
+ * Normally `git hash-object -- <path>` applies `.gitattributes` just like `git add`, EXCEPT it
+ * does not read the index: for a file already tracked with CRLF (`i/crlf` or `i/mixed`) under
+ * `.gitattributes` `text=auto`, `git add` / `git commit` preserves CRLF whereas `git hash-object`
+ * converts CRLF -> LF.
+ *
+ * For those `text=auto` + `i/crlf|i/mixed` + `w/crlf|w/mixed` paths:
+ * - If no other clean transformation (`filter`, `ident`, `working-tree-encoding`) applies, hash
+ *   with `--no-filters` so the OID matches the preserved CRLF blob Git actually stores.
+ * - If another transformation applies, fail closed with a non-blob marker rather than risking a
+ *   false-positive match from either raw bytes or index-unaware `hash-object`.
  */
-export async function rehashPreservedAutoCrlf(
+export async function readWorkingBlobIds(
+  deps: Pick<PathFactsDeps, 'run' | 'exactBytes'>,
+  root: string,
+  existingPaths: readonly string[],
+): Promise<Map<string, string>> {
+  const working = new Map<string, string>();
+  if (existingPaths.length === 0) {
+    return working;
+  }
+
+  const preservedCandidates = await findPreservedAutoCrlfPaths(deps, root, existingPaths);
+  const preservedSet = new Set(preservedCandidates);
+  const standardPaths = existingPaths.filter((path) => !preservedSet.has(path));
+
+  for (const chunk of chunkPaths(standardPaths)) {
+    const hashed = await deps.run(root, [...deps.exactBytes, 'hash-object', '--', ...chunk]);
+    const lines = hashed.stdout.split('\n').filter(Boolean);
+    if (hashed.exitCode !== 0 || lines.length !== chunk.length) {
+      throw new PathFactsError('hash-object');
+    }
+
+    chunk.forEach((path, index) => {
+      const id = lines[index]!.trim();
+      if (!OBJECT_ID.test(id)) {
+        throw new PathFactsError('hash-object');
+      }
+
+      working.set(path, id);
+    });
+  }
+
+  if (preservedCandidates.length === 0) {
+    return working;
+  }
+
+  const { safe: withoutExtraTransforms, blocked: withExtraTransforms } =
+    await partitionByExtraTransforms(deps, root, preservedCandidates);
+
+  for (const path of withExtraTransforms) {
+    working.set(path, nonBlobState('auto-crlf-transform'));
+  }
+
+  for (const chunk of chunkPaths(withoutExtraTransforms)) {
+    const hashed = await deps.run(root, [
+      ...deps.exactBytes,
+      'hash-object',
+      '--no-filters',
+      '--',
+      ...chunk,
+    ]);
+    const lines = hashed.stdout.split('\n').filter(Boolean);
+    if (hashed.exitCode !== 0 || lines.length !== chunk.length) {
+      throw new PathFactsError('hash-object');
+    }
+
+    chunk.forEach((path, index) => {
+      const id = lines[index]!.trim();
+      if (!OBJECT_ID.test(id)) {
+        throw new PathFactsError('hash-object');
+      }
+
+      working.set(path, id);
+    });
+  }
+
+  return working;
+}
+
+async function findPreservedAutoCrlfPaths(
   deps: Pick<PathFactsDeps, 'run' | 'exactBytes'>,
   root: string,
   paths: readonly string[],
-): Promise<Map<string, string>> {
+): Promise<string[]> {
   const candidates: string[] = [];
   for (const chunk of chunkPaths(paths)) {
     const listed = await deps.run(root, [
@@ -217,14 +260,23 @@ export async function rehashPreservedAutoCrlf(
     }
   }
 
-  if (candidates.length === 0) {
-    return new Map();
-  }
+  return candidates;
+}
 
-  // Only bypass filters when no custom clean filter (`filter=...`) applies to the path.
-  const withoutCustomFilter: string[] = [];
+async function partitionByExtraTransforms(
+  deps: Pick<PathFactsDeps, 'run'>,
+  root: string,
+  candidates: readonly string[],
+): Promise<{ safe: string[]; blocked: string[] }> {
+  const hasTransform = new Set<string>();
   for (const chunk of chunkPaths(candidates)) {
-    const checked = await deps.run(root, ['check-attr', '-z', 'filter', '--', ...chunk]);
+    const checked = await deps.run(root, [
+      'check-attr',
+      '-z',
+      ...TRANSFORM_ATTRIBUTES,
+      '--',
+      ...chunk,
+    ]);
     if (checked.exitCode !== 0) {
       throw new PathFactsError('check-attr');
     }
@@ -233,37 +285,23 @@ export async function rehashPreservedAutoCrlf(
     for (let index = 0; index + 2 < parts.length; index += 3) {
       const name = parts[index]!;
       const value = parts[index + 2]!;
-      if (value === 'unspecified' || value === 'unset') {
-        withoutCustomFilter.push(name);
+      if (value !== 'unspecified' && value !== 'unset') {
+        hasTransform.add(name);
       }
     }
   }
 
-  const rehashed = new Map<string, string>();
-  for (const chunk of chunkPaths(withoutCustomFilter)) {
-    const hashed = await deps.run(root, [
-      ...deps.exactBytes,
-      'hash-object',
-      '--no-filters',
-      '--',
-      ...chunk,
-    ]);
-    const lines = hashed.stdout.split('\n').filter(Boolean);
-    if (hashed.exitCode !== 0 || lines.length !== chunk.length) {
-      throw new PathFactsError('hash-object');
+  const safe: string[] = [];
+  const blocked: string[] = [];
+  for (const path of candidates) {
+    if (hasTransform.has(path)) {
+      blocked.push(path);
+    } else {
+      safe.push(path);
     }
-
-    chunk.forEach((path, index) => {
-      const id = lines[index]!.trim();
-      if (!OBJECT_ID.test(id)) {
-        throw new PathFactsError('hash-object');
-      }
-
-      rehashed.set(path, id);
-    });
   }
 
-  return rehashed;
+  return { safe, blocked };
 }
 
 function isPreservedAutoCrlfEol(meta: string): boolean {

@@ -161,7 +161,8 @@ it('keeps a note an attempt left uncommitted, never blocks the next attempt with
 
 /**
  * A Turn of a Session associated with `spec`, outside any attempt (an ad-hoc conversation): its
- * execution claim admitted and dispatched, and its `notes.add` as the broker makes it.
+ * execution claim admitted and dispatched, and its `notes.add` and `notes.resolve` as the broker
+ * makes them.
  */
 async function adHocTurn(spec: Spec) {
   const invocationId = randomUUID();
@@ -183,6 +184,16 @@ async function adHocTurn(spec: Spec) {
         noteId,
         input: { kind: 'idea', title, body: 'Seen in a conversation about the Specification.' },
       }),
+    resolve: async (noteId: string, eventId: string) =>
+      changeAgentNote(
+        await openWorkflow(engine, { ownedExecution: { operationId: invocationId } }),
+        {
+          by: { kind: 'session', specId: spec.specId, sessionId, actor },
+          noteId,
+          eventId,
+          change: { kind: 'resolve', resolution: 'already-addressed', reason: 'Covered already.' },
+        },
+      ),
     end: () =>
       settleWorkspaceExecution(
         engine,
@@ -220,6 +231,20 @@ it('with automatic commits on, commits a Session’s ad-hoc note alone, never a 
   await drainQueue(engine, isolatedQueue(), undefined, { flush: true });
   expect(commitsSince(head)).toEqual([sha]);
   expect(await notesOf(spec)).toEqual([`${noteId}.yaml`]);
+
+  // Its resolution (ADR 0032) is queued and committed alone, like the note.
+  const eventId = randomUUID();
+  expect((await turn.resolve(noteId, eventId)).kind).toBe('recorded');
+  expect(await commitOf(eventId)).toMatchObject({ state: 'pending' });
+  await drainQueue(engine, isolatedQueue(), undefined, { flush: true });
+  // Newest first: the resolution's commit on top of the note's.
+  const [resolvedSha, ...earlier] = commitsSince(head);
+  expect(earlier).toEqual([sha]);
+  expect(filesOf(resolvedSha!)).toEqual([
+    `${spec.directory}/.execution/notes/${noteId}.${eventId}.yaml`,
+  ]);
+  expect(dirty()).toEqual(['src/foreign.ts']);
+  expect(await commitOf(eventId)).toMatchObject({ state: 'committed', sha: resolvedSha });
 }, 600_000);
 
 it('keeps a Session’s ad-hoc note whose commit failed, reports the failure and replays it without a second note', async () => {

@@ -113,7 +113,7 @@ export const ChangeAgentNoteResultSchema = Type.Object(
     commit: Type.Optional(CommitInfoSchema),
     postActions: Type.Optional(Type.Array(PostActionResultSchema)),
   },
-  { additionalProperties: false },
+  { $id: 'ChangeAgentNoteResult', additionalProperties: false },
 );
 export type ChangeAgentNoteResult = Static<typeof ChangeAgentNoteResultSchema>;
 

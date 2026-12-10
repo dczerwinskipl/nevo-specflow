@@ -2,7 +2,7 @@ import type { AgentNote, AgentNoteEvent } from '@nevo/specflow-contracts/documen
 import type { AgentNoteEntry } from '@nevo/specflow-contracts/notes';
 import { describe, expect, it } from 'vitest';
 
-import { noteLines, noteListLines } from './present';
+import { noteChangeLines, noteLines, noteListLines } from './present';
 
 const note: AgentNote = {
   schemaVersion: 1,
@@ -55,5 +55,26 @@ describe('note presentation', () => {
       '- 2026-12-10T09:00:00.000Z 00000000-0000-4000-8000-000000000001 resolved as task-created (Task api) by the owner (local:ann): Covered by api.',
     ]);
     expect(noteListLines([entry])[0]).toContain('open (it was resolved with Task api');
+  });
+
+  it('says a replayed change that is no longer the latest changed nothing, and how to make it now', () => {
+    const state = {
+      status: 'open',
+      storedStatus: 'open',
+      target: {},
+      revision: '00000000-0000-4000-8000-000000000002',
+      changedAt: '2026-12-10T09:10:00.000Z',
+    } as const;
+    const replayed = { kind: 'replayed', noteId: note.id, eventId: resolved.id, state } as const;
+
+    expect(noteChangeLines(replayed)).toEqual([
+      `This command matched an earlier change ${resolved.id} of agent note ${note.id} and changed nothing: the note changed since.`,
+      'Status: open; about Specification.',
+      'To make this change now, run the command again with a different reason.',
+    ]);
+    // The latest change replayed is simply already recorded.
+    expect(noteChangeLines({ ...replayed, state: { ...state, revision: resolved.id } })[0]).toBe(
+      `Already recorded change ${resolved.id} of agent note ${note.id}.`,
+    );
   });
 });

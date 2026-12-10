@@ -215,7 +215,7 @@ export const agentNotesEndpoint: FastifyPluginCallback<AgentNotesRoutesOptions> 
           description: `${description} One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout, WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.`,
           params: AgentNoteParamsSchema,
           body,
-          response: { 200: ChangeAgentNoteResultSchema, ...errors },
+          response: { 200: contractRef(ChangeAgentNoteResultSchema), ...errors },
         },
       },
       (request: FastifyRequest, reply) =>

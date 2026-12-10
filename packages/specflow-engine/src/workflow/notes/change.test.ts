@@ -228,6 +228,10 @@ describe('changeAgentNote', () => {
     await expect(change(workflow, id(2), reopen)).rejects.toMatchObject({
       code: 'WORKFLOW_NOTE_STATE_INVALID',
     });
+    // Nor can an open note be parked on a cancelled Task, where no agent would handle it.
+    await expect(
+      change(workflow, id(2), { kind: 'retarget', targetTaskId: 'api' }),
+    ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
     const again = await change(workflow, id(2), {
       kind: 'resolve',
       resolution: 'task-updated',

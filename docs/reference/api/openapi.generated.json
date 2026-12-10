@@ -236,6 +236,489 @@
           }
         ]
       },
+      "ChangeAgentNoteResult": {
+        "type": "object",
+        "required": [
+          "noteId",
+          "eventId",
+          "kind",
+          "state"
+        ],
+        "properties": {
+          "noteId": {
+            "type": "string",
+            "title": "AgentNoteId",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "eventId": {
+            "type": "string",
+            "title": "AgentNoteEventId",
+            "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "recorded"
+                ]
+              },
+              {
+                "type": "string",
+                "enum": [
+                  "replayed"
+                ]
+              }
+            ]
+          },
+          "state": {
+            "type": "object",
+            "required": [
+              "status",
+              "storedStatus",
+              "target",
+              "revision",
+              "changedAt"
+            ],
+            "properties": {
+              "status": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "open"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "done"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "rejected"
+                    ]
+                  }
+                ]
+              },
+              "storedStatus": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "open"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "done"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "rejected"
+                    ]
+                  }
+                ]
+              },
+              "target": {
+                "type": "object",
+                "properties": {
+                  "taskId": {
+                    "$ref": "#/components/schemas/TaskId"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "revision": {
+                "type": "string",
+                "minLength": 1
+              },
+              "changedAt": {
+                "type": "string",
+                "minLength": 1
+              },
+              "statusEventId": {
+                "type": "string",
+                "title": "AgentNoteEventId",
+                "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+              },
+              "reopened": {
+                "type": "object",
+                "required": [
+                  "reason",
+                  "taskId"
+                ],
+                "properties": {
+                  "reason": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "task-removed"
+                        ]
+                      },
+                      {
+                        "type": "string",
+                        "enum": [
+                          "task-cancelled"
+                        ]
+                      }
+                    ]
+                  },
+                  "taskId": {
+                    "$ref": "#/components/schemas/TaskId"
+                  }
+                },
+                "additionalProperties": false
+              },
+              "diverged": {
+                "type": "object",
+                "required": [
+                  "heads"
+                ],
+                "properties": {
+                  "heads": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "eventId",
+                        "status",
+                        "target"
+                      ],
+                      "properties": {
+                        "eventId": {
+                          "type": "string",
+                          "title": "AgentNoteEventId",
+                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
+                        },
+                        "status": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "enum": [
+                                "open"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "done"
+                              ]
+                            },
+                            {
+                              "type": "string",
+                              "enum": [
+                                "rejected"
+                              ]
+                            }
+                          ]
+                        },
+                        "target": {
+                          "type": "object",
+                          "properties": {
+                            "taskId": {
+                              "$ref": "#/components/schemas/TaskId"
+                            }
+                          },
+                          "additionalProperties": false
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "minItems": 2
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
+          "commit": {
+            "type": "object",
+            "required": [
+              "state"
+            ],
+            "properties": {
+              "state": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "enum": [
+                      "pending"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "committed"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "failed"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "uncommitted"
+                    ]
+                  },
+                  {
+                    "type": "string",
+                    "enum": [
+                      "not-applicable"
+                    ]
+                  }
+                ]
+              },
+              "sha": {
+                "type": "string",
+                "minLength": 1
+              },
+              "queuedAt": {
+                "type": "string"
+              },
+              "settledAt": {
+                "type": "string"
+              },
+              "batchId": {
+                "type": "string",
+                "minLength": 1
+              },
+              "coalescedWith": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "reason": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+              },
+              "blockedBy": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
+              },
+              "attempts": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "nextAttemptAt": {
+                "type": "string"
+              },
+              "overdue": {
+                "type": "boolean"
+              },
+              "recoveryRequired": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          },
+          "postActions": {
+            "type": "array",
+            "items": {
+              "anyOf": [
+                {
+                  "type": "object",
+                  "required": [
+                    "action",
+                    "status"
+                  ],
+                  "properties": {
+                    "action": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "commit-execution-state"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "attempt-commit"
+                          ]
+                        }
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "completed"
+                      ]
+                    },
+                    "commit": {
+                      "type": "object",
+                      "required": [
+                        "paths"
+                      ],
+                      "properties": {
+                        "sha": {
+                          "type": "string"
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    },
+                    "held": {
+                      "type": "object",
+                      "required": [
+                        "edited",
+                        "paths"
+                      ],
+                      "properties": {
+                        "edited": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "shared": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "inseparable": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "action",
+                    "status",
+                    "reason"
+                  ],
+                  "properties": {
+                    "action": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "commit-execution-state"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "attempt-commit"
+                          ]
+                        }
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "skipped"
+                      ]
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "required": [
+                    "action",
+                    "status",
+                    "code",
+                    "message"
+                  ],
+                  "properties": {
+                    "action": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "commit-execution-state"
+                          ]
+                        },
+                        {
+                          "type": "string",
+                          "enum": [
+                            "attempt-commit"
+                          ]
+                        }
+                      ]
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "failed"
+                      ]
+                    },
+                    "code": {
+                      "type": "string"
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "held": {
+                      "type": "object",
+                      "required": [
+                        "edited",
+                        "paths"
+                      ],
+                      "properties": {
+                        "edited": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "paths": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "shared": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        },
+                        "inseparable": {
+                          "type": "array",
+                          "items": {
+                            "type": "string"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "additionalProperties": false
+      },
       "AuthenticationRequiredErrorResponse": {
         "type": "object",
         "required": [
@@ -47137,487 +47620,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "noteId",
-                    "eventId",
-                    "kind",
-                    "state"
-                  ],
-                  "properties": {
-                    "noteId": {
-                      "type": "string",
-                      "title": "AgentNoteId",
-                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                    },
-                    "eventId": {
-                      "type": "string",
-                      "title": "AgentNoteEventId",
-                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                    },
-                    "kind": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "enum": [
-                            "recorded"
-                          ]
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "replayed"
-                          ]
-                        }
-                      ]
-                    },
-                    "state": {
-                      "type": "object",
-                      "required": [
-                        "status",
-                        "storedStatus",
-                        "target",
-                        "revision",
-                        "changedAt"
-                      ],
-                      "properties": {
-                        "status": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "open"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "done"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "rejected"
-                              ]
-                            }
-                          ]
-                        },
-                        "storedStatus": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "open"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "done"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "rejected"
-                              ]
-                            }
-                          ]
-                        },
-                        "target": {
-                          "type": "object",
-                          "properties": {
-                            "taskId": {
-                              "$ref": "#/components/schemas/TaskId"
-                            }
-                          },
-                          "additionalProperties": false
-                        },
-                        "revision": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "changedAt": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "statusEventId": {
-                          "type": "string",
-                          "title": "AgentNoteEventId",
-                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                        },
-                        "reopened": {
-                          "type": "object",
-                          "required": [
-                            "reason",
-                            "taskId"
-                          ],
-                          "properties": {
-                            "reason": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "enum": [
-                                    "task-removed"
-                                  ]
-                                },
-                                {
-                                  "type": "string",
-                                  "enum": [
-                                    "task-cancelled"
-                                  ]
-                                }
-                              ]
-                            },
-                            "taskId": {
-                              "$ref": "#/components/schemas/TaskId"
-                            }
-                          },
-                          "additionalProperties": false
-                        },
-                        "diverged": {
-                          "type": "object",
-                          "required": [
-                            "heads"
-                          ],
-                          "properties": {
-                            "heads": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "required": [
-                                  "eventId",
-                                  "status",
-                                  "target"
-                                ],
-                                "properties": {
-                                  "eventId": {
-                                    "type": "string",
-                                    "title": "AgentNoteEventId",
-                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                                  },
-                                  "status": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "open"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "done"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "rejected"
-                                        ]
-                                      }
-                                    ]
-                                  },
-                                  "target": {
-                                    "type": "object",
-                                    "properties": {
-                                      "taskId": {
-                                        "$ref": "#/components/schemas/TaskId"
-                                      }
-                                    },
-                                    "additionalProperties": false
-                                  }
-                                },
-                                "additionalProperties": false
-                              },
-                              "minItems": 2
-                            }
-                          },
-                          "additionalProperties": false
-                        }
-                      },
-                      "additionalProperties": false
-                    },
-                    "commit": {
-                      "type": "object",
-                      "required": [
-                        "state"
-                      ],
-                      "properties": {
-                        "state": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "pending"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "committed"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "failed"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "uncommitted"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "not-applicable"
-                              ]
-                            }
-                          ]
-                        },
-                        "sha": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "queuedAt": {
-                          "type": "string"
-                        },
-                        "settledAt": {
-                          "type": "string"
-                        },
-                        "batchId": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "coalescedWith": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "reason": {
-                          "type": "string",
-                          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
-                        },
-                        "blockedBy": {
-                          "type": "string",
-                          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
-                        },
-                        "attempts": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "nextAttemptAt": {
-                          "type": "string"
-                        },
-                        "overdue": {
-                          "type": "boolean"
-                        },
-                        "recoveryRequired": {
-                          "type": "boolean"
-                        }
-                      },
-                      "additionalProperties": false
-                    },
-                    "postActions": {
-                      "type": "array",
-                      "items": {
-                        "anyOf": [
-                          {
-                            "type": "object",
-                            "required": [
-                              "action",
-                              "status"
-                            ],
-                            "properties": {
-                              "action": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "commit-execution-state"
-                                    ]
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "attempt-commit"
-                                    ]
-                                  }
-                                ]
-                              },
-                              "status": {
-                                "type": "string",
-                                "enum": [
-                                  "completed"
-                                ]
-                              },
-                              "commit": {
-                                "type": "object",
-                                "required": [
-                                  "paths"
-                                ],
-                                "properties": {
-                                  "sha": {
-                                    "type": "string"
-                                  },
-                                  "paths": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  }
-                                }
-                              },
-                              "held": {
-                                "type": "object",
-                                "required": [
-                                  "edited",
-                                  "paths"
-                                ],
-                                "properties": {
-                                  "edited": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "paths": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "shared": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "inseparable": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          {
-                            "type": "object",
-                            "required": [
-                              "action",
-                              "status",
-                              "reason"
-                            ],
-                            "properties": {
-                              "action": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "commit-execution-state"
-                                    ]
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "attempt-commit"
-                                    ]
-                                  }
-                                ]
-                              },
-                              "status": {
-                                "type": "string",
-                                "enum": [
-                                  "skipped"
-                                ]
-                              },
-                              "reason": {
-                                "type": "string"
-                              }
-                            }
-                          },
-                          {
-                            "type": "object",
-                            "required": [
-                              "action",
-                              "status",
-                              "code",
-                              "message"
-                            ],
-                            "properties": {
-                              "action": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "commit-execution-state"
-                                    ]
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "attempt-commit"
-                                    ]
-                                  }
-                                ]
-                              },
-                              "status": {
-                                "type": "string",
-                                "enum": [
-                                  "failed"
-                                ]
-                              },
-                              "code": {
-                                "type": "string"
-                              },
-                              "message": {
-                                "type": "string"
-                              },
-                              "held": {
-                                "type": "object",
-                                "required": [
-                                  "edited",
-                                  "paths"
-                                ],
-                                "properties": {
-                                  "edited": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "paths": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "shared": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "inseparable": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    }
-                  },
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/ChangeAgentNoteResult"
                 }
               }
             }
@@ -47796,487 +47799,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "noteId",
-                    "eventId",
-                    "kind",
-                    "state"
-                  ],
-                  "properties": {
-                    "noteId": {
-                      "type": "string",
-                      "title": "AgentNoteId",
-                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                    },
-                    "eventId": {
-                      "type": "string",
-                      "title": "AgentNoteEventId",
-                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                    },
-                    "kind": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "enum": [
-                            "recorded"
-                          ]
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "replayed"
-                          ]
-                        }
-                      ]
-                    },
-                    "state": {
-                      "type": "object",
-                      "required": [
-                        "status",
-                        "storedStatus",
-                        "target",
-                        "revision",
-                        "changedAt"
-                      ],
-                      "properties": {
-                        "status": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "open"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "done"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "rejected"
-                              ]
-                            }
-                          ]
-                        },
-                        "storedStatus": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "open"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "done"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "rejected"
-                              ]
-                            }
-                          ]
-                        },
-                        "target": {
-                          "type": "object",
-                          "properties": {
-                            "taskId": {
-                              "$ref": "#/components/schemas/TaskId"
-                            }
-                          },
-                          "additionalProperties": false
-                        },
-                        "revision": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "changedAt": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "statusEventId": {
-                          "type": "string",
-                          "title": "AgentNoteEventId",
-                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                        },
-                        "reopened": {
-                          "type": "object",
-                          "required": [
-                            "reason",
-                            "taskId"
-                          ],
-                          "properties": {
-                            "reason": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "enum": [
-                                    "task-removed"
-                                  ]
-                                },
-                                {
-                                  "type": "string",
-                                  "enum": [
-                                    "task-cancelled"
-                                  ]
-                                }
-                              ]
-                            },
-                            "taskId": {
-                              "$ref": "#/components/schemas/TaskId"
-                            }
-                          },
-                          "additionalProperties": false
-                        },
-                        "diverged": {
-                          "type": "object",
-                          "required": [
-                            "heads"
-                          ],
-                          "properties": {
-                            "heads": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "required": [
-                                  "eventId",
-                                  "status",
-                                  "target"
-                                ],
-                                "properties": {
-                                  "eventId": {
-                                    "type": "string",
-                                    "title": "AgentNoteEventId",
-                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                                  },
-                                  "status": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "open"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "done"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "rejected"
-                                        ]
-                                      }
-                                    ]
-                                  },
-                                  "target": {
-                                    "type": "object",
-                                    "properties": {
-                                      "taskId": {
-                                        "$ref": "#/components/schemas/TaskId"
-                                      }
-                                    },
-                                    "additionalProperties": false
-                                  }
-                                },
-                                "additionalProperties": false
-                              },
-                              "minItems": 2
-                            }
-                          },
-                          "additionalProperties": false
-                        }
-                      },
-                      "additionalProperties": false
-                    },
-                    "commit": {
-                      "type": "object",
-                      "required": [
-                        "state"
-                      ],
-                      "properties": {
-                        "state": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "pending"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "committed"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "failed"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "uncommitted"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "not-applicable"
-                              ]
-                            }
-                          ]
-                        },
-                        "sha": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "queuedAt": {
-                          "type": "string"
-                        },
-                        "settledAt": {
-                          "type": "string"
-                        },
-                        "batchId": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "coalescedWith": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "reason": {
-                          "type": "string",
-                          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
-                        },
-                        "blockedBy": {
-                          "type": "string",
-                          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
-                        },
-                        "attempts": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "nextAttemptAt": {
-                          "type": "string"
-                        },
-                        "overdue": {
-                          "type": "boolean"
-                        },
-                        "recoveryRequired": {
-                          "type": "boolean"
-                        }
-                      },
-                      "additionalProperties": false
-                    },
-                    "postActions": {
-                      "type": "array",
-                      "items": {
-                        "anyOf": [
-                          {
-                            "type": "object",
-                            "required": [
-                              "action",
-                              "status"
-                            ],
-                            "properties": {
-                              "action": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "commit-execution-state"
-                                    ]
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "attempt-commit"
-                                    ]
-                                  }
-                                ]
-                              },
-                              "status": {
-                                "type": "string",
-                                "enum": [
-                                  "completed"
-                                ]
-                              },
-                              "commit": {
-                                "type": "object",
-                                "required": [
-                                  "paths"
-                                ],
-                                "properties": {
-                                  "sha": {
-                                    "type": "string"
-                                  },
-                                  "paths": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  }
-                                }
-                              },
-                              "held": {
-                                "type": "object",
-                                "required": [
-                                  "edited",
-                                  "paths"
-                                ],
-                                "properties": {
-                                  "edited": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "paths": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "shared": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "inseparable": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          {
-                            "type": "object",
-                            "required": [
-                              "action",
-                              "status",
-                              "reason"
-                            ],
-                            "properties": {
-                              "action": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "commit-execution-state"
-                                    ]
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "attempt-commit"
-                                    ]
-                                  }
-                                ]
-                              },
-                              "status": {
-                                "type": "string",
-                                "enum": [
-                                  "skipped"
-                                ]
-                              },
-                              "reason": {
-                                "type": "string"
-                              }
-                            }
-                          },
-                          {
-                            "type": "object",
-                            "required": [
-                              "action",
-                              "status",
-                              "code",
-                              "message"
-                            ],
-                            "properties": {
-                              "action": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "commit-execution-state"
-                                    ]
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "attempt-commit"
-                                    ]
-                                  }
-                                ]
-                              },
-                              "status": {
-                                "type": "string",
-                                "enum": [
-                                  "failed"
-                                ]
-                              },
-                              "code": {
-                                "type": "string"
-                              },
-                              "message": {
-                                "type": "string"
-                              },
-                              "held": {
-                                "type": "object",
-                                "required": [
-                                  "edited",
-                                  "paths"
-                                ],
-                                "properties": {
-                                  "edited": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "paths": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "shared": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "inseparable": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    }
-                  },
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/ChangeAgentNoteResult"
                 }
               }
             }
@@ -48513,487 +48036,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "noteId",
-                    "eventId",
-                    "kind",
-                    "state"
-                  ],
-                  "properties": {
-                    "noteId": {
-                      "type": "string",
-                      "title": "AgentNoteId",
-                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                    },
-                    "eventId": {
-                      "type": "string",
-                      "title": "AgentNoteEventId",
-                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                    },
-                    "kind": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "enum": [
-                            "recorded"
-                          ]
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "replayed"
-                          ]
-                        }
-                      ]
-                    },
-                    "state": {
-                      "type": "object",
-                      "required": [
-                        "status",
-                        "storedStatus",
-                        "target",
-                        "revision",
-                        "changedAt"
-                      ],
-                      "properties": {
-                        "status": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "open"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "done"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "rejected"
-                              ]
-                            }
-                          ]
-                        },
-                        "storedStatus": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "open"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "done"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "rejected"
-                              ]
-                            }
-                          ]
-                        },
-                        "target": {
-                          "type": "object",
-                          "properties": {
-                            "taskId": {
-                              "$ref": "#/components/schemas/TaskId"
-                            }
-                          },
-                          "additionalProperties": false
-                        },
-                        "revision": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "changedAt": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "statusEventId": {
-                          "type": "string",
-                          "title": "AgentNoteEventId",
-                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                        },
-                        "reopened": {
-                          "type": "object",
-                          "required": [
-                            "reason",
-                            "taskId"
-                          ],
-                          "properties": {
-                            "reason": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "enum": [
-                                    "task-removed"
-                                  ]
-                                },
-                                {
-                                  "type": "string",
-                                  "enum": [
-                                    "task-cancelled"
-                                  ]
-                                }
-                              ]
-                            },
-                            "taskId": {
-                              "$ref": "#/components/schemas/TaskId"
-                            }
-                          },
-                          "additionalProperties": false
-                        },
-                        "diverged": {
-                          "type": "object",
-                          "required": [
-                            "heads"
-                          ],
-                          "properties": {
-                            "heads": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "required": [
-                                  "eventId",
-                                  "status",
-                                  "target"
-                                ],
-                                "properties": {
-                                  "eventId": {
-                                    "type": "string",
-                                    "title": "AgentNoteEventId",
-                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                                  },
-                                  "status": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "open"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "done"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "rejected"
-                                        ]
-                                      }
-                                    ]
-                                  },
-                                  "target": {
-                                    "type": "object",
-                                    "properties": {
-                                      "taskId": {
-                                        "$ref": "#/components/schemas/TaskId"
-                                      }
-                                    },
-                                    "additionalProperties": false
-                                  }
-                                },
-                                "additionalProperties": false
-                              },
-                              "minItems": 2
-                            }
-                          },
-                          "additionalProperties": false
-                        }
-                      },
-                      "additionalProperties": false
-                    },
-                    "commit": {
-                      "type": "object",
-                      "required": [
-                        "state"
-                      ],
-                      "properties": {
-                        "state": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "pending"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "committed"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "failed"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "uncommitted"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "not-applicable"
-                              ]
-                            }
-                          ]
-                        },
-                        "sha": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "queuedAt": {
-                          "type": "string"
-                        },
-                        "settledAt": {
-                          "type": "string"
-                        },
-                        "batchId": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "coalescedWith": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "reason": {
-                          "type": "string",
-                          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
-                        },
-                        "blockedBy": {
-                          "type": "string",
-                          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
-                        },
-                        "attempts": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "nextAttemptAt": {
-                          "type": "string"
-                        },
-                        "overdue": {
-                          "type": "boolean"
-                        },
-                        "recoveryRequired": {
-                          "type": "boolean"
-                        }
-                      },
-                      "additionalProperties": false
-                    },
-                    "postActions": {
-                      "type": "array",
-                      "items": {
-                        "anyOf": [
-                          {
-                            "type": "object",
-                            "required": [
-                              "action",
-                              "status"
-                            ],
-                            "properties": {
-                              "action": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "commit-execution-state"
-                                    ]
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "attempt-commit"
-                                    ]
-                                  }
-                                ]
-                              },
-                              "status": {
-                                "type": "string",
-                                "enum": [
-                                  "completed"
-                                ]
-                              },
-                              "commit": {
-                                "type": "object",
-                                "required": [
-                                  "paths"
-                                ],
-                                "properties": {
-                                  "sha": {
-                                    "type": "string"
-                                  },
-                                  "paths": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  }
-                                }
-                              },
-                              "held": {
-                                "type": "object",
-                                "required": [
-                                  "edited",
-                                  "paths"
-                                ],
-                                "properties": {
-                                  "edited": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "paths": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "shared": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "inseparable": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          {
-                            "type": "object",
-                            "required": [
-                              "action",
-                              "status",
-                              "reason"
-                            ],
-                            "properties": {
-                              "action": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "commit-execution-state"
-                                    ]
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "attempt-commit"
-                                    ]
-                                  }
-                                ]
-                              },
-                              "status": {
-                                "type": "string",
-                                "enum": [
-                                  "skipped"
-                                ]
-                              },
-                              "reason": {
-                                "type": "string"
-                              }
-                            }
-                          },
-                          {
-                            "type": "object",
-                            "required": [
-                              "action",
-                              "status",
-                              "code",
-                              "message"
-                            ],
-                            "properties": {
-                              "action": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "commit-execution-state"
-                                    ]
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "attempt-commit"
-                                    ]
-                                  }
-                                ]
-                              },
-                              "status": {
-                                "type": "string",
-                                "enum": [
-                                  "failed"
-                                ]
-                              },
-                              "code": {
-                                "type": "string"
-                              },
-                              "message": {
-                                "type": "string"
-                              },
-                              "held": {
-                                "type": "object",
-                                "required": [
-                                  "edited",
-                                  "paths"
-                                ],
-                                "properties": {
-                                  "edited": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "paths": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "shared": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "inseparable": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    }
-                  },
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/ChangeAgentNoteResult"
                 }
               }
             }
@@ -49182,487 +48225,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "required": [
-                    "noteId",
-                    "eventId",
-                    "kind",
-                    "state"
-                  ],
-                  "properties": {
-                    "noteId": {
-                      "type": "string",
-                      "title": "AgentNoteId",
-                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                    },
-                    "eventId": {
-                      "type": "string",
-                      "title": "AgentNoteEventId",
-                      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                    },
-                    "kind": {
-                      "anyOf": [
-                        {
-                          "type": "string",
-                          "enum": [
-                            "recorded"
-                          ]
-                        },
-                        {
-                          "type": "string",
-                          "enum": [
-                            "replayed"
-                          ]
-                        }
-                      ]
-                    },
-                    "state": {
-                      "type": "object",
-                      "required": [
-                        "status",
-                        "storedStatus",
-                        "target",
-                        "revision",
-                        "changedAt"
-                      ],
-                      "properties": {
-                        "status": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "open"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "done"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "rejected"
-                              ]
-                            }
-                          ]
-                        },
-                        "storedStatus": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "open"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "done"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "rejected"
-                              ]
-                            }
-                          ]
-                        },
-                        "target": {
-                          "type": "object",
-                          "properties": {
-                            "taskId": {
-                              "$ref": "#/components/schemas/TaskId"
-                            }
-                          },
-                          "additionalProperties": false
-                        },
-                        "revision": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "changedAt": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "statusEventId": {
-                          "type": "string",
-                          "title": "AgentNoteEventId",
-                          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                        },
-                        "reopened": {
-                          "type": "object",
-                          "required": [
-                            "reason",
-                            "taskId"
-                          ],
-                          "properties": {
-                            "reason": {
-                              "anyOf": [
-                                {
-                                  "type": "string",
-                                  "enum": [
-                                    "task-removed"
-                                  ]
-                                },
-                                {
-                                  "type": "string",
-                                  "enum": [
-                                    "task-cancelled"
-                                  ]
-                                }
-                              ]
-                            },
-                            "taskId": {
-                              "$ref": "#/components/schemas/TaskId"
-                            }
-                          },
-                          "additionalProperties": false
-                        },
-                        "diverged": {
-                          "type": "object",
-                          "required": [
-                            "heads"
-                          ],
-                          "properties": {
-                            "heads": {
-                              "type": "array",
-                              "items": {
-                                "type": "object",
-                                "required": [
-                                  "eventId",
-                                  "status",
-                                  "target"
-                                ],
-                                "properties": {
-                                  "eventId": {
-                                    "type": "string",
-                                    "title": "AgentNoteEventId",
-                                    "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-                                  },
-                                  "status": {
-                                    "anyOf": [
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "open"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "done"
-                                        ]
-                                      },
-                                      {
-                                        "type": "string",
-                                        "enum": [
-                                          "rejected"
-                                        ]
-                                      }
-                                    ]
-                                  },
-                                  "target": {
-                                    "type": "object",
-                                    "properties": {
-                                      "taskId": {
-                                        "$ref": "#/components/schemas/TaskId"
-                                      }
-                                    },
-                                    "additionalProperties": false
-                                  }
-                                },
-                                "additionalProperties": false
-                              },
-                              "minItems": 2
-                            }
-                          },
-                          "additionalProperties": false
-                        }
-                      },
-                      "additionalProperties": false
-                    },
-                    "commit": {
-                      "type": "object",
-                      "required": [
-                        "state"
-                      ],
-                      "properties": {
-                        "state": {
-                          "anyOf": [
-                            {
-                              "type": "string",
-                              "enum": [
-                                "pending"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "committed"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "failed"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "uncommitted"
-                              ]
-                            },
-                            {
-                              "type": "string",
-                              "enum": [
-                                "not-applicable"
-                              ]
-                            }
-                          ]
-                        },
-                        "sha": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "queuedAt": {
-                          "type": "string"
-                        },
-                        "settledAt": {
-                          "type": "string"
-                        },
-                        "batchId": {
-                          "type": "string",
-                          "minLength": 1
-                        },
-                        "coalescedWith": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "reason": {
-                          "type": "string",
-                          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
-                        },
-                        "blockedBy": {
-                          "type": "string",
-                          "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$"
-                        },
-                        "attempts": {
-                          "type": "integer",
-                          "minimum": 0
-                        },
-                        "nextAttemptAt": {
-                          "type": "string"
-                        },
-                        "overdue": {
-                          "type": "boolean"
-                        },
-                        "recoveryRequired": {
-                          "type": "boolean"
-                        }
-                      },
-                      "additionalProperties": false
-                    },
-                    "postActions": {
-                      "type": "array",
-                      "items": {
-                        "anyOf": [
-                          {
-                            "type": "object",
-                            "required": [
-                              "action",
-                              "status"
-                            ],
-                            "properties": {
-                              "action": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "commit-execution-state"
-                                    ]
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "attempt-commit"
-                                    ]
-                                  }
-                                ]
-                              },
-                              "status": {
-                                "type": "string",
-                                "enum": [
-                                  "completed"
-                                ]
-                              },
-                              "commit": {
-                                "type": "object",
-                                "required": [
-                                  "paths"
-                                ],
-                                "properties": {
-                                  "sha": {
-                                    "type": "string"
-                                  },
-                                  "paths": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  }
-                                }
-                              },
-                              "held": {
-                                "type": "object",
-                                "required": [
-                                  "edited",
-                                  "paths"
-                                ],
-                                "properties": {
-                                  "edited": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "paths": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "shared": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "inseparable": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          {
-                            "type": "object",
-                            "required": [
-                              "action",
-                              "status",
-                              "reason"
-                            ],
-                            "properties": {
-                              "action": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "commit-execution-state"
-                                    ]
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "attempt-commit"
-                                    ]
-                                  }
-                                ]
-                              },
-                              "status": {
-                                "type": "string",
-                                "enum": [
-                                  "skipped"
-                                ]
-                              },
-                              "reason": {
-                                "type": "string"
-                              }
-                            }
-                          },
-                          {
-                            "type": "object",
-                            "required": [
-                              "action",
-                              "status",
-                              "code",
-                              "message"
-                            ],
-                            "properties": {
-                              "action": {
-                                "anyOf": [
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "commit-execution-state"
-                                    ]
-                                  },
-                                  {
-                                    "type": "string",
-                                    "enum": [
-                                      "attempt-commit"
-                                    ]
-                                  }
-                                ]
-                              },
-                              "status": {
-                                "type": "string",
-                                "enum": [
-                                  "failed"
-                                ]
-                              },
-                              "code": {
-                                "type": "string"
-                              },
-                              "message": {
-                                "type": "string"
-                              },
-                              "held": {
-                                "type": "object",
-                                "required": [
-                                  "edited",
-                                  "paths"
-                                ],
-                                "properties": {
-                                  "edited": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "paths": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "shared": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  },
-                                  "inseparable": {
-                                    "type": "array",
-                                    "items": {
-                                      "type": "string"
-                                    }
-                                  }
-                                }
-                              }
-                            }
-                          }
-                        ]
-                      }
-                    }
-                  },
-                  "additionalProperties": false
+                  "$ref": "#/components/schemas/ChangeAgentNoteResult"
                 }
               }
             }

@@ -78,10 +78,13 @@ task-cancelled, taskId}`): a derived reopen, computed at read time, never writte
    `previous`. The heads (events no other event names) are kept: with more than one head the state
    carries `diverged.heads` (each head's status and target); when they disagree the note reads open,
    when they agree it keeps that status. No timestamp decides. The next change names one head as
-   `previous` and the others in `supersedes`, which joins them. A cycle is corrupt state.
+   `previous` and the others in `supersedes`, which joins them. A retarget that joins heads which
+   disagree leaves the note plain `open` without `diverged`; the earlier outcomes stay in the
+   history. A cycle is corrupt state.
 5. **Transitions on the effective status.** Resolve and reject only an open note, so a derived
    reopen is resolved again directly, without an artificial reopen (P2); reopen only a resolved or
-   rejected note; retarget any note to another registered Task (a cancelled one too) or to the whole
+   rejected note; retarget any note to another registered Task that is not cancelled (a note can still be moved
+   away from a cancelled Task) or to the whole
    Specification. Otherwise `WORKFLOW_NOTE_STATE_INVALID`. A `task-*` resolution names a registered
    Task that is not cancelled; a Task draft counts, including one the same attempt drafted. A
    Specification whose workflow ended refuses every change (`WORKFLOW_SPECIFICATION_ENDED`).
@@ -129,13 +132,19 @@ existing commit paths:
 - **Reject of a result, Retry (rework).** The attempt commit already ran; nothing is undone. The
   resolution stays committed with the code it was made with. If the owner finds the fix
   insufficient, the note is reopened (owner or a later agent, with the reason), never silently.
-- **Error, then Continue.** The same attempt goes on; its events go with its attempt commit.
-- **Take over, Return or Stop.** The attempt ends without its commit. Its events are orphan note
+- **Error or Stop, then Continue.** Stop only cancels the Turn: the attempt stays active, and when
+  the owner continues it, its events go with its attempt commit (the trustworthy case above).
+- **Take over or Return** (also after a Stop). The attempt ends without its commit. Its events are orphan note
   operations: the owner's next commit of execution state takes them, **without** the agent's code,
   which stays uncommitted in the checkout (the owner decides about it by hand; SpecFlow has no
   discard). Such an `implemented` resolution is **not trustworthy**: it may be committed without
   its fix. The history names its author (step, attempt), so the owner (and a later review) can tell
   it from a finished attempt's and reopen it.
+- **Ad-hoc Turn and owner.** The event is committed alone, by the commit policy (the queue with
+  automatic commits on, the owner's commit right after an owner change with them off). SpecFlow
+  never commits a Session's code, so such an `implemented` resolution says the author considers it
+  done, not that a fix was committed with it: the same caveat as after a take-over. The history's
+  author (`session` / `owner`) tells it apart from an attempt's.
 - **Manual discard.** A `git restore`/`git clean` or a manual worktree removal can lose an
   uncommitted event, as ADR 0031 accepts for notes; the note then reads as before the change.
 

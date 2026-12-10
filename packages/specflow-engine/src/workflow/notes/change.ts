@@ -190,8 +190,8 @@ const statusWords = { open: 'open', done: 'resolved', rejected: 'rejected' } as 
  *   `WORKFLOW_NOTE_EXISTS`.
  * - Judged on the EFFECTIVE status (derived reopen included, ADR 0032): resolve and reject only an
  *   open note (one reopened because its Task is gone is resolved again directly), reopen only a
- *   resolved or rejected one, retarget any note to another registered Task or the whole
- *   Specification (it keeps its status); `WORKFLOW_NOTE_STATE_INVALID` otherwise.
+ *   resolved or rejected one, retarget any note to another registered Task that is not cancelled or
+ *   the whole Specification (it keeps its status); `WORKFLOW_NOTE_STATE_INVALID` otherwise.
  * - `task-created`/`task-updated` name a registered Task that is not cancelled (a draft counts, also
  *   one this attempt drafted).
  * - An attempt's Turn only while its attempt is active (`WORKFLOW_ATTEMPT_MISMATCH`); a Task subject
@@ -309,12 +309,10 @@ async function recordChange(
     );
   }
 
-  const registered = (taskId: string, what: string, cancelledAllowed: boolean) => {
+  const registered = (taskId: string, what: string) => {
     const status = tasks.get(taskId);
-    if (status === undefined || (!cancelledAllowed && status === 'cancelled')) {
-      invalid(
-        `The Specification has no ${cancelledAllowed ? '' : 'open '}Task "${taskId}"; ${what}.`,
-      );
+    if (status === undefined || status === 'cancelled') {
+      invalid(`The Specification has no open Task "${taskId}"; ${what}.`);
     }
   };
 
@@ -328,7 +326,7 @@ async function recordChange(
       }
 
       if (change.kind === 'resolve' && change.taskId !== undefined) {
-        registered(change.taskId, 'name the Task that addresses the note', false);
+        registered(change.taskId, 'name the Task that addresses the note');
       }
 
       break;
@@ -348,7 +346,10 @@ async function recordChange(
       }
 
       if (change.targetTaskId !== null) {
-        registered(change.targetTaskId, 'name one of its Tasks, or the whole Specification', true);
+        registered(
+          change.targetTaskId,
+          'name one of its Tasks that is not cancelled, or the whole Specification',
+        );
       }
 
       break;
@@ -356,7 +357,7 @@ async function recordChange(
 
   if (own.length >= AGENT_NOTE_EVENTS_PER_NOTE_MAX) {
     invalid(
-      `An agent note takes at most ${String(AGENT_NOTE_EVENTS_PER_NOTE_MAX)} changes; ask the owner.`,
+      `An agent note takes at most ${String(AGENT_NOTE_EVENTS_PER_NOTE_MAX)} changes; it cannot change any more.`,
     );
   }
 

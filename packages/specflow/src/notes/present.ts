@@ -119,8 +119,18 @@ export function noteChangeLines(result: {
   readonly eventId: string;
   readonly state: AgentNoteState;
 }): string[] {
+  const status = `Status: ${statusText(result.state)}; about ${targetText(result.state.target)}.`;
+  if (result.kind === 'replayed' && result.state.revision !== result.eventId) {
+    // The same request (same content) matched a change recorded earlier; the note changed since.
+    return [
+      `This command matched an earlier change ${result.eventId} of agent note ${result.noteId} and changed nothing: the note changed since.`,
+      status,
+      'To make this change now, run the command again with a different reason.',
+    ];
+  }
+
   return [
     `${result.kind === 'replayed' ? 'Already recorded' : 'Recorded'} change ${result.eventId} of agent note ${result.noteId}.`,
-    `Status: ${statusText(result.state)}; about ${targetText(result.state.target)}.`,
+    status,
   ];
 }

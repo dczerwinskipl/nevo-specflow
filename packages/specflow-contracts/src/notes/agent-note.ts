@@ -129,15 +129,19 @@ export const ResolveAgentNoteBodySchema = Type.Object(
   { requestId: RequestIdSchema, ...ResolveAgentNoteInputSchema.properties },
   { additionalProperties: false },
 );
+export type ResolveAgentNoteBody = Static<typeof ResolveAgentNoteBodySchema>;
 export const RejectAgentNoteBodySchema = Type.Object(
   { requestId: RequestIdSchema, ...RejectAgentNoteInputSchema.properties },
   { additionalProperties: false },
 );
+export type RejectAgentNoteBody = Static<typeof RejectAgentNoteBodySchema>;
 export const ReopenAgentNoteBodySchema = Type.Object(
   { requestId: RequestIdSchema, ...ReopenAgentNoteInputSchema.properties },
   { additionalProperties: false },
 );
+export type ReopenAgentNoteBody = Static<typeof ReopenAgentNoteBodySchema>;
 export const RetargetAgentNoteBodySchema = Type.Object(
   { requestId: RequestIdSchema, ...RetargetAgentNoteInputSchema.properties },
   { additionalProperties: false },
 );
+export type RetargetAgentNoteBody = Static<typeof RetargetAgentNoteBodySchema>;

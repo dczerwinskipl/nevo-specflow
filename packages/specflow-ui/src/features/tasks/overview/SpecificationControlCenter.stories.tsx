@@ -1,6 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import { agentNotesFixture } from '../../notes/agentNotes.stories-support';
+import {
+  createFixtureAgentNotesApi,
+  mixedNoteEntries,
+} from '../../notes/page/noteEntries.stories-support';
 import { ControlCenterApp } from './ControlCenterApp.stories-support';
 
 const meta = {
@@ -148,15 +151,16 @@ export const TasksPageBlocking = capture({ scenario: 'stuck', page: 'tasks-block
 export const TasksPageGroup = capture({ page: 'tasks-waiting' });
 
 /**
- * Agent notes (ADR 0031): the non-blocking observations agents recorded, with the work after
- * Tasks; a note opens in place to its body and the places it points to. Without notes the
- * section is absent (every other story).
+ * Agent notes (ADR 0031, 0032): the non-blocking observations agents recorded, after Tasks. The
+ * preview shows the counts and at most three notes, open ones first; a row opens the note on the
+ * Notes page. Without notes the section is absent (every other story).
  */
 export const WithAgentNotes: Story = {
-  args: { notes: agentNotesFixture },
+  args: { notes: createFixtureAgentNotesApi(mixedNoteEntries) },
   play: async ({ canvasElement }) => {
     const section = await within(canvasElement).findByRole('region', { name: 'Agent notes' }, wait);
-    await userEvent.click(within(section).getAllByRole('button', { name: 'Show details' })[0]!);
-    await expect(within(section).getByText('src/auth/refresh.ts:18-31')).toBeVisible();
+    await expect(within(section).getByText('1 open · 4 total')).toBeVisible();
+    await expect(within(section).getAllByRole('listitem')).toHaveLength(3);
+    await expect(within(section).queryByRole('button', { name: 'Show details' })).toBeNull();
   },
 };

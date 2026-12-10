@@ -1,0 +1,342 @@
+import { useCallback, useRef, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import {
+  Alert,
+  AppContent,
+  AppWorkspace,
+  AppWorkspaceBody,
+  AppWorkspaceProvider,
+  Button,
+  EmptyState,
+  InformationList,
+  SegmentedControl,
+  TooltipProvider,
+  Typography,
+  WorkspaceHeader,
+  useWorkspaceCapabilities,
+} from '@nevo/ui';
+import type { AgentNoteCounts, AgentNoteEntry } from '@nevo/specflow-contracts/documents';
+import {
+  ApplicationLocationIdentity,
+  applicationLocationHeader,
+} from '../../../app/navigation/ApplicationLocation';
+import { useWorkspaceLabels } from '../../../app/navigation/useWorkspaceLabels';
+import { LoadingPresentation } from '../../../app/loading/LoadingPresentation';
+import { TreePane } from '../../../shared/document-tree/TreePaneLayout';
+import {
+  treePaneBlockClassName,
+  treePaneTextClassName,
+} from '../../../shared/document-tree/treePane';
+import { productIcons } from '../../../shared/product-icons';
+import { NoteActionDialog, type NoteDialogTask } from '../actions/NoteActionDialog';
+import { useNoteChange, type NoteChangeInput } from '../actions/useNoteChange';
+import { NoteDetails, type NoteActionKind } from './NoteDetails';
+import { NoteRow } from './NoteRow';
+import { NOTE_FILTERS, filterCounts, filterNotes, type AgentNoteFilter } from './noteEntries';
+import { useNoteText, type NoteNames } from './useNoteText';
+
+/** The list pane's cap: the Documents tree's 360 px widened (owner, 2026-12-10) for note titles. */
+const LIST_MAX_PX = 400;
+
+export interface NotesPageProps {
+  readonly specId: string;
+  /** Every note of the Specification (the list read); the page filters and orders them. */
+  readonly entries: readonly AgentNoteEntry[];
+  /** The Runtime's counts by effective status (the whole Specification). */
+  readonly counts: AgentNoteCounts;
+  readonly names: NoteNames;
+  readonly filter: AgentNoteFilter;
+  /** The note in the address (`notes/$noteId`). */
+  readonly noteId?: string;
+  readonly onFilterChange: (filter: AgentNoteFilter) => void;
+  readonly onOpenNote: (noteId: string) => void;
+  /** After a change: the address names the changed note, so it stays shown whatever the filter. */
+  readonly onKeepNote: (noteId: string) => void;
+  /** Back from a note's stacked screen to the list (its filter kept). */
+  readonly onBackToList: () => void;
+  /** The Specification's Tasks the action dialogs may name. */
+  readonly tasks: readonly NoteDialogTask[];
+  /** The Specification has ended: notes are read-only, the details say why. */
+  readonly specEnded: boolean;
+  /** The first read has not answered yet. */
+  readonly loading: boolean;
+  /** The notes could not be read: the list says so with Retry (as the Sessions list does). */
+  readonly loadFailed: boolean;
+  readonly onRetry: () => void;
+}
+
+/**
+ * The Specification's Notes (#350 S2): the Documents page's two panes. The list (filter with counts,
+ * rows) in Primary, capped like the Documents tree; the selected note in Secondary. Stacked layouts
+ * show the list, and a note as its own stacked screen with the header's Back.
+ */
+export function NotesPage(props: NotesPageProps) {
+  return (
+    <AppWorkspaceProvider scopeKey={props.specId}>
+      <TooltipProvider delayDuration={300}>
+        <NotesWorkspace {...props} />
+      </TooltipProvider>
+    </AppWorkspaceProvider>
+  );
+}
+
+function NotesWorkspace({
+  specId,
+  entries,
+  counts,
+  names,
+  filter,
+  noteId,
+  onFilterChange,
+  onOpenNote,
+  onKeepNote,
+  onBackToList,
+  tasks,
+  specEnded,
+  loading,
+  loadFailed,
+  onRetry,
+}: NotesPageProps) {
+  const { t } = useTranslation();
+  const title = t('specification.viewNotes');
+  const workspaceLabels = useWorkspaceLabels(title);
+  const { supportsSplit, measured } = useWorkspaceCapabilities();
+  const text = useNoteText(names);
+  const count = filterCounts(counts);
+  const listed = filterNotes(entries, filter);
+  // Split layouts always show a note: the one in the address (whatever the filter, so a note just
+  // resolved under Open stays shown), else the list's first (as Documents opens its start
+  // document). Stacked layouts show one only when the address names it.
+  const shown = loadFailed
+    ? undefined
+    : (entries.find((entry) => entry.note.id === noteId) ??
+      (supportsSplit ? listed[0] : undefined));
+  const [request, setRequest] = useState<{ kind: NoteActionKind; noteId: string }>();
+  // Stacked: the list's scroll while a note is open over it, so Back returns to where it was
+  // (with the same filter). Kept by this page for its lifetime; not UI state.
+  const [listScroll] = useState(() => ({
+    filter: undefined as AgentNoteFilter | undefined,
+    top: 0,
+  }));
+  const listViewport = useRef<HTMLDivElement | null>(null);
+  const viewportRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      listViewport.current = element;
+      if (element && listScroll.filter === filter) {
+        element.scrollTop = listScroll.top;
+        listScroll.filter = undefined;
+      }
+    },
+    [listScroll, filter],
+  );
+  const openNote = (id: string) => {
+    if (!supportsSplit && listViewport.current) {
+      listScroll.filter = filter;
+      listScroll.top = listViewport.current.scrollTop;
+    }
+
+    onOpenNote(id);
+  };
+
+  const change = useNoteChange(specId);
+  const openAction = (kind: NoteActionKind) => {
+    if (!shown) {
+      return;
+    }
+
+    change.reset();
+    setRequest({ kind, noteId: shown.note.id });
+  };
+
+  const submit = (input: NoteChangeInput) =>
+    change.mutate(input, {
+      // Per call: a late answer never closes a dialog opened since for another note.
+      onSuccess: () => {
+        setRequest((current) => (current?.noteId === input.noteId ? undefined : current));
+        onKeepNote(input.noteId);
+      },
+    });
+  const dialog = (
+    <NoteActionDialog
+      action={request?.kind ?? null}
+      entry={entries.find((entry) => entry.note.id === request?.noteId)}
+      tasks={tasks}
+      specEnded={specEnded}
+      pending={change.isPending}
+      error={change.error}
+      onSubmit={submit}
+      onOpenChange={(open) => {
+        if (!open) {
+          setRequest(undefined);
+        }
+      }}
+    />
+  );
+  const details = (titleAs: 'h1' | 'h3') =>
+    shown ? (
+      <AppContent className="h-full w-full">
+        <AppWorkspaceBody scroll="area">
+          <NoteDetails
+            entry={shown}
+            text={text}
+            specId={specId}
+            titleAs={titleAs}
+            specEnded={specEnded}
+            onAction={openAction}
+          />
+        </AppWorkspaceBody>
+      </AppContent>
+    ) : null;
+
+  if (measured && !supportsSplit && shown) {
+    return (
+      <>
+        <AppWorkspace split="primary" labels={workspaceLabels}>
+          <AppWorkspace.Primary
+            back={{ label: t('navigation.backTo', { parent: title }), onBack: onBackToList }}
+            header={
+              <WorkspaceHeader
+                title={title}
+                as="span"
+                identityContent={
+                  <ApplicationLocationIdentity
+                    title={title}
+                    view="note"
+                    specId={specId}
+                    detailLabel={shown.note.title}
+                  />
+                }
+              />
+            }
+          >
+            {details('h1')}
+          </AppWorkspace.Primary>
+        </AppWorkspace>
+        {dialog}
+      </>
+    );
+  }
+
+  const ready = !loading && !loadFailed;
+
+  return (
+    <>
+      <AppWorkspace
+        scroll="content"
+        fit="available"
+        primaryMaxPx={LIST_MAX_PX}
+        split="secondary"
+        labels={workspaceLabels}
+      >
+        <AppWorkspace.Primary header={applicationLocationHeader({ title, view: 'notes', specId })}>
+          <AppContent className="h-full w-full">
+            {/* The location header is a breadcrumb trail; the page still needs its level-1 heading. */}
+            <h1 tabIndex={-1} className="sr-only" data-page-title>
+              {title}
+            </h1>
+            <TreePane
+              viewportRef={viewportRef}
+              header={
+                ready && entries.length > 0 ? (
+                  <div className={`${treePaneBlockClassName} pt-2 pb-1`}>
+                    <SegmentedControl
+                      aria-label={t('agentNotes.page.filter')}
+                      value={filter}
+                      onValueChange={(value) => onFilterChange(value as AgentNoteFilter)}
+                      // Where the labels with their counts do not fit one row (narrow, Polish),
+                      // the options wrap to a second row instead of overlapping or cutting a count.
+                      className="flex w-full flex-wrap"
+                    >
+                      {NOTE_FILTERS.map((value) => (
+                        <SegmentedControl.Item
+                          key={value}
+                          value={value}
+                          className="min-w-max px-1.5"
+                        >
+                          <span>{t(`agentNotes.filter.${value}`)}</span>
+                          <span className="ml-1 text-content-muted">{count[value]}</span>
+                        </SegmentedControl.Item>
+                      ))}
+                    </SegmentedControl>
+                  </div>
+                ) : undefined
+              }
+            >
+              {loadFailed ? (
+                <div className={`${treePaneBlockClassName} py-2`}>
+                  <Alert role="alert" tone="attention" title={t('agentNotes.page.loadFailed')}>
+                    <Button variant="secondary" size="sm" onClick={onRetry}>
+                      {t('common.retry')}
+                    </Button>
+                  </Alert>
+                </div>
+              ) : loading ? (
+                <div className={`${treePaneBlockClassName} py-2`}>
+                  <LoadingPresentation shape="list" label={t('agentNotes.page.loading')} />
+                </div>
+              ) : entries.length === 0 ? (
+                <div className={`${treePaneTextClassName} grid gap-1 py-2`}>
+                  <Typography variant="body-md" className="text-content-primary">
+                    {t('agentNotes.page.emptyAll')}
+                  </Typography>
+                  <Typography variant="body-sm" className="text-content-secondary">
+                    {t('agentNotes.page.emptyAllHelp')}
+                  </Typography>
+                </div>
+              ) : listed.length === 0 ? (
+                <div className={`${treePaneTextClassName} grid justify-items-start gap-2 py-2`}>
+                  <Typography variant="body-md" className="text-content-secondary">
+                    {t(`agentNotes.page.emptyFilter.${filter === 'all' ? 'open' : filter}`)}
+                  </Typography>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="-ml-2"
+                    onClick={() => onFilterChange('all')}
+                  >
+                    {t('agentNotes.page.showAll', { count: count.all })}
+                  </Button>
+                </div>
+              ) : (
+                <div className={treePaneBlockClassName}>
+                  <InformationList aria-label={t(`agentNotes.filter.${filter}`)}>
+                    {listed.map((entry) => (
+                      <NoteRow
+                        key={entry.note.id}
+                        entry={entry}
+                        text={text}
+                        selected={supportsSplit && entry.note.id === shown?.note.id}
+                        onOpen={openNote}
+                      />
+                    ))}
+                  </InformationList>
+                </div>
+              )}
+            </TreePane>
+          </AppContent>
+        </AppWorkspace.Primary>
+        {supportsSplit && ready && entries.length > 0 ? (
+          <AppWorkspace.Secondary
+            header={
+              <WorkspaceHeader
+                title={t('agentNotes.page.noteTitle')}
+                icon={productIcons.note.item}
+                headingLevel={2}
+              />
+            }
+          >
+            {details('h3') ?? (
+              <EmptyState
+                variant="pane"
+                icon={productIcons.note.collection}
+                title={t('agentNotes.page.noNoteTitle')}
+                description={t('agentNotes.page.noNoteHelp')}
+              />
+            )}
+          </AppWorkspace.Secondary>
+        ) : null}
+      </AppWorkspace>
+      {dialog}
+    </>
+  );
+}

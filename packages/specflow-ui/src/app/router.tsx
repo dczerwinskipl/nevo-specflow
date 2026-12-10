@@ -25,6 +25,7 @@ import {
 import { defaultSpecFlowServices } from '../services';
 import { taskAppRoutes, specificationTaskRoute } from '../features/tasks/routes';
 import { documentsAppRoutes } from '../features/documents/routes';
+import { notesAppRoutes } from '../features/notes/routes';
 import { sessionsAppRoutes } from '../features/sessions/routes';
 import { managedSessionAppRoutes } from '../features/sessions/managed/routes';
 import { gitAppRoutes } from '../features/git/routes';
@@ -72,6 +73,7 @@ export const routeTree = rootRoute.addChildren([
       specificationIndexRoute,
       ...taskAppRoutes,
       ...documentsAppRoutes,
+      ...notesAppRoutes,
       ...sessionsAppRoutes,
       newSessionRoute,
       ...gitAppRoutes,

@@ -34,10 +34,12 @@ export type ApplicationView =
   | 'sessions'
   | 'tasks'
   | 'documents'
+  | 'notes'
   | 'changes'
   | 'repository'
   | 'task'
   | 'document'
+  | 'note'
   | 'new-specification'
   | 'new-session'
   | 'session';
@@ -53,10 +55,12 @@ const viewIcons: Partial<Record<ApplicationView, LucideIcon>> = {
   sessions: productIcons.session.collection,
   tasks: productIcons.task.collection,
   documents: productIcons.document.collection,
+  notes: productIcons.note.collection,
   changes: productIcons.changes,
   repository: productIcons.repository,
   task: productIcons.task.item,
   document: productIcons.document.item,
+  note: productIcons.note.item,
   session: productIcons.session.item,
 };
 
@@ -281,7 +285,9 @@ function useApplicationLocationModel(specId: string | undefined, view: Applicati
         ? { label: t('specification.viewSessions'), to: '/specs/$specId/sessions' as const }
         : view === 'task'
           ? { label: t('specification.viewTasks'), to: '/specs/$specId/tasks' as const }
-          : undefined;
+          : view === 'note'
+            ? { label: t('specification.viewNotes'), to: '/specs/$specId/notes' as const }
+            : undefined;
 
   return {
     collection,

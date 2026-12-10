@@ -6636,6 +6636,38 @@
       ]
     },
     {
+      "id": "product.specflow.ui.specification-notes",
+      "type": "product",
+      "title": "Specification Notes page",
+      "status": "current",
+      "file": "docs/product/specflow/ui/specification-notes.md",
+      "read_when": [
+        "changing the Notes page of a Specification at /specs/:specId/notes",
+        "changing its rows, filters, details, actions, dialogs or the Overview's Agent notes preview"
+      ],
+      "summary": "The Notes page of one Specification: the agent notes from the list read with their effective status, the Open/Done/Rejected/All filter with counts, simplified rows, a note's details with its resolution, banners and history, the owner's Resolve, Reject, Reopen and Change target dialogs, and the Overview preview.",
+      "related": [
+        "product.specflow.ui.specification-overview",
+        "product.specflow.ui.specification-sessions",
+        "product.specflow.ui.documents-tree",
+        "adr.0032-agent-note-lifecycle"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "ai"
+      ],
+      "tags": [
+        "agent-notes",
+        "notes",
+        "lifecycle",
+        "resolve",
+        "reject",
+        "reopen",
+        "retarget"
+      ]
+    },
+    {
       "id": "product.specflow.ui.specification-overview",
       "type": "product",
       "title": "Specification Overview",

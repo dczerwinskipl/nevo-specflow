@@ -20,6 +20,7 @@ import {
 import { containerDirectory } from './changes/plan/container';
 import {
   closedOver,
+  orphanNoteOperationsOf,
   planOwnerCommit,
   withAgentWork,
   withShared,
@@ -111,7 +112,8 @@ const messageText = (message: { subject: string; body: string }): string =>
  * attempt's own commit alone (D15), so this owner's commit can never split the agent's work. An
  * owner's change tied to it is reported `held` with `attempt`, so the commit is never reported done
  * while it stays behind. An entry of an attempt that ended without its own commit (the owner took it
- * over, or returned it) goes when this commit's operations reach it. Without readable holds (an
+ * over, or returned it) goes when this commit's operations reach it, and its agent notes go with
+ * every owner's commit (`orphanNoteOperationsOf`, ADR 0031). Without readable holds (an
  * attempt journal or the ledger cannot be read) what agents wrote of this commit is held
  * `unattributable`. The caller reports neither as done.
  */
@@ -155,7 +157,10 @@ export async function commitExecutionState(
     const { closure, authored, shared, admitted, inseparable } = planOwnerCommit({
       entries: ledger,
       directory,
-      operationIds: change.operationIds,
+      // The agent notes ended attempts left travel with any owner's commit (ADR 0031).
+      operationIds: [
+        ...new Set([...change.operationIds, ...orphanNoteOperationsOf(ledger, directory, pending)]),
+      ],
       subject: change.subject,
       pending,
     });

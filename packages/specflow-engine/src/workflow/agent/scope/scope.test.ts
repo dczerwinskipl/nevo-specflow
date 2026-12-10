@@ -32,6 +32,7 @@ describe('agent write scope', () => {
   it.each([
     [{ operation: 'tasks.create', specId: 'S1' }, 'operation-not-in-scope', /may run only/],
     [{ operation: 'workflow.finish', specId: 'S1' }, 'operation-not-in-scope', /owner/],
+    [{ operation: 'notes.add', specId: 'S1' }, 'operation-not-in-scope', /may run only/],
     [{ operation: 'documents.save', specId: 'S2' }, 'other-specification', /S1, not for S2/],
     [{ operation: 'documents.save', specId: 'S1', taskId: 'T1' }, 'task-not-in-scope', /Task T1/],
   ] as const)('refuses %o with an actionable reason', (target, reason, message) => {
@@ -62,6 +63,7 @@ describe('agent write scope', () => {
         'documents.classify',
         'documents.authoring',
         'workflow.finish',
+        'notes.add',
       ],
     });
     expect(attempt({ producesTasks: true }).operations).toEqual([
@@ -73,6 +75,7 @@ describe('agent write scope', () => {
       'tasks.edit',
       'tasks.remove',
       'workflow.finish',
+      'notes.add',
     ]);
     expect(attempt({ producesTasks: true }).draftTasks).toBe(true);
     // A Task subject writes its Task's documents; its finish names the Task.
@@ -81,7 +84,26 @@ describe('agent write scope', () => {
       'documents.save',
       'documents.classify',
       'workflow.finish',
+      'notes.add',
     ]);
+  });
+
+  it('admits agent notes in every attempt scope, never in an ad-hoc Turn (ADR 0031)', () => {
+    for (const bound of [attempt(), attempt({ taskId: 'T1' }), attempt({ producesTasks: true })]) {
+      expect(admitAgentOperation(bound, { operation: 'notes.add', specId: 'S1' })).toEqual({
+        admitted: true,
+        operation: 'notes.add',
+      });
+      expect(admitAgentOperation(bound, { operation: 'notes.add', specId: 'S2' })).toMatchObject({
+        admitted: false,
+        reason: 'other-specification',
+      });
+    }
+
+    expect(admitAgentOperation(scope, { operation: 'notes.add', specId: 'S1' })).toMatchObject({
+      admitted: false,
+      reason: 'operation-not-in-scope',
+    });
   });
 
   it.each([

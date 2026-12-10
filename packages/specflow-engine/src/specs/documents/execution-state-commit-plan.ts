@@ -12,6 +12,7 @@ import { ledgerAuthorsOf, type LedgerEntry } from '../durable/ledger/model';
 import {
   EXECUTION_DIRECTORY,
   EXECUTION_SPECIFICATION_FILE,
+  isAgentNotePathOf,
   runRecordPath,
 } from '../execution-paths';
 import { closureOf, closureUnprovableError, type ClosureEntry } from '../manual-commit';
@@ -197,6 +198,48 @@ export function startOperationsOf(
 }
 
 /**
+ * The operations of the agent notes (ADR 0031) whose attempts all ended without their own commit
+ * taking them (a Return, a Take over): an owner's commit takes them along, a narrow amendment of the
+ * #259 rule that an owner's commit takes only the owner's own operations (the note's `source` keeps
+ * its author). A note entry qualifies only when every operation on it was an agent Turn's, none of
+ * those Turns is `pending` (an attempt in progress, or one whose commit still takes it, D15), and
+ * each of its operations wrote nothing but notes, so taking it never takes anything else. Nothing
+ * when `pending` is unknown. Oldest entry first.
+ */
+export function orphanNoteOperationsOf(
+  entries: readonly LedgerEntry[],
+  directory: string,
+  pending: ReadonlySet<string> | undefined,
+): string[] {
+  if (pending === undefined) {
+    return [];
+  }
+
+  const notesOnly = new Map<string, boolean>();
+  for (const entry of entries) {
+    const note = isAgentNotePathOf(directory, entry.path);
+    for (const id of entry.operationIds) {
+      notesOnly.set(id, (notesOnly.get(id) ?? true) && note);
+    }
+  }
+
+  return entries.flatMap((entry) => {
+    if (!isAgentNotePathOf(directory, entry.path)) {
+      return [];
+    }
+
+    const authors = ledgerAuthorsOf(entry);
+    const orphan =
+      authors.unattributed !== true &&
+      authors.executions.length > 0 &&
+      authors.executions.every((id) => !pending.has(id)) &&
+      entry.operationIds.every((id) => notesOnly.get(id) === true);
+
+    return orphan ? entry.operationIds : [];
+  });
+}
+
+/**
  * What the start's own commit takes, as far as the ledger tells (no working tree, no Git):
  * {@link planOwnerCommit} of {@link startOperationsOf}, without what an attempt's work holds. It
  * takes nothing (no `operationIds` either) when a shared file of it would be held, when an earlier
@@ -205,14 +248,20 @@ export function startOperationsOf(
  * start cannot take its own without them), when closure cannot be proven, or when agents' entries
  * cannot be attributed: the owner commits those from Repository. The start's commit itself also
  * holds edited paths and the index's HEAD consistency; a path held that way stays uncommitted and
- * refuses the start after the commit.
+ * refuses the start after the commit. The agent notes ended attempts left go along
+ * (`orphanNoteOperationsOf`), also when the owner has no operation of their own to commit.
  */
 export function startCommitPathsOf(input: Omit<OwnerCommitPlanInput, 'operationIds'>): {
   readonly operationIds: readonly string[];
   readonly paths: readonly string[];
 } {
   const none = { operationIds: [], paths: [] };
-  const operationIds = startOperationsOf(input.entries, input.directory, input.subject);
+  const operationIds = [
+    ...new Set([
+      ...startOperationsOf(input.entries, input.directory, input.subject),
+      ...orphanNoteOperationsOf(input.entries, input.directory, input.pending),
+    ]),
+  ];
   if (operationIds.length === 0) {
     return none;
   }

@@ -155,7 +155,7 @@ export function refuse(
   return report(output, json, {
     code: 'AGENT_SCOPE_REFUSED',
     message: why ?? `"nevo-specflow ${path}" is not available to an agent in this Turn.`,
-    hint: 'This Turn can read, and write only what its scope admits: documents of its Specification (specs documents add, save, classify) and, in an agent attempt, Task drafts of a step that produces Tasks (tasks create, edit, remove, and their documents with --task) and its finish proposal (workflow finish). Anything else is for the owner.',
+    hint: 'This Turn can read, and write only what its scope admits: documents of its Specification (specs documents add, save, classify) and, in an agent attempt, Task drafts of a step that produces Tasks (tasks create, edit, remove, and their documents with --task), its finish proposal (workflow finish) and its agent notes (notes add). Anything else is for the owner.',
   });
 }
 

@@ -14,6 +14,32 @@ describe('MarkdownDocument', () => {
     expect(embedded).toContain('<h6');
     expect(embedded.match(/class="[^"]*"/g)).toEqual(standalone.match(/class="[^"]*"/g));
   });
+  it('draws compact headings at label size without the divider, and changes nothing by default', () => {
+    const source = '# Section\n\n## Subsection\n\n### Detail';
+    const compact = renderToStaticMarkup(
+      <MarkdownDocument source={source} headingSize="compact" />,
+    );
+    const standalone = renderToStaticMarkup(<MarkdownDocument source={source} />);
+    expect(compact).not.toContain('border-b');
+    expect(compact).not.toMatch(/title-(lg|md|sm)/);
+    expect(standalone).toContain('border-b');
+    expect(renderToStaticMarkup(<MarkdownDocument source={source} headingSize="document" />)).toBe(
+      standalone,
+    );
+  });
+  it('starts relative headings one level below the offset, and keeps source levels by default', () => {
+    const source = '## What I saw\n\n### Detail\n\n```\n# not a heading\n```';
+    const relative = renderToStaticMarkup(
+      <MarkdownDocument source={source} headingOffset={3} relativeHeadings />,
+    );
+    expect(relative).toContain('<h4');
+    expect(relative).toContain('<h5');
+    expect(relative).not.toMatch(/<h[1-36]/);
+    const fixed = renderToStaticMarkup(<MarkdownDocument source={source} headingOffset={3} />);
+    expect(fixed).toContain('<h5');
+    expect(fixed).toContain('<h6');
+    expect(fixed).not.toContain('<h4');
+  });
   it('hides HTML comments and keeps any other raw HTML as text', () => {
     const html = renderToStaticMarkup(
       <MarkdownDocument

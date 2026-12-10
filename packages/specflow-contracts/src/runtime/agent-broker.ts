@@ -14,6 +14,8 @@ import {
   TaskChangeResultSchema,
   TaskRemoveResultSchema,
 } from '../tasks/task-resource';
+import { AddAgentNoteInputSchema } from '../documents/agent-note-files';
+import { AddAgentNoteResultSchema } from '../notes/agent-note';
 import { AGENT_CHANGED_PATHS_MAX, AgentFinishProposalRequestSchema } from '../workflow/commands';
 
 /**
@@ -61,10 +63,10 @@ export const AGENT_BROKER_LIMITS = {
  * the documents of its home Specification; an agent attempt (agent step execution) the documents of a
  * Specification subject, Task drafts for a step that produces Tasks (`tasks.create`, `tasks.edit`,
  * `tasks.remove`, and the documents of a draft: a document operation naming the draft's `taskId`)
- * and the finish proposal of the bound attempt (`workflow.finish`). An agent changes only the drafts
- * its step owns (any attempt of the step); an approved or started Task is closed only by a task
- * decision in the finish, which the owner confirms. `scope.describe` is always admitted and answers
- * the Turn's scope.
+ * the finish proposal of the bound attempt (`workflow.finish`) and its agent notes (`notes.add`,
+ * ADR 0031). An agent changes only the drafts its step owns (any attempt of the step); an approved or
+ * started Task is closed only by a task decision in the finish, which the owner confirms.
+ * `scope.describe` is always admitted and answers the Turn's scope.
  */
 export const AGENT_BROKER_OPERATIONS = [
   'scope.describe',
@@ -76,6 +78,7 @@ export const AGENT_BROKER_OPERATIONS = [
   'tasks.edit',
   'tasks.remove',
   'workflow.finish',
+  'notes.add',
 ] as const;
 export type AgentBrokerOperationName = (typeof AGENT_BROKER_OPERATIONS)[number];
 
@@ -190,6 +193,18 @@ export const AgentBrokerOperationSchema = Type.Union([
     },
     { additionalProperties: false },
   ),
+  /**
+   * An agent note of the bound attempt (ADR 0031): a non-blocking observation about the
+   * Specification or one of its Tasks. The Engine fills its source and actor from the binding.
+   */
+  Type.Object(
+    {
+      name: Type.Literal('notes.add'),
+      specId: SpecIdSchema,
+      ...AddAgentNoteInputSchema.properties,
+    },
+    { additionalProperties: false },
+  ),
 ]);
 export type AgentBrokerOperation = Static<typeof AgentBrokerOperationSchema>;
 
@@ -230,6 +245,7 @@ export const AgentBrokerScopeSchema = Type.Object(
         Type.Literal('tasks.edit'),
         Type.Literal('tasks.remove'),
         Type.Literal('workflow.finish'),
+        Type.Literal('notes.add'),
       ]),
     ),
   },
@@ -342,6 +358,10 @@ export const AgentBrokerResultSchema = Type.Union([
         { additionalProperties: false },
       ),
     },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    { operation: Type.Literal('notes.add'), result: AddAgentNoteResultSchema },
     { additionalProperties: false },
   ),
 ]);

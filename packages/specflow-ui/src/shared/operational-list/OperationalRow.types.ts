@@ -63,4 +63,21 @@ export type OperationalRowProps = OperationalRowBaseProps &
   (
     | { readonly factsLayout?: 'tracked'; readonly compactFacts?: CompactFacts }
     | { readonly factsLayout: 'inline'; readonly compactFacts?: InlineFacts }
+  ) &
+  (
+    | { readonly details?: undefined }
+    | {
+        /**
+         * Content under the row's title and facts lines, full width at every size and clickable
+         * (an in-place disclosure and what it opens, e.g. an agent note's body). Only on a row
+         * that is not itself a link or a button: a whole-row action would cover the content, so
+         * the type refuses `details` together with `interactive`, `primaryHref`, `primaryLink` or
+         * `onPrimaryClick`.
+         */
+        readonly details: ReactNode;
+        readonly interactive?: false;
+        readonly primaryHref?: undefined;
+        readonly primaryLink?: undefined;
+        readonly onPrimaryClick?: undefined;
+      }
   );

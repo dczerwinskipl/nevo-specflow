@@ -3198,6 +3198,38 @@
       ]
     },
     {
+      "id": "adr.0031-agent-notes",
+      "type": "adr",
+      "title": "Agent notes are committed, create-only records of a Specification",
+      "status": "current",
+      "file": "docs/architecture/decisions/0031-agent-notes.md",
+      "read_when": [],
+      "summary": "An agent records a non-blocking observation (an issue outside its Task, an idea) with `notes add`: one immutable YAML file under the Specification's `.execution/notes/`, written through the broker operation `notes.add`, whose source (step, attempt, Session, Task) the broker fills from the Turn's binding. Note registration is an attempt-scope capability of its own, independent of code modification. Notes are not in the workflow snapshot, do not block a retry and are taken by owner commits once their Turn holds no attempt commit (a narrow amendment of the #259 rule of ADR 0029).",
+      "related": [
+        "adr.0026-agent-step-execution",
+        "adr.0029-owner-commit-of-checkout-files",
+        "adr.0018-engine-commit-policy-and-manual-commit",
+        "architecture.runtime.agent-step-execution",
+        "architecture.workflow.workflow-agent-attempts",
+        "architecture.workflow.workflow-storage-and-recovery",
+        "architecture.runtime.document-commit-policy"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "ui"
+      ],
+      "tags": [
+        "agent-notes",
+        "broker",
+        "scope",
+        "execution-state",
+        "owner-commit",
+        "ledger"
+      ]
+    },
+    {
       "id": "design-system.implementation.library-packaging",
       "type": "engineering",
       "title": "UI library packaging boundary",

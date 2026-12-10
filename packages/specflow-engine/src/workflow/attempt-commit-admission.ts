@@ -107,7 +107,8 @@ function writesNothing(change: ExecutionChange): boolean {
     change.index === undefined &&
     (change.manifests ?? []).length === 0 &&
     (change.runs ?? []).length === 0 &&
-    (change.documents ?? []).length === 0
+    (change.documents ?? []).length === 0 &&
+    (change.notes ?? []).length === 0
   );
 }
 
@@ -127,6 +128,7 @@ export function guardAttemptCommits(
     read: (specId) => store.read(specId),
     taskFiles: (specId, taskId) => store.taskFiles(specId, taskId),
     taskFolderExists: (specId, taskId) => store.taskFolderExists(specId, taskId),
+    readNotes: (specId) => store.readNotes(specId),
     async apply(specId, change) {
       if (!writesNothing(change)) {
         await assertNoAttemptCommitWait(holds, specId);

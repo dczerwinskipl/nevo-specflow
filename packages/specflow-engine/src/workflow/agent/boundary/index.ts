@@ -1,5 +1,6 @@
 import { activeAttempt, WorkflowError as CoreWorkflowError } from '@nevo/workflow';
 
+import { isAgentNotePath } from '../../../specs/execution-paths';
 import { loadSubject } from '../../operations/loaded-execution';
 import type { ExpectedPosition } from '../../operations/start';
 import { agentAttemptBindingOf, type WorkflowSubject } from '../../state/model';
@@ -163,11 +164,19 @@ export function assertOwnerStateCommittable(
  * operation's change, or one the owner's commit held or failed to commit) would be written into by
  * the agent's start and finish, and its attempt commit would refuse it as mixed. Refused
  * `WORKFLOW_OWNER_STATE_UNCOMMITTED`, naming it.
+ *
+ * Agent notes (`.execution/notes/**`, ADR 0031) never refuse: a note is a create-only record no later
+ * write touches, so nothing can be mixed into it, and a note an ended attempt left (Return, Take
+ * over) must not block the retry. The owner's commits take such notes when they can
+ * (`orphanNoteOperationsOf`); one they cannot take stays uncommitted for Repository or Close. They
+ * stay in the owner's workflow state (`ownerWorkflowState`), which Hand to agent allows
+ * (`assertNoOwnerWork`).
  */
 export function assertOwnerStateCommitted(
   facts: AttributionFacts | undefined,
-  pending: readonly string[],
+  owned: readonly string[],
 ): void {
+  const pending = owned.filter((path) => !isAgentNotePath(path));
   if (facts === undefined || pending.length === 0) {
     return;
   }

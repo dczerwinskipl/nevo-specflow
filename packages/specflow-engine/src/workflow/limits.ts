@@ -30,6 +30,18 @@ export {
 export { TASK_DEPENDENCIES_MAX, TASK_ID_PATTERN_SOURCE, TASKS_PER_SPECIFICATION_MAX };
 export const TASK_ID_PATTERN = new RegExp(TASK_ID_PATTERN_SOURCE, 'u');
 
+/**
+ * The agent note bounds (ADR 0031) are defined once with their published schema in
+ * `@nevo/specflow-contracts/notes` and re-exported here: title, body, refs per note, and notes per
+ * Specification.
+ */
+export {
+  AGENT_NOTE_BODY_MAX_LENGTH,
+  AGENT_NOTE_REFS_MAX,
+  AGENT_NOTE_TITLE_MAX_LENGTH,
+  AGENT_NOTES_PER_SPECIFICATION_MAX,
+} from '@nevo/specflow-contracts/documents';
+
 export const isValidTaskId = (id: string): boolean => TASK_ID_PATTERN.test(id);
 
 export const TASK_TITLE_MAX = TASK_TITLE_MAX_LENGTH;

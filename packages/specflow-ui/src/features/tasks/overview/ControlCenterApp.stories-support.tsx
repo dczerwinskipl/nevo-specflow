@@ -6,7 +6,7 @@ import type {
   TaskListQuery,
   TaskListResponse,
 } from '@nevo/specflow-contracts/specs/workspace';
-import type { ArchetypeCatalogue } from '@nevo/specflow-contracts/documents';
+import type { AgentNote, ArchetypeCatalogue } from '@nevo/specflow-contracts/documents';
 import type { WorkflowActionProjection, WorkflowHistory } from '@nevo/specflow-contracts/workflow';
 import { createFixtureSpecsOverviewApi } from '../../../../test-support/specs/overview/api';
 import { createAuthStore } from '../../../auth/store';
@@ -47,6 +47,8 @@ export interface ControlCenterSource {
   readonly catalogue?: ArchetypeCatalogue;
   /** The checkout's Git (the Repository block); absent: Git is off. */
   readonly git?: CheckoutGitApi;
+  /** The agent notes of the Specification; absent: none. */
+  readonly notes?: readonly AgentNote[];
 }
 
 const never = () => new Promise<never>(() => undefined);
@@ -101,6 +103,10 @@ function services(source: ControlCenterSource) {
     },
     documentApi: source.documents ?? taskDocumentApi,
     ...(source.git ? { checkoutGitApi: source.git } : {}),
+    agentNotesApi: {
+      list: () =>
+        Promise.resolve({ notes: [...(source.notes ?? [])], total: source.notes?.length ?? 0 }),
+    },
     ...(source.catalogue
       ? {
           projectDocumentsApi: {
@@ -123,11 +129,20 @@ const paths: Record<ControlCenterPage, string> = {
 export function ControlCenterApp({
   scenario,
   page = 'overview',
+  notes,
 }: {
   readonly scenario: ControlCenterScenario;
   readonly page?: ControlCenterPage;
+  /** The agent notes the Runtime answers; absent: none. */
+  readonly notes?: readonly AgentNote[];
 }) {
-  const source = useMemo(() => scenarioSource(scenario), [scenario]);
+  const source = useMemo(
+    () => ({
+      ...scenarioSource(scenario),
+      ...(notes ? { notes } : {}),
+    }),
+    [scenario, notes],
+  );
 
   return <RoutedSpecificationApp source={source} page={page} />;
 }

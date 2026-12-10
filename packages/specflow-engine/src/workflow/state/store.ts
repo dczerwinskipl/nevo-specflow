@@ -1,3 +1,5 @@
+import type { AgentNote } from '@nevo/specflow-contracts/documents';
+
 import type { TaskIndex, TaskManifest } from '../../tasks/resource/model';
 import type { TaskResourceIssue } from '../../tasks/resource/validate';
 import type { SpecificationExecutionRecord, TaskRunRecord } from './model';
@@ -60,6 +62,12 @@ export interface ExecutionChange {
   readonly manifests?: readonly (RecordWrite<TaskManifest | null> & { readonly taskId: string })[];
   readonly runs?: readonly (RecordWrite<TaskRunRecord> & { readonly taskId: string })[];
   readonly documents?: readonly TaskDocumentWrite[];
+  /**
+   * Agent notes to create (`.execution/notes/<id>.yaml`, ADR 0031). Create-only: a note is never
+   * rewritten or removed, so a note whose file exists already is refused (`WORKFLOW_STATE_CONFLICT`).
+   * Notes are not part of the {@link ExecutionSnapshot}; {@link WorkflowStore.readNotes} reads them.
+   */
+  readonly notes?: readonly AgentNote[];
   /**
    * What the change does, in words (`create task api`, `finish step review (attempt 1)`): the
    * subject of its commit (`ExecutionStateCommits`). Not stored in the records.
@@ -165,6 +173,13 @@ export interface WorkflowStore {
    * folder of `api` on a case-insensitive filesystem), also one the snapshot does not list.
    */
   taskFolderExists(specId: string, taskId: string): Promise<boolean>;
+  /**
+   * The Specification's agent notes, with a pending change laid over, oldest first. Separate from
+   * {@link read}: no workflow operation plans against them (#333). A note that does not read back
+   * fails closed (`WORKFLOW_STATE_CORRUPT`). Any number is read: the limit is a refusal on add only,
+   * and merged checkouts may hold more.
+   */
+  readNotes(specId: string): Promise<readonly AgentNote[]>;
 }
 
 /** Enough to name what is in a Task folder besides its registered documents. */

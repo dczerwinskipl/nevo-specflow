@@ -26,6 +26,12 @@ export interface MarkdownDocumentProps {
   /** Semantic offset when embedded below a view title; visual styles remain unchanged. */
   headingOffset?: 0 | 1 | 2 | 3 | 4 | 5;
   /**
+   * Opt-in: the source's shallowest heading becomes the first level below `headingOffset` (a body
+   * that starts at `##` under an h3 gets h4, not h5), so an embedded body never skips a level after
+   * the heading it sits under. Off by default: other callers keep the source's levels.
+   */
+  relativeHeadings?: boolean;
+  /**
    * Product-owned link/reference renderer. Return null/undefined to keep the shared default link,
    * which opens `href` in a new tab: a product that blocks a link MUST return a safe element (for
    * example inert text), not null.
@@ -228,6 +234,34 @@ function sourceLine(props: object): { 'data-source-line'?: number } {
   const line = (props as { 'data-source-line'?: number })['data-source-line'];
 
   return line === undefined ? {} : { 'data-source-line': line };
+}
+
+/** The shallowest ATX heading level in `source` outside fenced code; 1 when it has none. */
+function shallowestHeading(source: string): number {
+  let fence: string | undefined;
+  let shallowest = 6;
+  let found = false;
+  for (const line of source.split('\n')) {
+    const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];
+    if (marker !== undefined) {
+      if (fence === undefined) {
+        fence = marker[0];
+      } else if (marker.startsWith(fence)) {
+        fence = undefined;
+      }
+
+      continue;
+    }
+
+    const depth =
+      fence === undefined ? /^ {0,3}(#{1,6})(?:\s|$)/.exec(line)?.[1]?.length : undefined;
+    if (depth !== undefined) {
+      found = true;
+      shallowest = Math.min(shallowest, depth);
+    }
+  }
+
+  return found ? shallowest : 1;
 }
 
 function markdownComponents(
@@ -470,6 +504,7 @@ export function MarkdownDocument({
   source,
   sourceLines = false,
   headingOffset = 0,
+  relativeHeadings = false,
   diagrams = false,
   textSize = 'document',
   headingSize = 'document',
@@ -490,6 +525,9 @@ export function MarkdownDocument({
     ...defaultMarkdownDocumentLabels,
     ...labelsProp,
   };
+  const effectiveHeadingOffset = relativeHeadings
+    ? headingOffset - (shallowestHeading(source) - 1)
+    : headingOffset;
   // Stable renderer types preserve mounted links, selection and reading DOM on ordinary refresh.
   const components = useMemo(
     () =>
@@ -508,7 +546,7 @@ export function MarkdownDocument({
           diagramClose,
         },
         renderLink,
-        headingOffset,
+        effectiveHeadingOffset,
         renderImage,
         diagrams,
         textSize,
@@ -527,7 +565,7 @@ export function MarkdownDocument({
       diagramFullScreen,
       diagramClose,
       renderLink,
-      headingOffset,
+      effectiveHeadingOffset,
       renderImage,
       diagrams,
       textSize,

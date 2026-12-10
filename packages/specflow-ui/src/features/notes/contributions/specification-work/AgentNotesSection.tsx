@@ -48,11 +48,12 @@ function NoteDetails({ note }: { readonly note: AgentNote }) {
         {expanded ? (
           <>
             <div className="min-w-0" data-agent-note-body="">
-              {/* Under the section's h3 heading: a Markdown "#" becomes an h4. */}
+              {/* Under the section's h3 heading: the body's top heading level becomes an h4. */}
               <MarkdownDocument
                 source={note.body}
                 labels={labels}
                 headingOffset={3}
+                relativeHeadings
                 textSize="compact"
                 headingSize="compact"
               />

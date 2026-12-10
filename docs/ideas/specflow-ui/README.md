@@ -77,6 +77,7 @@ Implemented, owner-accepted UI rules have been promoted to
 [Specifications list](../../product/specflow/ui/specs-overview.md)). This package keeps what is
 still open:
 
+- [Specification and Task Overview — Work orchestration and context recovery](overview-work-orchestration.md)
 - [Navigation and route model — open items](navigation-and-route-model.md)
 - [Full Session screen structure — open areas](full-session-screen-structure.md)
 - [Session Chat V10 — open directions](components/session-chat-v10-design.md)

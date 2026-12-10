@@ -78,11 +78,17 @@ export function CommitResultNote(
     <>
       {operationCommit?.commit.state === 'failed' ? (
         <InlineNote tone="attention" data-operation-commit="failed">
-          {t('workflowExecution.now.operationCommitFailed', {
-            done,
-            reason: operationCommit.commit.reason ?? 'commit-failed',
-            operationId: operationCommit.operationId,
-          })}
+          {/* A commit that needs recovery cannot be retried; the operator recovers it (CLI). */}
+          {t(
+            operationCommit.commit.recoveryRequired === true
+              ? 'workflowExecution.now.operationCommitRecovery'
+              : 'workflowExecution.now.operationCommitFailed',
+            {
+              done,
+              reason: operationCommit.commit.reason ?? 'commit-failed',
+              operationId: operationCommit.operationId,
+            },
+          )}
         </InlineNote>
       ) : null}
       {failed.map((action) => (

@@ -163,4 +163,30 @@ describe('CommitResultNote', () => {
       ),
     ).toBeTruthy();
   });
+
+  it('points a failed commit that needs recovery to its status and the recovery, never to retry', () => {
+    render(
+      <LocalizationProvider instance={createSpecFlowI18n('en')}>
+        <CommitResultNote
+          postActions={[]}
+          done="The note is resolved."
+          operationCommit={{
+            operationId: 'op-1',
+            commit: { state: 'failed', reason: 'history-changed', recoveryRequired: true },
+          }}
+        />
+      </LocalizationProvider>,
+    );
+
+    expect(
+      screen.getByText(
+        'The note is resolved. Its commit failed (history-changed) and needs recovery: the change ' +
+          'is saved, but not committed, and the specification cannot be closed until it is. A ' +
+          'retry is not possible. Check the operation with “nevo-specflow specs documents status ' +
+          'op-1”, then recover it with “nevo-specflow specs documents recover op-1” and ' +
+          '--resume, --adopt or --abandon.',
+      ),
+    ).toBeTruthy();
+    expect(screen.queryByText(/documents retry/u)).toBeNull();
+  });
 });

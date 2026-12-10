@@ -91,7 +91,10 @@ dismissed. When the owner's commit after a change fails or holds files back, or 
 change's own document operation fails, the note says so under its actions, as the Task's Now block
 does. A failed document operation commit blocks Close and is not retried by a flush, and the UI has
 no retry for it, so the note names the CLI retry of that operation, whose id is the note event's:
-`nevo-specflow specs documents retry <operationId>`. A document operation commit still pending is not
+`nevo-specflow specs documents retry <operationId>`. When the commit needs recovery
+(`recoveryRequired`, e.g. `history-changed` or `uncertain`), a retry is not allowed: the note names
+`specs documents status <operationId>` and the operator's `specs documents recover <operationId>`
+with `--resume`, `--adopt` or `--abandon` instead. A document operation commit still pending is not
 mentioned: the Engine settles it in the background, as after a document's Save. On an ended Specification the
 actions are replaced by one line saying why.
 

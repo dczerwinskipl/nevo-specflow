@@ -9,6 +9,7 @@ import {
   allNoteEntries,
   closedNoteEntries,
   conflictNote,
+  cookieNote,
   createFixtureAgentNotesApi,
   type FixtureAgentNotesOptions,
   implementedNote,
@@ -16,8 +17,11 @@ import {
   manyNoteEntries,
   mixedNoteEntries,
   openNote,
+  outboxNote,
+  realisticNoteEntries,
   rejectedNote,
   reopenedNote,
+  retryHeaderNote,
   taskCreatedNote,
 } from './noteEntries.stories-support';
 
@@ -33,6 +37,7 @@ const notesSets = {
   closed: closedNoteEntries,
   noRejected: [openNote, taskCreatedNote, implementedNote],
   long: [longNote, ...allNoteEntries],
+  realistic: realisticNoteEntries,
   many: manyNoteEntries,
   none: [],
 } satisfies Record<string, readonly AgentNoteEntry[]>;
@@ -414,6 +419,75 @@ export const LongBody: Story = {
   },
 };
 
+/*
+ * Notes shaped like real ones (several paragraphs, inline code, a long hash, bullets, places): the
+ * details' hierarchy and rhythm with realistic content.
+ */
+
+/**
+ * A new note: recorded by an Implementation attempt, never changed. Its context (what it is about,
+ * the Session it was recorded in, when) comes before the actions; its places have their own
+ * section; Recorded alone is no History.
+ */
+export const RealisticNew: Story = {
+  tags: ['contract'],
+  args: { notes: 'realistic', path: notesPath(outboxNote.note.id) },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, outboxNote.note.title);
+    const canvas = within(canvasElement);
+    const session = canvas.getByRole('link', { name: 'Implement token exchange' });
+    await expect(session).toHaveAttribute(
+      'href',
+      expect.stringContaining('/sessions/session-impl'),
+    );
+    await expect(
+      session.compareDocumentPosition(canvas.getByRole('button', { name: 'Resolve' })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await expect(canvas.getByText(/Implementation · attempt 1$/)).toBeVisible();
+    const files = canvas.getByRole('list', { name: 'Source files' });
+    await expect(within(files).getAllByRole('listitem')).toHaveLength(3);
+    await expect(canvas.queryByRole('heading', { name: 'History' })).toBeNull();
+  },
+};
+
+/** Moved to its Task by the owner, then resolved by the Task's Implementation. */
+export const RealisticResolved: Story = {
+  tags: ['contract'],
+  args: { notes: 'realistic', path: notesPath(cookieNote.note.id, 'done') },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, cookieNote.note.title);
+    const canvas = within(canvasElement);
+    const history = canvas.getByRole('heading', { name: 'History' });
+    await expect(
+      canvas.getByRole('heading', { name: 'Source files' }).compareDocumentPosition(history) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  },
+};
+
+/** Open again: its resolving Task was cancelled. */
+export const RealisticOpenAgain: Story = {
+  tags: ['contract'],
+  args: { notes: 'realistic', path: notesPath(reopenedNote.note.id) },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, reopenedNote.note.title);
+  },
+};
+
+/** About a Task, recorded in an ad-hoc conversation (a Session source). */
+export const RealisticSessionSource: Story = {
+  tags: ['contract'],
+  args: { notes: 'realistic', path: notesPath(retryHeaderNote.note.id) },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, retryHeaderNote.note.title);
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole('link', { name: 'Rate-limit session refresh' })).toBeVisible();
+    await expect(canvas.getByRole('link', { name: 'Review security scenarios' })).toBeVisible();
+    await expect(canvas.getByText('Agent conversation')).toBeVisible();
+  },
+};
+
 const ended = 'The specification has ended; its notes can no longer be changed.';
 
 /** An ended Specification: no actions, one line saying why. */
@@ -466,6 +540,10 @@ export const PhoneDetailsBack: Story = {
     const top = viewport?.scrollTop ?? 0;
     await userEvent.click(last);
     await canvas.findByRole('heading', { name: rejectedNote.note.title, level: 1 }, wait);
+    // The header names the screen by its type; the title is the body's heading only.
+    const identity = canvasElement.querySelector('[data-narrow-identity]');
+    await expect(identity?.textContent).toContain('Note');
+    await expect(identity?.textContent).not.toContain(rejectedNote.note.title);
     await userEvent.click(canvas.getAllByRole('button', { name: 'Back to Notes' })[0]!);
     const back = await canvas.findByRole('button', { name: rejectedNote.note.title }, wait);
     await expect(canvas.getByRole('radio', { name: /All\s*9/ })).toBeChecked();

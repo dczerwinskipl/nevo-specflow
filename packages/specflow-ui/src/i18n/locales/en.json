@@ -443,7 +443,8 @@
     "noSpecificationSelectedDescription": "Open a specification from the list to see its documents and sessions.",
     "activeCount_few": "{{count}} active",
     "activeCount_many": "{{count}} active",
-    "taskPage": "Task"
+    "taskPage": "Task",
+    "notePage": "Note"
   },
   "operations": {
     "progress": {
@@ -4117,7 +4118,6 @@
       "issue": "Issue",
       "idea": "Idea"
     },
-    "refs": "Places in the repository",
     "status": {
       "open": "Open",
       "openAgain": "Open again",
@@ -4140,12 +4140,12 @@
     "page": {
       "filter": "Show notes",
       "specification": "Specification",
-      "sourceAttempt": "{{step}}, attempt {{attempt}}",
-      "sourceAttemptTask": "{{task}}: {{step}}, attempt {{attempt}}",
-      "sourceSession": "Agent conversation “{{session}}”",
       "sourceSessionUntitled": "Agent conversation",
-      "byAttempt": "{{step}}, attempt {{attempt}}",
+      "sourceStepAttempt": "{{step}} · attempt {{attempt}}",
+      "sourceStepAttemptTask": "{{task}} · {{step}} · attempt {{attempt}}",
+      "sourceFiles": "Source files",
       "bySession": "Agent in a conversation",
+      "byYou": "You",
       "byAt": "{{author}}, {{time}}",
       "emptyAll": "No agent notes yet",
       "emptyAllHelp": "Agents record a note when they notice an issue or have an idea outside their work. Notes appear here.",
@@ -4172,7 +4172,6 @@
       "reason": "Reason",
       "task": "Task",
       "by": "By",
-      "places": "Places",
       "loadFailed": "The notes could not be loaded.",
       "loading": "Loading notes"
     },

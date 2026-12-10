@@ -42,7 +42,9 @@ that fails keeps the notes shown; only a first read that fails shows the error.
   the cap does not reach, and no other share exists, so Notes keeps its sibling's geometry. Without a note in the
   address the list's first note is shown. No notes at all: one pane with a short explanation.
 - Phone: the list is a peer area (hamburger); a note is a stacked screen with the header Back, which
-  returns to the list with its filter and its scroll position.
+  returns to the list with its filter and its scroll position. Its header names the screen by its
+  type and the Specification's key (**Note · key**), as a Task page's does; the title is shown once,
+  as the body's heading.
 - The filter (`status`, default Open) is the Sessions list's segmented control with counts: **Open**,
   **Done**, **Rejected**, **All**, in the control's `fit` layout (owner, variant B): equal segments in one row while
   the widest label with its count fits its segment at its natural size, otherwise two columns (2×2),
@@ -67,14 +69,30 @@ with outcomes that disagree) count as Open. A fork whose outcomes agree keeps th
 
 ## Details
 
-Kind and status, the title; the **Needs handling again** banner (the Task and the earlier
-resolution) or the **Changed in two places** banner (both changes, made independently and later
-merged); the actions, near the top; for a done or rejected note **Resolution** (outcome, reason,
-Task, who and when) before **Observation**, otherwise Observation first; Related to, Source,
-Recorded; **History** (Recorded and every stored change with its author and time). A person is
-named as elsewhere in SpecFlow: "You" for the viewer, else their id. A derived reopen is not a
-stored change, so it is told only in the banner and the status, never as a dated history entry. No
-commit is shown.
+Read top to bottom as an item the owner manages, not as a document:
+
+1. Kind and status, then the title.
+2. Its context, directly under the title: **Related to** (a link to the Task, or **Specification**);
+   **Source**, the Session the note was recorded in as a link to it, with what recorded it under
+   it (`step · attempt N`, with the attempt's Task when that is not the note's own Task, or **Agent
+   conversation** for an ad-hoc Turn); **Recorded**. A Session the Specification does not list (so
+   no title to name it by) is not linked: Source then says only what recorded it.
+3. The **Needs handling again** banner (the Task and the earlier resolution) or the **Changed in
+   two places** banner (both changes, made independently and later merged), so the reason to act
+   is read before the actions.
+4. The actions.
+5. For a done or rejected note **Resolution** (outcome, reason, Task, who and when, its source
+   files) before **Observation**, otherwise Observation first. The observation is never shortened.
+6. **Source files**: the places the note names, as their own section.
+7. **History** (Recorded with its time, and every stored change with its author, time and reason),
+   only once the note has a stored change: Recorded alone repeats the context above.
+
+The sections are the Task page's page sections (section title, section divider); History's title
+carries the history icon, in line with the timeline's markers; its entries are 12 px, as the Task
+history's. Reasons are Markdown, rendered as the sibling screens render free text. An agent is
+named by its step and attempt (`step · attempt N`); a person by their id, and the viewer as **You**
+(Polish **Ty**: the author stands alone, unlike the shared "przez ciebie"). A derived reopen is not a stored change, so it is
+told only in the banner and the status, never as a dated history entry. No commit is shown.
 
 ## Actions
 

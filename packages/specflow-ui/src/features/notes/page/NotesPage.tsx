@@ -156,7 +156,8 @@ function NotesWorkspace({
     noteId: string;
     action: NoteActionKind;
     postActions: readonly PostAction[];
-    commit?: CommitInfo;
+    /** The change's document operation (its id is the note event's) and its commit. */
+    operationCommit?: { operationId: string; commit: CommitInfo };
   }>();
   const openAction = (kind: NoteActionKind) => {
     if (!shown) {
@@ -178,7 +179,9 @@ function NotesWorkspace({
           noteId: input.noteId,
           action: input.action,
           postActions: result.postActions ?? [],
-          ...(result.commit ? { commit: result.commit } : {}),
+          ...(result.commit
+            ? { operationCommit: { operationId: result.eventId, commit: result.commit } }
+            : {}),
         });
         onKeepNote(input.noteId);
       },
@@ -215,7 +218,7 @@ function NotesWorkspace({
                 <CommitResultNote
                   postActions={committed.postActions}
                   done={t(`agentNotes.done.${committed.action}`)}
-                  commit={committed.commit}
+                  operationCommit={committed.operationCommit}
                 />
               ) : null
             }

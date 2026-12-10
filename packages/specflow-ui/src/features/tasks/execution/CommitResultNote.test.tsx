@@ -144,7 +144,10 @@ describe('CommitResultNote', () => {
           <CommitResultNote
             postActions={[]}
             done="The note is resolved."
-            commit={{ state, reason: state === 'failed' ? 'index-locked' : 'settling' }}
+            operationCommit={{
+              operationId: 'op-1',
+              commit: { state, reason: state === 'failed' ? 'index-locked' : 'settling' },
+            }}
           />
         </LocalizationProvider>,
       );
@@ -155,7 +158,8 @@ describe('CommitResultNote', () => {
     expect(
       screen.getByText(
         'The note is resolved. Its commit failed (index-locked): the change is saved, but not ' +
-          'committed. Closing the specification tries the commit again.',
+          'committed, and the specification cannot be closed until it is. Retry the commit with ' +
+          '“nevo-specflow specs documents retry op-1”.',
       ),
     ).toBeTruthy();
   });

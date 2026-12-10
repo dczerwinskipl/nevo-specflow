@@ -349,7 +349,10 @@ export const CommitFailed: Story = {
   },
 };
 
-/** The change's own document operation commit failed: said by the note's actions, with its reason. */
+/**
+ * The change's own document operation commit failed: said by the note's actions, with its reason and
+ * the CLI retry of that operation (the note event's id).
+ */
 export const OperationCommitFailed: Story = {
   tags: ['contract'],
   args: { operationCommit: 'failed' },
@@ -357,7 +360,7 @@ export const OperationCommitFailed: Story = {
     await pageReady(canvasElement, openNote.note.title);
     await fillResolve(canvasElement);
     await within(canvasElement).findByText(
-      /The note is resolved\. Its commit failed \(index-locked\)/,
+      /The note is resolved\. Its commit failed \(index-locked\).*cannot be closed until it is\. Retry the commit with “nevo-specflow specs documents retry [^”]+”/,
       {},
       wait,
     );

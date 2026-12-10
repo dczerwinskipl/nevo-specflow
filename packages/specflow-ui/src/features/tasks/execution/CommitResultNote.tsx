@@ -18,8 +18,10 @@ const NOT_APPLICABLE = new Set(['git-disabled', 'auto-commit-on']);
  * earlier changes it cannot be separated from), or was not made (`no-operation`; a Retry commit with
  * nothing left to commit). Each note points to Repository → Commit for the rest. Nothing for a
  * commit that took everything. An owner write that is a document operation also reports that
- * operation's own commit (`commit`): only `failed` is told; `pending` is the Engine's queue settling
- * in the background, as a document's Save does not announce it either.
+ * operation's own commit (`operationCommit`): only `failed` is told, with the CLI retry of that
+ * operation (the UI has none; a flush does not retry a failed batch and Close refuses while it
+ * stays failed); `pending` is the Engine's queue settling in the background, as after a document's
+ * Save.
  */
 export function CommitResultNote(
   props:
@@ -28,20 +30,25 @@ export function CommitResultNote(
     | {
         readonly postActions: readonly PostAction[];
         readonly done: string;
-        /** The commit state of the write's document operation, when it reports one. */
-        readonly commit?: CommitInfo;
+        /** The write's document operation and its commit state, when it reports one. */
+        readonly operationCommit?: { readonly operationId: string; readonly commit: CommitInfo };
       },
 ) {
   const { t } = useTranslation();
-  const { postActions, done, kind, commit } =
+  const { postActions, done, kind, operationCommit } =
     'result' in props
       ? {
           postActions: props.result.postActions,
           done: t(`workflowExecution.now.postActionDone.${props.result.action}`),
           kind: props.result.action,
-          commit: undefined,
+          operationCommit: undefined,
         }
-      : { postActions: props.postActions, done: props.done, kind: undefined, commit: props.commit };
+      : {
+          postActions: props.postActions,
+          done: props.done,
+          kind: undefined,
+          operationCommit: props.operationCommit,
+        };
   const failed = postActions.filter(
     (action): action is FailedPostAction => action.status === 'failed',
   );
@@ -69,11 +76,12 @@ export function CommitResultNote(
 
   return (
     <>
-      {commit?.state === 'failed' ? (
+      {operationCommit?.commit.state === 'failed' ? (
         <InlineNote tone="attention" data-operation-commit="failed">
           {t('workflowExecution.now.operationCommitFailed', {
             done,
-            reason: commit.reason ?? 'commit-failed',
+            reason: operationCommit.commit.reason ?? 'commit-failed',
+            operationId: operationCommit.operationId,
           })}
         </InlineNote>
       ) : null}

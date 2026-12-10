@@ -89,8 +89,10 @@ with what was entered kept. A change whose answer was lost says so and that pres
 the same request is replayed, not applied twice. While a change is being sent the dialog cannot be
 dismissed. When the owner's commit after a change fails or holds files back, or the commit of the
 change's own document operation fails, the note says so under its actions, as the Task's Now block
-does. A document operation commit still pending is not mentioned: the Engine settles it in the
-background, as after a document's Save. On an ended Specification the
+does. A failed document operation commit blocks Close and is not retried by a flush, and the UI has
+no retry for it, so the note names the CLI retry of that operation, whose id is the note event's:
+`nevo-specflow specs documents retry <operationId>`. A document operation commit still pending is not
+mentioned: the Engine settles it in the background, as after a document's Save. On an ended Specification the
 actions are replaced by one line saying why.
 
 After a change the note stays shown with its new status, its address naming it (as an open document

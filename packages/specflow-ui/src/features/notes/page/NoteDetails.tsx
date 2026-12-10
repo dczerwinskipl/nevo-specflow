@@ -342,7 +342,6 @@ export function NoteDetails({
               <Timeline.Content
                 title={t('agentNotes.history.recorded')}
                 time={text.time(note.createdAt)}
-                description={text.source(note)}
               />
             </Timeline.Item>
             {events.map((event) => (
@@ -352,26 +351,34 @@ export function NoteDetails({
                     conflictHeads.some((head) => head.id === event.id) ? 'attention' : 'neutral'
                   }
                 />
-                <Timeline.Content
-                  title={changeTitle(event)}
-                  time={text.time(event.at)}
-                  description={
-                    <span className="grid gap-0.5">
-                      <span>{text.author(event.author)}</span>
-                      {event.change.reason && !(closed && event.id === closedBy?.id) ? (
-                        <span className="text-content-primary [overflow-wrap:anywhere]">
-                          {event.change.reason}
-                        </span>
-                      ) : null}
-                    </span>
-                  }
-                />
+                {/* Who and why at the page's 12 px, as the Task history's entries. */}
+                <Timeline.Content title={changeTitle(event)} time={text.time(event.at)}>
+                  <div className="grid min-w-0 gap-1">
+                    <Typography as="p" variant="body-sm" className="text-content-secondary">
+                      {text.author(event.author)}
+                    </Typography>
+                    {event.change.reason && !(closed && event.id === closedBy?.id) ? (
+                      <Reason text={event.change.reason} />
+                    ) : null}
+                  </div>
+                </Timeline.Content>
               </Timeline.Item>
             ))}
           </Timeline>
         </Section>
       ) : null}
     </article>
+  );
+}
+
+/** A reason an agent or the owner wrote: Markdown, as the sibling screens render free text. */
+function Reason({ text }: { readonly text: string }) {
+  const labels = useMarkdownLabels();
+
+  return (
+    <div className="min-w-0 [overflow-wrap:anywhere]" data-note-reason="">
+      <MarkdownDocument source={text} labels={labels} textSize="compact" headingSize="compact" />
+    </div>
   );
 }
 
@@ -404,8 +411,8 @@ function ResolutionDetails({
       </DescriptionList.Item>
       <DescriptionList.Item>
         <DescriptionList.Term>{t('agentNotes.page.reason')}</DescriptionList.Term>
-        <DescriptionList.Detail className="[overflow-wrap:anywhere]">
-          {change.reason}
+        <DescriptionList.Detail>
+          <Reason text={change.reason} />
         </DescriptionList.Detail>
       </DescriptionList.Item>
       {change.kind === 'resolve' && change.taskId ? (
@@ -422,9 +429,9 @@ function ResolutionDetails({
       </DescriptionList.Item>
       {change.refs && change.refs.length > 0 ? (
         <DescriptionList.Item>
-          <DescriptionList.Term>{t('agentNotes.page.places')}</DescriptionList.Term>
+          <DescriptionList.Term>{t('agentNotes.page.sourceFiles')}</DescriptionList.Term>
           <DescriptionList.Detail>
-            <Refs refs={change.refs} label={t('agentNotes.page.places')} />
+            <Refs refs={change.refs} label={t('agentNotes.page.sourceFiles')} />
           </DescriptionList.Detail>
         </DescriptionList.Item>
       ) : null}

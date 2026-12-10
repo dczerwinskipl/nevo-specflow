@@ -81,15 +81,17 @@ Read top to bottom as an item the owner manages, not as a document:
    two places** banner (both changes, made independently and later merged), so the reason to act
    is read before the actions.
 4. The actions.
-5. For a done or rejected note **Resolution** (outcome, reason, Task, who and when) before
-   **Observation**, otherwise Observation first. The observation is never shortened.
+5. For a done or rejected note **Resolution** (outcome, reason, Task, who and when, its source
+   files) before **Observation**, otherwise Observation first. The observation is never shortened.
 6. **Source files**: the places the note names, as their own section.
-7. **History** (Recorded and every stored change with its author and time), only once the note has
-   a stored change: Recorded alone repeats the context above.
+7. **History** (Recorded with its time, and every stored change with its author, time and reason),
+   only once the note has a stored change: Recorded alone repeats the context above.
 
 The sections are the Task page's page sections (section title, section divider); History's title
-carries the history icon, in line with the timeline's markers. A person is named as elsewhere in
-SpecFlow: "You" for the viewer, else their id. A derived reopen is not a stored change, so it is
+carries the history icon, in line with the timeline's markers; its entries are 12 px, as the Task
+history's. Reasons are Markdown, rendered as the sibling screens render free text. An agent is
+named by its step and attempt (`step · attempt N`); a person by their id, and the viewer as **You**
+(Polish **Ty**: the author stands alone, unlike the shared "przez ciebie"). A derived reopen is not a stored change, so it is
 told only in the banner and the status, never as a dated history entry. No commit is shown.
 
 ## Actions

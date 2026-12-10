@@ -62,27 +62,6 @@ export function useNoteText({ taskTitles, sessionTitles }: NoteNames) {
   const target = (taskId: string | null | undefined) =>
     taskId ? taskName(taskId) : t('agentNotes.page.specification');
 
-  const source = (note: AgentNote) => {
-    const { source: from } = note;
-    if (isSessionNoteSource(from)) {
-      const session = sessionTitles.get(from.sessionId);
-
-      return session
-        ? t('agentNotes.page.sourceSession', { session })
-        : t('agentNotes.page.sourceSessionUntitled');
-    }
-
-    const step = from.stepTitle ?? from.step;
-
-    return from.taskId
-      ? t('agentNotes.page.sourceAttemptTask', {
-          task: taskName(from.taskId),
-          step,
-          attempt: from.attempt,
-        })
-      : t('agentNotes.page.sourceAttempt', { step, attempt: from.attempt });
-  };
-
   /**
    * Where the note was recorded, for the details: the Session (with its title while the
    * Specification lists it, so the details can open it) and what in it recorded the note: the step
@@ -118,15 +97,19 @@ export function useNoteText({ taskTitles, sessionTitles }: NoteNames) {
   const author = (by: AgentNoteEventAuthor) => {
     switch (by.kind) {
       case 'attempt':
-        return t('agentNotes.page.byAttempt', {
+        return t('agentNotes.page.sourceStepAttempt', {
           step: by.stepTitle ?? by.step,
           attempt: by.attempt,
         });
       case 'session':
         return t('agentNotes.page.bySession');
-      case 'owner':
-        // A person as the sibling histories name them: "you" for the viewer, else their id.
-        return personLabel(t, by.actorId, viewer);
+      case 'owner': {
+        // A person as the sibling histories name them: the viewer, else their id. The shared "you"
+        // is worded to follow "by" ("przez ciebie"); a note names its author on its own ("Ty").
+        const person = personLabel(t, by.actorId, viewer);
+
+        return person === t('workflowExecution.actor.you') ? t('agentNotes.page.byYou') : person;
+      }
     }
   };
 
@@ -137,7 +120,6 @@ export function useNoteText({ taskTitles, sessionTitles }: NoteNames) {
     status,
     target,
     taskName,
-    source,
     sourceDetail,
     author,
     resolution,

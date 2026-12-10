@@ -65,11 +65,15 @@ const viewIcons: Partial<Record<ApplicationView, LucideIcon>> = {
 };
 
 /**
- * A stacked item whose identifier is a long technical key (a Task's): the application header names
- * the page by its type ("Task · nevo-2"), never the key; the body carries the key as secondary
- * metadata with a copy action (interaction-model.md "Visual conventions").
+ * A stacked item the header names by its type ("Task · nevo-2"), never by its own identifier: a Task
+ * (its key is a long technical key; the body carries it as secondary metadata with a copy action,
+ * interaction-model.md "Visual conventions") and a note (its title is the body's heading, so the
+ * header does not repeat it cut to one line).
  */
-const typeNamedViews: ReadonlySet<ApplicationView> = new Set(['task']);
+const typeNamedViews: Partial<Record<ApplicationView, 'taskPage' | 'notePage'>> = {
+  task: 'taskPage',
+  note: 'notePage',
+};
 
 export function applicationLocationHeader({
   title,
@@ -143,11 +147,12 @@ function RoutedIdentity({
   const { collection, identity, specificationKey, contextNotice, parent } =
     useApplicationLocationModel(specId, view);
   const icon = viewIcons[view];
-  // A Task page is named by its type; its key stays the trail item's tooltip.
-  const typeName = typeNamedViews.has(view) ? t('applicationNavigation.taskPage') : undefined;
+  // A Task or note page is named by its type; its key or title stays the trail item's tooltip.
+  const typeKey = typeNamedViews[view];
+  const typeName = typeKey ? t(`applicationNavigation.${typeKey}`) : undefined;
   const itemLabel = typeName ?? detailLabel;
   if (!supportsSplit) {
-    // Narrow: the header names the screen with its icon: a peer area and a Task page by their name
+    // Narrow: the header names the screen with its icon: a peer area, a Task or a note by its name
     // and the Specification's key ("Task · nevo-2"), another stacked item by its own identifier (as
     // a document tab names its file). It carries the context notice in full (two lines fit the
     // 56 px header), so a peer area needs no line in its body.

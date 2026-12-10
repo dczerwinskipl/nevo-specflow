@@ -83,6 +83,38 @@ export function useNoteText({ taskTitles, sessionTitles }: NoteNames) {
       : t('agentNotes.page.sourceAttempt', { step, attempt: from.attempt });
   };
 
+  /**
+   * Where the note was recorded, for the details: the Session (with its title while the
+   * Specification lists it, so the details can open it) and what in it recorded the note: the step
+   * and attempt (with the attempt's Task unless it is the note's own target), or an agent
+   * conversation.
+   */
+  const sourceDetail = (
+    note: AgentNote,
+    targetTaskId?: string | null,
+  ): { session?: { id: string; title: string }; detail: string } => {
+    const { source: from } = note;
+    const title = sessionTitles.get(from.sessionId);
+    const session = title ? { session: { id: from.sessionId, title } } : {};
+    if (isSessionNoteSource(from)) {
+      return { ...session, detail: t('agentNotes.page.sourceSessionUntitled') };
+    }
+
+    const step = from.stepTitle ?? from.step;
+
+    return {
+      ...session,
+      detail:
+        from.taskId && from.taskId !== targetTaskId
+          ? t('agentNotes.page.sourceStepAttemptTask', {
+              task: taskName(from.taskId),
+              step,
+              attempt: from.attempt,
+            })
+          : t('agentNotes.page.sourceStepAttempt', { step, attempt: from.attempt }),
+    };
+  };
+
   const author = (by: AgentNoteEventAuthor) => {
     switch (by.kind) {
       case 'attempt':
@@ -106,6 +138,7 @@ export function useNoteText({ taskTitles, sessionTitles }: NoteNames) {
     target,
     taskName,
     source,
+    sourceDetail,
     author,
     resolution,
     time: (iso: string) => dateTime.format(new Date(iso)),

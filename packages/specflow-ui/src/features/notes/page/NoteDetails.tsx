@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Link } from '@tanstack/react-router';
 import {
@@ -10,6 +10,8 @@ import {
   MarkdownDocument,
   Timeline,
   Typography,
+  cn,
+  type IconGlyph,
   type StatusTone,
 } from '@nevo/ui';
 import type {
@@ -20,14 +22,16 @@ import type {
 import { useApplicationCollection } from '../../../app/navigation/ApplicationLocation';
 import { useMarkdownLabels } from '../../../i18n/useMarkdownLabels';
 import { productIcons } from '../../../shared/product-icons';
+import { WorkspaceSection, workspaceSectionDivider } from '../../../shared/workspace-section';
 import { closingEvent, isConflict } from './noteEntries';
 import { refText, type NoteText } from './useNoteText';
 
 export type NoteActionKind = 'resolve' | 'reject' | 'reopen' | 'retarget';
 
 type HeadingTag = 'h1' | 'h2' | 'h3' | 'h4';
+type SectionTag = Exclude<HeadingTag, 'h1'>;
 
-const below = (tag: HeadingTag): HeadingTag => (tag === 'h1' ? 'h2' : tag === 'h2' ? 'h3' : 'h4');
+const below = (tag: HeadingTag): SectionTag => (tag === 'h1' ? 'h2' : tag === 'h2' ? 'h3' : 'h4');
 
 function statusTone(entry: AgentNoteEntry): StatusTone {
   if (isConflict(entry) || entry.state.reopened) {
@@ -41,9 +45,21 @@ function statusTone(entry: AgentNoteEntry): StatusTone {
       : 'neutral';
 }
 
-function Refs({ refs, label }: { readonly refs: readonly AgentNoteRef[]; readonly label: string }) {
+function Refs({
+  refs,
+  label,
+  labelledBy,
+}: {
+  readonly refs: readonly AgentNoteRef[];
+  readonly label?: string;
+  readonly labelledBy?: string;
+}) {
   return (
-    <ul aria-label={label} className="grid gap-0.5 text-body-sm text-content-secondary">
+    <ul
+      aria-label={label}
+      aria-labelledby={labelledBy}
+      className="grid gap-0.5 text-body-sm text-content-secondary"
+    >
       {refs.map((ref) => (
         <li key={refText(ref)} className="font-mono [overflow-wrap:anywhere]">
           {refText(ref)}
@@ -53,32 +69,49 @@ function Refs({ refs, label }: { readonly refs: readonly AgentNoteRef[]; readonl
   );
 }
 
+/**
+ * A section of the details: the page section of the sibling Task page (its `section-title`, the
+ * section divider with 16 px on each side, the 10 px rhythm inside), named by its heading. History
+ * carries its icon, whose column lines up with the timeline's markers (as the Activity history).
+ */
 function Section({
   title,
   as,
+  icon,
+  headingId,
   children,
 }: {
   readonly title: string;
-  readonly as: HeadingTag;
+  readonly as: SectionTag;
+  readonly icon?: IconGlyph;
+  /** The heading's id, when the section's content is labelled by it. */
+  readonly headingId?: string;
   readonly children: ReactNode;
 }) {
+  const ownId = useId();
+  const id = headingId ?? ownId;
+
   return (
-    <section className="grid min-w-0 gap-2">
-      <Typography as={as} variant="label-md" className="text-content-primary">
-        {title}
-      </Typography>
+    <WorkspaceSection
+      ariaLabelledby={id}
+      className={cn(workspaceSectionDivider, 'min-w-0 last:pb-0')}
+      data-note-section=""
+    >
+      <WorkspaceSection.Header id={id} title={title} icon={icon} headingTag={as} />
       {children}
-    </section>
+    </WorkspaceSection>
   );
 }
 
 /**
- * A note's details (#350 S2): what it is and its state; why it needs handling again (its resolving
- * Task went away, derived at read time, so not a history entry) or that it was changed in two places
- * with outcomes that disagree; what the owner can do (on an ended Specification: why nothing can be
- * changed); then, for a done or rejected note, how it was closed before the observation, else the
- * observation first; what it is about and where it comes from; and its history. The closing reason is
- * shown once, in Resolution; its History entry names who.
+ * A note's details (#350 S2), read top to bottom as an item the owner manages: what it is (kind,
+ * status, title); what it is about, where it was recorded (the Session, with the step and attempt)
+ * and when; why it needs handling again (its resolving Task went away, derived at read time, so not
+ * a history entry) or that it was changed in two places with outcomes that disagree; what the owner
+ * can do (on an ended Specification: why nothing can be changed); then, for a done or rejected note,
+ * how it was closed before the observation, else the observation first; the places it names; and
+ * its history once it has changed since it was recorded (Recorded alone repeats the facts above).
+ * The closing reason is shown once, in Resolution; its History entry names who.
  */
 export function NoteDetails({
   entry,
@@ -103,6 +136,7 @@ export function NoteDetails({
   const { t } = useTranslation();
   const labels = useMarkdownLabels();
   const collection = useApplicationCollection();
+  const filesHeading = useId();
   const { note, state, events } = entry;
   const sectionAs = below(titleAs);
   const closedBy = closingEvent(entry);
@@ -112,16 +146,19 @@ export function NoteDetails({
         events.filter((event) => event.id === head.eventId),
       )
     : [];
+  const linkClassName =
+    'text-content-link underline-offset-2 hover:underline [overflow-wrap:anywhere]';
   const taskLink = (taskId: string, storedTitle?: string) => (
     <Link
       to="/specs/$specId/tasks/$taskId"
       params={{ specId, taskId }}
       search={{ collection }}
-      className="text-content-link underline-offset-2 hover:underline [overflow-wrap:anywhere]"
+      className={linkClassName}
     >
       {text.taskName(taskId, storedTitle)}
     </Link>
   );
+  const source = text.sourceDetail(note, state.target.taskId);
   const changeTitle = (event: AgentNoteEvent) => {
     const { change } = event;
     switch (change.kind) {
@@ -152,7 +189,6 @@ export function NoteDetails({
           headingSize="compact"
         />
       </div>
-      {note.refs.length > 0 ? <Refs refs={note.refs} label={t('agentNotes.refs')} /> : null}
     </Section>
   );
   const resolution = closed ? (
@@ -162,162 +198,179 @@ export function NoteDetails({
   ) : null;
 
   return (
-    <article
-      className="grid min-w-0 max-w-content-standard gap-6 sm:px-6 sm:py-6"
-      data-note-details={note.id}
-    >
-      <header className="grid min-w-0 gap-2">
-        <div className="flex min-w-0 flex-wrap items-center gap-2 text-body-sm text-content-secondary">
-          <Icon
-            name={note.kind === 'issue' ? productIcons.noteIssue : productIcons.noteIdea}
-            size="sm"
-          />
-          <span>{text.kind(note)}</span>
-          <Badge tone={statusTone(entry)}>{text.status(entry)}</Badge>
-        </div>
-        <Typography
-          as={titleAs}
-          variant="title-md"
-          className="text-content-primary [overflow-wrap:anywhere]"
-        >
-          {note.title}
-        </Typography>
-      </header>
+    <article className="grid min-w-0 max-w-content-standard" data-note-details={note.id}>
+      {/* The item: what it is, its context, why to act and what can be done, before its content. */}
+      <div className="grid min-w-0 gap-4 pb-4">
+        <header className="grid min-w-0 gap-1">
+          <div className="flex min-w-0 flex-wrap items-center gap-2 text-body-sm text-content-secondary">
+            <Icon
+              name={note.kind === 'issue' ? productIcons.noteIssue : productIcons.noteIdea}
+              size="sm"
+            />
+            <span>{text.kind(note)}</span>
+            <Badge tone={statusTone(entry)}>{text.status(entry)}</Badge>
+          </div>
+          <Typography
+            as={titleAs}
+            variant="title-lg"
+            className="text-content-primary [overflow-wrap:anywhere]"
+          >
+            {note.title}
+          </Typography>
+        </header>
 
-      {state.reopened ? (
-        <Alert role="status" tone="attention" title={t('agentNotes.reopened.title')}>
-          <Typography as="p" variant="body-sm">
-            {t(
-              state.reopened.reason === 'task-cancelled'
-                ? 'agentNotes.reopened.cancelled'
-                : 'agentNotes.reopened.removed',
-              { task: text.taskName(state.reopened.taskId, state.reopened.taskTitle) },
+        <DescriptionList layout="aligned" data-note-context="">
+          <DescriptionList.Item>
+            <DescriptionList.Term>{t('agentNotes.page.relatedTo')}</DescriptionList.Term>
+            <DescriptionList.Detail>
+              {state.target.taskId ? taskLink(state.target.taskId) : text.target(undefined)}
+            </DescriptionList.Detail>
+          </DescriptionList.Item>
+          <DescriptionList.Item>
+            <DescriptionList.Term>{t('agentNotes.page.source')}</DescriptionList.Term>
+            {/* The Session opens where the Specification lists it; else only what recorded it. */}
+            {source.session ? (
+              <DescriptionList.Detail note={source.detail}>
+                <Link
+                  to="/sessions/$sessionId"
+                  params={{ sessionId: source.session.id }}
+                  search={{ collection }}
+                  className={linkClassName}
+                >
+                  {source.session.title}
+                </Link>
+              </DescriptionList.Detail>
+            ) : (
+              <DescriptionList.Detail>{source.detail}</DescriptionList.Detail>
             )}
-          </Typography>
-          {closedBy?.change.kind === 'resolve' ? (
-            <Typography as="p" variant="body-sm" className="text-content-secondary">
-              {t('agentNotes.reopened.was', {
-                resolution: text.resolution(closedBy.change.resolution),
-                by: byLine(closedBy),
-              })}
+          </DescriptionList.Item>
+          <DescriptionList.Item>
+            <DescriptionList.Term>{t('agentNotes.page.recorded')}</DescriptionList.Term>
+            <DescriptionList.Detail>{text.time(note.createdAt)}</DescriptionList.Detail>
+          </DescriptionList.Item>
+        </DescriptionList>
+
+        {state.reopened ? (
+          <Alert role="status" tone="attention" title={t('agentNotes.reopened.title')}>
+            <Typography as="p" variant="body-sm">
+              {t(
+                state.reopened.reason === 'task-cancelled'
+                  ? 'agentNotes.reopened.cancelled'
+                  : 'agentNotes.reopened.removed',
+                { task: text.taskName(state.reopened.taskId, state.reopened.taskTitle) },
+              )}
             </Typography>
-          ) : null}
-        </Alert>
-      ) : null}
+            {closedBy?.change.kind === 'resolve' ? (
+              <Typography as="p" variant="body-sm" className="text-content-secondary">
+                {t('agentNotes.reopened.was', {
+                  resolution: text.resolution(closedBy.change.resolution),
+                  by: byLine(closedBy),
+                })}
+              </Typography>
+            ) : null}
+          </Alert>
+        ) : null}
 
-      {conflict ? (
-        <Alert role="status" tone="attention" title={t('agentNotes.conflict.title')}>
-          <Typography as="p" variant="body-sm">
-            {t('agentNotes.conflict.body')}
-          </Typography>
-          <ul className="grid gap-1 text-body-sm">
-            {conflictHeads.map((event) => (
-              <li key={event.id} className="[overflow-wrap:anywhere]">
-                <span className="text-content-primary">{changeTitle(event)}</span>
-                <span className="text-content-secondary"> · {byLine(event)}</span>
-              </li>
-            ))}
-          </ul>
-          <Typography as="p" variant="body-sm">
-            {t('agentNotes.conflict.decision')}
-          </Typography>
-        </Alert>
-      ) : null}
+        {conflict ? (
+          <Alert role="status" tone="attention" title={t('agentNotes.conflict.title')}>
+            <Typography as="p" variant="body-sm">
+              {t('agentNotes.conflict.body')}
+            </Typography>
+            <ul className="grid gap-1 text-body-sm">
+              {conflictHeads.map((event) => (
+                <li key={event.id} className="[overflow-wrap:anywhere]">
+                  <span className="text-content-primary">{changeTitle(event)}</span>
+                  <span className="text-content-secondary"> · {byLine(event)}</span>
+                </li>
+              ))}
+            </ul>
+            <Typography as="p" variant="body-sm">
+              {t('agentNotes.conflict.decision')}
+            </Typography>
+          </Alert>
+        ) : null}
 
-      {specEnded ? (
-        <Typography as="p" variant="body-sm" className="text-content-secondary">
-          {t('agentNotes.actions.specificationEnded')}
-        </Typography>
-      ) : (
-        <div
-          className="flex flex-wrap gap-2"
-          role="group"
-          aria-label={t('agentNotes.actions.label')}
-        >
-          {state.status === 'open' ? (
-            <>
-              <Button size="sm" onClick={() => onAction('resolve')}>
-                {t('agentNotes.actions.resolve')}
+        {specEnded ? (
+          <Typography as="p" variant="body-sm" className="text-content-secondary">
+            {t('agentNotes.actions.specificationEnded')}
+          </Typography>
+        ) : (
+          <div
+            className="flex flex-wrap gap-2"
+            role="group"
+            aria-label={t('agentNotes.actions.label')}
+          >
+            {state.status === 'open' ? (
+              <>
+                <Button size="sm" onClick={() => onAction('resolve')}>
+                  {t('agentNotes.actions.resolve')}
+                </Button>
+                <Button size="sm" variant="secondary" onClick={() => onAction('reject')}>
+                  {t('agentNotes.actions.reject')}
+                </Button>
+              </>
+            ) : (
+              <Button size="sm" variant="secondary" onClick={() => onAction('reopen')}>
+                {t('agentNotes.actions.reopen')}
               </Button>
-              <Button size="sm" variant="secondary" onClick={() => onAction('reject')}>
-                {t('agentNotes.actions.reject')}
-              </Button>
-            </>
-          ) : (
-            <Button size="sm" variant="secondary" onClick={() => onAction('reopen')}>
-              {t('agentNotes.actions.reopen')}
+            )}
+            <Button size="sm" variant="ghost" onClick={() => onAction('retarget')}>
+              {t('agentNotes.actions.retarget')}
             </Button>
-          )}
-          <Button size="sm" variant="ghost" onClick={() => onAction('retarget')}>
-            {t('agentNotes.actions.retarget')}
-          </Button>
-        </div>
-      )}
+          </div>
+        )}
 
-      {commitNote}
+        {commitNote}
+      </div>
 
       {/* A closed note answers "how was it handled" first (owner, 2026-12-10). */}
-      {closed ? (
-        <>
-          {resolution}
-          {observation}
-        </>
-      ) : (
-        observation
-      )}
+      {resolution}
+      {observation}
 
-      <DescriptionList layout="aligned" className="text-body-sm">
-        <DescriptionList.Item>
-          <DescriptionList.Term>{t('agentNotes.page.relatedTo')}</DescriptionList.Term>
-          <DescriptionList.Detail>
-            {state.target.taskId ? taskLink(state.target.taskId) : text.target(undefined)}
-          </DescriptionList.Detail>
-        </DescriptionList.Item>
-        <DescriptionList.Item>
-          <DescriptionList.Term>{t('agentNotes.page.source')}</DescriptionList.Term>
-          <DescriptionList.Detail className="[overflow-wrap:anywhere]">
-            {text.source(note)}
-          </DescriptionList.Detail>
-        </DescriptionList.Item>
-        <DescriptionList.Item>
-          <DescriptionList.Term>{t('agentNotes.page.recorded')}</DescriptionList.Term>
-          <DescriptionList.Detail>{text.time(note.createdAt)}</DescriptionList.Detail>
-        </DescriptionList.Item>
-      </DescriptionList>
+      {note.refs.length > 0 ? (
+        <Section title={t('agentNotes.page.sourceFiles')} as={sectionAs} headingId={filesHeading}>
+          <Refs refs={note.refs} labelledBy={filesHeading} />
+        </Section>
+      ) : null}
 
-      <Section title={t('agentNotes.page.history')} as={sectionAs}>
-        <Timeline size="md">
-          <Timeline.Item>
-            <Timeline.Marker tone="neutral" />
-            <Timeline.Content
-              title={t('agentNotes.history.recorded')}
-              time={text.time(note.createdAt)}
-              description={text.source(note)}
-            />
-          </Timeline.Item>
-          {events.map((event) => (
-            <Timeline.Item key={event.id}>
-              <Timeline.Marker
-                tone={conflictHeads.some((head) => head.id === event.id) ? 'attention' : 'neutral'}
-              />
+      {/* Recorded alone repeats the context above: History once the note changed since. */}
+      {events.length > 0 ? (
+        <Section title={t('agentNotes.page.history')} as={sectionAs} icon={productIcons.history}>
+          <Timeline size="md">
+            <Timeline.Item>
+              <Timeline.Marker tone="neutral" />
               <Timeline.Content
-                title={changeTitle(event)}
-                time={text.time(event.at)}
-                description={
-                  <span className="grid gap-0.5">
-                    <span>{text.author(event.author)}</span>
-                    {event.change.reason && !(closed && event.id === closedBy?.id) ? (
-                      <span className="text-content-primary [overflow-wrap:anywhere]">
-                        {event.change.reason}
-                      </span>
-                    ) : null}
-                  </span>
-                }
+                title={t('agentNotes.history.recorded')}
+                time={text.time(note.createdAt)}
+                description={text.source(note)}
               />
             </Timeline.Item>
-          ))}
-        </Timeline>
-      </Section>
+            {events.map((event) => (
+              <Timeline.Item key={event.id}>
+                <Timeline.Marker
+                  tone={
+                    conflictHeads.some((head) => head.id === event.id) ? 'attention' : 'neutral'
+                  }
+                />
+                <Timeline.Content
+                  title={changeTitle(event)}
+                  time={text.time(event.at)}
+                  description={
+                    <span className="grid gap-0.5">
+                      <span>{text.author(event.author)}</span>
+                      {event.change.reason && !(closed && event.id === closedBy?.id) ? (
+                        <span className="text-content-primary [overflow-wrap:anywhere]">
+                          {event.change.reason}
+                        </span>
+                      ) : null}
+                    </span>
+                  }
+                />
+              </Timeline.Item>
+            ))}
+          </Timeline>
+        </Section>
+      ) : null}
     </article>
   );
 }

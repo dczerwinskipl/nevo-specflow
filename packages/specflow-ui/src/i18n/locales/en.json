@@ -443,7 +443,8 @@
     "noSpecificationSelectedDescription": "Open a specification from the list to see its documents and sessions.",
     "activeCount_few": "{{count}} active",
     "activeCount_many": "{{count}} active",
-    "taskPage": "Task"
+    "taskPage": "Task",
+    "notePage": "Note"
   },
   "operations": {
     "progress": {
@@ -4117,7 +4118,6 @@
       "issue": "Issue",
       "idea": "Idea"
     },
-    "refs": "Places in the repository",
     "status": {
       "open": "Open",
       "openAgain": "Open again",
@@ -4144,6 +4144,9 @@
       "sourceAttemptTask": "{{task}}: {{step}}, attempt {{attempt}}",
       "sourceSession": "Agent conversation “{{session}}”",
       "sourceSessionUntitled": "Agent conversation",
+      "sourceStepAttempt": "{{step}} · attempt {{attempt}}",
+      "sourceStepAttemptTask": "{{task}} · {{step}} · attempt {{attempt}}",
+      "sourceFiles": "Source files",
       "byAttempt": "{{step}}, attempt {{attempt}}",
       "bySession": "Agent in a conversation",
       "byAt": "{{author}}, {{time}}",

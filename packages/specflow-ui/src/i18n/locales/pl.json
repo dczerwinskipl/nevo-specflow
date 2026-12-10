@@ -443,7 +443,8 @@
     "contextUnavailable": "Nie udało się wczytać informacji o specyfikacji.",
     "noSpecificationSelectedTitle": "Wybierz specyfikację",
     "noSpecificationSelectedDescription": "Otwórz specyfikację z listy, aby zobaczyć jej dokumenty i sesje.",
-    "taskPage": "Zadanie"
+    "taskPage": "Zadanie",
+    "notePage": "Notatka"
   },
   "operations": {
     "progress": {
@@ -4117,7 +4118,6 @@
       "issue": "Problem",
       "idea": "Pomysł"
     },
-    "refs": "Miejsca w repozytorium",
     "status": {
       "open": "Otwarta",
       "openAgain": "Znowu otwarta",
@@ -4144,6 +4144,9 @@
       "sourceAttemptTask": "{{task}}: {{step}}, próba {{attempt}}",
       "sourceSession": "Rozmowa z agentem „{{session}}”",
       "sourceSessionUntitled": "Rozmowa z agentem",
+      "sourceStepAttempt": "{{step}} · próba {{attempt}}",
+      "sourceStepAttemptTask": "{{task}} · {{step}} · próba {{attempt}}",
+      "sourceFiles": "Pliki źródłowe",
       "byAttempt": "{{step}}, próba {{attempt}}",
       "bySession": "Agent w rozmowie",
       "byAt": "{{author}}, {{time}}",

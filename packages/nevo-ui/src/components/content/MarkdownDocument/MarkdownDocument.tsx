@@ -65,7 +65,8 @@ export interface MarkdownDocumentProps {
   /**
    * The size of the body text (paragraphs, lists, table cells, quotes). `document` (default) reads
    * as a document; `compact` matches the small body text around Markdown embedded in a dense row,
-   * such as a history entry's feedback. Headings and code keep their sizes.
+   * such as a history entry's feedback, and spaces its paragraphs, lists and quotes by 8 px instead
+   * of 12 px. Headings and code keep their sizes.
    */
   textSize?: 'document' | 'compact';
   /**
@@ -276,6 +277,9 @@ function markdownComponents(
   const compactHeadings = headingSize === 'compact';
   const body = textSize === 'compact' ? 'body-sm' : 'body-lg';
   const cell = textSize === 'compact' ? 'body-sm' : 'body-md';
+  // Paragraphs, lists and quotes are spaced for their text: half a line of compact text (8 px)
+  // instead of the document's 12 px, so they never sit further apart than a heading from its text.
+  const block = textSize === 'compact' ? 'my-2' : 'my-3';
   const heading = (level: number) =>
     `h${Math.min(6, level + headingOffset)}` as 'h1' | 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
 
@@ -356,7 +360,7 @@ function markdownComponents(
       <Typography
         {...sourceLine(rest)}
         as="p"
-        className="my-3 text-content-secondary first:mt-0 last:mb-0"
+        className={cn(block, 'text-content-secondary first:mt-0 last:mb-0')}
         variant={body}
       >
         {children}
@@ -367,7 +371,8 @@ function markdownComponents(
         {...sourceLine(rest)}
         as="ul"
         className={cn(
-          'my-3 list-disc pl-6 text-content-secondary first:mt-0 last:mb-0 [li_&]:my-1',
+          block,
+          'list-disc pl-6 text-content-secondary first:mt-0 last:mb-0 [li_&]:my-1',
           className?.includes('contains-task-list') && 'list-none pl-0',
         )}
         variant={body}
@@ -379,7 +384,10 @@ function markdownComponents(
       <Typography
         {...sourceLine(rest)}
         as="ol"
-        className="my-3 list-decimal pl-6 text-content-secondary first:mt-0 last:mb-0 [li_&]:my-1"
+        className={cn(
+          block,
+          'list-decimal pl-6 text-content-secondary first:mt-0 last:mb-0 [li_&]:my-1',
+        )}
         variant={body}
       >
         {children}
@@ -403,7 +411,8 @@ function markdownComponents(
       <blockquote
         {...sourceLine(rest)}
         className={cn(
-          'my-3 border-l-2 border-border-strong pl-4 text-content-muted first:mt-0 last:mb-0 [&_p]:text-content-muted',
+          block,
+          'border-l-2 border-border-strong pl-4 text-content-muted first:mt-0 last:mb-0 [&_p]:text-content-muted',
           textSize === 'compact' ? '[&_p]:text-body-sm' : '[&_p]:text-body-md',
         )}
       >

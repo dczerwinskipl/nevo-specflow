@@ -232,7 +232,8 @@ published change is ONE document operation of action `workflow` (contract
     takes the note id as its operation id, so its commit state is the document operation of that id.
     A Git preflight that refuses its commit records it uncommitted (ledger; journal reason
     `commit-blocked`, the refusal in `blockedBy`) instead of refusing it; document writes keep the
-    refusal.
+    refusal. With automatic commits on it then stays in the ledger, listed as uncommitted in
+    Repository, until the owner commits it there.
   - **Earlier operations.** An earlier uncommitted operation the closure reaches (through a file it
     shares with the trigger) travels with the commit only when every path it wrote is one of the
     trigger's own paths: its non-shared paths and the subject's run record (an owner's Take over of

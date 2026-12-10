@@ -24,7 +24,7 @@ import { isAgentNotePathOf, isExecutionStatePath } from '../../execution-paths';
 import { resourcesForDocumentChange } from '../changes/claims';
 import { documentChangeError } from '../changes/errors';
 import { DOCUMENT_CHANGE_JOURNAL_KIND } from '../changes/journal/kind';
-import type { DocumentChangeJournal } from '../changes/journal/model';
+import { UNCOMMITTED_COMMIT_BLOCKED, type DocumentChangeJournal } from '../changes/journal/model';
 import { DOCUMENT_BATCH_MAX_PATHS } from '../changes/limits';
 import { WORKFLOW_SUMMARY_MAX_CHARACTERS, encodePlan } from '../changes/plan/codec';
 import { containerDirectory } from '../changes/plan/container';
@@ -69,8 +69,8 @@ import type { BatchViewProvider, DocumentWriteDependencies } from './writer-type
  * One exception to the preflight: an agent note of a Turn without an attempt (a Session's ad-hoc
  * note, ADR 0031) is never lost to a Git preflight that refuses the commit (a detached HEAD, a locked
  * index, a protected branch). With automatic commits on, such a refusal records the note as with
- * them off (the ledger, attributed to the Turn), its operation `uncommitted` with the refusal's
- * reason, instead of refusing it. Every other change keeps the preflight's refusal.
+ * them off (the ledger, attributed to the Turn), its operation `uncommitted` with reason
+ * `commit-blocked` and the refusal in `blockedBy`, instead of refusing it. Every other change keeps the preflight's refusal.
  *
  * Ordering with the Task documents (D03): a Task document change refuses while the store has a pending
  * change of the Task, and the store refuses (`WORKFLOW_TASK_BUSY`) while a Task document change is not
@@ -194,10 +194,7 @@ export async function admitExecutionStateCommit(
 
     // Recorded without a commit (no preflight runs for it); an invalid policy still refuses.
     git = await admitGitCommit(engine, commits, workspaceRoot, checkoutPaths, options.git, true);
-    refused = {
-      reason: error.details?.reason ?? 'commit-blocked',
-      ...(error.details?.blockedBy !== undefined ? { blockedBy: error.details.blockedBy } : {}),
-    };
+    refused = { blockedBy: error.details?.blockedBy ?? error.details?.reason ?? 'commit-blocked' };
   }
 
   if (!git.enabled) {
@@ -344,14 +341,13 @@ interface RecordTarget {
    * drafts and execution state are never another author's work and the attempt commit takes them.
    */
   readonly executionId?: string;
-  /** Why a change recorded without a commit is uncommitted, when not `auto-commit-off`. */
+  /** The Git preflight's refusal that left the change uncommitted, instead of `auto-commit-off`. */
   readonly uncommitted?: UncommittedReason;
 }
 
-/** The refusal of a Git preflight that left a change uncommitted (journal `reason`, `blockedBy`). */
+/** The refusal of a Git preflight that left a change uncommitted (journal `blockedBy`). */
 interface UncommittedReason {
-  readonly reason: string;
-  readonly blockedBy?: string;
+  readonly blockedBy: string;
 }
 
 async function recordWrites(
@@ -480,7 +476,8 @@ async function recordWrites(
     stage: 'completed',
     commitMode: 'manual',
     outcome: 'uncommitted',
-    reason: target.uncommitted?.reason ?? UNCOMMITTED_AUTO_COMMIT_OFF,
+    reason:
+      target.uncommitted !== undefined ? UNCOMMITTED_COMMIT_BLOCKED : UNCOMMITTED_AUTO_COMMIT_OFF,
     ...(target.uncommitted?.blockedBy !== undefined
       ? { blockedBy: target.uncommitted.blockedBy }
       : {}),

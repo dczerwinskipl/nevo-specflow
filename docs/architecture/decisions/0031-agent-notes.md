@@ -105,8 +105,8 @@ provider, model?}`. One immutable file per note: `<spec>/.execution/notes/<id>.y
      abandon or recover there), and the queue's own retries complete it. A Git preflight that
      refuses the commit (a detached HEAD, a locked index, a protected branch) never refuses the
      note, unlike a document write: the note is recorded as with automatic commits off, its
-     operation `uncommitted` with the refusal's reason (`reason`, `blockedBy`, e.g.
-     `commit-blocked`/`detached`). Automatic commits off: it stays in the ledger (`auto-commit-off`)
+     operation `uncommitted` with reason `commit-blocked` and the refusal in `blockedBy` (e.g.
+     `detached`); the ledger entry keeps its own reason, `auto-commit-off`. Automatic commits off: it stays in the ledger (`auto-commit-off`)
      and, its Turn holding no attempt commit, is an orphan note the next owner commit of execution
      state takes. Git off: nothing is committed. The broker's `notes.add` result carries that
      document operation's commit state (`commit`, as `CommitInfo`), also on a replay while the

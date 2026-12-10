@@ -158,13 +158,19 @@ describe('journal codec', () => {
         reason: 'auto-commit-off',
         ...patch,
       });
-    for (const reason of ['auto-commit-off', 'abandoned']) {
-      const journal = completed({ reason });
+    for (const patch of [
+      { reason: 'auto-commit-off' },
+      { reason: 'abandoned' },
+      // A Session's ad-hoc note a Git preflight refused names the refusal.
+      { reason: 'commit-blocked', blockedBy: 'detached' },
+    ]) {
+      const journal = completed(patch);
       expect(parse(JSON.parse(JSON.stringify(journal)))).toEqual(journal);
     }
 
     for (const bad of [
       completed({ reason: undefined }),
+      completed({ reason: 'commit-blocked' }),
       completed({ reason: 'git-disabled' }),
       completed({ sha: 'b'.repeat(40) }),
     ]) {

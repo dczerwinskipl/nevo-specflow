@@ -248,7 +248,11 @@ it('records a Session’s ad-hoc note uncommitted when the Git preflight refuses
   const notePath = `${spec.directory}/.execution/notes/${noteId}.yaml`;
 
   expect((await turn.note(noteId, 'Sign-out keeps the refresh token')).kind).toBe('recorded');
-  expect(await commitOf(noteId)).toMatchObject({ state: 'uncommitted', reason: 'commit-blocked' });
+  expect(await commitOf(noteId)).toMatchObject({
+    state: 'uncommitted',
+    reason: 'commit-blocked',
+    blockedBy: 'detached',
+  });
   const ledger = await readLedgerRecord(engine.context, engine.workspace.workspaceId, {
     kind: 'specification',
     id: spec.specId,

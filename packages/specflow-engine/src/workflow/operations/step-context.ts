@@ -9,6 +9,7 @@ import {
   type WorkflowPin,
 } from '@nevo/workflow';
 import type { AgentStepContext } from './agent-step-context';
+import type { StepNotes } from './step-notes';
 import { compilePriorWork, type PriorWork } from './prior-work';
 import { isTaskTypeAllowed, taskReadiness, type TaskReadiness } from '../tasks/tasks';
 import {
@@ -157,6 +158,12 @@ export interface StepContext extends PriorWork {
    * references with digests (D13).
    */
   readonly agent?: AgentStepContext;
+  /**
+   * The agent notes in the subject's scope (`selectStepNotes`, ADR 0032): the open ones and those an
+   * earlier attempt of this run resolved or rejected. Absent when there are none, and in a context
+   * compiled without reading the notes (a person's start).
+   */
+  readonly notes?: StepNotes;
 }
 
 export interface StepContextInput {

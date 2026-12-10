@@ -51,6 +51,8 @@ export const BRIEF_SECTION_TITLES: Readonly<Record<BriefSectionId, string>> = {
   'document-registration': 'Registering a document',
   'task-types': 'Task types',
   tasks: 'Tasks of this Specification',
+  notes: 'Agent notes',
+  'notes-handling': 'Handling agent notes',
   'repository-instructions': 'Repository instructions',
   'repository-knowledge': 'Repository knowledge',
   'operations-allowed': 'Operations you may call in this Turn',

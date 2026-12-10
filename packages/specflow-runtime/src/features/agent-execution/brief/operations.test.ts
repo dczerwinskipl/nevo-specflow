@@ -76,12 +76,12 @@ describe('brief operations', () => {
   });
 
   it('adds --task for a Task subject and --template only with template ids', () => {
-    // The document writes (an agent note names its Task with --target-task instead).
+    // The document writes (agent notes name no subject: --target-task, --task of a resolution).
     const task = writeOperations(
       {
         ...scope,
         operations: scope.operations.filter(
-          (operation) => operation !== 'documents.authoring' && operation !== 'notes.add',
+          (operation) => operation !== 'documents.authoring' && !operation.startsWith('notes.'),
         ),
       },
       { specId: 'S1', taskId: 'T1', templateIds: ['t'] },

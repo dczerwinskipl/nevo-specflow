@@ -1,6 +1,7 @@
 import { Type, type Static } from 'typebox';
 
 import { TaskIdSchema } from '../identifiers';
+import { TASK_TITLE_MAX_LENGTH } from './task-resource-files';
 
 /**
  * The stored file of an agent note (`AgentNote`, ADR 0031): a non-blocking observation an agent records while
@@ -9,7 +10,8 @@ import { TaskIdSchema } from '../identifiers';
  * Specification like its other execution state. Created only by an agent Turn through the broker
  * (`notes.add`): a Turn of an agent attempt, or a Turn of a Session associated with the
  * Specification outside any attempt (an ad-hoc conversation). Never edited, never deleted by
- * SpecFlow, and it has no status or lifecycle.
+ * SpecFlow. Its lifecycle (status, resolution, target, ADR 0032) is a list of create-only events
+ * beside it ({@link AgentNoteEvent}); the note file itself is never rewritten.
  *
  * `source` and `actor` are filled by the Engine from the Turn's trusted binding, never from the
  * agent's input. `target` absent (no `taskId`) means the whole Specification.
@@ -155,3 +157,276 @@ export function isAgentNoteRefPath(path: string): boolean {
 
   return path.split('/').every((segment) => segment !== '' && segment !== '.' && segment !== '..');
 }
+
+/**
+ * The lifecycle of a note (ADR 0032): append-only event files beside it,
+ * `<spec>/.execution/notes/<noteId>.<eventId>.yaml`, one per change, each created once and never
+ * rewritten or removed, committed like the note (an attempt's with its attempt commit, an ad-hoc
+ * Turn's and the owner's by the commit policy). The note's status, resolution and target are folded
+ * from its events at read time; a note with no event is `open` about its own `target`, so notes
+ * stored before the lifecycle existed read unchanged.
+ */
+export const AGENT_NOTE_EVENT_SCHEMA_VERSION = 1;
+
+/** A stored status: `open` (no event, or a `reopen`), `done` (a `resolve`), `rejected` (a `reject`). */
+export const AGENT_NOTE_STATUSES = ['open', 'done', 'rejected'] as const;
+export type AgentNoteStatus = (typeof AGENT_NOTE_STATUSES)[number];
+
+/**
+ * How a note was handled (`resolve`): `implemented` (fixed in code), `task-created` (a Task created to
+ * address it), `task-updated` (an existing Task's scope was updated to cover it), `already-addressed`
+ * (nothing left to do). Retargeting a note to a Task is not a resolution: the note stays open.
+ */
+export const AGENT_NOTE_RESOLUTIONS = [
+  'implemented',
+  'task-created',
+  'task-updated',
+  'already-addressed',
+] as const;
+export type AgentNoteResolution = (typeof AGENT_NOTE_RESOLUTIONS)[number];
+
+/** The resolutions that reference a Task (`taskId` required): the note reads open again without it. */
+export const AGENT_NOTE_TASK_RESOLUTIONS: readonly AgentNoteResolution[] = [
+  'task-created',
+  'task-updated',
+];
+
+/** Bounds of a change: the reason (trimmed), and the events of one note (refused on write only). */
+export const AGENT_NOTE_REASON_MAX_LENGTH = 4000;
+export const AGENT_NOTE_EVENTS_PER_NOTE_MAX = 50;
+
+export const AgentNoteEventIdSchema = Type.String({
+  title: 'AgentNoteEventId',
+  pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+});
+
+export const AgentNoteStatusSchema = Type.Union([
+  Type.Literal('open'),
+  Type.Literal('done'),
+  Type.Literal('rejected'),
+]);
+
+export const AgentNoteResolutionSchema = Type.Union([
+  Type.Literal('implemented'),
+  Type.Literal('task-created'),
+  Type.Literal('task-updated'),
+  Type.Literal('already-addressed'),
+]);
+
+const ReasonSchema = Type.String({ minLength: 1, maxLength: AGENT_NOTE_REASON_MAX_LENGTH });
+const ChangeRefsSchema = Type.Array(AgentNoteRefSchema, { maxItems: AGENT_NOTE_REFS_MAX });
+
+/** The fields of each change, without its `kind` (the broker operations and HTTP bodies reuse them). */
+const RESOLVE_FIELDS = {
+  resolution: AgentNoteResolutionSchema,
+  reason: ReasonSchema,
+  /** Required for `task-created` and `task-updated`, absent otherwise. */
+  taskId: Type.Optional(TaskIdSchema),
+  refs: Type.Optional(ChangeRefsSchema),
+};
+const REJECT_FIELDS = { reason: ReasonSchema, refs: Type.Optional(ChangeRefsSchema) };
+const REOPEN_FIELDS = { reason: ReasonSchema };
+const RETARGET_FIELDS = {
+  /** The new target: a Task, or `null` for the whole Specification. */
+  targetTaskId: Type.Union([TaskIdSchema, Type.Null()]),
+  reason: Type.Optional(ReasonSchema),
+};
+
+export const ResolveAgentNoteInputSchema = Type.Object(RESOLVE_FIELDS, {
+  additionalProperties: false,
+});
+export const RejectAgentNoteInputSchema = Type.Object(REJECT_FIELDS, {
+  additionalProperties: false,
+});
+export const ReopenAgentNoteInputSchema = Type.Object(REOPEN_FIELDS, {
+  additionalProperties: false,
+});
+export const RetargetAgentNoteInputSchema = Type.Object(RETARGET_FIELDS, {
+  additionalProperties: false,
+});
+
+/**
+ * What one change does, as an agent or the owner sends it and as it is stored. A reason is required
+ * for `resolve`, `reject` and `reopen`, optional for `retarget`. `resolve` names the Task (`taskId`)
+ * exactly for `task-created` and `task-updated`. `retarget` names the new target: a Task, or `null`
+ * for the whole Specification; it never changes the status (a retargeted open note stays open).
+ */
+export const AgentNoteChangeSchema = Type.Union([
+  Type.Object(
+    { kind: Type.Literal('resolve'), ...RESOLVE_FIELDS },
+    { additionalProperties: false },
+  ),
+  Type.Object({ kind: Type.Literal('reject'), ...REJECT_FIELDS }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal('reopen'), ...REOPEN_FIELDS }, { additionalProperties: false }),
+  Type.Object(
+    { kind: Type.Literal('retarget'), ...RETARGET_FIELDS },
+    { additionalProperties: false },
+  ),
+]);
+export type AgentNoteChange = Static<typeof AgentNoteChangeSchema>;
+export type AgentNoteChangeKind = AgentNoteChange['kind'];
+
+/** A Task's title as stored with a change: a snapshot of the history, never refreshed. */
+const TaskTitleSnapshotSchema = Type.String({ minLength: 1, maxLength: TASK_TITLE_MAX_LENGTH });
+
+/**
+ * A change as stored in an event: the change as given, and for a resolution naming a Task
+ * (`task-created`/`task-updated`) the Task's title when it was resolved (`taskTitle`), filled by the
+ * Engine, never by the request, so the history can name a Task removed since. Optional: events
+ * stored before it read unchanged.
+ */
+export const AgentNoteEventChangeSchema = Type.Union([
+  Type.Object(
+    {
+      kind: Type.Literal('resolve'),
+      ...RESOLVE_FIELDS,
+      taskTitle: Type.Optional(TaskTitleSnapshotSchema),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object({ kind: Type.Literal('reject'), ...REJECT_FIELDS }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal('reopen'), ...REOPEN_FIELDS }, { additionalProperties: false }),
+  Type.Object(
+    { kind: Type.Literal('retarget'), ...RETARGET_FIELDS },
+    { additionalProperties: false },
+  ),
+]);
+export type AgentNoteEventChange = Static<typeof AgentNoteEventChangeSchema>;
+
+/** The owner made the change in person (Runtime: the authenticated subject; CLI: the local OS user). */
+export const AgentNoteOwnerAuthorSchema = Type.Object(
+  {
+    kind: Type.Literal('owner'),
+    actorId: Type.String({ minLength: 1, maxLength: 200 }),
+    trust: Type.Union([Type.Literal('local'), Type.Literal('authenticated')]),
+  },
+  { additionalProperties: false },
+);
+
+/** An agent attempt's Turn made the change: its attempt, from the trusted binding. */
+export const AgentNoteAttemptAuthorSchema = Type.Object(
+  { kind: Type.Literal('attempt'), ...AgentNoteAttemptSourceSchema.properties },
+  { additionalProperties: false },
+);
+
+/** Who made a change, filled by the Engine from the binding or the owner's identity, never from input. */
+export const AgentNoteEventAuthorSchema = Type.Union([
+  AgentNoteAttemptAuthorSchema,
+  AgentNoteSessionSourceSchema,
+  AgentNoteOwnerAuthorSchema,
+]);
+export type AgentNoteEventAuthor = Static<typeof AgentNoteEventAuthorSchema>;
+
+export const AgentNoteEventSchema = Type.Object(
+  {
+    schemaVersion: Type.Literal(AGENT_NOTE_EVENT_SCHEMA_VERSION),
+    /** The broker operation id or the owner's request id: a replay of the change is the same event. */
+    id: AgentNoteEventIdSchema,
+    noteId: AgentNoteIdSchema,
+    /** The note's head event when the change was made (`null`: it had none). */
+    previous: Type.Union([AgentNoteEventIdSchema, Type.Null()]),
+    /**
+     * The other heads the change saw when the history had forked (events merged from two checkouts):
+     * the change joins them, so the fork ends with it.
+     */
+    supersedes: Type.Optional(
+      Type.Array(AgentNoteEventIdSchema, {
+        minItems: 1,
+        maxItems: AGENT_NOTE_EVENTS_PER_NOTE_MAX,
+      }),
+    ),
+    at: AgentNoteSchema.properties.createdAt,
+    author: AgentNoteEventAuthorSchema,
+    /** The agent of the Turn; absent for the owner. */
+    actor: AgentNoteSchema.properties.actor,
+    change: AgentNoteEventChangeSchema,
+  },
+  { additionalProperties: false },
+);
+export type AgentNoteEvent = Static<typeof AgentNoteEventSchema>;
+
+/**
+ * A note's state, folded from its events (ADR 0032).
+ *
+ * - `status` is the EFFECTIVE status every filter, count and validation uses; `storedStatus` the one
+ *   its events record. They differ when a `task-created`/`task-updated` resolution's Task is no longer
+ *   registered or is cancelled: the note reads `open` again with the reason in `reopened` (derived at
+ *   read time, never written; a Task restored from Git restores `done`).
+ * - `diverged`: the history forked (changes made in two checkouts and merged): its heads, each with
+ *   the status and target its branch records. Never decided by timestamp: when the heads disagree on
+ *   the status, the note is `open` (and `storedStatus` `open`) until a change joins them; when they
+ *   agree, that status holds and the fork is still shown. The target is the heads' common target, or
+ *   the whole Specification when they disagree.
+ * - `statusEventId`: the event that set `storedStatus` (a resolve, reject or reopen), when one does.
+ * - `revision`: the head event id (the note id while it has no event); `changedAt`: when it last
+ *   changed (its `createdAt` while it has no event).
+ */
+export const AgentNoteStateSchema = Type.Object(
+  {
+    status: AgentNoteStatusSchema,
+    storedStatus: AgentNoteStatusSchema,
+    target: Type.Object({ taskId: Type.Optional(TaskIdSchema) }, { additionalProperties: false }),
+    revision: Type.String({ minLength: 1 }),
+    changedAt: Type.String({ minLength: 1 }),
+    statusEventId: Type.Optional(AgentNoteEventIdSchema),
+    reopened: Type.Optional(
+      Type.Object(
+        {
+          reason: Type.Union([Type.Literal('task-removed'), Type.Literal('task-cancelled')]),
+          taskId: TaskIdSchema,
+          /**
+           * The Task's title: its current one while it is registered (cancelled), else the one the
+           * resolution stored; absent when neither is known (a resolution stored before titles).
+           */
+          taskTitle: Type.Optional(TaskTitleSnapshotSchema),
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    diverged: Type.Optional(
+      Type.Object(
+        {
+          heads: Type.Array(
+            Type.Object(
+              {
+                eventId: AgentNoteEventIdSchema,
+                status: AgentNoteStatusSchema,
+                target: Type.Object(
+                  { taskId: Type.Optional(TaskIdSchema) },
+                  { additionalProperties: false },
+                ),
+              },
+              { additionalProperties: false },
+            ),
+            { minItems: 2 },
+          ),
+        },
+        { additionalProperties: false },
+      ),
+    ),
+  },
+  { additionalProperties: false },
+);
+export type AgentNoteState = Static<typeof AgentNoteStateSchema>;
+
+/** A note with its folded state and its history (its events, oldest first). */
+export const AgentNoteEntrySchema = Type.Object(
+  {
+    note: AgentNoteSchema,
+    state: AgentNoteStateSchema,
+    events: Type.Array(AgentNoteEventSchema),
+  },
+  { additionalProperties: false },
+);
+export type AgentNoteEntry = Static<typeof AgentNoteEntrySchema>;
+
+/** How many notes of the whole Specification are in each effective status (filters do not apply). */
+export const AgentNoteCountsSchema = Type.Object(
+  {
+    open: Type.Integer({ minimum: 0 }),
+    done: Type.Integer({ minimum: 0 }),
+    rejected: Type.Integer({ minimum: 0 }),
+  },
+  { additionalProperties: false },
+);
+export type AgentNoteCounts = Static<typeof AgentNoteCountsSchema>;

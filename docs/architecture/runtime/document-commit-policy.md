@@ -222,7 +222,7 @@ published change is ONE document operation of action `workflow` (contract
     (a replayed change whose change was published before): nothing is committed and nothing is swept
     in its name (`skipped`, reason `no-operation`; the UI and the CLI say the change is recorded, no
     commit was made, and the files are the owner's to commit from Repository).
-  - **Agent notes (ADR 0031).** The seed also takes orphan agent notes: ledger entries under
+  - **Agent notes (ADR 0031) and their lifecycle events (ADR 0032).** The seed also takes orphan agent notes: ledger entries under
     `.execution/notes/` whose authors are only agent Turns that hold no waiting attempt commit and
     whose operations wrote notes only (a start's commit takes them the same way). A note of a Turn
     whose attempt commit waits stays with that commit, and a note never blocks a start: the owner

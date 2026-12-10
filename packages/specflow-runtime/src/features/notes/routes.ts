@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import type { TypeBoxTypeProvider } from '@fastify/type-provider-typebox';
 import {
   AuthenticationRequiredErrorResponseSchema,
@@ -9,17 +11,23 @@ import {
   AgentNoteListResponseSchema,
   AgentNoteParamsSchema,
   AgentNoteResponseSchema,
+  ChangeAgentNoteResultSchema,
+  RejectAgentNoteBodySchema,
+  ReopenAgentNoteBodySchema,
+  ResolveAgentNoteBodySchema,
+  RetargetAgentNoteBodySchema,
 } from '@nevo/specflow-contracts/notes';
-import { AGENT_NOTES_LIST_MAX } from '@nevo/specflow-contracts/documents';
+import { AGENT_NOTES_LIST_MAX, type AgentNoteChange } from '@nevo/specflow-contracts/documents';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import { WorkflowErrorSchema } from '@nevo/specflow-contracts/workflow';
-import type { FastifyPluginCallback, FastifyReply } from 'fastify';
+import type { FastifyPluginCallback, FastifyReply, FastifyRequest } from 'fastify';
 
 import { contractRef } from '../../server/shared-contracts';
 import { requireCapability } from '../auth';
 import { specScope, type ProjectIdSource } from '../specs';
 import {
   WorkflowUnavailableError,
+  ownerActorOf,
   sendWorkflowFailure,
   toWire,
   workflowFailure,
@@ -41,6 +49,34 @@ const errors = {
   503: contractRef(WorkflowErrorSchema),
 } as const;
 
+/** The body bound of a note change: a reason (4000 characters) and up to 20 refs, with room. */
+const CHANGE_BODY_LIMIT_BYTES = 64 * 1024;
+
+/**
+ * The event id of the owner's change: a name-based UUID (version 8) over the note and the client's
+ * request id, so the same request again is the same change, and a request id reused for another note
+ * is another change (never another note's event).
+ */
+export function ownerNoteEventId(noteId: string, requestId: string): string {
+  const hash = createHash('sha256')
+    .update('nevo-specflow/agent-note/owner-change\0')
+    .update(noteId)
+    .update('\0')
+    .update(requestId)
+    .digest();
+  hash[6] = (hash[6]! & 0x0f) | 0x80;
+  hash[8] = (hash[8]! & 0x3f) | 0x80;
+  const hex = hash.subarray(0, 16).toString('hex');
+
+  return [
+    hex.slice(0, 8),
+    hex.slice(8, 12),
+    hex.slice(12, 16),
+    hex.slice(16, 20),
+    hex.slice(20, 32),
+  ].join('-');
+}
+
 /** Turns a workflow refusal thrown in the handler into the stable answer; a defect propagates. */
 async function answering(reply: FastifyReply, read: () => Promise<unknown>): Promise<void> {
   reply.header('Cache-Control', 'no-store');
@@ -57,9 +93,10 @@ async function answering(reply: FastifyReply, read: () => Promise<unknown>): Pro
 }
 
 /**
- * The read routes of a Specification's agent notes (ADR 0031): the list, optionally only the notes
- * about one Task, and one note. Both need `spec.view` at the Specification's scope. Notes are
- * created only by agent attempts through the broker; there is no write route.
+ * The routes of a Specification's agent notes (ADR 0031, lifecycle ADR 0032): the list (by effective
+ * status and target, with the counts of the whole Specification) and one note with its history, both
+ * `spec.view`; the owner's changes (resolve, reject, reopen, retarget), `spec.manage`, the actor the
+ * authenticated caller. Notes are created only by agents through the broker.
  */
 export const agentNotesEndpoint: FastifyPluginCallback<AgentNotesRoutesOptions> = (
   app,
@@ -71,6 +108,12 @@ export const agentNotesEndpoint: FastifyPluginCallback<AgentNotesRoutesOptions> 
   const view = requireCapability({
     resource: SpecCapabilities,
     capability: SpecCapabilities.capabilities.View,
+    scope: (request) =>
+      specScope(options.projectId?.(), (request.params as { specId: string }).specId),
+  });
+  const manage = requireCapability({
+    resource: SpecCapabilities,
+    capability: SpecCapabilities.capabilities.Manage,
     scope: (request) =>
       specScope(options.projectId?.(), (request.params as { specId: string }).specId),
   });
@@ -91,7 +134,7 @@ export const agentNotesEndpoint: FastifyPluginCallback<AgentNotesRoutesOptions> 
         tags,
         summary: "List a Specification's agent notes",
         description:
-          'The non-blocking observations agent attempts recorded (ADR 0031), oldest first, at most AGENT_NOTES_LIST_MAX of them with total counting every matching note (total above the list length: the list was cut); with targetTaskId only those about that Task. Requires spec.view at trusted Specification scope. Cache-Control: no-store.',
+          'The non-blocking observations agents recorded (ADR 0031), each with its state and history (ADR 0032), oldest first, at most AGENT_NOTES_LIST_MAX of them with total counting every matching note (total above the list length: the list was cut). status filters by the effective status (default all; a note whose Task resolution lost its Task reads open); targetTaskId keeps the notes about that Task, scope=specification those about the whole Specification (not both: 422 WORKFLOW_INPUT_INVALID). counts cover every note of the Specification by effective status, whatever the filters. Requires spec.view at trusted Specification scope. Cache-Control: no-store.',
         params: AgentNoteListParamsSchema,
         querystring: AgentNoteListQuerySchema,
         response: { 200: AgentNoteListResponseSchema, ...errors },
@@ -99,14 +142,14 @@ export const agentNotesEndpoint: FastifyPluginCallback<AgentNotesRoutesOptions> 
     },
     (request, reply) =>
       answering(reply, async () => {
-        const notes = await backend().list(
-          request.params.specId,
-          request.query.targetTaskId !== undefined
-            ? { targetTaskId: request.query.targetTaskId }
-            : {},
-        );
+        const { status, targetTaskId, scope } = request.query;
+        const { notes, counts } = await backend().list(request.params.specId, {
+          ...(status !== undefined ? { status } : {}),
+          ...(targetTaskId !== undefined ? { targetTaskId } : {}),
+          ...(scope !== undefined ? { scope } : {}),
+        });
 
-        return { notes: notes.slice(0, AGENT_NOTES_LIST_MAX), total: notes.length };
+        return { notes: notes.slice(0, AGENT_NOTES_LIST_MAX), total: notes.length, counts };
       }),
   );
 
@@ -118,7 +161,7 @@ export const agentNotesEndpoint: FastifyPluginCallback<AgentNotesRoutesOptions> 
         tags,
         summary: 'Read one agent note of a Specification',
         description:
-          'One agent note (ADR 0031); 404 WORKFLOW_SUBJECT_NOT_FOUND when the Specification has none of that id. Requires spec.view at trusted Specification scope. Cache-Control: no-store.',
+          'One agent note (ADR 0031) with its state and history (ADR 0032); 404 WORKFLOW_SUBJECT_NOT_FOUND when the Specification has none of that id. Requires spec.view at trusted Specification scope. Cache-Control: no-store.',
         params: AgentNoteParamsSchema,
         response: { 200: AgentNoteResponseSchema, ...errors },
       },
@@ -128,6 +171,75 @@ export const agentNotesEndpoint: FastifyPluginCallback<AgentNotesRoutesOptions> 
         note: await backend().read(request.params.specId, request.params.noteId),
       })),
   );
+
+  const changes = [
+    {
+      action: 'resolve',
+      body: ResolveAgentNoteBodySchema,
+      summary: 'Resolve an agent note',
+      description:
+        'Record how an open note was handled (resolution implemented, task-created, task-updated with taskId naming a registered Task that is not cancelled, or already-addressed) with a required reason. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is effectively open (a note reopened because its Task is gone is resolved again directly).',
+    },
+    {
+      action: 'reject',
+      body: RejectAgentNoteBodySchema,
+      summary: 'Reject an agent note',
+      description:
+        'Close an open note with a required reason. 409 WORKFLOW_NOTE_STATE_INVALID unless the note is effectively open.',
+    },
+    {
+      action: 'reopen',
+      body: ReopenAgentNoteBodySchema,
+      summary: 'Reopen an agent note',
+      description:
+        'Open a resolved or rejected note again with a required reason. 409 WORKFLOW_NOTE_STATE_INVALID when it is effectively open.',
+    },
+    {
+      action: 'retarget',
+      body: RetargetAgentNoteBodySchema,
+      summary: 'Change what an agent note is about',
+      description:
+        'Move a note to a registered Task (targetTaskId) or the whole Specification (null), with an optional reason. It keeps its status: an open note stays open. 409 WORKFLOW_NOTE_STATE_INVALID when it is about that target already.',
+    },
+  ] as const;
+
+  for (const { action, body, summary, description } of changes) {
+    typed.post(
+      `/api/specs/:specId/notes/:noteId/${action}`,
+      {
+        onRequest: manage,
+        bodyLimit: CHANGE_BODY_LIMIT_BYTES,
+        schema: {
+          tags,
+          summary,
+          description: `${description} One create-only event of the note (ADR 0032), committed by the commit policy of the Specification's writes (postActions: the owner's commit with automatic commits off; commit: the state of its document operation where recorded). requestId makes the request idempotent (the same request again answers replayed). Refused WORKFLOW_SPECIFICATION_ENDED for an ended Specification, WORKFLOW_SPECIFICATION_BUSY while an agent Turn holds its checkout, WORKFLOW_ATTEMPT_COMMIT_REQUIRED while an agent attempt's commit waits. Requires spec.manage at trusted Specification scope; the actor is the authenticated caller. Cache-Control: no-store.`,
+          params: AgentNoteParamsSchema,
+          body,
+          response: { 200: contractRef(ChangeAgentNoteResultSchema), ...errors },
+        },
+      },
+      (request: FastifyRequest, reply) =>
+        answering(reply, async () => {
+          const params = request.params as { specId: string; noteId: string };
+          const { requestId, ...input } = request.body as { requestId: string } & Record<
+            string,
+            unknown
+          >;
+          const port = backend();
+          if (port.change === undefined) {
+            throw new WorkflowUnavailableError();
+          }
+
+          return port.change({
+            specId: params.specId,
+            noteId: params.noteId,
+            eventId: ownerNoteEventId(params.noteId, requestId),
+            change: { kind: action, ...input } as AgentNoteChange,
+            actor: ownerActorOf(request.authz.readContext().subject),
+          });
+        }),
+    );
+  }
 
   done();
 };

@@ -212,10 +212,10 @@ Every message says what the agent can do and never carries the capability or an 
 
 Derived by the Engine (`workflow/agent/scope/`), enforced by the broker:
 
-| Turn                                         | Writes                                                                                                                                                                                                                                                            |
-| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ad-hoc` (an associated Session, no attempt) | `documents.create`, `documents.save`, `documents.classify`, `documents.authoring` of the home Specification; `notes.add`                                                                                                                                          |
-| `attempt`                                    | documents of the subject (a Task subject: its Task's documents only); `tasks.create`, `tasks.edit`, `tasks.remove` and the documents of the step's Task drafts only when the step declares `produces: tasks`; `workflow.finish` of the bound attempt; `notes.add` |
+| Turn                                         | Writes                                                                                                                                                                                                                                                                                                                                                                      |
+| -------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ad-hoc` (an associated Session, no attempt) | `documents.create`, `documents.save`, `documents.classify`, `documents.authoring` of the home Specification; `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`                                                                                                                                                                                 |
+| `attempt`                                    | documents of the subject (a Task subject: its Task's documents only); `tasks.create`, `tasks.edit`, `tasks.remove` and the documents of the step's Task drafts only when the step declares `produces: tasks`; `workflow.finish` of the bound attempt; `notes.add`, `notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget` (a Task subject: notes about its Task) |
 
 `notes.add` records an agent note ([ADR 0031](../decisions/0031-agent-notes.md)): a capability of
 its own, independent of code modification, in every attempt scope and in the ad-hoc scope (a Session
@@ -225,6 +225,15 @@ Session and Task (from the run's active attempt), or an ad-hoc Turn's Session al
 (`{kind: session, sessionId}`). An attempt's note goes with its attempt commit; an ad-hoc note is
 committed by the commit policy like the Session's document writes, and the `notes.add` result
 carries its commit state (`commit`).
+
+`notes.resolve`, `notes.reject`, `notes.reopen` and `notes.retarget` change a note's lifecycle
+([ADR 0032](../decisions/0032-agent-note-lifecycle.md)): each writes one append-only event file
+under the broker operation id, judged on the note's effective status (a note whose Task resolution
+lost its Task is open again and can be resolved directly). An attempt of a Task subject changes only
+the notes about its Task (`WORKFLOW_NOTE_OUT_OF_SCOPE`); a Specification-subject attempt and an
+ad-hoc Turn change any note of the Specification. A Task resolution's `taskId` is not the Turn's
+subject, so the broker does not judge it as one. Events are committed like notes: an attempt's with
+its attempt commit, an ad-hoc Turn's by the commit policy (its result carries `commit`).
 
 A Task drafted in an attempt is recorded with origin `produced` by that step and attempt; an agent
 edits, removes and rewrites the documents of only the drafts its step produced, in any attempt of

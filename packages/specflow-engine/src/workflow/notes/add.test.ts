@@ -29,6 +29,12 @@ import { listAgentNotes, readAgentNote } from './read';
 
 let catalogue: ExecutionCatalogue;
 
+/** The stored notes a list returns (without their state). */
+const notesOf = async (
+  workflow: Parameters<typeof listAgentNotes>[0],
+  filter?: Parameters<typeof listAgentNotes>[2],
+) => (await listAgentNotes(workflow, SPEC, filter)).notes.map((entry) => entry.note);
+
 beforeAll(async () => {
   catalogue = await seedExecutionCatalogue();
 });
@@ -100,9 +106,9 @@ describe('addAgentNote', () => {
     await expect(
       addAgentNote(workflow, { turn, noteId: NOTE_ID, input: { ...input, kind: 'idea' } }),
     ).rejects.toMatchObject({ code: 'WORKFLOW_NOTE_EXISTS' });
-    expect(await listAgentNotes(workflow, SPEC)).toEqual([added.note]);
-    expect(await readAgentNote(workflow, SPEC, NOTE_ID)).toEqual(added.note);
-    expect(await listAgentNotes(workflow, SPEC, { targetTaskId: 'api' })).toEqual([]);
+    expect(await notesOf(workflow)).toEqual([added.note]);
+    expect((await readAgentNote(workflow, SPEC, NOTE_ID)).note).toEqual(added.note);
+    expect(await notesOf(workflow, { targetTaskId: 'api' })).toEqual([]);
     // Notes are not part of the execution snapshot (#333).
     expect(Object.keys(await workflow.store.read(SPEC))).not.toContain('notes');
   });
@@ -126,7 +132,7 @@ describe('addAgentNote', () => {
     await expect(
       addAgentNote(workflow, { turn, noteId: NOTE_ID, input: given }),
     ).rejects.toMatchObject({ code });
-    expect(await listAgentNotes(workflow, SPEC)).toEqual([]);
+    expect(await notesOf(workflow)).toEqual([]);
   });
 
   it('refuses another attempt than the active one, and a full Specification', async () => {
@@ -151,9 +157,7 @@ describe('addAgentNote', () => {
     await workflow.store.apply(SPEC, {
       notes: [agentNote('00000000-0000-4000-8000-ffffffffffff', '2026-12-09T09:30:00.000Z')],
     });
-    expect(await listAgentNotes(workflow, SPEC)).toHaveLength(
-      AGENT_NOTES_PER_SPECIFICATION_MAX + 1,
-    );
+    expect(await notesOf(workflow)).toHaveLength(AGENT_NOTES_PER_SPECIFICATION_MAX + 1);
   });
 
   it('refuses a Specification whose workflow ended', async () => {
@@ -207,7 +211,7 @@ describe('addAgentNote', () => {
       await expect(addAgentNote(workflow, { turn, noteId: NOTE_ID, input })).rejects.toMatchObject({
         code: 'WORKFLOW_NOTE_EXISTS',
       });
-      expect(await listAgentNotes(workflow, SPEC)).toEqual([added.note]);
+      expect(await notesOf(workflow)).toEqual([added.note]);
     });
 
     it('records a note before the workflow started, and about one of the Tasks', async () => {

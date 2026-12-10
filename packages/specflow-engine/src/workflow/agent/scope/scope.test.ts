@@ -15,6 +15,10 @@ describe('agent write scope', () => {
         'documents.classify',
         'documents.authoring',
         'notes.add',
+        'notes.resolve',
+        'notes.reject',
+        'notes.reopen',
+        'notes.retarget',
       ],
     });
     expect(deriveAgentScope({ kind: 'ad-hoc', specId: 'S1' })).toEqual(scope);
@@ -26,6 +30,10 @@ describe('agent write scope', () => {
     'documents.classify',
     'documents.authoring',
     'notes.add',
+    'notes.resolve',
+    'notes.reject',
+    'notes.reopen',
+    'notes.retarget',
   ])('admits %s of the home Specification', (operation) => {
     expect(admitAgentOperation(scope, { operation, specId: 'S1' })).toEqual({
       admitted: true,
@@ -68,6 +76,10 @@ describe('agent write scope', () => {
         'documents.authoring',
         'workflow.finish',
         'notes.add',
+        'notes.resolve',
+        'notes.reject',
+        'notes.reopen',
+        'notes.retarget',
       ],
     });
     expect(attempt({ producesTasks: true }).operations).toEqual([
@@ -80,6 +92,10 @@ describe('agent write scope', () => {
       'tasks.remove',
       'workflow.finish',
       'notes.add',
+      'notes.resolve',
+      'notes.reject',
+      'notes.reopen',
+      'notes.retarget',
     ]);
     expect(attempt({ producesTasks: true }).draftTasks).toBe(true);
     // A Task subject writes its Task's documents; its finish names the Task.
@@ -89,24 +105,37 @@ describe('agent write scope', () => {
       'documents.classify',
       'workflow.finish',
       'notes.add',
+      'notes.resolve',
+      'notes.reject',
+      'notes.reopen',
+      'notes.retarget',
     ]);
   });
 
-  it('admits agent notes in every attempt scope and in an ad-hoc Turn, for its own Specification only (ADR 0031)', () => {
+  it('admits agent notes and their lifecycle in every attempt scope and in an ad-hoc Turn, for its own Specification only (ADR 0031, 0032)', () => {
     for (const bound of [
       scope,
       attempt(),
       attempt({ taskId: 'T1' }),
       attempt({ producesTasks: true }),
     ]) {
-      expect(admitAgentOperation(bound, { operation: 'notes.add', specId: 'S1' })).toEqual({
-        admitted: true,
-        operation: 'notes.add',
-      });
-      expect(admitAgentOperation(bound, { operation: 'notes.add', specId: 'S2' })).toMatchObject({
-        admitted: false,
-        reason: 'other-specification',
-      });
+      for (const operation of [
+        'notes.add',
+        'notes.resolve',
+        'notes.reject',
+        'notes.reopen',
+        'notes.retarget',
+      ]) {
+        // A note names no subject: a Task subject's notes are judged by the Engine (ADR 0032).
+        expect(admitAgentOperation(bound, { operation, specId: 'S1' })).toEqual({
+          admitted: true,
+          operation,
+        });
+        expect(admitAgentOperation(bound, { operation, specId: 'S2' })).toMatchObject({
+          admitted: false,
+          reason: 'other-specification',
+        });
+      }
     }
   });
 

@@ -3230,6 +3230,39 @@
       ]
     },
     {
+      "id": "adr.0032-agent-note-lifecycle",
+      "type": "adr",
+      "title": "Agent notes have a lifecycle of append-only events",
+      "status": "current",
+      "file": "docs/architecture/decisions/0032-agent-note-lifecycle.md",
+      "read_when": [],
+      "summary": "An agent note (ADR 0031) is resolved, rejected, reopened or retargeted by an append-only event file `.execution/notes/<noteId>.<eventId>.yaml`, never by editing the note. A pure fold of the events gives the stored status and the effective status: a note resolved with a Task reads open again when that Task is removed or cancelled, and a fork of the history (merged checkouts) is shown, never decided by timestamp. Agents change notes through the broker (`notes.resolve`, `notes.reject`, `notes.reopen`, `notes.retarget`) within their scope; the owner through HTTP and the CLI. Event files are committed exactly like note files, so an `implemented` resolution is trustworthy only when it was committed by its attempt's commit together with the fix.",
+      "related": [
+        "adr.0031-agent-notes",
+        "adr.0026-agent-step-execution",
+        "adr.0029-owner-commit-of-checkout-files",
+        "architecture.runtime.agent-step-execution",
+        "architecture.workflow.workflow-agent-attempts",
+        "architecture.workflow.workflow-storage-and-recovery",
+        "architecture.runtime.document-commit-policy"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "cli"
+      ],
+      "tags": [
+        "agent-notes",
+        "broker",
+        "scope",
+        "execution-state",
+        "owner-commit",
+        "ledger",
+        "lifecycle"
+      ]
+    },
+    {
       "id": "design-system.implementation.library-packaging",
       "type": "engineering",
       "title": "UI library packaging boundary",

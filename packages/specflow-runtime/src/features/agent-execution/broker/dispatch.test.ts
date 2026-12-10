@@ -61,6 +61,15 @@ function fixture() {
   return { registry, documents, workspaceOf, save, dispatcher, turn, request, saveOf };
 }
 
+const NOTE_ID = '0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d';
+const noteState = {
+  status: 'done' as const,
+  storedStatus: 'done' as const,
+  target: {},
+  revision: NOTE_ID,
+  changedAt: '2026-12-10T09:00:00.000Z',
+};
+
 describe('agent broker dispatch', () => {
   it('routes an explicit authoring declaration through the same owned execution and rejects cross-specification declarations', async () => {
     const f = fixture();
@@ -136,6 +145,10 @@ describe('agent broker dispatch', () => {
             'documents.classify',
             'documents.authoring',
             'notes.add',
+            'notes.resolve',
+            'notes.reject',
+            'notes.reopen',
+            'notes.retarget',
           ],
         },
       },
@@ -365,6 +378,9 @@ describe('agent broker dispatch', () => {
       const addNote = vi.fn((_binding: unknown, noteId: string) =>
         Promise.resolve({ noteId, kind: 'recorded' as const }),
       );
+      const changeNote = vi.fn((_binding: unknown, eventId: string, noteId: string) =>
+        Promise.resolve({ noteId, eventId, kind: 'recorded' as const, state: noteState }),
+      );
       const workflow: BrokerWorkflow = {
         createTask: vi.fn(() => Promise.reject(new Error('unused'))),
         editTask: vi.fn(() => Promise.reject(new Error('unused'))),
@@ -372,6 +388,7 @@ describe('agent broker dispatch', () => {
         assertDraftTask,
         propose: vi.fn(() => Promise.reject(new Error('unused'))),
         addNote,
+        changeNote,
       };
       const dispatcher = createBrokerDispatcher({
         registry,
@@ -410,7 +427,7 @@ describe('agent broker dispatch', () => {
           operation,
         });
 
-      return { save, assertDraftTask, removeTask, addNote, dispatcher, request };
+      return { save, assertDraftTask, removeTask, addNote, changeNote, dispatcher, request };
     }
 
     const draftSave = {
@@ -482,6 +499,62 @@ describe('agent broker dispatch', () => {
         await f.dispatcher.handle(f.request({ ...note, source: { sessionId: 'forged' } })),
       ).toMatchObject({ ok: false, error: { code: 'AGENT_REQUEST_REFUSED' } });
     });
+
+    it.each([
+      [
+        'notes.resolve',
+        { resolution: 'task-created', reason: 'Drafted it.', taskId: 'api' },
+        { kind: 'resolve', resolution: 'task-created', reason: 'Drafted it.', taskId: 'api' },
+      ],
+      ['notes.reject', { reason: 'Duplicate.' }, { kind: 'reject', reason: 'Duplicate.' }],
+      ['notes.reopen', { reason: 'Not fixed.' }, { kind: 'reopen', reason: 'Not fixed.' }],
+      ['notes.retarget', { targetTaskId: null }, { kind: 'retarget', targetTaskId: null }],
+    ])(
+      "changes a note's lifecycle (%s) with the request's derived id, whatever Task it names (ADR 0032)",
+      async (name, input, change) => {
+        const f = attemptFixture();
+        const eventId = brokerOperationId('inv-b', 'request-0002');
+        expect(
+          await f.dispatcher.handle(f.request({ name, specId: 'S1', noteId: NOTE_ID, ...input })),
+        ).toEqual({
+          ok: true,
+          value: {
+            operation: name,
+            result: { noteId: NOTE_ID, eventId, kind: 'recorded', state: noteState },
+          },
+        });
+        expect(f.changeNote).toHaveBeenCalledWith(
+          expect.objectContaining({ invocationId: 'inv-b' }),
+          eventId,
+          NOTE_ID,
+          change,
+        );
+      },
+    );
+
+    it('refuses a note change naming its author or without its reason, before the Engine', async () => {
+      const f = attemptFixture();
+      const resolve = {
+        name: 'notes.resolve',
+        specId: 'S1',
+        noteId: NOTE_ID,
+        resolution: 'implemented',
+        reason: 'Fixed.',
+      };
+      expect(
+        await f.dispatcher.handle(f.request({ ...resolve, author: { kind: 'owner' } })),
+      ).toMatchObject({ ok: false, error: { code: 'AGENT_REQUEST_INVALID' } });
+      expect(await f.dispatcher.handle(f.request({ ...resolve, actor: {} }))).toMatchObject({
+        ok: false,
+        error: { code: 'AGENT_REQUEST_REFUSED' },
+      });
+      const { reason: _reason, ...withoutReason } = resolve;
+      expect(await f.dispatcher.handle(f.request(withoutReason))).toMatchObject({
+        ok: false,
+        error: { code: 'AGENT_REQUEST_INVALID' },
+      });
+      expect(f.changeNote).not.toHaveBeenCalled();
+    });
   });
 
   describe("an ad-hoc Turn of a Specification's Session (ADR 0031)", () => {
@@ -510,6 +583,7 @@ describe('agent broker dispatch', () => {
           assertDraftTask: unused,
           propose: unused,
           addNote,
+          changeNote: unused,
         },
       });
       const handle = registry.mint({

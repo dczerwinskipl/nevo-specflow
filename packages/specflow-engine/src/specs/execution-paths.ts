@@ -16,7 +16,9 @@ export const EXECUTION_RUNS_DIRECTORY = 'tasks';
 
 /**
  * The folder of the agent notes (`<noteId>.yaml`, ADR 0031) in {@link EXECUTION_DIRECTORY}: one
- * immutable file per note, created by an agent attempt's Turn and never rewritten.
+ * immutable file per note, created by an agent's Turn and never rewritten, and the create-only
+ * events of their lifecycle beside them (`<noteId>.<eventId>.yaml`, ADR 0032). Every predicate
+ * below covers both: each file is written by exactly one operation.
  */
 export const EXECUTION_NOTES_DIRECTORY = 'notes';
 

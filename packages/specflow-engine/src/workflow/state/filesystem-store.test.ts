@@ -58,9 +58,12 @@ import {
   EXECUTION_DIRECTORY,
 } from './filesystem-store';
 import type { JournalWrite } from './journal';
+import { serializeAgentNoteEvent } from './note-codec';
 import type { TaskRunRecord, WorkflowRun } from './model';
 import type { ExecutionChange, ExecutionFileWrite, ExecutionStateCommits } from './store';
 import {
+  agentNote,
+  agentNoteEvent,
   creating,
   EMPTY,
   manifest,
@@ -109,9 +112,9 @@ const exists = (path: string) =>
     () => false,
   );
 
-async function writeJournal(writes: readonly unknown[]): Promise<void> {
+async function writeJournal(writes: readonly unknown[], version = 3): Promise<void> {
   await mkdir(join(stateRoot, 'engine', 'operations', 'workflow'), { recursive: true });
-  await writeFile(journalPath(), JSON.stringify({ version: 3, specId: SPEC, writes }));
+  await writeFile(journalPath(), JSON.stringify({ version, specId: SPEC, writes }));
 }
 
 async function seedSpecification(step = 'requirements') {
@@ -652,6 +655,33 @@ describe('filesystem workflow store: identity of the stored records', () => {
     );
 
     await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
+  });
+
+  it('finishes a note change from a version 4 journal, and refuses one in a version 3 journal', async () => {
+    const target = await seedSpecification();
+    const note = agentNote('0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d', '2026-12-10T08:00:00.000Z');
+    await target.apply(SPEC, { notes: [note] });
+    const event = agentNoteEvent(
+      '00000000-0000-4000-8000-000000000001',
+      note.id,
+      '2026-12-10T09:00:00.000Z',
+    );
+    const write = {
+      target: 'note-event',
+      noteId: note.id,
+      eventId: event.id,
+      text: serializeAgentNoteEvent(event),
+      expected: null,
+    };
+
+    await writeJournal([write], 3);
+    await expect(store().read(SPEC)).rejects.toMatchObject(corrupt);
+
+    await writeJournal([write], 4);
+    expect(await store().readNotes(SPEC)).toEqual({ notes: [note], events: [event] });
+    await store().apply(SPEC, {});
+    expect(await exists(journalPath())).toBe(false);
+    expect(await store().readNotes(SPEC)).toEqual({ notes: [note], events: [event] });
   });
 
   it('refuses a journal that writes one Task twice', async () => {

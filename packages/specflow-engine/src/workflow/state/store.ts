@@ -1,4 +1,4 @@
-import type { AgentNote } from '@nevo/specflow-contracts/documents';
+import type { AgentNote, AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 
 import type { TaskIndex, TaskManifest } from '../../tasks/resource/model';
 import type { TaskResourceIssue } from '../../tasks/resource/validate';
@@ -68,6 +68,12 @@ export interface ExecutionChange {
    * Notes are not part of the {@link ExecutionSnapshot}; {@link WorkflowStore.readNotes} reads them.
    */
   readonly notes?: readonly AgentNote[];
+  /**
+   * Events of the notes' lifecycle to create (`.execution/notes/<noteId>.<eventId>.yaml`, ADR 0032).
+   * Create-only like a note: an event whose file exists already is refused
+   * (`WORKFLOW_STATE_CONFLICT`). Read with {@link WorkflowStore.readNotes}.
+   */
+  readonly noteEvents?: readonly AgentNoteEvent[];
   /**
    * What the change does, in words (`create task api`, `finish step review (attempt 1)`): the
    * subject of its commit (`ExecutionStateCommits`). Not stored in the records.
@@ -180,12 +186,19 @@ export interface WorkflowStore {
    */
   taskFolderExists(specId: string, taskId: string): Promise<boolean>;
   /**
-   * The Specification's agent notes, with a pending change laid over, oldest first. Separate from
-   * {@link read}: no workflow operation plans against them (#333). A note that does not read back
-   * fails closed (`WORKFLOW_STATE_CORRUPT`). Any number is read: the limit is a refusal on add only,
-   * and merged checkouts may hold more.
+   * The Specification's agent notes (oldest first) and the events of their lifecycle, with a pending
+   * change laid over. Separate from {@link read}: no workflow operation plans against them (#333). A
+   * note or an event that does not read back fails closed (`WORKFLOW_STATE_CORRUPT`). Any number is
+   * read: the limits are refusals on write only, and merged checkouts may hold more.
    */
-  readNotes(specId: string): Promise<readonly AgentNote[]>;
+  readNotes(specId: string): Promise<AgentNoteFiles>;
+}
+
+/** What {@link WorkflowStore.readNotes} reads: the notes, oldest first, and every event of them. */
+export interface AgentNoteFiles {
+  readonly notes: readonly AgentNote[];
+  /** In no particular order; the fold (`workflow/notes/state.ts`) orders them. */
+  readonly events: readonly AgentNoteEvent[];
 }
 
 /** Enough to name what is in a Task folder besides its registered documents. */

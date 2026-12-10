@@ -1,30 +1,90 @@
-import type { AgentNote } from '@nevo/specflow-contracts/documents';
+import type { AgentNoteChange, CommitInfo } from '@nevo/specflow-contracts/documents';
+import type { AgentNoteEntry, ChangeAgentNoteResult } from '@nevo/specflow-contracts/notes';
 import {
+  DocumentError,
+  changeAgentNote,
+  readDocumentOperationStatus,
+  type SpecFlowEngine,
   listAgentNotesForRead,
   readAgentNoteForRead,
   type AgentNoteFilter,
+  type AgentNoteList,
+  type OwnerActor,
   type WorkflowDependencies,
 } from '@nevo/specflow-engine';
 
+import { toWire } from '../workflow';
+
 /**
- * What the agent note routes read (ADR 0031): a Specification's notes and one note, in the Engine's
- * shapes. A port that fails throws the Engine's `WorkflowError`s (`WORKFLOW_SUBJECT_NOT_FOUND` for
- * an unknown note).
+ * What the agent note routes read and change (ADR 0031, lifecycle ADR 0032): a Specification's notes
+ * with their state, one note with its history, and the owner's changes. A port that fails throws the
+ * Engine's `WorkflowError`s (`WORKFLOW_SUBJECT_NOT_FOUND` for an unknown note).
  */
 export interface AgentNotesPort {
-  list(specId: string, filter: AgentNoteFilter): Promise<readonly AgentNote[]>;
-  read(specId: string, noteId: string): Promise<AgentNote>;
+  list(specId: string, filter: AgentNoteFilter): Promise<AgentNoteList>;
+  read(specId: string, noteId: string): Promise<AgentNoteEntry>;
+  /** The owner's change of a note (`eventId` derived from the request); absent: changes answer 503. */
+  change?(request: {
+    readonly specId: string;
+    readonly noteId: string;
+    readonly eventId: string;
+    readonly change: AgentNoteChange;
+    readonly actor: OwnerActor;
+  }): Promise<ChangeAgentNoteResult>;
 }
 
 /**
  * The port over the Engine's workflow operations, opened per request: the Project Home in a project
- * Runtime, the in-memory store in the demo Runtime. Presentation reads (no Git).
+ * Runtime, the in-memory store in the demo Runtime. Reads are presentation reads (no Git); a change is
+ * an owner write committed by the commit policy (`postActions`: the owner's commit with automatic
+ * commits off). `operationCommit` reads the commit state of the change's document operation (the
+ * event id) where Git records one.
  */
 export function createEngineAgentNotesPort(
   openWorkflow: () => Promise<WorkflowDependencies>,
+  operationCommit?: (specId: string, operationId: string) => Promise<CommitInfo | undefined>,
 ): AgentNotesPort {
   return {
     list: async (specId, filter) => listAgentNotesForRead(await openWorkflow(), specId, filter),
     read: async (specId, noteId) => readAgentNoteForRead(await openWorkflow(), specId, noteId),
+    change: async ({ specId, noteId, eventId, change, actor }) => {
+      const result = await changeAgentNote(await openWorkflow(), {
+        by: { kind: 'owner', specId, actor },
+        noteId,
+        eventId,
+        change,
+      });
+      const commit = await operationCommit?.(specId, result.event.id);
+
+      return {
+        noteId,
+        eventId: result.event.id,
+        kind: result.kind,
+        state: result.entry.state,
+        ...(commit !== undefined ? { commit } : {}),
+        ...(result.postActions !== undefined ? { postActions: toWire(result.postActions) } : {}),
+      };
+    },
+  };
+}
+
+/**
+ * The commit state of a document operation of the Engine's Project Home (a note change's id is its
+ * event id), or `undefined` when none is recorded (Git off, or the record is no longer kept); a
+ * corrupt record surfaces as the refusal it is.
+ */
+export function engineOperationCommit(
+  engine: SpecFlowEngine,
+): (specId: string, operationId: string) => Promise<CommitInfo | undefined> {
+  return async (specId, operationId) => {
+    try {
+      return (await readDocumentOperationStatus(engine, operationId, { specId })).commit;
+    } catch (error) {
+      if (error instanceof DocumentError && error.code === 'DOCUMENT_OPERATION_NOT_FOUND') {
+        return undefined;
+      }
+
+      throw error;
+    }
   };
 }

@@ -1,4 +1,4 @@
-import type { AgentNote } from '@nevo/specflow-contracts/documents';
+import type { AgentNote, AgentNoteEvent } from '@nevo/specflow-contracts/documents';
 import { describe, expect, it } from 'vitest';
 
 import { TASK_MAIN_DOCUMENT, type TaskManifest } from '../../tasks/resource/model';
@@ -62,6 +62,27 @@ export const agentNote = (id: string, createdAt: string): AgentNote => ({
   refs: [{ path: 'src/login.ts', line: 3 }],
   createdAt,
   actor: { provider: 'claude' },
+});
+
+/** An owner's event of a note's lifecycle (`change` resolve by default) at `at`. */
+export const agentNoteEvent = (
+  id: string,
+  noteId: string,
+  at: string,
+  change: AgentNoteEvent['change'] = {
+    kind: 'resolve',
+    resolution: 'already-addressed',
+    reason: 'Fixed earlier.',
+  },
+  previous: string | null = null,
+): AgentNoteEvent => ({
+  schemaVersion: 1,
+  id,
+  noteId,
+  previous,
+  at,
+  author: { kind: 'owner', actorId: 'local:ann', trust: 'local' },
+  change,
 });
 
 export const endedAttempt = (
@@ -469,9 +490,36 @@ export function describeWorkflowStoreContract(name: string, create: () => Workfl
       await store.apply(SPEC, { notes: [second] });
 
       expect(applied.operationId).toEqual(expect.any(String));
-      expect(await store.readNotes(SPEC)).toEqual([second, first]);
-      expect(await store.readNotes(OTHER_SPEC)).toEqual([]);
+      expect(await store.readNotes(SPEC)).toEqual({ notes: [second, first], events: [] });
+      expect(await store.readNotes(OTHER_SPEC)).toEqual({ notes: [], events: [] });
       expect(await store.read(SPEC)).toEqual(before);
+    });
+
+    it('creates the events of a note beside it, never rewrites one, and keeps them out of the snapshot', async () => {
+      const store = create();
+      await store.apply(SPEC, { notes: [first] });
+      const before = await store.read(SPEC);
+      const event = agentNoteEvent(
+        '2d1c0e9f-8a7b-4c6d-9e4f-3a2b1c0d9e8f',
+        first.id,
+        '2026-12-10T08:00:00.000Z',
+      );
+      const applied = await store.apply(SPEC, { noteEvents: [event], operationId: event.id });
+
+      expect(applied.operationId).toBe(event.id);
+      expect(await store.readNotes(SPEC)).toEqual({ notes: [first], events: [event] });
+      expect(await store.read(SPEC)).toEqual(before);
+      await expect(
+        store.apply(SPEC, {
+          noteEvents: [{ ...event, change: { kind: 'reopen', reason: 'Changed.' } }],
+        }),
+      ).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CONFLICT' });
+      await expect(
+        store.apply(SPEC, {
+          noteEvents: [{ ...event, id: '3e2d1f0a-9b8c-4d7e-8f5a-4b3c2d1e0f9a', at: 'not a time' }],
+        }),
+      ).rejects.toMatchObject({ code: 'WORKFLOW_INPUT_INVALID' });
+      expect((await store.readNotes(SPEC)).events).toEqual([event]);
     });
 
     it('never rewrites a note', async () => {
@@ -481,7 +529,7 @@ export function describeWorkflowStoreContract(name: string, create: () => Workfl
       await expect(
         store.apply(SPEC, { notes: [{ ...first, title: 'Changed' }] }),
       ).rejects.toMatchObject({ code: 'WORKFLOW_STATE_CONFLICT' });
-      expect(await store.readNotes(SPEC)).toEqual([first]);
+      expect((await store.readNotes(SPEC)).notes).toEqual([first]);
     });
   });
 }

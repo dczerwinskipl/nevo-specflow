@@ -1,17 +1,34 @@
 import { Type, type Static } from 'typebox';
 
 import {
+  AgentNoteCountsSchema,
+  AgentNoteEntrySchema,
+  AgentNoteEventIdSchema,
   AgentNoteIdSchema,
-  AgentNoteSchema,
+  AgentNoteStateSchema,
   AGENT_NOTES_LIST_MAX,
+  RejectAgentNoteInputSchema,
+  ReopenAgentNoteInputSchema,
+  ResolveAgentNoteInputSchema,
+  RetargetAgentNoteInputSchema,
 } from '../documents/agent-note-files';
 import { CommitInfoSchema } from '../documents/operations';
 import { SpecIdSchema, TaskIdSchema } from '../identifiers';
+import { PostActionResultSchema } from '../workflow/commands';
 
 /**
- * The broker result and HTTP schemas of agent notes (ADR 0031). The stored record, its bounds and
- * the agent's input live with the other stored files in `documents/agent-note-files.ts`.
+ * The broker result and HTTP schemas of agent notes (ADR 0031, lifecycle ADR 0032). The stored
+ * records, their bounds, the agents' inputs and the folded read model (`AgentNoteEntry`, which the
+ * Engine builds) live with the other stored files in `documents/agent-note-files.ts`.
  */
+export {
+  AgentNoteCountsSchema,
+  AgentNoteEntrySchema,
+  AgentNoteStateSchema,
+  type AgentNoteCounts,
+  type AgentNoteEntry,
+  type AgentNoteState,
+} from '../documents/agent-note-files';
 
 /**
  * `recorded`: a new note; `replayed`: the same request again, the stored note unchanged. `commit`:
@@ -34,8 +51,23 @@ export const AgentNoteListParamsSchema = Type.Object(
   { specId: SpecIdSchema },
   { additionalProperties: false },
 );
+/**
+ * Which notes a list returns: by EFFECTIVE status (`all` by default), and about one Task
+ * (`targetTaskId`) or about the whole Specification only (`scope=specification`), never both.
+ */
 export const AgentNoteListQuerySchema = Type.Object(
-  { targetTaskId: Type.Optional(TaskIdSchema) },
+  {
+    status: Type.Optional(
+      Type.Union([
+        Type.Literal('open'),
+        Type.Literal('done'),
+        Type.Literal('rejected'),
+        Type.Literal('all'),
+      ]),
+    ),
+    targetTaskId: Type.Optional(TaskIdSchema),
+    scope: Type.Optional(Type.Literal('specification')),
+  },
   { additionalProperties: false },
 );
 export const AgentNoteParamsSchema = Type.Object(
@@ -44,21 +76,68 @@ export const AgentNoteParamsSchema = Type.Object(
 );
 
 /**
- * A Specification's notes, oldest first, only those about one Task when the query names it. At most
- * {@link AGENT_NOTES_LIST_MAX} are returned; `total` counts every matching note, so `total` above the
- * length of `notes` says the list was cut.
+ * A Specification's notes matching the query, oldest first. At most {@link AGENT_NOTES_LIST_MAX} are
+ * returned; `total` counts every matching note, so `total` above the length of `notes` says the list
+ * was cut. `counts` cover every note of the Specification, whatever the query.
  */
 export const AgentNoteListResponseSchema = Type.Object(
   {
-    notes: Type.Array(AgentNoteSchema, { maxItems: AGENT_NOTES_LIST_MAX }),
+    notes: Type.Array(AgentNoteEntrySchema, { maxItems: AGENT_NOTES_LIST_MAX }),
     total: Type.Integer({ minimum: 0 }),
+    counts: AgentNoteCountsSchema,
   },
   { additionalProperties: false },
 );
 export type AgentNoteListResponse = Static<typeof AgentNoteListResponseSchema>;
 
 export const AgentNoteResponseSchema = Type.Object(
-  { note: AgentNoteSchema },
+  { note: AgentNoteEntrySchema },
   { additionalProperties: false },
 );
 export type AgentNoteResponse = Static<typeof AgentNoteResponseSchema>;
+
+/**
+ * The result of a note change (`notes.resolve|reject|reopen|retarget`, the owner's HTTP and CLI
+ * changes): `recorded` a new event, `replayed` the same request again (its stored event unchanged),
+ * with the note's state after it. `commit`: for an ad-hoc Turn's or the owner's change, the commit
+ * state of its document operation (the event id) when one is recorded; absent for an attempt's change
+ * (its attempt commit takes it) and when Git is off. `postActions`: the owner's commit after an owner
+ * change (`commit-execution-state`, automatic commits off), where the host runs it.
+ */
+export const ChangeAgentNoteResultSchema = Type.Object(
+  {
+    noteId: AgentNoteIdSchema,
+    eventId: AgentNoteEventIdSchema,
+    kind: Type.Union([Type.Literal('recorded'), Type.Literal('replayed')]),
+    state: AgentNoteStateSchema,
+    commit: Type.Optional(CommitInfoSchema),
+    postActions: Type.Optional(Type.Array(PostActionResultSchema)),
+  },
+  { $id: 'ChangeAgentNoteResult', additionalProperties: false },
+);
+export type ChangeAgentNoteResult = Static<typeof ChangeAgentNoteResultSchema>;
+
+/**
+ * The owner's request id of an HTTP note change: the same request again is the same change
+ * (`replayed`). The event id is derived from it and the note.
+ */
+const RequestIdSchema = Type.String({
+  pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
+});
+
+export const ResolveAgentNoteBodySchema = Type.Object(
+  { requestId: RequestIdSchema, ...ResolveAgentNoteInputSchema.properties },
+  { additionalProperties: false },
+);
+export const RejectAgentNoteBodySchema = Type.Object(
+  { requestId: RequestIdSchema, ...RejectAgentNoteInputSchema.properties },
+  { additionalProperties: false },
+);
+export const ReopenAgentNoteBodySchema = Type.Object(
+  { requestId: RequestIdSchema, ...ReopenAgentNoteInputSchema.properties },
+  { additionalProperties: false },
+);
+export const RetargetAgentNoteBodySchema = Type.Object(
+  { requestId: RequestIdSchema, ...RetargetAgentNoteInputSchema.properties },
+  { additionalProperties: false },
+);

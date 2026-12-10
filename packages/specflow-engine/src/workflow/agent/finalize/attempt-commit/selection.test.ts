@@ -78,13 +78,16 @@ describe('the ledger entries of an attempt commit', () => {
 
   it("selects the agent notes the attempt's Turns added (ADR 0031)", () => {
     const note = 'specs/active/s/.execution/notes/0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d.yaml';
+    // A lifecycle event of a note the attempt resolved goes with its fix (ADR 0032).
+    const event = 'specs/active/s/.execution/notes/other.00000000-0000-4000-8000-000000000001.yaml';
     const entries = ledger([
       [note, OURS],
+      [event, OURS],
       ['specs/active/s/.execution/notes/other.yaml', OTHER],
     ]);
 
     expect(selectAttemptLedgerEntries(entries, invocations)).toEqual({
-      paths: [note],
+      paths: [note, event],
       mixed: [],
     });
   });

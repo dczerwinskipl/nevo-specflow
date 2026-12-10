@@ -470,8 +470,15 @@ export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_DEPENDENCY_UNSATISFIED',
   'WORKFLOW_STATE_CONFLICT',
   'WORKFLOW_TASK_EXISTS',
-  /** Another agent note has the id of the one being added (the same request with other content). */
+  /**
+   * Another agent note, or another change of a note, has the id of the one being made (the same
+   * request with other content).
+   */
   'WORKFLOW_NOTE_EXISTS',
+  /** The note's effective status does not allow the change (resolve or reject an open note, reopen a closed one). */
+  'WORKFLOW_NOTE_STATE_INVALID',
+  /** A Task attempt's Turn changes only the notes about its own Task. */
+  'WORKFLOW_NOTE_OUT_OF_SCOPE',
   'WORKFLOW_TASK_TYPE_NOT_ALLOWED',
   'WORKFLOW_TASK_TYPE_IMMUTABLE',
   'WORKFLOW_DEFINITION_MISSING',

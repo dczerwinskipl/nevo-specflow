@@ -17,6 +17,7 @@ import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices } from '../../../services';
 import type { DocumentApi } from '../../documents/api';
+import { agentNoteListOf } from '../../notes/agentNotes.stories-support';
 import type { CheckoutGitApi } from '../../git/read-model';
 import { SPEC } from '../execution/projections.stories-support';
 import { authoringApi, taskDocumentApi } from '../pages/ProjectTaskAuthoring.stories-support';
@@ -104,8 +105,7 @@ function services(source: ControlCenterSource) {
     documentApi: source.documents ?? taskDocumentApi,
     ...(source.git ? { checkoutGitApi: source.git } : {}),
     agentNotesApi: {
-      list: () =>
-        Promise.resolve({ notes: [...(source.notes ?? [])], total: source.notes?.length ?? 0 }),
+      list: () => Promise.resolve(agentNoteListOf(source.notes ?? [])),
     },
     ...(source.catalogue
       ? {

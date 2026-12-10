@@ -46,7 +46,7 @@ import {
   type DocumentsFeatureDependencies,
 } from '../features/documents';
 import { createGitFeature } from '../features/git';
-import { createAgentNotesFeature } from '../features/notes';
+import { createAgentNotesFeature, engineOperationCommit } from '../features/notes';
 import {
   createWorkflowFeature,
   demoAgentAvailability,
@@ -538,9 +538,11 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       ...dependencies.workflow,
       projectId,
     }),
-    // The agent notes of a Specification (ADR 0031), read over the same workflow operations.
+    // The agent notes of a Specification (ADR 0031) and the owner's changes of their lifecycle
+    // (ADR 0032), over the same workflow operations; the demo Runtime records no commit.
     createAgentNotesFeature({
       ...(taskEngine ? { openWorkflow: taskEngine.openWorkflow } : {}),
+      ...(engine && !demo ? { operationCommit: engineOperationCommit(engine) } : {}),
       projectId,
     }),
     sessionsFeature,

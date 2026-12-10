@@ -361,6 +361,25 @@ describe('the agent notes an ended attempt left (ADR 0031)', () => {
     expect(orphanNoteOperationsOf(mixed, DIR, new Set())).toEqual([]);
   });
 
+  it("take a lifecycle event of an ended attempt's note change (ADR 0032), never a pending attempt's", () => {
+    // An attempt resolved a note and was taken over: its event file is a notes-only orphan the
+    // owner's next commit takes. A Turn whose attempt commit is still pending keeps its event.
+    const events = [
+      entry(noteOf('n.e-ended'), ['e-ended'], byTurn('e-ended', 'ended-turn')),
+      entry(noteOf('n.e-open'), ['e-open'], byTurn('e-open', 'open-turn')),
+    ];
+
+    expect(orphanNoteOperationsOf(events, DIR, new Set(['open-turn']))).toEqual(['e-ended']);
+    expect(
+      startCommitPathsOf({
+        entries: events,
+        directory: DIR,
+        pending: new Set(['open-turn']),
+        subject: {},
+      }),
+    ).toEqual({ operationIds: ['e-ended'], paths: [noteOf('n.e-ended')] });
+  });
+
   it("take a Session's ad-hoc note (no attempt, so never pending) without that Session's documents", () => {
     // Automatic commits off: the ad-hoc Turn saved a document and recorded a note (its operation id
     // is the note id); no attempt commit ever waits for an ad-hoc Turn.

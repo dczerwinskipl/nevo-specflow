@@ -1,4 +1,5 @@
 import type { AgentNote } from '@nevo/specflow-contracts/documents';
+import type { AgentNoteListResponse } from '@nevo/specflow-contracts/notes';
 
 const actor = { archetype: 'implementer', provider: 'claude', model: 'claude-opus-5-5' };
 
@@ -59,3 +60,20 @@ export const agentNotesFixture: readonly AgentNote[] = [
     actor: { provider: 'claude', model: 'claude-opus-5-5' },
   },
 ];
+
+/** The list answer of `notes` as never changed since they were recorded: open, about their own target. */
+export const agentNoteListOf = (notes: readonly AgentNote[]): AgentNoteListResponse => ({
+  notes: notes.map((note) => ({
+    note,
+    events: [],
+    state: {
+      status: 'open',
+      storedStatus: 'open',
+      target: note.target,
+      revision: note.id,
+      changedAt: note.createdAt,
+    },
+  })),
+  total: notes.length,
+  counts: { open: notes.length, done: 0, rejected: 0 },
+});

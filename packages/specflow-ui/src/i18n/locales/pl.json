@@ -4132,12 +4132,12 @@
       "open": "Otwarta",
       "openAgain": "Znowu otwarta",
       "conflict": "Konflikt",
-      "done": "Załatwiona",
+      "done": "Rozwiązana",
       "rejected": "Odrzucona"
     },
     "filter": {
       "open": "Otwarte",
-      "done": "Załatwione",
+      "done": "Rozwiązane",
       "rejected": "Odrzucone",
       "all": "Wszystkie"
     },
@@ -4145,7 +4145,7 @@
       "implemented": "Zaimplementowano",
       "task-created": "Utworzono zadanie",
       "task-updated": "Zaktualizowano zadanie",
-      "already-addressed": "Już załatwione"
+      "already-addressed": "Już rozwiązane"
     },
     "page": {
       "filter": "Pokaż notatki",
@@ -4162,7 +4162,7 @@
       "emptyAllHelp": "Agent zapisuje notatkę, gdy zauważy problem albo ma pomysł spoza swojej pracy. Notatki pojawią się tutaj.",
       "emptyFilter": {
         "open": "Brak otwartych notatek.",
-        "done": "Brak załatwionych notatek.",
+        "done": "Brak rozwiązanych notatek.",
         "rejected": "Brak odrzuconych notatek."
       },
       "showAll_one": "Pokaż wszystkie ({{count}})",
@@ -4179,12 +4179,13 @@
       "resolution": "Rozstrzygnięcie",
       "history": "Historia",
       "outcome": "Wynik",
-      "outcomeDone": "Załatwiona: {{resolution}}",
+      "outcomeDone": "Rozwiązana: {{resolution}}",
       "reason": "Powód",
       "task": "Zadanie",
       "by": "Kto",
       "commit": "Commit",
-      "places": "Miejsca"
+      "places": "Miejsca",
+      "loadFailed": "Nie udało się wczytać notatek."
     },
     "reopened": {
       "title": "Wymaga ponownego zajęcia się",
@@ -4194,11 +4195,12 @@
     },
     "conflict": {
       "title": "Zmieniona w dwóch miejscach",
-      "body": "W tym samym czasie w dwóch miejscach (np. w dwóch kopiach roboczych) wprowadzono różne zmiany, które potem połączono. Żadna nie jest stosowana: notatka pozostaje otwarta, dopóki ktoś znów jej nie załatwi lub nie odrzuci."
+      "body": "W tym samym czasie w dwóch miejscach (np. w dwóch kopiach roboczych) wprowadzono różne zmiany, które potem połączono:",
+      "decision": "Notatka wymaga nowej decyzji."
     },
     "history": {
       "recorded": "Zapisana",
-      "resolved": "Załatwiona: {{resolution}}",
+      "resolved": "Rozwiązana: {{resolution}}",
       "rejected": "Odrzucona",
       "reopened": "Otwarta ponownie",
       "retargeted": "Przeniesiona: {{target}}",
@@ -4208,39 +4210,44 @@
     },
     "actions": {
       "label": "Działania na notatce",
-      "resolve": "Załatw",
+      "resolve": "Rozwiąż",
       "reject": "Odrzuć",
       "reopen": "Otwórz ponownie",
-      "retarget": "Zmień, czego dotyczy"
+      "retarget": "Zmień, czego dotyczy",
+      "specificationEnded": "Specyfikacja się zakończyła; jej notatek nie można już zmieniać."
     },
     "dialog": {
       "note": "Notatka: {{title}}",
       "resolve": {
-        "title": "Załatw notatkę",
-        "description": "Powiedz, jak notatka została załatwiona. Agenci pracujący nad tym, czego dotyczy, zobaczą rozstrzygnięcie.",
-        "submit": "Załatw"
+        "title": "Rozwiąż notatkę",
+        "description": "Powiedz, jak notatka została rozwiązana. Agenci pracujący nad tym, czego dotyczy, zobaczą rozstrzygnięcie.",
+        "submit": "Rozwiąż"
       },
       "reject": {
         "title": "Odrzuć notatkę",
-        "description": "Notatka zostaje zamknięta bez działania i znika z instrukcji agentów. Możesz ją później otworzyć ponownie.",
+        "description": "Notatka zostaje zamknięta bez działania i agenci przestają ją widzieć. Możesz ją później otworzyć ponownie.",
         "submit": "Odrzuć"
       },
       "reopen": {
         "title": "Otwórz notatkę ponownie",
-        "description": "Notatka znów jest otwarta i wraca do instrukcji agentów pracujących nad tym, czego dotyczy.",
+        "description": "Notatka znów jest otwarta i agenci pracujący nad tym, czego dotyczy, znów ją widzą.",
         "submit": "Otwórz ponownie"
       },
       "retarget": {
         "title": "Zmień, czego dotyczy",
-        "description": "Przeniesienie nie zamyka notatki: zostaje otwarta i trafia do instrukcji pracy, której dotyczy.",
+        "description": {
+          "open": "Przeniesienie nie zamyka notatki. Zostaje otwarta i widzą ją agenci pracujący nad tym, czego wtedy dotyczy.",
+          "done": "Notatka pozostaje rozwiązana. Zmienia się tylko to, czego dotyczy.",
+          "rejected": "Notatka pozostaje odrzucona. Zmienia się tylko to, czego dotyczy."
+        },
         "submit": "Zmień"
       },
-      "kindLabel": "Jak została załatwiona?",
+      "kindLabel": "Jak została rozwiązana?",
       "kinds": {
         "implemented": "Naprawiono w kodzie.",
         "task-created": "Utworzono nowe zadanie, które się tym zajmie.",
         "task-updated": "Zakres istniejącego zadania obejmuje to teraz.",
-        "already-addressed": "Nic więcej do zrobienia: to już załatwione."
+        "already-addressed": "Nic więcej do zrobienia: to już rozwiązane."
       },
       "noTasks": "Niedostępne: specyfikacja nie ma zadania, które nie jest anulowane.",
       "taskLabel": "Zadanie",
@@ -4254,7 +4261,7 @@
       "reasonOptional": "Powód (opcjonalnie)",
       "reasonHint": "Wymagany. Zostaje w historii notatki i widzą go agenci.",
       "reasonHintOptional": "Zostaje w historii notatki.",
-      "kindRequired": "Wybierz, jak notatka została załatwiona.",
+      "kindRequired": "Wybierz, jak notatka została rozwiązana.",
       "taskRequired": "Wybierz zadanie.",
       "sameTarget": "Notatka już tego dotyczy. Wybierz coś innego.",
       "reasonRequired": "Wpisz powód."

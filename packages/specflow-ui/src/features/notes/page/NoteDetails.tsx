@@ -77,14 +77,16 @@ function Section({
 
 /**
  * A note's details (#350 S2, MOCK): what it is and its state, why it needs handling again (P2) or
- * that it changed in two places (P5), what the owner can do, the observation, what it is about and
- * where it comes from, how it was closed, and its history.
+ * that it changed in two places (P5), what the owner can do (on an ended Specification: why nothing
+ * can be changed), the observation, what it is about and where it comes from, how it was closed,
+ * and its history. The closing reason is shown once, in Resolution; its History entry names who.
  */
 export function NoteDetails({
   entry,
   text,
   specId,
   titleAs = 'h3',
+  specEnded = false,
   onAction,
 }: {
   readonly entry: AgentNoteEntry;
@@ -92,6 +94,8 @@ export function NoteDetails({
   readonly specId: string;
   /** The note title's level: `h3` under the split pane's "Note" (h2), `h1` on a stacked screen. */
   readonly titleAs?: HeadingTag;
+  /** The Specification has ended: no actions, one line saying why. */
+  readonly specEnded?: boolean;
   readonly onAction: (request: NoteActionRequest) => void;
 }) {
   const { t } = useTranslation();
@@ -177,7 +181,7 @@ export function NoteDetails({
           <Typography as="p" variant="body-sm">
             {t('agentNotes.conflict.body')}
           </Typography>
-          <ul className="mt-1 grid gap-1 text-body-sm">
+          <ul className="grid gap-1 text-body-sm">
             {state.diverged.map((event) => (
               <li key={event.id} className="[overflow-wrap:anywhere]">
                 <span className="text-content-primary">{changeTitle(event)}</span>
@@ -185,28 +189,41 @@ export function NoteDetails({
               </li>
             ))}
           </ul>
+          <Typography as="p" variant="body-sm">
+            {t('agentNotes.conflict.decision')}
+          </Typography>
         </Alert>
       ) : null}
 
-      <div className="flex flex-wrap gap-2" role="group" aria-label={t('agentNotes.actions.label')}>
-        {state.status === 'open' ? (
-          <>
-            <Button size="sm" onClick={action('resolve')}>
-              {t('agentNotes.actions.resolve')}
+      {specEnded ? (
+        <Typography as="p" variant="body-sm" className="text-content-secondary">
+          {t('agentNotes.actions.specificationEnded')}
+        </Typography>
+      ) : (
+        <div
+          className="flex flex-wrap gap-2"
+          role="group"
+          aria-label={t('agentNotes.actions.label')}
+        >
+          {state.status === 'open' ? (
+            <>
+              <Button size="sm" onClick={action('resolve')}>
+                {t('agentNotes.actions.resolve')}
+              </Button>
+              <Button size="sm" variant="secondary" onClick={action('reject')}>
+                {t('agentNotes.actions.reject')}
+              </Button>
+            </>
+          ) : (
+            <Button size="sm" variant="secondary" onClick={action('reopen')}>
+              {t('agentNotes.actions.reopen')}
             </Button>
-            <Button size="sm" variant="secondary" onClick={action('reject')}>
-              {t('agentNotes.actions.reject')}
-            </Button>
-          </>
-        ) : (
-          <Button size="sm" variant="secondary" onClick={action('reopen')}>
-            {t('agentNotes.actions.reopen')}
+          )}
+          <Button size="sm" variant="ghost" onClick={action('retarget')}>
+            {t('agentNotes.actions.retarget')}
           </Button>
-        )}
-        <Button size="sm" variant="ghost" onClick={action('retarget')}>
-          {t('agentNotes.actions.retarget')}
-        </Button>
-      </div>
+        </div>
+      )}
 
       <Section title={t('agentNotes.page.observation')} as={sectionAs}>
         <div className="min-w-0" data-agent-note-body="">
@@ -273,7 +290,9 @@ export function NoteDetails({
                 description={
                   <span className="grid gap-0.5">
                     <span>{text.author(event.author)}</span>
-                    {'reason' in event.change && event.change.reason ? (
+                    {'reason' in event.change &&
+                    event.change.reason &&
+                    !(state.status !== 'open' && event.id === state.closedBy?.id) ? (
                       <span className="text-content-primary">{event.change.reason}</span>
                     ) : null}
                   </span>
@@ -291,6 +310,7 @@ export function NoteDetails({
                     : 'agentNotes.history.taskRemoved',
                   { task: text.taskName(state.reopenedBy.taskId) },
                 )}
+                time={text.time(state.reopenedBy.at)}
                 description={t('agentNotes.history.openAgain')}
               />
             </Timeline.Item>

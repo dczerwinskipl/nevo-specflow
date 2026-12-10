@@ -20,6 +20,7 @@ import {
   TextArea,
   Typography,
 } from '@nevo/ui';
+import { focusInitial } from '../../tasks/execution/focusInitial';
 import type { AgentNoteEntry, AgentNoteResolutionKind } from '../page/noteEntries';
 import type { NoteActionKind } from '../page/NoteDetails';
 
@@ -41,11 +42,20 @@ const SPECIFICATION = '-specification';
 
 const needsTask = (kind: string) => kind === 'task-created' || kind === 'task-updated';
 
+/** The fields in the order the dialog shows them: a failed submit focuses the first invalid one. */
+const fieldOrder = ['kind', 'task', 'target', 'reason'] as const;
+
+/** Where focus goes in a field: its chosen or first available option, its picker or its text. */
+const focusableIn = (field: string) =>
+  `[data-note-field="${field}"]:is(textarea, button), [data-note-field="${field}"] [role="radio"]:not([data-disabled])`;
+
 /**
  * The owner's note actions (#350 S2, MOCK): Resolve (how, the Task for task-created/updated, a
  * reason), Reject and Reopen (a reason), Change target (a target, an optional reason). What is
  * required is said in the labels before anything is sent; a missing field is named under it when
- * the owner submits. A choice that cannot be made says why where it is offered.
+ * the owner submits. A choice that cannot be made says why where it is offered. It opens on its
+ * title (the shared `data-initial-focus`), so no option looks chosen before the owner chooses one.
+ * On an ended Specification it only says why nothing can be changed.
  */
 export function NoteActionDialog({
   action,
@@ -53,6 +63,7 @@ export function NoteActionDialog({
   entry,
   tasks,
   showValidation = false,
+  specEnded = false,
   onOpenChange,
 }: {
   readonly action: NoteActionKind | null;
@@ -62,6 +73,8 @@ export function NoteActionDialog({
   readonly tasks: readonly NoteDialogTask[];
   /** Mock: open with the empty-submit errors shown (the validation story). */
   readonly showValidation?: boolean;
+  /** The Specification has ended: its notes cannot be changed. */
+  readonly specEnded?: boolean;
   readonly onOpenChange: (open: boolean) => void;
 }) {
   const { t } = useTranslation();
@@ -69,8 +82,10 @@ export function NoteActionDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent closeLabel={t('common.close')}>
-        {open ? (
+      <DialogContent closeLabel={t('common.close')} onOpenAutoFocus={focusInitial}>
+        {open && specEnded ? (
+          <EndedBody action={action} onDone={() => onOpenChange(false)} />
+        ) : open ? (
           <ActionBody
             key={`${action}-${entry.note.id}`}
             action={action}
@@ -83,6 +98,37 @@ export function NoteActionDialog({
         ) : null}
       </DialogContent>
     </Dialog>
+  );
+}
+
+const InitialFocusTitle = ({ children }: { readonly children: string }) => (
+  <DialogTitle data-initial-focus="" tabIndex={-1} className="outline-none">
+    {children}
+  </DialogTitle>
+);
+
+/** An ended Specification: the action's title and why it cannot be done, nothing to fill in. */
+function EndedBody({
+  action,
+  onDone,
+}: {
+  readonly action: NoteActionKind;
+  readonly onDone: () => void;
+}) {
+  const { t } = useTranslation();
+
+  return (
+    <>
+      <DialogHeader>
+        <InitialFocusTitle>{t(`agentNotes.dialog.${action}.title`)}</InitialFocusTitle>
+        <DialogDescription>{t('agentNotes.actions.specificationEnded')}</DialogDescription>
+      </DialogHeader>
+      <DialogFooter>
+        <Button variant="secondary" onClick={onDone}>
+          {t('common.close')}
+        </Button>
+      </DialogFooter>
+    </>
   );
 }
 
@@ -103,7 +149,7 @@ function ActionBody({
 }) {
   const { t } = useTranslation();
   const formId = useId();
-  const reasonRef = useRef<HTMLTextAreaElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const [kind, setKind] = useState<string>(resolution ?? '');
   const [taskId, setTaskId] = useState('');
   const currentTarget = entry.state.target.taskId ?? SPECIFICATION;
@@ -131,9 +177,8 @@ function ActionBody({
     event.preventDefault();
     setSubmitted(true);
     if (invalid) {
-      if (errors.reason && !errors.kind && !errors.task && !errors.target) {
-        reasonRef.current?.focus();
-      }
+      const first = fieldOrder.find((field) => errors[field]);
+      formRef.current?.querySelector<HTMLElement>(focusableIn(first ?? 'reason'))?.focus();
 
       return;
     }
@@ -147,11 +192,15 @@ function ActionBody({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>{t(`agentNotes.dialog.${action}.title`)}</DialogTitle>
-        <DialogDescription>{t(`agentNotes.dialog.${action}.description`)}</DialogDescription>
+        <InitialFocusTitle>{t(`agentNotes.dialog.${action}.title`)}</InitialFocusTitle>
+        <DialogDescription>
+          {action === 'retarget'
+            ? t(`agentNotes.dialog.retarget.description.${entry.state.status}`)
+            : t(`agentNotes.dialog.${action}.description`)}
+        </DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <form id={formId} noValidate onSubmit={submit} className="grid gap-5">
+        <form ref={formRef} id={formId} noValidate onSubmit={submit} className="grid gap-5">
           <Typography variant="body-sm" className="text-content-secondary [overflow-wrap:anywhere]">
             {t('agentNotes.dialog.note', { title: entry.note.title })}
           </Typography>
@@ -162,6 +211,7 @@ function ActionBody({
                 {t('agentNotes.dialog.kindLabel')}
               </Typography>
               <RadioGroup
+                data-note-field="kind"
                 aria-labelledby={`${formId}-kind`}
                 aria-required
                 value={kind}
@@ -193,7 +243,7 @@ function ActionBody({
             <Field invalid={Boolean(shown(errors.task))}>
               <Field.Label>{t('agentNotes.dialog.taskLabel')}</Field.Label>
               <Select value={taskId} onValueChange={setTaskId}>
-                <SelectTrigger>
+                <SelectTrigger data-note-field="task">
                   <SelectValue placeholder={t('agentNotes.dialog.taskPlaceholder')} />
                 </SelectTrigger>
                 <SelectContent>
@@ -219,7 +269,7 @@ function ActionBody({
             <Field invalid={Boolean(shown(errors.target))}>
               <Field.Label>{t('agentNotes.dialog.targetLabel')}</Field.Label>
               <Select value={target} onValueChange={setTarget}>
-                <SelectTrigger>
+                <SelectTrigger data-note-field="target">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -245,7 +295,7 @@ function ActionBody({
                 : t('agentNotes.dialog.reasonOptional')}
             </Field.Label>
             <TextArea
-              ref={reasonRef}
+              data-note-field="reason"
               rows={3}
               value={reason}
               aria-required={reasonRequired || undefined}

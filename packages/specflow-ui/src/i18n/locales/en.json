@@ -4184,7 +4184,8 @@
       "task": "Task",
       "by": "By",
       "commit": "Commit",
-      "places": "Places"
+      "places": "Places",
+      "loadFailed": "The notes could not be loaded."
     },
     "reopened": {
       "title": "Needs handling again",
@@ -4194,7 +4195,8 @@
     },
     "conflict": {
       "title": "Changed in two places",
-      "body": "Two changes were made at the same time in different places (for example in two worktrees) and then merged. Neither is applied: the note stays open until it is resolved or rejected again."
+      "body": "Two different changes were made at the same time in different places (for example in two worktrees) and then merged:",
+      "decision": "The note needs a new decision."
     },
     "history": {
       "recorded": "Recorded",
@@ -4211,7 +4213,8 @@
       "resolve": "Resolve",
       "reject": "Reject",
       "reopen": "Reopen",
-      "retarget": "Change target"
+      "retarget": "Change target",
+      "specificationEnded": "The specification has ended; its notes can no longer be changed."
     },
     "dialog": {
       "note": "Note: {{title}}",
@@ -4222,17 +4225,21 @@
       },
       "reject": {
         "title": "Reject note",
-        "description": "The note is closed without action and leaves agents' briefs. You can reopen it later.",
+        "description": "The note is closed without action, and agents no longer see it. You can reopen it later.",
         "submit": "Reject"
       },
       "reopen": {
         "title": "Reopen note",
-        "description": "The note becomes open again and returns to the briefs of agents working on its target.",
+        "description": "The note becomes open again, and agents working on what it is about see it again.",
         "submit": "Reopen"
       },
       "retarget": {
         "title": "Change target",
-        "description": "Moving a note does not close it: it stays open and goes into the brief of the work it is related to.",
+        "description": {
+          "open": "Moving a note does not close it. It stays open, and agents working on what it is about then see it.",
+          "done": "The note stays done. Only what it is about changes.",
+          "rejected": "The note stays rejected. Only what it is about changes."
+        },
         "submit": "Change target"
       },
       "kindLabel": "How was it handled?",

@@ -93,6 +93,10 @@ function NotesLayout() {
       noteId={noteId}
       initialAction={source?.initialAction}
       showValidation={source?.showValidation}
+      specEnded={source?.specEnded}
+      loadFailed={source?.loadError}
+      // Mock: Retry has nothing to read again; the implementation refetches the S1 list.
+      onRetry={() => undefined}
       onFilterChange={(next) =>
         void navigate({
           to: '/specs/$specId/notes',

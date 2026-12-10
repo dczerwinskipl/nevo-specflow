@@ -14,6 +14,10 @@ export interface AgentNotesMockSource {
   readonly initialAction?: NoteActionRequest;
   /** With `initialAction`: the empty-submit errors shown. */
   readonly showValidation?: boolean;
+  /** The Specification has ended: its notes cannot be changed. */
+  readonly specEnded?: boolean;
+  /** The list read failed (the load-error story). */
+  readonly loadError?: boolean;
 }
 
 const AgentNotesMockContext = createContext<AgentNotesMockSource | null>(null);

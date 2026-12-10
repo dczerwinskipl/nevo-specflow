@@ -213,7 +213,7 @@ export const reopenedNote: AgentNoteEntry = {
     target: {},
     closedBy: breakdownResolve,
     changedAt: breakdownResolve.at,
-    reopenedBy: { taskId: 'T-06', reason: 'task-cancelled' },
+    reopenedBy: { at: '2026-12-10T08:30:00.000Z', taskId: 'T-06', reason: 'task-cancelled' },
   },
   events: [breakdownResolve],
 };
@@ -251,6 +251,43 @@ export const rejectedNote: AgentNoteEntry = {
   state: { status: 'rejected', target: {}, closedBy: ownerReject, changedAt: ownerReject.at },
   events: [ownerReject],
 };
+
+const longBodyNote = note({
+  id: '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e',
+  kind: 'issue',
+  title:
+    'Logout does not revoke the refresh token on the identity provider, so a copied token keeps working after the user signs out everywhere',
+  body: [
+    '## What I saw',
+    '',
+    'Signing out clears the session cookie and the local refresh token, but nothing calls the provider’s revocation endpoint. A refresh token copied before sign-out (from a backup, a shared machine or a log line) keeps producing new access tokens until it expires — 30 days with the current provider settings.',
+    '',
+    '## Why it matters',
+    '',
+    '- “Sign out everywhere” in the account menu promises the opposite.',
+    '- The incident runbook tells support to ask users to sign out after a suspected leak; that step does nothing for the refresh token.',
+    '- Two of the three providers we support expose `revocation_endpoint` in their discovery document; the third needs an admin API call.',
+    '',
+    '## What I did not do',
+    '',
+    'This is outside my Task (the session cookie). I did not change the logout flow. A Task for logout should call `revocation_endpoint` when the provider has one and record when it cannot, so the account page can say that tokens stay valid until they expire.',
+    '',
+    '```ts',
+    'await client.revoke(refreshToken, { tokenTypeHint: "refresh_token" });',
+    '```',
+  ].join('\n'),
+  source: attempt('Implementation', 1, 'T-02'),
+  target: { taskId: 'T-03' },
+  refs: [
+    { path: 'src/auth/logout.ts', line: 12, endLine: 37 },
+    { path: 'src/auth/providers/discovery.ts', line: 54 },
+    { path: 'docs/runbooks/suspected-token-leak.md' },
+  ],
+  createdAt: '2026-12-10T07:55:00.000Z',
+});
+
+/** A long title and body (the page must wrap them, also at 375 px). */
+export const longNote = open(longBodyNote);
 
 /** Every state: 5 open (one open again, one in conflict), 2 done, 1 rejected. */
 export const allNoteEntries: readonly AgentNoteEntry[] = [

@@ -4,7 +4,13 @@ import {
   type AgentNote,
   type AgentNoteRef,
 } from '@nevo/specflow-contracts/documents';
-import type { AgentNoteAuthor, AgentNoteEntry, AgentNoteResolutionKind } from './noteEntries';
+import { formatRelativeTime, useNow } from '../../../shared/operations/panel/relativeTime';
+import {
+  latestChangeOf,
+  type AgentNoteAuthor,
+  type AgentNoteEntry,
+  type AgentNoteResolutionKind,
+} from './noteEntries';
 
 /** `src/a.ts:12-18`: where a note points, as the agent named it. */
 export function refText(ref: AgentNoteRef): string {
@@ -26,6 +32,7 @@ export interface NoteNames {
 /** The words the Notes page, its details and the Overview preview say about a note. */
 export function useNoteText({ taskTitles, sessionTitles }: NoteNames) {
   const { t, i18n } = useTranslation();
+  const now = useNow();
   const taskName = (taskId: string) => taskTitles.get(taskId) ?? taskId;
   const dateTime = new Intl.DateTimeFormat(i18n.language, {
     day: 'numeric',
@@ -100,6 +107,9 @@ export function useNoteText({ taskTitles, sessionTitles }: NoteNames) {
     author,
     resolution,
     time: (iso: string) => dateTime.format(new Date(iso)),
+    /** The row's date: how long ago the note last changed, as the Sessions rows say it. */
+    changed: (entry: AgentNoteEntry) =>
+      formatRelativeTime(latestChangeOf(entry), now, i18n.language) ?? '',
   };
 }
 

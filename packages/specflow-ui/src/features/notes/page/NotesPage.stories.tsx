@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, waitFor, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { ControlCenterApp } from '../../tasks/overview/ControlCenterApp.stories-support';
+import type { ControlCenterScenario } from '../../tasks/overview/controlCenter.stories-support';
 import type { AppLocale } from '../../../i18n';
 import { AgentNotesMockProvider } from './NotesSource';
 import type { NoteActionRequest } from './NoteDetails';
@@ -15,6 +16,7 @@ import {
   reopenedNote,
   taskCreatedNote,
   implementedNote,
+  longNote,
 } from './noteEntries.stories-support';
 
 /*
@@ -28,6 +30,7 @@ const notesSets = {
   mixed: mixedNoteEntries,
   closed: closedNoteEntries,
   noRejected: [openNote, taskCreatedNote, implementedNote],
+  long: [longNote, ...allNoteEntries],
   none: [],
 } satisfies Record<string, readonly AgentNoteEntry[]>;
 
@@ -37,16 +40,31 @@ interface NotesMockArgs {
   readonly locale?: AppLocale;
   readonly action?: NoteActionRequest;
   readonly showValidation?: boolean;
+  /** The Specification's state in the shell (`empty`: no Tasks; `completed`: ended). */
+  readonly scenario?: ControlCenterScenario;
+  readonly specEnded?: boolean;
+  readonly loadError?: boolean;
 }
 
-function NotesMock({ notes, path, locale, action, showValidation }: NotesMockArgs) {
+function NotesMock({
+  notes,
+  path,
+  locale,
+  action,
+  showValidation,
+  scenario = 'waiting',
+  specEnded,
+  loadError,
+}: NotesMockArgs) {
   return (
     <AgentNotesMockProvider
       entries={notesSets[notes]}
       initialAction={action}
       showValidation={showValidation}
+      specEnded={specEnded}
+      loadError={loadError}
     >
-      <ControlCenterApp scenario="waiting" path={path} locale={locale} />
+      <ControlCenterApp scenario={scenario} path={path} locale={locale} />
     </AgentNotesMockProvider>
   );
 }
@@ -200,11 +218,153 @@ export const ResolveTaskCreatedDialog: Story = {
   },
 };
 
+/** Change target on an open note: it stays open; agents working on the new target see it. */
 export const RetargetDialog: Story = {
   tags: ['contract'],
   args: { action: { kind: 'retarget', noteId: openNote.note.id } },
   play: async () => {
-    await within(document.body).findByRole('dialog', {}, wait);
+    const dialog = await within(document.body).findByRole('dialog', {}, wait);
+    await within(dialog).findByText(/It stays open/);
+  },
+};
+
+/** Change target on a done note: it stays done; only what it is about changes. */
+export const RetargetDoneDialog: Story = {
+  tags: ['contract'],
+  args: {
+    path: notesPath(taskCreatedNote.note.id, 'done'),
+    action: { kind: 'retarget', noteId: taskCreatedNote.note.id },
+  },
+  play: async () => {
+    const dialog = await within(document.body).findByRole('dialog', {}, wait);
+    await within(dialog).findByText('The note stays done. Only what it is about changes.');
+  },
+};
+
+export const RejectDialog: Story = {
+  tags: ['contract'],
+  args: { action: { kind: 'reject', noteId: openNote.note.id } },
+  play: async () => {
+    const dialog = await within(document.body).findByRole('dialog', {}, wait);
+    await within(dialog).findByRole('heading', { name: 'Reject note' });
+  },
+};
+
+/** Reopen asks for a reason (D7). */
+export const ReopenDialog: Story = {
+  tags: ['contract'],
+  args: {
+    path: notesPath(rejectedNote.note.id, 'rejected'),
+    action: { kind: 'reopen', noteId: rejectedNote.note.id },
+  },
+  play: async () => {
+    const dialog = await within(document.body).findByRole('dialog', {}, wait);
+    await within(dialog).findByRole('heading', { name: 'Reopen note' });
+  },
+};
+
+/** No Task that is not cancelled: the Task kinds are offered disabled, saying why. */
+export const ResolveTasksUnavailable: Story = {
+  tags: ['contract'],
+  args: { scenario: 'empty', action: { kind: 'resolve', noteId: openNote.note.id } },
+  play: async () => {
+    const dialog = await within(document.body).findByRole('dialog', {}, wait);
+    await expect(within(dialog).getByRole('radio', { name: /Task created/ })).toBeDisabled();
+  },
+};
+
+/** The dialog opens on its title (no option looks chosen); a failed submit focuses the first error. */
+export const ResolveDialogFocus: Story = {
+  tags: ['contract'],
+  args: { action: { kind: 'resolve', noteId: openNote.note.id } },
+  play: async () => {
+    const dialog = await within(document.body).findByRole('dialog', {}, wait);
+    const title = within(dialog).getByRole('heading', { name: 'Resolve note' });
+    await waitFor(() => expect(title).toHaveFocus());
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Resolve' }));
+    await waitFor(() =>
+      expect(within(dialog).getByRole('radio', { name: /Implemented/ })).toHaveFocus(),
+    );
+  },
+};
+
+/** A long title and body wrap; nothing is cut off. */
+export const LongBody: Story = {
+  tags: ['contract'],
+  args: { notes: 'long', path: notesPath(longNote.note.id) },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, longNote.note.title);
+  },
+};
+
+export const LongBodyPhone: Story = {
+  tags: ['contract'],
+  globals: { viewport: { value: 'mobile2', isRotated: false } },
+  args: { notes: 'long', path: notesPath(longNote.note.id) },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByRole(
+      'heading',
+      { name: longNote.note.title, level: 1 },
+      wait,
+    );
+  },
+};
+
+const ended = 'The specification has ended; its notes can no longer be changed.';
+
+/** An ended Specification: no actions, one line saying why. */
+export const EndedSpecification: Story = {
+  tags: ['contract'],
+  args: { scenario: 'completed', specEnded: true },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, openNote.note.title);
+    const canvas = within(canvasElement);
+    await canvas.findByText(ended);
+    await expect(canvas.queryByRole('button', { name: 'Resolve' })).toBeNull();
+  },
+};
+
+export const EndedSpecificationPhone: Story = {
+  tags: ['contract'],
+  globals: { viewport: { value: 'mobile2', isRotated: false } },
+  args: { scenario: 'completed', specEnded: true },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByText(ended, {}, wait);
+  },
+};
+
+/** A dialog reached on an ended Specification says why instead of offering the form. */
+export const EndedSpecificationDialog: Story = {
+  tags: ['contract'],
+  args: {
+    scenario: 'completed',
+    specEnded: true,
+    action: { kind: 'resolve', noteId: openNote.note.id },
+  },
+  play: async () => {
+    const dialog = await within(document.body).findByRole('dialog', {}, wait);
+    await within(dialog).findByText(ended);
+    await expect(within(dialog).queryByRole('textbox')).toBeNull();
+  },
+};
+
+/** The notes could not be read: the Sessions list's Alert with Retry. */
+export const LoadError: Story = {
+  tags: ['contract'],
+  args: { loadError: true, path: notesPath() },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement);
+    const alert = await within(canvasElement).findByRole('alert');
+    await within(alert).findByRole('button', { name: 'Retry' });
+  },
+};
+
+export const LoadErrorPhone: Story = {
+  tags: ['contract'],
+  globals: { viewport: { value: 'mobile2', isRotated: false } },
+  args: { loadError: true, path: notesPath() },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByText('The notes could not be loaded.', {}, wait);
   },
 };
 

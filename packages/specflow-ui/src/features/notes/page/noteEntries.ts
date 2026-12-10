@@ -57,6 +57,8 @@ export interface AgentNoteState {
   readonly changedAt: string;
   /** Open again because the Task of a task-created/task-updated resolution is gone (P2). */
   readonly reopenedBy?: {
+    /** When the Task was removed or cancelled: the note's latest change. */
+    readonly at: string;
     readonly taskId: string;
     readonly reason: 'task-removed' | 'task-cancelled';
   };
@@ -95,16 +97,25 @@ export function countNotes(entries: readonly AgentNoteEntry[]): AgentNoteCounts 
 const newestFirst = (a: string, b: string) => b.localeCompare(a);
 
 /**
- * Open notes first, newest recorded first; then the done and rejected ones, latest change first.
- * The same order everywhere (the list, the Overview preview).
+ * When the note last changed: recorded, its latest event, or when it became open again because its
+ * Task went away. The row shows it and the lists sort by it.
+ */
+export function latestChangeOf(entry: AgentNoteEntry): string {
+  const { state } = entry;
+  const times = [entry.note.createdAt, state.changedAt, state.reopenedBy?.at ?? ''];
+
+  return times.reduce((latest, time) => (time > latest ? time : latest));
+}
+
+/**
+ * Open notes first, then the done and rejected ones; latest change first in each (a note that has
+ * just become open again comes first). The same order everywhere (the list, the Overview preview).
  */
 export function orderNotes(entries: readonly AgentNoteEntry[]): AgentNoteEntry[] {
-  const open = entries
-    .filter((entry) => entry.state.status === 'open')
-    .sort((a, b) => newestFirst(a.note.createdAt, b.note.createdAt));
-  const closed = entries
-    .filter((entry) => entry.state.status !== 'open')
-    .sort((a, b) => newestFirst(a.state.changedAt, b.state.changedAt));
+  const byLatest = (a: AgentNoteEntry, b: AgentNoteEntry) =>
+    newestFirst(latestChangeOf(a), latestChangeOf(b));
+  const open = entries.filter((entry) => entry.state.status === 'open').sort(byLatest);
+  const closed = entries.filter((entry) => entry.state.status !== 'open').sort(byLatest);
 
   return [...open, ...closed];
 }

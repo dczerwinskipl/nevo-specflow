@@ -6,7 +6,7 @@ import type { NoteText } from './useNoteText';
 
 /**
  * One note in a list (the Notes page, the Overview preview): its kind's mark, its title (opens the
- * note), `Issue · Open` and what it is about (a Task or the Specification). The same row in both
+ * note), `Issue · Open · 2 hours ago` (its latest change) and `where it came from · what it is about`. The same row in both
  * places; no disclosure, the details are the note's own pane.
  */
 export function NoteRow({
@@ -40,8 +40,8 @@ export function NoteRow({
       onPrimaryClick={() => onOpen(note.id)}
       selected={selected}
       factsLayout="inline"
-      compactFacts={[text.kind(note), text.status(entry)]}
-      supporting={text.target(state.target.taskId)}
+      compactFacts={[text.kind(note), text.status(entry), text.changed(entry)]}
+      supporting={`${text.source(note)} · ${text.target(state.target.taskId)}`}
       dataAttributes={{ 'data-agent-note': note.id, 'aria-current': selected ? 'true' : undefined }}
     />
   );

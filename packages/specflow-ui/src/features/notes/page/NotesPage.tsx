@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  Alert,
   AppContent,
   AppWorkspace,
   AppWorkspaceBody,
@@ -48,6 +49,11 @@ export interface NotesPageProps {
   /** Mock: a dialog open from the start, with its empty-submit errors when `showValidation`. */
   readonly initialAction?: NoteActionRequest;
   readonly showValidation?: boolean;
+  /** The Specification has ended: notes are read-only, the details say why. */
+  readonly specEnded?: boolean;
+  /** The notes could not be read: the list says so with Retry (as the Sessions list does). */
+  readonly loadFailed?: boolean;
+  readonly onRetry: () => void;
 }
 
 /**
@@ -75,6 +81,9 @@ function NotesWorkspace({
   tasks,
   initialAction,
   showValidation,
+  specEnded = false,
+  loadFailed = false,
+  onRetry,
 }: NotesPageProps) {
   const { t } = useTranslation();
   const title = t('specification.viewNotes');
@@ -85,8 +94,10 @@ function NotesWorkspace({
   const listed = filterNotes(entries, filter);
   // Split layouts always show a note: the one in the address, else the list's first (as Documents
   // opens its start document). Stacked layouts show one only when the address names it.
-  const shown =
-    entries.find((entry) => entry.note.id === noteId) ?? (supportsSplit ? listed[0] : undefined);
+  const shown = loadFailed
+    ? undefined
+    : (entries.find((entry) => entry.note.id === noteId) ??
+      (supportsSplit ? listed[0] : undefined));
   const [request, setRequest] = useState<NoteActionRequest | undefined>(initialAction);
   const dialog = (
     <NoteActionDialog
@@ -95,6 +106,7 @@ function NotesWorkspace({
       entry={entries.find((entry) => entry.note.id === request?.noteId)}
       tasks={tasks}
       showValidation={showValidation && request === initialAction}
+      specEnded={specEnded}
       onOpenChange={(open) => {
         if (!open) {
           setRequest(undefined);
@@ -111,6 +123,7 @@ function NotesWorkspace({
             text={text}
             specId={specId}
             titleAs={titleAs}
+            specEnded={specEnded}
             onAction={setRequest}
           />
         </AppWorkspaceBody>
@@ -170,7 +183,7 @@ function NotesWorkspace({
             </h1>
             <TreePane
               header={
-                entries.length > 0 ? (
+                entries.length > 0 && !loadFailed ? (
                   <div className={`${treePaneBlockClassName} pt-2 pb-1`}>
                     <SegmentedControl
                       aria-label={t('agentNotes.page.filter')}
@@ -189,7 +202,15 @@ function NotesWorkspace({
                 ) : undefined
               }
             >
-              {entries.length === 0 ? (
+              {loadFailed ? (
+                <div className={`${treePaneBlockClassName} py-2`}>
+                  <Alert role="alert" tone="attention" title={t('agentNotes.page.loadFailed')}>
+                    <Button variant="secondary" size="sm" onClick={onRetry}>
+                      {t('common.retry')}
+                    </Button>
+                  </Alert>
+                </div>
+              ) : entries.length === 0 ? (
                 <div className={`${treePaneTextClassName} grid gap-1 py-2`}>
                   <Typography variant="body-md" className="text-content-primary">
                     {t('agentNotes.page.emptyAll')}
@@ -230,7 +251,7 @@ function NotesWorkspace({
             </TreePane>
           </AppContent>
         </AppWorkspace.Primary>
-        {supportsSplit && entries.length > 0 ? (
+        {supportsSplit && entries.length > 0 && !loadFailed ? (
           <AppWorkspace.Secondary
             header={
               <WorkspaceHeader

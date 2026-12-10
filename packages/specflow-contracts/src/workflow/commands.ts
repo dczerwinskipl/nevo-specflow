@@ -470,6 +470,8 @@ export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_DEPENDENCY_UNSATISFIED',
   'WORKFLOW_STATE_CONFLICT',
   'WORKFLOW_TASK_EXISTS',
+  /** Another agent note has the id of the one being added (the same request with other content). */
+  'WORKFLOW_NOTE_EXISTS',
   'WORKFLOW_TASK_TYPE_NOT_ALLOWED',
   'WORKFLOW_TASK_TYPE_IMMUTABLE',
   'WORKFLOW_DEFINITION_MISSING',

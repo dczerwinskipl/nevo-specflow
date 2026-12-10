@@ -9,8 +9,10 @@
  *   it may create, save and classify documents of that home Specification;
  * - `attempt`: a Turn of an agent attempt of a step (agent step execution): the documents of its subject
  *   Specification, Task drafts (create, edit, remove, and the documents of a draft) only when the
- *   step declares `produces: tasks`, and the finish proposal of the bound attempt. A Task subject
- *   writes its Task's documents, never the Specification's own.
+ *   step declares `produces: tasks`, the finish proposal of the bound attempt, and agent notes of the
+ *   attempt (`notes.add`, ADR 0031: a non-blocking observation about the Specification or one of its
+ *   Tasks, which grants no other write). A Task subject writes its Task's documents, never the
+ *   Specification's own.
  *
  * Which Task is a draft of the step (owned by it, still a draft) is the Engine's state, not the
  * binding's: the scope admits a draft's documents by shape (`draftTask` on the decision), and the
@@ -27,6 +29,7 @@ export const AGENT_WRITE_OPERATIONS = [
   'tasks.edit',
   'tasks.remove',
   'workflow.finish',
+  'notes.add',
 ] as const;
 export type AgentWriteOperation = (typeof AGENT_WRITE_OPERATIONS)[number];
 
@@ -84,6 +87,7 @@ export function deriveAgentScope(binding: AgentScopeBinding): AgentWriteScope {
     ...(binding.taskId === undefined ? ['documents.authoring' as const] : []),
     ...(binding.producesTasks ? (['tasks.create', 'tasks.edit', 'tasks.remove'] as const) : []),
     'workflow.finish',
+    'notes.add',
   ];
 
   return {
@@ -159,8 +163,11 @@ export function admitAgentOperation(
   }
 
   // Documents and the finish proposal name the attempt's own subject (a Task's documents for a Task
-  // subject); a Task draft names no subject.
-  const expectedTask = target.operation.startsWith('tasks.') ? undefined : scope.taskId;
+  // subject); a Task draft and an agent note name no subject (a note's target Task is its content).
+  const expectedTask =
+    target.operation.startsWith('tasks.') || target.operation.startsWith('notes.')
+      ? undefined
+      : scope.taskId;
   if (
     scope.draftTasks &&
     target.taskId !== undefined &&

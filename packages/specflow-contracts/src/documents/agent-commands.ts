@@ -35,7 +35,8 @@ export interface AgentCommandEntry {
     | 'tasks.create'
     | 'tasks.edit'
     | 'tasks.remove'
-    | 'workflow.finish';
+    | 'workflow.finish'
+    | 'notes.add';
   /** The exact CLI form the brief shows (without the executable); absent: not shown in the brief. */
   readonly form?: (context: AgentFormContext) => string;
   readonly purpose?: string;
@@ -111,6 +112,8 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     form: (c) => `workflow context ${c.specId}${task(c)}`,
     purpose: 'See the step context.',
   },
+  'notes list': { placement: 'read' },
+  'notes read': { placement: 'read' },
   'project inspect': { placement: 'read' },
   'definitions list': { placement: 'read' },
   'definitions show': { placement: 'read' },
@@ -188,6 +191,14 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     form: (c) => `tasks remove ${c.specId} <task-id> --expected-revision <revision>`,
     purpose:
       'Delete a draft Task this step drafted (in any attempt). An approved or started Task stays: propose closing it in your finish instead.',
+  },
+  'notes add': {
+    placement: 'brokered',
+    operation: 'notes.add',
+    form: (c) =>
+      `notes add ${c.specId} --kind (issue | idea) --title <title> (--content-file <file> | --stdin) [--target-task <task-id>] [--ref <path[:line[-endLine]]>]`,
+    purpose:
+      'Record a non-blocking observation for the owner: a defect outside your task, a contradiction in the Specification that does not block your work, an idea. It changes nothing in your attempt: continue and finish it normally afterwards. --target-task names the Task it is about (default: the whole Specification).',
   },
   'workflow finish': {
     placement: 'brokered',

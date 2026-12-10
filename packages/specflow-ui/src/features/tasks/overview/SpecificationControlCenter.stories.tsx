@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { agentNotesFixture } from '../../notes/agentNotes.stories-support';
 import { ControlCenterApp } from './ControlCenterApp.stories-support';
 
 const meta = {
@@ -145,3 +146,17 @@ export const TasksPage = capture({ page: 'tasks' });
 export const TasksPageBlocking = capture({ scenario: 'stuck', page: 'tasks-blocking' });
 /** The Overview's "N more in Waiting": only that group, with the clearable group filter. */
 export const TasksPageGroup = capture({ page: 'tasks-waiting' });
+
+/**
+ * Agent notes (ADR 0031): the non-blocking observations agents recorded, with the work after
+ * Tasks; a note opens in place to its body and the places it points to. Without notes the
+ * section is absent (every other story).
+ */
+export const WithAgentNotes: Story = {
+  args: { notes: agentNotesFixture },
+  play: async ({ canvasElement }) => {
+    const section = await within(canvasElement).findByRole('region', { name: 'Agent notes' }, wait);
+    await userEvent.click(within(section).getAllByRole('button', { name: 'Show details' })[0]!);
+    await expect(within(section).getByText('src/auth/refresh.ts:18-31')).toBeVisible();
+  },
+};

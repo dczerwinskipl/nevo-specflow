@@ -108,4 +108,6 @@ CLI's `nevo-specflow commit`) is unchanged.
   grouped under it in the Git state only, and the owner commits them once their saves settled. A
   file whose save still waits in the queue is refused (`MANUAL_COMMIT_UNAVAILABLE`,
   `queue-not-empty`) whatever its kind, `saved`, `attempt` or `outside` (amended for issue #259:
-  an `attempt` file used to be taken as a declared path while its save still waited).
+  an `attempt` file used to be taken as a declared path while its save still waited). Agent notes
+  (`.execution/notes/**`) do not block a start and are taken by owner commits of execution state
+  once their Turn holds no attempt commit ([ADR 0031](0031-agent-notes.md)).

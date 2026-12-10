@@ -4107,5 +4107,23 @@
       "uncommitted_few": "{{names}} are uncommitted files; finishing does not commit them.",
       "uncommitted_many": "{{names}} are uncommitted files; finishing does not commit them."
     }
+  },
+  "agentNotes": {
+    "title": "Agent notes",
+    "kind": {
+      "issue": "Issue",
+      "idea": "Idea"
+    },
+    "source": {
+      "task": "From {{task}}: {{step}}, attempt {{attempt}}",
+      "specification": "From {{step}}, attempt {{attempt}}"
+    },
+    "target": {
+      "task": "About {{task}}",
+      "specification": "About the Specification"
+    },
+    "showDetails": "Show details",
+    "hideDetails": "Hide details",
+    "refs": "Places in the repository"
   }
 }

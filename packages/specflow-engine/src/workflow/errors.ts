@@ -19,6 +19,8 @@ export const WORKFLOW_ERROR_CODES = [
   'WORKFLOW_STATE_CONFLICT',
   /** A Task with the id exists already, or its folder, index entry or run record is in the way. */
   'WORKFLOW_TASK_EXISTS',
+  /** Another agent note has the id of the one being added (the same request with other content). */
+  'WORKFLOW_NOTE_EXISTS',
   /** The task type is not allowed by the effective policy (the Specification run's snapshot, else the archetype). */
   'WORKFLOW_TASK_TYPE_NOT_ALLOWED',
   /** A Task's type is fixed at creation; an edit may not change it. */

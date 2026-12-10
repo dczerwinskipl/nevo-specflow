@@ -15,7 +15,8 @@ import { isValidTaskId, JOURNAL_BYTES_MAX } from '../limits';
  * Targets: the Specification run (`.execution/specification.yaml`), a Task run record
  * (`.execution/tasks/<id>.yaml`), the Task index (`tasks/index.yaml`), a Task manifest
  * (`tasks/<id>/task.yaml`) and a file of a Task folder (`tasks/<id>/<path>`, the initial `task.md`
- * or a removal). Only Task targets can be removed (`text: null`).
+ * or a removal) and an agent note (`.execution/notes/<id>.yaml`, created only). Only Task targets can
+ * be removed (`text: null`).
  */
 
 const JOURNAL_VERSION = 3;
@@ -28,7 +29,8 @@ export type JournalTarget =
   | { readonly target: 'task-run'; readonly taskId: string }
   | { readonly target: 'task-index' }
   | { readonly target: 'task-manifest'; readonly taskId: string }
-  | { readonly target: 'task-document'; readonly taskId: string; readonly path: string };
+  | { readonly target: 'task-document'; readonly taskId: string; readonly path: string }
+  | { readonly target: 'note'; readonly noteId: string };
 
 /**
  * `text`: the new content, `null` to remove the file. `expected`: sha256 of the text the write
@@ -76,8 +78,15 @@ export function targetKey(target: JournalTarget): string {
       return `${target.target}:${target.taskId}`;
     case 'task-document':
       return `${target.target}:${target.taskId}:${foldPathKey(target.path)}`;
+    case 'note':
+      return `${target.target}:${target.noteId}`;
   }
 }
+
+const NOTE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
+
+/** A note id: a lowercase UUID, which names its file. */
+export const isNoteId = (id: string): boolean => NOTE_ID.test(id);
 
 /** A path of a Task document target: a portable document path below the folder, not the manifest. */
 export const isTaskDocumentPath = (path: string): boolean =>
@@ -201,6 +210,15 @@ function isJournalWrite(value: unknown): value is JournalWrite {
         taskId &&
         typeof write.path === 'string' &&
         isTaskDocumentPath(write.path)
+      );
+    case 'note':
+      // Created only: it replaces no file.
+      return (
+        expected &&
+        write.expected === null &&
+        typeof write.text === 'string' &&
+        typeof write.noteId === 'string' &&
+        isNoteId(write.noteId)
       );
     default:
       return false;

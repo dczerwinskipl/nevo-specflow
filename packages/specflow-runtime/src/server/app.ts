@@ -46,6 +46,7 @@ import {
   type DocumentsFeatureDependencies,
 } from '../features/documents';
 import { createGitFeature } from '../features/git';
+import { createAgentNotesFeature } from '../features/notes';
 import {
   createWorkflowFeature,
   demoAgentAvailability,
@@ -535,6 +536,11 @@ export async function configureRuntimeApp<RawServer extends RawServerBase>(
       // Retry commit acts on the Project Home's agent attempts; the demo Runtime has none.
       ...(engine && !demo ? { openAgentAttempts: () => openAgentAttempts(engine) } : {}),
       ...dependencies.workflow,
+      projectId,
+    }),
+    // The agent notes of a Specification (ADR 0031), read over the same workflow operations.
+    createAgentNotesFeature({
+      ...(taskEngine ? { openWorkflow: taskEngine.openWorkflow } : {}),
       projectId,
     }),
     sessionsFeature,

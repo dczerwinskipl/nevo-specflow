@@ -9,6 +9,7 @@ import { sessionsUiModule } from '../../features/sessions/uiModule';
 import { tasksUiModule } from '../../features/tasks/uiModule';
 import { documentsUiModule } from '../../features/documents/uiModule';
 import { docsUiModule } from '../../features/docs/uiModule';
+import { notesUiModule } from '../../features/notes/uiModule';
 import { createUiRegistry, type UiRegistry } from './registry';
 import type { UiModule } from './contracts';
 
@@ -36,4 +37,5 @@ export const builtInUiModuleRegistry = createSpecFlowUiRegistry([
   tasksUiModule,
   documentsUiModule,
   docsUiModule,
+  notesUiModule,
 ]);

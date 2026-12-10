@@ -26,6 +26,7 @@ export function OperationalRow({
   factsLayout = 'tracked',
   supporting,
   metadata,
+  details,
   trailing,
   leading,
   interactive = false,
@@ -120,23 +121,25 @@ export function OperationalRow({
 
   const renderInlineFact = (fact: CompactFactItem) => {
     const text = typeof fact === 'string' ? fact : fact.text;
-    const details = typeof fact === 'object' ? fact : undefined;
+    const factDetails = typeof fact === 'object' ? fact : undefined;
 
     return (
       <span
         className={cn(
           'min-w-0 text-content-muted',
           // A capped fact truncates; any other fact never breaks inside itself.
-          details?.maxWidth ? 'truncate' : 'whitespace-nowrap',
-          details?.mono && 'font-mono',
+          factDetails?.maxWidth ? 'truncate' : 'whitespace-nowrap',
+          factDetails?.mono && 'font-mono',
         )}
-        style={details?.maxWidth ? { maxWidth: `min(${details.maxWidth}, 100%)` } : undefined}
-        {...details?.dataAttributes}
+        style={
+          factDetails?.maxWidth ? { maxWidth: `min(${factDetails.maxWidth}, 100%)` } : undefined
+        }
+        {...factDetails?.dataAttributes}
       >
-        {details?.accessibleText ? (
+        {factDetails?.accessibleText ? (
           <>
             <span aria-hidden="true">{text}</span>
-            <span className="sr-only">{details.accessibleText}</span>
+            <span className="sr-only">{factDetails.accessibleText}</span>
           </>
         ) : (
           text
@@ -269,6 +272,12 @@ export function OperationalRow({
                   <div className="min-w-0 [overflow-wrap:anywhere]">{supportingContent}</div>
                 )}
               </Typography>
+            ) : null}
+            {details ? (
+              // Under the row's lines at every width, and clickable (the row's content is not).
+              <div className="pointer-events-auto mt-1 min-w-0" data-row-details="true">
+                {details}
+              </div>
             ) : null}
           </div>
           {metadata ? (

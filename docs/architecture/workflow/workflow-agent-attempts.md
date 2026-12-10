@@ -136,7 +136,10 @@ that only the attempt's Turns made (judged by each entry's durable `authors`, ne
 [the ledger](../runtime/document-commit-policy.md#uncommitted-ledger);
 the attempt's start and finalize attribute their execution state to its Turns) and the declared
 paths whose content still has the hash recorded at publication. With automatic commits on, the
-Specification's document queue drains first.
+Specification's document queue drains first. The agent notes its Turns recorded
+([ADR 0031](../decisions/0031-agent-notes.md)) are ledger entries of those Turns, so the attempt
+commit takes them; a note left by an attempt that ended without its commit never blocks the next
+start, whose commit takes it.
 
 - Subject `spec(<task id | specification>): <step title> (attempt n) by agent in <slug>` (a shorter
   form is taken whole when it does not fit), a body naming the agent's provider and model by the

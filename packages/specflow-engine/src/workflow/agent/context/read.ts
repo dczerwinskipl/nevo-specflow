@@ -14,6 +14,8 @@ import type { AgentStepContext, ContextProfile } from '../../operations/agent-st
 import { compileStepContext, type StepContext } from '../../operations/step-context';
 import { forOneRead } from '../../operations/task-references';
 import type { WorkflowSubject } from '../../state/model';
+import { readAgentNoteEntries } from '../../notes/read';
+import { selectStepNotes } from '../../notes/step-notes';
 import {
   gatherAgentContext,
   resolveAgentProfile,
@@ -133,7 +135,15 @@ export async function stepContextInSection(
     ...executionTasks(dependencies.catalogue, snapshot),
   });
 
-  return withAttemptCommits(source, context, commitLimits);
+  const notes = selectStepNotes({
+    entries: await readAgentNoteEntries(dependencies.store, subject.specId, snapshot),
+    subject,
+    run: loaded.run,
+    step: position.step,
+    attempt: position.attempt,
+  });
+
+  return withAttemptCommits(source, notes ? { ...context, notes } : context, commitLimits);
 }
 
 /**

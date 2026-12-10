@@ -17,6 +17,7 @@ import {
   startSpecification,
 } from '../../operations/operations.test-support';
 import type { ExecutionTask } from '../../state/model';
+import { agentNote } from '../../state/store-contract.test-support';
 import { compileAgentContext } from './compile';
 import { gatherAgentContext, type AgentContextSource } from './gather';
 import { readStepContext } from './read';
@@ -280,6 +281,24 @@ describe('agent context of a step', () => {
       agent: { documents: [{ id: 'overview' }], documentTypes: [{ id: 'decisions' }] },
     });
     expect(dependencies.store.applied).toHaveLength(applied);
+    expect(context.notes).toBeUndefined();
+  });
+
+  it('carries the open agent notes of the subject in the step context', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    await startSpecification(dependencies, claude);
+    const note = agentNote('0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d', '2026-12-10T08:00:00.000Z');
+    await dependencies.store.apply(SPEC, { notes: [note] });
+
+    const context = await readStepContext(dependencies, source, specification);
+
+    expect(context.notes).toEqual({
+      open: [{ note, status: 'open', target: {} }],
+      openTotal: 1,
+      resolved: [],
+      resolvedTotal: 0,
+      resolvedOmitted: [],
+    });
   });
 
   it('resolves the default context of a Task: its documents, then the overview', async () => {

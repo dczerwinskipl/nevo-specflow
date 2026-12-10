@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
 import {
+  AGENT_COMMANDS,
+  AGENT_NOTE_COMMANDS,
   AGENT_NOTE_RESOLUTIONS,
+  AGENT_NOTES_HANDLING_INSTRUCTIONS,
   type AgentNoteChange,
   type AgentNoteKind,
   type AgentNoteRef,
@@ -39,6 +42,31 @@ interface ChangeOptions extends CommonOptions {
 }
 
 /**
+ * What `nevo-specflow notes --help` tells an agent, after the command list: the guidance an agent of
+ * a Session's ad-hoc Turn has (it gets no brief), with the same owner instructions and command forms
+ * an agent attempt's brief shows ("Handling agent notes").
+ */
+export function agentNotesHelp(): string {
+  const forms = ['notes add', ...AGENT_NOTE_COMMANDS].flatMap((path) => {
+    const entry = AGENT_COMMANDS[path];
+
+    return entry?.form
+      ? [`  nevo-specflow ${entry.form({ specId: '<spec-id>' })}`, `      ${entry.purpose ?? ''}`]
+      : [];
+  });
+
+  return [
+    '',
+    'For agents working on a Specification (an agent attempt, or a conversation in a Session of the Specification):',
+    'An observation for the owner (a defect outside your work, a contradiction in the Specification, an idea) is an agent note: record it with "notes add", never as a document. Before you work, list the open notes with "notes list <spec-id> --status open".',
+    AGENT_NOTES_HANDLING_INSTRUCTIONS,
+    '',
+    'Commands:',
+    ...forms,
+  ].join('\n');
+}
+
+/**
  * `nevo-specflow notes ...`: the agent notes of a Specification (ADR 0031) and their lifecycle (ADR
  * 0032). `add` records a note of the running agent Turn through the Runtime's broker (only inside an
  * agent Turn: an agent attempt's, or a Specification Session's ad-hoc Turn; the Engine fills its
@@ -49,9 +77,11 @@ interface ChangeOptions extends CommonOptions {
  * Exit codes: 0 success; 1 a refusal (`CODE: message` on stderr) or another failure; 2 a usage error.
  */
 export function createNotesCommand(context: NotesCommandContext): Command {
-  const notes = new Command('notes').description(
-    'Agent notes of a Specification: non-blocking observations agents record',
-  );
+  const notes = new Command('notes')
+    .description(
+      'Agent notes of a Specification: non-blocking observations for the owner that agents record (not documents), with how they were handled',
+    )
+    .addHelpText('after', agentNotesHelp());
   const common = (command: Command): Command =>
     command
       .option('--project-root <path>', 'Require this verified Project Home root')

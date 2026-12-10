@@ -12,7 +12,12 @@ import { AgentNotesSection } from './AgentNotesSection';
 
 afterEach(cleanup);
 
-function renderSection(notes: readonly AgentNote[]) {
+function renderSection(
+  notes: readonly AgentNote[],
+  sessionTitles: ReadonlyMap<string, string> = new Map([
+    ['session-review', 'Review security scenarios'],
+  ]),
+) {
   const list = vi.fn(() => Promise.resolve({ notes: [...notes], total: notes.length }));
   const services = createSpecFlowAppServices({ agentNotesApi: { list } });
   const view = render(
@@ -23,6 +28,7 @@ function renderSection(notes: readonly AgentNote[]) {
             specId="spec-1"
             // T-02 is one of the Overview's Tasks; T-07 was removed, so its row keeps the id.
             taskTitles={new Map([['T-02', 'Token exchange endpoint']])}
+            sessionTitles={sessionTitles}
           />
         </LocalizationProvider>
       </TestServicesRouterContext>
@@ -58,5 +64,22 @@ describe('AgentNotesSection', () => {
     expect(await screen.findByRole('heading', { name: 'What I saw' })).toBeTruthy();
     expect(screen.getByText('src/auth/refresh.ts:18-31')).toBeTruthy();
     expect(screen.getByText(/replayed without limit/)).toBeTruthy();
+  });
+
+  it('names the conversation a note came from, or a conversation when its Session is not listed', async () => {
+    const [, , conversation] = agentNotesFixture;
+    const view = renderSection([conversation!]);
+    const row = (
+      await screen.findByText('The redirect allowlist accepts any subdomain')
+    ).closest<HTMLElement>('[data-agent-note]')!;
+    await waitFor(() =>
+      expect(row.textContent).toContain(
+        'From the conversation “Review security scenarios” · About T-04',
+      ),
+    );
+    view.unmount();
+
+    renderSection([conversation!], new Map());
+    expect(await screen.findByText('From a conversation · About T-04')).toBeTruthy();
   });
 });

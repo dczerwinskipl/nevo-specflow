@@ -3204,7 +3204,7 @@
       "status": "current",
       "file": "docs/architecture/decisions/0031-agent-notes.md",
       "read_when": [],
-      "summary": "An agent records a non-blocking observation (an issue outside its Task, an idea) with `notes add`: one immutable YAML file under the Specification's `.execution/notes/`, written through the broker operation `notes.add`, whose source (step, attempt, Session, Task) the broker fills from the Turn's binding. Note registration is an attempt-scope capability of its own, independent of code modification. Notes are not in the workflow snapshot, do not block a retry and are taken by owner commits once their Turn holds no attempt commit (a narrow amendment of the #259 rule of ADR 0029).",
+      "summary": "An agent records a non-blocking observation (an issue outside its Task, an idea) with `notes add`: one immutable YAML file under the Specification's `.execution/notes/`, written through the broker operation `notes.add`, whose source (step, attempt, Session, Task; for an ad-hoc Session's Turn, the Session) the broker fills from the Turn's binding. Note registration is a capability of its own, independent of code modification, in every attempt scope and in the ad-hoc scope of a Specification's Session. Notes are not in the workflow snapshot, do not block a retry and are taken by owner commits once their Turn holds no attempt commit (a narrow amendment of the #259 rule of ADR 0029); an ad-hoc note follows the commit policy of the Specification's writes.",
       "related": [
         "adr.0026-agent-step-execution",
         "adr.0029-owner-commit-of-checkout-files",

@@ -15,7 +15,15 @@ function SpecificationAgentNotes({ specId, data }: SpecificationWorkSectionConte
     [data.taskGroups],
   );
 
-  return <AgentNotesSection specId={specId} taskTitles={taskTitles} />;
+  // Session titles too: a note from a conversation names its Session.
+  const sessionTitles = useMemo(
+    () => new Map(data.sessions.map((session): [string, string] => [session.id, session.title])),
+    [data.sessions],
+  );
+
+  return (
+    <AgentNotesSection specId={specId} taskTitles={taskTitles} sessionTitles={sessionTitles} />
+  );
 }
 
 export const notesUiModule: UiModule = {

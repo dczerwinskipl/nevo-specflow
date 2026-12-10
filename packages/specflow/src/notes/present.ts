@@ -1,10 +1,12 @@
-import type { AgentNote } from '@nevo/specflow-contracts/documents';
+import { isSessionNoteSource, type AgentNote } from '@nevo/specflow-contracts/documents';
 
 const targetOf = (note: AgentNote): string =>
   note.target.taskId === undefined ? 'Specification' : `Task ${note.target.taskId}`;
 
-const sourceOf = (note: AgentNote): string =>
-  `${note.source.taskId !== undefined ? `Task ${note.source.taskId}, ` : ''}step ${note.source.step} attempt ${String(note.source.attempt)}`;
+const sourceOf = ({ source }: AgentNote): string =>
+  isSessionNoteSource(source)
+    ? `Session ${source.sessionId} (a conversation outside a workflow step)`
+    : `${source.taskId !== undefined ? `Task ${source.taskId}, ` : ''}step ${source.step} attempt ${String(source.attempt)}`;
 
 /** One line per note of `notes list`. */
 export function noteListLines(notes: readonly AgentNote[]): string[] {

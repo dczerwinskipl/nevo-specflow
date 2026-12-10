@@ -4,6 +4,7 @@ import { Command, InvalidArgumentError, Option } from 'commander';
 
 import type { AgentBrokerTransport } from '../agent-broker/client';
 import { refuse, runBrokeredWrite } from '../agent-broker/routing';
+import { commitLine } from '../documents/present';
 import { readContentInput } from '../documents/content-input';
 import { runExecution, type ExecutionOutput } from '../execution-session';
 import { noteLines, noteListLines } from './present';
@@ -24,14 +25,15 @@ interface CommonOptions {
 
 /**
  * `nevo-specflow notes ...`: the agent notes of a Specification (ADR 0031). `add` records a note of
- * the running agent attempt through the Runtime's broker (only inside an agent Turn: the Engine fills
- * its source from the attempt); `list` and `read` are local reads.
+ * the running agent Turn through the Runtime's broker (only inside an agent Turn: an agent attempt's,
+ * or a Specification Session's ad-hoc Turn; the Engine fills its source from the Turn's binding);
+ * `list` and `read` are local reads.
  *
  * Exit codes: 0 success; 1 a refusal (`CODE: message` on stderr) or another failure; 2 a usage error.
  */
 export function createNotesCommand(context: NotesCommandContext): Command {
   const notes = new Command('notes').description(
-    'Agent notes of a Specification: non-blocking observations agent attempts record',
+    'Agent notes of a Specification: non-blocking observations agents record',
   );
   const common = (command: Command): Command =>
     command
@@ -41,9 +43,7 @@ export function createNotesCommand(context: NotesCommandContext): Command {
   common(
     notes
       .command('add')
-      .description(
-        'Record a non-blocking observation of this agent attempt (only inside an agent Turn)',
-      )
+      .description('Record a non-blocking observation for the owner (only inside an agent Turn)')
       .argument('<spec-id>', 'Specification UUID')
       .addOption(
         new Option('--kind <kind>', 'issue or idea')
@@ -82,7 +82,7 @@ export function createNotesCommand(context: NotesCommandContext): Command {
           context,
           options.json,
           'notes add',
-          '"nevo-specflow notes add" records a note of a running agent attempt; it runs only inside an agent Turn.',
+          '"nevo-specflow notes add" records a note of a running agent Turn; it runs only inside an agent Turn.',
         );
       }
 
@@ -104,7 +104,8 @@ export function createNotesCommand(context: NotesCommandContext): Command {
           const result = value.operation === 'notes.add' ? value.result : undefined;
 
           return [
-            `${result?.kind === 'replayed' ? 'Already recorded' : 'Recorded'} agent note ${result?.noteId ?? ''}. Continue your work; the note does not change your attempt.`,
+            `${result?.kind === 'replayed' ? 'Already recorded' : 'Recorded'} agent note ${result?.noteId ?? ''}. Continue your work; the note changes nothing else.`,
+            ...(result?.commit !== undefined ? [`Commit: ${commitLine(result.commit)}`] : []),
           ];
         },
       );

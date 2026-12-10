@@ -69,8 +69,9 @@ export interface BrokerDocuments {
 }
 
 /**
- * The Engine workflow use cases an agent attempt's Turn calls through the broker (Task drafts of its
- * producing step, its finish proposal), each as the Turn's owned execution with the binding's actor.
+ * The Engine workflow use cases a Turn calls through the broker (an attempt's Task drafts of its
+ * producing step and its finish proposal; any write Turn's agent notes), each as the Turn's owned
+ * execution with the binding's actor.
  */
 export interface BrokerWorkflow {
   createTask(
@@ -92,8 +93,8 @@ export interface BrokerWorkflow {
     input: AgentFinishProposalRequest,
   ): Promise<AgentFinishProposalResult>;
   /**
-   * An agent note of the bound attempt (ADR 0031), with `noteId` the request's derived operation id:
-   * the same request again replays the same note.
+   * An agent note of the Turn (ADR 0031): of its bound attempt, or of its Session for an ad-hoc Turn.
+   * `noteId` is the request's derived operation id: the same request again replays the same note.
    */
   addNote(
     binding: CapabilityBinding,
@@ -199,7 +200,7 @@ const CAPABILITY_REFUSALS = {
 export function createBrokerDispatcher(options: {
   registry: CapabilityRegistry;
   documents: BrokerDocuments;
-  /** The attempt scope's workflow writes; absent: those operations are unavailable. */
+  /** The workflow writes (an attempt's, and agent notes); absent: those operations are unavailable. */
   workflow?: BrokerWorkflow;
   /** Maps workflow refusals (the workflow routes' mapping). */
   refusalOf?: BrokerRefusalOf;

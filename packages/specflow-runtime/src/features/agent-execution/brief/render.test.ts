@@ -72,7 +72,7 @@ describe('agent brief', () => {
       Ask the documentation before searching the code for how something works or which rule applies: \`nevo-specflow docs search <question...>\` in your own words, \`nevo-specflow docs find <terms...>\` for known terms, then read what applies with \`nevo-specflow docs get <ref...> --content\`.
 
       ## Operations you may call in this Turn
-      Writes (Specification S1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`specs documents authoring\`.
+      Writes (Specification S1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`specs documents authoring\`, \`notes add\`.
       Reads: \`specs list\`, \`specs documents list\`, \`specs documents read\`, \`specs documents validate\`, \`tasks list\`, \`tasks inspect\`, \`workflow actions\`, \`workflow context\`, \`workflow brief\`, \`docs get\`, \`docs find\`, \`docs search\`.
       Other product CLI commands are refused. Each form follows under "Operation syntax".
 
@@ -193,7 +193,7 @@ describe('agent brief', () => {
         Ask the documentation before searching the code for how something works or which rule applies: \`nevo-specflow docs search <question...>\` in your own words, \`nevo-specflow docs find <terms...>\` for known terms, then read what applies with \`nevo-specflow docs get <ref...> --content\`.
 
         ## Operations you may call in this Turn
-        Writes (Specification S1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`specs documents authoring\`.
+        Writes (Specification S1): \`specs documents add\`, \`specs documents save\`, \`specs documents classify\`, \`specs documents authoring\`, \`notes add\`.
         Reads: \`specs list\`, \`specs documents list\`, \`specs documents read\`, \`specs documents validate\`, \`tasks list\`, \`tasks inspect\`, \`workflow actions\`, \`workflow context\`, \`workflow brief\`, \`docs get\`, \`docs find\`, \`docs search\`.
         Other product CLI commands are refused. Each form follows under "Operation syntax".
 

@@ -4116,7 +4116,9 @@
     },
     "source": {
       "task": "Z {{task}}: {{step}}, próba {{attempt}}",
-      "specification": "Z kroku {{step}}, próba {{attempt}}"
+      "specification": "Z kroku {{step}}, próba {{attempt}}",
+      "session": "Z rozmowy „{{session}}”",
+      "sessionUntitled": "Z rozmowy"
     },
     "target": {
       "task": "Dotyczy {{task}}",

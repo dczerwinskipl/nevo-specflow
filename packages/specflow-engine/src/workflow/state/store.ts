@@ -73,6 +73,12 @@ export interface ExecutionChange {
    * subject of its commit (`ExecutionStateCommits`). Not stored in the records.
    */
   readonly summary?: string;
+  /**
+   * The change's operation id (a UUID), also the id of its document operation and commit; absent: a
+   * new random one. An agent note's change takes the note id, so the note's commit can be read by
+   * the note (`readDocumentOperationStatus`), on a replay too. Only for an id no other change took.
+   */
+  readonly operationId?: string;
 }
 
 /** The content of a file: its sha256 and size, or `null` when it does not exist. */

@@ -4116,7 +4116,9 @@
     },
     "source": {
       "task": "From {{task}}: {{step}}, attempt {{attempt}}",
-      "specification": "From {{step}}, attempt {{attempt}}"
+      "specification": "From {{step}}, attempt {{attempt}}",
+      "session": "From the conversation “{{session}}”",
+      "sessionUntitled": "From a conversation"
     },
     "target": {
       "task": "About {{task}}",

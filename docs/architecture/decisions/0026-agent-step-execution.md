@@ -113,7 +113,9 @@ A write Turn of a Specification-associated Session that is not an agent attempt 
 conversation) may create, save and classify documents of its home Specification. The explicit
 `documents.authoring` operation also permits Draft/Ready declarations for registered text of that
 Specification (owner decision #232, 2026-12-03); it grants no Task document declaration or automatic
-completion. Task drafts and a finish need an attempt.
+completion. It may also record agent notes about that Specification (`notes.add`,
+[ADR 0031](0031-agent-notes.md), owner decision 2026-12-10). Task drafts and a finish need an
+attempt.
 
 ### Scope of an attempt
 

@@ -668,7 +668,7 @@ function createStore(
     }
 
     const journal = pendingJournal(specId, writes, {
-      operationId: randomUUID(),
+      operationId: change.operationId ?? randomUUID(),
       summary: change.summary ?? DEFAULT_CHANGE_SUMMARY,
     });
     const operationId = await publishCommitted(specId, folders, journal, () =>

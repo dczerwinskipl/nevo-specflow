@@ -2,7 +2,11 @@ import type { AgentNote } from '@nevo/specflow-contracts/documents';
 
 const actor = { archetype: 'implementer', provider: 'claude', model: 'claude-opus-5-5' };
 
-/** Two notes as agents record them: an issue about another Task and an idea about the whole Specification. */
+/**
+ * Three notes as agents record them: an issue about another Task and an idea about the whole
+ * Specification from workflow steps, and an issue from a conversation about the Specification (a
+ * Session outside any step: `session-review` is one of the Overview's Sessions).
+ */
 export const agentNotesFixture: readonly AgentNote[] = [
   {
     schemaVersion: 1,
@@ -41,5 +45,17 @@ export const agentNotesFixture: readonly AgentNote[] = [
     refs: [],
     createdAt: '2026-12-09T09:05:00.000Z',
     actor,
+  },
+  {
+    schemaVersion: 1,
+    id: '9c0d1e2f-3a4b-4c5d-8e6f-7a8b9c0d1e2f',
+    kind: 'issue',
+    title: 'The redirect allowlist accepts any subdomain',
+    body: 'The return URL check matches `*.example.com`, so a takeover of any subdomain becomes an open redirect.',
+    source: { kind: 'session', sessionId: 'session-review' },
+    target: { taskId: 'T-04' },
+    refs: [{ path: 'src/auth/return-url.ts', line: 7 }],
+    createdAt: '2026-12-09T10:20:00.000Z',
+    actor: { provider: 'claude', model: 'claude-opus-5-5' },
   },
 ];

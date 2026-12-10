@@ -5,7 +5,7 @@ import { admitAgentOperation, deriveAgentScope } from './scope';
 const scope = deriveAgentScope({ kind: 'ad-hoc', specId: 'S1' });
 
 describe('agent write scope', () => {
-  it('gives an ad-hoc Turn the documents of its home Specification only (D11b)', () => {
+  it('gives an ad-hoc Turn the documents of its home Specification and agent notes (D11b, ADR 0031)', () => {
     expect(scope).toEqual({
       kind: 'ad-hoc',
       specId: 'S1',
@@ -14,25 +14,29 @@ describe('agent write scope', () => {
         'documents.save',
         'documents.classify',
         'documents.authoring',
+        'notes.add',
       ],
     });
     expect(deriveAgentScope({ kind: 'ad-hoc', specId: 'S1' })).toEqual(scope);
   });
 
-  it.each(['documents.create', 'documents.save', 'documents.classify', 'documents.authoring'])(
-    'admits %s of the home Specification',
-    (operation) => {
-      expect(admitAgentOperation(scope, { operation, specId: 'S1' })).toEqual({
-        admitted: true,
-        operation,
-      });
-    },
-  );
+  it.each([
+    'documents.create',
+    'documents.save',
+    'documents.classify',
+    'documents.authoring',
+    'notes.add',
+  ])('admits %s of the home Specification', (operation) => {
+    expect(admitAgentOperation(scope, { operation, specId: 'S1' })).toEqual({
+      admitted: true,
+      operation,
+    });
+  });
 
   it.each([
     [{ operation: 'tasks.create', specId: 'S1' }, 'operation-not-in-scope', /may run only/],
     [{ operation: 'workflow.finish', specId: 'S1' }, 'operation-not-in-scope', /owner/],
-    [{ operation: 'notes.add', specId: 'S1' }, 'operation-not-in-scope', /may run only/],
+    [{ operation: 'notes.add', specId: 'S2' }, 'other-specification', /S1, not for S2/],
     [{ operation: 'documents.save', specId: 'S2' }, 'other-specification', /S1, not for S2/],
     [{ operation: 'documents.save', specId: 'S1', taskId: 'T1' }, 'task-not-in-scope', /Task T1/],
   ] as const)('refuses %o with an actionable reason', (target, reason, message) => {
@@ -88,8 +92,13 @@ describe('agent write scope', () => {
     ]);
   });
 
-  it('admits agent notes in every attempt scope, never in an ad-hoc Turn (ADR 0031)', () => {
-    for (const bound of [attempt(), attempt({ taskId: 'T1' }), attempt({ producesTasks: true })]) {
+  it('admits agent notes in every attempt scope and in an ad-hoc Turn, for its own Specification only (ADR 0031)', () => {
+    for (const bound of [
+      scope,
+      attempt(),
+      attempt({ taskId: 'T1' }),
+      attempt({ producesTasks: true }),
+    ]) {
       expect(admitAgentOperation(bound, { operation: 'notes.add', specId: 'S1' })).toEqual({
         admitted: true,
         operation: 'notes.add',
@@ -99,11 +108,6 @@ describe('agent write scope', () => {
         reason: 'other-specification',
       });
     }
-
-    expect(admitAgentOperation(scope, { operation: 'notes.add', specId: 'S1' })).toMatchObject({
-      admitted: false,
-      reason: 'operation-not-in-scope',
-    });
   });
 
   it.each([

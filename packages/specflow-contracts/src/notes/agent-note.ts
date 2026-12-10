@@ -5,6 +5,7 @@ import {
   AgentNoteSchema,
   AGENT_NOTES_LIST_MAX,
 } from '../documents/agent-note-files';
+import { CommitInfoSchema } from '../documents/operations';
 import { SpecIdSchema, TaskIdSchema } from '../identifiers';
 
 /**
@@ -12,11 +13,18 @@ import { SpecIdSchema, TaskIdSchema } from '../identifiers';
  * the agent's input live with the other stored files in `documents/agent-note-files.ts`.
  */
 
-/** `recorded`: a new note; `replayed`: the same request again, the stored note unchanged. */
+/**
+ * `recorded`: a new note; `replayed`: the same request again, the stored note unchanged. `commit`:
+ * for a note of a Session's ad-hoc Turn, the commit state of its own document operation as a document
+ * write reports it (`pending` while the queue commits it, `uncommitted` with automatic commits off,
+ * `committed`, `failed`); absent for an attempt's note (its attempt commit takes it) and when Git is
+ * off.
+ */
 export const AddAgentNoteResultSchema = Type.Object(
   {
     noteId: AgentNoteIdSchema,
     kind: Type.Union([Type.Literal('recorded'), Type.Literal('replayed')]),
+    commit: Type.Optional(CommitInfoSchema),
   },
   { additionalProperties: false },
 );

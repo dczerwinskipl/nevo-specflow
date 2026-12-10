@@ -214,13 +214,17 @@ Derived by the Engine (`workflow/agent/scope/`), enforced by the broker:
 
 | Turn                                         | Writes                                                                                                                                                                                                                                                            |
 | -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ad-hoc` (an associated Session, no attempt) | `documents.create`, `documents.save`, `documents.classify`, `documents.authoring` of the home Specification                                                                                                                                                       |
+| `ad-hoc` (an associated Session, no attempt) | `documents.create`, `documents.save`, `documents.classify`, `documents.authoring` of the home Specification; `notes.add`                                                                                                                                          |
 | `attempt`                                    | documents of the subject (a Task subject: its Task's documents only); `tasks.create`, `tasks.edit`, `tasks.remove` and the documents of the step's Task drafts only when the step declares `produces: tasks`; `workflow.finish` of the bound attempt; `notes.add` |
 
 `notes.add` records an agent note ([ADR 0031](../decisions/0031-agent-notes.md)): a capability of
-its own, independent of code modification, in every attempt scope and never ad-hoc. The broker
-passes its operation id as the note id; the Engine fills the note's source (step, attempt, Session,
-Task) and actor from the binding and the run's active attempt.
+its own, independent of code modification, in every attempt scope and in the ad-hoc scope (a Session
+without a Specification has no capability at all). The broker passes its operation id as the note
+id; the Engine fills the note's source and actor from the binding: an attempt's step, attempt,
+Session and Task (from the run's active attempt), or an ad-hoc Turn's Session alone
+(`{kind: session, sessionId}`). An attempt's note goes with its attempt commit; an ad-hoc note is
+committed by the commit policy like the Session's document writes, and the `notes.add` result
+carries its commit state (`commit`).
 
 A Task drafted in an attempt is recorded with origin `produced` by that step and attempt; an agent
 edits, removes and rewrites the documents of only the drafts its step produced, in any attempt of

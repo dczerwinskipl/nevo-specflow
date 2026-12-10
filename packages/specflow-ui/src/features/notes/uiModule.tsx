@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
 import { contributeTo, type UiModule } from '../../app/ui-modules/contracts';
 import { specificationWorkSections, type SpecificationWorkSectionContext } from '../specs';
+import { AgentNotesPreview } from './contributions/specification-work/AgentNotesPreview';
 import { AgentNotesSection } from './contributions/specification-work/AgentNotesSection';
+import { useAgentNotesMockSource } from './page/NotesSource';
 
 function SpecificationAgentNotes({ specId, data }: SpecificationWorkSectionContext) {
   // Task titles from the workspace the Overview already read: no read per Task.
@@ -20,6 +22,18 @@ function SpecificationAgentNotes({ specId, data }: SpecificationWorkSectionConte
     () => new Map(data.sessions.map((session): [string, string] => [session.id, session.title])),
     [data.sessions],
   );
+
+  // MOCK (#350 S2): a story's notes with their state show the preview; otherwise today's section.
+  const mock = useAgentNotesMockSource();
+  if (mock) {
+    return (
+      <AgentNotesPreview
+        specId={specId}
+        entries={mock.entries}
+        names={{ taskTitles, sessionTitles }}
+      />
+    );
+  }
 
   return (
     <AgentNotesSection specId={specId} taskTitles={taskTitles} sessionTitles={sessionTitles} />

@@ -14,6 +14,7 @@ import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { createSpecFlowRouter } from '../../../app/router';
 import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModules';
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
+import type { AppLocale } from '../../../i18n';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices } from '../../../services';
 import type { DocumentApi } from '../../documents/api';
@@ -129,10 +130,15 @@ const paths: Record<ControlCenterPage, string> = {
 export function ControlCenterApp({
   scenario,
   page = 'overview',
+  path,
+  locale,
   notes,
 }: {
   readonly scenario: ControlCenterScenario;
   readonly page?: ControlCenterPage;
+  /** An address of its own instead of the page's (the Notes mock's routes). */
+  readonly path?: string;
+  readonly locale?: AppLocale;
   /** The agent notes the Runtime answers; absent: none. */
   readonly notes?: readonly AgentNote[];
 }) {
@@ -144,32 +150,36 @@ export function ControlCenterApp({
     [scenario, notes],
   );
 
-  return <RoutedSpecificationApp source={source} page={page} />;
+  return <RoutedSpecificationApp source={source} page={page} path={path} locale={locale} />;
 }
 
 /** The routed application on the Overview or the Tasks page, over a faked Runtime source. */
 export function RoutedSpecificationApp({
   source,
   page = 'overview',
+  path,
+  locale = 'en',
 }: {
   readonly source: ControlCenterSource;
   readonly page?: ControlCenterPage;
+  readonly path?: string;
+  readonly locale?: AppLocale;
 }) {
   const setup = useMemo(() => {
     const query = createSpecFlowQueryClient();
     query.setDefaultOptions({ queries: { retry: false }, mutations: { retry: false } });
     const router = createSpecFlowRouter(
-      createMemoryHistory({ initialEntries: [paths[page]] }),
+      createMemoryHistory({ initialEntries: [path ?? paths[page]] }),
       services(source),
     );
 
     return { query, router };
-  }, [source, page]);
+  }, [source, page, path]);
 
   return (
     <QueryClientProvider client={setup.query}>
       <UiModulesProvider modules={builtInUiModuleRegistry}>
-        <StoryLocalization locale="en">
+        <StoryLocalization locale={locale}>
           <RouterProvider router={setup.router} />
         </StoryLocalization>
       </UiModulesProvider>

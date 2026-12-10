@@ -27,6 +27,13 @@ const specificationViews = [
     icon: productIcons.document.collection,
   },
   {
+    // MOCK (#350 S2): agent notes, after Documents (design S2 "Routing").
+    id: 'notes',
+    to: '/specs/$specId/notes',
+    labelKey: 'specification.viewNotes',
+    icon: productIcons.note.collection,
+  },
+  {
     id: 'changes',
     to: '/specs/$specId/changes',
     labelKey: 'specification.changesHeading',

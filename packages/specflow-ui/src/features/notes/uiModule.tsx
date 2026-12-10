@@ -1,29 +1,25 @@
 import { useMemo } from 'react';
 import { contributeTo, type UiModule } from '../../app/ui-modules/contracts';
 import { specificationWorkSections, type SpecificationWorkSectionContext } from '../specs';
-import { AgentNotesSection } from './contributions/specification-work/AgentNotesSection';
+import { AgentNotesPreview } from './contributions/specification-work/AgentNotesPreview';
 
 function SpecificationAgentNotes({ specId, data }: SpecificationWorkSectionContext) {
-  // Task titles from the workspace the Overview already read: no read per Task.
-  const taskTitles = useMemo(
-    () =>
-      new Map(
+  // Task and Session titles from the workspace the Overview already read: no read per Task.
+  const names = useMemo(
+    () => ({
+      taskTitles: new Map(
         data.taskGroups.flatMap((group) =>
           group.tasks.map((task): [string, string] => [task.id, task.title]),
         ),
       ),
-    [data.taskGroups],
+      sessionTitles: new Map(
+        data.sessions.map((session): [string, string] => [session.id, session.title]),
+      ),
+    }),
+    [data.taskGroups, data.sessions],
   );
 
-  // Session titles too: a note from a conversation names its Session.
-  const sessionTitles = useMemo(
-    () => new Map(data.sessions.map((session): [string, string] => [session.id, session.title])),
-    [data.sessions],
-  );
-
-  return (
-    <AgentNotesSection specId={specId} taskTitles={taskTitles} sessionTitles={sessionTitles} />
-  );
+  return <AgentNotesPreview specId={specId} names={names} />;
 }
 
 export const notesUiModule: UiModule = {

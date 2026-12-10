@@ -6,7 +6,7 @@ import type {
   TaskListQuery,
   TaskListResponse,
 } from '@nevo/specflow-contracts/specs/workspace';
-import type { AgentNote, ArchetypeCatalogue } from '@nevo/specflow-contracts/documents';
+import type { ArchetypeCatalogue } from '@nevo/specflow-contracts/documents';
 import type { WorkflowActionProjection, WorkflowHistory } from '@nevo/specflow-contracts/workflow';
 import { createFixtureSpecsOverviewApi } from '../../../../test-support/specs/overview/api';
 import { createAuthStore } from '../../../auth/store';
@@ -14,10 +14,12 @@ import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { createSpecFlowRouter } from '../../../app/router';
 import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModules';
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
+import type { AppLocale } from '../../../i18n';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices } from '../../../services';
 import type { DocumentApi } from '../../documents/api';
-import { agentNoteListOf } from '../../notes/agentNotes.stories-support';
+import type { AgentNotesApi } from '../../notes/read-model';
+import { createFixtureAgentNotesApi } from '../../notes/page/noteEntries.stories-support';
 import type { CheckoutGitApi } from '../../git/read-model';
 import { SPEC } from '../execution/projections.stories-support';
 import { authoringApi, taskDocumentApi } from '../pages/ProjectTaskAuthoring.stories-support';
@@ -48,8 +50,8 @@ export interface ControlCenterSource {
   readonly catalogue?: ArchetypeCatalogue;
   /** The checkout's Git (the Repository block); absent: Git is off. */
   readonly git?: CheckoutGitApi;
-  /** The agent notes of the Specification; absent: none. */
-  readonly notes?: readonly AgentNote[];
+  /** The agent notes of the Specification (their list read and the owner's changes); absent: none. */
+  readonly notes?: AgentNotesApi;
 }
 
 const never = () => new Promise<never>(() => undefined);
@@ -104,9 +106,7 @@ function services(source: ControlCenterSource) {
     },
     documentApi: source.documents ?? taskDocumentApi,
     ...(source.git ? { checkoutGitApi: source.git } : {}),
-    agentNotesApi: {
-      list: () => Promise.resolve(agentNoteListOf(source.notes ?? [])),
-    },
+    agentNotesApi: source.notes ?? createFixtureAgentNotesApi([]),
     ...(source.catalogue
       ? {
           projectDocumentsApi: {
@@ -129,12 +129,17 @@ const paths: Record<ControlCenterPage, string> = {
 export function ControlCenterApp({
   scenario,
   page = 'overview',
+  path,
+  locale,
   notes,
 }: {
   readonly scenario: ControlCenterScenario;
   readonly page?: ControlCenterPage;
-  /** The agent notes the Runtime answers; absent: none. */
-  readonly notes?: readonly AgentNote[];
+  /** An address of its own instead of the page's (the Notes page's routes). */
+  readonly path?: string;
+  readonly locale?: AppLocale;
+  /** The agent notes the Runtime answers and changes; absent: none. */
+  readonly notes?: AgentNotesApi;
 }) {
   const source = useMemo(
     () => ({
@@ -144,32 +149,36 @@ export function ControlCenterApp({
     [scenario, notes],
   );
 
-  return <RoutedSpecificationApp source={source} page={page} />;
+  return <RoutedSpecificationApp source={source} page={page} path={path} locale={locale} />;
 }
 
 /** The routed application on the Overview or the Tasks page, over a faked Runtime source. */
 export function RoutedSpecificationApp({
   source,
   page = 'overview',
+  path,
+  locale = 'en',
 }: {
   readonly source: ControlCenterSource;
   readonly page?: ControlCenterPage;
+  readonly path?: string;
+  readonly locale?: AppLocale;
 }) {
   const setup = useMemo(() => {
     const query = createSpecFlowQueryClient();
     query.setDefaultOptions({ queries: { retry: false }, mutations: { retry: false } });
     const router = createSpecFlowRouter(
-      createMemoryHistory({ initialEntries: [paths[page]] }),
+      createMemoryHistory({ initialEntries: [path ?? paths[page]] }),
       services(source),
     );
 
     return { query, router };
-  }, [source, page]);
+  }, [source, page, path]);
 
   return (
     <QueryClientProvider client={setup.query}>
       <UiModulesProvider modules={builtInUiModuleRegistry}>
-        <StoryLocalization locale="en">
+        <StoryLocalization locale={locale}>
           <RouterProvider router={setup.router} />
         </StoryLocalization>
       </UiModulesProvider>

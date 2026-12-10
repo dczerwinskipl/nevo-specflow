@@ -112,6 +112,7 @@
     "noChangesNotice": "No changed files recorded for this view.",
     "viewOverview": "Overview",
     "viewDocuments": "Documents",
+    "viewNotes": "Notes",
     "viewSessions": "Sessions",
     "viewRepository": "Repository",
     "historyAriaLabel": "Activity history",
@@ -2868,6 +2869,8 @@
       "finish": "Finish step",
       "return": "Return to earlier step",
       "finishKept": "Your finish is kept: result, feedback and artifacts stay as you left them. Finish step continues it.",
+      "operationCommitFailed": "{{done}} Its commit failed ({{reason}}): the change is saved, but not committed, and the specification cannot be closed until it is. Retry the commit with “nevo-specflow specs documents retry {{operationId}}”.",
+      "operationCommitRecovery": "{{done}} Its commit failed ({{reason}}) and needs recovery: the change is saved, but not committed, and the specification cannot be closed until it is. A retry is not possible. Check the operation with “nevo-specflow specs documents status {{operationId}}”, then recover it with “nevo-specflow specs documents recover {{operationId}}” and --resume, --adopt or --abandon.",
       "postActionFailed": "{{done}} Its workflow state was not committed ({{code}}): it stays uncommitted. Commit it in Repository → Commit; otherwise Close includes it.",
       "postActionAttemptCommit": "The change is saved, but its commit waits for the agent’s work in this specification to be committed first. Retry that commit; the next commit then takes this change too.",
       "postActionHeld": "{{done}} {{edited}} changed outside SpecFlow after SpecFlow wrote it, so the files of its Task, and of Tasks added or removed since, stay uncommitted; the rest of the workflow state is committed. Commit those files in Repository → Commit; otherwise Close includes them.",
@@ -4114,18 +4117,162 @@
       "issue": "Issue",
       "idea": "Idea"
     },
-    "source": {
-      "task": "From {{task}}: {{step}}, attempt {{attempt}}",
-      "specification": "From {{step}}, attempt {{attempt}}",
-      "session": "From the conversation “{{session}}”",
-      "sessionUntitled": "From a conversation"
+    "refs": "Places in the repository",
+    "status": {
+      "open": "Open",
+      "openAgain": "Open again",
+      "conflict": "Conflict",
+      "done": "Done",
+      "rejected": "Rejected"
     },
-    "target": {
-      "task": "About {{task}}",
-      "specification": "About the Specification"
+    "filter": {
+      "open": "Open",
+      "done": "Done",
+      "rejected": "Rejected",
+      "all": "All"
     },
-    "showDetails": "Show details",
-    "hideDetails": "Hide details",
-    "refs": "Places in the repository"
+    "resolution": {
+      "implemented": "Implemented",
+      "task-created": "Task created",
+      "task-updated": "Task updated",
+      "already-addressed": "Already addressed"
+    },
+    "page": {
+      "filter": "Show notes",
+      "specification": "Specification",
+      "sourceAttempt": "{{step}}, attempt {{attempt}}",
+      "sourceAttemptTask": "{{task}}: {{step}}, attempt {{attempt}}",
+      "sourceSession": "Agent conversation “{{session}}”",
+      "sourceSessionUntitled": "Agent conversation",
+      "byAttempt": "{{step}}, attempt {{attempt}}",
+      "bySession": "Agent in a conversation",
+      "byAt": "{{author}}, {{time}}",
+      "emptyAll": "No agent notes yet",
+      "emptyAllHelp": "Agents record a note when they notice an issue or have an idea outside their work. Notes appear here.",
+      "emptyFilter": {
+        "open": "No open notes.",
+        "done": "No done notes.",
+        "rejected": "No rejected notes."
+      },
+      "showAll_one": "Show all ({{count}})",
+      "showAll_few": "Show all ({{count}})",
+      "showAll_many": "Show all ({{count}})",
+      "showAll_other": "Show all ({{count}})",
+      "noteTitle": "Note",
+      "noNoteTitle": "No note selected",
+      "noNoteHelp": "Choose a note in the list to see it here.",
+      "observation": "Observation",
+      "relatedTo": "Related to",
+      "source": "Source",
+      "recorded": "Recorded",
+      "resolution": "Resolution",
+      "history": "History",
+      "outcome": "Outcome",
+      "outcomeDone": "Done: {{resolution}}",
+      "reason": "Reason",
+      "task": "Task",
+      "by": "By",
+      "places": "Places",
+      "loadFailed": "The notes could not be loaded.",
+      "loading": "Loading notes"
+    },
+    "reopened": {
+      "title": "Needs handling again",
+      "cancelled": "Task “{{task}}” was cancelled, so the resolution that relied on it no longer holds.",
+      "removed": "Task {{task}} was removed, so the resolution that relied on it no longer holds.",
+      "was": "Earlier: {{resolution}} by {{by}}."
+    },
+    "conflict": {
+      "title": "Changed in two places",
+      "body": "This note was changed independently in two places, and the two changes were later merged:",
+      "decision": "The note needs a new decision."
+    },
+    "history": {
+      "recorded": "Recorded",
+      "resolved": "Resolved: {{resolution}}",
+      "rejected": "Rejected",
+      "reopened": "Reopened",
+      "retargeted": "Moved to {{target}}"
+    },
+    "actions": {
+      "label": "Note actions",
+      "resolve": "Resolve",
+      "reject": "Reject",
+      "reopen": "Reopen",
+      "retarget": "Change target",
+      "specificationEnded": "The specification has ended; its notes can no longer be changed."
+    },
+    "dialog": {
+      "note": "Note: {{title}}",
+      "resolve": {
+        "title": "Resolve note",
+        "description": "Say how the note was handled. Agents working on its target see the resolution.",
+        "submit": "Resolve"
+      },
+      "reject": {
+        "title": "Reject note",
+        "description": "The note is closed without action, and agents no longer see it. You can reopen it later.",
+        "submit": "Reject"
+      },
+      "reopen": {
+        "title": "Reopen note",
+        "description": "The note becomes open again, and agents working on what it is about see it again.",
+        "submit": "Reopen"
+      },
+      "retarget": {
+        "title": "Change target",
+        "description": {
+          "open": "Moving a note does not close it. It stays open, and agents working on what it is about then see it.",
+          "done": "The note stays done. Only what it is about changes.",
+          "rejected": "The note stays rejected. Only what it is about changes."
+        },
+        "submit": "Change target"
+      },
+      "kindLabel": "How was it handled?",
+      "kinds": {
+        "implemented": "Fixed in code.",
+        "task-created": "A new Task was created to address it.",
+        "task-updated": "An existing Task's scope was updated to cover it.",
+        "already-addressed": "Nothing more to do: it was handled already."
+      },
+      "noTasks": "Not available: the specification has no Task that is not cancelled.",
+      "taskLabel": "Task",
+      "taskPlaceholder": "Choose a Task",
+      "taskCreatedHint": "The Task created to address this note.",
+      "taskUpdatedHint": "The Task whose scope now covers this note.",
+      "targetLabel": "Related to",
+      "wholeSpecification": "Whole specification",
+      "reason": "Reason",
+      "reasonOptional": "Reason (optional)",
+      "reasonHint": "Required. Kept in the note's history and shown to agents.",
+      "reasonHintOptional": "Kept in the note's history.",
+      "kindRequired": "Choose how the note was handled.",
+      "taskRequired": "Choose the Task.",
+      "sameTarget": "The note is already related to this. Choose another target.",
+      "reasonRequired": "Enter a reason.",
+      "cancelledHint": "Cancelled Tasks cannot be chosen.",
+      "failed": {
+        "stateChanged": "The note changed in the meantime.",
+        "stateChangedHelp": "Its current status is shown again. Close this dialog and check it before you change it.",
+        "notFound": "The note or the Task no longer exists.",
+        "unconfirmed": "The change could not be confirmed; it may have been saved. You can press the button again safely: the same change is repeated, never made twice.",
+        "generic": "The note could not be changed.",
+        "taskNotOpen": "The change was not accepted: the chosen Task is no longer open (it was cancelled or removed after this dialog opened), or the note cannot take any more changes.",
+        "attemptCommitRequired": "The agent’s work in this specification is not committed yet, so its notes cannot change. Retry that commit on the specification’s Overview, then try again."
+      }
+    },
+    "preview": {
+      "counts_one": "{{count}} open · {{total}} total",
+      "counts_few": "{{count}} open · {{total}} total",
+      "counts_many": "{{count}} open · {{total}} total",
+      "counts_other": "{{count}} open · {{total}} total",
+      "all": "All notes"
+    },
+    "done": {
+      "resolve": "The note is resolved.",
+      "reject": "The note is rejected.",
+      "reopen": "The note is open again.",
+      "retarget": "The note’s target is changed."
+    }
   }
 }

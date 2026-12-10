@@ -113,6 +113,8 @@ describe('message catalogues', () => {
       // "{{group}} · {{window}}" / "{{group}}, {{window}}": a model group's limit window.
       'sessions.limits.groupWindow',
       'sessions.limits.spokenGroupWindow',
+      // "{{author}}, {{time}}": who changed an agent note and when.
+      'agentNotes.page.byAt',
     ]);
     const identical = plKeys.filter(
       (key) =>

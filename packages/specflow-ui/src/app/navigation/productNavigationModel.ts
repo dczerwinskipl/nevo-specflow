@@ -27,6 +27,13 @@ const specificationViews = [
     icon: productIcons.document.collection,
   },
   {
+    // Agent notes, after Documents (ADR 0032); no count: notes are not attention items.
+    id: 'notes',
+    to: '/specs/$specId/notes',
+    labelKey: 'specification.viewNotes',
+    icon: productIcons.note.collection,
+  },
+  {
     id: 'changes',
     to: '/specs/$specId/changes',
     labelKey: 'specification.changesHeading',

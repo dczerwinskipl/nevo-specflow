@@ -8,6 +8,8 @@ import {
   type AgentNoteResolution,
 } from '@nevo/specflow-contracts/documents';
 import { formatRelativeTime, useNow } from '../../../shared/operations/panel/relativeTime';
+import { personLabel } from '../../tasks/execution/presentation';
+import { useViewer } from '../../tasks/execution/useViewer';
 import { isConflict } from './noteEntries';
 
 /** `src/a.ts:12-18`: where a note points, as the agent named it. */
@@ -31,6 +33,7 @@ export interface NoteNames {
 export function useNoteText({ taskTitles, sessionTitles }: NoteNames) {
   const { t, i18n } = useTranslation();
   const now = useNow();
+  const viewer = useViewer();
   /** A Task's current title; else the title a change stored (a removed Task); else its id. */
   const taskName = (taskId: string, stored?: string) => taskTitles.get(taskId) ?? stored ?? taskId;
   const dateTime = new Intl.DateTimeFormat(i18n.language, {
@@ -90,7 +93,8 @@ export function useNoteText({ taskTitles, sessionTitles }: NoteNames) {
       case 'session':
         return t('agentNotes.page.bySession');
       case 'owner':
-        return t('agentNotes.page.byOwner');
+        // A person as the sibling histories name them: "you" for the viewer, else their id.
+        return personLabel(t, by.actorId, viewer);
     }
   };
 
@@ -105,9 +109,15 @@ export function useNoteText({ taskTitles, sessionTitles }: NoteNames) {
     author,
     resolution,
     time: (iso: string) => dateTime.format(new Date(iso)),
-    /** The row's date: how long ago the note last changed, as the Sessions rows say it. */
+    /**
+     * The row's date: how long ago the note last changed, as the Sessions rows say it. None for a
+     * note open again: its reopen is derived (no stored change, no date), and `changedAt` is the
+     * earlier resolution's, which next to "Open again" would read as the reopen's.
+     */
     changed: (entry: AgentNoteEntry) =>
-      formatRelativeTime(entry.state.changedAt, now, i18n.language) ?? '',
+      entry.state.reopened
+        ? undefined
+        : formatRelativeTime(entry.state.changedAt, now, i18n.language),
   };
 }
 

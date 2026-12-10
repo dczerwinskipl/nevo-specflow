@@ -87,6 +87,7 @@ export function NoteDetails({
   titleAs = 'h3',
   specEnded = false,
   onAction,
+  commitNote,
 }: {
   readonly entry: AgentNoteEntry;
   readonly text: NoteText;
@@ -96,6 +97,8 @@ export function NoteDetails({
   /** The Specification has ended: no actions, one line saying why. */
   readonly specEnded?: boolean;
   readonly onAction: (kind: NoteActionKind) => void;
+  /** What the owner's commit after a change of this note left to say, under its actions. */
+  readonly commitNote?: ReactNode;
 }) {
   const { t } = useTranslation();
   const labels = useMarkdownLabels();
@@ -250,6 +253,8 @@ export function NoteDetails({
           </Button>
         </div>
       )}
+
+      {commitNote}
 
       {/* A closed note answers "how was it handled" first (owner, 2026-12-10). */}
       {closed ? (

@@ -33,13 +33,15 @@ No polling.
 
 ## Layout and navigation
 
-- Desktop: the Documents page's two panes. The list (filter, rows) in Primary, its cap widened to
-  400 px (the shared 25 % share decides below it); the note in Secondary. Without a note in the
+- Desktop: the Documents page's two panes. The list (filter, rows) in Primary with the Documents
+  tree's 360 px cap; the note in Secondary. The owner asked for the list 40–60 px wider, which the
+  shared workspace rules out: below about 1710 px the pane is the shared split's 25 % share, which
+  the cap does not reach, and no other share exists, so Notes keeps its sibling's geometry. Without a note in the
   address the list's first note is shown. No notes at all: one pane with a short explanation.
 - Phone: the list is a peer area (hamburger); a note is a stacked screen with the header Back, which
   returns to the list with its filter and its scroll position.
 - The filter (`status`, default Open) is the Sessions list's segmented control with counts: **Open**,
-  **Done**, **Rejected**, **All**. Where the options do not fit one row (320 px, Polish) they wrap.
+  **Done**, **Rejected**, **All**, labels short enough to fit one row in both languages.
   An empty filter says so with **Show all (N)**. A list that cannot be read shows the Sessions list's
   alert with **Retry**.
 
@@ -47,7 +49,8 @@ No polling.
 
 The same row on the page and in the Overview preview: the kind's mark (issue or idea, named by its
 tooltip and to assistive technology), the title, `status · relative date of the latest change` and
-what the note is about (a Task's title or **Specification**). Where the note came from is in the
+what the note is about (a Task's title or **Specification**). An **Open again** row has no date: its
+reopen is derived (no stored change), and the stored date is the earlier resolution's. Where the note came from is in the
 details only.
 
 ## Statuses
@@ -59,11 +62,13 @@ with outcomes that disagree) count as Open. A fork whose outcomes agree keeps th
 ## Details
 
 Kind and status, the title; the **Needs handling again** banner (the Task and the earlier
-resolution) or the **Changed in two places** banner (both changes); the actions, near the top; for a
-done or rejected note **Resolution** (outcome, reason, Task, who and when) before **Observation**,
-otherwise Observation first; Related to, Source, Recorded; **History** (Recorded and every stored
-change with its author and time). A derived reopen is not a stored change, so it is told only in the
-banner and the status, never as a dated history entry. No commit is shown.
+resolution) or the **Changed in two places** banner (both changes, made independently and later
+merged); the actions, near the top; for a done or rejected note **Resolution** (outcome, reason,
+Task, who and when) before **Observation**, otherwise Observation first; Related to, Source,
+Recorded; **History** (Recorded and every stored change with its author and time). A person is
+named as elsewhere in SpecFlow: "You" for the viewer, else their id. A derived reopen is not a
+stored change, so it is told only in the banner and the status, never as a dated history entry. No
+commit is shown.
 
 ## Actions
 
@@ -72,8 +77,12 @@ target** (`spec.manage`). Each opens a dialog: a reason is required for Resolve,
 optional for Change target. Resolve asks how the note was handled; Task created and Task updated ask
 for the Task, never a cancelled one (the field says so), and are unavailable, with the reason, when
 the Specification has no Task that is not cancelled. Change target never changes the status. A
-refused or unconfirmed change is explained in the dialog, which keeps what was entered; the same
-request repeated after a lost answer is replayed, not applied twice. On an ended Specification the
+refused change is explained in the dialog by its reason (the note changed, the Task is no longer
+open, the Specification ended or is busy, the agent's work awaits its commit, the project lock),
+with what was entered kept. A change whose answer was lost says so and that pressing again is safe:
+the same request is replayed, not applied twice. While a change is being sent the dialog cannot be
+dismissed. When the owner's commit after a change fails or holds files back, the note says so under
+its actions, as the Task's Now block does. On an ended Specification the
 actions are replaced by one line saying why.
 
 After a change the note stays shown with its new status, its address naming it (as an open document

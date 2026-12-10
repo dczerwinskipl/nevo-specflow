@@ -6,6 +6,9 @@ import type {
   AgentNoteEventChange,
 } from '@nevo/specflow-contracts/documents';
 import type { AgentNoteListResponse, ChangeAgentNoteResult } from '@nevo/specflow-contracts/notes';
+import { HttpClientError } from '@nevo/http-client';
+import type { PostActionResult } from '@nevo/specflow-contracts/workflow';
+import { ApiError } from '../../../api';
 import type { AgentNotesApi } from '../api';
 
 /*
@@ -377,9 +380,18 @@ export function agentNoteListOf(entries: readonly AgentNoteEntry[]): AgentNoteLi
  * Runtime folds them for the simple cases a story exercises (a resolve or reject of an open note, a
  * reopen, a retarget). `failList`: every list read fails (the load-error state).
  */
+export interface FixtureAgentNotesOptions {
+  /** Every list read fails. */
+  readonly failList?: boolean;
+  /** Every change is refused with this Runtime code (409). */
+  readonly refuseChange?: string;
+  /** What the owner's commit after a change reports (`postActions`). */
+  readonly postActions?: readonly PostActionResult[];
+}
+
 export function createFixtureAgentNotesApi(
   initial: readonly AgentNoteEntry[],
-  { failList = false }: { readonly failList?: boolean } = {},
+  { failList = false, refuseChange, postActions }: FixtureAgentNotesOptions = {},
 ): AgentNotesApi {
   let entries = [...initial];
 
@@ -389,6 +401,20 @@ export function createFixtureAgentNotesApi(
         ? Promise.reject(new Error('The notes could not be read (story).'))
         : Promise.resolve(agentNoteListOf(entries)),
     change: (_specId, noteId, { action, body }) => {
+      if (refuseChange) {
+        return Promise.reject(
+          new ApiError({
+            kind: 'conflict',
+            operation: `notes.${action}`,
+            outcome: 'not-applied',
+            retryable: false,
+            status: 409,
+            code: refuseChange,
+            cause: new HttpClientError(refuseChange, { kind: 'http', status: 409 }),
+          }),
+        );
+      }
+
       const at = new Date().toISOString();
       const { requestId, ...fields } = body;
       const index = entries.findIndex((entry) => entry.note.id === noteId);
@@ -437,6 +463,7 @@ export function createFixtureAgentNotesApi(
         eventId: stored.id,
         kind: 'recorded',
         state: next.state,
+        ...(postActions ? { postActions: [...postActions] } : {}),
       };
 
       return Promise.resolve(result);

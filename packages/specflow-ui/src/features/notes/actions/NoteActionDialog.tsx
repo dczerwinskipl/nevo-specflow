@@ -30,6 +30,7 @@ import {
 } from '@nevo/specflow-contracts/documents';
 import { isApiError } from '../../../api';
 import { apiErrorCode, writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
+import { refusalMessageKey, taskRefusalOf } from '../../tasks/authoring/refusal';
 import { focusInitial } from '../../tasks/execution/focusInitial';
 import type { NoteActionKind } from '../page/NoteDetails';
 import type { NoteChangeInput } from './useNoteChange';
@@ -53,19 +54,34 @@ const fieldOrder = ['kind', 'task', 'target', 'reason'] as const;
 const focusableIn = (field: string) =>
   `[data-note-field="${field}"]:is(textarea, button), [data-note-field="${field}"] [role="radio"]:not([data-disabled])`;
 
-/** The refusals of a note change the dialog explains in its own words (ADR 0032). */
-const refusalKeys = {
+/**
+ * The refusals of a note change the dialog explains in its own words (ADR 0032): the note's state,
+ * a note or Task gone, the chosen Task no longer open (cancelled or removed since the dialog
+ * opened: the only input the dialog cannot check itself), and the agent's uncommitted work (whose
+ * Retry commit is on the Overview, not here).
+ */
+const noteRefusalKeys = {
   WORKFLOW_NOTE_STATE_INVALID: 'agentNotes.dialog.failed.stateChanged',
+  WORKFLOW_STATE_CONFLICT: 'agentNotes.dialog.failed.stateChanged',
   WORKFLOW_SPECIFICATION_ENDED: 'agentNotes.actions.specificationEnded',
   WORKFLOW_SUBJECT_NOT_FOUND: 'agentNotes.dialog.failed.notFound',
+  WORKFLOW_INPUT_INVALID: 'agentNotes.dialog.failed.taskNotOpen',
+  WORKFLOW_ATTEMPT_COMMIT_REQUIRED: 'agentNotes.dialog.failed.attemptCommitRequired',
 } as const;
 
+/**
+ * Why a refused change did not happen: the note's own refusals, else the Task authoring mapping
+ * shared by the Specification's writes (busy while an agent works, the project lock, …).
+ */
 const refusalKeyOf = (error: Error) => {
   const code = apiErrorCode(error);
+  if (code === undefined) {
+    return undefined;
+  }
 
-  return code !== undefined && code in refusalKeys
-    ? refusalKeys[code as keyof typeof refusalKeys]
-    : undefined;
+  return code in noteRefusalKeys
+    ? noteRefusalKeys[code as keyof typeof noteRefusalKeys]
+    : refusalMessageKey(taskRefusalOf(error));
 };
 
 export interface NoteActionDialogProps {
@@ -104,8 +120,16 @@ export function NoteActionDialog({
   const { t } = useTranslation();
   const open = action !== null && entry !== undefined;
 
+  // Not dismissible while the change is pending (as the Sessions dialogs): its answer then always
+  // belongs to the dialog in view, never to a note chosen since.
+  const changeOpen = (next: boolean) => {
+    if (next || !pending) {
+      onOpenChange(next);
+    }
+  };
+
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent closeLabel={t('common.close')} onOpenAutoFocus={focusInitial}>
         {open && specEnded ? (
           <EndedBody action={action} onDone={() => onOpenChange(false)} />
@@ -160,11 +184,13 @@ function EndedBody({
 /** Why the change did not happen: a refusal in the dialog's words, else the failure's kind. */
 function ChangeFailure({ error }: { readonly error: Error }) {
   const { t } = useTranslation();
-  const refusal = refusalKeyOf(error);
-  const title = refusal
-    ? t(refusal)
-    : writeOutcomeUnknown(error)
-      ? t('agentNotes.dialog.failed.unconfirmed')
+  // A lost answer first: pressing again repeats the same change (replayed, never applied twice).
+  const unconfirmed = writeOutcomeUnknown(error);
+  const refusal = unconfirmed ? undefined : refusalKeyOf(error);
+  const title = unconfirmed
+    ? t('agentNotes.dialog.failed.unconfirmed')
+    : refusal
+      ? t(refusal)
       : isApiError(error)
         ? t(`apiErrors.kind.${error.kind}.title`)
         : t('agentNotes.dialog.failed.generic');
@@ -292,7 +318,7 @@ function ActionBody({
           {error ? <ChangeFailure error={error} /> : null}
 
           {action === 'resolve' ? (
-            <Field invalid={Boolean(shown(errors.kind))}>
+            <Field invalid={Boolean(shown(errors.kind))} controlId={`${formId}-kind-group`}>
               <Typography as="p" variant="label-md" id={`${formId}-kind`}>
                 {t('agentNotes.dialog.kindLabel')}
               </Typography>
@@ -300,6 +326,9 @@ function ActionBody({
                 data-note-field="kind"
                 aria-labelledby={`${formId}-kind`}
                 aria-required
+                // The group takes no Field wiring of its own: its error is linked here.
+                aria-invalid={shown(errors.kind) ? true : undefined}
+                aria-describedby={shown(errors.kind) ? `${formId}-kind-group-error` : undefined}
                 value={kind}
                 onValueChange={(value) => setKind(value as AgentNoteResolution)}
               >
@@ -406,7 +435,7 @@ function ActionBody({
         </form>
       </DialogBody>
       <DialogFooter>
-        <Button variant="secondary" onClick={onCancel}>
+        <Button variant="secondary" disabled={pending} onClick={onCancel}>
           {t('common.cancel')}
         </Button>
         <Button type="submit" form={formId} disabled={pending}>

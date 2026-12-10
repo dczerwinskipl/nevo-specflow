@@ -10,6 +10,7 @@ import {
   closedNoteEntries,
   conflictNote,
   createFixtureAgentNotesApi,
+  type FixtureAgentNotesOptions,
   implementedNote,
   longNote,
   mixedNoteEntries,
@@ -42,12 +43,38 @@ interface NotesStoryArgs {
   readonly scenario?: ControlCenterScenario;
   /** Every list read fails. */
   readonly loadError?: boolean;
+  /** Every change is refused with this code. */
+  readonly refuseChange?: string;
+  /** The owner's commit after a change fails. */
+  readonly commitFailed?: boolean;
 }
 
-function NotesStory({ notes, path, locale, scenario = 'waiting', loadError }: NotesStoryArgs) {
+const failedCommit = [
+  {
+    action: 'commit-execution-state',
+    status: 'failed',
+    code: 'GIT_COMMAND_FAILED',
+    message: 'git commit failed (story).',
+  },
+] as const satisfies FixtureAgentNotesOptions['postActions'];
+
+function NotesStory({
+  notes,
+  path,
+  locale,
+  scenario = 'waiting',
+  loadError,
+  refuseChange,
+  commitFailed,
+}: NotesStoryArgs) {
   const api = useMemo(
-    () => createFixtureAgentNotesApi(notesSets[notes], { failList: loadError }),
-    [notes, loadError],
+    () =>
+      createFixtureAgentNotesApi(notesSets[notes], {
+        failList: loadError,
+        refuseChange,
+        postActions: commitFailed ? failedCommit : undefined,
+      }),
+    [notes, loadError, refuseChange, commitFailed],
   );
 
   return <ControlCenterApp scenario={scenario} path={path} locale={locale} notes={api} />;
@@ -74,12 +101,15 @@ type Story = StoryObj<typeof meta>;
 const wait = { timeout: 10_000 };
 const phone = { viewport: { value: 'mobile2', isRotated: false } };
 
+/**
+ * The page has rendered: its note when one is named (the split pane's h3, or the stacked screen's
+ * h1, where the page's "Notes" h1 is not rendered), else the list's "Notes" h1.
+ */
 const pageReady = async (canvasElement: HTMLElement, noteTitle?: string) => {
   const canvas = within(canvasElement);
-  await canvas.findByRole('heading', { name: 'Notes', level: 1 }, wait);
-  if (noteTitle) {
-    await canvas.findByRole('heading', { name: noteTitle }, wait);
-  }
+  await (noteTitle
+    ? canvas.findByRole('heading', { name: noteTitle }, wait)
+    : canvas.findByRole('heading', { name: 'Notes', level: 1 }, wait));
 };
 
 const openDialog = async (canvasElement: HTMLElement, action: string) => {
@@ -234,6 +264,68 @@ export const ResolveTasksUnavailable: Story = {
   },
 };
 
+/** Reject asks for a reason; the note closes without action. */
+export const RejectDialog: Story = {
+  tags: ['contract'],
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, openNote.note.title);
+    const dialog = await openDialog(canvasElement, 'Reject');
+    await within(dialog).findByText(/closed without action/);
+  },
+};
+
+const fillResolve = async (canvasElement: HTMLElement) => {
+  const dialog = await openDialog(canvasElement, 'Resolve');
+  await userEvent.click(within(dialog).getByRole('radio', { name: /Implemented/ }));
+  await userEvent.type(within(dialog).getByRole('textbox'), 'Refresh is limited to 10 a minute.');
+  await userEvent.click(within(dialog).getByRole('button', { name: 'Resolve' }));
+
+  return dialog;
+};
+
+/**
+ * The Specification ended after the page was read: the Runtime refuses, the dialog says why and
+ * keeps what was entered.
+ */
+export const RefusedSpecificationEnded: Story = {
+  tags: ['contract'],
+  args: { refuseChange: 'WORKFLOW_SPECIFICATION_ENDED' },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, openNote.note.title);
+    const dialog = await fillResolve(canvasElement);
+    await within(dialog).findByText(
+      'The specification has ended; its notes can no longer be changed.',
+      {},
+      wait,
+    );
+    await expect(within(dialog).getByRole('textbox')).toHaveValue(
+      'Refresh is limited to 10 a minute.',
+    );
+  },
+};
+
+/** An agent works on the Specification: the shared refusal sentence, not a generic conflict. */
+export const RefusedBusy: Story = {
+  tags: ['contract'],
+  args: { refuseChange: 'WORKFLOW_SPECIFICATION_BUSY' },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, openNote.note.title);
+    const dialog = await fillResolve(canvasElement);
+    await within(dialog).findByText(/busy with another change/, {}, wait);
+  },
+};
+
+/** The owner's commit after a change failed: said by the note's actions, not silent. */
+export const CommitFailed: Story = {
+  tags: ['contract'],
+  args: { commitFailed: true },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, openNote.note.title);
+    await fillResolve(canvasElement);
+    await within(canvasElement).findByText(/The note is resolved\. .*stays uncommitted/, {}, wait);
+  },
+};
+
 /** Change target on an open note: it stays open; agents working on the new target see it. */
 export const RetargetDialog: Story = {
   tags: ['contract'],
@@ -325,6 +417,18 @@ export const PhoneDetailsBack: Story = {
         '[data-slot="scroll-area-viewport"], [data-radix-scroll-area-viewport]',
       );
     await expect(restored?.scrollTop ?? 0).toBe(top);
+  },
+};
+
+/** Resolve on the stacked screen: the dialog with its Task picker at phone width. */
+export const PhoneResolveDialog: Story = {
+  tags: ['contract'],
+  globals: phone,
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, openNote.note.title);
+    const dialog = await openDialog(canvasElement, 'Resolve');
+    await userEvent.click(within(dialog).getByRole('radio', { name: /Task created/ }));
+    await within(dialog).findByText(/The Task created to address this note\./);
   },
 };
 

@@ -18,10 +18,21 @@ const NOT_APPLICABLE = new Set(['git-disabled', 'auto-commit-on']);
  * nothing left to commit). Each note points to Repository → Commit for the rest. Nothing for a
  * commit that took everything.
  */
-export function CommitResultNote({ result }: { readonly result: CommitResult }) {
+export function CommitResultNote(
+  props:
+    | { readonly result: CommitResult }
+    /** Another owner write that reports its commit (a note change): its own "done" sentence. */
+    | { readonly postActions: readonly PostAction[]; readonly done: string },
+) {
   const { t } = useTranslation();
-  const done = t(`workflowExecution.now.postActionDone.${result.action}`);
-  const { postActions } = result;
+  const { postActions, done, kind } =
+    'result' in props
+      ? {
+          postActions: props.result.postActions,
+          done: t(`workflowExecution.now.postActionDone.${props.result.action}`),
+          kind: props.result.action,
+        }
+      : { postActions: props.postActions, done: props.done, kind: undefined };
   const failed = postActions.filter(
     (action): action is FailedPostAction => action.status === 'failed',
   );
@@ -37,7 +48,7 @@ export function CommitResultNote({ result }: { readonly result: CommitResult }) 
   );
   // A Retry commit that made no commit says so (its result shows no commit and nothing held).
   const nothingCommitted =
-    result.action === 'retry' &&
+    kind === 'retry' &&
     failed.length === 0 &&
     held.length === 0 &&
     !noOperation &&

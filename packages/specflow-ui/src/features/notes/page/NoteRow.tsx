@@ -7,9 +7,9 @@ import type { NoteText } from './useNoteText';
 /**
  * One note in a list (the Notes page, the Overview preview), simplified by the owner: its kind's mark
  * (named by its tooltip and to assistive technology, no "Issue"/"Idea" text), its title (opens the
- * note), `status · when it last changed`, and what it is about (a Task or the Specification). Where
- * it came from is in the details only. No disclosure: the details are the note's own pane. Inside a
- * `TooltipProvider`.
+ * note), `status · when it last changed` (no date for a derived reopen), and what it is about (a
+ * Task or the Specification). Where it came from is in the details only. No disclosure: the details
+ * are the note's own pane. Inside a `TooltipProvider`.
  */
 export function NoteRow({
   entry,
@@ -27,6 +27,7 @@ export function NoteRow({
 }) {
   const { note, state } = entry;
   const kind = text.kind(note);
+  const changed = text.changed(entry);
 
   return (
     <OperationalRow
@@ -61,7 +62,7 @@ export function NoteRow({
       onPrimaryClick={() => onOpen(note.id)}
       selected={selected}
       factsLayout="inline"
-      compactFacts={[text.status(entry), text.changed(entry)]}
+      compactFacts={changed === undefined ? [text.status(entry)] : [text.status(entry), changed]}
       supporting={text.target(state.target.taskId)}
       dataAttributes={{ 'data-agent-note': note.id, 'aria-current': selected ? 'true' : undefined }}
     />

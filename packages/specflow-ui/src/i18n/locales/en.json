@@ -4144,7 +4144,6 @@
       "sourceSessionUntitled": "Agent conversation",
       "byAttempt": "{{step}}, attempt {{attempt}}",
       "bySession": "Agent in a conversation",
-      "byOwner": "You",
       "byAt": "{{author}}, {{time}}",
       "emptyAll": "No agent notes yet",
       "emptyAllHelp": "Agents record a note when they notice an issue or have an idea outside their work. Notes appear here.",
@@ -4183,7 +4182,7 @@
     },
     "conflict": {
       "title": "Changed in two places",
-      "body": "Two different changes were made at the same time in different places (for example in two worktrees) and then merged:",
+      "body": "This note was changed independently in two places, and the two changes were later merged:",
       "decision": "The note needs a new decision."
     },
     "history": {
@@ -4254,8 +4253,10 @@
         "stateChanged": "The note changed in the meantime.",
         "stateChangedHelp": "Its current status is shown again. Close this dialog and check it before you change it.",
         "notFound": "The note or the Task no longer exists.",
-        "unconfirmed": "The change could not be confirmed.",
-        "generic": "The note could not be changed."
+        "unconfirmed": "The change could not be confirmed; it may have been saved. You can press the button again safely: the same change is repeated, never made twice.",
+        "generic": "The note could not be changed.",
+        "taskNotOpen": "The change was not accepted: the chosen Task is no longer open (it was cancelled or removed after this dialog opened), or the note cannot take any more changes.",
+        "attemptCommitRequired": "The agent’s work in this specification is not committed yet, so its notes cannot change. Retry that commit on the specification’s Overview, then try again."
       }
     },
     "preview": {
@@ -4264,6 +4265,12 @@
       "counts_many": "{{count}} open · {{total}} total",
       "counts_other": "{{count}} open · {{total}} total",
       "all": "All notes"
+    },
+    "done": {
+      "resolve": "The note is resolved.",
+      "reject": "The note is rejected.",
+      "reopen": "The note is open again.",
+      "retarget": "The note’s target is changed."
     }
   }
 }

@@ -4144,7 +4144,6 @@
       "sourceSessionUntitled": "Rozmowa z agentem",
       "byAttempt": "{{step}}, próba {{attempt}}",
       "bySession": "Agent w rozmowie",
-      "byOwner": "Ty",
       "byAt": "{{author}}, {{time}}",
       "emptyAll": "Nie ma jeszcze notatek agentów",
       "emptyAllHelp": "Agent zapisuje notatkę, gdy zauważy problem albo ma pomysł spoza swojej pracy. Notatki pojawią się tutaj.",
@@ -4183,7 +4182,7 @@
     },
     "conflict": {
       "title": "Zmieniona w dwóch miejscach",
-      "body": "W tym samym czasie w dwóch miejscach (np. w dwóch kopiach roboczych) wprowadzono różne zmiany, które potem połączono:",
+      "body": "Tę notatkę zmieniono niezależnie w dwóch miejscach, a obie zmiany potem połączono:",
       "decision": "Notatka wymaga nowej decyzji."
     },
     "history": {
@@ -4254,8 +4253,10 @@
         "stateChanged": "Notatka zmieniła się w międzyczasie.",
         "stateChangedHelp": "Jej aktualny status jest już widoczny. Zamknij to okno i sprawdź go, zanim ją zmienisz.",
         "notFound": "Notatka lub zadanie już nie istnieje.",
-        "unconfirmed": "Nie udało się potwierdzić zmiany.",
-        "generic": "Nie udało się zmienić notatki."
+        "unconfirmed": "Nie udało się potwierdzić zmiany; mogła zostać zapisana. Możesz bezpiecznie nacisnąć przycisk ponownie: ta sama zmiana zostanie powtórzona, nigdy nie wykonana dwa razy.",
+        "generic": "Nie udało się zmienić notatki.",
+        "taskNotOpen": "Zmiany nie przyjęto: wybrane zadanie nie jest już otwarte (anulowano je lub usunięto po otwarciu tego okna) albo notatka nie może przyjąć więcej zmian.",
+        "attemptCommitRequired": "Praca agenta w tej specyfikacji nie jest jeszcze zacommitowana, więc jej notatki nie mogą się zmienić. Ponów tamten commit w Przeglądzie specyfikacji, a potem spróbuj ponownie."
       }
     },
     "preview": {
@@ -4264,6 +4265,12 @@
       "counts_many": "{{count}} otwartych · łącznie {{total}}",
       "counts_other": "{{count}} otwartej · łącznie {{total}}",
       "all": "Wszystkie notatki"
+    },
+    "done": {
+      "resolve": "Notatka jest rozwiązana.",
+      "reject": "Notatka jest odrzucona.",
+      "reopen": "Notatka jest znowu otwarta.",
+      "retarget": "Zmieniono, czego dotyczy notatka."
     }
   }
 }

@@ -28,6 +28,8 @@ import {
   treePaneTextClassName,
 } from '../../../shared/document-tree/treePane';
 import { productIcons } from '../../../shared/product-icons';
+import type { PostAction } from '../../tasks/execution/commitResult';
+import { CommitResultNote } from '../../tasks/execution/CommitResultNote';
 import { NoteActionDialog, type NoteDialogTask } from '../actions/NoteActionDialog';
 import { useNoteChange, type NoteChangeInput } from '../actions/useNoteChange';
 import { NoteDetails, type NoteActionKind } from './NoteDetails';
@@ -35,8 +37,12 @@ import { NoteRow } from './NoteRow';
 import { NOTE_FILTERS, filterCounts, filterNotes, type AgentNoteFilter } from './noteEntries';
 import { useNoteText, type NoteNames } from './useNoteText';
 
-/** The list pane's cap: the Documents tree's 360 px widened (owner, 2026-12-10) for note titles. */
-const LIST_MAX_PX = 400;
+/**
+ * The list pane's cap, the Documents tree's. The owner asked for 40–60 px more, but below about
+ * 1710 px the pane is the shared split's 25 % share, which the cap does not reach (no other share
+ * exists in the shared workspace), so the Notes list keeps its sibling's geometry.
+ */
+const LIST_MAX_PX = 360;
 
 export interface NotesPageProps {
   readonly specId: string;
@@ -139,20 +145,34 @@ function NotesWorkspace({
   };
 
   const change = useNoteChange(specId);
+  // What the owner's commit after the latest change left to say (failed, held back), shown by that
+  // note's actions as the sibling owner writes show theirs, until the next action is opened.
+  const [committed, setCommitted] = useState<{
+    noteId: string;
+    action: NoteActionKind;
+    postActions: readonly PostAction[];
+  }>();
   const openAction = (kind: NoteActionKind) => {
     if (!shown) {
       return;
     }
 
     change.reset();
+    setCommitted(undefined);
     setRequest({ kind, noteId: shown.note.id });
   };
 
+  // The dialog cannot be dismissed while its change is pending (as the Sessions dialogs), so the
+  // success always belongs to the dialog the owner is looking at.
   const submit = (input: NoteChangeInput) =>
     change.mutate(input, {
-      // Per call: a late answer never closes a dialog opened since for another note.
-      onSuccess: () => {
-        setRequest((current) => (current?.noteId === input.noteId ? undefined : current));
+      onSuccess: (result) => {
+        setRequest(undefined);
+        setCommitted({
+          noteId: input.noteId,
+          action: input.action,
+          postActions: result.postActions ?? [],
+        });
         onKeepNote(input.noteId);
       },
     });
@@ -183,6 +203,14 @@ function NotesWorkspace({
             titleAs={titleAs}
             specEnded={specEnded}
             onAction={openAction}
+            commitNote={
+              committed?.noteId === shown.note.id ? (
+                <CommitResultNote
+                  postActions={committed.postActions}
+                  done={t(`agentNotes.done.${committed.action}`)}
+                />
+              ) : null
+            }
           />
         </AppWorkspaceBody>
       </AppContent>
@@ -243,16 +271,9 @@ function NotesWorkspace({
                       aria-label={t('agentNotes.page.filter')}
                       value={filter}
                       onValueChange={(value) => onFilterChange(value as AgentNoteFilter)}
-                      // Where the labels with their counts do not fit one row (narrow, Polish),
-                      // the options wrap to a second row instead of overlapping or cutting a count.
-                      className="flex w-full flex-wrap"
                     >
                       {NOTE_FILTERS.map((value) => (
-                        <SegmentedControl.Item
-                          key={value}
-                          value={value}
-                          className="min-w-max px-1.5"
-                        >
+                        <SegmentedControl.Item key={value} value={value}>
                           <span>{t(`agentNotes.filter.${value}`)}</span>
                           <span className="ml-1 text-content-muted">{count[value]}</span>
                         </SegmentedControl.Item>

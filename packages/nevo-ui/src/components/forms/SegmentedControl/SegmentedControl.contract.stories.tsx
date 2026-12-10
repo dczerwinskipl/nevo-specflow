@@ -93,13 +93,14 @@ export const FitResizeAndKeyboardContract: Story = {
   render: () => <FitResizeFixture />,
   play: async ({ canvas, userEvent }) => {
     const group = canvas.getByRole('radiogroup');
+    const layout = (): string | undefined => group.dataset.segmentedControlLayout;
     const layouts: string[] = [];
     const observer = new MutationObserver(() =>
       layouts.push(group.dataset.segmentedControlLayout ?? ''),
     );
     observer.observe(group, { attributeFilter: ['data-segmented-control-layout'] });
     await nextFrames();
-    assert(group.dataset.segmentedControlLayout === 'row', 'A wide control should be one row.');
+    assert(layout() === 'row', 'A wide control should be one row.');
 
     const [open, done, rejected, all] = canvas.getAllByRole('radio');
     assert(open && done && rejected && all, 'The fixture should render four items.');
@@ -110,10 +111,7 @@ export const FitResizeAndKeyboardContract: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Narrow' }));
     await nextFrames();
     await nextFrames();
-    assert(
-      group.dataset.segmentedControlLayout === 'columns',
-      'A narrow control should use two columns.',
-    );
+    assert(layout() === 'columns', 'A narrow control should use two columns.');
     done.focus();
     await userEvent.keyboard('{ArrowDown}');
     assert(document.activeElement === rejected, 'ArrowDown should keep the linear order.');
@@ -128,7 +126,7 @@ export const FitResizeAndKeyboardContract: Story = {
     await nextFrames();
     await nextFrames();
     observer.disconnect();
-    assert(group.dataset.segmentedControlLayout === 'row', 'Widening should return to one row.');
+    assert(layout() === 'row', 'Widening should return to one row.');
     assert(
       layouts.join(',') === 'columns,row',
       `The layout should change once each way, not oscillate (saw ${layouts.join(',')}).`,

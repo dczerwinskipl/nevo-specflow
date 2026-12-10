@@ -44,7 +44,7 @@ async function openBrief(canvasElement: HTMLElement) {
     canvas.getByText('Draft Tasks that together cover the solution, each one verifiable.'),
   ).toBeVisible();
   await expect(canvas.queryByText(/untrusted|Rules/)).toBeNull();
-  await userEvent.click(canvas.getByRole('button', { name: 'Zobacz pełny brief' }));
+  await userEvent.click(canvas.getByRole('button', { name: 'Zobacz wysłany brief' }));
   const body = within(document.body);
   await expect(
     await body.findByRole('region', { name: 'Przekazanie z poprzedniego kroku' }),

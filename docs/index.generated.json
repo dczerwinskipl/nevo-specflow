@@ -5329,6 +5329,37 @@
       ]
     },
     {
+      "id": "ideas.specflow-ui.overview-work-orchestration",
+      "type": "engineering",
+      "title": "Specification and Task Overview — Work orchestration and context recovery",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration.md",
+      "read_when": [
+        "designing Specification or Task Overview",
+        "redesigning NOW, workflow navigation or related resource previews"
+      ],
+      "summary": "Owner dogfooding evidence and a selected main-plus-secondary design direction for mobile-first work orchestration, context recovery and task focus.",
+      "related": [
+        "ideas.specflow-ui",
+        "product.specflow.ui.specification-overview",
+        "product.specflow.ui.specification-sessions"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "mobile",
+        "dogfooding",
+        "information-architecture",
+        "sessions",
+        "tasks"
+      ]
+    },
+    {
       "id": "ideas.specflow-ui.storybook-rework",
       "type": "engineering",
       "title": "Storybook rework — open follow-ups",

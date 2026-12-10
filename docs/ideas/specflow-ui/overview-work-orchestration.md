@@ -1,11 +1,11 @@
 ---
 id: ideas.specflow-ui.overview-work-orchestration
-type: idea
+type: engineering
 title: Specification and Task Overview — Work orchestration and context recovery
 status: draft
 scope: specflow
-areas: [ui, workflow, sessions, tasks]
-tags: [overview, now, mobile, dogfooding, information-architecture]
+areas: [ui, workflow]
+tags: [overview, now, mobile, dogfooding, information-architecture, sessions, tasks]
 read_when:
   - designing Specification or Task Overview
   - redesigning NOW, workflow navigation or related resource previews
@@ -44,32 +44,32 @@ How can I give feedback and iterate?
 
 ### Interview findings (owner observations, not speculative requirements)
 
-| Observation | Consequence |
-| --- | --- |
-| Returns to Specification Overview after hours/days; often opens last chat to check what happened | Overview is the orchestration and context recovery home |
-| Wants last actual completed work, who did it and where (session or manually) | Aggregate specification and descendant tasks, not just parent workflow |
-| Wants to return to ad hoc sessions too | Sessions are core content; avoid duplicate entries for one session |
-| Wants current position and next options; purpose/transition conditions useful while learning project/workflow | Discoverable workflow inspector/management, details on demand |
-| Trusts plan/dependencies and generally starts tasks in order | Recommend eligible work in plan order, not scheduling UI |
-| Started tasks awaiting another step take priority over new tasks; several may be ready for review | Top 2–3 next-work suggestions, remainder accessible |
-| Does not want model configuration warnings in ordinary manual execution | Distinguish manual choice from real block or automation failure |
-| Trusts agent results about 90% of the time; occasionally inspected code changes on GitHub | Optional result inspection; future Git changes linked to actual execution |
-| Scanned API proposals/examples before breakdown, did not routinely review documents at approvals; quick doc review/annotation missing | Documents available, document-review UX separate |
-| Task scope unclear; metadata description vs task.md; did not know where to add requirements referencing a note | Verify authority/editing path; make actual scope accessible |
-| Dedicated Tasks page used only because navigation led there | Test grouped full list on Overview vs preview; no premature route removal |
-| Dedicated Sessions page used intentionally for historical reviews and notes; task/spec attribution unclear | Keep full sessions view and add associated sessions to Task Overview |
-| Notes collected from agent findings, then fed into follow-up breakdown | Related notes matter; no evidence for a new notes inbox in NOW |
-| Task Overview gives focus on one task, scope, result and feedback; simple Implement → Review can be controlled from spec | Shared execution grammar, not identical content; test iterative UX workflow |
-| Would like all results of several tasks, not yet tested because single write agent | Extensible results access; no unread mechanism or parallel execution requirement |
-| Task Back often leads to Tasks list instead of Overview | Respect origin, preserve relevant scroll/selection |
-| Finished task session should offer return to spec (usually primary) and task | Explicit destinations without losing more urgent valid actions |
-| Corrected commits several times; missing push/revert; mismatch of newline handling fixed but commit error lacked explanation | Repository is operational secondary content, concrete diagnostics/repair links |
-| Often scrolled to Sessions, to Git when needed | Reduce height above sessions; direct links from blockers |
-| Did not know workflow state operations were under ellipsis; inconsistent add/menu between Tasks and Sessions | Discoverable management and common section header pattern |
-| Handoff message looked final before session creation/navigation finished | Visible pending state, distinguish actual terminal result |
-| Step 9/10 felt nearly done despite implementation remaining; otherwise likes bars | Distinguish special task execution phase; avoid false effort percentages |
-| Ignored long wait-step description and confusing automatic transition line | Details on demand; waiting explanation only when useful |
-| No need for pre-launch extra instruction input, no multi-spec feedback, no other gate-blocker experience | Do not expand based on untested needs |
+| Observation                                                                                                                           | Consequence                                                                      |
+| ------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Returns to Specification Overview after hours/days; often opens last chat to check what happened                                      | Overview is the orchestration and context recovery home                          |
+| Wants last actual completed work, who did it and where (session or manually)                                                          | Aggregate specification and descendant tasks, not just parent workflow           |
+| Wants to return to ad hoc sessions too                                                                                                | Sessions are core content; avoid duplicate entries for one session               |
+| Wants current position and next options; purpose/transition conditions useful while learning project/workflow                         | Discoverable workflow inspector/management, details on demand                    |
+| Trusts plan/dependencies and generally starts tasks in order                                                                          | Recommend eligible work in plan order, not scheduling UI                         |
+| Started tasks awaiting another step take priority over new tasks; several may be ready for review                                     | Top 2–3 next-work suggestions, remainder accessible                              |
+| Does not want model configuration warnings in ordinary manual execution                                                               | Distinguish manual choice from real block or automation failure                  |
+| Trusts agent results about 90% of the time; occasionally inspected code changes on GitHub                                             | Optional result inspection; future Git changes linked to actual execution        |
+| Scanned API proposals/examples before breakdown, did not routinely review documents at approvals; quick doc review/annotation missing | Documents available, document-review UX separate                                 |
+| Task scope unclear; metadata description vs task.md; did not know where to add requirements referencing a note                        | Verify authority/editing path; make actual scope accessible                      |
+| Dedicated Tasks page used only because navigation led there                                                                           | Test grouped full list on Overview vs preview; no premature route removal        |
+| Dedicated Sessions page used intentionally for historical reviews and notes; task/spec attribution unclear                            | Keep full sessions view and add associated sessions to Task Overview             |
+| Notes collected from agent findings, then fed into follow-up breakdown                                                                | Related notes matter; no evidence for a new notes inbox in NOW                   |
+| Task Overview gives focus on one task, scope, result and feedback; simple Implement → Review can be controlled from spec              | Shared execution grammar, not identical content; test iterative UX workflow      |
+| Would like all results of several tasks, not yet tested because single write agent                                                    | Extensible results access; no unread mechanism or parallel execution requirement |
+| Task Back often leads to Tasks list instead of Overview                                                                               | Respect origin, preserve relevant scroll/selection                               |
+| Finished task session should offer return to spec (usually primary) and task                                                          | Explicit destinations without losing more urgent valid actions                   |
+| Corrected commits several times; missing push/revert; mismatch of newline handling fixed but commit error lacked explanation          | Repository is operational secondary content, concrete diagnostics/repair links   |
+| Often scrolled to Sessions, to Git when needed                                                                                        | Reduce height above sessions; direct links from blockers                         |
+| Did not know workflow state operations were under ellipsis; inconsistent add/menu between Tasks and Sessions                          | Discoverable management and common section header pattern                        |
+| Handoff message looked final before session creation/navigation finished                                                              | Visible pending state, distinguish actual terminal result                        |
+| Step 9/10 felt nearly done despite implementation remaining; otherwise likes bars                                                     | Distinguish special task execution phase; avoid false effort percentages         |
+| Ignored long wait-step description and confusing automatic transition line                                                            | Details on demand; waiting explanation only when useful                          |
+| No need for pre-launch extra instruction input, no multi-spec feedback, no other gate-blocker experience                              | Do not expand based on untested needs                                            |
 
 ## 2. Selected design direction (owner decision, 2026-12-10)
 
@@ -78,17 +78,17 @@ column, preserving access to all information. Sessions stay in main.
 Documents and Notes may be secondary; include them there in the next mockup,
 not as an immutable rule. Do not label columns Main/Secondary in production.
 
-| Resource | Specification | Task |
-| --- | --- | --- |
-| Identity and relevant summary/scope | Main / header | Main / header |
-| NOW | Main | Main |
-| Sessions | Main | Main |
-| Tasks | Main | Not applicable |
-| Documents | Secondary candidate | Secondary candidate |
-| Notes | Secondary candidate | Secondary candidate |
-| Context / dependencies | Secondary if applicable | Secondary |
-| Repository | Secondary | Secondary at actual checkout scope |
-| Technical metadata | Secondary | Secondary |
+| Resource                            | Specification           | Task                               |
+| ----------------------------------- | ----------------------- | ---------------------------------- |
+| Identity and relevant summary/scope | Main / header           | Main / header                      |
+| NOW                                 | Main                    | Main                               |
+| Sessions                            | Main                    | Main                               |
+| Tasks                               | Main                    | Not applicable                     |
+| Documents                           | Secondary candidate     | Secondary candidate                |
+| Notes                               | Secondary candidate     | Secondary candidate                |
+| Context / dependencies              | Secondary if applicable | Secondary                          |
+| Repository                          | Secondary               | Secondary at actual checkout scope |
+| Technical metadata                  | Secondary               | Secondary                          |
 
 If a secondary resource actually needs action (e.g. Git blocker, missing gate
 document), surface the actionable cause and direct repair link in NOW, not the
@@ -145,6 +145,7 @@ No weighted effort percentages without evidence. Cancelled tasks must be
 labeled according to actual terminal rules.
 
 Render eligible task work with priority:
+
 1. Actual owner decisions and real blockers.
 2. Running work with session access.
 3. Started tasks eligible for the next step (e.g. Review).
@@ -241,23 +242,23 @@ attention discovery elsewhere and all permission/read-failure distinctions.
 
 Map to real projections; do not invent commands or states in the product.
 
-| State | Operative content |
-| --- | --- |
-| Draft / not started / ready | Actual first/next step; valid approval/start |
-| Missing default but manual available | Ready, select during launch |
-| Creating session / starting | Pending label, prevent duplicate launch |
-| Agent working / stopping | Executor, session, elapsed time, valid stop |
-| Owner working | Manual continue/finish; not needs-you |
-| Waiting for answer | Reason and direct question/session |
-| Confirmation required | Outcome, evidence, confirm/reject and next transition |
-| Changes requested | Feedback and corrective action |
-| Interrupted / failed | Known cause and valid resume/retry |
-| Unknown outcome | Truthful uncertainty; no unsafe retry |
-| Task execution | Zero/some/many eligible; active; none runnable; all settled |
-| Gate / Git blocker | Cause, direct repair, actual operation error |
-| On hold / escalated | Reason and real allowed decisions |
-| Terminal / abandoned | Actual outcome, valid close/history |
-| Stale / loading / forbidden / disabled | Distinct truthful status; no false empty or stale controls |
+| State                                  | Operative content                                           |
+| -------------------------------------- | ----------------------------------------------------------- |
+| Draft / not started / ready            | Actual first/next step; valid approval/start                |
+| Missing default but manual available   | Ready, select during launch                                 |
+| Creating session / starting            | Pending label, prevent duplicate launch                     |
+| Agent working / stopping               | Executor, session, elapsed time, valid stop                 |
+| Owner working                          | Manual continue/finish; not needs-you                       |
+| Waiting for answer                     | Reason and direct question/session                          |
+| Confirmation required                  | Outcome, evidence, confirm/reject and next transition       |
+| Changes requested                      | Feedback and corrective action                              |
+| Interrupted / failed                   | Known cause and valid resume/retry                          |
+| Unknown outcome                        | Truthful uncertainty; no unsafe retry                       |
+| Task execution                         | Zero/some/many eligible; active; none runnable; all settled |
+| Gate / Git blocker                     | Cause, direct repair, actual operation error                |
+| On hold / escalated                    | Reason and real allowed decisions                           |
+| Terminal / abandoned                   | Actual outcome, valid close/history                         |
+| Stale / loading / forbidden / disabled | Distinct truthful status; no false empty or stale controls  |
 
 ## 6. Verified implementation entry points
 

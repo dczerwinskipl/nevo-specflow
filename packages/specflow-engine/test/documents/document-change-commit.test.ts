@@ -371,6 +371,50 @@ describe('Engine commit port: document-change (real Git)', () => {
     ]);
     expect(foreign[0]!.state).toBe('foreign');
   }, 120000);
+
+  it('matches committed blobs for tracked CRLF files when .gitattributes later adds text=auto eol=lf', async () => {
+    const { root, engine } = await project();
+    const commits = createGitCommitPort(engine);
+
+    // 1. Commit a CRLF file before .gitattributes exists so the index stores i/crlf.
+    await write(root, 'src/legacy.cs', 'class A {}\r\n');
+    git(root, 'add', 'src/legacy.cs');
+    commitStaged(root, 'add legacy crlf file');
+
+    // 2. Introduce `.gitattributes` with `text=auto eol=lf` without renormalizing existing files.
+    await write(root, '.gitattributes', '* text=auto eol=lf\n');
+    git(root, 'add', '.gitattributes');
+    commitStaged(root, 'add gitattributes');
+
+    // Unchanged tracked CRLF file must still report working === head.
+    const unchanged = await commits.pathFacts(root, ['src/legacy.cs']);
+    expect(unchanged[0]!.head).not.toBeNull();
+    expect(unchanged[0]!.working).toBe(unchanged[0]!.head);
+
+    // 3. Edit the file while preserving CRLF and commit via the Engine commit port.
+    await write(root, 'src/legacy.cs', 'class A { int X; }\r\n');
+    const beforeCommit = await commits.pathFacts(root, ['src/legacy.cs']);
+    expect(beforeCommit[0]!.working).not.toBe(beforeCommit[0]!.head);
+
+    const result = await commits.commit(request(root, ['src/legacy.cs']));
+
+    // Git preserved CRLF in the commit because the index held i/crlf under `text=auto`.
+    // Verification must match the preserved CRLF blob instead of failing with commit-content-mismatch.
+    const afterCommit = await commits.pathFacts(root, ['src/legacy.cs'], result.sha);
+    expect(afterCommit[0]!.head).not.toBeNull();
+    expect(afterCommit[0]!.working).toBe(afterCommit[0]!.head);
+    expect(await commits.blobMatchesWorkingFile(root, result.sha, 'src/legacy.cs')).toBe(true);
+    expect(await commits.inspectPaths(root, ['src/legacy.cs'])).toEqual({
+      state: 'committed',
+      sha: result.sha,
+    });
+
+    // A subsequent edit (still CRLF) must still be detected as different from the commit.
+    await write(root, 'src/legacy.cs', 'class A { int Y; }\r\n');
+    const modifiedAgain = await commits.pathFacts(root, ['src/legacy.cs'], result.sha);
+    expect(modifiedAgain[0]!.working).not.toBe(modifiedAgain[0]!.head);
+    expect(await commits.blobMatchesWorkingFile(root, result.sha, 'src/legacy.cs')).toBe(false);
+  }, 120000);
 });
 
 // A clean filter that sleeps is the hung-Git scenario. The process-group kill is POSIX; Windows

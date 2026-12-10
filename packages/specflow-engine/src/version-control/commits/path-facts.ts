@@ -150,11 +150,141 @@ export async function readPathFacts(
     }
   }
 
+  // `git hash-object` does not read the index, so for a file already tracked with CRLF under
+  // `.gitattributes` `text=auto` it normalizes CRLF -> LF even though `git add` / `git commit`
+  // preserves the existing CRLF bytes. Re-hash only those mismatched paths without filters so
+  // `working` matches the blob id Git actually stores.
+  const mismatched = existing.filter((path) => {
+    const headId = head.get(path);
+
+    return (
+      headId !== null &&
+      headId !== undefined &&
+      !headId.startsWith('non-blob:') &&
+      working.get(path) !== headId
+    );
+  });
+  if (mismatched.length > 0) {
+    const preserved = await rehashPreservedAutoCrlf(deps, root, mismatched);
+    for (const [path, id] of preserved) {
+      working.set(path, id);
+    }
+  }
+
   return paths.map((path) => ({
     path,
     working: workingState(kinds.get(path), working.get(path)),
     head: head.get(path) ?? null,
   }));
+}
+
+/**
+ * For paths already tracked in the index with CRLF (`i/crlf` or `i/mixed`) under `.gitattributes`
+ * `text=auto` (and without a custom clean `filter=`), `git add` / `git commit` preserves CRLF
+ * instead of converting CRLF -> LF, whereas `git hash-object` ignores the index and converts.
+ * Returns the unfiltered blob id for each such path so verification matches what Git stores.
+ */
+export async function rehashPreservedAutoCrlf(
+  deps: Pick<PathFactsDeps, 'run' | 'exactBytes'>,
+  root: string,
+  paths: readonly string[],
+): Promise<Map<string, string>> {
+  const candidates: string[] = [];
+  for (const chunk of chunkPaths(paths)) {
+    const listed = await deps.run(root, [
+      ...deps.exactBytes,
+      'ls-files',
+      '--eol',
+      '-z',
+      '--',
+      ...chunk.map((path) => ':(literal)' + path),
+    ]);
+    if (listed.exitCode !== 0) {
+      throw new PathFactsError('ls-files');
+    }
+
+    for (const record of listed.stdout.split('\0').filter(Boolean)) {
+      const tab = record.indexOf('\t');
+      if (tab === -1) {
+        continue;
+      }
+
+      const meta = record.slice(0, tab);
+      const name = record.slice(tab + 1);
+      if (isPreservedAutoCrlfEol(meta)) {
+        candidates.push(name);
+      }
+    }
+  }
+
+  if (candidates.length === 0) {
+    return new Map();
+  }
+
+  // Only bypass filters when no custom clean filter (`filter=...`) applies to the path.
+  const withoutCustomFilter: string[] = [];
+  for (const chunk of chunkPaths(candidates)) {
+    const checked = await deps.run(root, ['check-attr', '-z', 'filter', '--', ...chunk]);
+    if (checked.exitCode !== 0) {
+      throw new PathFactsError('check-attr');
+    }
+
+    const parts = checked.stdout.split('\0');
+    for (let index = 0; index + 2 < parts.length; index += 3) {
+      const name = parts[index]!;
+      const value = parts[index + 2]!;
+      if (value === 'unspecified' || value === 'unset') {
+        withoutCustomFilter.push(name);
+      }
+    }
+  }
+
+  const rehashed = new Map<string, string>();
+  for (const chunk of chunkPaths(withoutCustomFilter)) {
+    const hashed = await deps.run(root, [
+      ...deps.exactBytes,
+      'hash-object',
+      '--no-filters',
+      '--',
+      ...chunk,
+    ]);
+    const lines = hashed.stdout.split('\n').filter(Boolean);
+    if (hashed.exitCode !== 0 || lines.length !== chunk.length) {
+      throw new PathFactsError('hash-object');
+    }
+
+    chunk.forEach((path, index) => {
+      const id = lines[index]!.trim();
+      if (!OBJECT_ID.test(id)) {
+        throw new PathFactsError('hash-object');
+      }
+
+      rehashed.set(path, id);
+    });
+  }
+
+  return rehashed;
+}
+
+function isPreservedAutoCrlfEol(meta: string): boolean {
+  const attrStart = meta.indexOf('attr/');
+  if (attrStart === -1) {
+    return false;
+  }
+
+  const eolTokens = meta.slice(0, attrStart).trim().split(/\s+/u);
+  const indexEol = eolTokens[0];
+  const workEol = eolTokens[1];
+  const attrs = meta
+    .slice(attrStart + 'attr/'.length)
+    .trim()
+    .split(/\s+/u);
+
+  return (
+    (indexEol === 'i/crlf' || indexEol === 'i/mixed') &&
+    (workEol === 'w/crlf' || workEol === 'w/mixed') &&
+    attrs.includes('text=auto')
+  );
 }
 
 function workingState(kind: WorkingEntry | undefined, id: string | undefined): string | null {

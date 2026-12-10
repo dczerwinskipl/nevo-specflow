@@ -77,7 +77,8 @@ provider, model?}`. One immutable file per note: `<spec>/.execution/notes/<id>.y
 3. **A capability of its own.** `notes.add` is a separate operation in the closed list of agent write
    operations. It is in every attempt scope and in the ad-hoc scope of a Turn of a Session associated
    with a Specification (D11b: that Specification's documents and its notes). A Session that is not
-   associated with a Specification has no capability and no broker write at all, so it gets no
+   associated with a Specification, and a Turn of an associated Session that does not write (no
+   capability is minted for a read-only Turn), have no broker write at all, so they get no
    `notes.add`. Note registration is independent of code modification: a future read-only attempt (a
    read-only reviewer) can be granted `notes.add` alone. No read-only attempt kind is added now.
 4. **Not workflow state.** Notes are not in the workflow snapshot (`readNotes(specId)` reads them
@@ -99,20 +100,25 @@ provider, model?}`. One immutable file per note: `<spec>/.execution/notes/<id>.y
      note is one document operation of action `workflow`. Automatic commits on: the document queue
      commits it with a pathspec of its batch, which holds only queued SpecFlow operations (another
      write of the checkout queued in the same settle window can share the batch, as for any queued
-     write), never a file outside them, such as foreign work in the checkout; a commit the queue cannot make keeps the note and is reported
-     as any queued document commit (Repository; retry, abandon or recover there), and the queue's
-     own retries complete it. Automatic commits off: it stays in the ledger (`auto-commit-off`) and,
-     its Turn holding no attempt commit, is an orphan note the next owner commit of execution state
-     takes. Git off: nothing is committed. The broker's `notes.add` result carries that document
-     operation's commit state (`commit`, as `CommitInfo`), also on a replay while the record is
-     kept; a replay never writes a second note. A Git preflight that refuses every commit (a
-     protected branch, for example) refuses the note before anything is written, as for a document
-     write.
+     write), never a file outside them, such as foreign work in the checkout; a commit the queue
+     cannot make keeps the note and is reported as any queued document commit (Repository; retry,
+     abandon or recover there), and the queue's own retries complete it. A Git preflight that
+     refuses the commit (a detached HEAD, a locked index, a protected branch) never refuses the
+     note, unlike a document write: the note is recorded as with automatic commits off, its
+     operation `uncommitted` with the refusal's reason (`reason`, `blockedBy`, e.g.
+     `commit-blocked`/`detached`). Automatic commits off: it stays in the ledger (`auto-commit-off`)
+     and, its Turn holding no attempt commit, is an orphan note the next owner commit of execution
+     state takes. Git off: nothing is committed. The broker's `notes.add` result carries that
+     document operation's commit state (`commit`, as `CommitInfo`), also on a replay while the
+     record is kept. A replay of the same broker request never writes a second note; as for an
+     attempt's note, a new Turn that sends the same content again makes a new request id, so a new
+     note. An operation id another operation already used (a document write whose request id the
+     note reused) is refused (`DOCUMENT_OPERATION_CONFLICT`) before anything is written.
 6. **Owner view.** Specification Overview shows an "Agent notes" section only when notes exist,
    read only. A step's note says the step and attempt it came from; an ad-hoc note says "From the
    conversation “<Session title>”" (the Overview's Sessions), or "From a conversation" when the
-   Session is not among them. Delivery to briefs, tasks from notes and notifications are not part of this decision;
-   a later decision (#328) may reference a note by its id.
+   Session is not among them. Delivery to briefs, tasks from notes and notifications are not part
+   of this decision; a later decision (#328) may reference a note by its id.
 
 ## Consequences
 

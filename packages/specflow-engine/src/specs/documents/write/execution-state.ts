@@ -19,7 +19,8 @@ import {
   writePayload,
   type OwnedExecutionClaim,
 } from '../../durable';
-import { isExecutionStatePath } from '../../execution-paths';
+import { DocumentError } from '../../document-rules/errors';
+import { isAgentNotePathOf, isExecutionStatePath } from '../../execution-paths';
 import { resourcesForDocumentChange } from '../changes/claims';
 import { documentChangeError } from '../changes/errors';
 import { DOCUMENT_CHANGE_JOURNAL_KIND } from '../changes/journal/kind';
@@ -64,6 +65,12 @@ import type { BatchViewProvider, DocumentWriteDependencies } from './writer-type
  * - auto-commit off: the ledger entries are upserted and the journal ends `completed` (`uncommitted`,
  *   `auto-commit-off`), as a manual-mode document write does;
  * - Git disabled: nothing is recorded.
+ *
+ * One exception to the preflight: an agent note of a Turn without an attempt (a Session's ad-hoc
+ * note, ADR 0031) is never lost to a Git preflight that refuses the commit (a detached HEAD, a locked
+ * index, a protected branch). With automatic commits on, such a refusal records the note as with
+ * them off (the ledger, attributed to the Turn), its operation `uncommitted` with the refusal's
+ * reason, instead of refusing it. Every other change keeps the preflight's refusal.
  *
  * Ordering with the Task documents (D03): a Task document change refuses while the store has a pending
  * change of the Task, and the store refuses (`WORKFLOW_TASK_BUSY`) while a Task document change is not
@@ -164,19 +171,50 @@ export async function admitExecutionStateCommit(
   const attemptWrite =
     options.attributedExecution !== undefined ||
     (await isAgentAttemptExecution(context, options.ownedExecution?.operationId));
-  const git = await admitGitCommit(
-    engine,
-    commits,
-    workspaceRoot,
-    checkoutPaths,
-    options.git,
-    attemptWrite,
-  );
+  // A Session's ad-hoc note (a Turn's change of agent notes only, no attempt): see the module.
+  const adHocNote =
+    !attemptWrite &&
+    options.ownedExecution !== undefined &&
+    checkoutPaths.every((path) => isAgentNotePathOf(directory, path));
+  let git: GitAdmission;
+  let refused: UncommittedReason | undefined;
+  try {
+    git = await admitGitCommit(
+      engine,
+      commits,
+      workspaceRoot,
+      checkoutPaths,
+      options.git,
+      attemptWrite,
+    );
+  } catch (error) {
+    if (!adHocNote || !(error instanceof DocumentError)) {
+      throw error;
+    }
+
+    // Recorded without a commit (no preflight runs for it); an invalid policy still refuses.
+    git = await admitGitCommit(engine, commits, workspaceRoot, checkoutPaths, options.git, true);
+    refused = {
+      reason: error.details?.reason ?? 'commit-blocked',
+      ...(error.details?.blockedBy !== undefined ? { blockedBy: error.details.blockedBy } : {}),
+    };
+  }
+
   if (!git.enabled) {
     return NOTHING_TO_RECORD;
   }
 
   validateJournalOperationId(DOCUMENT_CHANGE_JOURNAL_KIND, operationId);
+  // The id is the change's own: an operation of another action under it (a document write whose
+  // client request id a note reused) would make `record` take that one for this change.
+  const earlier = await findDocumentChangeJournal(context, operationId);
+  if (earlier !== undefined && earlier.action !== 'workflow') {
+    throw documentChangeError(
+      'operation-conflict',
+      'Another operation already used this operation id; send the change as a new request.',
+    );
+  }
+
   try {
     await deps.assertClaims(context, resourcesForDocumentChange({ workspaceId }), {
       kind: 'document-change',
@@ -235,6 +273,7 @@ export async function admitExecutionStateCommit(
     commits,
     now: options.now ?? (() => new Date()),
     ...(executionId !== undefined ? { executionId } : {}),
+    ...(refused !== undefined ? { uncommitted: refused } : {}),
   };
 
   return { record: (summary, writes) => recordWrites(target, summary, writes) };
@@ -305,6 +344,14 @@ interface RecordTarget {
    * drafts and execution state are never another author's work and the attempt commit takes them.
    */
   readonly executionId?: string;
+  /** Why a change recorded without a commit is uncommitted, when not `auto-commit-off`. */
+  readonly uncommitted?: UncommittedReason;
+}
+
+/** The refusal of a Git preflight that left a change uncommitted (journal `reason`, `blockedBy`). */
+interface UncommittedReason {
+  readonly reason: string;
+  readonly blockedBy?: string;
 }
 
 async function recordWrites(
@@ -433,7 +480,10 @@ async function recordWrites(
     stage: 'completed',
     commitMode: 'manual',
     outcome: 'uncommitted',
-    reason: UNCOMMITTED_AUTO_COMMIT_OFF,
+    reason: target.uncommitted?.reason ?? UNCOMMITTED_AUTO_COMMIT_OFF,
+    ...(target.uncommitted?.blockedBy !== undefined
+      ? { blockedBy: target.uncommitted.blockedBy }
+      : {}),
     settledAt: now,
   };
   await publishJournal(context, DOCUMENT_CHANGE_JOURNAL_KIND, completed);

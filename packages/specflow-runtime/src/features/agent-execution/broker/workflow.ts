@@ -87,7 +87,8 @@ export function createEngineBrokerWorkflow(open: {
     },
     async addNote(binding, noteId, input) {
       // The source is the binding's: the attempt's, or (an ad-hoc Turn) only its Session's.
-      const attempt = binding.scope.attempt;
+      const adHoc = binding.scope.kind === 'ad-hoc';
+      const attempt = adHoc ? undefined : attemptOf(binding);
       const result = await addAgentNote(await open.workflow(owned(binding)), {
         turn:
           attempt === undefined
@@ -111,8 +112,7 @@ export function createEngineBrokerWorkflow(open: {
       });
       // An ad-hoc note is committed by the commit policy, as a document write is: its commit state
       // is its document operation's (the note id). An attempt's note goes with its attempt commit.
-      const commit =
-        attempt === undefined ? await open.noteCommit?.(binding.specId, result.note.id) : undefined;
+      const commit = adHoc ? await open.noteCommit?.(binding.specId, result.note.id) : undefined;
 
       return { noteId: result.note.id, kind: result.kind, ...(commit ? { commit } : {}) };
     },

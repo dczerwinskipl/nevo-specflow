@@ -40,6 +40,7 @@ import {
   type Spec,
   useAttemptProject,
 } from '../support/agent-attempt-project';
+import { readLedgerRecord } from '../../src/specs/durable';
 import { isolatedQueue } from '../support/document-queue';
 import { git } from '../support/git-project';
 
@@ -234,4 +235,31 @@ it('with automatic commits off, leaves a Session’s ad-hoc note uncommitted and
   expect(filesOf(sha!)).toContain(notePath);
   expect(filesOf(sha!)).not.toContain('src/foreign.ts');
   expect(dirty()).toEqual(['src/foreign.ts']);
+}, 600_000);
+
+it('records a Session’s ad-hoc note uncommitted when the Git preflight refuses the commit, says why, and replays it without a second note', async () => {
+  await autoCommitDocuments(true);
+  const spec = await newSpecification('Ad-hoc note on a detached HEAD');
+  const turn = await adHocTurn(spec);
+  // No Engine commit is made on a detached HEAD: a document write is refused, a note is kept.
+  git(root, 'checkout', '-q', '--detach');
+  const head = git(root, 'rev-parse', 'HEAD');
+  const noteId = randomUUID();
+  const notePath = `${spec.directory}/.execution/notes/${noteId}.yaml`;
+
+  expect((await turn.note(noteId, 'Sign-out keeps the refresh token')).kind).toBe('recorded');
+  expect(await commitOf(noteId)).toMatchObject({ state: 'uncommitted', reason: 'commit-blocked' });
+  const ledger = await readLedgerRecord(engine.context, engine.workspace.workspaceId, {
+    kind: 'specification',
+    id: spec.specId,
+  });
+  expect(ledger?.entries.find((entry) => entry.path === notePath)).toMatchObject({
+    operationIds: [noteId],
+  });
+
+  expect((await turn.note(noteId, 'Sign-out keeps the refresh token')).kind).toBe('replayed');
+  await drainQueue(engine, isolatedQueue(), undefined, { flush: true });
+  expect(await notesOf(spec)).toEqual([`${noteId}.yaml`]);
+  expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
+  expect(dirty()).toContain(notePath);
 }, 600_000);

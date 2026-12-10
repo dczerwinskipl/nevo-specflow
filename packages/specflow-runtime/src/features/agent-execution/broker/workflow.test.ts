@@ -102,4 +102,21 @@ describe('the broker’s agent notes (ADR 0031)', () => {
     });
     expect(noteCommit).not.toHaveBeenCalled();
   });
+
+  it('never makes a Session note of an attempt scope that names no attempt', async () => {
+    const { workflow } = broker();
+    const { attempt: _attempt, ...broken } = deriveAgentScope({
+      kind: 'attempt',
+      specId: 'S1',
+      attemptId: 'attempt-1',
+      step: 'implement',
+      attempt: 1,
+      producesTasks: false,
+    });
+
+    await expect(workflow.addNote(binding(broken), NOTE_ID, input)).rejects.toThrow(
+      'attempt scope',
+    );
+    expect(addAgentNote).not.toHaveBeenCalled();
+  });
 });

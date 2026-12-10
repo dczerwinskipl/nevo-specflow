@@ -121,13 +121,13 @@ export function createAgentExecutionFeature(
       createEngineBrokerWorkflow({
         workflow: (owned) => openWorkflow(engine, { ...workflowOptions(), ownedExecution: owned }),
         attempts: openAttempts,
-        // An ad-hoc note's commit is its document operation's. No readable record (Git off, an
-        // expired or unreadable record) reports none: the note itself is recorded either way.
+        // An ad-hoc note's commit is its document operation's. None recorded (Git off, or the
+        // record expired) reports none; a corrupt record surfaces as the refusal it is.
         noteCommit: async (specId, noteId) => {
           try {
             return (await readDocumentOperationStatus(engine, noteId, { specId })).commit;
           } catch (error) {
-            if (error instanceof DocumentError) {
+            if (error instanceof DocumentError && error.code === 'DOCUMENT_OPERATION_NOT_FOUND') {
               return undefined;
             }
 

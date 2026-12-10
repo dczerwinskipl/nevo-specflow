@@ -256,7 +256,7 @@ describe('addAgentNote', () => {
     });
   });
 
-  it('reads a note stored before Session notes existed unchanged, and stores none with a mixed source', () => {
+  it('reads a note stored before Session notes existed unchanged, and reads or stores none with a mixed source', () => {
     const stored = [
       'schemaVersion: 1',
       `id: ${NOTE_ID}`,
@@ -281,6 +281,15 @@ describe('addAgentNote', () => {
       sessionId: 'session-2',
       taskId: 'api',
     });
+
+    // A stored file mixing both shapes is not a note.
+    const mixed = stored.replace(
+      'source:',
+      'source:' + String.fromCharCode(10) + '  kind: session',
+    );
+    expect(() => parseAgentNote(mixed, NOTE_ID)).toThrow(
+      expect.objectContaining({ code: 'WORKFLOW_STATE_CORRUPT' }) as Error,
+    );
 
     const note = parseAgentNote(stored, NOTE_ID);
     expect(() =>

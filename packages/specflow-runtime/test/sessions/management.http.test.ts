@@ -56,6 +56,10 @@ const post = (sessionId: string, path: string, payload: object) =>
   app!.inject({ method: 'POST', url: '/api/sessions/' + sessionId + '/' + path, payload });
 const snapshot = async (sessionId: string) =>
   (await app!.inject('/api/sessions/' + sessionId)).json<SessionSnapshot>();
+// The SQLite worker persists a Turn's outcome asynchronously: on a loaded Windows runner that
+// exceeds the 1 s waitFor default (as in #142, see session-lifecycle.http.test.ts). The polls
+// still pass as soon as it lands.
+const settled = { timeout: 10_000, interval: 100 };
 
 describe('managed Session rename, archive and delete HTTP', () => {
   it('renames with a closed, idempotent response and validates the title', async () => {
@@ -123,8 +127,9 @@ describe('managed Session rename, archive and delete HTTP', () => {
     expect(restored.json<SessionCommandResult>().session.capabilities.start).toBe(true);
     const turn = await post(sessionId, 'turns', { requestId: randomUUID(), message: 'Yes' });
     expect(turn.statusCode).toBe(202);
-    await vi.waitFor(async () =>
-      expect((await snapshot(sessionId)).entries.at(-1)?.kind).toBe('outcome'),
+    await vi.waitFor(
+      async () => expect((await snapshot(sessionId)).entries.at(-1)?.kind).toBe('outcome'),
+      settled,
     );
   });
 
@@ -135,8 +140,9 @@ describe('managed Session rename, archive and delete HTTP', () => {
     expect(
       (await post(sessionId, 'turns', { requestId: randomUUID(), message: 'Hi' })).statusCode,
     ).toBe(202);
-    await vi.waitFor(async () =>
-      expect((await snapshot(sessionId)).entries.at(-1)?.kind).toBe('outcome'),
+    await vi.waitFor(
+      async () => expect((await snapshot(sessionId)).entries.at(-1)?.kind).toBe('outcome'),
+      settled,
     );
     const deleted = await app!.inject({ method: 'DELETE', url: '/api/sessions/' + sessionId });
     expect(deleted.statusCode).toBe(204);

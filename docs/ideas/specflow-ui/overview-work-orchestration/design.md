@@ -47,8 +47,10 @@ How the screenshots were taken:
 | **O3 = A** | Main + Secondary from **1040 px** of content, 320 px Secondary | The boundary was verified (§4): 1039 gives one column, 1040 gives two, with a hysteresis of 16 px. The same holds with the Workflow panel or Activity history open, and with long names. |
 | **O6 = A** | **At most 3 Next suggestions in total**                        | Continuations of started Tasks (after feedback, ready for review) come before fresh starts. "All ready tasks ›" sits on the Next label line.                                             |
 
-Still open, and rendered here: **O4** (progress: D vs B, §6) and **O5** (task scope authority; the
-v4 Task scope row follows the owner's direction, §7).
+Decided afterwards (2026-12-10): **O4 = D** (phase bar, §6; fallback to B without a wait-for-tasks
+step) and **O5 = B** (`task.md` is the scope, the summary a short line, §7), with the implementation
+consequences recorded in the idea doc (brief and context order, Task creation paths that produce a
+title-and-summary `task.md`, and whether an executing agent may change its own scope).
 
 ## 1. Changes since v3
 

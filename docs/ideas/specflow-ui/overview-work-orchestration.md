@@ -396,23 +396,32 @@ Decided against the reviewed mock (design and screenshots in
 These are redesign decisions for later implementation. They do not yet change
 the documented behavior of the current product.
 
-| Topic                           | Decision                                                                                                                                            |
-| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Primary action                  | Run with agent is primary when the agent can run; manual work is secondary.                                                                         |
-| Tasks on Specification Overview | Full grouped list; only Done collapsed by default.                                                                                                  |
-| Layout                          | Main + Secondary from 1040 px content width, 320 px secondary column; verify the boundary (1039/1040/1041, hysteresis), open panels and long names. |
-| Next suggestions                | At most three in total, continuations of started tasks before fresh tasks.                                                                          |
-| NOW groups                      | Empty groups (Needs you, In progress, Next) are not rendered.                                                                                       |
-| Sessions                        | The collection keeps its most recent sessions even when NOW links to them.                                                                          |
-| Last completed                  | Latest actual completed execution across the specification and all its tasks, including manual work.                                                |
-| Documentation                   | Decisions stay in Ideas until implemented; normative UI docs change with the implementation.                                                        |
+| Topic                           | Decision                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Primary action                  | Run with agent is primary when the agent can run; manual work is secondary.                                                                                                                                                                                                                                                                                                                                                                   |
+| Tasks on Specification Overview | Full grouped list; only Done collapsed by default.                                                                                                                                                                                                                                                                                                                                                                                            |
+| Layout                          | Main + Secondary from 1040 px content width, 320 px secondary column; verify the boundary (1039/1040/1041, hysteresis), open panels and long names.                                                                                                                                                                                                                                                                                           |
+| Next suggestions                | At most three in total, continuations of started tasks before fresh tasks.                                                                                                                                                                                                                                                                                                                                                                    |
+| NOW groups                      | Empty groups (Needs you, In progress, Next) are not rendered.                                                                                                                                                                                                                                                                                                                                                                                 |
+| Sessions                        | The collection keeps its most recent sessions even when NOW links to them.                                                                                                                                                                                                                                                                                                                                                                    |
+| Last completed                  | Latest actual completed execution across the specification and all its tasks, including manual work.                                                                                                                                                                                                                                                                                                                                          |
+| Documentation                   | Decisions stay in Ideas until implemented; normative UI docs change with the implementation.                                                                                                                                                                                                                                                                                                                                                  |
+| Progress during task execution  | Variant D: the step title as the card header with Workflow ›, a compact phase bar (Preparation, highlighted Execution, Finish; done green, current blue, future empty) derived from workflow step kinds, then the task counts and task bar. Segment widths are emphasis, not effort estimates. Workflows without a wait-for-tasks step fall back to the phase name and task bar. Needs the workflow definition read with step kinds (gap G3). |
+| Task scope authority            | `task.md` holds the real scope of work (scope, acceptance criteria, out of scope); the `task.yaml` summary is a short line for lists and previews. No automatic sync, no migration. The Task screen shows the summary and an expandable Task scope that renders `task.md` with an edit action.                                                                                                                                                |
 
-Still open: the progress presentation during task execution (phase-only vs a
-compact workflow bar that emphasizes the task-execution phase without effort
-percentages) and task scope authority (direction: `task.md` holds the real
-scope, the summary is a short line for lists; pending analysis of the agent
-brief, initial `task.md` generation and existing tasks; no sync or migration
-without agreement).
+Consequences of the task scope decision for the implementation plan (see
+[task-scope-analysis.md](overview-work-orchestration/task-scope-analysis.md)):
+
+- The agent brief names `task.md` as the scope, and `task.md` is always first
+  in a Task's context; the "Always first" label must match that behavior.
+- Breakdown and planner instructions ask for a full `task.md`. Instructions
+  alone are not enough: manual Task creation and `finish --tasks-file` can
+  still produce a `task.md` containing only the title and summary, so the
+  plan must cover how those paths obtain real scope content.
+- The agent executing a Task can currently edit its own `task.md`. The plan
+  must decide whether an implementer may change the scope or only add
+  execution notes; an implementer must not be able to change its own
+  acceptance criteria.
 
 ## 12. Starting prompt
 

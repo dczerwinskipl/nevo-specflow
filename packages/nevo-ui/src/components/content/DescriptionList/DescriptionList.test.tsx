@@ -43,4 +43,20 @@ describe('DescriptionList', () => {
     expect(markup).toContain('text-content-primary');
     expect(markup).toContain('text-content-secondary');
   });
+
+  it('wraps the value in a block, so block content such as paragraphs stays valid HTML', () => {
+    const markup = renderToStaticMarkup(
+      <DescriptionList>
+        <DescriptionList.Item>
+          <DescriptionList.Term>Reason</DescriptionList.Term>
+          <DescriptionList.Detail note="caveat">
+            <p>First paragraph.</p>
+            <p>Second paragraph.</p>
+          </DescriptionList.Detail>
+        </DescriptionList.Item>
+      </DescriptionList>,
+    );
+    expect(markup).not.toMatch(/<span[^>]*>(?:(?!<\/span>).)*<p>/su);
+    expect(markup).toMatch(/<dd[^>]*><div[^>]*><p>First paragraph\.<\/p>/u);
+  });
 });

@@ -36,7 +36,11 @@ export interface AgentCommandEntry {
     | 'tasks.edit'
     | 'tasks.remove'
     | 'workflow.finish'
-    | 'notes.add';
+    | 'notes.add'
+    | 'notes.resolve'
+    | 'notes.reject'
+    | 'notes.reopen'
+    | 'notes.retarget';
   /** The exact CLI form the brief shows (without the executable); absent: not shown in the brief. */
   readonly form?: (context: AgentFormContext) => string;
   readonly purpose?: string;
@@ -205,6 +209,37 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
       `notes add ${c.specId} --kind (issue | idea) --title <title> (--content-file <file> | --stdin) [--target-task <task-id>] [--ref <path[:line[-endLine]]>]`,
     purpose:
       'Record a non-blocking observation for the owner: a defect outside your task, a contradiction in the Specification that does not block your work, an idea. It changes nothing else: continue your work afterwards (in an agent attempt, finish it normally). --target-task names the Task it is about (default: the whole Specification).',
+  },
+  'notes resolve': {
+    placement: 'brokered',
+    operation: 'notes.resolve',
+    form: (c) =>
+      `notes resolve ${c.specId} <note-id> --as (implemented | task-created | task-updated | already-addressed) (--reason <text> | --reason-file <file>) [--task <task-id>] [--ref <path[:line[-endLine]]>]`,
+    purpose:
+      'Record how an open agent note was handled, with the reason: implemented (fixed in code in this work), task-created (a Task was created to address it; --task names it), task-updated (an existing Task was actually changed to cover it; --task names it), already-addressed (nothing is left to do). Changing what a note is about (notes edit) does not resolve it.',
+  },
+  'notes reject': {
+    placement: 'brokered',
+    operation: 'notes.reject',
+    form: (c) =>
+      `notes reject ${c.specId} <note-id> (--reason <text> | --reason-file <file>) [--ref <path[:line[-endLine]]>]`,
+    purpose:
+      'Close an open agent note that is wrong or not worth doing, with the reason; the owner sees who rejected it and can reopen it.',
+  },
+  'notes reopen': {
+    placement: 'brokered',
+    operation: 'notes.reopen',
+    form: (c) => `notes reopen ${c.specId} <note-id> (--reason <text> | --reason-file <file>)`,
+    purpose:
+      'Open a resolved or rejected agent note again, with the reason (for example: the fix its resolution names is not there).',
+  },
+  'notes edit': {
+    placement: 'brokered',
+    operation: 'notes.retarget',
+    form: (c) =>
+      `notes edit ${c.specId} <note-id> (--target-task <task-id> | --specification) [--reason <text>]`,
+    purpose:
+      'Change what an agent note is about: a Task, or the whole Specification. It does not close the note: it stays open and reaches the agents of that Task or of the Specification.',
   },
   'workflow finish': {
     placement: 'brokered',

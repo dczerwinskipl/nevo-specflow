@@ -14,8 +14,15 @@ import {
   TaskChangeResultSchema,
   TaskRemoveResultSchema,
 } from '../tasks/task-resource';
-import { AddAgentNoteInputSchema } from '../documents/agent-note-files';
-import { AddAgentNoteResultSchema } from '../notes/agent-note';
+import {
+  AddAgentNoteInputSchema,
+  AgentNoteIdSchema,
+  RejectAgentNoteInputSchema,
+  ReopenAgentNoteInputSchema,
+  ResolveAgentNoteInputSchema,
+  RetargetAgentNoteInputSchema,
+} from '../documents/agent-note-files';
+import { AddAgentNoteResultSchema, ChangeAgentNoteResultSchema } from '../notes/agent-note';
 import { AGENT_CHANGED_PATHS_MAX, AgentFinishProposalRequestSchema } from '../workflow/commands';
 
 /**
@@ -60,11 +67,13 @@ export const AGENT_BROKER_LIMITS = {
 
 /**
  * Agent operations the broker knows. The scope of a Turn admits a subset: an ad-hoc Turn (D11b)
- * the documents of its home Specification and agent notes (`notes.add`, ADR 0031); an agent attempt
+ * the documents of its home Specification and agent notes (`notes.add`, ADR 0031, and their
+ * lifecycle `notes.resolve|reject|reopen|retarget`, ADR 0032); an agent attempt
  * (agent step execution) the documents of a Specification subject, Task drafts for a step that
  * produces Tasks (`tasks.create`, `tasks.edit`, `tasks.remove`, and the documents of a draft: a
  * document operation naming the draft's `taskId`) the finish proposal of the bound attempt
- * (`workflow.finish`) and its agent notes (`notes.add`). An agent changes only the drafts its step
+ * (`workflow.finish`) and agent notes (`notes.add` and the lifecycle operations; a Task subject only
+ * the notes about its Task). An agent changes only the drafts its step
  * owns (any attempt of the step); an approved or
  * started Task is closed only by a task decision in the finish, which the owner confirms.
  * `scope.describe` is always admitted and answers the Turn's scope.
@@ -80,6 +89,10 @@ export const AGENT_BROKER_OPERATIONS = [
   'tasks.remove',
   'workflow.finish',
   'notes.add',
+  'notes.resolve',
+  'notes.reject',
+  'notes.reopen',
+  'notes.retarget',
 ] as const;
 export type AgentBrokerOperationName = (typeof AGENT_BROKER_OPERATIONS)[number];
 
@@ -207,6 +220,48 @@ export const AgentBrokerOperationSchema = Type.Union([
     },
     { additionalProperties: false },
   ),
+  /**
+   * A change of an agent note's lifecycle (ADR 0032): resolve (how it was handled, with a reason),
+   * reject (with a reason), reopen (with a reason) or retarget (another Task or the whole
+   * Specification; it stays open). The Engine fills the author from the binding and judges the
+   * transition on the note's effective status.
+   */
+  Type.Object(
+    {
+      name: Type.Literal('notes.resolve'),
+      specId: SpecIdSchema,
+      noteId: AgentNoteIdSchema,
+      ...ResolveAgentNoteInputSchema.properties,
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      name: Type.Literal('notes.reject'),
+      specId: SpecIdSchema,
+      noteId: AgentNoteIdSchema,
+      ...RejectAgentNoteInputSchema.properties,
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      name: Type.Literal('notes.reopen'),
+      specId: SpecIdSchema,
+      noteId: AgentNoteIdSchema,
+      ...ReopenAgentNoteInputSchema.properties,
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      name: Type.Literal('notes.retarget'),
+      specId: SpecIdSchema,
+      noteId: AgentNoteIdSchema,
+      ...RetargetAgentNoteInputSchema.properties,
+    },
+    { additionalProperties: false },
+  ),
 ]);
 export type AgentBrokerOperation = Static<typeof AgentBrokerOperationSchema>;
 
@@ -248,6 +303,10 @@ export const AgentBrokerScopeSchema = Type.Object(
         Type.Literal('tasks.remove'),
         Type.Literal('workflow.finish'),
         Type.Literal('notes.add'),
+        Type.Literal('notes.resolve'),
+        Type.Literal('notes.reject'),
+        Type.Literal('notes.reopen'),
+        Type.Literal('notes.retarget'),
       ]),
     ),
   },
@@ -364,6 +423,18 @@ export const AgentBrokerResultSchema = Type.Union([
   ),
   Type.Object(
     { operation: Type.Literal('notes.add'), result: AddAgentNoteResultSchema },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      operation: Type.Union([
+        Type.Literal('notes.resolve'),
+        Type.Literal('notes.reject'),
+        Type.Literal('notes.reopen'),
+        Type.Literal('notes.retarget'),
+      ]),
+      result: ChangeAgentNoteResultSchema,
+    },
     { additionalProperties: false },
   ),
 ]);

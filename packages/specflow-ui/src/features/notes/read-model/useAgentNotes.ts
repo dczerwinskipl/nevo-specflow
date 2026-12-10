@@ -1,10 +1,17 @@
 import { useQuery, type QueryClient } from '@tanstack/react-query';
 import type { AgentNote } from '@nevo/specflow-contracts/documents';
+import type { AgentNoteListResponse } from '@nevo/specflow-contracts/notes';
 import { useAppServices } from '../../../app/useAppServices';
 
 export const agentNotesKey = (specId: string) => ['notes', 'list', specId] as const;
 
 const NO_NOTES: readonly AgentNote[] = [];
+
+/** The notes themselves: the Overview does not show their lifecycle state yet. */
+const notesOf = (response: AgentNoteListResponse) => ({
+  notes: response.notes.map((entry) => entry.note),
+  total: response.total,
+});
 
 /**
  * Reads a Specification's notes again where they are shown: the open Overview's refresh
@@ -29,6 +36,7 @@ export function useAgentNotes(specId: string) {
   const query = useQuery({
     queryKey: agentNotesKey(specId),
     queryFn: ({ signal }) => agentNotesApi.list(specId, signal),
+    select: notesOf,
     retry: false,
     refetchOnWindowFocus: true,
   });

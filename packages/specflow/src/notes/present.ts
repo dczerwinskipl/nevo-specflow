@@ -1,37 +1,126 @@
-import { isSessionNoteSource, type AgentNote } from '@nevo/specflow-contracts/documents';
+import {
+  isSessionNoteSource,
+  type AgentNote,
+  type AgentNoteEvent,
+  type AgentNoteRef,
+} from '@nevo/specflow-contracts/documents';
+import type { AgentNoteEntry, AgentNoteState } from '@nevo/specflow-contracts/notes';
 
-const targetOf = (note: AgentNote): string =>
-  note.target.taskId === undefined ? 'Specification' : `Task ${note.target.taskId}`;
+const targetText = (target: { readonly taskId?: string }): string =>
+  target.taskId === undefined ? 'Specification' : `Task ${target.taskId}`;
 
 const sourceOf = ({ source }: AgentNote): string =>
   isSessionNoteSource(source)
     ? `Session ${source.sessionId} (a conversation outside a workflow step)`
     : `${source.taskId !== undefined ? `Task ${source.taskId}, ` : ''}step ${source.step} attempt ${String(source.attempt)}`;
 
+const refText = (ref: AgentNoteRef): string =>
+  `${ref.path}${ref.line !== undefined ? `:${String(ref.line)}` : ''}${ref.endLine !== undefined ? `-${String(ref.endLine)}` : ''}`;
+
+const authorOf = ({ author }: AgentNoteEvent): string => {
+  switch (author.kind) {
+    case 'owner':
+      return `the owner (${author.actorId})`;
+    case 'session':
+      return `Session ${author.sessionId}`;
+    case 'attempt':
+      return `${author.taskId !== undefined ? `Task ${author.taskId}, ` : ''}step ${author.step} attempt ${String(author.attempt)}`;
+  }
+};
+
+/** Why an open note needs handling again, or `undefined`. */
+function attentionOf(state: AgentNoteState): string | undefined {
+  if (state.reopened !== undefined) {
+    return `it was resolved with Task ${state.reopened.taskId}, which is ${
+      state.reopened.reason === 'task-removed' ? 'no longer registered' : 'cancelled'
+    }; it needs handling again`;
+  }
+
+  if (state.diverged !== undefined && state.status === 'open' && state.storedStatus === 'open') {
+    const statuses = new Set(state.diverged.heads.map((head) => head.status));
+
+    return statuses.size > 1 ? 'it was changed in two places with different outcomes' : undefined;
+  }
+
+  return undefined;
+}
+
+/** The status, with why an effectively open note reads open. */
+function statusText(state: AgentNoteState): string {
+  const why = attentionOf(state);
+
+  return why === undefined ? state.status : `${state.status} (${why})`;
+}
+
+/** One line of a change in a note's history. */
+function eventLine(event: AgentNoteEvent): string {
+  const change = event.change;
+  const what =
+    change.kind === 'resolve'
+      ? `resolved as ${change.resolution}${change.taskId !== undefined ? ` (Task ${change.taskId})` : ''}`
+      : change.kind === 'reject'
+        ? 'rejected'
+        : change.kind === 'reopen'
+          ? 'reopened'
+          : `moved to ${targetText(change.targetTaskId === null ? {} : { taskId: change.targetTaskId })}`;
+  const refs =
+    (change.kind === 'resolve' || change.kind === 'reject') && change.refs !== undefined
+      ? ` [${change.refs.map(refText).join(', ')}]`
+      : '';
+  const reason = change.reason !== undefined ? `: ${change.reason}` : '';
+
+  return `- ${event.at} ${event.id} ${what} by ${authorOf(event)}${reason}${refs}`;
+}
+
 /** One line per note of `notes list`. */
-export function noteListLines(notes: readonly AgentNote[]): string[] {
-  return notes.length === 0
+export function noteListLines(entries: readonly AgentNoteEntry[]): string[] {
+  return entries.length === 0
     ? ['No agent notes.']
-    : notes.map(
-        (note) =>
-          `${note.id}  ${note.kind}  ${note.title}  (about ${targetOf(note)}; from ${sourceOf(note)}; ${note.createdAt})`,
+    : entries.map(
+        ({ note, state }) =>
+          `${note.id}  ${statusText(state)}  ${note.kind}  ${note.title}  (about ${targetText(state.target)}; from ${sourceOf(note)}; ${note.createdAt}${state.diverged !== undefined ? '; changed in two places, see notes read' : ''})`,
       );
 }
 
-/** The whole note for `notes read`. */
-export function noteLines(note: AgentNote): string[] {
+/** The whole note for `notes read`: the observation, its state and its history. */
+export function noteLines({ note, state, events }: AgentNoteEntry): string[] {
+  const decided = events.find((event) => event.id === state.statusEventId);
+
   return [
     `Note: ${note.id}`,
     `Kind: ${note.kind}`,
     `Title: ${note.title}`,
-    `About: ${targetOf(note)}`,
+    `Status: ${statusText(state)}`,
+    ...(decided !== undefined && state.storedStatus !== 'open'
+      ? [eventLine(decided).replace(/^- /u, 'Handled: ')]
+      : []),
+    `About: ${targetText(state.target)}`,
     `From: ${sourceOf(note)}`,
     `Created: ${note.createdAt}`,
-    ...note.refs.map(
-      (ref) =>
-        `Ref: ${ref.path}${ref.line !== undefined ? `:${String(ref.line)}` : ''}${ref.endLine !== undefined ? `-${String(ref.endLine)}` : ''}`,
-    ),
+    ...note.refs.map((ref) => `Ref: ${refText(ref)}`),
     '',
     note.body,
+    ...(events.length > 0 ? ['', 'History:', ...events.map(eventLine)] : []),
+    ...(state.diverged !== undefined
+      ? [
+          '',
+          `Changed in two places (merged checkouts): ${state.diverged.heads
+            .map((head) => `${head.eventId} ${head.status} about ${targetText(head.target)}`)
+            .join('; ')}. The next change joins them.`,
+        ]
+      : []),
+  ];
+}
+
+/** What a note change answered. */
+export function noteChangeLines(result: {
+  readonly kind: 'recorded' | 'replayed';
+  readonly noteId: string;
+  readonly eventId: string;
+  readonly state: AgentNoteState;
+}): string[] {
+  return [
+    `${result.kind === 'replayed' ? 'Already recorded' : 'Recorded'} change ${result.eventId} of agent note ${result.noteId}.`,
+    `Status: ${statusText(result.state)}; about ${targetText(result.state.target)}.`,
   ];
 }

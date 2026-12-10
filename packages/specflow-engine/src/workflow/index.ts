@@ -310,12 +310,18 @@ export type {
 } from './operations/prior-work';
 export {
   addAgentNote,
+  changeAgentNote,
+  foldAgentNote,
   listAgentNotes,
   readAgentNote,
   type AddAgentNoteRequest,
   type AddAgentNoteResult,
+  type AgentNoteChanger,
   type AgentNoteFilter,
+  type AgentNoteList,
   type AgentNoteTurn,
+  type ChangeAgentNoteRequest,
+  type ChangeAgentNoteResult,
 } from './notes';
 export {
   assertAgentDraftTask,

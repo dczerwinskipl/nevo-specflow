@@ -22,14 +22,15 @@ related:
 
 ## State and storage
 
-| What                                    | Where                                                   | Belongs to                  |
-| --------------------------------------- | ------------------------------------------------------- | --------------------------- |
-| Specification run                       | `<specification>/.execution/specification.yaml`         | Git (committed, see below)  |
-| Task runs (created at the first start)  | `<specification>/.execution/tasks/<taskId>.yaml`        | Git (committed, see below)  |
-| Task resources (index, manifests, docs) | `<specification>/tasks/`                                | Git (committed, see below)  |
-| Change journal                          | `<stateRoot>/engine/operations/workflow/<specId>.json`  | local                       |
-| Agent attempt journal                   | `<stateRoot>/engine/operations/agent-attempt/<id>.json` | local                       |
-| Agent notes (create only, ADR 0031)     | `<spec>/.execution/notes/<id>.yaml`                     | committed (not in snapshot) |
+| What                                      | Where                                                   | Belongs to                  |
+| ----------------------------------------- | ------------------------------------------------------- | --------------------------- |
+| Specification run                         | `<specification>/.execution/specification.yaml`         | Git (committed, see below)  |
+| Task runs (created at the first start)    | `<specification>/.execution/tasks/<taskId>.yaml`        | Git (committed, see below)  |
+| Task resources (index, manifests, docs)   | `<specification>/tasks/`                                | Git (committed, see below)  |
+| Change journal                            | `<stateRoot>/engine/operations/workflow/<specId>.json`  | local                       |
+| Agent attempt journal                     | `<stateRoot>/engine/operations/agent-attempt/<id>.json` | local                       |
+| Agent notes (create only, ADR 0031)       | `<spec>/.execution/notes/<id>.yaml`                     | committed (not in snapshot) |
+| Agent note events (append only, ADR 0032) | `<spec>/.execution/notes/<id>.<event-id>.yaml`          | committed (not in snapshot) |
 
 ### Storage layout and revisions
 

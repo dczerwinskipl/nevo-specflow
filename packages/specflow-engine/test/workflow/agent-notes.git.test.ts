@@ -14,6 +14,7 @@ import { drainQueue, runQueueOnce } from '../../src/specs/documents/queue/worker
 import {
   addAgentNote,
   admitWorkspaceExecution,
+  changeAgentNote,
   finishStep,
   markWorkspaceExecutionDispatched,
   openWorkflow,
@@ -60,10 +61,28 @@ async function note(spec: Spec, owned: TurnWork, title: string): Promise<string>
   return `${spec.directory}/.execution/notes/${noteId}.yaml`;
 }
 
-it('commits the note with the code in the finished attempt’s one commit', async () => {
+/**
+ * The Turn resolves the note at `notePath` as `implemented` (ADR 0032), as the broker's
+ * `notes.resolve` does: the event file goes the same way as the Turn's other workflow state.
+ */
+async function resolveImplemented(spec: Spec, owned: TurnWork, notePath: string): Promise<string> {
+  const noteId = notePath.slice(notePath.lastIndexOf('/') + 1, -'.yaml'.length);
+  const eventId = randomUUID();
+  await changeAgentNote(await openWorkflow(engine, { ownedExecution: owned.ownedExecution }), {
+    by: owned.turn,
+    noteId,
+    eventId,
+    change: { kind: 'resolve', resolution: 'implemented', reason: 'Fixed in this attempt.' },
+  });
+
+  return `${spec.directory}/.execution/notes/${noteId}.${eventId}.yaml`;
+}
+
+it('commits the note and its implemented resolution with the code in the finished attempt’s one commit', async () => {
   await autoCommitDocuments(false);
   const spec = await newSpecification('Note with the attempt');
   let notePath = '';
+  let eventPath = '';
 
   const attempt = await agentAttempt(spec, {
     step: 'requirements',
@@ -72,14 +91,18 @@ it('commits the note with the code in the finished attempt’s one commit', asyn
     work: async (owned) => {
       notePath = await note(spec, owned, 'The login form ignores the locale');
       await put('src/noted.ts', 'export const noted = 1;\n');
+      eventPath = await resolveImplemented(spec, owned, notePath);
     },
   });
   await attempt.finalize(attempt.agent);
 
   const [attemptCommit, ...others] = attemptCommits(attempt.attemptId);
   expect(others).toEqual([]);
-  expect(filesOf(attemptCommit!)).toEqual(expect.arrayContaining(['src/noted.ts', notePath]));
+  expect(filesOf(attemptCommit!)).toEqual(
+    expect.arrayContaining(['src/noted.ts', notePath, eventPath]),
+  );
   expect(dirty()).not.toContain(notePath);
+  expect(dirty()).not.toContain(eventPath);
 }, 600_000);
 
 it('keeps a note an attempt left uncommitted, never blocks the next attempt with it, and commits it with the owner’s execution state but not the agent’s code', async () => {
@@ -87,8 +110,10 @@ it('keeps a note an attempt left uncommitted, never blocks the next attempt with
   const spec = await newSpecification('Note after take over');
   const head = git(root, 'rev-parse', 'HEAD');
   let notePath = '';
+  let eventPath = '';
 
-  // The agent records a note and changes code, then its Turn ends without a result.
+  // The agent records a note, changes code and resolves the note as implemented, then its Turn
+  // ends without a result: the resolution is not trustworthy (ADR 0032), its fix is not committed.
   const attempt = await agentAttempt(spec, {
     step: 'requirements',
     archetype: 'spec-writer',
@@ -96,10 +121,11 @@ it('keeps a note an attempt left uncommitted, never blocks the next attempt with
     work: async (owned) => {
       notePath = await note(spec, owned, 'Session refresh has no rate limit');
       await put('src/foreign.ts', 'export const foreign = 1;\n');
+      eventPath = await resolveImplemented(spec, owned, notePath);
     },
   });
   expect(await attempt.finalize(attempt.agent)).toEqual({ kind: 'turn-ended' });
-  expect(dirty()).toEqual(expect.arrayContaining([notePath, 'src/foreign.ts']));
+  expect(dirty()).toEqual(expect.arrayContaining([notePath, eventPath, 'src/foreign.ts']));
 
   // The owner's next attempt starts although the note is uncommitted.
   const taken = await takeOverAgentAttempt(attempt.agent, {
@@ -124,11 +150,13 @@ it('keeps a note an attempt left uncommitted, never blocks the next attempt with
   // The owner's commit takes the orphan note, never the agent's implementation work.
   const files = filesOf(sha!);
   expect(files).toContain(notePath);
+  expect(files).toContain(eventPath);
   expect(files).not.toContain('src/foreign.ts');
   expect(attemptCommits(attempt.attemptId)).toEqual([]);
   expect(commitsSince(head)).toHaveLength(1);
   expect(dirty()).toContain('src/foreign.ts');
   expect(dirty()).not.toContain(notePath);
+  expect(dirty()).not.toContain(eventPath);
 }, 600_000);
 
 /**

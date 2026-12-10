@@ -108,7 +108,8 @@ function writesNothing(change: ExecutionChange): boolean {
     (change.manifests ?? []).length === 0 &&
     (change.runs ?? []).length === 0 &&
     (change.documents ?? []).length === 0 &&
-    (change.notes ?? []).length === 0
+    (change.notes ?? []).length === 0 &&
+    (change.noteEvents ?? []).length === 0
   );
 }
 

@@ -926,6 +926,204 @@ export const AGENT_COMMAND_USAGE: Readonly<Record<string, AgentCommandUsage>> = 
       }
     ]
   },
+  "notes resolve": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      },
+      {
+        "name": "note-id",
+        "required": true,
+        "variadic": false,
+        "description": "Note id"
+      }
+    ],
+    "options": [
+      {
+        "flags": "--as <resolution>",
+        "long": "--as",
+        "required": true,
+        "description": "How it was handled"
+      },
+      {
+        "flags": "--reason <text>",
+        "long": "--reason",
+        "required": false,
+        "description": "Why (required)"
+      },
+      {
+        "flags": "--reason-file <path>",
+        "long": "--reason-file",
+        "required": false,
+        "description": "Why, read from this file (for a long reason)"
+      },
+      {
+        "flags": "--task <task-id>",
+        "long": "--task",
+        "required": false,
+        "description": "The Task created for it or updated to cover it (task-created, task-updated)"
+      },
+      {
+        "flags": "--ref <path[:line[-endLine]]>",
+        "long": "--ref",
+        "required": false,
+        "description": "A checkout-relative file of the fix (repeatable)"
+      },
+      {
+        "flags": "--project-root <path>",
+        "long": "--project-root",
+        "required": false,
+        "description": "Require this verified Project Home root"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the result as JSON"
+      }
+    ]
+  },
+  "notes reject": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      },
+      {
+        "name": "note-id",
+        "required": true,
+        "variadic": false,
+        "description": "Note id"
+      }
+    ],
+    "options": [
+      {
+        "flags": "--reason <text>",
+        "long": "--reason",
+        "required": false,
+        "description": "Why (required)"
+      },
+      {
+        "flags": "--reason-file <path>",
+        "long": "--reason-file",
+        "required": false,
+        "description": "Why, read from this file (for a long reason)"
+      },
+      {
+        "flags": "--ref <path[:line[-endLine]]>",
+        "long": "--ref",
+        "required": false,
+        "description": "A checkout-relative file that shows why (repeatable)"
+      },
+      {
+        "flags": "--project-root <path>",
+        "long": "--project-root",
+        "required": false,
+        "description": "Require this verified Project Home root"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the result as JSON"
+      }
+    ]
+  },
+  "notes reopen": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      },
+      {
+        "name": "note-id",
+        "required": true,
+        "variadic": false,
+        "description": "Note id"
+      }
+    ],
+    "options": [
+      {
+        "flags": "--reason <text>",
+        "long": "--reason",
+        "required": false,
+        "description": "Why (required)"
+      },
+      {
+        "flags": "--reason-file <path>",
+        "long": "--reason-file",
+        "required": false,
+        "description": "Why, read from this file (for a long reason)"
+      },
+      {
+        "flags": "--project-root <path>",
+        "long": "--project-root",
+        "required": false,
+        "description": "Require this verified Project Home root"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the result as JSON"
+      }
+    ]
+  },
+  "notes edit": {
+    "arguments": [
+      {
+        "name": "spec-id",
+        "required": true,
+        "variadic": false,
+        "description": "Specification UUID"
+      },
+      {
+        "name": "note-id",
+        "required": true,
+        "variadic": false,
+        "description": "Note id"
+      }
+    ],
+    "options": [
+      {
+        "flags": "--target-task <task-id>",
+        "long": "--target-task",
+        "required": false,
+        "description": "The Task it is about now"
+      },
+      {
+        "flags": "--specification",
+        "long": "--specification",
+        "required": false,
+        "description": "It is about the whole Specification now"
+      },
+      {
+        "flags": "--reason <text>",
+        "long": "--reason",
+        "required": false,
+        "description": "Why (optional)"
+      },
+      {
+        "flags": "--project-root <path>",
+        "long": "--project-root",
+        "required": false,
+        "description": "Require this verified Project Home root"
+      },
+      {
+        "flags": "--json",
+        "long": "--json",
+        "required": false,
+        "description": "Print the result as JSON"
+      }
+    ]
+  },
   "workflow finish": {
     "arguments": [
       {

@@ -30,7 +30,9 @@ related:
 
 ## Status
 
-Current. Owner decisions of the Agent QoL initiative, slice S5 (persistence model D+, 2026-12-09),
+Current, amended by [ADR 0032](0032-agent-note-lifecycle.md): a note now has a lifecycle (resolve,
+reject, reopen, retarget) recorded as append-only event files beside it; the note file itself stays
+immutable, as below. Owner decisions of the Agent QoL initiative, slice S5 (persistence model D+, 2026-12-09),
 extended to ad-hoc Specification Sessions (owner decision 2026-12-10, after dogfood: an agent that
 may edit the Specification's documents in a conversation may also record an observation). It
 **amends** ADR 0029's #259 rule for one kind of file (agent notes) and ADR 0026's attempt scope and
@@ -51,7 +53,8 @@ not need to block it.
    `target {taskId?}` (absent: the whole Specification),
    `refs [{path, line?, endLine?}]` (repository-relative paths), `createdAt` and `actor {archetype?,
 provider, model?}`. One immutable file per note: `<spec>/.execution/notes/<id>.yaml`. Create only:
-   no status, owner, lifecycle, accept or reject; a note is never edited or removed by SpecFlow.
+   a note is never edited or removed by SpecFlow (its status, resolution and target are separate
+   events since [ADR 0032](0032-agent-note-lifecycle.md)).
    `source` is one of two shapes:
    - an agent attempt's note: `{step, stepTitle?, attempt, attemptId, sessionId, taskId?}`
      (`stepTitle`: the step's title in the pinned definition, for display). It names no `kind`: it is

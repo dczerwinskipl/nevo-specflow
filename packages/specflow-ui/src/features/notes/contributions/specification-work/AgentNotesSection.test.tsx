@@ -7,7 +7,7 @@ import { createSpecFlowQueryClient } from '../../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
 import { createSpecFlowAppServices } from '../../../../services';
 import { TestServicesRouterContext } from '../../../../../test-support/app/TestServicesRouterContext';
-import { agentNotesFixture } from '../../agentNotes.stories-support';
+import { agentNoteListOf, agentNotesFixture } from '../../agentNotes.stories-support';
 import { AgentNotesSection } from './AgentNotesSection';
 
 afterEach(cleanup);
@@ -18,7 +18,7 @@ function renderSection(
     ['session-review', 'Review security scenarios'],
   ]),
 ) {
-  const list = vi.fn(() => Promise.resolve({ notes: [...notes], total: notes.length }));
+  const list = vi.fn(() => Promise.resolve(agentNoteListOf(notes)));
   const services = createSpecFlowAppServices({ agentNotesApi: { list } });
   const view = render(
     <QueryClientProvider client={createSpecFlowQueryClient()}>

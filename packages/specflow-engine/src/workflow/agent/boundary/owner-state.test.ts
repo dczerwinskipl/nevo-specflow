@@ -4,6 +4,8 @@ import { assertNoOwnerWork, type AttributionFacts } from './attribution';
 import { assertOwnerStateCommittable } from './index';
 
 const NOTE = 'specs/active/s/.execution/notes/0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d.yaml';
+const EVENT =
+  'specs/active/s/.execution/notes/0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d.00000000-0000-4000-8000-000000000001.yaml';
 const RUN = 'specs/active/s/.execution/tasks/a.yaml';
 
 const facts = (paths: readonly string[]): AttributionFacts => ({
@@ -26,5 +28,12 @@ describe("the owner's workflow state a new agent attempt starts from", () => {
     expect(() => assertOwnerStateCommittable(facts([NOTE, RUN]), [NOTE, RUN], [])).toThrow(
       expect.objectContaining({ code: 'WORKFLOW_OWNER_STATE_UNCOMMITTED' }),
     );
+  });
+
+  it('is never blocked by a note lifecycle event an ended attempt left (ADR 0032)', () => {
+    const dirty = facts([NOTE, EVENT]);
+
+    expect(() => assertOwnerStateCommittable(dirty, [NOTE, EVENT], [])).not.toThrow();
+    expect(() => assertNoOwnerWork(dirty, [NOTE, EVENT])).not.toThrow();
   });
 });

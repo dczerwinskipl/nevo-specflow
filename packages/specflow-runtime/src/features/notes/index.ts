@@ -1,2 +1,2 @@
 export { createAgentNotesFeature, type AgentNotesFeatureDependencies } from './feature';
-export type { AgentNotesPort } from './port';
+export { engineOperationCommit, type AgentNotesPort } from './port';

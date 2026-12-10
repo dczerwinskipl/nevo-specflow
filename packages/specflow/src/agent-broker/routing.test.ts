@@ -561,6 +561,87 @@ describe('the brokered save and classify', () => {
   });
 });
 
+describe('the brokered note changes', () => {
+  const NOTE = 'a1b2c3d4-0000-4000-8000-000000000001';
+  const changed = (kind: 'resolve' | 'retarget', status: 'done' | 'open'): BrokerResponse =>
+    ({
+      ok: true,
+      value: {
+        operation: `notes.${kind}`,
+        result: {
+          noteId: NOTE,
+          eventId: '33333333-3333-4333-8333-333333333333',
+          kind: 'recorded',
+          state: {
+            status,
+            storedStatus: status,
+            target: { kind: 'specification' },
+            revision: '33333333-3333-4333-8333-333333333333',
+            changedAt: '2026-12-10T10:00:00.000Z',
+          },
+        },
+      },
+    }) as BrokerResponse;
+  const exitOverride = (h: ReturnType<typeof harness>) => {
+    h.program.exitOverride();
+    for (const command of h.program.commands) {
+      command.exitOverride();
+      for (const sub of command.commands) {
+        sub.exitOverride();
+      }
+    }
+  };
+
+  it('sends a resolution with its reason and Task', async () => {
+    const h = harness(AGENT, () => changed('resolve', 'done'));
+    await run(
+      h,
+      'notes',
+      'resolve',
+      SPEC,
+      NOTE,
+      '--as',
+      'task-created',
+      '--reason',
+      'Covered by the api Task',
+      '--task',
+      'api',
+    );
+
+    expect(h.sent.map((request) => request.operation)).toEqual([
+      {
+        name: 'notes.resolve',
+        specId: SPEC,
+        noteId: NOTE,
+        resolution: 'task-created',
+        reason: 'Covered by the api Task',
+        taskId: 'api',
+      },
+    ]);
+    expect(h.engineCalls).toEqual([]);
+  });
+
+  it('sends notes edit as a retarget that keeps the note open', async () => {
+    const h = harness(AGENT, () => changed('retarget', 'open'));
+    await run(h, 'notes', 'edit', SPEC, NOTE, '--specification');
+
+    expect(h.sent.map((request) => request.operation)).toEqual([
+      { name: 'notes.retarget', specId: SPEC, noteId: NOTE, targetTaskId: null },
+    ]);
+  });
+
+  it('refuses a resolution without a reason, and an edit without a target, before sending', async () => {
+    const h = harness(AGENT);
+    exitOverride(h);
+
+    await expect(run(h, 'notes', 'resolve', SPEC, NOTE, '--as', 'implemented')).rejects.toThrow(
+      /--reason/u,
+    );
+    await expect(run(h, 'notes', 'edit', SPEC, NOTE)).rejects.toThrow(/--target-task/u);
+    expect(h.sent).toEqual([]);
+  });
+});
+
 describe('the CLI without a capability', () => {
   it('writes through the Engine as before and never touches the broker', async () => {
     const h = harness({});

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   addAgentNote,
+  changeAgentNote,
   deriveAgentScope,
   type AgentAttemptDependencies,
   type WorkflowDependencies,
@@ -13,6 +14,7 @@ import { createEngineBrokerWorkflow } from './workflow';
 vi.mock('@nevo/specflow-engine', async (original) => ({
   ...(await original<typeof import('@nevo/specflow-engine')>()),
   addAgentNote: vi.fn(),
+  changeAgentNote: vi.fn(),
 }));
 
 const NOTE_ID = '0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d';
@@ -45,9 +47,25 @@ function broker() {
   return { workflow, noteCommit };
 }
 
+const EVENT_ID = '1c0b9d8e-7f6a-4b5c-8d3e-2f1a0b9c8d7e';
+const state = {
+  status: 'done' as const,
+  storedStatus: 'done' as const,
+  target: {},
+  revision: EVENT_ID,
+  changedAt: '2026-12-10T09:00:00.000Z',
+};
+
 beforeEach(() => {
   vi.mocked(addAgentNote).mockImplementation((_dependencies, request) =>
     Promise.resolve({ kind: 'recorded', note: { id: request.noteId } as never }),
+  );
+  vi.mocked(changeAgentNote).mockImplementation((_dependencies, request) =>
+    Promise.resolve({
+      kind: 'recorded',
+      event: { id: request.eventId } as never,
+      entry: { state } as never,
+    }),
   );
 });
 
@@ -118,5 +136,59 @@ describe('the broker’s agent notes (ADR 0031)', () => {
       'attempt scope',
     );
     expect(addAgentNote).not.toHaveBeenCalled();
+  });
+});
+
+describe('the broker’s note changes (ADR 0032)', () => {
+  const reject = { kind: 'reject', reason: 'Duplicate.' } as const;
+
+  it("changes a note as the ad-hoc Turn's Session, with the commit state of its operation", async () => {
+    const { workflow, noteCommit } = broker();
+
+    expect(
+      await workflow.changeNote(
+        binding(deriveAgentScope({ kind: 'ad-hoc', specId: 'S1' })),
+        EVENT_ID,
+        NOTE_ID,
+        reject,
+      ),
+    ).toEqual({
+      noteId: NOTE_ID,
+      eventId: EVENT_ID,
+      kind: 'recorded',
+      state,
+      commit: { state: 'pending', reason: 'settling' },
+    });
+    expect(vi.mocked(changeAgentNote).mock.calls[0]![1]).toEqual({
+      by: { kind: 'session', specId: 'S1', sessionId: 'session-1', actor },
+      noteId: NOTE_ID,
+      eventId: EVENT_ID,
+      change: reject,
+    });
+    expect(noteCommit).toHaveBeenCalledWith('S1', EVENT_ID);
+  });
+
+  it("changes a note as the attempt's Turn, without a commit state (its attempt commit takes it)", async () => {
+    const { workflow, noteCommit } = broker();
+    const scope = deriveAgentScope({
+      kind: 'attempt',
+      specId: 'S1',
+      taskId: 'api',
+      attemptId: 'attempt-1',
+      step: 'implement',
+      attempt: 1,
+      producesTasks: false,
+    });
+
+    expect(await workflow.changeNote(binding(scope), EVENT_ID, NOTE_ID, reject)).toEqual({
+      noteId: NOTE_ID,
+      eventId: EVENT_ID,
+      kind: 'recorded',
+      state,
+    });
+    expect(vi.mocked(changeAgentNote).mock.calls[0]![1]).toMatchObject({
+      by: { attemptId: 'attempt-1', subject: { kind: 'task', specId: 'S1', taskId: 'api' } },
+    });
+    expect(noteCommit).not.toHaveBeenCalled();
   });
 });

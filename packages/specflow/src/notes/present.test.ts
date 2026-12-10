@@ -1,0 +1,59 @@
+import type { AgentNote, AgentNoteEvent } from '@nevo/specflow-contracts/documents';
+import type { AgentNoteEntry } from '@nevo/specflow-contracts/notes';
+import { describe, expect, it } from 'vitest';
+
+import { noteLines, noteListLines } from './present';
+
+const note: AgentNote = {
+  schemaVersion: 1,
+  id: '0b9a8c7d-6e5f-4a3b-9c2d-1e0f9a8b7c6d',
+  kind: 'issue',
+  title: 'Login ignores the locale',
+  body: 'The login form ignores the locale.',
+  source: { step: 'breakdown', attempt: 1, attemptId: 'attempt-1', sessionId: 'session-1' },
+  target: {},
+  refs: [],
+  createdAt: '2026-12-10T08:00:00.000Z',
+  actor: { provider: 'claude' },
+};
+const resolved: AgentNoteEvent = {
+  schemaVersion: 1,
+  id: '00000000-0000-4000-8000-000000000001',
+  noteId: note.id,
+  previous: null,
+  at: '2026-12-10T09:00:00.000Z',
+  author: { kind: 'owner', actorId: 'local:ann', trust: 'local' },
+  change: { kind: 'resolve', resolution: 'task-created', reason: 'Covered by api.', taskId: 'api' },
+};
+
+describe('note presentation', () => {
+  it('shows a note whose Task was cancelled as open again, with why and its history', () => {
+    const entry: AgentNoteEntry = {
+      note,
+      events: [resolved],
+      state: {
+        status: 'open',
+        storedStatus: 'done',
+        target: {},
+        revision: resolved.id,
+        changedAt: resolved.at,
+        statusEventId: resolved.id,
+        reopened: { reason: 'task-cancelled', taskId: 'api' },
+      },
+    };
+
+    const lines = noteLines(entry);
+
+    expect(lines).toContain(
+      'Status: open (it was resolved with Task api, which is cancelled; it needs handling again)',
+    );
+    expect(lines).toContain(
+      'Handled: 2026-12-10T09:00:00.000Z 00000000-0000-4000-8000-000000000001 resolved as task-created (Task api) by the owner (local:ann): Covered by api.',
+    );
+    expect(lines.slice(-2)).toEqual([
+      'History:',
+      '- 2026-12-10T09:00:00.000Z 00000000-0000-4000-8000-000000000001 resolved as task-created (Task api) by the owner (local:ann): Covered by api.',
+    ]);
+    expect(noteListLines([entry])[0]).toContain('open (it was resolved with Task api');
+  });
+});

@@ -1,13 +1,23 @@
-import type { AgentNoteKind, AgentNoteRef } from '@nevo/specflow-contracts/documents';
-import { listAgentNotes, readAgentNote } from '@nevo/specflow-engine';
+import { randomUUID } from 'node:crypto';
+
+import {
+  AGENT_NOTE_RESOLUTIONS,
+  type AgentNoteChange,
+  type AgentNoteKind,
+  type AgentNoteRef,
+  type AgentNoteResolution,
+} from '@nevo/specflow-contracts/documents';
+import { changeAgentNote, listAgentNotes, readAgentNote } from '@nevo/specflow-engine';
 import { Command, InvalidArgumentError, Option } from 'commander';
 
-import type { AgentBrokerTransport } from '../agent-broker/client';
+import type { AgentBrokerTransport, BrokerOperation } from '../agent-broker/client';
 import { refuse, runBrokeredWrite } from '../agent-broker/routing';
 import { commitLine } from '../documents/present';
 import { readContentInput } from '../documents/content-input';
 import { runExecution, type ExecutionOutput } from '../execution-session';
-import { noteLines, noteListLines } from './present';
+import { localOwner } from '../local-actor';
+import { postActionLines } from '../workflow/present';
+import { noteChangeLines, noteLines, noteListLines } from './present';
 import { collectRef } from './ref-input';
 
 export interface NotesCommandContext extends ExecutionOutput {
@@ -23,11 +33,18 @@ interface CommonOptions {
   readonly json?: boolean;
 }
 
+interface ChangeOptions extends CommonOptions {
+  readonly reason?: string;
+  readonly reasonFile?: string;
+}
+
 /**
- * `nevo-specflow notes ...`: the agent notes of a Specification (ADR 0031). `add` records a note of
- * the running agent Turn through the Runtime's broker (only inside an agent Turn: an agent attempt's,
- * or a Specification Session's ad-hoc Turn; the Engine fills its source from the Turn's binding);
- * `list` and `read` are local reads.
+ * `nevo-specflow notes ...`: the agent notes of a Specification (ADR 0031) and their lifecycle (ADR
+ * 0032). `add` records a note of the running agent Turn through the Runtime's broker (only inside an
+ * agent Turn: an agent attempt's, or a Specification Session's ad-hoc Turn; the Engine fills its
+ * source from the Turn's binding). `resolve`, `reject`, `reopen` and `edit` change a note: inside an
+ * agent Turn through the broker (the Turn is the author), outside one as the owner (the local OS
+ * user) with a local Engine write, committed by the commit policy. `list` and `read` are local reads.
  *
  * Exit codes: 0 success; 1 a refusal (`CODE: message` on stderr) or another failure; 2 a usage error.
  */
@@ -115,19 +132,43 @@ export function createNotesCommand(context: NotesCommandContext): Command {
   common(
     notes
       .command('list')
-      .description("List a Specification's agent notes, oldest first")
+      .description(
+        "List a Specification's agent notes, oldest first, with their status (open includes a note whose Task resolution lost its Task)",
+      )
       .argument('<spec-id>', 'Specification UUID')
-      .option('--target-task <task-id>', 'Only the notes about this Task'),
-  ).action(async (specId: string, options: CommonOptions & { targetTask?: string }) => {
-    await runExecution(context, options, 'read', async ({ workflow }) => {
-      const found = await listAgentNotes(
-        workflow,
-        specId,
-        options.targetTask !== undefined ? { targetTaskId: options.targetTask } : {},
-      );
-      emit(options, { notes: found }, noteListLines(found));
-    });
-  });
+      .addOption(
+        new Option('--status <status>', 'Only the notes in this status')
+          .choices(['open', 'done', 'rejected', 'all'])
+          .default('all'),
+      )
+      .addOption(
+        new Option('--target-task <task-id>', 'Only the notes about this Task').conflicts(
+          'specification',
+        ),
+      )
+      .option('--specification', 'Only the notes about the whole Specification'),
+  ).action(
+    async (
+      specId: string,
+      options: CommonOptions & {
+        status: 'open' | 'done' | 'rejected' | 'all';
+        targetTask?: string;
+        specification?: boolean;
+      },
+    ) => {
+      await runExecution(context, options, 'read', async ({ workflow }) => {
+        const found = await listAgentNotes(workflow, specId, {
+          status: options.status,
+          ...(options.targetTask !== undefined ? { targetTaskId: options.targetTask } : {}),
+          ...(options.specification ? { scope: 'specification' as const } : {}),
+        });
+        emit(options, found, [
+          ...noteListLines(found.notes),
+          `Open ${String(found.counts.open)}, done ${String(found.counts.done)}, rejected ${String(found.counts.rejected)} (the whole Specification).`,
+        ]);
+      });
+    },
+  );
 
   common(
     notes
@@ -147,6 +188,204 @@ export function createNotesCommand(context: NotesCommandContext): Command {
       emit(options, { note }, noteLines(note));
     });
   });
+
+  const reasonOptions = (command: Command): Command =>
+    command
+      .addOption(new Option('--reason <text>', 'Why (required)').conflicts('reasonFile'))
+      .option('--reason-file <path>', 'Why, read from this file (for a long reason)');
+
+  common(
+    reasonOptions(
+      notes
+        .command('resolve')
+        .description(
+          'Record how an open agent note was handled, with the reason (it reads open again when the Task it names is removed or cancelled)',
+        )
+        .argument('<spec-id>', 'Specification UUID')
+        .argument('<note-id>', 'Note id')
+        .addOption(
+          new Option('--as <resolution>', 'How it was handled')
+            .choices([...AGENT_NOTE_RESOLUTIONS])
+            .makeOptionMandatory(),
+        ),
+    )
+      .option(
+        '--task <task-id>',
+        'The Task created for it or updated to cover it (task-created, task-updated)',
+      )
+      .option(
+        '--ref <path[:line[-endLine]]>',
+        'A checkout-relative file of the fix (repeatable)',
+        collectRef,
+        [] as AgentNoteRef[],
+      ),
+  ).action(
+    async (
+      specId: string,
+      noteId: string,
+      options: ChangeOptions & { as: AgentNoteResolution; task?: string; ref: AgentNoteRef[] },
+      command: Command,
+    ) => {
+      const reason = await reasonOf(options, command);
+      await runChange(specId, noteId, options, {
+        kind: 'resolve',
+        resolution: options.as,
+        reason,
+        ...(options.task !== undefined ? { taskId: options.task } : {}),
+        ...(options.ref.length > 0 ? { refs: options.ref } : {}),
+      });
+    },
+  );
+
+  common(
+    reasonOptions(
+      notes
+        .command('reject')
+        .description('Close an open agent note that is wrong or not worth doing, with the reason')
+        .argument('<spec-id>', 'Specification UUID')
+        .argument('<note-id>', 'Note id'),
+    ).option(
+      '--ref <path[:line[-endLine]]>',
+      'A checkout-relative file that shows why (repeatable)',
+      collectRef,
+      [] as AgentNoteRef[],
+    ),
+  ).action(
+    async (
+      specId: string,
+      noteId: string,
+      options: ChangeOptions & { ref: AgentNoteRef[] },
+      command: Command,
+    ) => {
+      const reason = await reasonOf(options, command);
+      await runChange(specId, noteId, options, {
+        kind: 'reject',
+        reason,
+        ...(options.ref.length > 0 ? { refs: options.ref } : {}),
+      });
+    },
+  );
+
+  common(
+    reasonOptions(
+      notes
+        .command('reopen')
+        .description('Open a resolved or rejected agent note again, with the reason')
+        .argument('<spec-id>', 'Specification UUID')
+        .argument('<note-id>', 'Note id'),
+    ),
+  ).action(async (specId: string, noteId: string, options: ChangeOptions, command: Command) => {
+    const reason = await reasonOf(options, command);
+    await runChange(specId, noteId, options, { kind: 'reopen', reason });
+  });
+
+  common(
+    notes
+      .command('edit')
+      .description(
+        'Change what an agent note is about (a Task or the whole Specification); it keeps its status, an open note stays open',
+      )
+      .argument('<spec-id>', 'Specification UUID')
+      .argument('<note-id>', 'Note id')
+      .addOption(
+        new Option('--target-task <task-id>', 'The Task it is about now').conflicts(
+          'specification',
+        ),
+      )
+      .option('--specification', 'It is about the whole Specification now')
+      .option('--reason <text>', 'Why (optional)'),
+  ).action(
+    async (
+      specId: string,
+      noteId: string,
+      options: ChangeOptions & { targetTask?: string; specification?: boolean },
+      command: Command,
+    ) => {
+      if ((options.targetTask !== undefined) === (options.specification === true)) {
+        command.error('Give exactly one of --target-task and --specification.');
+      }
+
+      await runChange(specId, noteId, options, {
+        kind: 'retarget',
+        targetTaskId: options.targetTask ?? null,
+        ...(options.reason !== undefined ? { reason: options.reason } : {}),
+      });
+    },
+  );
+
+  /** The required reason of a change, from `--reason` or `--reason-file` (a usage error without). */
+  async function reasonOf(options: ChangeOptions, command: Command): Promise<string> {
+    if (options.reasonFile !== undefined) {
+      return readContentInput({ contentFile: options.reasonFile }, context);
+    }
+
+    if (options.reason === undefined) {
+      command.error('Give the reason with --reason <text> or --reason-file <path>.');
+    }
+
+    return options.reason;
+  }
+
+  /**
+   * A note change: inside an agent Turn sent to the broker (the Turn is its author, the request id
+   * derived from the command so a repeat replays); outside one the owner's local Engine write under a
+   * new event id, committed by the commit policy (with automatic commits off the owner's commit
+   * right after it, `postActions`).
+   */
+  async function runChange(
+    specId: string,
+    noteId: string,
+    options: ChangeOptions,
+    change: AgentNoteChange,
+  ): Promise<void> {
+    if (context.broker !== undefined) {
+      const { kind, ...input } = change;
+      const operation = {
+        name: `notes.${kind}`,
+        specId,
+        noteId,
+        ...input,
+      } as BrokerOperation;
+      await runBrokeredWrite(context, context.broker, options, operation, (value) => {
+        const result =
+          value.operation === 'notes.resolve' ||
+          value.operation === 'notes.reject' ||
+          value.operation === 'notes.reopen' ||
+          value.operation === 'notes.retarget'
+            ? value.result
+            : undefined;
+
+        return result === undefined
+          ? []
+          : [
+              ...noteChangeLines(result),
+              ...(result.commit !== undefined ? [`Commit: ${commitLine(result.commit)}`] : []),
+            ];
+      });
+
+      return;
+    }
+
+    await runExecution(context, options, 'change', async ({ workflow }) => {
+      const result = await changeAgentNote(workflow, {
+        by: { kind: 'owner', specId, actor: localOwner() },
+        noteId,
+        eventId: randomUUID(),
+        change,
+      });
+      const answer = {
+        noteId,
+        eventId: result.event.id,
+        kind: result.kind,
+        state: result.entry.state,
+        ...(result.postActions !== undefined ? { postActions: result.postActions } : {}),
+      };
+      emit(options, answer, [
+        ...noteChangeLines(answer),
+        ...postActionLines(result.postActions ?? []),
+      ]);
+    });
+  }
 
   function emit(options: CommonOptions, json: unknown, lines: readonly string[]): void {
     if (options.json) {

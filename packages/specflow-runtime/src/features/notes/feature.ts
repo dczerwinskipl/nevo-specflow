@@ -1,3 +1,4 @@
+import type { CommitInfo } from '@nevo/specflow-contracts/documents';
 import type { WorkflowDependencies } from '@nevo/specflow-engine';
 
 import type { RuntimeFeature } from '../runtime-feature';
@@ -11,12 +12,20 @@ export interface AgentNotesFeatureDependencies {
    * over the in-memory state in the demo Runtime.
    */
   readonly openWorkflow?: () => Promise<WorkflowDependencies>;
+  /**
+   * The commit state of an owner change's document operation (its id is the event id), or `undefined`
+   * when none is recorded (Git off, the demo Runtime).
+   */
+  readonly operationCommit?: (
+    specId: string,
+    operationId: string,
+  ) => Promise<CommitInfo | undefined>;
   /** Explicit backend (tests). Wins over the Engine. */
   readonly port?: AgentNotesPort;
   readonly projectId?: ProjectIdSource;
 }
 
-/** The read routes of agent notes (ADR 0031). Without a backend a route answers 503. */
+/** The routes of agent notes (ADR 0031, 0032). Without a backend a route answers 503. */
 export function createAgentNotesFeature(
   dependencies: AgentNotesFeatureDependencies = {},
 ): RuntimeFeature {
@@ -26,7 +35,7 @@ export function createAgentNotesFeature(
       const port =
         dependencies.port ??
         (dependencies.openWorkflow
-          ? createEngineAgentNotesPort(dependencies.openWorkflow)
+          ? createEngineAgentNotesPort(dependencies.openWorkflow, dependencies.operationCommit)
           : undefined);
       app.register(agentNotesEndpoint, {
         ...(port ? { port } : {}),

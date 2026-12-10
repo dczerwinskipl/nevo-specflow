@@ -120,10 +120,10 @@ function sameNote(note: AgentNote, turn: AgentNoteTurn, input: AddAgentNoteInput
 }
 
 /**
- * The source of an attempt's note: its active attempt (step, attempt, Task subject), refused
+ * The source of an attempt's note (and the author of an attempt's note change): its active attempt (step, attempt, Task subject), refused
  * (`WORKFLOW_ATTEMPT_MISMATCH`) unless the Turn's attempt is the run's active one with the same agent.
  */
-function attemptSource(
+export function attemptSource(
   dependencies: WorkflowDependencies,
   snapshot: ExecutionSnapshot,
   turn: Extract<AgentNoteTurn, { readonly attemptId: string }>,
@@ -188,7 +188,7 @@ export function addAgentNote(
 
   return dependencies.serialize(async () => {
     const input = normalizedInput(request.input);
-    const notes = await dependencies.store.readNotes(specId);
+    const { notes, events } = await dependencies.store.readNotes(specId);
     const existing = notes.find((note) => note.id === noteId);
     if (existing !== undefined) {
       if (sameNote(existing, turn, input)) {
@@ -204,6 +204,14 @@ export function addAgentNote(
       throw new WorkflowError(
         'WORKFLOW_NOTE_EXISTS',
         `An agent note "${noteId}" exists already with other content; send the new note as another request.`,
+      );
+    }
+
+    // An id is one operation's: a change of a note took it already.
+    if (events.some((event) => event.id === noteId)) {
+      throw new WorkflowError(
+        'WORKFLOW_NOTE_EXISTS',
+        `The id "${noteId}" names a change of an agent note already; send the new note as another request.`,
       );
     }
 

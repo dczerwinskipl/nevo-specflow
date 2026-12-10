@@ -2,11 +2,13 @@ import type { CommitInfo } from '@nevo/specflow-contracts/documents';
 import {
   addAgentNote,
   assertAgentDraftTask,
+  changeAgentNote,
   createTask,
   editTask,
   proposeAgentFinish,
   removeTask,
   type AgentAttemptDependencies,
+  type AgentNoteTurn,
   type WorkflowDependencies,
   type OwnedExecution,
 } from '@nevo/specflow-engine';
@@ -26,8 +28,8 @@ export function createEngineBrokerWorkflow(open: {
   workflow(owned: OwnedExecution): Promise<WorkflowDependencies>;
   attempts(): Promise<AgentAttemptDependencies>;
   /**
-   * The commit state of an ad-hoc note's document operation (its id is the note id), or `undefined`
-   * when there is none (Git off, or its record is no longer kept).
+   * The commit state of an ad-hoc note's (or note change's) document operation (its id is the note
+   * id, or the event id), or `undefined` when there is none (Git off, or its record is no longer kept).
    */
   noteCommit?(specId: string, noteId: string): Promise<CommitInfo | undefined>;
 }): BrokerWorkflow {
@@ -38,6 +40,28 @@ export function createEngineBrokerWorkflow(open: {
     }
 
     return attempt;
+  };
+
+  /** The Turn as the Engine's note use cases take it: its attempt, or (ad-hoc) only its Session. */
+  const noteTurn = (binding: CapabilityBinding): AgentNoteTurn => {
+    if (binding.scope.kind === 'ad-hoc') {
+      return {
+        kind: 'session',
+        specId: binding.specId,
+        sessionId: binding.sessionId,
+        actor: binding.actor,
+      };
+    }
+
+    return {
+      attemptId: attemptOf(binding).attemptId,
+      subject:
+        binding.scope.taskId !== undefined
+          ? { kind: 'task', specId: binding.specId, taskId: binding.scope.taskId }
+          : { kind: 'specification', specId: binding.specId },
+      sessionId: binding.sessionId,
+      actor: binding.actor,
+    };
   };
 
   const owned = (binding: CapabilityBinding): OwnedExecution => ({
@@ -88,25 +112,8 @@ export function createEngineBrokerWorkflow(open: {
     async addNote(binding, noteId, input) {
       // The source is the binding's: the attempt's, or (an ad-hoc Turn) only its Session's.
       const adHoc = binding.scope.kind === 'ad-hoc';
-      const attempt = adHoc ? undefined : attemptOf(binding);
       const result = await addAgentNote(await open.workflow(owned(binding)), {
-        turn:
-          attempt === undefined
-            ? {
-                kind: 'session',
-                specId: binding.specId,
-                sessionId: binding.sessionId,
-                actor: binding.actor,
-              }
-            : {
-                attemptId: attempt.attemptId,
-                subject:
-                  binding.scope.taskId !== undefined
-                    ? { kind: 'task', specId: binding.specId, taskId: binding.scope.taskId }
-                    : { kind: 'specification', specId: binding.specId },
-                sessionId: binding.sessionId,
-                actor: binding.actor,
-              },
+        turn: noteTurn(binding),
         noteId,
         input,
       });
@@ -115,6 +122,27 @@ export function createEngineBrokerWorkflow(open: {
       const commit = adHoc ? await open.noteCommit?.(binding.specId, result.note.id) : undefined;
 
       return { noteId: result.note.id, kind: result.kind, ...(commit ? { commit } : {}) };
+    },
+    async changeNote(binding, eventId, noteId, change) {
+      // The author is the binding's, as for a note; committed the same way (ADR 0032).
+      const result = await changeAgentNote(await open.workflow(owned(binding)), {
+        by: noteTurn(binding),
+        noteId,
+        eventId,
+        change,
+      });
+      const commit =
+        binding.scope.kind === 'ad-hoc'
+          ? await open.noteCommit?.(binding.specId, result.event.id)
+          : undefined;
+
+      return {
+        noteId,
+        eventId: result.event.id,
+        kind: result.kind,
+        state: result.entry.state,
+        ...(commit ? { commit } : {}),
+      };
     },
     async propose(binding, request) {
       const attempt = attemptOf(binding);

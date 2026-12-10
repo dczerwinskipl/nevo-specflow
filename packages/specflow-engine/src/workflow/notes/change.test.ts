@@ -190,12 +190,16 @@ describe('changeAgentNote', () => {
 
   it('reads a Task resolution open again once its Task is cancelled, and resolves it again without a reopen', async () => {
     const { workflow } = await withNote({ tasks: true });
-    await change(workflow, id(1), {
+    const createdApi = {
       kind: 'resolve',
       resolution: 'task-created',
       reason: 'Task api covers it.',
       taskId: 'api',
-    });
+    } as const;
+    const first = await change(workflow, id(1), createdApi);
+    // The Task's title is stored with the resolution (a snapshot), and is not part of the request.
+    expect(first.event.change).toEqual({ ...createdApi, taskTitle: expect.any(String) as string });
+    expect((await change(workflow, id(1), createdApi)).kind).toBe('replayed');
     expect((await listAgentNotes(workflow, SPEC)).counts).toEqual({
       open: 0,
       done: 1,

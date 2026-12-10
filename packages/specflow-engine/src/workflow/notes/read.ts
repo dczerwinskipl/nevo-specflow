@@ -4,12 +4,7 @@ import type { AgentNoteCounts, AgentNoteEntry } from '@nevo/specflow-contracts/d
 import { WorkflowError } from '../errors';
 import type { WorkflowDependencies } from '../operations/loaded-execution';
 import type { ExecutionSnapshot, WorkflowStore } from '../state/store';
-import {
-  eventsByNote,
-  foldAgentNote,
-  needsTaskStatuses,
-  type AgentNoteTaskStatuses,
-} from './state';
+import { eventsByNote, foldAgentNote, needsTaskStatuses, type AgentNoteTasks } from './state';
 
 /**
  * Which notes a list returns: by effective status (default all), and about one Task
@@ -28,15 +23,17 @@ export interface AgentNoteList {
   readonly counts: AgentNoteCounts;
 }
 
-/** The registered Tasks of a snapshot with their status. */
-export function taskStatusesOf(snapshot: ExecutionSnapshot): AgentNoteTaskStatuses {
+/** The registered Tasks of a snapshot with their status and title. */
+export function noteTasksOf(snapshot: ExecutionSnapshot): AgentNoteTasks {
   const manifests = new Map(snapshot.manifests.map((entry) => [entry.value.id, entry.value]));
 
   return new Map(
     (snapshot.index?.value.tasks ?? []).flatMap(({ id }) => {
       const manifest = manifests.get(id);
 
-      return manifest === undefined ? [] : [[id, manifest.status] as const];
+      return manifest === undefined
+        ? []
+        : [[id, { status: manifest.status, title: manifest.title }] as const];
     }),
   );
 }
@@ -55,7 +52,7 @@ export async function readAgentNoteEntries(
   const { notes, events } = await store.readNotes(specId);
   const grouped = eventsByNote(events);
   const tasks = notes.some((note) => needsTaskStatuses(grouped.get(note.id) ?? []))
-    ? taskStatusesOf(snapshot ?? (await store.read(specId)))
+    ? noteTasksOf(snapshot ?? (await store.read(specId)))
     : undefined;
 
   return notes.map((note) => foldAgentNote(note, grouped.get(note.id) ?? [], tasks));

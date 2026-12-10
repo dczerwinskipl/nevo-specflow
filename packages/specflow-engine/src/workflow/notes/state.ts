@@ -18,22 +18,38 @@ import { WorkflowError } from '../errors';
  * - Each event's recorded state follows from its parents: `resolve` → `done`, `reject` →
  *   `rejected`, `reopen` → `open`, `retarget` → the new target, the status unchanged. A note with no
  *   event is `open` about its own `target` (notes stored before the lifecycle read unchanged).
- * - A fork (two heads, from changes made in two checkouts and merged) is never decided by time: the
- *   heads' common status and target hold; where they disagree the note is `open` (target: the whole
- *   Specification) until a change joins them, and `diverged` names the heads.
+ * - A fork (two heads, from changes made in two checkouts and merged) is never decided by time. The
+ *   heads agree only when their status, resolution and its Task are all equal: then that outcome
+ *   holds (one of the agreeing events decides it, so a derived reopen still works); otherwise the
+ *   note is `open` with no deciding event. The same holds when a change joins the heads, so a
+ *   retarget never restores `done`/`rejected` from a conflict. The target is the heads' common one,
+ *   else the whole Specification; `diverged` names the heads while they are not joined.
  * - Effective status: a `done` note resolved `task-created`/`task-updated` reads `open` again while
  *   that Task is not registered or is cancelled (`reopened`), derived at read and never written.
  */
 
-/** The registered Tasks of the Specification with their status; a Task not in it is not registered. */
-export type AgentNoteTaskStatuses = ReadonlyMap<string, TaskStatus>;
+/**
+ * The registered Tasks of the Specification with their status and current title; a Task not in it
+ * is not registered.
+ */
+export type AgentNoteTasks = ReadonlyMap<
+  string,
+  { readonly status: TaskStatus; readonly title: string }
+>;
 
 interface RecordedState {
   readonly status: AgentNoteStatus;
   readonly target: { readonly taskId?: string };
-  /** The event that set the status, when exactly one did. */
+  /** The event that set the status (for states that agree, one of their events). */
   readonly statusEventId?: string;
+  /**
+   * What the outcome is, for comparing heads: the status, and for a resolution its kind and Task.
+   * Two states agree only when this is equal.
+   */
+  readonly outcome: string;
 }
+
+const OPEN: Pick<RecordedState, 'status' | 'outcome'> = { status: 'open', outcome: 'open' };
 
 /** Oldest first, then by id: the order a note's history is shown in. */
 export function byEventTime(left: AgentNoteEvent, right: AgentNoteEvent): number {
@@ -76,15 +92,23 @@ function combined(states: readonly RecordedState[], base: RecordedState): Record
     return base;
   }
 
-  const status = rest.every((state) => state.status === first.status) ? first.status : 'open';
+  const agree = rest.every((state) => state.outcome === first.outcome);
   const sameTarget = rest.every((state) => state.target.taskId === first.target.taskId);
-  const statusEventId = rest.every((state) => state.statusEventId === first.statusEventId)
-    ? first.statusEventId
-    : undefined;
+  const target = sameTarget ? first.target : {};
+  if (!agree) {
+    // An unresolved conflict of outcomes: open, decided by no event.
+    return { ...OPEN, target };
+  }
+
+  // Agreeing states decide alike; the lowest event id stands for them, whatever their order.
+  const [statusEventId] = states
+    .flatMap((state) => (state.statusEventId !== undefined ? [state.statusEventId] : []))
+    .sort();
 
   return {
-    status,
-    target: sameTarget ? first.target : {},
+    status: first.status,
+    outcome: first.outcome,
+    target,
     ...(statusEventId !== undefined ? { statusEventId } : {}),
   };
 }
@@ -93,16 +117,26 @@ function applied(event: AgentNoteEvent, prior: RecordedState): RecordedState {
   const change = event.change;
   switch (change.kind) {
     case 'resolve':
-      return { status: 'done', target: prior.target, statusEventId: event.id };
-    case 'reject':
-      return { status: 'rejected', target: prior.target, statusEventId: event.id };
-    case 'reopen':
-      return { status: 'open', target: prior.target, statusEventId: event.id };
-    case 'retarget':
       return {
-        status: prior.status,
+        status: 'done',
+        outcome: `done:${change.resolution}:${change.taskId ?? ''}`,
+        target: prior.target,
+        statusEventId: event.id,
+      };
+    case 'reject':
+      return {
+        status: 'rejected',
+        outcome: 'rejected',
+        target: prior.target,
+        statusEventId: event.id,
+      };
+    case 'reopen':
+      return { ...OPEN, target: prior.target, statusEventId: event.id };
+    case 'retarget':
+      // Keeps the status and the event that decided it: never restores or loses an outcome.
+      return {
+        ...prior,
         target: change.targetTaskId === null ? {} : { taskId: change.targetTaskId },
-        ...(prior.statusEventId !== undefined ? { statusEventId: prior.statusEventId } : {}),
       };
   }
 }
@@ -120,7 +154,7 @@ function recordedStates(
   events: readonly AgentNoteEvent[],
 ): (event: AgentNoteEvent) => RecordedState {
   const byId = new Map(events.map((event) => [event.id, event]));
-  const base: RecordedState = { status: 'open', target: note.target };
+  const base: RecordedState = { ...OPEN, target: note.target };
   const done = new Map<string, RecordedState>();
   const visiting = new Set<string>();
 
@@ -167,7 +201,7 @@ export function needsTaskStatuses(events: readonly AgentNoteEvent[]): boolean {
 export function foldAgentNote(
   note: AgentNote,
   events: readonly AgentNoteEvent[],
-  tasks?: AgentNoteTaskStatuses,
+  tasks?: AgentNoteTasks,
 ): AgentNoteEntry {
   const own = events.filter((event) => event.noteId === note.id).sort(byEventTime);
   const heads = noteHeads(own);
@@ -177,28 +211,30 @@ export function foldAgentNote(
 
   const stateOf = recordedStates(note, own);
   const headStates = heads.map(stateOf);
-  const recorded = combined(headStates, { status: 'open', target: note.target });
+  const recorded = combined(headStates, { ...OPEN, target: note.target });
   const byId = new Map(own.map((event) => [event.id, event]));
   const last = own.at(-1);
   let status = recorded.status;
   let reopened: AgentNoteState['reopened'];
-  if (recorded.status === 'done' && tasks !== undefined) {
-    for (const head of headStates) {
-      const decided = head.statusEventId !== undefined ? byId.get(head.statusEventId) : undefined;
-      const change = decided?.change;
-      if (change?.kind !== 'resolve' || change.taskId === undefined) {
-        continue;
-      }
-
-      const taskStatus = tasks.get(change.taskId);
-      if (taskStatus === undefined || taskStatus === 'cancelled') {
-        status = 'open';
-        reopened = {
-          reason: taskStatus === undefined ? 'task-removed' : 'task-cancelled',
-          taskId: change.taskId,
-        };
-        break;
-      }
+  const decided =
+    recorded.statusEventId !== undefined ? byId.get(recorded.statusEventId) : undefined;
+  const change = decided?.change;
+  if (
+    recorded.status === 'done' &&
+    tasks !== undefined &&
+    change?.kind === 'resolve' &&
+    change.taskId !== undefined
+  ) {
+    const task = tasks.get(change.taskId);
+    if (task === undefined || task.status === 'cancelled') {
+      // The current title while the Task is registered, else the one the resolution stored.
+      const taskTitle = task?.title ?? change.taskTitle;
+      status = 'open';
+      reopened = {
+        reason: task === undefined ? 'task-removed' : 'task-cancelled',
+        taskId: change.taskId,
+        ...(taskTitle !== undefined ? { taskTitle } : {}),
+      };
     }
   }
 

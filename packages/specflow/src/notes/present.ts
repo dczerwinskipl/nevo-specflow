@@ -31,7 +31,10 @@ const authorOf = ({ author }: AgentNoteEvent): string => {
 /** Why an open note needs handling again, or `undefined`. */
 function attentionOf(state: AgentNoteState): string | undefined {
   if (state.reopened !== undefined) {
-    return `it was resolved with Task ${state.reopened.taskId}, which is ${
+    const { taskId, taskTitle } = state.reopened;
+    const task = taskTitle !== undefined ? `Task ${taskId} "${taskTitle}"` : `Task ${taskId}`;
+
+    return `it was resolved with ${task}, which is ${
       state.reopened.reason === 'task-removed' ? 'no longer registered' : 'cancelled'
     }; it needs handling again`;
   }
@@ -57,7 +60,11 @@ function eventLine(event: AgentNoteEvent): string {
   const change = event.change;
   const what =
     change.kind === 'resolve'
-      ? `resolved as ${change.resolution}${change.taskId !== undefined ? ` (Task ${change.taskId})` : ''}`
+      ? `resolved as ${change.resolution}${
+          change.taskId !== undefined
+            ? ` (Task ${change.taskId}${change.taskTitle !== undefined ? ` "${change.taskTitle}"` : ''})`
+            : ''
+        }`
       : change.kind === 'reject'
         ? 'rejected'
         : change.kind === 'reopen'

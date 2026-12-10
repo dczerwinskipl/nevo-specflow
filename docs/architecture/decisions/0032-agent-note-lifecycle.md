@@ -53,7 +53,10 @@ tell open observations from handled ones.
    or `session {sessionId}`), the agent's `actor` and `change`, one of:
    - `resolve {resolution, reason, taskId?, refs?}`, `resolution` one of `implemented` (fixed in
      code), `task-created` (a Task was created to address it), `task-updated` (the Task's scope was
-     actually updated to cover it), `already-addressed`; `task-*` name the Task, the others none;
+     actually updated to cover it), `already-addressed`; `task-*` name the Task, the others none.
+     A `task-*` resolution also stores the Task's title then (`taskTitle`, filled by the Engine,
+     never by the request): a snapshot of the history, so a Task removed since is still named.
+     Optional when read: events stored before it read unchanged;
    - `reject {reason, refs?}`; `reopen {reason}`;
    - `retarget {targetTaskId, reason?}` (`null`: the whole Specification).
 
@@ -66,7 +69,8 @@ tell open observations from handled ones.
    `done`, `reject` → `rejected`, `reopen` → `open`; a retarget keeps it) and the **effective**
    status. A note whose stored resolution is `task-created`/`task-updated` reads `open` while its
    Task is no longer registered or is cancelled, with the reason (`reopened {reason: task-removed |
-task-cancelled, taskId}`): a derived reopen, computed at read time, never written. The state keeps
+task-cancelled, taskId, taskTitle?}`, the title the Task has now while it is registered, else the
+   one the resolution stored): a derived reopen, computed at read time, never written. The state keeps
    the event that decided the status, so the owner sees the note as handled once and open again,
    never as if it was never handled. Filters, counts, validation (and later brief selection) use the
    effective status. The Specification snapshot is read for this only when a note has a Task
@@ -76,11 +80,14 @@ task-cancelled, taskId}`): a derived reopen, computed at read time, never writte
    handled.
 4. **Forks are shown (P5).** Checkouts merged in parallel can hold two events with the same
    `previous`. The heads (events no other event names) are kept: with more than one head the state
-   carries `diverged.heads` (each head's status and target); when they disagree the note reads open,
-   when they agree it keeps that status. No timestamp decides. The next change names one head as
-   `previous` and the others in `supersedes`, which joins them. A retarget that joins heads which
-   disagree leaves the note plain `open` without `diverged`; the earlier outcomes stay in the
-   history. A cycle is corrupt state.
+   carries `diverged.heads` (each head's status and target). Heads agree only when their status,
+   resolution and its Task are all equal (two `task-created` resolutions with different Tasks
+   conflict): then that outcome holds, decided by one of their events (the lowest id), so a derived
+   reopen still works; otherwise the note reads `open`, decided by no event. No timestamp decides.
+   The next change names one head as `previous` and the others in `supersedes`, which joins them by
+   the same rule: a retarget keeps the joined outcome and its deciding event, so it never restores
+   `done`/`rejected` from a conflict (the note stays plain `open`, the earlier outcomes in the
+   history) and never loses what a derived reopen needs. A cycle is corrupt state.
 5. **Transitions on the effective status.** Resolve and reject only an open note, so a derived
    reopen is resolved again directly, without an artificial reopen (P2); reopen only a resolved or
    rejected note; retarget any note to another registered Task that is not cancelled (a note can still be moved

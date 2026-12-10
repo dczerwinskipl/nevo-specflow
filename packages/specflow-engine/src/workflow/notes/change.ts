@@ -20,7 +20,7 @@ import type { PostActionResult } from '../operations/post-actions';
 import type { OwnerActor } from '../state/model';
 import { ownOperationIds } from '../state/store';
 import { attemptSource, type AgentNoteTurn } from './add';
-import { taskStatusesOf } from './read';
+import { noteTasksOf } from './read';
 import { eventsByNote, foldAgentNote, noteHeads } from './state';
 
 /**
@@ -165,7 +165,13 @@ function sameChange(event: AgentNoteEvent, by: AgentNoteChanger, change: AgentNo
           author.attemptId === by.attemptId &&
           author.sessionId === by.sessionId;
 
-  return sameAuthor && isDeepStrictEqual(event.change, change);
+  // The Task title a resolution stored is the Engine's snapshot, not part of the request.
+  const stored: AgentNoteChange =
+    event.change.kind === 'resolve'
+      ? (({ taskTitle: _title, ...given }) => given)(event.change)
+      : event.change;
+
+  return sameAuthor && isDeepStrictEqual(stored, change);
 }
 
 const SUMMARIES: Readonly<Record<AgentNoteChange['kind'], string>> = {
@@ -264,7 +270,7 @@ async function recordChange(
       return {
         kind: 'replayed',
         event: existing,
-        entry: foldAgentNote(note, own, taskStatusesOf(snapshot)),
+        entry: foldAgentNote(note, own, noteTasksOf(snapshot)),
         operationIds: [],
       };
     }
@@ -289,7 +295,7 @@ async function recordChange(
       : by.kind === 'session'
         ? { kind: 'session', sessionId: by.sessionId }
         : { kind: 'attempt', ...attemptSource(dependencies, snapshot, by) };
-  const tasks = taskStatusesOf(snapshot);
+  const tasks = noteTasksOf(snapshot);
   const before = foldAgentNote(note, own, tasks);
   const { state } = before;
 
@@ -310,7 +316,7 @@ async function recordChange(
   }
 
   const registered = (taskId: string, what: string) => {
-    const status = tasks.get(taskId);
+    const status = tasks.get(taskId)?.status;
     if (status === undefined || status === 'cancelled') {
       invalid(`The Specification has no open Task "${taskId}"; ${what}.`);
     }
@@ -383,7 +389,10 @@ async function recordChange(
     at: isoNow(dependencies),
     author,
     ...(actor !== undefined ? { actor } : {}),
-    change,
+    change:
+      change.kind === 'resolve' && change.taskId !== undefined
+        ? { ...change, taskTitle: tasks.get(change.taskId)!.title }
+        : change,
   };
   const applied = await dependencies.store.apply(specId, {
     summary:

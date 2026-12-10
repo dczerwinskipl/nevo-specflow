@@ -372,6 +372,11 @@
                   },
                   "taskId": {
                     "$ref": "#/components/schemas/TaskId"
+                  },
+                  "taskTitle": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
                   }
                 },
                 "additionalProperties": false
@@ -46043,6 +46048,11 @@
                                   },
                                   "taskId": {
                                     "$ref": "#/components/schemas/TaskId"
+                                  },
+                                  "taskTitle": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 200
                                   }
                                 },
                                 "additionalProperties": false
@@ -46377,6 +46387,11 @@
                                             "additionalProperties": false
                                           },
                                           "maxItems": 20
+                                        },
+                                        "taskTitle": {
+                                          "type": "string",
+                                          "minLength": 1,
+                                          "maxLength": 200
                                         }
                                       },
                                       "additionalProperties": false
@@ -46968,6 +46983,11 @@
                                 },
                                 "taskId": {
                                   "$ref": "#/components/schemas/TaskId"
+                                },
+                                "taskTitle": {
+                                  "type": "string",
+                                  "minLength": 1,
+                                  "maxLength": 200
                                 }
                               },
                               "additionalProperties": false
@@ -47302,6 +47322,11 @@
                                           "additionalProperties": false
                                         },
                                         "maxItems": 20
+                                      },
+                                      "taskTitle": {
+                                        "type": "string",
+                                        "minLength": 1,
+                                        "maxLength": 200
                                       }
                                     },
                                     "additionalProperties": false

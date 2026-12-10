@@ -77,4 +77,29 @@ describe('note presentation', () => {
       `Already recorded change ${resolved.id} of agent note ${note.id}.`,
     );
   });
+
+  it('names a removed Task by the title its resolution stored, in the reopen line and the history', () => {
+    const titled: AgentNoteEvent = {
+      ...resolved,
+      change: { ...resolved.change, taskTitle: 'Login API' } as AgentNoteEvent['change'],
+    };
+    const lines = noteLines({
+      note,
+      events: [titled],
+      state: {
+        status: 'open',
+        storedStatus: 'done',
+        target: {},
+        revision: titled.id,
+        changedAt: titled.at,
+        statusEventId: titled.id,
+        reopened: { reason: 'task-removed', taskId: 'api', taskTitle: 'Login API' },
+      },
+    });
+
+    expect(lines).toContain(
+      'Status: open (it was resolved with Task api "Login API", which is no longer registered; it needs handling again)',
+    );
+    expect(lines.at(-1)).toContain('resolved as task-created (Task api "Login API")');
+  });
 });

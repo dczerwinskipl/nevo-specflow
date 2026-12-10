@@ -1,6 +1,7 @@
 import { Type, type Static } from 'typebox';
 
 import { TaskIdSchema } from '../identifiers';
+import { TASK_TITLE_MAX_LENGTH } from './task-resource-files';
 
 /**
  * The stored file of an agent note (`AgentNote`, ADR 0031): a non-blocking observation an agent records while
@@ -265,6 +266,33 @@ export const AgentNoteChangeSchema = Type.Union([
 export type AgentNoteChange = Static<typeof AgentNoteChangeSchema>;
 export type AgentNoteChangeKind = AgentNoteChange['kind'];
 
+/** A Task's title as stored with a change: a snapshot of the history, never refreshed. */
+const TaskTitleSnapshotSchema = Type.String({ minLength: 1, maxLength: TASK_TITLE_MAX_LENGTH });
+
+/**
+ * A change as stored in an event: the change as given, and for a resolution naming a Task
+ * (`task-created`/`task-updated`) the Task's title when it was resolved (`taskTitle`), filled by the
+ * Engine, never by the request, so the history can name a Task removed since. Optional: events
+ * stored before it read unchanged.
+ */
+export const AgentNoteEventChangeSchema = Type.Union([
+  Type.Object(
+    {
+      kind: Type.Literal('resolve'),
+      ...RESOLVE_FIELDS,
+      taskTitle: Type.Optional(TaskTitleSnapshotSchema),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object({ kind: Type.Literal('reject'), ...REJECT_FIELDS }, { additionalProperties: false }),
+  Type.Object({ kind: Type.Literal('reopen'), ...REOPEN_FIELDS }, { additionalProperties: false }),
+  Type.Object(
+    { kind: Type.Literal('retarget'), ...RETARGET_FIELDS },
+    { additionalProperties: false },
+  ),
+]);
+export type AgentNoteEventChange = Static<typeof AgentNoteEventChangeSchema>;
+
 /** The owner made the change in person (Runtime: the authenticated subject; CLI: the local OS user). */
 export const AgentNoteOwnerAuthorSchema = Type.Object(
   {
@@ -311,7 +339,7 @@ export const AgentNoteEventSchema = Type.Object(
     author: AgentNoteEventAuthorSchema,
     /** The agent of the Turn; absent for the owner. */
     actor: AgentNoteSchema.properties.actor,
-    change: AgentNoteChangeSchema,
+    change: AgentNoteEventChangeSchema,
   },
   { additionalProperties: false },
 );
@@ -346,6 +374,11 @@ export const AgentNoteStateSchema = Type.Object(
         {
           reason: Type.Union([Type.Literal('task-removed'), Type.Literal('task-cancelled')]),
           taskId: TaskIdSchema,
+          /**
+           * The Task's title: its current one while it is registered (cancelled), else the one the
+           * resolution stored; absent when neither is known (a resolution stored before titles).
+           */
+          taskTitle: Type.Optional(TaskTitleSnapshotSchema),
         },
         { additionalProperties: false },
       ),

@@ -333,6 +333,8 @@ Session's brief delivery registry (`briefDeliveries`: the last delivered sha256 
 | unchanged                                                                                           | left out, named by its title in the `delivery` notice            |
 | changed (A, then B, then A again is a change)                                                       | sent whole, marked updated under its heading                     |
 | delivered earlier, not in this Turn's brief                                                         | withdrawn by name in the `delivery` notice ("No longer applies") |
+| uncertain (sent by a Turn the model never answered), in this Turn's brief                           | sent whole, marked updated under its heading                     |
+| uncertain, not in this Turn's brief                                                                 | withdrawn again by name in the `delivery` notice                 |
 
 The `delivery` notice follows the header: which sections are left out (each still applies) and the
 read that prints them, `nevo-specflow workflow brief <spec> [--task <id>]`; it is absent from a full
@@ -351,10 +353,13 @@ recorded only at the model's first answer to the Turn, so a failed send, a Turn 
 Runtime restart before dispatch or a process stopped before the model answered never counts as
 delivered: a re-send after it is full; one after a confirmed delivery is incremental. A Turn that
 reached dispatch and ends before the model answered may still have put its request into the native
-conversation, so its settle forgets every registry row whose digest differs from a section that Turn
-sent (changed or new); rows it sent unchanged stay, and so do rows it withdrew, since the dispatch
-may have failed before the provider took the request (a spawn or sign-in failure): the next Turn
-sends the changed sections whole and announces the withdrawal again. A Turn that ended before dispatch leaves the registry as it was. The request
+conversation, or not (a spawn or sign-in failure comes after the dispatch intent), so its settle
+marks every section it sent differently from the registry (changed, new or withdrawn) uncertain:
+the registry keeps the section with the value `uncertain`, which equals no digest. Rows it sent
+unchanged stay. The next Turn sends an uncertain section whole, marked updated, when it applies and
+withdraws it again when it does not; a confirmed delivery replaces the value as usual. This covers A,
+then B unanswered, then A; A, then its withdrawal unanswered, then A; and a withdrawal whose dispatch
+failed. A Turn that ended before dispatch leaves the registry as it was. The request
 origin names the left-out sections (`omittedSections`); the stored request text is what was sent.
 
 Compaction and native-conversation signals, per provider (verified in code and protocol tests):

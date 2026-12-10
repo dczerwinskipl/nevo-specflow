@@ -15,6 +15,7 @@ import type {
 } from '@nevo/specflow-contracts/sessions';
 import type { FastifyRequest } from 'fastify';
 import { openSessionStore, type SessionStore } from './store';
+import { UNCERTAIN_DELIVERY } from './brief-deliveries';
 import type { SnapshotSource, StartAdmission, DriverFact } from './protocol';
 import { validateDriverFact } from '../providers/facts';
 import { effective } from '../http/projection';
@@ -1782,7 +1783,7 @@ describe('brief delivery registry', () => {
     expect((await deliveries(sessionId)).sections).toEqual([]);
   });
 
-  it('forgets what a dispatched Turn sent differently when the model never answered it (A, B stopped, A)', async () => {
+  it('marks what a dispatched Turn sent differently uncertain when the model never answered it (A, B stopped)', async () => {
     const { sessionId } = await create('claude');
     const workspace = join(directory, 'workspace');
     const C = 'c'.repeat(64);
@@ -1796,27 +1797,30 @@ describe('brief delivery registry', () => {
       ],
       true,
     );
-    // Sent B and withdrew `documents`, then stopped before the model answered: B may be in the
-    // native transcript, so it cannot count as unchanged; `role` was sent unchanged, and the
-    // withdrawn `documents` stays recorded so the next Turn announces the withdrawal again.
+    // Sent B, withdrew `documents` and added `tasks`, then stopped before the model answered: the
+    // request may or may not be in the native transcript, so each of them is uncertain; `role` was
+    // sent unchanged and stays.
     await turn(
       sessionId,
       workspace,
       [
         { section: 'rules', sha256: B },
         { section: 'role', sha256: C },
+        { section: 'tasks', sha256: B },
         { section: 'documents', sha256: null },
       ],
       false,
     );
 
     expect((await deliveries(sessionId)).sections).toEqual([
-      { section: 'documents', sha256: C },
+      { section: 'documents', sha256: UNCERTAIN_DELIVERY },
       { section: 'role', sha256: C },
+      { section: 'rules', sha256: UNCERTAIN_DELIVERY },
+      { section: 'tasks', sha256: UNCERTAIN_DELIVERY },
     ]);
   });
 
-  it('keeps a withdrawn section recorded when the dispatch failed before the model answered', async () => {
+  it('marks a withdrawal uncertain when the dispatch failed before the model answered (A, withdrawn stopped, A)', async () => {
     const { sessionId } = await create('claude');
     const workspace = join(directory, 'workspace');
     await turn(
@@ -1828,8 +1832,8 @@ describe('brief delivery registry', () => {
       ],
       true,
     );
-    // The withdrawal of `documents` was dispatched but the provider failed (for example its
-    // sign-in) before the model answered: the next Turn must still see it to withdraw it again.
+    // The withdrawal of `documents` was dispatched but the model never answered (a stop, or a
+    // provider sign-in failure): the conversation may hold the withdrawal or not.
     await turn(
       sessionId,
       workspace,
@@ -1839,7 +1843,22 @@ describe('brief delivery registry', () => {
       ],
       false,
     );
+    expect((await deliveries(sessionId)).sections).toEqual([
+      { section: 'documents', sha256: UNCERTAIN_DELIVERY },
+      { section: 'rules', sha256: A },
+    ]);
 
+    // `documents` applies again as B: it is sent (the registry no longer counts B delivered), and
+    // the confirmed delivery replaces the uncertain value.
+    await turn(
+      sessionId,
+      workspace,
+      [
+        { section: 'rules', sha256: A },
+        { section: 'documents', sha256: B },
+      ],
+      true,
+    );
     expect((await deliveries(sessionId)).sections).toEqual([
       { section: 'documents', sha256: B },
       { section: 'rules', sha256: A },

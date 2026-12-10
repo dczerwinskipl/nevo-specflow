@@ -251,6 +251,25 @@ describe('incremental brief', () => {
     );
   });
 
+  it('sends an uncertain section again when it applies and withdraws it again when it does not (A, withdrawn unanswered, A)', () => {
+    const withDocs = implementContext(1);
+    const withoutDocs = { ...withDocs, agent: { ...withDocs.agent!, taskContext: undefined } };
+    const first = incrementalBrief(full(withDocs), [], RECOVERY);
+    // The withdrawal of `task-context` was dispatched, but the model never answered: the store
+    // keeps the section with a value that equals no digest.
+    const registry = confirm([], first).map((entry) =>
+      entry.section === 'task-context' ? { ...entry, sha256: 'uncertain' } : entry,
+    );
+
+    const back = incrementalBrief(full(withDocs), registry, RECOVERY);
+    expect(back.updated).toEqual(['task-context']);
+    expect(text(back, 'task-context')).toContain(UPDATED_MARK);
+    expect(back.omitted).not.toContain('task-context');
+
+    const stillGone = incrementalBrief(full(withoutDocs), registry, RECOVERY);
+    expect(stillGone.withdrawn).toEqual(['task-context']);
+  });
+
   it('(d, j) another step in the same Session: its role and scope are sent, what no longer applies is withdrawn', () => {
     const reviewerScope = deriveAgentScope({
       kind: 'attempt',

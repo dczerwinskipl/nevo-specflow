@@ -177,8 +177,9 @@ finish identity), the step's purpose and instructions, the handoff, the operatio
 Turn, the finishing rules and the owner's answers and messages are sent every Turn, so the current context and permissions are never
 only "earlier in this conversation"; the full operation syntax is sent only when new or changed.
 The Session store keeps the last delivered version per section and native conversation, recorded
-only once the provider's model answered the Turn (a Turn dispatched and ended unanswered forgets
-the sections it sent changed or new, and its withdrawals are announced again), and forgets it when the provider reports a
+only once the provider's model answered the Turn (a Turn dispatched and ended unanswered marks
+every section it sent differently, changed, new or withdrawn, uncertain: the next Turn sends it
+again when it applies and withdraws it again when it does not), and forgets it when the provider reports a
 compaction; a new native conversation has none, so it gets the full brief. Where a provider reports
 no compaction, nothing detects one: the omission line names `nevo-specflow workflow brief`, a read
 that prints the full brief of the current Turn. Security is unchanged: a narrower scope is always

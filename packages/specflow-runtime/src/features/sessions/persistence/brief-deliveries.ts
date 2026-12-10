@@ -9,7 +9,8 @@ import type { DriverFact, StoredTurn } from './protocol';
  * conversation, the LAST version of each brief section SpecFlow delivered into it and that is still
  * in effect, by the sha256 of the section's id and text. Only the current state is kept: a section
  * delivered as A, then B, then A again is sent again (the conversation last received B), and a
- * withdrawn section is forgotten, so it is sent whole if it returns.
+ * withdrawn section is forgotten, so it is sent whole if it returns. A section a Turn sent without
+ * an answer from the model is uncertain ({@link UNCERTAIN_DELIVERY}): sent again or withdrawn again.
  *
  * Nothing is recorded when a Turn is admitted or dispatched. The Turn carries its pending delivery
  * (`StoredTurn.briefDelivery`) and it is recorded only once the provider answered the Turn in the
@@ -42,7 +43,10 @@ export interface BriefDeliveries {
    * request composed against another state (the conversation changed meanwhile).
    */
   readonly basis: string;
-  /** The sections in effect in the native conversation the next Turn resumes; empty: none. */
+  /**
+   * The sections in effect in the native conversation the next Turn resumes (`sha256` is a section
+   * digest or {@link UNCERTAIN_DELIVERY}); empty: none.
+   */
   readonly sections: readonly { readonly section: string; readonly sha256: string }[];
 }
 
@@ -160,18 +164,26 @@ export function confirmBriefDelivery(
 }
 
 /**
+ * The registry value of a section whose state in the native conversation is unknown: a Turn sent it
+ * (changed, new or withdrawn) but settled before the model answered. It equals no section digest, so
+ * the next composition sends the section whole, marked updated, when it applies, and withdraws it
+ * again when it does not. A confirmed delivery replaces it like any other value.
+ */
+export const UNCERTAIN_DELIVERY = 'uncertain';
+
+/**
  * A Turn settles with its delivery still pending (the model never answered). Once its request was
- * dispatched it may be in the native transcript anyway (Claude writes it before calling the model,
- * Codex once `turn/start` was accepted), so every section it sent with a different content than the
- * registry holds (a changed or new one) is forgotten: the next Turn sends it whole. Unchanged
- * sections stay, and so do withdrawn ones: the dispatch may have failed before the provider took the
- * request (a spawn or sign-in failure), so the next Turn announces the withdrawal again. A Turn that
- * never reached its dispatch sent nothing, so the registry stays as it was.
+ * dispatched it may be in the native transcript or not (Claude writes it before calling the model,
+ * Codex once `turn/start` was accepted; a spawn or sign-in failure comes after the dispatch intent),
+ * so every section it sent differently from the registry (a changed, new or withdrawn one) is marked
+ * {@link UNCERTAIN_DELIVERY}. Unchanged sections stay. A Turn that never reached its dispatch sent
+ * nothing, so the registry stays as it was.
  */
 export function settleBriefDelivery(
   db: Pick<StoreDatabase, 'get' | 'run'>,
   sessionId: string,
   turn: StoredTurn,
+  at: string,
 ): void {
   const pending = turn.briefDelivery;
   if (!pending) {
@@ -192,12 +204,15 @@ export function settleBriefDelivery(
       native,
       entry.section,
     )?.sha256;
-    if (entry.sha256 !== null && stored !== undefined && stored !== entry.sha256) {
+    if (stored !== entry.sha256 && !(stored === undefined && entry.sha256 === null)) {
       db.run(
-        'DELETE FROM brief_deliveries WHERE session=? AND native=? AND section=?',
+        'INSERT OR REPLACE INTO brief_deliveries VALUES(?,?,?,?,?,?)',
         sessionId,
         native,
         entry.section,
+        UNCERTAIN_DELIVERY,
+        turn.summary.turnId,
+        at,
       );
     }
   }

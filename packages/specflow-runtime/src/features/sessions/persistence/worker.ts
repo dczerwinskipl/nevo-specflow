@@ -428,7 +428,7 @@ export async function runSessionWorker(): Promise<void> {
     }
 
     // A dispatched request the model never answered may still be in the native transcript.
-    settleBriefDelivery({ get, run }, s.snapshot.session.sessionId, t);
+    settleBriefDelivery({ get, run }, s.snapshot.session.sessionId, t, completedAt);
     saveTurn(s.snapshot.session.sessionId, t);
     refreshAttention(s, t);
     telemetry.terminal(s, t);

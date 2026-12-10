@@ -73,7 +73,11 @@ export function sectionDigest(section: BriefSection): string {
     .digest('hex');
 }
 
-/** A section SpecFlow delivered into the native conversation: its id and fingerprint. */
+/**
+ * A section SpecFlow delivered into the native conversation: its id and fingerprint, or a value that
+ * equals no fingerprint when its delivery is uncertain (sent again when it applies, withdrawn again
+ * when it does not).
+ */
 export interface DeliveredSection {
   readonly section: string;
   readonly sha256: string;

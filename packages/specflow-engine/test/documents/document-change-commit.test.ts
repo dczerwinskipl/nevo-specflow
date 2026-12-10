@@ -460,6 +460,7 @@ describe('Engine commit port: document-change (real Git)', () => {
     ['ident', '* text=auto eol=lf ident\n', '$Id: abc $\r\n'],
     ['working-tree-encoding', '* text=auto eol=lf working-tree-encoding=UTF-8\n', 'hello\r\n'],
     ['custom filter', '* text=auto eol=lf filter=custom\n', 'hello\r\n'],
+    ['filter literally named unspecified', '* text=auto eol=lf filter=unspecified\n', 'hello\r\n'],
   ])(
     'fails closed (never uses --no-filters) when %s is active alongside text=auto on a tracked CRLF file',
     async (_label, attributes, content) => {
@@ -481,6 +482,58 @@ describe('Engine commit port: document-change (real Git)', () => {
     },
     120000,
   );
+
+  it('fails closed when a clean filter or UTF-16LE encoding introduces CRLF from a non-CRLF working file', async () => {
+    const { root, engine } = await project();
+    const commits = createGitCommitPort(engine);
+
+    // 1. Historical commit holds LF content for both files.
+    await write(root, 'src/filtered.txt', 'hello\n');
+    await write(root, 'src/utf16.txt', 'hello\n');
+    git(root, 'add', 'src/filtered.txt', 'src/utf16.txt');
+    commitStaged(root, 'historical lf');
+    const historicalLfSha = git(root, 'rev-parse', 'HEAD');
+
+    // 2. Subsequent commit stores CRLF in the index (`i/crlf`) before `.gitattributes`.
+    await write(root, 'src/filtered.txt', 'hello\r\n');
+    await write(root, 'src/utf16.txt', 'hello\r\n');
+    git(root, 'add', 'src/filtered.txt', 'src/utf16.txt');
+    commitStaged(root, 'index crlf');
+
+    // 3. Configure a clean filter that converts LF -> CRLF and a UTF-16LE working-tree-encoding.
+    git(
+      root,
+      'config',
+      'filter.lf2crlf.clean',
+      `node -e "process.stdin.on('data', d => process.stdout.write(d.toString('utf8').replace(/\\r?\\n/g, '\\r\\n')))"`,
+    );
+    await write(
+      root,
+      '.gitattributes',
+      'src/filtered.txt text=auto eol=lf filter=lf2crlf\nsrc/utf16.txt text=auto eol=lf working-tree-encoding=UTF-16LE\n',
+    );
+    git(root, 'add', '.gitattributes');
+    commitStaged(root, 'add transforms');
+
+    // 4. Put LF on disk for `filtered.txt` (`w/lf`) and UTF-16LE CRLF bytes on disk for `utf16.txt` (`w/-text`).
+    // Index-unaware `hash-object` would return the historical LF OID for both, whereas `git add` stores CRLF.
+    await write(root, 'src/filtered.txt', 'hello\n');
+    await writeFile(join(root, 'src/utf16.txt'), Buffer.from('hello\r\n', 'utf16le'));
+
+    const facts = await commits.pathFacts(
+      root,
+      ['src/filtered.txt', 'src/utf16.txt'],
+      historicalLfSha,
+    );
+    expect(facts[0]!.working).not.toBe(facts[0]!.head);
+    expect(facts[1]!.working).not.toBe(facts[1]!.head);
+    expect(await commits.blobMatchesWorkingFile(root, historicalLfSha, 'src/filtered.txt')).toBe(
+      false,
+    );
+    expect(await commits.blobMatchesWorkingFile(root, historicalLfSha, 'src/utf16.txt')).toBe(
+      false,
+    );
+  }, 120000);
 });
 
 // A clean filter that sleeps is the hung-Git scenario. The process-group kill is POSIX; Windows

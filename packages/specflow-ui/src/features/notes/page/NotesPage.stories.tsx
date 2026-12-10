@@ -49,6 +49,8 @@ interface NotesStoryArgs {
   readonly refuseChange?: string;
   /** The owner's commit after a change fails. */
   readonly commitFailed?: boolean;
+  /** The commit state of a change's document operation. */
+  readonly operationCommit?: 'failed' | 'pending';
 }
 
 const failedCommit = [
@@ -68,6 +70,7 @@ function NotesStory({
   loadError,
   refuseChange,
   commitFailed,
+  operationCommit,
 }: NotesStoryArgs) {
   const api = useMemo(
     () =>
@@ -75,8 +78,14 @@ function NotesStory({
         failList: loadError,
         refuseChange,
         postActions: commitFailed ? failedCommit : undefined,
+        commit:
+          operationCommit === 'failed'
+            ? { state: 'failed', reason: 'index-locked' }
+            : operationCommit === 'pending'
+              ? { state: 'pending', reason: 'settling' }
+              : undefined,
       }),
-    [notes, loadError, refuseChange, commitFailed],
+    [notes, loadError, refuseChange, commitFailed, operationCommit],
   );
 
   return <ControlCenterApp scenario={scenario} path={path} locale={locale} notes={api} />;
@@ -337,6 +346,38 @@ export const CommitFailed: Story = {
     await pageReady(canvasElement, openNote.note.title);
     await fillResolve(canvasElement);
     await within(canvasElement).findByText(/The note is resolved\. .*stays uncommitted/, {}, wait);
+  },
+};
+
+/** The change's own document operation commit failed: said by the note's actions, with its reason. */
+export const OperationCommitFailed: Story = {
+  tags: ['contract'],
+  args: { operationCommit: 'failed' },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, openNote.note.title);
+    await fillResolve(canvasElement);
+    await within(canvasElement).findByText(
+      /The note is resolved\. Its commit failed \(index-locked\)/,
+      {},
+      wait,
+    );
+  },
+};
+
+/**
+ * The change's document operation commit is still pending: the Engine settles it in the background,
+ * as after a document's Save, so nothing is said.
+ */
+export const OperationCommitPending: Story = {
+  tags: ['contract'],
+  args: { operationCommit: 'pending' },
+  play: async ({ canvasElement }) => {
+    await pageReady(canvasElement, openNote.note.title);
+    await fillResolve(canvasElement);
+    await waitFor(() =>
+      expect(within(document.body).queryByRole('dialog')).not.toBeInTheDocument(),
+    );
+    await expect(within(canvasElement).queryByText(/Its commit failed/)).not.toBeInTheDocument();
   },
 };
 

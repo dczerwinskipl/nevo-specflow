@@ -28,8 +28,11 @@ the navigation, with no count: notes are not attention items) show the non-block
 agents recorded ([ADR 0031](../../../architecture/decisions/0031-agent-notes.md)) with their
 lifecycle ([ADR 0032](../../../architecture/decisions/0032-agent-note-lifecycle.md)). One list read
 (`GET /api/specs/:specId/notes`) gives every note with its state, history and the counts; it is read
-again when the window regains focus, with the open Overview's refresh and after an owner's change.
-No polling.
+again when the window regains focus, after an owner's change, and every 10 s while the Overview or
+the Notes page is open and visible (the Overview's refresh, which on the Notes page also reads the
+Tasks and Sessions the notes name and whether the Specification ended). Each read lands in place:
+the selected note, the list's scroll and an open dialog with what was typed stay. A background read
+that fails keeps the notes shown; only a first read that fails shows the error.
 
 ## Layout and navigation
 
@@ -41,10 +44,10 @@ No polling.
 - Phone: the list is a peer area (hamburger); a note is a stacked screen with the header Back, which
   returns to the list with its filter and its scroll position.
 - The filter (`status`, default Open) is the Sessions list's segmented control with counts: **Open**,
-  **Done**, **Rejected**, **All**, in the control's `fit` layout (owner, variant B): one row while
-  every label with its count fits the pane at its natural size, otherwise two columns (2×2). The
-  labels are never shortened and the counts never hidden; the arrow keys keep the one linear order
-  in both layouts.
+  **Done**, **Rejected**, **All**, in the control's `fit` layout (owner, variant B): equal segments in one row while
+  the widest label with its count fits its segment at its natural size, otherwise two columns (2×2),
+  otherwise one column. The labels are never shortened and the counts never hidden; the arrow keys
+  keep the one linear order in every layout.
   An empty filter says so with **Show all (N)**. A list that cannot be read shows the Sessions list's
   alert with **Retry**.
 
@@ -84,8 +87,10 @@ refused change is explained in the dialog by its reason (the note changed, the T
 open, the Specification ended or is busy, the agent's work awaits its commit, the project lock),
 with what was entered kept. A change whose answer was lost says so and that pressing again is safe:
 the same request is replayed, not applied twice. While a change is being sent the dialog cannot be
-dismissed. When the owner's commit after a change fails or holds files back, the note says so under
-its actions, as the Task's Now block does. On an ended Specification the
+dismissed. When the owner's commit after a change fails or holds files back, or the commit of the
+change's own document operation fails, the note says so under its actions, as the Task's Now block
+does. A document operation commit still pending is not mentioned: the Engine settles it in the
+background, as after a document's Save. On an ended Specification the
 actions are replaced by one line saying why.
 
 After a change the note stays shown with its new status, its address naming it (as an open document

@@ -15,7 +15,11 @@ import {
   WorkspaceHeader,
   useWorkspaceCapabilities,
 } from '@nevo/ui';
-import type { AgentNoteCounts, AgentNoteEntry } from '@nevo/specflow-contracts/documents';
+import type {
+  AgentNoteCounts,
+  AgentNoteEntry,
+  CommitInfo,
+} from '@nevo/specflow-contracts/documents';
 import {
   ApplicationLocationIdentity,
   applicationLocationHeader,
@@ -145,12 +149,14 @@ function NotesWorkspace({
   };
 
   const change = useNoteChange(specId);
-  // What the owner's commit after the latest change left to say (failed, held back), shown by that
-  // note's actions as the sibling owner writes show theirs, until the next action is opened.
+  // What the latest change's commits left to say (its document operation's commit failed; the
+  // owner's commit after it failed or held files back), shown by that note's actions as the sibling
+  // owner writes show theirs, until the next action is opened.
   const [committed, setCommitted] = useState<{
     noteId: string;
     action: NoteActionKind;
     postActions: readonly PostAction[];
+    commit?: CommitInfo;
   }>();
   const openAction = (kind: NoteActionKind) => {
     if (!shown) {
@@ -172,6 +178,7 @@ function NotesWorkspace({
           noteId: input.noteId,
           action: input.action,
           postActions: result.postActions ?? [],
+          ...(result.commit ? { commit: result.commit } : {}),
         });
         onKeepNote(input.noteId);
       },
@@ -208,6 +215,7 @@ function NotesWorkspace({
                 <CommitResultNote
                   postActions={committed.postActions}
                   done={t(`agentNotes.done.${committed.action}`)}
+                  commit={committed.commit}
                 />
               ) : null
             }

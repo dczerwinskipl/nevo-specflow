@@ -136,4 +136,27 @@ describe('CommitResultNote', () => {
 
     expect(container.textContent).toBe('');
   });
+
+  it("tells an owner write's document operation commit that failed, and not one still pending", () => {
+    const renderWrite = (state: 'failed' | 'pending') =>
+      render(
+        <LocalizationProvider instance={createSpecFlowI18n('en')}>
+          <CommitResultNote
+            postActions={[]}
+            done="The note is resolved."
+            commit={{ state, reason: state === 'failed' ? 'index-locked' : 'settling' }}
+          />
+        </LocalizationProvider>,
+      );
+
+    expect(renderWrite('pending').container.textContent).toBe('');
+    cleanup();
+    renderWrite('failed');
+    expect(
+      screen.getByText(
+        'The note is resolved. Its commit failed (index-locked): the change is saved, but not ' +
+          'committed. Closing the specification tries the commit again.',
+      ),
+    ).toBeTruthy();
+  });
 });

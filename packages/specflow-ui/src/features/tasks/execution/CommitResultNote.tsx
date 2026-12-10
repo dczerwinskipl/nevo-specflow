@@ -1,6 +1,7 @@
 import { Fragment } from 'react';
 import { useTranslation } from 'react-i18next';
 import { InlineNote } from '@nevo/ui';
+import type { CommitInfo } from '@nevo/specflow-contracts/documents';
 import type { CommitResult, PostAction } from './commitResult';
 
 type FailedPostAction = Extract<PostAction, { status: 'failed' }>;
@@ -16,23 +17,31 @@ const NOT_APPLICABLE = new Set(['git-disabled', 'auto-commit-on']);
  * the commit failed, held some files back (edited outside SpecFlow, shared files with other changes,
  * earlier changes it cannot be separated from), or was not made (`no-operation`; a Retry commit with
  * nothing left to commit). Each note points to Repository → Commit for the rest. Nothing for a
- * commit that took everything.
+ * commit that took everything. An owner write that is a document operation also reports that
+ * operation's own commit (`commit`): only `failed` is told; `pending` is the Engine's queue settling
+ * in the background, as a document's Save does not announce it either.
  */
 export function CommitResultNote(
   props:
     | { readonly result: CommitResult }
     /** Another owner write that reports its commit (a note change): its own "done" sentence. */
-    | { readonly postActions: readonly PostAction[]; readonly done: string },
+    | {
+        readonly postActions: readonly PostAction[];
+        readonly done: string;
+        /** The commit state of the write's document operation, when it reports one. */
+        readonly commit?: CommitInfo;
+      },
 ) {
   const { t } = useTranslation();
-  const { postActions, done, kind } =
+  const { postActions, done, kind, commit } =
     'result' in props
       ? {
           postActions: props.result.postActions,
           done: t(`workflowExecution.now.postActionDone.${props.result.action}`),
           kind: props.result.action,
+          commit: undefined,
         }
-      : { postActions: props.postActions, done: props.done, kind: undefined };
+      : { postActions: props.postActions, done: props.done, kind: undefined, commit: props.commit };
   const failed = postActions.filter(
     (action): action is FailedPostAction => action.status === 'failed',
   );
@@ -60,6 +69,14 @@ export function CommitResultNote(
 
   return (
     <>
+      {commit?.state === 'failed' ? (
+        <InlineNote tone="attention" data-operation-commit="failed">
+          {t('workflowExecution.now.operationCommitFailed', {
+            done,
+            reason: commit.reason ?? 'commit-failed',
+          })}
+        </InlineNote>
+      ) : null}
       {failed.map((action) => (
         <InlineNote key={`failed-${action.action}`} tone="attention">
           {action.code === 'WORKFLOW_ATTEMPT_COMMIT_REQUIRED'

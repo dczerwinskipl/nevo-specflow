@@ -7,6 +7,7 @@ import { useSpecificationActions } from '../tasks/read-model';
 import type { NoteDialogTask } from './actions/NoteActionDialog';
 import { NotesPage } from './page/NotesPage';
 import type { AgentNoteFilter } from './page/noteEntries';
+import { useNotesPageRefresh } from './page/useNotesPageRefresh';
 import { useAgentNotes } from './read-model';
 
 function parseNotesSearch(search: Record<string, unknown>) {
@@ -48,6 +49,7 @@ function NotesLayout() {
   const search: { collection?: string; status?: AgentNoteFilter } = useSearch({ strict: false });
   const navigate = useNavigate();
   const notes = useAgentNotes(specId);
+  useNotesPageRefresh(specId);
   const workspace = useSpecificationWorkspace(specId);
   // The workflow's position says whether the Specification has ended (completed or abandoned):
   // then no note can be changed, and the page says so instead of offering the actions.
@@ -104,7 +106,8 @@ function NotesLayout() {
       noteId={noteId}
       specEnded={specEnded}
       loading={notes.isPending}
-      loadFailed={notes.isError}
+      // A failed background read keeps the notes already shown (the next read replaces them).
+      loadFailed={notes.isError && notes.data === undefined}
       onRetry={() => void notes.refetch()}
       onFilterChange={(next) =>
         void navigate({

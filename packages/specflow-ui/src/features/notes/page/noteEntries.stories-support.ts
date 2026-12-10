@@ -4,6 +4,7 @@ import type {
   AgentNoteEvent,
   AgentNoteEventAuthor,
   AgentNoteEventChange,
+  CommitInfo,
 } from '@nevo/specflow-contracts/documents';
 import type { AgentNoteListResponse, ChangeAgentNoteResult } from '@nevo/specflow-contracts/notes';
 import { HttpClientError } from '@nevo/http-client';
@@ -407,11 +408,13 @@ export interface FixtureAgentNotesOptions {
   readonly refuseChange?: string;
   /** What the owner's commit after a change reports (`postActions`). */
   readonly postActions?: readonly PostActionResult[];
+  /** The commit state of a change's document operation (`commit`). */
+  readonly commit?: CommitInfo;
 }
 
 export function createFixtureAgentNotesApi(
   initial: readonly AgentNoteEntry[],
-  { failList = false, refuseChange, postActions }: FixtureAgentNotesOptions = {},
+  { failList = false, refuseChange, postActions, commit }: FixtureAgentNotesOptions = {},
 ): AgentNotesApi {
   let entries = [...initial];
 
@@ -483,6 +486,7 @@ export function createFixtureAgentNotesApi(
         eventId: stored.id,
         kind: 'recorded',
         state: next.state,
+        ...(commit ? { commit } : {}),
         ...(postActions ? { postActions: [...postActions] } : {}),
       };
 

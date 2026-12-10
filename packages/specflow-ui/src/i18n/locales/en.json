@@ -2869,6 +2869,7 @@
       "finish": "Finish step",
       "return": "Return to earlier step",
       "finishKept": "Your finish is kept: result, feedback and artifacts stay as you left them. Finish step continues it.",
+      "operationCommitFailed": "{{done}} Its commit failed ({{reason}}): the change is saved, but not committed. Closing the specification tries the commit again.",
       "postActionFailed": "{{done}} Its workflow state was not committed ({{code}}): it stays uncommitted. Commit it in Repository → Commit; otherwise Close includes it.",
       "postActionAttemptCommit": "The change is saved, but its commit waits for the agent’s work in this specification to be committed first. Retry that commit; the next commit then takes this change too.",
       "postActionHeld": "{{done}} {{edited}} changed outside SpecFlow after SpecFlow wrote it, so the files of its Task, and of Tasks added or removed since, stay uncommitted; the rest of the workflow state is committed. Commit those files in Repository → Commit; otherwise Close includes them.",

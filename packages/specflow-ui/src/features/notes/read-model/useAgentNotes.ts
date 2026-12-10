@@ -8,9 +8,10 @@ const NO_ENTRIES: readonly AgentNoteEntry[] = [];
 const NO_COUNTS: AgentNoteCounts = { open: 0, done: 0, rejected: 0 };
 
 /**
- * Reads a Specification's notes again where they are shown: the open Overview's refresh
- * (`useSpecificationOverviewRefresh`) calls it with the workspace, so a note an agent just recorded
- * or resolved shows with the Task it changed; an owner's change calls it when it settles.
+ * Reads a Specification's notes again where they are shown: the open Overview's and the open Notes
+ * page's refresh (`useSpecificationOverviewRefresh`, `useNotesPageRefresh`) call it with the
+ * workspace, so a note an agent just recorded or resolved shows with the Task it changed; an owner's
+ * change calls it when it settles.
  */
 export function invalidateAgentNotes(queryClient: QueryClient, specId: string) {
   return queryClient.invalidateQueries({
@@ -24,8 +25,8 @@ export function invalidateAgentNotes(queryClient: QueryClient, specId: string) {
  * Every agent note of a Specification with its state and history (one list read, all statuses),
  * and the counts by effective status. The Notes page and the Overview preview share it: the page
  * filters and orders it, the preview picks three. Agents record and change notes during their
- * Turns, so the list is read again when the window regains focus and with the open Overview's
- * refresh; there is no polling.
+ * Turns, so the list is read again when the window regains focus and with the refresh of the open
+ * Overview or Notes page (every 10 s while visible); the query itself has no interval.
  */
 export function useAgentNotes(specId: string) {
   const { agentNotesApi } = useAppServices();

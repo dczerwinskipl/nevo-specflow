@@ -98,13 +98,16 @@ const FitFilter = ({
   </div>
 );
 
-/** `layout="fit"`: the full width, one row while every label fits at its natural size. */
+/**
+ * `layout="fit"`: the full width, one row of equal segments while the widest label fits its segment
+ * at its natural size.
+ */
 export const FitOneRow: Story = {
   tags: ['play-fn'],
   play: async ({ canvas }) => {
     await expectLayout(canvas.getByRole('radiogroup'), 'row');
   },
-  render: () => <FitFilter width={320} counts={[5, 2, 1, 8]} />,
+  render: () => <FitFilter width={400} counts={[5, 2, 1, 8]} />,
 };
 
 /** `layout="fit"` where one row does not fit: two columns, nothing cut and no label shortened. */

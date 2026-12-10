@@ -46,7 +46,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-// Labels of 7 + 6 + 10 + 5 characters: one row needs 280 px.
+// Labels of 7, 6, 10 and 5 characters: together 280 px, but the segments have equal widths, so one
+// row needs the widest (100 px) four times (400 px), two columns twice (200 px).
 const Filter = ({ layout }: { readonly layout?: 'row' | 'fit' }) => (
   <SegmentedControl aria-label="Show notes" defaultValue="open" layout={layout}>
     <SegmentedControl.Item value="open">Open 12</SegmentedControl.Item>
@@ -57,6 +58,8 @@ const Filter = ({ layout }: { readonly layout?: 'row' | 'fit' }) => (
 );
 
 const group = () => screen.getByRole('radiogroup');
+const layoutOf = () => group().dataset.segmentedControlLayout;
+const labels = () => [...group().querySelectorAll('[data-segmented-control-label]')];
 const resize = (width: number) =>
   act(() => {
     available = width;
@@ -70,45 +73,94 @@ describe('SegmentedControl layout="fit"', () => {
     expect(group().getAttribute('data-segmented-control-layout')).toBeNull();
     expect(group().getAttribute('aria-orientation')).toBe('horizontal');
     expect(group().className).not.toContain('grid');
+    expect(labels().some((label) => label.className.includes('wrap'))).toBe(false);
   });
 
-  it('keeps one row while every label fits at its natural width', () => {
-    available = 280;
+  it('keeps one row while the widest label fits its equal segment', () => {
+    available = 400;
     render(<Filter layout="fit" />);
 
-    expect(group().dataset.segmentedControlLayout).toBe('row');
+    expect(layoutOf()).toBe('row');
     expect(group().className).toContain('w-full');
+    expect(labels().every((label) => label.classList.contains('whitespace-nowrap'))).toBe(true);
   });
 
-  it('uses two columns when one row would not fit', () => {
-    available = 279;
+  it('uses two columns when the labels together fit one row but the widest does not fit its segment', () => {
+    available = 300;
     render(<Filter layout="fit" />);
 
-    expect(group().dataset.segmentedControlLayout).toBe('columns');
+    expect(layoutOf()).toBe('columns');
     expect(group().className).toContain('grid-cols-2');
     expect(group().getAttribute('aria-orientation')).toBeNull();
   });
 
+  it('uses one column, where a label may wrap, when two columns would not fit', () => {
+    available = 200;
+    render(<Filter layout="fit" />);
+    expect(layoutOf()).toBe('columns');
+
+    resize(199);
+    expect(layoutOf()).toBe('stack');
+    expect(group().className).toContain('grid-cols-1');
+    expect(group().getAttribute('aria-orientation')).toBeNull();
+    expect(labels().every((label) => label.classList.contains('wrap-anywhere'))).toBe(true);
+  });
+
   it('follows a width change both ways and settles without oscillating', () => {
     render(<Filter layout="fit" />);
-    expect(group().dataset.segmentedControlLayout).toBe('row');
+    expect(layoutOf()).toBe('row');
 
-    resize(200);
-    expect(group().dataset.segmentedControlLayout).toBe('columns');
-    // Measuring again in the columns layout gives the same one-row width: it stays.
-    resize(200);
-    resize(200);
-    expect(group().dataset.segmentedControlLayout).toBe('columns');
+    resize(250);
+    expect(layoutOf()).toBe('columns');
+    // Measuring again in the columns arrangement gives the same widest label: it stays.
+    resize(250);
+    resize(250);
+    expect(layoutOf()).toBe('columns');
 
-    resize(320);
-    expect(group().dataset.segmentedControlLayout).toBe('row');
-    resize(320);
-    expect(group().dataset.segmentedControlLayout).toBe('row');
+    resize(150);
+    expect(layoutOf()).toBe('stack');
+    resize(150);
+    expect(layoutOf()).toBe('stack');
+
+    resize(400);
+    expect(layoutOf()).toBe('row');
+    resize(400);
+    expect(layoutOf()).toBe('row');
+  });
+
+  it('measures a label at its natural width even while it may wrap', () => {
+    available = 150;
+    render(<Filter layout="fit" />);
+    expect(layoutOf()).toBe('stack');
+    const whiteSpace: string[] = [];
+    vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      whiteSpace.push(this.style.whiteSpace);
+      const width = (this.textContent?.length ?? 0) * 10;
+
+      return {
+        width,
+        height: 20,
+        top: 0,
+        left: 0,
+        right: width,
+        bottom: 20,
+        x: 0,
+        y: 0,
+      } as DOMRect;
+    });
+
+    resize(150);
+    expect(whiteSpace.length).toBeGreaterThan(0);
+    expect(whiteSpace.every((value) => value === 'nowrap')).toBe(true);
+    expect(labels().every((label) => (label as HTMLElement).style.whiteSpace === '')).toBe(true);
   });
 
   it('keeps the one linear arrow-key order in two columns', () => {
-    available = 100;
+    available = 250;
     render(<Filter layout="fit" />);
+    expect(layoutOf()).toBe('columns');
     const [open, done, rejected, all] = screen.getAllByRole('radio');
 
     open!.focus();

@@ -204,7 +204,7 @@ export const AGENT_COMMANDS: Readonly<Record<string, AgentCommandEntry>> = {
     form: (c) =>
       `notes add ${c.specId} --kind (issue | idea) --title <title> (--content-file <file> | --stdin) [--target-task <task-id>] [--ref <path[:line[-endLine]]>]`,
     purpose:
-      'Record a non-blocking observation for the owner: a defect outside your task, a contradiction in the Specification that does not block your work, an idea. It changes nothing in your attempt: continue and finish it normally afterwards. --target-task names the Task it is about (default: the whole Specification).',
+      'Record a non-blocking observation for the owner: a defect outside your task, a contradiction in the Specification that does not block your work, an idea. It changes nothing else: continue your work afterwards (in an agent attempt, finish it normally). --target-task names the Task it is about (default: the whole Specification).',
   },
   'workflow finish': {
     placement: 'brokered',

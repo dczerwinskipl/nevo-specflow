@@ -360,4 +360,18 @@ describe('the agent notes an ended attempt left (ADR 0031)', () => {
 
     expect(orphanNoteOperationsOf(mixed, DIR, new Set())).toEqual([]);
   });
+
+  it("take a Session's ad-hoc note (no attempt, so never pending) without that Session's documents", () => {
+    // Automatic commits off: the ad-hoc Turn saved a document and recorded a note (its operation id
+    // is the note id); no attempt commit ever waits for an ad-hoc Turn.
+    const adHoc = [
+      entry(noteOf('n-chat'), ['n-chat'], byTurn('n-chat', 'chat-turn')),
+      entry(DOCUMENT, ['save-1'], byTurn('save-1', 'chat-turn')),
+    ];
+
+    expect(orphanNoteOperationsOf(adHoc, DIR, new Set(['open-turn']))).toEqual(['n-chat']);
+    expect(
+      startCommitPathsOf({ entries: adHoc, directory: DIR, pending: new Set(), subject: {} }),
+    ).toEqual({ operationIds: ['n-chat'], paths: [noteOf('n-chat')] });
+  });
 });

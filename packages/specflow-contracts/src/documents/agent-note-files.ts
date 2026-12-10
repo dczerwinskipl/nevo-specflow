@@ -3,13 +3,15 @@ import { Type, type Static } from 'typebox';
 import { TaskIdSchema } from '../identifiers';
 
 /**
- * The stored file of an agent note (`AgentNote`, ADR 0031): a non-blocking observation an agent attempt records while
+ * The stored file of an agent note (`AgentNote`, ADR 0031): a non-blocking observation an agent records while
  * it works — a defect elsewhere, a contradiction in the Specification that does not block its Task,
  * an idea. One immutable file per note, `<spec>/.execution/notes/<id>.yaml`, committed with the
- * Specification like its other execution state. Created only by an agent attempt's Turn through the
- * broker (`notes.add`); never edited, never deleted by SpecFlow, and it has no status or lifecycle.
+ * Specification like its other execution state. Created only by an agent Turn through the broker
+ * (`notes.add`): a Turn of an agent attempt, or a Turn of a Session associated with the
+ * Specification outside any attempt (an ad-hoc conversation). Never edited, never deleted by
+ * SpecFlow, and it has no status or lifecycle.
  *
- * `source` and `actor` are filled by the Engine from the attempt's trusted binding, never from the
+ * `source` and `actor` are filled by the Engine from the Turn's trusted binding, never from the
  * agent's input. `target` absent (no `taskId`) means the whole Specification.
  */
 export const AGENT_NOTE_SCHEMA_VERSION = 1;
@@ -50,8 +52,11 @@ export const AgentNoteRefSchema = Type.Object(
 );
 export type AgentNoteRef = Static<typeof AgentNoteRefSchema>;
 
-/** The attempt that wrote the note, from its trusted binding. */
-export const AgentNoteSourceSchema = Type.Object(
+/**
+ * The agent attempt that wrote the note, from its trusted binding. The shape of every note stored
+ * before ad-hoc notes existed, unchanged (it names no `kind`).
+ */
+export const AgentNoteAttemptSourceSchema = Type.Object(
   {
     step: Type.String({ minLength: 1, maxLength: 200 }),
     /** The step's title in the pinned definition when the note was recorded, for display. */
@@ -64,7 +69,33 @@ export const AgentNoteSourceSchema = Type.Object(
   },
   { additionalProperties: false },
 );
+export type AgentNoteAttemptSource = Static<typeof AgentNoteAttemptSourceSchema>;
+
+/**
+ * A Turn of a Session associated with the Specification outside any agent attempt (an ad-hoc
+ * conversation) wrote the note: only the Session, from the Turn's trusted binding. There is no step
+ * or attempt; the agent is the note's `actor`.
+ */
+export const AgentNoteSessionSourceSchema = Type.Object(
+  {
+    kind: Type.Literal('session'),
+    sessionId: AgentNoteAttemptSourceSchema.properties.sessionId,
+  },
+  { additionalProperties: false },
+);
+export type AgentNoteSessionSource = Static<typeof AgentNoteSessionSourceSchema>;
+
+/** Where a note comes from: an agent attempt (no `kind`), or a Session's ad-hoc Turn (`kind: session`). */
+export const AgentNoteSourceSchema = Type.Union([
+  AgentNoteAttemptSourceSchema,
+  AgentNoteSessionSourceSchema,
+]);
 export type AgentNoteSource = Static<typeof AgentNoteSourceSchema>;
+
+/** Whether a note was written by a Session's ad-hoc Turn rather than an agent attempt. */
+export function isSessionNoteSource(source: AgentNoteSource): source is AgentNoteSessionSource {
+  return 'kind' in source && source.kind === 'session';
+}
 
 export const AgentNoteSchema = Type.Object(
   {
@@ -79,7 +110,7 @@ export const AgentNoteSchema = Type.Object(
     target: Type.Object({ taskId: Type.Optional(TaskIdSchema) }, { additionalProperties: false }),
     refs: Type.Array(AgentNoteRefSchema, { maxItems: AGENT_NOTE_REFS_MAX }),
     createdAt: Type.String({ minLength: 20, maxLength: 40 }),
-    /** The agent of the attempt, when known. */
+    /** The agent of the Turn, when known. */
     actor: Type.Optional(
       Type.Object(
         {

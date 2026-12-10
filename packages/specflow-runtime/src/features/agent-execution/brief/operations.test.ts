@@ -23,6 +23,15 @@ describe('brief operations', () => {
     ).toBe(true);
   });
 
+  it("lists notes add for an ad-hoc Turn of a Specification's Session (ADR 0031)", () => {
+    const notes = writeOperations(scope, form).find((operation) => operation.path === 'notes add');
+
+    expect(notes?.form).toBe(
+      'nevo-specflow notes add S1 --kind (issue | idea) --title <title> (--content-file <file> | --stdin) [--target-task <task-id>] [--ref <path[:line[-endLine]]>]',
+    );
+    expect(notes?.purpose).not.toMatch(/your attempt/);
+  });
+
   it('lists only the classify write for a classify-only scope', () => {
     const narrowed = { ...scope, operations: ['documents.classify'] as const };
 
@@ -67,10 +76,13 @@ describe('brief operations', () => {
   });
 
   it('adds --task for a Task subject and --template only with template ids', () => {
+    // The document writes (an agent note names its Task with --target-task instead).
     const task = writeOperations(
       {
         ...scope,
-        operations: scope.operations.filter((operation) => operation !== 'documents.authoring'),
+        operations: scope.operations.filter(
+          (operation) => operation !== 'documents.authoring' && operation !== 'notes.add',
+        ),
       },
       { specId: 'S1', taskId: 'T1', templateIds: ['t'] },
     ).map((operation) => operation.form);

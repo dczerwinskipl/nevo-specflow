@@ -135,6 +135,7 @@ describe('agent broker dispatch', () => {
             'documents.save',
             'documents.classify',
             'documents.authoring',
+            'notes.add',
           ],
         },
       },
@@ -480,6 +481,110 @@ describe('agent broker dispatch', () => {
       expect(
         await f.dispatcher.handle(f.request({ ...note, source: { sessionId: 'forged' } })),
       ).toMatchObject({ ok: false, error: { code: 'AGENT_REQUEST_REFUSED' } });
+    });
+  });
+
+  describe("an ad-hoc Turn of a Specification's Session (ADR 0031)", () => {
+    function adHocFixture() {
+      const registry = createCapabilityRegistry();
+      const addNote = vi.fn((_binding: CapabilityBinding, noteId: string) =>
+        Promise.resolve({
+          noteId,
+          kind: 'recorded' as const,
+          commit: { state: 'pending' as const, reason: 'settling' },
+        }),
+      );
+      const unused = vi.fn(() => Promise.reject(new Error('unused')));
+      const dispatcher = createBrokerDispatcher({
+        registry,
+        documents: {
+          workspaceOf: () => Promise.resolve('/work/one'),
+          create: unused,
+          save: unused,
+          operate: unused,
+        },
+        workflow: {
+          createTask: unused,
+          editTask: unused,
+          removeTask: unused,
+          assertDraftTask: unused,
+          propose: unused,
+          addNote,
+        },
+      });
+      const handle = registry.mint({
+        invocationId: 'inv-chat',
+        sessionId: 'session-chat',
+        turnId: 'turn-chat',
+        specId: 'S1',
+        workspace: '/work/one',
+        scope: deriveAgentScope({ kind: 'ad-hoc', specId: 'S1' }),
+        actor: {
+          class: 'agent',
+          details: { provider: 'claude', model: 'm1', sessionId: 'session-chat' },
+        },
+      });
+      handle.activate();
+      const request = (operation: object) =>
+        JSON.stringify({
+          protocol: 1,
+          capability: handle.value,
+          requestId: 'request-0003',
+          operation,
+        });
+
+      return { addNote, dispatcher, request };
+    }
+
+    const note = {
+      name: 'notes.add',
+      specId: 'S1',
+      kind: 'idea',
+      title: 'Share the refresh helper',
+      body: 'Both clients repeat it.',
+      targetTaskId: 'api',
+    };
+
+    it('adds a note as the Session’s, with the request’s derived id and the commit state', async () => {
+      const f = adHocFixture();
+      const noteId = brokerOperationId('inv-chat', 'request-0003');
+      expect(await f.dispatcher.handle(f.request(note))).toEqual({
+        ok: true,
+        value: {
+          operation: 'notes.add',
+          result: { noteId, kind: 'recorded', commit: { state: 'pending', reason: 'settling' } },
+        },
+      });
+      const { name: _name, specId: _spec, ...input } = note;
+      expect(f.addNote).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sessionId: 'session-chat',
+          scope: expect.objectContaining({ kind: 'ad-hoc' }) as unknown,
+        }),
+        noteId,
+        input,
+      );
+    });
+
+    it('refuses a forged source, and a note for another Specification, before the Engine', async () => {
+      const f = adHocFixture();
+      for (const forged of [
+        { ...note, source: { kind: 'session', sessionId: 'forged' } },
+        { ...note, sessionId: 'forged' },
+        { ...note, attempt: 1 },
+        { ...note, actor: { provider: 'forged' } },
+      ]) {
+        expect(await f.dispatcher.handle(f.request(forged))).toMatchObject({
+          ok: false,
+          error: { code: 'AGENT_REQUEST_REFUSED' },
+        });
+      }
+
+      expect(await f.dispatcher.handle(f.request({ ...note, specId: 'S2' }))).toMatchObject({
+        ok: false,
+        error: { code: 'AGENT_SCOPE_REFUSED', details: { reason: 'other-specification' } },
+      });
+      expect(f.addNote).not.toHaveBeenCalled();
     });
   });
 });

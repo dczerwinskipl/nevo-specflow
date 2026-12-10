@@ -1,7 +1,11 @@
 import { useId, useState } from 'react';
 import { InformationList, MarkdownDocument } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
-import type { AgentNote, AgentNoteRef } from '@nevo/specflow-contracts/documents';
+import {
+  isSessionNoteSource,
+  type AgentNote,
+  type AgentNoteRef,
+} from '@nevo/specflow-contracts/documents';
 import { useMarkdownLabels } from '../../../../i18n/useMarkdownLabels';
 import { DisclosureToggle } from '../../../../shared/actions';
 import { OperationalRow } from '../../../../shared/operational-list';
@@ -9,6 +13,8 @@ import { formatRelativeTime, useNow } from '../../../../shared/operations/panel/
 import { productIcons } from '../../../../shared/product-icons';
 import { WorkspaceSection } from '../../../../shared/workspace-section';
 import { useAgentNotes } from '../../read-model';
+
+const NO_TITLES: ReadonlyMap<string, string> = new Map();
 
 /** `src/a.ts:12-18`: where a note points, as the agent named it. */
 function refText(ref: AgentNoteRef): string {
@@ -77,24 +83,46 @@ function NoteDetails({ note }: { readonly note: AgentNote }) {
   );
 }
 
+/** Where a note comes from: a workflow step's attempt (with its Task), or a conversation. */
+function useNoteSource(
+  note: AgentNote,
+  taskTitles: ReadonlyMap<string, string>,
+  sessionTitles: ReadonlyMap<string, string>,
+): string {
+  const { t } = useTranslation();
+  const { source } = note;
+  if (isSessionNoteSource(source)) {
+    const session = sessionTitles.get(source.sessionId);
+
+    return session
+      ? t('agentNotes.source.session', { session })
+      : t('agentNotes.source.sessionUntitled');
+  }
+
+  const sourceTask = taskName(taskTitles, source.taskId);
+  const step = source.stepTitle ?? source.step;
+  const attempt = source.attempt;
+
+  return sourceTask
+    ? t('agentNotes.source.task', { task: sourceTask, step, attempt })
+    : t('agentNotes.source.specification', { step, attempt });
+}
+
 function AgentNoteRow({
   note,
   taskTitles,
+  sessionTitles,
   now,
 }: {
   readonly note: AgentNote;
   readonly taskTitles: ReadonlyMap<string, string>;
+  readonly sessionTitles: ReadonlyMap<string, string>;
   readonly now: number;
 }) {
   const { t, i18n } = useTranslation();
-  const sourceTask = taskName(taskTitles, note.source.taskId);
   const targetTask = taskName(taskTitles, note.target.taskId);
-  const step = note.source.stepTitle ?? note.source.step;
-  const attempt = note.source.attempt;
   const kind = note.kind === 'issue' ? t('agentNotes.kind.issue') : t('agentNotes.kind.idea');
-  const source = sourceTask
-    ? t('agentNotes.source.task', { task: sourceTask, step, attempt })
-    : t('agentNotes.source.specification', { step, attempt });
+  const source = useNoteSource(note, taskTitles, sessionTitles);
   const target = targetTask
     ? t('agentNotes.target.task', { task: targetTask })
     : t('agentNotes.target.specification');
@@ -117,7 +145,8 @@ function AgentNoteRow({
 
 /**
  * Agent notes on Specification Overview (ADR 0031): the non-blocking observations agents recorded
- * during their attempts (an issue outside their Task, an idea), oldest first. Read only: a note has
+ * during their attempts or in a conversation about the Specification (an issue outside their Task,
+ * an idea), oldest first. Read only: a note has
  * no status and asks for nothing. Rows are the Overview's operational rows (inline facts like the
  * Sessions section); Show details opens the Markdown body and the places it points to. Without
  * notes the section renders nothing, so it leaves no band.
@@ -125,10 +154,16 @@ function AgentNoteRow({
 export function AgentNotesSection({
   specId,
   taskTitles,
+  sessionTitles = NO_TITLES,
 }: {
   readonly specId: string;
   /** The Specification's Task titles by id, as the Overview already holds them. */
   readonly taskTitles: ReadonlyMap<string, string>;
+  /**
+   * The titles of the Specification's Sessions by id, as the Overview already holds them (a bounded
+   * list): a conversation's note names its Session, or no Session when it is not among them.
+   */
+  readonly sessionTitles?: ReadonlyMap<string, string>;
 }) {
   const { t } = useTranslation();
   const { notes, total } = useAgentNotes(specId);
@@ -144,7 +179,13 @@ export function AgentNotesSection({
       <WorkspaceSection.Header title={title} icon={productIcons.agent} count={total} />
       <InformationList>
         {notes.map((note) => (
-          <AgentNoteRow key={note.id} note={note} taskTitles={taskTitles} now={now} />
+          <AgentNoteRow
+            key={note.id}
+            note={note}
+            taskTitles={taskTitles}
+            sessionTitles={sessionTitles}
+            now={now}
+          />
         ))}
       </InformationList>
     </WorkspaceSection>

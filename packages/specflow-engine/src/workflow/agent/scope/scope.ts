@@ -6,7 +6,9 @@
  * Two bindings exist:
  *
  * - `ad-hoc`: a Turn of a Session associated with a Specification, without an agent attempt (D11b):
- *   it may create, save and classify documents of that home Specification;
+ *   it may create, save and classify documents of that home Specification, and record agent notes
+ *   about it (`notes.add`, ADR 0031). A Session not associated with a Specification has no binding,
+ *   so no capability and no write at all;
  * - `attempt`: a Turn of an agent attempt of a step (agent step execution): the documents of its subject
  *   Specification, Task drafts (create, edit, remove, and the documents of a draft) only when the
  *   step declares `produces: tasks`, the finish proposal of the bound attempt, and agent notes of the
@@ -78,7 +80,7 @@ export function deriveAgentScope(binding: AgentScopeBinding): AgentWriteScope {
     return {
       kind: 'ad-hoc',
       specId: binding.specId,
-      operations: [...DOCUMENT_OPERATIONS, 'documents.authoring'],
+      operations: [...DOCUMENT_OPERATIONS, 'documents.authoring', 'notes.add'],
     };
   }
 

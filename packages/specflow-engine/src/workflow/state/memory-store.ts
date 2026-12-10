@@ -258,7 +258,7 @@ export function createMemoryWorkflowStore(): WorkflowStore & {
           (change.documents ?? []).length > 0 ||
           noteTexts.length > 0;
 
-        return writes ? { operationId: randomUUID() } : {};
+        return writes ? { operationId: change.operationId ?? randomUUID() } : {};
       }),
   };
 }

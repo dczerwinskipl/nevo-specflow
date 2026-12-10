@@ -1,14 +1,28 @@
-// Integration (real project, real Git, automatic commits off): where an agent note (ADR 0031) is
-// committed. A finished attempt's commit takes its note with its code; a note an attempt left
-// without its own commit never blocks the next attempt and goes with the owner's next commit of
-// execution state, which takes no foreign implementation work.
+// Integration (real project, real Git): where an agent note (ADR 0031) is committed. A finished
+// attempt's commit takes its note with its code; a note an attempt left without its own commit never
+// blocks the next attempt and goes with the owner's next commit of execution state, which takes no
+// foreign implementation work. A note of a Session's ad-hoc Turn (no attempt) follows the commit
+// policy like that Session's document writes: the queue commits only its file with automatic commits
+// on (a failed commit keeps the note and says so), and the owner's next commit takes it with them off.
 import { randomUUID } from 'node:crypto';
-import { access } from 'node:fs/promises';
+import { access, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { expect, it } from 'vitest';
 
-import { addAgentNote, finishStep, openWorkflow, takeOverAgentAttempt } from '../../src/testing';
+import { drainQueue, runQueueOnce } from '../../src/specs/documents/queue/worker';
+import {
+  addAgentNote,
+  admitWorkspaceExecution,
+  finishStep,
+  markWorkspaceExecutionDispatched,
+  openWorkflow,
+  readDocumentOperationStatus,
+  settleWorkspaceExecution,
+  takeOverAgentAttempt,
+  type AgentActor,
+  type WorkspaceExecutionIntent,
+} from '../../src/testing';
 import {
   agentAttempt,
   attemptCommits,
@@ -19,12 +33,14 @@ import {
   filesOf,
   newSpecification,
   owner,
+  ownerStep,
   put,
   root,
   type AgentTurnOptions,
   type Spec,
   useAttemptProject,
 } from '../support/agent-attempt-project';
+import { isolatedQueue } from '../support/document-queue';
 import { git } from '../support/git-project';
 
 useAttemptProject('specflow-agent-notes-');
@@ -112,4 +128,110 @@ it('keeps a note an attempt left uncommitted, never blocks the next attempt with
   expect(commitsSince(head)).toHaveLength(1);
   expect(dirty()).toContain('src/foreign.ts');
   expect(dirty()).not.toContain(notePath);
+}, 600_000);
+
+/**
+ * A Turn of a Session associated with `spec`, outside any attempt (an ad-hoc conversation): its
+ * execution claim admitted and dispatched, and its `notes.add` as the broker makes it.
+ */
+async function adHocTurn(spec: Spec) {
+  const invocationId = randomUUID();
+  const sessionId = `session-${invocationId}`;
+  const actor: AgentActor = { class: 'agent', details: { provider: 'claude', sessionId } };
+  const intent: WorkspaceExecutionIntent = {
+    operationId: invocationId,
+    ownerId: sessionId,
+    binding: 'b'.repeat(64),
+  };
+  const target = { workspaceId: engine.workspace.workspaceId, specId: spec.specId };
+  await admitWorkspaceExecution(engine, intent, target);
+  await markWorkspaceExecutionDispatched(engine, intent, target);
+
+  return {
+    note: async (noteId: string, title: string) =>
+      addAgentNote(await openWorkflow(engine, { ownedExecution: { operationId: invocationId } }), {
+        turn: { kind: 'session', specId: spec.specId, sessionId, actor },
+        noteId,
+        input: { kind: 'idea', title, body: 'Seen in a conversation about the Specification.' },
+      }),
+    end: () =>
+      settleWorkspaceExecution(
+        engine,
+        intent,
+        { invocationId, process: 'stopped', outcome: 'completed' },
+        target,
+      ),
+  };
+}
+
+const notesOf = async (spec: Spec) => readdir(join(root, spec.directory, '.execution', 'notes'));
+const commitOf = async (noteId: string) =>
+  (await readDocumentOperationStatus(engine, noteId)).commit;
+
+it('with automatic commits on, commits a Session’s ad-hoc note alone, never a foreign file, and replays it without a second note', async () => {
+  await autoCommitDocuments(true);
+  const spec = await newSpecification('Ad-hoc note committed');
+  const head = git(root, 'rev-parse', 'HEAD');
+  await put('src/foreign.ts', 'export const foreign = 1;\n');
+  const turn = await adHocTurn(spec);
+  const noteId = randomUUID();
+  const notePath = `${spec.directory}/.execution/notes/${noteId}.yaml`;
+
+  expect((await turn.note(noteId, 'The redirect allowlist is too wide')).kind).toBe('recorded');
+  expect(await commitOf(noteId)).toMatchObject({ state: 'pending' });
+
+  await drainQueue(engine, isolatedQueue(), undefined, { flush: true });
+  const [sha, ...others] = commitsSince(head);
+  expect(others).toEqual([]);
+  expect(filesOf(sha!)).toEqual([notePath]);
+  expect(dirty()).toEqual(['src/foreign.ts']);
+  expect(await commitOf(noteId)).toMatchObject({ state: 'committed', sha });
+
+  expect((await turn.note(noteId, 'The redirect allowlist is too wide')).kind).toBe('replayed');
+  await drainQueue(engine, isolatedQueue(), undefined, { flush: true });
+  expect(commitsSince(head)).toEqual([sha]);
+  expect(await notesOf(spec)).toEqual([`${noteId}.yaml`]);
+}, 600_000);
+
+it('keeps a Session’s ad-hoc note whose commit failed, reports the failure and replays it without a second note', async () => {
+  await autoCommitDocuments(true);
+  const spec = await newSpecification('Ad-hoc note commit fails');
+  const head = git(root, 'rev-parse', 'HEAD');
+  const turn = await adHocTurn(spec);
+  const noteId = randomUUID();
+  await turn.note(noteId, 'Sign-in ignores the locale');
+
+  // The branch changed under the queued commit: it fails, and nothing removes the note.
+  git(root, 'checkout', '-q', '-b', 'somewhere-else');
+  expect(await runQueueOnce(engine, isolatedQueue(), undefined, { flush: true })).toMatchObject({
+    status: 'failed',
+    reason: 'branch-changed',
+  });
+  await access(join(root, spec.directory, '.execution', 'notes', `${noteId}.yaml`));
+  expect(await commitOf(noteId)).toMatchObject({ state: 'failed', reason: 'branch-changed' });
+
+  expect((await turn.note(noteId, 'Sign-in ignores the locale')).kind).toBe('replayed');
+  expect(await notesOf(spec)).toEqual([`${noteId}.yaml`]);
+  expect(commitsSince(head)).toEqual([]);
+}, 600_000);
+
+it('with automatic commits off, leaves a Session’s ad-hoc note uncommitted and the owner’s next commit of execution state takes it, without the foreign file', async () => {
+  await autoCommitDocuments(false);
+  const spec = await newSpecification('Ad-hoc note uncommitted');
+  await put('src/foreign.ts', 'export const foreign = 1;\n');
+  const turn = await adHocTurn(spec);
+  const noteId = randomUUID();
+  const notePath = `${spec.directory}/.execution/notes/${noteId}.yaml`;
+  await turn.note(noteId, 'Audit log misses failed sign-ins');
+  expect(await commitOf(noteId)).toMatchObject({ state: 'uncommitted' });
+  expect(dirty()).toEqual(expect.arrayContaining([notePath, 'src/foreign.ts']));
+  await turn.end();
+
+  const finished = await ownerStep(spec);
+  const [commit] = finished.postActions!;
+  const sha = commit?.status === 'completed' ? commit.commit?.sha : undefined;
+  expect(sha).toBeDefined();
+  expect(filesOf(sha!)).toContain(notePath);
+  expect(filesOf(sha!)).not.toContain('src/foreign.ts');
+  expect(dirty()).toEqual(['src/foreign.ts']);
 }, 600_000);

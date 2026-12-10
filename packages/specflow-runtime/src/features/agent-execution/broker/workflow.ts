@@ -1,3 +1,4 @@
+import type { CommitInfo } from '@nevo/specflow-contracts/documents';
 import {
   addAgentNote,
   assertAgentDraftTask,
@@ -16,14 +17,19 @@ import type { BrokerWorkflow } from './dispatch';
 /**
  * The broker's workflow writes of an agent attempt's Turn: Task drafts of its producing step (create,
  * edit, remove, and the check before a draft's documents are written) and its
- * finish proposal, through the same Engine use cases as the owner's, and its agent notes (ADR 0031),
- * as the Turn's owned execution with the attempt's agent (from the capability binding, never from the
- * request).
+ * finish proposal, through the same Engine use cases as the owner's, and the agent notes of any write
+ * Turn (ADR 0031: an attempt's or a Session's ad-hoc Turn's), as the Turn's owned execution with the
+ * Turn's agent (from the capability binding, never from the request).
  */
 export function createEngineBrokerWorkflow(open: {
   /** The workflow operations whose writes the Turn's claim admits (`ownedExecution`). */
   workflow(owned: OwnedExecution): Promise<WorkflowDependencies>;
   attempts(): Promise<AgentAttemptDependencies>;
+  /**
+   * The commit state of an ad-hoc note's document operation (its id is the note id), or `undefined`
+   * when there is none (Git off, or its record is no longer kept).
+   */
+  noteCommit?(specId: string, noteId: string): Promise<CommitInfo | undefined>;
 }): BrokerWorkflow {
   const attemptOf = (binding: CapabilityBinding) => {
     const attempt = binding.scope.attempt;
@@ -80,22 +86,35 @@ export function createEngineBrokerWorkflow(open: {
       });
     },
     async addNote(binding, noteId, input) {
-      const { attemptId } = attemptOf(binding);
+      // The source is the binding's: the attempt's, or (an ad-hoc Turn) only its Session's.
+      const attempt = binding.scope.attempt;
       const result = await addAgentNote(await open.workflow(owned(binding)), {
-        turn: {
-          attemptId,
-          subject:
-            binding.scope.taskId !== undefined
-              ? { kind: 'task', specId: binding.specId, taskId: binding.scope.taskId }
-              : { kind: 'specification', specId: binding.specId },
-          sessionId: binding.sessionId,
-          actor: binding.actor,
-        },
+        turn:
+          attempt === undefined
+            ? {
+                kind: 'session',
+                specId: binding.specId,
+                sessionId: binding.sessionId,
+                actor: binding.actor,
+              }
+            : {
+                attemptId: attempt.attemptId,
+                subject:
+                  binding.scope.taskId !== undefined
+                    ? { kind: 'task', specId: binding.specId, taskId: binding.scope.taskId }
+                    : { kind: 'specification', specId: binding.specId },
+                sessionId: binding.sessionId,
+                actor: binding.actor,
+              },
         noteId,
         input,
       });
+      // An ad-hoc note is committed by the commit policy, as a document write is: its commit state
+      // is its document operation's (the note id). An attempt's note goes with its attempt commit.
+      const commit =
+        attempt === undefined ? await open.noteCommit?.(binding.specId, result.note.id) : undefined;
 
-      return { noteId: result.note.id, kind: result.kind };
+      return { noteId: result.note.id, kind: result.kind, ...(commit ? { commit } : {}) };
     },
     async propose(binding, request) {
       const attempt = attemptOf(binding);

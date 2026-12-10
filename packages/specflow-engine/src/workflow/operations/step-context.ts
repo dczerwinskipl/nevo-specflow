@@ -9,7 +9,7 @@ import {
   type WorkflowPin,
 } from '@nevo/workflow';
 import type { AgentStepContext } from './agent-step-context';
-import type { StepNotes } from '../notes/step-notes';
+import type { StepNotes } from './step-notes';
 import { compilePriorWork, type PriorWork } from './prior-work';
 import { isTaskTypeAllowed, taskReadiness, type TaskReadiness } from '../tasks/tasks';
 import {

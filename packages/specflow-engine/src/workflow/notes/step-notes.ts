@@ -1,10 +1,6 @@
-import type {
-  AgentNote,
-  AgentNoteEntry,
-  AgentNoteEvent,
-  AgentNoteStatus,
-} from '@nevo/specflow-contracts/documents';
+import type { AgentNoteEntry } from '@nevo/specflow-contracts/documents';
 
+import type { StepNote, StepNoteOpenAgain, StepNotes } from '../operations/step-notes';
 import { agentAttemptBindingOf, type WorkflowRun, type WorkflowSubject } from '../state/model';
 
 /**
@@ -12,12 +8,15 @@ import { agentAttemptBindingOf, type WorkflowRun, type WorkflowSubject } from '.
  * agent about the notes it may handle. The selection is structural (the subject and the run's
  * history), never by archetype, and reads only the notes' folded state:
  *
- * - *open*: effective status `open` (a derived reopen and an unresolved conflict included) in the
- *   subject's scope: a Task subject the notes whose effective target is its Task; a Specification
- *   subject every note of the Specification, whatever its target (its scope may change them all),
- *   the notes about the whole Specification first (only a Specification step can handle them);
- * - *resolved in the work under review*: in the same scope, a `done` or `rejected` note whose
- *   deciding event an agent attempt of this run recorded before the current attempt. The window is
+ * - *open*: effective status `open` (a derived reopen and an unresolved conflict included) about the
+ *   subject: a Task subject the notes whose effective target is its Task; a Specification subject
+ *   the notes about the whole Specification (no target). Relevance is the target, not what the scope
+ *   may change: the agent still reads and changes any other note through the CLI;
+ * - *resolved in the work under review*: a `done` or `rejected` note, whatever its target, whose
+ *   deciding event an agent attempt of this run recorded before the current attempt: that decision
+ *   is part of the work under review (a breakdown review checks the planner's `task-created`
+ *   resolutions, also of a note about a Task), so the run window, not the target, makes it relevant.
+ *   The window is
  *   the run's whole history before the current attempt, so a review run again after requested changes
  *   still sees what the first implementation attempt resolved (owner refinement P4). The owner's and
  *   ad-hoc Turns' changes are not work under review and are left out. A deciding attempt that ended
@@ -31,49 +30,6 @@ import { agentAttemptBindingOf, type WorkflowRun, type WorkflowSubject } from '.
 
 /** Entries kept per group; the rest are counted (`openTotal`, `resolvedTotal`). */
 export const STEP_NOTES_BRIEF_LIMITS = { open: 20, resolved: 20 } as const;
-
-/** Why an open note needs handling again. */
-export type StepNoteOpenAgain =
-  /** A reopen event: its reason, by the owner or an agent. */
-  | { readonly kind: 'reopened'; readonly reason: string; readonly by: 'owner' | 'agent' }
-  /** Its `task-created`/`task-updated` resolution's Task was removed or cancelled (derived). */
-  | {
-      readonly kind: 'task-removed' | 'task-cancelled';
-      readonly taskId: string;
-      readonly taskTitle?: string;
-    }
-  /** Changed in two places that disagree (merged checkouts); decided by nobody yet. */
-  | { readonly kind: 'conflict' };
-
-/** How a note in the resolved group was decided, and by which attempt of this run. */
-export interface StepNoteDecision {
-  readonly change: Extract<AgentNoteEvent['change'], { kind: 'resolve' | 'reject' }>;
-  readonly step: string;
-  readonly stepTitle?: string;
-  readonly attempt: number;
-  /** The deciding attempt ended without its attempt commit: how (ADR 0032 P3). */
-  readonly endedWithoutCommit?: 'taken-over' | 'returned' | 'abandoned';
-}
-
-export interface StepNote {
-  readonly note: AgentNote;
-  readonly status: AgentNoteStatus;
-  /** The effective target: a Task, or (no `taskId`) the whole Specification. */
-  readonly target: { readonly taskId?: string };
-  /** Open notes only: why it needs handling again, when it was handled before. */
-  readonly openAgain?: StepNoteOpenAgain;
-  /** Resolved group only. */
-  readonly decision?: StepNoteDecision;
-}
-
-export interface StepNotes {
-  readonly open: readonly StepNote[];
-  readonly openTotal: number;
-  readonly resolved: readonly StepNote[];
-  readonly resolvedTotal: number;
-  /** The ids of the resolved notes past the cap, in the group's order. */
-  readonly resolvedOmitted: readonly string[];
-}
 
 export interface StepNotesInput {
   readonly entries: readonly AgentNoteEntry[];
@@ -113,9 +69,7 @@ function openAgainOf(entry: AgentNoteEntry): StepNoteOpenAgain | undefined {
 /** The step notes of an active attempt, or `undefined` when no note is open or resolved in scope. */
 export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
   const taskId = input.subject.kind === 'task' ? input.subject.taskId : undefined;
-  const inScope = input.entries.filter(
-    (entry) => taskId === undefined || entry.state.target.taskId === taskId,
-  );
+  const about = input.entries.filter((entry) => entry.state.target.taskId === taskId);
   const current = input.run.attempts.find(
     (record) => record.step === input.step && record.attempt === input.attempt,
   );
@@ -130,7 +84,7 @@ export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
     }),
   );
 
-  const open = inScope.flatMap((entry): StepNote[] => {
+  const open = about.flatMap((entry): StepNote[] => {
     if (entry.state.status !== 'open') {
       return [];
     }
@@ -146,13 +100,8 @@ export function selectStepNotes(input: StepNotesInput): StepNotes | undefined {
       },
     ];
   });
-  // A stable sort: the notes about the whole Specification first, each part oldest first.
-  open.sort(
-    (left, right) =>
-      Number(left.target.taskId !== undefined) - Number(right.target.taskId !== undefined),
-  );
 
-  const resolved = inScope
+  const resolved = input.entries
     .flatMap((entry): { note: StepNote; sequence: number; at: string; id: string }[] => {
       const decided = entry.events.find((event) => event.id === entry.state.statusEventId);
       const { author } = decided ?? {};

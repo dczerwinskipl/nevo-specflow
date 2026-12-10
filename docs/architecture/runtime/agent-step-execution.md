@@ -294,10 +294,10 @@ document; a Task subject with that scope gets one line pointing to `workflow con
 neither when the scope may not register or classify. The scope itself never changes with this.
 
 **Agent notes.** `notes` shows the agent notes of the step context (`StepContext.notes`, ADR 0032
-"Delivery to agents"): for a Task step the notes about its Task, for a Specification step every note
-of the Specification; the open ones (with why one is open again: reopened with its reason, its
-resolution's Task removed or cancelled, or a conflict) and those an earlier agent attempt of this
-run resolved or rejected. `notes-handling` holds the owner's instructions verbatim and the forms of
+"Delivery to agents"): the open notes about the subject (a Task step: about its Task; a Specification
+step: about the whole Specification), with why one is open again (reopened with its reason, its
+resolution's Task removed or cancelled, or a conflict), and the notes, whatever their target, that
+an earlier agent attempt of this run resolved or rejected, each with its original observation. `notes-handling` holds the owner's instructions verbatim and the forms of
 `notes list`, `notes read` and the note changes the scope admits; it is rendered only when the scope
 may resolve and reject notes and `notes` is present. `finishing` adds one line counting the open
 notes in scope; it is a reminder, not a gate. Ad-hoc Turns get no brief: `nevo-specflow notes

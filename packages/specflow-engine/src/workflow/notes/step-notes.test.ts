@@ -86,8 +86,10 @@ describe('selectStepNotes', () => {
     ).toBeUndefined();
   });
 
-  it('gives a Specification step every open note of the Specification, whatever its target', () => {
-    const entries = [noteOf(1, 'api'), noteOf(2)].map((note) => foldAgentNote(note, []));
+  it('gives a Specification step the open notes about the whole Specification only', () => {
+    const entries = [noteOf(1, 'api'), noteOf(2), noteOf(3, 'web'), noteOf(4)].map((note) =>
+      foldAgentNote(note, []),
+    );
     const notes = selectStepNotes({
       entries,
       subject: spec,
@@ -98,7 +100,39 @@ describe('selectStepNotes', () => {
 
     expect(notes?.open.map((entry) => [entry.note.id, entry.target])).toEqual([
       [id(2), {}],
-      [id(1), { taskId: 'api' }],
+      [id(4), {}],
+    ]);
+    expect(notes?.openTotal).toBe(2);
+  });
+
+  it("shows a Specification review its run's resolutions whatever the note is about", () => {
+    // The planner resolved a Specification note and a note about Task api with task-created.
+    const planned = noteOf(1);
+    const aboutTask = noteOf(2, 'api');
+    const created = {
+      kind: 'resolve',
+      resolution: 'task-created',
+      reason: 'Planned.',
+      taskId: 'api',
+    } as const;
+    const entries = [
+      foldAgentNote(planned, [by(1, planned.id, created, { step: 'breakdown', attempt: 1 })]),
+      foldAgentNote(aboutTask, [by(2, aboutTask.id, created, { step: 'breakdown', attempt: 1 })]),
+    ];
+    const run = runOf(attempt('breakdown', 1, 1), attempt('breakdown-review', 1, 2, false));
+
+    const notes = selectStepNotes({
+      entries,
+      subject: spec,
+      run,
+      step: 'breakdown-review',
+      attempt: 1,
+    });
+
+    expect(notes?.open).toEqual([]);
+    expect(notes?.resolved.map((entry) => [entry.note.id, entry.target])).toEqual([
+      [id(2), { taskId: 'api' }],
+      [id(1), {}],
     ]);
   });
 
@@ -246,21 +280,6 @@ describe('selectStepNotes', () => {
     expect(notes?.open).toHaveLength(STEP_NOTES_BRIEF_LIMITS.open);
     expect(notes?.open[0]?.note.id).toBe(id(1));
     expect(notes?.openTotal).toBe(count);
-  });
-
-  it('puts the notes about the whole Specification first on a Specification step', () => {
-    const entries = [noteOf(1, 'api'), noteOf(2), noteOf(3, 'web'), noteOf(4)].map((note) =>
-      foldAgentNote(note, []),
-    );
-    const notes = selectStepNotes({
-      entries,
-      subject: spec,
-      run: runOf(attempt('breakdown', 1, 1, false)),
-      step: 'breakdown',
-      attempt: 1,
-    });
-
-    expect(notes?.open.map((entry) => entry.note.id)).toEqual([id(2), id(4), id(1), id(3)]);
   });
 
   it('keeps the newest resolutions past the cap and names the older ones it leaves out', () => {

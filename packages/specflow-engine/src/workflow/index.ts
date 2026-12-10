@@ -303,7 +303,7 @@ export {
   type StepNoteDecision,
   type StepNoteOpenAgain,
   type StepNotes,
-} from './notes/step-notes';
+} from './operations/step-notes';
 export type {
   EarlierHandoff,
   HandoffTrailEntry,

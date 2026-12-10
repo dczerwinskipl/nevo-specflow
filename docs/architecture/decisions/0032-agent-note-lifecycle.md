@@ -162,14 +162,20 @@ existing commit paths:
 Owner decisions D5 and P4 of #350 (2026-12-10). Notes reach an agent as data the Engine compiles,
 never through archetype prompts, and notes stay non-blocking: no gate, no attention item.
 
-1. **Step context.** `StepContext.notes` (`workflow/notes/step-notes.ts`, `selectStepNotes`) is
-   compiled with the step context (`stepContextInSection`), so a Turn's brief, `workflow brief` and
-   `workflow context` agree. Selection is structural: a Task step gets the notes whose effective
-   target is its Task; a Specification step every note of the Specification (its scope may change
-   them all), the notes about the whole Specification first. Two groups by effective status: _open_ (a derived reopen and an unresolved conflict
-   included, each with why it is open again), and _resolved in the work under review_: a `done` or
-   `rejected` note whose deciding event an agent attempt of **this run before the current attempt**
-   recorded. The window is the run's whole history before the attempt, so a review run again after
+1. **Step context.** `StepContext.notes` (the contract in `workflow/operations/step-notes.ts`,
+   selected by `selectStepNotes` in `workflow/notes/step-notes.ts`) is compiled with the step context
+   (`stepContextInSection`), so a Turn's brief, `workflow brief` and `workflow context` agree.
+   Selection is structural and only what is relevant (owner review of S3, design §4): the _open_
+   group holds the notes about the subject, a Task step those whose effective target is its Task, a
+   Specification step those about the whole Specification (no target). What the scope may change is
+   not the criterion: the agent still reads and changes any note of the Specification through the
+   CLI, and its permissions and the `notes-handling` forms do not depend on this. Open notes include
+   a derived reopen and an unresolved conflict, each with why it is open again. The _resolved in the
+   work under review_ group holds a `done` or `rejected` note, **whatever its target**, whose
+   deciding event an agent attempt of **this run before the current attempt** recorded: that
+   decision is part of the work under review (a breakdown review checks the planner's
+   `task-created` resolutions, also of a note about a Task), so the run window, not the target, makes
+   it relevant. The window is the run's whole history before the attempt, so a review run again after
    requested changes still sees what the first implementation attempt resolved (P4); the owner's and
    ad-hoc Turns' changes are not work under review. A deciding attempt that ended without its commit
    (taken over, returned, abandoned) stays in the window, marked: its resolution may have been
@@ -179,12 +185,15 @@ never through archetype prompts, and notes stay non-blocking: no gate, no attent
    counts the rest; the ids of the resolved notes past the cap are kept.
 2. **Brief sections.** `notes` (after `tasks`): each entry with its id, kind, title, target, source,
    recording date, why it is open again, refs and its observation cut at 1000 characters (resolved
-   ones with the resolution, its Task, refs, the attempt and the reason), in a fence, 8000 + 4000
-   characters; open notes left out are counted with the exact `notes list --status open` read,
+   ones with the resolution, its Task, its refs, the attempt and the reason, then the note's refs and
+   its original observation cut at 500 characters, so a reviewer compares the problem with the
+   resolution), in a fence; every cut names its sha256 and the exact `notes read`; 8000 + 4000
+   characters; open notes left out are counted with the exact
+   `notes list --status open (--target-task <id> | --specification)` read,
    resolved ones left out are named by id (up to 10, then counted) with the `notes read` form. `notes-handling`: the owner's
    instructions verbatim (`AGENT_NOTES_HANDLING_INSTRUCTIONS`) and the forms of `notes list|read`
    and of the changes the scope admits; only when the scope may resolve and reject notes and the
-   `notes` section is present. `finishing` gets one line counting the open notes in scope. Both are
+   `notes` section is present. `finishing` gets one line counting the open notes of the open group. Both are
    ordinary incremental sections: resent with the updated mark when a note changes, withdrawn by
    name when none is left. The bound context digest is unchanged, so a note change never refuses a
    Turn retry.

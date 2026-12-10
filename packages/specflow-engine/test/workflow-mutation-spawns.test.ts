@@ -119,8 +119,9 @@ describe('workflow mutation Git process budget (per operation)', () => {
     ]);
     expect(start.spawns.length).toBeLessThanOrEqual(10);
     expect(task.spawns.length).toBeLessThanOrEqual(10);
-    // The manual commit of the execution state is ~30 of these (preflight, commit, evidence).
-    expect(finish.spawns.length).toBeLessThanOrEqual(42);
+    // The manual commit of the execution state is ~30 of these (preflight, commit, evidence),
+    // including one `ls-files --eol` per working-blob read for the text=auto CRLF check (#351).
+    expect(finish.spawns.length).toBeLessThanOrEqual(43);
   }, 240_000);
 
   it('proves the repository once per Create journal step, not once per check', async () => {

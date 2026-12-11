@@ -228,14 +228,21 @@ name. The scope carries it as `taskScope: read-only | editable` (Task subject on
 documents, notes and the finish.
 
 - **Engine (authoritative).** Admission of a Task document change (`specs/documents/write/task-scope.ts`)
-  refuses a plan that writes or removes the Task's required document (`isRequiredDocument`, the
-  resolved document, not the request's id; a batch save that names it is refused whole) when the
-  write's owned execution is a Turn of an agent attempt whose subject is that Task and whose step
-  does not declare `taskScope: edit`: `DOCUMENT_PROTECTED`, `details.cause: task-scope-read-only`.
-  It resolves the attempt through the port `SpecFlowEngine.agentTaskScope` (the execution's durable
-  intent, the attempt journal, the pinned step; `workflow/agent/scope/execution.ts`). The owner's
-  writes (no owned execution), an ad-hoc Turn's and a Specification attempt's (a `produces: tasks`
-  step writing its own drafts' `task.md`) are not judged by it.
+  judges a plan that writes or removes a Task's required document (`isRequiredDocument`, the
+  resolved document, not the request's id; a batch save that names it is judged whole) under an
+  owned execution. It asks the workflow through the port `SpecFlowEngine.agentTaskScopeWrite`
+  (`workflow/agent/scope/execution.ts`: the execution's durable intent, the attempt journal, the
+  pinned step), and refuses with `DOCUMENT_PROTECTED` and `details.cause`:
+  - `task-scope-read-only`: a Task attempt's own Task, its step does not declare `taskScope: edit`;
+  - `task-scope-not-own`: a Task attempt and any other Task, whatever its step declares; or a
+    Specification attempt and a Task that is not a draft its producing step owns in its active
+    attempt (`assertAgentDraftTask`, the rule the broker applies to a draft's documents);
+  - `task-scope-unresolved`: the execution, the attempt journal or the pinned step cannot be
+    resolved. That state should never exist, so the write is refused, never admitted.
+
+  The owner's writes (no owned execution) and an ad-hoc Turn's (no attempt) are not judged by it; a
+  `produces: tasks` step's write of its own drafts' `task.md` is admitted.
+
 - **Broker (early).** `admitAgentOperation` refuses `documents.save` or `documents.classify` naming
   the document `task` of the scope's Task with `AGENT_SCOPE_REFUSED`, reason `task-scope-read-only`,
   before the Engine runs. Both messages say that `task.md` is the Task's scope and read-only in this

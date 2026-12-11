@@ -25,13 +25,18 @@ import { commitStaged, git } from '../support/git-project';
 
 useAttemptProject('specflow-task-scope-');
 
-/** The owner's steps up to approved Tasks: the breakdown drafts Task `a`, the review passes. */
+/** The owner's steps up to approved Tasks: the breakdown drafts Tasks `a` and `b`, the review passes. */
 async function approvedTask(spec: Spec) {
   for (let step = 0; step < 3; step += 1) {
     await ownerStep(spec);
   }
 
-  await ownerStep(spec, { tasks: [{ id: 'a', title: 'A', type: 'implementation' }] });
+  await ownerStep(spec, {
+    tasks: [
+      { id: 'a', title: 'A', type: 'implementation' },
+      { id: 'b', title: 'B', type: 'implementation' },
+    ],
+  });
   await ownerStep(spec, { result: 'pass', feedback: 'Ready.' });
 
   return { kind: 'task', specId: spec.specId, taskId: 'a' } as const;
@@ -58,7 +63,7 @@ async function saveTaskDocument(
   );
 }
 
-it("refuses a Task attempt's save of task.md by default and admits its other writes", async () => {
+it("refuses a Task attempt's save of its own task.md by default and of another Task's, and admits its other writes", async () => {
   await autoCommitDocuments(false);
   const spec = await newSpecification('Read-only scope');
   const subject = await approvedTask(spec);
@@ -91,6 +96,13 @@ it("refuses a Task attempt's save of task.md by default and admits its other wri
           owned,
         ),
       ).rejects.toMatchObject(refused);
+      // Another Task's scope is never its to change, whatever its step declares.
+      await expect(
+        saveTaskDocument(spec, 'b', 'task', 'task.md', '# Changed B\n', owned),
+      ).rejects.toMatchObject({
+        code: 'DOCUMENT_PROTECTED',
+        details: { cause: 'task-scope-not-own' },
+      });
 
       // Results go to another document of the Task: a new one, then saved again.
       await applyTaskDocumentChange(

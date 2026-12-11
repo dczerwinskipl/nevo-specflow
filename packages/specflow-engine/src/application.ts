@@ -15,12 +15,22 @@ import {
   type WorkspaceRegistry,
 } from './project/workspace/registry/registry';
 
-/** An agent attempt's Task subject and whether its step lets it change the Task's `task.md`. */
-export interface AgentTaskScope {
-  readonly specId: string;
-  readonly taskId: string;
-  readonly editable: boolean;
-}
+/**
+ * What the Turn of an agent execution may do to the scope (`task.md`) of one Task, as the workflow
+ * judges it from what the Engine recorded:
+ *
+ * - `not-an-attempt`: the execution is a Turn without an agent attempt (an ad hoc Turn): not judged;
+ * - `allowed`: the attempt's own Task with `taskScope: edit`, or a draft of the producing step of a
+ *   Specification attempt;
+ * - `read-only`: the attempt's own Task, its step does not declare `taskScope: edit`;
+ * - `other-task`: a Task attempt and another Task (`ownTaskId` names its own);
+ * - `not-a-draft`: a Specification attempt and a Task that is not a draft of its producing step;
+ * - `unresolved`: the execution, its attempt journal or its pinned step cannot be resolved (a state
+ *   that should never exist: refused, never admitted).
+ */
+export type AgentTaskScopeWrite =
+  | { readonly kind: 'not-an-attempt' | 'allowed' | 'read-only' | 'not-a-draft' | 'unresolved' }
+  | { readonly kind: 'other-task'; readonly ownTaskId: string };
 
 /** Offline application boundary shared by product CLI and Runtime. */
 export interface SpecFlowEngine {
@@ -44,12 +54,14 @@ export interface SpecFlowEngine {
    */
   readonly attemptCommitHolds?: (workspaceId: string) => Promise<AttemptCommitHolds>;
   /**
-   * The Task subject of the agent attempt whose Turn is the execution `executionId` and whether its
-   * step lets it change that Task's scope (`task.md`, `taskScope: edit`); `undefined` for any other
-   * execution. The Task document write asks it to refuse a read-only scope. Absent where no
-   * workflow is composed (then no agent attempt exists).
+   * Whether the Turn of the agent execution `executionId` may change the scope (`task.md`) of the
+   * Task `taskId`: the Task document write asks it before it changes a Task's required document
+   * under an owned execution. Absent where no workflow is composed (then no agent attempt exists).
    */
-  readonly agentTaskScope?: (executionId: string) => Promise<AgentTaskScope | undefined>;
+  readonly agentTaskScopeWrite?: (
+    executionId: string,
+    target: { readonly specId: string; readonly taskId: string },
+  ) => Promise<AgentTaskScopeWrite>;
   /**
    * Whether an agent can work in a checkout Close would remove, from the host process (the Runtime
    * or the CLI) through `withCheckoutQuiescence`. Absent, Close does not remove a checkout.
@@ -69,9 +81,9 @@ export interface EnginePorts {
   readonly attemptCommitHolds?: (
     engine: SpecFlowEngine,
   ) => (workspaceId: string) => Promise<AttemptCommitHolds>;
-  readonly agentTaskScope?: (
+  readonly agentTaskScopeWrite?: (
     engine: SpecFlowEngine,
-  ) => (executionId: string) => Promise<AgentTaskScope | undefined>;
+  ) => NonNullable<SpecFlowEngine['agentTaskScopeWrite']>;
 }
 
 /**
@@ -108,9 +120,12 @@ export async function openEngineBoundary(
             ports.attemptCommitHolds!(engine)(workspaceId),
         }
       : {}),
-    ...(ports.agentTaskScope
+    ...(ports.agentTaskScopeWrite
       ? {
-          agentTaskScope: (executionId: string) => ports.agentTaskScope!(engine)(executionId),
+          agentTaskScopeWrite: (
+            executionId: string,
+            target: { readonly specId: string; readonly taskId: string },
+          ) => ports.agentTaskScopeWrite!(engine)(executionId, target),
         }
       : {}),
     async readRegistry() {

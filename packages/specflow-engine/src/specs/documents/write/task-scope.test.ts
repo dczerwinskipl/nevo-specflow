@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import type { AgentTaskScope, SpecFlowEngine } from '../../../application';
+import type { AgentTaskScopeWrite, SpecFlowEngine } from '../../../application';
 import { DocumentError } from '../../document-rules/errors';
 import type { DocumentChangePlan } from '../changes/plan/model';
 import { assertTaskScopeWritable } from './task-scope';
@@ -30,34 +30,41 @@ function plan(
   };
 }
 
-function engineWith(scope: AgentTaskScope | undefined) {
-  const agentTaskScope = vi.fn(() => Promise.resolve(scope));
+function engineWith(verdict: AgentTaskScopeWrite) {
+  const agentTaskScopeWrite = vi.fn(() => Promise.resolve(verdict));
 
-  return { engine: { agentTaskScope } as unknown as SpecFlowEngine, agentTaskScope };
+  return { engine: { agentTaskScopeWrite } as unknown as SpecFlowEngine, agentTaskScopeWrite };
 }
 
-const readOnly: AgentTaskScope = { specId: 'S1', taskId: 'T1', editable: false };
 const taskMd = { id: 'task', path: 'task.md' };
 const review = { id: 'review', path: 'review.md' };
 
-describe("a Task attempt's write of the Task's scope (task.md)", () => {
-  it('is refused when the step does not declare taskScope: edit, for a save and a batch save', async () => {
-    const { engine } = engineWith(readOnly);
+async function refusalOf(promise: Promise<void>): Promise<DocumentError> {
+  const error = await promise.catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(DocumentError);
+
+  return error as DocumentError;
+}
+
+describe("an agent execution's write of a Task's scope (task.md)", () => {
+  it('asks the workflow about the written Task and refuses a read-only scope, for a save and a batch save', async () => {
+    const { engine, agentTaskScopeWrite } = engineWith({ kind: 'read-only' });
     for (const documents of [[taskMd], [review, taskMd]]) {
-      const refusal = await assertTaskScopeWritable(engine, task, plan(documents), owned).catch(
-        (error: unknown) => error,
+      const refusal = await refusalOf(
+        assertTaskScopeWritable(engine, task, plan(documents), owned),
       );
-      expect(refusal).toBeInstanceOf(DocumentError);
       expect(refusal).toMatchObject({
         code: 'DOCUMENT_PROTECTED',
         details: { reason: 'protected', cause: 'task-scope-read-only' },
       });
-      expect((refusal as DocumentError).message).toMatch(/read-only in this step/);
+      expect(refusal.message).toMatch(/read-only in this step/);
     }
+
+    expect(agentTaskScopeWrite).toHaveBeenCalledWith('turn-1', task);
   });
 
   it('is judged by the resolved document, not by the id the request named', async () => {
-    const { engine } = engineWith(readOnly);
+    const { engine } = engineWith({ kind: 'read-only' });
     await expect(
       assertTaskScopeWritable(engine, task, plan([{ id: 'other', path: 'TASK.md' }]), owned),
     ).rejects.toMatchObject({ details: { cause: 'task-scope-read-only' } });
@@ -66,22 +73,60 @@ describe("a Task attempt's write of the Task's scope (task.md)", () => {
     ).rejects.toMatchObject({ details: { cause: 'task-scope-read-only' } });
   });
 
-  it('is admitted when the step declares taskScope: edit', async () => {
-    const { engine } = engineWith({ ...readOnly, editable: true });
-    await expect(assertTaskScopeWritable(engine, task, plan([taskMd]), owned)).resolves.toBe(
-      undefined,
+  it("refuses another Task's scope and a Task that is not a draft of the step", async () => {
+    const other = await refusalOf(
+      assertTaskScopeWritable(
+        engineWith({ kind: 'other-task', ownTaskId: 'T2' }).engine,
+        task,
+        plan([taskMd]),
+        owned,
+      ),
     );
+    expect(other).toMatchObject({
+      code: 'DOCUMENT_PROTECTED',
+      details: { cause: 'task-scope-not-own' },
+    });
+    expect(other.message).toMatch(/works on Task T2; the scope \(task\.md\) of Task T1/);
+
+    const notDraft = await refusalOf(
+      assertTaskScopeWritable(
+        engineWith({ kind: 'not-a-draft' }).engine,
+        task,
+        plan([taskMd]),
+        owned,
+      ),
+    );
+    expect(notDraft).toMatchObject({ details: { cause: 'task-scope-not-own' } });
+    expect(notDraft.message).toMatch(/not a draft of this attempt's step/);
   });
 
-  it("admits the attempt's other documents and new documents without asking", async () => {
-    const { engine, agentTaskScope } = engineWith(readOnly);
+  it('fails closed when the attempt or its step cannot be resolved', async () => {
+    const refusal = await refusalOf(
+      assertTaskScopeWritable(
+        engineWith({ kind: 'unresolved' }).engine,
+        task,
+        plan([taskMd]),
+        owned,
+      ),
+    );
+    expect(refusal).toMatchObject({
+      code: 'DOCUMENT_PROTECTED',
+      details: { cause: 'task-scope-unresolved' },
+    });
+  });
+
+  it('admits what the workflow allows and a Turn without an attempt', async () => {
+    for (const kind of ['allowed', 'not-an-attempt'] as const) {
+      await expect(
+        assertTaskScopeWritable(engineWith({ kind }).engine, task, plan([taskMd]), owned),
+      ).resolves.toBe(undefined);
+    }
+  });
+
+  it("admits other documents, the owner's writes and the Specification's documents without asking", async () => {
+    const { engine, agentTaskScopeWrite } = engineWith({ kind: 'read-only' });
     await assertTaskScopeWritable(engine, task, plan([review]), owned);
     await assertTaskScopeWritable(engine, task, plan([{ id: 'note', path: 'note.md' }]), owned);
-    expect(agentTaskScope).not.toHaveBeenCalled();
-  });
-
-  it("leaves the owner's writes and the Specification's documents alone", async () => {
-    const { engine, agentTaskScope } = engineWith(readOnly);
     await assertTaskScopeWritable(engine, task, plan([taskMd]), undefined);
     await assertTaskScopeWritable(
       engine,
@@ -89,23 +134,7 @@ describe("a Task attempt's write of the Task's scope (task.md)", () => {
       plan([{ id: 'overview', path: 'overview.md' }], [], undefined),
       owned,
     );
-    expect(agentTaskScope).not.toHaveBeenCalled();
-  });
-
-  it("admits a write that is not the Task's own attempt's: a producing step's draft, an ad hoc Turn, another Task", async () => {
-    // A Specification attempt (a `produces: tasks` step writing its draft) and an ad hoc Turn have
-    // no Task subject: the port answers nothing.
-    await expect(
-      assertTaskScopeWritable(engineWith(undefined).engine, task, plan([taskMd]), owned),
-    ).resolves.toBe(undefined);
-    await expect(
-      assertTaskScopeWritable(
-        engineWith({ ...readOnly, taskId: 'T2' }).engine,
-        task,
-        plan([taskMd]),
-        owned,
-      ),
-    ).resolves.toBe(undefined);
+    expect(agentTaskScopeWrite).not.toHaveBeenCalled();
     // No workflow composed: no agent attempt exists.
     await expect(
       assertTaskScopeWritable({} as SpecFlowEngine, task, plan([taskMd]), owned),

@@ -48,21 +48,25 @@ describe('withRowAttention: the lead item', () => {
     expect(lead.signals?.find((signal) => signal.id === 'workflow-attention')?.count).toBe(2);
   });
 
-  it("keeps today's order among items the Overview shows as Needs you", () => {
+  it("follows the Overview's Needs you order among items that need a person", () => {
     const own = item('tasks-stuck', { kind: 'specification' });
     const session = item('session-input', { kind: 'session' });
 
     expect(withRowAttention(row(own), { sessions: [session], attempts: [] }).attention).toEqual({
       first: session,
     });
-    expect(
-      withRowAttention(row(own), { sessions: [], attempts: [item('attempt-outcome-unknown')] })
-        .attention,
-    ).toEqual({ first: own });
+    // The Overview lists attempt rows before attention rows.
+    const unknown = item('attempt-outcome-unknown');
+    expect(withRowAttention(row(own), { sessions: [], attempts: [unknown] }).attention).toEqual({
+      first: unknown,
+    });
 
     const broken = item('task-broken', { priority: 'critical' });
     expect(withRowAttention(row(broken), { sessions: [session], attempts: [] }).attention).toEqual({
       first: broken,
+    });
+    expect(withRowAttention(row(broken), { sessions: [], attempts: [unknown] }).attention).toEqual({
+      first: unknown,
     });
   });
 });

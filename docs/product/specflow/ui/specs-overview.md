@@ -109,7 +109,10 @@ no trailing arrow and no row actions menu.
   placement rule (`attentionPlacementOf` in `@nevo/specflow-contracts`), else the first item in
   the Overview's order; so the row never leads with something the Overview folds into a Next row or
   the agent start dialog while a Needs you item exists. The row's sort and attention count are
-  unchanged (every item still counts). The lead says its intervention ("Resolve 2 blocking tasks"),
+  unchanged (every item still counts). Like the Overview, an interrupted or unknown agent attempt
+  leads before the other items. The Overview orders its Task attempt rows (a result awaiting
+  confirmation, an attempt's question) by recent activity, which the list does not have, so the
+  lead may differ among those. The lead says its intervention ("Resolve 2 blocking tasks"),
   else its action in the Overview's words ("Start Review the breakdown"; on a Task with the Task's
   title, "Resume · API"), else its reason; warning icon, attention tone. The step track stays under
   it, and its line says how many more items there are ("1 more item requires attention"). The

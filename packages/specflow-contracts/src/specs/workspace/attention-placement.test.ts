@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
+import { ATTENTION_ITEM_REASONS } from '../../workflow/projection';
 import { attentionPlacementOf, type AttentionPlacement } from './attention-placement';
 
 /** One case per workspace attention kind (implementation spec §5.4a). */
@@ -29,6 +30,17 @@ const cases: readonly (readonly [code: string, placement: AttentionPlacement])[]
 ];
 
 describe('attentionPlacementOf', () => {
+  it('decides every workflow reason and the Runtime-added codes explicitly', () => {
+    const decided = new Set(cases.map(([code]) => code));
+    const codes = [
+      ...ATTENTION_ITEM_REASONS,
+      'session-input',
+      'attempt-interrupted',
+      'attempt-outcome-unknown',
+    ];
+    expect(codes.filter((code) => !decided.has(code))).toEqual([]);
+  });
+
   it.each(cases)('places %s as %s', (code, placement) => {
     expect(attentionPlacementOf({ code })).toBe(placement);
   });

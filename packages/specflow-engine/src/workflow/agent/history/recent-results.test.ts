@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import type { WorkflowDefinition } from '../../definitions/model';
 import type { WorkflowRun } from '../../state/model';
-import { RECORD_RULE_KEPT, RECORD_RULE_RUN } from './recent-results.fixtures';
+import { RECORD_RULE_KEPT, RECORD_RULE_RUN } from './recent-results.test-support';
 import { recentResultsOf, type RecentResult, type RecentResultRun } from './recent-results';
 
 const to = (id: string, step: string, label?: string) => ({

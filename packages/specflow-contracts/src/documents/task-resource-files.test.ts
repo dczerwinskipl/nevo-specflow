@@ -8,7 +8,7 @@ import taskIndexSchemaText from '../../schema/task-resource/task-index.v1.schema
 import taskManifestSchema from '../../schema/task-resource/task-manifest.v1.schema.json';
 import taskManifestSchemaText from '../../schema/task-resource/task-manifest.v1.schema.json?raw';
 import {
-  TASK_CONTEXT_ENTRIES_MAX,
+  TASK_CONTEXT_LIST_MAX,
   TASK_CONTEXT_SECTION_MAX_LENGTH,
   TASK_TITLE_MAX_LENGTH,
   TaskIndexFileSchema,
@@ -114,7 +114,7 @@ const CASES: readonly Case[] = [
         'more context entries than allowed',
         () => ({
           ...manifest(),
-          context: Array.from({ length: TASK_CONTEXT_ENTRIES_MAX + 1 }, () => ({
+          context: Array.from({ length: TASK_CONTEXT_LIST_MAX + 1 }, () => ({
             kind: 'instructions',
             text: 'x',
             required: false,

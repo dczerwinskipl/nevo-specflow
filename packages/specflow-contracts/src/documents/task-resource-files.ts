@@ -35,7 +35,14 @@ export const TASK_DEPENDENCIES_MAX = 100;
 /** Tasks of one Specification over all breakdowns and manual creations. */
 export const TASKS_PER_SPECIFICATION_MAX = 200;
 export const TASK_DOCUMENTS_MAX = 50;
+/**
+ * The budget of a Task's explicitly configured context entries. The whole-document `task.md` entry
+ * is outside it: the effective context always holds it (#359), so a list may name it on top of the
+ * budget ({@link TASK_CONTEXT_LIST_MAX}, {@link contextBudgetEntries}).
+ */
 export const TASK_CONTEXT_ENTRIES_MAX = 50;
+/** The length of a stored or written context list: the budget plus the whole `task.md` entry. */
+export const TASK_CONTEXT_LIST_MAX = TASK_CONTEXT_ENTRIES_MAX + 1;
 export const TASK_CONTEXT_NOTE_MAX_LENGTH = 500;
 export const TASK_CONTEXT_INSTRUCTIONS_MAX_LENGTH = 8000;
 export const TASK_ACTOR_ID_MAX_LENGTH = 200;
@@ -191,6 +198,33 @@ export const TaskContextEntrySchema = Type.Union([
 ]);
 export type TaskContextEntry = Static<typeof TaskContextEntrySchema>;
 
+/** The entry naming the whole `task.md` (not one of its sections). */
+export function isWholeTaskDocumentEntry(entry: TaskContextEntry): boolean {
+  return (
+    entry.kind === 'task-document' &&
+    entry.id === TASK_MAIN_DOCUMENT.id &&
+    entry.section === undefined
+  );
+}
+
+/**
+ * The entries of a context list that count against {@link TASK_CONTEXT_ENTRIES_MAX}: every entry
+ * but the whole `task.md`, which the effective context always holds.
+ */
+export function contextBudgetEntries(entries: readonly TaskContextEntry[]): number {
+  return entries.filter((entry) => !isWholeTaskDocumentEntry(entry)).length;
+}
+
+/**
+ * An explicit context list, stored or written: the budget, plus the whole `task.md` entry on top.
+ * The schema bounds only the length; the budget itself is checked by the Engine
+ * ({@link contextBudgetEntries}), which a schema cannot express.
+ */
+export const TaskContextListSchema = Type.Array(TaskContextEntrySchema, {
+  maxItems: TASK_CONTEXT_LIST_MAX,
+  description: `At most ${String(TASK_CONTEXT_ENTRIES_MAX)} entries besides the whole-document task.md entry, which the effective context always holds and which may be listed on top of them.`,
+});
+
 export const TaskManifestFileSchema = closed({
   ...fileHeader(),
   /** Equals the Task folder name. */
@@ -211,9 +245,7 @@ export const TaskManifestFileSchema = closed({
   /** The registry of the Task's documents; the `task` document (`task.md`) is required. */
   documents: Type.Array(TaskDocumentEntrySchema, { minItems: 1, maxItems: TASK_DOCUMENTS_MAX }),
   /** Absent: the default context (`task.md`, the Task's documents, the Specification overview). */
-  context: Type.Optional(
-    Type.Array(TaskContextEntrySchema, { maxItems: TASK_CONTEXT_ENTRIES_MAX }),
-  ),
+  context: Type.Optional(TaskContextListSchema),
 });
 export type TaskManifestFile = Static<typeof TaskManifestFileSchema>;
 

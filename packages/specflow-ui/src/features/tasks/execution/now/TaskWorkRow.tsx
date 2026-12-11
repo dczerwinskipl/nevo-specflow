@@ -228,16 +228,24 @@ export function taskWorkCommands(
 }
 
 /**
- * The time phrase of an attempt (when it started, asked, finished or stopped), with the one
- * relative-time formatter every list uses, so NOW and Sessions never round the same moment apart.
+ * The time phrase of an attempt: how long a running one runs, short ("6 min", owner reference), or
+ * when it asked, finished or stopped, with the one relative-time formatter every list uses.
  */
 function useTimeText() {
   const { i18n } = useTranslation();
   const now = useNow();
 
-  return (work: ActiveWork) => ({
-    ago: formatRelativeTime(work.activityAt, now, i18n.language) ?? '',
-  });
+  return (work: ActiveWork) => {
+    const at = Date.parse(work.activityAt);
+    const minutes = Number.isNaN(at) ? 0 : Math.max(1, Math.floor((now - at) / 60_000));
+    const duration = new Intl.NumberFormat(i18n.language, {
+      style: 'unit',
+      unit: minutes < 60 ? 'minute' : 'hour',
+      unitDisplay: 'short',
+    }).format(minutes < 60 ? minutes : Math.round(minutes / 60));
+
+    return { duration, ago: formatRelativeTime(work.activityAt, now, i18n.language) ?? '' };
+  };
 }
 
 /** One Task's open attempt as a NOW row of the Specification: the Task opens; its state, its agent. */

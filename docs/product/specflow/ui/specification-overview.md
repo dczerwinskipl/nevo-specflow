@@ -157,8 +157,11 @@ dashboard configuration). The Overview renders what the reads deliver.
 
   The one line of an open attempt is "step · state · time" ("Review · Ready for your confirmation ·
   finished 12 minutes ago"); a running agent's names its tool instead of the state
-  ("Implementation · Claude Code · 6 minutes ago"), never the model (the Session's detail). Every
-  time is the one relative-time formatter of the Sessions list, so both never round apart.
+  ("Implementation · Claude Code · 6 min": how long it runs, short; stopping too), never the model
+  (the Session's detail). A moment (asked, finished, stopped, started) is the one relative-time
+  formatter of the Sessions list, so both never round apart. The row's content keeps 12rem: when
+  the title and that line would get less beside the commands, the commands move under it, so the
+  title is never cut and the line stays one line where it fits.
 
   **Row commands** are the existing operations, by the attempt's state: working — Open session, Stop
   agent (in the row's ⋯ menu); stopping — Open session; waiting for your answer — Answer the question

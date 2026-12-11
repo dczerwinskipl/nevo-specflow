@@ -2960,11 +2960,11 @@
         },
         "personWorking": "{{actor}} is working on it",
         "time": {
-          "working": "{{ago}}",
+          "working": "{{duration}}",
           "waiting-for-owner": "asked {{ago}}",
           "awaiting-confirmation": "finished {{ago}}",
           "interrupted": "stopped {{ago}}",
-          "stopping": "{{ago}}",
+          "stopping": "{{duration}}",
           "outcome-unknown": "started {{ago}}",
           "owner-working": "started {{ago}}"
         }

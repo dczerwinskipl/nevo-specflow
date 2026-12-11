@@ -149,7 +149,7 @@ export function NowRow({
       <span className="grid min-w-0 gap-0.5">
         <span
           className={cn(
-            'line-clamp-2 text-body-md font-medium [overflow-wrap:anywhere]',
+            'text-body-md font-medium [overflow-wrap:anywhere]',
             titleTone ? nowToneText[titleTone] : 'text-content-primary',
             open && 'group-hover/row:underline',
           )}
@@ -177,7 +177,7 @@ export function NowRow({
             open.onOpen();
           }}
           className={cn(
-            'group/row -mx-1 flex min-w-0 flex-1 basis-40 items-start gap-3 rounded-control px-1 py-1 underline-offset-2 focus-visible:outline-2 focus-visible:outline-focus-ring',
+            'group/row -mx-1 flex min-w-0 flex-1 basis-48 items-start gap-3 rounded-control px-1 py-1 underline-offset-2 focus-visible:outline-2 focus-visible:outline-focus-ring',
             hitAreaBlockClassName,
           )}
           data-now-row-target=""
@@ -185,7 +185,7 @@ export function NowRow({
           {body}
         </a>
       ) : (
-        <div className="flex min-w-0 flex-1 basis-40 items-start gap-3 py-1">{body}</div>
+        <div className="flex min-w-0 flex-1 basis-48 items-start gap-3 py-1">{body}</div>
       )}
       {/* Content left, the commands right; they wrap under it only when the row has no room. */}
       {commands ? (

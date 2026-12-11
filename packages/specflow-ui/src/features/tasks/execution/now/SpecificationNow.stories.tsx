@@ -5,6 +5,7 @@ import {
   SpecificationNowScreen,
   type Scenario,
 } from './SpecificationNow.stories-support';
+import { settleViewport } from '../../../../test-support/viewportSettle.stories-support';
 
 /*
  * The Specification Overview's NOW on the routed screen (`SpecificationNow.stories-support`): the
@@ -96,6 +97,34 @@ export const OwnerWorking: Story = {
   },
 };
 export const LongNames = capture('long');
+
+/**
+ * Long names on a phone (375 px): a row's content keeps 12rem, so its commands fall under it rather
+ * than squeezing it; no title is cut with an ellipsis and no command overlaps the content.
+ */
+export const LongNamesPhone: Story = {
+  args: { scenario: 'long' },
+  play: async ({ canvasElement }) => {
+    try {
+      await settleViewport(375, 812);
+      await findGroup(canvasElement, 'In progress');
+      for (const row of canvasElement.querySelectorAll<HTMLElement>('li[data-now-row]')) {
+        const content = row.firstElementChild!.getBoundingClientRect();
+        // The name is never cut: every line of it is shown.
+        const title = row.firstElementChild!.querySelector<HTMLElement>('.font-medium')!;
+        await expect(title.scrollHeight).toBeLessThanOrEqual(title.clientHeight + 1);
+        const commands = row.querySelector<HTMLElement>('[data-now-row-commands]');
+        if (commands) {
+          const box = commands.getBoundingClientRect();
+          // Beside the content only with 12rem left for it; otherwise under it.
+          await expect(box.top >= content.bottom - 1 || content.width >= 12 * 16 - 1).toBe(true);
+        }
+      }
+    } finally {
+      await settleViewport();
+    }
+  },
+};
 
 /**
  * An ordinary day (owner visual review, 2026-12-11): an agent implements one Task, one result waits

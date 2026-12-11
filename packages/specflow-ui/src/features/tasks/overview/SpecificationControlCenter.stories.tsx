@@ -4,6 +4,7 @@ import {
   createFixtureAgentNotesApi,
   mixedNoteEntries,
 } from '../../notes/page/noteEntries.stories-support';
+import type { SessionListPage } from '@nevo/specflow-contracts/sessions';
 import { ControlCenterApp } from './ControlCenterApp.stories-support';
 
 const meta = {
@@ -162,5 +163,56 @@ export const WithAgentNotes: Story = {
     await expect(within(section).getByText('1 open · 4 total')).toBeVisible();
     await expect(within(section).getAllByRole('listitem')).toHaveLength(3);
     await expect(within(section).queryByRole('button', { name: 'Show details' })).toBeNull();
+  },
+};
+
+/** The Session list reads the Task filter story sent, in order. */
+const sessionQueries: (string | undefined)[] = [];
+
+/**
+ * The Sessions page from a Task's "All sessions" (spec §5.5): filtered to the Task by a removable
+ * "Task: <title>" chip kept in the URL (`taskId`); removing it lists every Session again.
+ */
+export const SessionsFilteredByTask: Story = {
+  args: {
+    path: '/specs/sso/sessions?taskId=T-02',
+    sessions: ({ taskId }) => {
+      sessionQueries.push(taskId);
+
+      return Promise.resolve({
+        items: [
+          {
+            sessionId: taskId ? 'task-session' : 'any-session',
+            title: taskId ? 'Implement the token exchange' : 'Review the breakdown',
+            providerId: 'claude',
+            providerTitle: 'Claude',
+            readiness: 'ready',
+            createdAt: '2026-12-10T08:00:00.000Z',
+            updatedAt: '2026-12-10T09:00:00.000Z',
+            lastActivityAt: '2026-12-10T09:00:00.000Z',
+            association: { kind: 'specification', specId: 'sso', taskIds: taskId ? [taskId] : [] },
+          },
+        ],
+      } as SessionListPage);
+    },
+  },
+  beforeEach: () => {
+    sessionQueries.length = 0;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const chip = await canvas.findByText(
+      'Task: Token exchange endpoint and session cookie',
+      {},
+      wait,
+    );
+    await expect(chip).toBeVisible();
+    await expect(await canvas.findByText('Implement the token exchange', {}, wait)).toBeVisible();
+    await expect(sessionQueries[0]).toBe('T-02');
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Show all sessions' }));
+    await expect(await canvas.findByText('Review the breakdown', {}, wait)).toBeVisible();
+    await expect(canvas.queryByText(/^Task: /)).toBeNull();
+    await expect(sessionQueries.at(-1)).toBeUndefined();
   },
 };

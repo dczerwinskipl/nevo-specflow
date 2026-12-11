@@ -477,7 +477,7 @@ describe('Specification control center', () => {
       });
 
       // The page has its Tasks and has read the projection before New task is judged absent.
-      expect(await screen.findByText('T-01')).toBeTruthy();
+      expect(await screen.findByRole('button', { name: 'Expand Done section' })).toBeTruthy();
       await waitFor(() =>
         expect(specificationActions).toHaveBeenCalledWith(SPEC, expect.anything()),
       );

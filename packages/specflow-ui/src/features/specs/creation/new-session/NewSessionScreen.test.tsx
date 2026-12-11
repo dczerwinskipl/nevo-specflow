@@ -59,6 +59,7 @@ function renderScreen(
   allocate: (input: DemoSessionInput) => Promise<{ sessionId: string; location: never }>,
   startSession: SpecificationWorkspaceResponse['actions']['startSession'] = { available: true },
   collection: 'current' | 'archive' = 'current',
+  taskId?: string,
 ) {
   const defaults = createSpecFlowAppServices();
   const workspace = createWorkspaceIntegrationApi();
@@ -117,6 +118,7 @@ function renderScreen(
                 <NewSessionScreen
                   specId="api-integration"
                   collection={collection}
+                  {...(taskId ? { taskId } : {})}
                   onOpenSession={open}
                   onOpenSpecification={vi.fn()}
                 />
@@ -198,6 +200,16 @@ describe('NewSessionScreen', () => {
         },
       },
     });
+  });
+
+  it('creates the Session with the Task it was started from', async () => {
+    const client = renderScreen('project', ok, { available: true }, 'current', 'task-7');
+    await waitFor(() =>
+      expect(client.getQueryData(specificationKeys.detail('api-integration'))).toBeDefined(),
+    );
+    fireEvent.click(await screen.findByRole('button', { name: 'Start session' }));
+    await waitFor(() => expect(open).toHaveBeenCalledWith('session-1'));
+    expect(creates[0]?.input).toMatchObject({ providerId: 'claude', taskIds: ['task-7'] });
   });
 
   it.each([

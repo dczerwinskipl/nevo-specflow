@@ -1,7 +1,9 @@
 import { useMemo } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, waitFor, within } from 'storybook/test';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router';
+import type { SessionListItem, SessionListPage } from '@nevo/specflow-contracts/sessions';
 import { createFixtureSpecsOverviewApi } from '../../../../test-support/specs/overview/api';
 import { createAuthStore } from '../../../auth/store';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
@@ -10,6 +12,12 @@ import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModule
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
 import { createSpecFlowAppServices } from '../../../services';
+import {
+  createFixtureAgentNotesApi,
+  openEntryOf,
+  openNote,
+  taskCreatedNote,
+} from '../../notes/page/noteEntries.stories-support';
 import {
   SPEC,
   TASK,
@@ -20,20 +28,81 @@ import {
   type AuthoringScenario,
 } from './ProjectTaskAuthoring.stories-support';
 
+/** The Task's Sessions the list read answers (`GET /api/sessions?taskId=`). */
+type TaskSessions = 'some' | 'more' | 'none' | 'unreadable';
+
 interface FixtureProps {
   readonly screen: 'task' | 'overview';
   readonly scenario: AuthoringScenario;
+  readonly locale?: 'en' | 'pl';
+  readonly sessions?: TaskSessions;
+  /** Agent notes about the Task (the Task screen's Notes); none hides the section. */
+  readonly notes?: boolean;
+  /** `task.md` still holds only its initial content. */
+  readonly baselineScope?: boolean;
+  /** A long title, summary and Session titles. */
+  readonly longNames?: boolean;
 }
+
+const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+function session(index: number, longNames: boolean): SessionListItem {
+  return {
+    sessionId: `task-session-${index}`,
+    title: longNames
+      ? `Implement the return to the previous document and scroll position after the identity provider callback, attempt ${index}`
+      : `Implement return flow · attempt ${index}`,
+    providerId: 'claude',
+    providerTitle: 'Claude',
+    modelId: 'claude-opus-5-5',
+    modelTitle: 'Opus 5.5',
+    readiness: index === 1 ? 'busy' : 'ready',
+    createdAt: minutesAgo(90 * index),
+    updatedAt: minutesAgo(12 * index),
+    lastActivityAt: minutesAgo(12 * index),
+    association: { kind: 'specification', specId: SPEC, taskIds: [TASK] },
+  };
+}
+
+function sessionPage(sessions: TaskSessions, longNames: boolean): Promise<SessionListPage> {
+  if (sessions === 'unreadable') {
+    return Promise.reject(new Error('The Runtime did not answer'));
+  }
+
+  const count = sessions === 'none' ? 0 : sessions === 'more' ? 10 : 3;
+
+  return Promise.resolve({
+    items: Array.from({ length: count }, (_, index) => session(index + 1, longNames)),
+    ...(sessions === 'more' ? { nextCursor: 'c1' } : {}),
+  });
+}
+
+/** A note about this Task, as the notes read answers it. */
+const aboutTask = (entry: typeof openNote) => ({
+  ...entry,
+  note: { ...entry.note, target: { ...entry.note.target, taskId: TASK } },
+  state: { ...entry.state, target: { ...entry.state.target, taskId: TASK } },
+});
 
 /**
  * Task authoring of a project Runtime in the routed application (shell, navigation, Specification
  * Overview and Full Task routes); only the Runtime ports are fakes.
  */
-export function TaskAuthoringFixture({ screen, scenario }: FixtureProps) {
+export function TaskAuthoringFixture({
+  screen,
+  scenario,
+  locale = 'en',
+  sessions = 'some',
+  notes = false,
+  baselineScope = false,
+  longNames = false,
+}: FixtureProps) {
   const setup = useMemo(() => {
     const query = createSpecFlowQueryClient();
     query.setDefaultOptions({ queries: { retry: false }, mutations: { retry: false } });
     const defaults = createSpecFlowAppServices();
+    const authoring = authoringApi(scenario);
+    const task = taskResponse(scenario);
     const services = createSpecFlowAppServices({
       authStore: createAuthStore(defaults.authApi, {
         authenticationRequired: false,
@@ -46,24 +115,66 @@ export function TaskAuthoringFixture({ screen, scenario }: FixtureProps) {
       specificationApi: { getSpecificationWorkspace: () => workspaceResponse(scenario) },
       taskApi: {
         getTaskList: () => new Promise(() => undefined),
-        getTask: () => Promise.resolve(taskResponse(scenario)),
+        getTask: () =>
+          Promise.resolve(
+            longNames
+              ? {
+                  ...task,
+                  task: {
+                    ...task.task,
+                    title:
+                      'Return users to the project, document and scroll position they had open before signing in',
+                  },
+                  ...(task.snapshot
+                    ? {
+                        snapshot: {
+                          ...task.snapshot,
+                          summary: `${task.snapshot.summary} Keep the open document tab, the scroll position and any unsaved draft notice, and say plainly when the previous place no longer exists.`,
+                        },
+                      }
+                    : {}),
+                }
+              : task,
+          ),
         // A Task that has not started has an empty history (no attempts yet).
         getHistory: (_spec, _task, token) =>
           Promise.resolve({ token, items: [], nextCursor: null, coverage: 'complete' }),
       },
-      taskAuthoringApi: authoringApi(scenario),
+      taskAuthoringApi: {
+        ...authoring,
+        documentTree: (...args: Parameters<typeof authoring.documentTree>) =>
+          authoring.documentTree(...args).then((tree) =>
+            baselineScope
+              ? {
+                  ...tree,
+                  documents: tree.documents.map((document) =>
+                    document.id === 'task'
+                      ? { ...document, contentState: 'baseline' as const }
+                      : document,
+                  ),
+                }
+              : tree,
+          ),
+      },
       documentApi: taskDocumentApi,
+      sessionAssociationsApi: {
+        ...defaults.sessionAssociationsApi,
+        list: () => sessionPage(sessions, longNames),
+      },
+      agentNotesApi: createFixtureAgentNotesApi(
+        notes ? [aboutTask(openNote), aboutTask(openEntryOf(taskCreatedNote.note))] : [],
+      ),
     });
     const path = screen === 'task' ? `/specs/${SPEC}/tasks/${TASK}` : `/specs/${SPEC}`;
     const router = createSpecFlowRouter(createMemoryHistory({ initialEntries: [path] }), services);
 
     return { query, router };
-  }, [screen, scenario]);
+  }, [screen, scenario, sessions, notes, baselineScope, longNames]);
 
   return (
     <QueryClientProvider client={setup.query}>
       <UiModulesProvider modules={builtInUiModuleRegistry}>
-        <StoryLocalization locale="en">
+        <StoryLocalization locale={locale}>
           <RouterProvider router={setup.router} />
         </StoryLocalization>
       </UiModulesProvider>
@@ -83,6 +194,8 @@ const meta = {
       control: 'select',
       options: ['draft-problems', 'started', 'empty-specification'],
     },
+    locale: { control: 'inline-radio', options: ['en', 'pl'] },
+    sessions: { control: 'inline-radio', options: ['some', 'more', 'none', 'unreadable'] },
   },
 } satisfies Meta<typeof TaskAuthoringFixture>;
 export default meta;
@@ -94,4 +207,77 @@ export const OverviewTasks: Story = { tags: ['capture'], args: { screen: 'overvi
 export const OverviewEmpty: Story = {
   tags: ['capture'],
   args: { screen: 'overview', scenario: 'empty-specification' },
+};
+
+/**
+ * The Task screen (spec §5.2): the scope row expands `task.md` in place, NOW then the Task's
+ * Sessions in Main, Notes in Secondary; All sessions only when the read has more.
+ */
+export const TaskScreen: Story = {
+  tags: ['capture'],
+  args: { scenario: 'started', notes: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const show = await canvas.findByRole('button', { name: 'Show task scope' }, { timeout: 10000 });
+    await expect(show).toHaveAttribute('aria-expanded', 'false');
+    show.click();
+    await expect(await canvas.findByText(/restore the project, document and scroll/)).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Hide task scope' })).toHaveAttribute(
+      'aria-expanded',
+      'true',
+    );
+    const sessions = await canvas.findByRole('region', { name: /^Sessions/ });
+    await waitFor(() => expect(sessions.querySelectorAll('[data-session-row]')).toHaveLength(3));
+    // Three Sessions and no more: no "All sessions".
+    await expect(within(sessions).queryByRole('button', { name: 'All sessions' })).toBeNull();
+    await expect(await canvas.findByRole('heading', { name: 'Notes' })).toBeVisible();
+    await expect(canvas.getByText('Context paths of this task, in order')).toBeInTheDocument();
+  },
+};
+/** More Sessions than the section shows: All sessions opens the filtered Sessions page. */
+export const TaskScreenManySessions: Story = {
+  args: { scenario: 'started', sessions: 'more' },
+  play: async ({ canvasElement }) => {
+    const sessions = await within(canvasElement).findByRole(
+      'region',
+      { name: /^Sessions/ },
+      { timeout: 10000 },
+    );
+    await waitFor(() => expect(sessions.querySelectorAll('[data-session-row]')).toHaveLength(10));
+    await expect(within(sessions).getByRole('button', { name: 'All sessions' })).toBeVisible();
+  },
+};
+/** No Session and no note: the inline empty state; Notes hidden. */
+export const TaskScreenEmpty: Story = {
+  tags: ['capture'],
+  args: { scenario: 'started', sessions: 'none' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(
+      await canvas.findByText('No sessions for this task yet', {}, { timeout: 10000 }),
+    ).toBeVisible();
+    await expect(canvas.queryByRole('heading', { name: 'Notes' })).toBeNull();
+  },
+};
+/** The Sessions read failed: said in place, with Retry; the rest of the screen stays. */
+export const TaskScreenSessionsUnreadable: Story = {
+  args: { scenario: 'started', sessions: 'unreadable' },
+};
+/** `task.md` still holds its initial content: "Initial content only", no disclosure. */
+export const TaskScreenBaselineScope: Story = {
+  args: { scenario: 'started', baselineScope: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole('button', { name: 'Edit task scope' }, { timeout: 10000 });
+    const scope = within(canvasElement.querySelector<HTMLElement>('[data-task-scope]')!);
+    await expect(scope.getByText('Initial content only')).toBeVisible();
+    await expect(scope.queryByRole('button', { name: 'Show task scope' })).toBeNull();
+    await expect(scope.getByRole('button', { name: 'Edit task scope' })).toBeVisible();
+  },
+};
+export const TaskScreenLongNames: Story = {
+  args: { scenario: 'started', notes: true, sessions: 'more', longNames: true },
+};
+export const TaskScreenPolish: Story = {
+  args: { scenario: 'started', notes: true, locale: 'pl' },
 };

@@ -58,9 +58,10 @@ describe('Tasks page', () => {
     expect(row(container, 'T-03')?.textContent).toContain(
       'Waiting for Token exchange endpoint and session cookie',
     );
-    // The progress is the section count; Cancelled is collapsed by its configuration.
+    // The progress is the section count; Done is collapsed by its configuration (the default).
     expect(screen.getByText('1 of 6 done · 1 cancelled · 1 on hold')).not.toBeNull();
-    expect(row(container, 'T-06')).toBeNull();
+    expect(row(container, 'T-01')).toBeNull();
+    expect(row(container, 'T-06')).not.toBeNull();
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
@@ -250,8 +251,8 @@ describe('Tasks page', () => {
   it('opens the groups a search matches in, then restores the collapse once it is cleared', () => {
     const { container } = renderPage();
     const search = screen.getByRole('textbox', { name: 'Filter tasks' });
-    // Done collapsed by the person, Cancelled by its configuration.
-    fireEvent.click(screen.getByRole('button', { name: 'Collapse Done section' }));
+    // Done collapsed by its configuration, Cancelled by the person.
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse Cancelled section' }));
     expect(row(container, 'T-01')).toBeNull();
     expect(row(container, 'T-06')).toBeNull();
 

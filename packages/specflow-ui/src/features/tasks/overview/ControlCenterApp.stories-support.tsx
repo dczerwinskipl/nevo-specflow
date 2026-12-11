@@ -26,6 +26,7 @@ import type { DocumentApi } from '../../documents/api';
 import type { AgentNotesApi } from '../../notes/read-model';
 import { createFixtureAgentNotesApi } from '../../notes/page/noteEntries.stories-support';
 import type { CheckoutGitApi } from '../../git/read-model';
+import type { SessionAssociationsApi } from '../../sessions/associations/api';
 import { managedProviders } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
 import { SPEC } from '../execution/projections.stories-support';
 import { authoringApi, taskDocumentApi } from '../pages/ProjectTaskAuthoring.stories-support';
@@ -58,6 +59,8 @@ export interface ControlCenterSource {
   readonly git?: CheckoutGitApi;
   /** The agent notes of the Specification (their list read and the owner's changes); absent: none. */
   readonly notes?: AgentNotesApi;
+  /** The Session list read (`GET /api/sessions`); absent: the Runtime's own (never answers here). */
+  readonly sessions?: SessionAssociationsApi['list'];
   /** A Task's projection (an Overview row's command reads it); absent: the authoring fixture's. */
   readonly taskActions?: (taskId: string) => WorkflowActionProjection;
   /**
@@ -128,6 +131,11 @@ function services(source: ControlCenterSource) {
     documentApi: source.documents ?? taskDocumentApi,
     ...(source.git ? { checkoutGitApi: source.git } : {}),
     agentNotesApi: source.notes ?? createFixtureAgentNotesApi([]),
+    ...(source.sessions
+      ? {
+          sessionAssociationsApi: { ...defaults.sessionAssociationsApi, list: source.sessions },
+        }
+      : {}),
     ...(source.agentCheck
       ? {
           managedSessionsApi: {
@@ -161,6 +169,7 @@ export function ControlCenterApp({
   path,
   locale,
   notes,
+  sessions,
 }: {
   readonly scenario: ControlCenterScenario;
   readonly page?: ControlCenterPage;
@@ -169,13 +178,16 @@ export function ControlCenterApp({
   readonly locale?: AppLocale;
   /** The agent notes the Runtime answers and changes; absent: none. */
   readonly notes?: AgentNotesApi;
+  /** The Session list read; absent: never answers. */
+  readonly sessions?: SessionAssociationsApi['list'];
 }) {
   const source = useMemo(
     () => ({
       ...scenarioSource(scenario),
       ...(notes ? { notes } : {}),
+      ...(sessions ? { sessions } : {}),
     }),
-    [scenario, notes],
+    [scenario, notes, sessions],
   );
 
   return <RoutedSpecificationApp source={source} page={page} path={path} locale={locale} />;

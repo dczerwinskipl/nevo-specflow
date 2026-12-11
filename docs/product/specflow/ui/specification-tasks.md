@@ -43,7 +43,12 @@ A row is the **Task row** (`TaskRow`, reused by the Overview Tasks section): the
 ([below](#task-status-presentation)), the title (`h3`, the link to the Full Task stretched over the
 row), then one line "id · Type · step" (the id in mono, on this page only; the step the run stands
 on or starts next, by its title from the Specification projection's Task types; none before the
-first start, whose entry step the list does not name), and a chevron. The group says the state, so
+first start, whose entry step the list does not name), and a chevron. An In progress Task says
+where its started work is in place of its kind (owner, 2026-12-11), in the same line: with an open
+attempt (the workspace's `activeWorks`) "step · ‹the attempt's state›" with that state's NOW mark
+("Implementation · Agent working" with the spinner; "Review · Ready for your confirmation" with the
+review mark in the attention tone); with none and its next step ready (`facts.position` `ready`)
+"Review · Ready to continue" with the start mark of Next. The group says the state, so
 the row never repeats it; under the line, at most two lines of support (pretty wrapping):
 
 - the status label only where it says more than the group's name ("Waiting for ‹title›", "Cannot

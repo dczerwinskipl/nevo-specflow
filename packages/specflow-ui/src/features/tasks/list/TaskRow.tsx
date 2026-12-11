@@ -1,4 +1,5 @@
-import type { MouseEvent } from 'react';
+import { Fragment, type MouseEvent, type ReactNode } from 'react';
+import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import { Icon, InformationList, StatusIndicator, Typography, cn } from '@nevo/ui';
 import {
@@ -6,6 +7,9 @@ import {
   SemanticSupportingLine,
   collectionPrimaryLink,
 } from '../../../shared/operational-list';
+import type { ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
+import { activeWorkLook } from '../execution/now/TaskWorkRow';
+import { nowToneText, type NowMark } from '../execution/now/NowRows';
 import { taskRequiresAttention, type TaskStepTitle } from '../read-model';
 import type { TaskListRowView } from './taskListModel';
 import { taskRowAttention, taskRowLines } from './taskRowLine';
@@ -22,11 +26,49 @@ export interface TaskRowProps {
   readonly stepTitleOf?: TaskStepTitle;
   /** The Overview's preview: the Task's key is left to the Tasks page. */
   readonly inGroup?: boolean;
+  /** The state of the Task's open attempt (the workspace's `activeWorks`), when it has one. */
+  readonly workStateOf?: (taskId: string) => ActiveWorkState | undefined;
+}
+
+/** A started Task's next step is ready: the start mark of Next. */
+const readyToContinueMark: NowMark = { icon: 'circle-play', className: nowToneText.info };
+
+/**
+ * Where an In progress Task's started work is, in place of its kind (owner, 2026-12-11): its open
+ * attempt's state with the NOW row's mark ("Implementation · Agent working", the spinner), or, with
+ * no open attempt and its next step ready, "Review · Ready to continue" with the start mark.
+ */
+function startedWorkOf(
+  row: TaskListRowView,
+  t: TFunction,
+  workStateOf: TaskRowProps['workStateOf'],
+): { readonly mark: NowMark; readonly text: string; readonly tone?: string } | undefined {
+  if (row.statusId !== 'in-progress') {
+    return undefined;
+  }
+
+  const work = workStateOf?.(row.id);
+  if (work) {
+    const look = activeWorkLook[work];
+
+    return {
+      mark: look.mark,
+      text: t(`workflowExecution.now.activeWorks.state.${work}`),
+      ...(look.tone === 'attention' || look.tone === 'danger'
+        ? { tone: nowToneText[look.tone] }
+        : {}),
+    };
+  }
+
+  return row.runState === 'ready'
+    ? { mark: readyToContinueMark, text: t('taskOverview.row.readyToContinue') }
+    : undefined;
 }
 
 /**
  * The Task row of the Overview's Tasks and the Tasks page (owner, 2026-12-11): the state mark, the
- * title as the row's link, then `type · step` (the key before them on the Tasks page) and a chevron.
+ * title as the row's link, then `type · step` (the key before them on the Tasks page) and a chevron;
+ * an In progress Task's started work reads `step · state` instead, with its state's mark.
  * The group's heading says the state, so the row says it only when it adds something ("Waiting for
  * …"); the Engine's attention overlay and a hold reason or the dependencies follow under it. The
  * title is a real link to the Full Task (a new window from the browser's own link menu).
@@ -39,15 +81,30 @@ export function TaskRow({
   titleOf,
   stepTitleOf,
   inGroup = false,
+  workStateOf,
 }: TaskRowProps) {
   const { t } = useTranslation();
   const lines = taskRowLines(row, t, specificationTitle, titleOf);
   // Two supporting lines (an overlay and the hold reason) share the two-line budget.
   const both = lines.overlay !== undefined && lines.text !== undefined;
   const step = row.stepId ? (stepTitleOf?.(row.typeId, row.stepId) ?? undefined) : undefined;
-  const identity = [inGroup ? undefined : row.id, row.typeTitle, step].filter(Boolean);
+  const started = step ? startedWorkOf(row, t, workStateOf) : undefined;
+  const state = started ? (
+    <span className={started.tone} data-task-work-state="">
+      {started.text}
+    </span>
+  ) : undefined;
+  // `type · step`, or for started work `step · state` (the kind gives way to what is happening).
+  const identity: ReactNode[] = [
+    inGroup ? undefined : row.id,
+    started ? undefined : row.typeTitle,
+    step,
+    state,
+  ].filter(Boolean);
   const { status } = lines;
-  const mark = status.icon ? (
+  const mark = started ? (
+    <Icon name={started.mark.icon} size="sm" className={cn('shrink-0', started.mark.className)} />
+  ) : status.icon ? (
     <Icon name={status.icon} size="sm" className={cn('shrink-0', status.iconClassName)} />
   ) : status.indicator ? (
     <StatusIndicator tone={status.indicator} />
@@ -102,7 +159,12 @@ export function TaskRow({
                     {identity.length > 1 ? ' · ' : null}
                   </>
                 )}
-                {identity.slice(inGroup ? 0 : 1).join(' · ')}
+                {identity.slice(inGroup ? 0 : 1).map((part, index) => (
+                  <Fragment key={index}>
+                    {index > 0 ? ' · ' : null}
+                    {part}
+                  </Fragment>
+                ))}
               </Typography>
             ) : null}
             <div className="grid min-w-0 content-start gap-1 empty:hidden" data-task-status-cell>

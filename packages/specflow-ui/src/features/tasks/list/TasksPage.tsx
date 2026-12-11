@@ -14,6 +14,7 @@ import { getGroupTone } from './presentation';
 import { TaskGroupHeader } from './TaskGroupHeader';
 import { TaskRow } from './TaskRow';
 import type { TaskListView } from './taskListModel';
+import type { ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
 import type { TaskStepTitle } from '../read-model';
 import { productIcons } from '../../../shared/product-icons';
 
@@ -45,6 +46,8 @@ export interface TasksPageProps {
   readonly specificationTitle?: string;
   /** Names the step of each row (`type · step`), from the Specification projection. */
   readonly stepTitleOf?: TaskStepTitle;
+  /** The state of a Task's open attempt (the workspace's `activeWorks`), for In progress rows. */
+  readonly workStateOf?: (taskId: string) => ActiveWorkState | undefined;
 }
 
 const groupHeadingId = (groupId: string) => `task-group-${groupId}-heading`;
@@ -71,6 +74,7 @@ export function TasksPage({
   empty,
   specificationTitle,
   stepTitleOf,
+  workStateOf,
 }: TasksPageProps) {
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
@@ -231,6 +235,7 @@ export function TasksPage({
                       {...(specificationTitle ? { specificationTitle } : {})}
                       titleOf={titleOf}
                       {...(stepTitleOf ? { stepTitleOf } : {})}
+                      {...(workStateOf ? { workStateOf } : {})}
                     />
                   ))}
                 </InformationList>

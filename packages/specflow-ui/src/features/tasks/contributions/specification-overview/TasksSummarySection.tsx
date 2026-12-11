@@ -13,6 +13,7 @@ import { TaskGroupHeader } from '../../list/TaskGroupHeader';
 import { useSupportSectionChoice } from '../../authoring/supportSectionState';
 import { TaskRow } from '../../list/TaskRow';
 import { taskListViewOf } from '../../list/taskListModel';
+import { activeWorkStateOf } from '../../list/activeWorkState';
 import { taskStepTitlesOf } from '../../read-model';
 import { getGroupTone } from '../../list/presentation';
 import { useOverviewTaskList } from '../../list/useOverviewTaskList';
@@ -73,6 +74,7 @@ export function TasksSummarySection({ specId, data, actions }: SpecificationWork
     specId,
     taskListDigestOf({ groups: data.taskGroups, activeWorks: data.activeWorks ?? [] }),
   );
+  const workStateOf = activeWorkStateOf(data.activeWorks);
   const availability = data.sectionAvailability?.tasks;
   if (
     availability === 'unavailable' &&
@@ -210,6 +212,7 @@ export function TasksSummarySection({ specId, data, actions }: SpecificationWork
                             specificationTitle={data.title}
                             titleOf={titleOf}
                             stepTitleOf={stepTitleOf}
+                            workStateOf={workStateOf}
                             inGroup
                           />
                         ))}

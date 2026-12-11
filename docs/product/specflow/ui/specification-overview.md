@@ -305,7 +305,9 @@ dashboard configuration). The Overview renders what the reads deliver.
   the Tasks page's own **Task row** ([Tasks page](specification-tasks.md#tasks-page)). A group
   starts collapsed when the grouping says so (the default grouping collapses only Done); the user's
   toggle of a group is remembered for the visit, so coming back to the Overview keeps it. A row shows
-  its state mark, its title, "‹type› · ‹step›" ("UI · Design") and a chevron, and a status line only
+  its state mark, its title, "‹type› · ‹step›" ("UI · Design"; an In progress Task's started work instead,
+  "Implementation · Agent working" or "Review · Ready to continue", with its mark) and a chevron,
+  and a status line only
   where it says more than the group's name; the Task's key is left to the Tasks page. A held Task that requires attention shows the overlay and its
   hold reason, one line each; waiting, "after …" and "holds up …" name Tasks by title (the Runtime's
   `taskTitles`). The header's count is the exact total; **All tasks** opens the page; **New task** is

@@ -5,6 +5,7 @@ import type { SpecificationWorkspaceData } from '../../specs/read-model';
 import { NewTaskDialog } from '../authoring/NewTaskDialog';
 import { taskStepTitlesOf, useSpecificationActions } from '../read-model';
 import { emptyTasks } from '../overview/tasksStepLine';
+import { activeWorkStateOf } from './activeWorkState';
 import { TasksPage } from './TasksPage';
 import { useTaskListState } from './useTaskListState';
 
@@ -57,6 +58,7 @@ export function TasksScreen({
         onClearFilter={onClearFilter}
         specificationTitle={data.title}
         stepTitleOf={taskStepTitlesOf(specification?.taskTypes)}
+        workStateOf={activeWorkStateOf(data.activeWorks)}
         empty={empty}
         {...(specification?.createTask.kind === 'allowed'
           ? { onNewTask: () => setOpen(true) }

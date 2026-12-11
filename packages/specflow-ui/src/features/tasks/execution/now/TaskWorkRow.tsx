@@ -31,7 +31,7 @@ import { NOW_STALE_REASON_ID } from './nowStale';
  * neutral tone; the states that need the owner are in the attention tone with the product's own
  * mark; an unknown outcome is the danger tone; a person working on it is the person mark, no motion.
  */
-const LOOK: Record<
+export const activeWorkLook: Record<
   ActiveWorkState,
   { readonly mark: NowMark; readonly tone: keyof typeof nowToneText }
 > = {
@@ -272,7 +272,7 @@ export function TaskWorkRow({
   const { t } = useTranslation();
   const viewer = useViewer();
   const timeOf = useTimeText();
-  const look = LOOK[work.state];
+  const look = activeWorkLook[work.state];
   const person = 'actorId' in work.actor ? personLabel(t, work.actor.actorId, viewer) : undefined;
   const state =
     person === undefined || person === t('workflowExecution.actor.you')

@@ -3943,6 +3943,7 @@
       "holdsUpMore": "holds up {{ids}} (+{{more}})",
       "holdsFinish": "{{step}} cannot finish while this task is on hold",
       "holdsFinishUnnamed": "the step cannot finish while this task is on hold",
+      "readyToContinue": "Ready to continue",
       "waitingFor": "Waiting for {{ids}}",
       "waitingForCount_one": "Waiting for {{count}} other task",
       "waitingForCount_few": "Waiting for {{count}} other tasks",

@@ -83,6 +83,27 @@ describe('Tasks page', () => {
     expect(row(container, 'T-07')?.dataset.taskAttention).toBe('true');
   });
 
+  it('says where an In progress Task’s started work is, in place of its kind', () => {
+    const stepTitleOf = (_type: string | undefined, step: string) =>
+      step === 'implement' ? 'Implementation' : undefined;
+    const identity = (container: HTMLElement) =>
+      row(container, 'T-02')!.querySelector('[data-task-identity]')?.textContent;
+    // Its next step ready, no open attempt: ready to continue.
+    const ready = renderPage({ stepTitleOf });
+    expect(identity(ready.container)).toBe('T-02 · Implementation · Ready to continue');
+    cleanup();
+    // Its agent running: the open attempt's state, never the kind.
+    const running = renderPage({
+      stepTitleOf,
+      workStateOf: (taskId) => (taskId === 'T-02' ? 'working' : undefined),
+    });
+    expect(identity(running.container)).toBe('T-02 · Implementation · Agent working');
+    // A Task that has not started keeps its kind.
+    expect(row(running.container, 'T-05')!.querySelector('[data-task-identity]')?.textContent).toBe(
+      'T-05 · Backend',
+    );
+  });
+
   it('renders the attention the Runtime puts on the row, never the response list', () => {
     const response = controlCenterTaskList('waiting');
     const escalation = {

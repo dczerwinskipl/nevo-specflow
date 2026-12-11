@@ -3943,6 +3943,7 @@
       "holdsUpMore": "wstrzymuje {{ids}} (+{{more}})",
       "holdsFinish": "{{step}} nie może się zakończyć, dopóki to zadanie jest wstrzymane",
       "holdsFinishUnnamed": "krok nie może się zakończyć, dopóki to zadanie jest wstrzymane",
+      "readyToContinue": "Gotowe do kontynuacji",
       "waitingFor": "Czeka na {{ids}}",
       "waitingForCount_one": "Czeka na {{count}} inne zadanie",
       "waitingForCount_few": "Czeka na {{count}} inne zadania",

@@ -158,11 +158,13 @@ In reading order:
    are in the ⋯ menu. A lifecycle main action (Approve, Resume) replaces the workflow
    actions and is not repeated in the header.
 
-**One row grammar** (T3, shared with the Specification Overview's work groups,
-[Specification Overview](specification-overview.md#sections-and-order)): every NOW row is a state
-mark, its subject, one facts line "step · state · time", the agent's executor line and its commands
-beside it, from one row component; the Overview's Needs you / In progress / Next rows and the step's
-own row offer the same commands from the same operations. At a ready step **Run with agent** is the
+**Rows and the step's own Now** (T3, see
+[Specification Overview](specification-overview.md#sections-and-order)): the Overview's work groups
+(Needs you / In progress / Next) are rows of one component: a state mark, the subject, one facts line
+"step · state · time", the agent's executor line and the row's commands beside it, each the existing
+operation. The subject's own step, on the Task page and on the Overview alike, is the Now block
+described here, not a row yet: its commands are the same operations, but its layout (executor group,
+note, action row) is the Now block's. Moving the Task page's Now to the row grammar is still open. At a ready step **Run with agent** is the
 main action when an agent may do the step, and **Start myself** (the manual start) stays beside it as
 the secondary: a missing default provider or model is chosen in the agent start dialog and never
 blocks the manual start. A held Task's **Resume task** is its Needs you row's command on the
@@ -170,11 +172,12 @@ Overview and the main action of its own Now. **One primary** per page: none whil
 or an agent's outcome is unknown (Check outcome is then a secondary button); a disabled control is
 never filled.
 
-**Stale** (F6): when the subject's projection read keeps failing (two quiet re-reads in a row, or
-the owner's own Refresh failed) while the last projection is shown, every state-changing Now command
-(Start, Finish step, Confirm, Reject, Stop agent, Resume agent, Take over, Check outcome, Re-evaluate
-wait) is disabled in place and none is filled; navigation (Open session, a gate's document, the
-Task links) stays live. One failed read changes nothing visible.
+**Stale** (F6): when the subject's projection read fails twice in a row (counted from the last good
+read, never by the data's age), or the owner's own Refresh failed, while the last projection is
+shown, every state-changing Now command (Start, Finish step, Confirm, Reject, Stop agent, Resume
+agent, Take over, Check outcome, Re-evaluate wait) is disabled in place, points at the page's notice
+as its reason (`aria-describedby`) and none is filled; navigation (Open session, a gate's document,
+the Task links) stays live. One failed read changes nothing visible, however old the data is.
 
 The full attempt history is the Secondary (Task history, Activity history), closed by default and
 opened by the header's history toggle.

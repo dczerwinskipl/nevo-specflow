@@ -103,8 +103,8 @@ dashboard configuration). The Overview renders what the reads deliver.
   or not exactly one wait step) Now keeps the "Now" heading, the step track and the Task progress as
   above; a terminal run has no phase bar.
 
-  **Work groups** (the one NOW grammar, shared with the Task's Now, see
-  [Now block](workflow-execution.md#now-block)): under the Task progress, **Needs you**, **In
+  **Work groups** (the NOW row grammar; the Specification's own step keeps the Now block the Task
+  page also uses, see [Now block](workflow-execution.md#now-block)): under the Task progress, **Needs you**, **In
   progress** and **Next**, in that order; an empty group never renders. Each group is a label with
   its count, then rows of one shape: a state mark, the subject (the Task's title, a link to the Task),
   one facts line "step · state · time" with the state in its tone, the agent's executor line for an
@@ -120,10 +120,10 @@ dashboard configuration). The Overview renders what the reads deliver.
   - **Next** (at most 3): Tasks whose next step can start (`facts.startable`, pinned workflow
     unchanged), composed from the Tasks list read in the Tasks page's order, continuations (a ready
     step of a started Task) before fresh starts. A continuation names its step from the Task's newest
-    recent result ("Ready for review"); a `fail` result or a rejection reads "Changes requested",
-    with **View feedback** when the result has feedback; a continuation without a recent result
-    (older than the newest 10) reads "Ready for the next step", without a mark and without View
-    feedback. A fresh Task reads "Ready to start". The count is every eligible Task; "All ready tasks
+    recent result ("Ready for review") when that result handed it to the step now ready; a `fail`
+    result or a rejection reads "Changes requested", with **View feedback** when the result has
+    feedback; a continuation without such a result (older than the newest 10, or an owner's return
+    moved it since) reads "Ready for the next step", without a mark and without View feedback. A fresh Task reads "Ready to start". The count is every eligible Task; "All ready tasks
     ›" on the label line opens the Tasks page filtered to Ready when more than 3 are eligible.
 
   An open attempt's state words and marks: working is the in-progress spinner in the active (info)
@@ -131,22 +131,28 @@ dashboard configuration). The Overview renders what the reads deliver.
   answer (the Session mark), ready for your confirmation (the review mark) and interrupted, needs
   your decision (the pause mark) are in the attention tone with "asked / finished / stopped … ago";
   an unknown outcome is the danger tone with the alert mark ("The agent's outcome is unknown ·
-  started … ago"), never "stopped". A person's own attempt (started in person or taken over, issue
+  started … ago"), never "stopped", with one sentence under it: nothing can be saved in the checkout
+  until the outcome is known, and Check outcome asks the machine running SpecFlow again. A person's own attempt (started in person or taken over, issue
   #252) is In progress, the person mark in the active tone without motion, "You're working on it"
   ("Ann is working on it" for someone else), never counted as needing you.
 
   **Row commands** are the existing operations, by the attempt's state: working — Open session, Stop
   agent (direct, as today); stopping — Open session; waiting for your answer — Answer the question
   (the Session), Stop agent; ready for your confirmation — Review result (the Task, where Confirm and
-  Reject are); interrupted — Resume agent and Take over… (the Task's Now, where their dialogs and
-  availability are); unknown outcome — Check outcome (asks the agent's Session again), Open session;
-  a person's own attempt — Finish ‹step›… (the Task's Now). A Next row offers **Run with agent**,
-  which opens the agent start dialog for the step the Task can start (a missing default provider or
-  model is chosen there; a manual start is never blocked and stays on the Task's Now). From the
+  Reject are); interrupted — Resume agent and Take over… (the Task opened at its Now, where their
+  dialogs and availability are); unknown outcome — Check outcome (asks the agent's Session again),
+  Open session; a person's own attempt — Finish ‹step›… (the Task opened at its Now). A Next row
+  offers **Run with agent**, which opens the agent start dialog for the step the Task can start (a
+  missing default provider or model is chosen there; a manual start is never blocked and stays on
+  the Task's Now). A Task whose next step only a person may do (`human-step`: the step has no agent
+  executor) offers **Start on the task…** instead, which opens the Task at its Now. A command the
+  Task's state no longer allows (it moved on since the read) or the Runtime refuses says so on its
+  row, by the refusal's code or "This task moved on since this page was read…", with **Open task**,
+  and the page reads again; a command never fails silently. From the
   start until the next read shows the attempt the row says "Creating session…" with a disabled
   "Starting…"; closing the dialog keeps it, and there is no second launch. While any agent's outcome
-  is unknown every Run with agent is disabled and its row says "Waits until ‹Task›'s outcome is
-  known". When agents wait for a clean checkout (`git.waits.runWithAgent`) one note with the file
+  is unknown every Run with agent is disabled, the Specification step's own too, and says "Waits
+  until ‹Task›'s outcome is known"; the step's manual start stays, never the primary. When agents wait for a clean checkout (`git.waits.runWithAgent`) one note with the file
   count leads the groups, with **Commit changes…** (the Commit panel).
 
   **One primary** per page, by one rule over the rows in order: none while the page is stale or any
@@ -159,8 +165,8 @@ dashboard configuration). The Overview renders what the reads deliver.
   **Last completed** closes Now (B1): the newest completed result of the Specification or one of its
   Tasks (the workspace's `recentResults`), its outcome ("Ready for review"; a rejection reads
   "Rejected by ‹person›", a `fail` result in the attention tone) and "subject · step · actor ·
-  time"; **Open session** and **View feedback** only when they exist (a Task's feedback opens that
-  Task, a Specification's the Feedback view). "N earlier results" on the label line expands the
+  time"; **Open session** and **View feedback** only when they exist (View feedback opens the one
+  Feedback view in place, a Task's read from that Task's history). "N earlier results" on the label line expands the
   others in place. A result that waits for confirmation is never one of them. It replaces the Last
   hand-off on the Overview.
 
@@ -174,14 +180,15 @@ dashboard configuration). The Overview renders what the reads deliver.
   no Tasks-only read): an attempt started, continued, taken over or finished on another device, and
   an agent that finishes or moves the step by itself, reach the groups and the Task progress
   without a reload. These reads are quiet: only the owner's own Refresh shows
-  "Refreshing…", and only reads that keep failing (two in a row) say "Showing previously loaded
-  data", with Retry; a failed Refresh says it at once. While it says so (F6), and while Now's own
-  workflow read keeps failing, every state-changing Now command is disabled in place, none is the
-  primary, and navigation (Open session, Review result, the Task links) stays live; one failed read
-  changes nothing visible. The workspace read and the Now's workflow read keep
+  "Refreshing…", and only reads that keep failing (two in a row) say so: one notice, "Shown as read
+  ‹time ago›", that the Runtime did not answer the last refresh, and "Commands are off until the page
+  is read again", with Retry; a failed Refresh says it at once. While it says so (F6), and while
+  Now's own workflow read fails twice in a row, every state-changing Now command is disabled in
+  place, points at that notice as its reason (`aria-describedby`), none is the primary, and
+  navigation (Open session, Review result, the Task links) stays live; one failed read changes
+  nothing visible, however old the data is. The workspace read and the Now's workflow read keep
   running while the browser is offline and fail as when the Runtime cannot be reached, so the page
-  says the same things then ("Showing previously loaded data", and the Now's "could not refresh
-  this step"), and both read again as soon as the connection is back. Only a first read waits for
+  says the same things then ("Shown as read …", and the Now's "could not refresh this step"), and both read again as soon as the connection is back. Only a first read waits for
   the connection. This is a property of those two reads, not of this page: every screen that reads
   the Specification's workspace (about 15 readers, among them the Specification pages, the Sessions
   navigation and the navigation identity) or its workflow actions now sees a failed re-read offline

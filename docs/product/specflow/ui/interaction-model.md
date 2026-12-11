@@ -436,7 +436,10 @@ never competes with Continue or Start.
 rows in order (Needs you, the checkout blocker's Commit changes…, In progress, Next; see
 [Specification Overview](specification-overview.md#sections-and-order)); a row without an available
 command passes it on. **A disabled control is never filled**: while the page is stale, or an agent's
-outcome is unknown, no button is primary and the disabled ones are secondary. **Stop stays with the
+outcome is unknown, no button is primary and the disabled ones are secondary, each pointing at the
+sentence that says why (the page's stale notice, "Waits until ‹Task›'s outcome is known"). **A
+command never fails silently**: a refusal, or a state that moved on since the read, is said on the
+row or block that sent it, with where it can be done now. **Stop stays with the
 attempt**: Stop agent is a secondary, small button of the attempt's own row (its executor group on
 the subject's Now, its row on the Overview), never the page's action row, and it acts at once
 without a confirmation.

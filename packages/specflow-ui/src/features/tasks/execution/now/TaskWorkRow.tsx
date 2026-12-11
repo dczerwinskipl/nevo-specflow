@@ -121,31 +121,34 @@ export function RowCommands({
         </Button>
       ))}
       {menu.length > 0 ? (
-        <Menu modal={false}>
-          <MenuTrigger asChild>
-            <IconButton
-              icon="ellipsis"
-              size="sm"
-              variant="ghost"
-              aria-label={
-                subject
-                  ? t('workflowExecution.now.rowOperations', { title: subject })
-                  : t('workflowExecution.now.operations')
-              }
-            />
-          </MenuTrigger>
-          <MenuContent align="end">
-            {menu.map((command) => (
-              <MenuItem
-                key={command.id}
-                disabled={!available(command) || command.busy === true}
-                onSelect={command.onPress}
-              >
-                {command.label}
-              </MenuItem>
-            ))}
-          </MenuContent>
-        </Menu>
+        // The row's own `⋯` (`NowRow` keeps it in the row's top-right corner).
+        <span className="flex" data-now-row-menu="">
+          <Menu modal={false}>
+            <MenuTrigger asChild>
+              <IconButton
+                icon="ellipsis"
+                size="sm"
+                variant="ghost"
+                aria-label={
+                  subject
+                    ? t('workflowExecution.now.rowOperations', { title: subject })
+                    : t('workflowExecution.now.operations')
+                }
+              />
+            </MenuTrigger>
+            <MenuContent align="end">
+              {menu.map((command) => (
+                <MenuItem
+                  key={command.id}
+                  disabled={!available(command) || command.busy === true}
+                  onSelect={command.onPress}
+                >
+                  {command.label}
+                </MenuItem>
+              ))}
+            </MenuContent>
+          </Menu>
+        </span>
       ) : null}
     </>
   );

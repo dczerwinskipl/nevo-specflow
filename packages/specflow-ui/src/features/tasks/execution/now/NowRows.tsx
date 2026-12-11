@@ -13,8 +13,18 @@ import {
  * its count, then rows of the same shape: a state mark, the title (a Task on the Specification; on
  * the Task's own NOW its state), ONE facts line (`step · state · provider · age`, no attempt numbers,
  * effort or ids by default), an optional detail sentence for a state that must be explained, and
- * the row's commands at its right, wrapping under it only when the row has no room left.
+ * the row's commands at its right, wrapping under it only when the row has no room left (owner,
+ * 2026-12-11, variant B): then they start under the facts line, at the text's left edge, while the
+ * row's `⋯` (`data-now-row-menu`) stays in its top-right corner, on the title line.
  */
+
+/** Where the text starts: past the state mark and the gap after it. */
+const TEXT_INDENT = 'ml-[calc(var(--spacing-icon-sm)+0.75rem)]';
+/**
+ * The content's 12rem less that indent: the commands carry it, so they still fall under the content
+ * exactly when it would have less than 12rem beside them.
+ */
+const CONTENT_BASIS = 'basis-[calc(12rem-var(--spacing-icon-sm)-0.75rem)]';
 
 export const nowToneText: Record<StatusTone, string> = {
   neutral: 'text-content-secondary',
@@ -168,7 +178,14 @@ export function NowRow({
   );
 
   return (
-    <li className="flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1" data-now-row={data ?? ''}>
+    <li
+      className={cn(
+        'relative flex min-w-0 flex-wrap items-start gap-x-3 gap-y-1',
+        // The `⋯` belongs to the whole row: its place is kept at the right, never wrapped.
+        'has-[[data-now-row-menu]]:pr-[calc(var(--spacing-control-height-compact)+0.5rem)]',
+      )}
+      data-now-row={data ?? ''}
+    >
       {open ? (
         <a
           href={open.href}
@@ -177,7 +194,8 @@ export function NowRow({
             open.onOpen();
           }}
           className={cn(
-            'group/row -mx-1 flex min-w-0 flex-1 basis-48 items-start gap-3 rounded-control px-1 py-1 underline-offset-2 focus-visible:outline-2 focus-visible:outline-focus-ring',
+            'group/row -mx-1 flex min-w-0 flex-1 items-start gap-3 rounded-control px-1 py-1 underline-offset-2 focus-visible:outline-2 focus-visible:outline-focus-ring',
+            CONTENT_BASIS,
             hitAreaBlockClassName,
           )}
           data-now-row-target=""
@@ -185,12 +203,22 @@ export function NowRow({
           {body}
         </a>
       ) : (
-        <div className="flex min-w-0 flex-1 basis-48 items-start gap-3 py-1">{body}</div>
+        <div className={cn('flex min-w-0 flex-1 items-start gap-3 py-1', CONTENT_BASIS)}>
+          {body}
+        </div>
       )}
-      {/* Content left, the commands right; they wrap under it only when the row has no room. */}
+      {/*
+        Content left (it grows, so the commands sit at the right), the commands right; they wrap
+        under the facts only when the row has no room, at the text's left edge. The `⋯` is placed
+        in the row's top-right corner on both layouts.
+      */}
       {commands ? (
         <span
-          className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 py-1"
+          className={cn(
+            'flex min-w-0 flex-wrap items-center gap-2 has-[>:not([data-now-row-menu])]:py-1',
+            TEXT_INDENT,
+            '[&>[data-now-row-menu]]:absolute [&>[data-now-row-menu]]:top-1 [&>[data-now-row-menu]]:right-0',
+          )}
           data-now-row-commands=""
         >
           {commands}

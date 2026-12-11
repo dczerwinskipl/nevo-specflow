@@ -86,7 +86,10 @@ In reading order:
    the Task type's steps, from the Specification projection's Task types) and **Workflow** as a
    text action; under it one state row, the state on the left ("You're working on it · started 5
    min ago", "Ready to start", "Agent working" with the provider) and the main action on the right
-   (the state keeps 12rem; when two actions would leave it less, they wrap under it); before the first start the header is the
+   (the state keeps 12rem; when two actions would leave it less, they wrap under it, starting at
+   the text's left edge under the facts line, while the row's ⋯ stays in its top-right corner on
+   the title line: it belongs to the whole row, owner 2026-12-11, variant B; every NOW row on
+   both screens); before the first start the header is the
    first step's title. Its Now has no Goal, no "Then" line and no "who acts" line. When an agent
    holds the step, the quiet line is the **agent-work row** instead (`NowExecutor`), the same row
    as an open attempt on the Specification's NOW (`TaskWorkRow`, owner, 2026-12-11: the same

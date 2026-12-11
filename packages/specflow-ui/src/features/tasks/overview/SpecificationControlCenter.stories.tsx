@@ -49,10 +49,11 @@ async function feedbackView() {
 }
 
 /**
- * Waiting for tasks: Now with the step and Task progress, the Last hand-off (an approved breakdown:
- * the step, the agent and when one line each, what it committed, View feedback), Requires
- * attention, the Tasks summary, Sessions. View feedback opens the one Feedback view directly: no
- * preview, no second step through the Activity history.
+ * Waiting for tasks, read without recent results: Now with the step and Task progress, its
+ * attention items as Needs you rows and the Last hand-off (an approved breakdown: the step, the
+ * agent and when one line each, what it committed, View feedback), then Sessions and Tasks. View
+ * feedback opens the one Feedback view directly: no preview, no second step through the Activity
+ * history.
  */
 export const Default: Story = {
   play: async ({ canvasElement }) => {
@@ -215,4 +216,9 @@ export const SessionsFilteredByTask: Story = {
     await expect(canvas.queryByText(/^Task: /)).toBeNull();
     await expect(sessionQueries.at(-1)).toBeUndefined();
   },
+};
+/** The Task-filtered Sessions page as it opens, for captures (the story above also clears it). */
+export const SessionsFilteredByTaskOpen: Story = {
+  tags: ['capture'],
+  args: SessionsFilteredByTask.args,
 };

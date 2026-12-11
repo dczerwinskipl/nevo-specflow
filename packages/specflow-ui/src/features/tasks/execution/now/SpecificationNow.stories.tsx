@@ -179,7 +179,7 @@ export const Stale: Story = {
   },
 };
 /**
- * No Tasks yet (mock 17): the Specification at its breakdown, Run with agent its main action and
+ * No Tasks yet (accepted shot 17-no-tasks): the Specification at its breakdown, Run with agent its main action and
  * Start beside it, Last completed its solution; no work groups.
  */
 export const NoTasks: Story = {
@@ -198,6 +198,13 @@ export const NoTasks: Story = {
     await expect(canvasElement.querySelector('[data-now-group]')).toBeNull();
   },
 };
+
+/** The Sessions could not be read: the section says so in place; NOW and Tasks are unaffected. */
+export const SessionsUnreadable = capture('sessionsUnreadable');
+/** The viewer may not read the Tasks: the Task parts of NOW and the Tasks section say so. */
+export const TasksForbidden = capture('tasksForbidden');
+/** The Tasks could not be read now: said in place with Retry, never an empty NOW. */
+export const TasksUnreadable = capture('tasksUnreadable');
 
 /**
  * Run with agent from a Next row: the Task's projection is read on press, the dialog asks for a

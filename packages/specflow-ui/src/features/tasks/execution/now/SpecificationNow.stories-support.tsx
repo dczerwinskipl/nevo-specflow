@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { HttpClientError } from '@nevo/http-client';
 import type {
   ActiveWork,
   RecentResult,
@@ -203,7 +204,7 @@ const RESULTS = {
     result('T-14', 'Session expiry warning banner', { minutes: 40, sequence: 6 }),
     ...SHARED_RESULTS(),
   ],
-  /** No Tasks yet: the Specification's own solution, ready for the breakdown (mock 17). */
+  /** No Tasks yet: the Specification's own solution, ready for the breakdown (accepted shot 17-no-tasks). */
   noTasks: (): RecentResult[] => [
     {
       subject: { kind: 'specification' },
@@ -275,11 +276,19 @@ interface ScenarioFacts {
   readonly results?: keyof typeof RESULTS;
   /** Tasks the scenario adds to the fixture's (continuations, fresh starts). */
   readonly extra?: readonly ExtraTask[];
-  /** No Tasks at all: the Specification at an ordinary step before its breakdown (mock 17). */
+  /** No Tasks at all: the Specification at an ordinary step before its breakdown (accepted shot 17-no-tasks). */
   readonly noTasks?: boolean;
   /** Every workspace read after the first fails (Refresh then says the data is stale). */
   readonly failsAfterFirst?: boolean;
+  /** Workspace sections the Runtime could not read (or the viewer may not), the rest as usual. */
+  readonly sections?: Partial<Record<'tasks' | 'sessions', UnreadSection>>;
 }
+
+/** A workspace section that is not `available`, as the Runtime answers it. */
+type UnreadSection =
+  { state: 'forbidden' } | { state: 'unavailable'; reason: 'source_unavailable' };
+const UNREADABLE: UnreadSection = { state: 'unavailable', reason: 'source_unavailable' };
+const FORBIDDEN: UnreadSection = { state: 'forbidden' };
 
 export const SCENARIOS = {
   none: {
@@ -303,6 +312,15 @@ export const SCENARIOS = {
     failsAfterFirst: true,
   },
   noTasks: { works: () => [], completed: 0, total: 0, noTasks: true, results: 'noTasks' },
+  // Partial reads: the Sessions could not be read, the Tasks may not be read by this viewer.
+  sessionsUnreadable: {
+    works: () => [W.token(), W.button()],
+    completed: 1,
+    total: 7,
+    sections: { sessions: UNREADABLE },
+  },
+  tasksForbidden: { works: () => [], completed: 1, total: 7, sections: { tasks: FORBIDDEN } },
+  tasksUnreadable: { works: () => [], completed: 1, total: 7, sections: { tasks: UNREADABLE } },
   one: { works: () => [W.token()], completed: 1, total: 7 },
   parallel: { works: () => [W.token(), W.button(), W.returnTo()], completed: 1, total: 7 },
   // Seven open attempts, six of them in progress: In progress overflows its four rows.
@@ -487,8 +505,23 @@ function taskListOf(scenario: Scenario, list: TaskListResponse): TaskListRespons
   };
 }
 
-/** The fixture's workspace with this scenario's works and the items the Runtime derives with them. */
+/** The scenario's workspace, with the sections it could not read answered as the Runtime does. */
 async function workspaceOf(scenario: Scenario): Promise<SpecificationWorkspaceResponse> {
+  const workspace = await composedWorkspaceOf(scenario);
+  const sections = facts(scenario).sections;
+
+  return sections ? { ...workspace, sections: { ...workspace.sections, ...sections } } : workspace;
+}
+
+/** The Tasks list read fails as the workspace's Tasks section does (403 when forbidden). */
+function failedTaskListRead(section: UnreadSection): never {
+  throw section.state === 'forbidden'
+    ? new HttpClientError('forbidden', { kind: 'http', status: 403, data: {} })
+    : new Error('The Runtime did not answer');
+}
+
+/** The fixture's workspace with this scenario's works and the items the Runtime derives with them. */
+async function composedWorkspaceOf(scenario: Scenario): Promise<SpecificationWorkspaceResponse> {
   const base = await controlCenterWorkspace('waiting');
   const counts = facts(scenario);
   const tasks = base.sections.tasks;
@@ -614,7 +647,7 @@ async function workspaceOf(scenario: Scenario): Promise<SpecificationWorkspaceRe
                 items: [...attemptSessions, ...sessions.data.items].sort(
                   (a, b) => activityOf(b) - activityOf(a),
                 ),
-                // No Tasks yet (mock 17): nothing waits for the owner either.
+                // No Tasks yet (accepted shot 17-no-tasks): nothing waits for the owner either.
                 attention: counts.noTasks ? [] : [...sessionAttention, ...sessions.data.attention],
               },
             },
@@ -695,7 +728,7 @@ function taskProjectionOf(list: TaskListResponse, taskId: string): WorkflowActio
   };
 }
 
-/** No Tasks yet (mock 17): the Specification ready for its breakdown, which an agent may run. */
+/** No Tasks yet (accepted shot 17-no-tasks): the Specification ready for its breakdown, which an agent may run. */
 function noTasksProjection(): WorkflowActionProjection {
   const base = controlCenterProjection('changes-requested');
   const { handoff: _handoff, ...rest } = base;
@@ -734,7 +767,10 @@ export function SpecificationNowScreen({
           : workspaceOf(scenario);
       },
       projection: () => (counts.noTasks ? noTasksProjection() : controlCenterProjection('waiting')),
-      taskList: (query) => taskListOf(scenario, controlCenterTaskList('waiting', query)),
+      taskList: (query) =>
+        counts.sections?.tasks
+          ? failedTaskListRead(counts.sections.tasks)
+          : taskListOf(scenario, controlCenterTaskList('waiting', query)),
       history: () => controlCenterHistory('waiting'),
       taskActions: (taskId) => taskProjectionOf(list, taskId),
       agentCheck: (subject) => ({

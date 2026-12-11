@@ -49,6 +49,7 @@ export type ControlCenterPage = 'overview' | 'tasks' | 'tasks-blocking' | 'tasks
 export interface ControlCenterSource {
   readonly workspace: () => Promise<SpecificationWorkspaceResponse>;
   readonly projection: () => WorkflowActionProjection;
+  /** The Tasks list read; a throw is the read failing. */
   readonly taskList: (query: TaskListQuery) => TaskListResponse;
   /** The workflow history (the agent's attempt behind the last hand-off); absent: never answers. */
   readonly history?: () => WorkflowHistory;
@@ -96,7 +97,7 @@ function services(source: ControlCenterSource) {
     specificationApi: { getSpecificationWorkspace: source.workspace },
     taskApi: {
       getTask: never,
-      getTaskList: (_specId, query) => Promise.resolve(source.taskList(query)),
+      getTaskList: (_specId, query) => Promise.resolve().then(() => source.taskList(query)),
     },
     taskAuthoringApi: {
       ...authoringApi('started'),

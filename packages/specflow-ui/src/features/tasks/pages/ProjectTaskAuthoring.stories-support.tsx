@@ -143,7 +143,12 @@ export function taskProjection(scenario: AuthoringScenario): WorkflowActionProje
     position: started
       ? {
           kind: 'active',
-          step: { id: 'implement', title: 'Implementation', kind: 'work', purpose: 'Build it.' },
+          step: {
+            id: 'implement',
+            title: 'Implementation',
+            kind: 'work',
+            purpose: 'Build the change the task describes, with its tests.',
+          },
           attempt: {
             number: 1,
             startedAt: '2026-11-12T09:00:00Z',
@@ -229,7 +234,11 @@ export function buildDefinition(
     hints: [],
   });
   const design = define('design', 'Design', 'Agree the screens and the flow.');
-  const implement = define('implement', 'Implementation', 'Build it.');
+  const implement = define(
+    'implement',
+    'Implementation',
+    'Build the change the task describes, with its tests.',
+  );
   const review = define('review', 'Review', 'Review the change.');
   const to = (step: typeof design) => ({ kind: 'step' as const, step });
 

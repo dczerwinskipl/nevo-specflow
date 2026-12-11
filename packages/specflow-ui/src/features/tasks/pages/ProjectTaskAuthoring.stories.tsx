@@ -47,12 +47,28 @@ interface FixtureProps {
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
+/*
+ * The person works on Implementation themselves (the fixture's open attempt), so the Task's Sessions
+ * are the owner's own conversations about it, not agent attempts; the newest one is still busy.
+ */
+const SESSION_TITLES = [
+  'Restore the scroll position after the callback',
+  'Where to keep the return route',
+  'Check the redirect against the provider docs',
+  'Keep the open document tab',
+  'Handle a document deleted while signing in',
+] as const;
+
 function session(index: number, longNames: boolean): SessionListItem {
+  const title = SESSION_TITLES[(index - 1) % SESSION_TITLES.length]!;
+
   return {
     sessionId: `task-session-${index}`,
     title: longNames
-      ? `Implement the return to the previous document and scroll position after the identity provider callback, attempt ${index}`
-      : `Implement return flow · attempt ${index}`,
+      ? `${title}, the open document tab and any unsaved draft notice when the identity provider sends the user back (${index})`
+      : index > SESSION_TITLES.length
+        ? `${title} (${index})`
+        : title,
     providerId: 'claude',
     providerTitle: 'Claude',
     modelId: 'claude-opus-5-5',

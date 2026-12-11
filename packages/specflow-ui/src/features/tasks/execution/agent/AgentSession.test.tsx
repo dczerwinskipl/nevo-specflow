@@ -28,8 +28,6 @@ function show(choice: FreshChoice) {
     <StoryLocalization locale="en">
       <AgentSession
         mode="fresh"
-        independent={false}
-        step="Implementation"
         role="Implementer"
         launch={undefined}
         catalogue={{

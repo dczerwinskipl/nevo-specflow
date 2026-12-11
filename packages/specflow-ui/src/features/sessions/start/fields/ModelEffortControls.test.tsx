@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { SubmitEventHandler } from 'react';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { StoryLocalization } from '../../../../i18n/StoryLocalization';
@@ -67,7 +68,7 @@ describe('paired model and effort controls', () => {
     ).toBe(true);
   });
   it('does not submit its owner form when a configuration trigger is opened', () => {
-    const submit = vi.fn((event: Event) => event.preventDefault());
+    const submit = vi.fn<SubmitEventHandler<HTMLFormElement>>((event) => event.preventDefault());
     Element.prototype.hasPointerCapture = () => false;
     render(
       <StoryLocalization locale="en">

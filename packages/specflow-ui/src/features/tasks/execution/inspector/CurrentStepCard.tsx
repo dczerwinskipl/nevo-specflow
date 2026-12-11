@@ -29,7 +29,8 @@ export interface InspectorTaskWork {
 /**
  * The step the run is at, on a soft background, with only what explains the situation (owner's
  * simplification, 2026-12-11): its state, its goal, the wait step's Task count, the attempt number,
- * on a return why it came back with its feedback, the earlier attempts (collapsed) and Return.
+ * its possible outcomes (collapsed, when the read names them), on a return why it came back with
+ * its feedback, the earlier attempts (collapsed) and Return.
  */
 export function CurrentStepCard({
   step,
@@ -48,6 +49,9 @@ export function CurrentStepCard({
 }) {
   const { t } = useTranslation();
   const [earlier, setEarlier] = useState(false);
+  const [outcomes, setOutcomes] = useState(false);
+  // Where its results lead, when the read says (a Task's steps): collapsed, so the card stays short.
+  const results = step.results ?? [];
   const confirm = current.status === 'confirm';
   const actor = current.attempt?.actor;
   const state =
@@ -139,6 +143,25 @@ export function CurrentStepCard({
             >
               {step.purpose}
             </Typography>
+          ) : null}
+
+          {results.length > 0 ? (
+            <div className="grid min-w-0 justify-items-start gap-2" data-current-outcomes="">
+              <DisclosureToggle
+                expanded={outcomes}
+                onClick={() => setOutcomes((value) => !value)}
+                className="text-body-sm text-content-secondary hover:text-content-primary"
+              >
+                {t('workflowExecution.inspector.possibleOutcomes')}
+              </DisclosureToggle>
+              {outcomes ? (
+                <ul className="grid w-full gap-0.5" data-step-results="">
+                  {results.map((result) => (
+                    <ResultLine key={result.label} result={result} />
+                  ))}
+                </ul>
+              ) : null}
+            </div>
           ) : null}
 
           {waitText ? (

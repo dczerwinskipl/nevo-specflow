@@ -130,6 +130,54 @@ describe('the Workflow inspector', () => {
     expect(screen.getByText('rev-build-4')).toBeTruthy();
   });
 
+  it("lists the current step's possible outcomes on demand, only when the read names them", () => {
+    const props = {
+      taskId: TASK,
+      projection: taskWorkflowProjection('rework'),
+      history: undefined,
+      historyFailed: false,
+      stale: false,
+    };
+    renderInspector({
+      ...props,
+      steps: [
+        { id: 'design', title: 'Design' },
+        {
+          id: 'implement',
+          title: 'Implementation',
+          transitions: [
+            {
+              label: 'Ready for review',
+              to: { kind: 'step', id: 'review', title: 'Review' },
+            },
+          ],
+        },
+        { id: 'review', title: 'Review' },
+      ],
+    });
+
+    // Collapsed by default: the card keeps its height.
+    const toggle = within(current()).getByRole('button', { name: 'Possible outcomes' });
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    expect(within(current()).queryByText('Ready for review')).toBeNull();
+    fireEvent.click(toggle);
+    expect(current().querySelector('[data-step-results]')?.textContent).toBe(
+      'Ready for review → Review',
+    );
+
+    // The read does not say where the results lead: no disclosure at all.
+    cleanup();
+    renderInspector({
+      ...props,
+      steps: [
+        { id: 'design', title: 'Design' },
+        { id: 'implement', title: 'Implementation' },
+        { id: 'review', title: 'Review' },
+      ],
+    });
+    expect(within(current()).queryByRole('button', { name: 'Possible outcomes' })).toBeNull();
+  });
+
   it('names a return to the step the run is at as starting it again', () => {
     renderInspector({
       taskId: TASK,

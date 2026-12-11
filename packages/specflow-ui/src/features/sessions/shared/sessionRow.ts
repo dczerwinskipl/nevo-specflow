@@ -55,7 +55,8 @@ export function sessionAgentFact(agent: SessionRowAgent, t: TFunction): CompactF
 /**
  * A Session row's inline facts, in this order and each omitted when absent (owner, 2026-12-11):
  * what it works on ("Task", "Specification", "Ad hoc"; "3 tasks" when it works on several), the
- * agent, the relative last activity. On a Task's own screen the Task is implied: no first fact.
+ * agent, the relative last activity. On a Task's own screen the Task is implied: no first fact for
+ * a Session of that Task alone, while one on several Tasks still says how many.
  */
 export function sessionRowFacts(
   row: {
@@ -80,15 +81,14 @@ export function sessionRowFacts(
       ? [age]
       : [];
   const count = row.taskCount ?? 0;
+  // Several Tasks is news even where one Task is implied (a Task's own screen): never dropped.
   const what: CompactFactItem | undefined =
-    row.kind === undefined
-      ? undefined
-      : count > 1
-        ? {
-            text: t('sessions.list.taskCount', { count }),
-            accessibleText: t('sessions.list.associatedTasks', { count }),
-          }
-        : row.kind;
+    count > 1
+      ? {
+          text: t('sessions.list.taskCount', { count }),
+          accessibleText: t('sessions.list.associatedTasks', { count }),
+        }
+      : row.kind;
 
   return what === undefined ? agentAndAge : prepend(what, agentAndAge);
 }

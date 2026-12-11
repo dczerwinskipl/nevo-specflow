@@ -116,8 +116,35 @@ export const LongNamesPhone: Story = {
         const commands = row.querySelector<HTMLElement>('[data-now-row-commands]');
         if (commands) {
           const box = commands.getBoundingClientRect();
-          // Beside the content only with 12rem left for it; otherwise under it.
-          await expect(box.top >= content.bottom - 1 || content.width >= 12 * 16 - 1).toBe(true);
+          // Beside the content only with 12rem left for it and the commands' indent (the text's
+          // left edge, 0.875rem mark and 0.75rem gap); otherwise under it.
+          await expect(box.top >= content.bottom - 1 || content.width + 26 >= 12 * 16 - 1).toBe(
+            true,
+          );
+        }
+      }
+
+      // The row's `⋯` belongs to the whole row (owner, 2026-12-11, variant B): it stays in the
+      // row's top-right corner on the title line, and a button that falls below starts at the
+      // text's left edge, under the facts line.
+      const menuRows = [...canvasElement.querySelectorAll<HTMLElement>('li[data-now-row]')].filter(
+        (row) => row.querySelector('[data-now-row-menu]') !== null,
+      );
+      await expect(menuRows.length).toBeGreaterThan(0);
+      for (const row of menuRows) {
+        const rowBox = row.getBoundingClientRect();
+        const title = row.firstElementChild!.querySelector<HTMLElement>('.font-medium')!;
+        const titleBox = title.getBoundingClientRect();
+        const facts = title.nextElementSibling!.getBoundingClientRect();
+        const menu = row.querySelector<HTMLElement>('[data-now-row-menu]')!.getBoundingClientRect();
+        await expect(Math.abs(menu.right - rowBox.right)).toBeLessThanOrEqual(1);
+        await expect(menu.top).toBeLessThan(titleBox.top + titleBox.height / 2);
+        await expect(menu.left).toBeGreaterThanOrEqual(titleBox.right - 1);
+        const button = row.querySelector<HTMLElement>('[data-now-row-commands] > button');
+        if (button) {
+          const buttonBox = button.getBoundingClientRect();
+          await expect(buttonBox.top).toBeGreaterThanOrEqual(facts.bottom - 1);
+          await expect(Math.abs(buttonBox.left - titleBox.left)).toBeLessThanOrEqual(1);
         }
       }
     } finally {

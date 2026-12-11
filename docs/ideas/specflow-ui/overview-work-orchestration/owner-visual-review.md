@@ -186,3 +186,16 @@ only, no further redesign. Next in its current form is accepted.
 5. Check the Task NOW step counter ("1 / 3" while Design is done).
 6. Task Last completed names the executor.
 7. One time format: the same moment never reads "5 min" in NOW and "6 minutes ago" in Sessions.
+
+## Owner final acceptance (2026-12-11)
+
+Final renders accepted visually (Specification Overview 8, Task Overview 8.5, NOW 8, Next 9,
+Tasks 8, Sessions 8, Workflow panel 9, mobile 8, dark 8). No further redesign; further decisions
+come from dogfooding. Merge after these point fixes and green CI:
+
+1. Workflow panel current step: collapsed "Possible outcomes" (result → target) when the data
+   exists (`owner-references/inspector-possible-outcomes.jpg`).
+2. Sessions on the Task screen: a Session linked to several Tasks still shows the count.
+3. NOW rows on narrow widths (variant B, `owner-references/now-row-menu-placement.jpg`): the
+   operations menu stays in the row's top-right corner; only the primary action moves below,
+   left-aligned under the metadata. Wide layout unchanged.

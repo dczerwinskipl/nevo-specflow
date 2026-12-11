@@ -92,8 +92,8 @@ async function checkTerminalGroups(canvasElement: HTMLElement) {
     return section;
   }, wait);
   const header = summary.querySelector<HTMLElement>('[data-spec-section-header]')!;
-  // The Tasks' light group header: no band (owner visual review, 2026-12-11).
-  await expect(getComputedStyle(header).backgroundColor).toBe('rgba(0, 0, 0, 0)');
+  // The shared group header with its band, as on the Specifications list (owner, 2026-12-11).
+  await expect(getComputedStyle(header).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
   const toggle = within(header).getByRole('button', { name: 'Expand Done section' });
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
   await expect(summary.querySelector('[data-row-task]')).toBeNull();

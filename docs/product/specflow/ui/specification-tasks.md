@@ -33,9 +33,9 @@ configured order, with the groups the configuration collapses (by default only D
 section count is the progress text and the header offers **New task** when the Specification
 projection allows it. No checkboxes and no bulk actions (plan 06 F12 is deferred).
 
-Each group sits under the light group header (owner, 2026-12-11): a disclosure chevron, the
-Runtime's name as a small title and the count, no band and no tone dot (the Specifications list
-keeps its band). The rows are one column, the row's hover and focus spanning the whole row; the
+Each group sits under the shared group header of every grouped list, the same as on the
+Specifications list (owner, 2026-12-11): a band with the disclosure chevron, the group's tone, the
+Runtime's name and the count. The rows are one column, the row's hover and focus spanning the whole row; the
 filter by id or title (local state) and the filter chip (blocking or group) are as wide as the
 collection's title track.
 

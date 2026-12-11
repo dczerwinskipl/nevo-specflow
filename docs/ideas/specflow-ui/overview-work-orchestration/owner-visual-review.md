@@ -234,3 +234,5 @@ Specification steps carry no transitions and show nothing extra.
 - **Specifications list rows read as the Overview NOW:** passed steps are green on every step
   track, and the Task bar counts running work as NOW does (an interrupted or idle started Task is
   not running), from a read-only `running` count in the list projection.
+- **Task group headers:** the Overview's Tasks and the Tasks page use the same group header as the
+  Specifications list, with its band (the `light` variant without a band is removed).

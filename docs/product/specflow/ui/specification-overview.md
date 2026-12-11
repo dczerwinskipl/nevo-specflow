@@ -302,8 +302,9 @@ dashboard configuration). The Overview renders what the reads deliver.
 - **Tasks** — the full list in the Runtime's configured grouping, read with the Tasks page's own
   read (`GET /api/specs/:specId/tasks`, the read Now's Next comes from; it is read again when the
   polled workspace's Task groups, statuses, attention marks or open attempts change, never polled
-  on its own). Every non-empty group shows under the Tasks page's light group header (a disclosure
-  chevron, the Runtime's name as a small title and the count; no band, no dot) with all its Tasks as
+  on its own). Every non-empty group shows under the shared group header of every grouped list (a
+  band with the disclosure chevron, the group's tone, name and count, as on the Specifications
+  list; owner, 2026-12-11) with all its Tasks as
   the Tasks page's own **Task row** ([Tasks page](specification-tasks.md#tasks-page)). A group
   starts collapsed when the grouping says so (the default grouping collapses only Done); the user's
   toggle of a group is remembered for the visit, so coming back to the Overview keeps it. A row shows

@@ -52,9 +52,10 @@ describe('Tasks page', () => {
     expect(row(container, 'T-07')?.textContent).toContain(
       'Requires attention · Cannot start: its context entry requirements.md › Rate limits no longer exists',
     );
-    // A draft is neutral (approving it is an action, not attention); waiting names its dependency.
+    // A draft is neutral (approving it is an action, not attention) and never repeats its group
+    // ("Needs approval"); waiting names its dependency.
     expect(row(container, 'T-04')?.dataset.taskAttention).toBeUndefined();
-    expect(row(container, 'T-04')?.textContent).toContain('Draft · needs approval');
+    expect(row(container, 'T-04')?.textContent).not.toContain('needs approval');
     expect(row(container, 'T-03')?.textContent).toContain(
       'Waiting for Token exchange endpoint and session cookie',
     );

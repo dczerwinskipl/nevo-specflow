@@ -46,8 +46,8 @@ on or starts next, by its title from the Specification projection's Task types; 
 first start, whose entry step the list does not name), and a chevron. The group says the state, so
 the row never repeats it; under the line, at most two lines of support (pretty wrapping):
 
-- the status label only where it says more than the group's name ("Waiting for ‹title›", "Draft ·
-  needs approval", "Cannot start · files broken");
+- the status label only where it says more than the group's name ("Waiting for ‹title›", "Cannot
+  start · files broken"; never "Draft · needs approval" under Needs approval);
 - the **Requires attention overlay** when the Engine reports one for the Task, in the attention
   tone with `triangle-alert`. A Task on hold
   keeps its reason under the overlay (one line each, the full text in their tooltip), except an

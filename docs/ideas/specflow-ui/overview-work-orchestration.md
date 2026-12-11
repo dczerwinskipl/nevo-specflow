@@ -29,7 +29,9 @@ related:
 > [Specification Sessions](../../product/specflow/ui/specification-sessions.md)); this document stays as the decision
 > record. The disposable Storybook mocks are removed; their rendered screens stay as the record
 > ([current screens](overview-work-orchestration/screenshots/current/README.md),
-> [visual round](overview-work-orchestration/screenshots/visual-round/README.md)). The task-scope topics
+> [visual round](overview-work-orchestration/screenshots/visual-round/README.md)); the shipped
+> screens, before and after, are in
+> [final screens](overview-work-orchestration/screenshots/final/README.md). The task-scope topics
 > are not part of this work: issues #359 (agent brief and task.md), #360 (scope edit permission) and
 > #361 (scope readiness).
 >

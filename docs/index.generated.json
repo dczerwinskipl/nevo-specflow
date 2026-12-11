@@ -5418,6 +5418,34 @@
       ]
     },
     {
+      "id": "ideas.specflow-ui.overview-work-orchestration.final-screens",
+      "type": "engineering",
+      "title": "Specification and Task Overview — final screens of PR 357 (before / after)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/screenshots/final/README.md",
+      "read_when": [
+        "checking what PR 357 changed on the Specification Overview, the Task screen and the Workflow panel"
+      ],
+      "summary": "Before (main at the merge base) / after (the production components of PR 357, after the visual round) screenshots of the Specification Overview, the Task screen, the Workflow panel, the Return dialog, the Tasks page and the Task-filtered Sessions page.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration.owner-visual-review",
+        "ideas.specflow-ui.overview-work-orchestration.visual-round-screens"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "tasks",
+        "sessions",
+        "workflow-panel",
+        "screenshots"
+      ]
+    },
+    {
       "id": "ideas.specflow-ui.overview-work-orchestration.implementation-spec",
       "type": "engineering",
       "title": "Specification and Task Overview redesign — implementation specification",

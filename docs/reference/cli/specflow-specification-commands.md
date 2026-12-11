@@ -324,7 +324,7 @@ run. Every command accepts `--project-root <path>` and `--json`.
   (`section:` in a context file; never on `path`). `--context-file <path>` reads a YAML or JSON
   list in the shape of the `context` of `task.yaml` (optional entries, notes); its entries come first. On `edit`,
   context options replace the whole list and `--default-context` restores the default. A list need not name
-  `task.md`: the Engine always reads the whole `task.md` first and required, as the Task's scope. The Engine checks that
+  `task.md`: the Engine always reads the whole `task.md` first and required, as the Task's scope, outside the list's budget of 50 other entries. The Engine checks that
   every entry resolves; a `project-doc` entry resolves to an active document of the project documentation
   (a deprecated or superseded one does not). A section resolves by its full id (as `docs get <id>#<section>`
   shows it), else by its last slug when exactly one section ends in it; otherwise the refusal says

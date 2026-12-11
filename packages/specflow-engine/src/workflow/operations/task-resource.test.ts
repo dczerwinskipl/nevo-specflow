@@ -2,6 +2,7 @@ import { newRun } from '@nevo/workflow';
 import { beforeAll, describe, expect, it } from 'vitest';
 
 import { sha256Hex } from '../../hash';
+import { TASK_CONTEXT_ENTRIES_MAX } from '../limits';
 import type { ExecutionCatalogue } from '../definitions/catalogue';
 import { abandonSpecification } from './abandon';
 import { finishStep } from './finish';
@@ -350,6 +351,46 @@ describe('creating and editing Tasks', () => {
     expect(created.task.context).toEqual([
       { kind: 'path', path: 'packages/specflow-engine/src', required: false },
     ]);
+  });
+
+  it('keeps the whole task.md outside the context budget, so the effective list of a full one is written back (#359)', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    const others = Array.from({ length: TASK_CONTEXT_ENTRIES_MAX }, (_, index) => ({
+      kind: 'instructions' as const,
+      text: `Rule ${String(index)}.`,
+      required: true,
+    }));
+    const created = await create(dependencies, 'web', { context: others });
+    expect(created.task.context).toEqual(others);
+
+    // The editor sends the effective list: task.md first, then the full budget, one marked optional.
+    const effective = [
+      { kind: 'task-document' as const, id: 'task', required: true },
+      ...others.map((entry, index) => (index === 0 ? { ...entry, required: false } : entry)),
+    ];
+    const edited = await editTask(dependencies, {
+      specId: SPEC,
+      taskId: 'web',
+      expectedRevision: created.revision,
+      context: effective,
+      actor: owner,
+    });
+    expect(edited.task.context).toEqual(effective);
+
+    await expect(
+      editTask(dependencies, {
+        specId: SPEC,
+        taskId: 'web',
+        expectedRevision: edited.revision,
+        context: [...others, { kind: 'instructions', text: 'One too many.', required: true }],
+        actor: owner,
+      }),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+      message: expect.stringContaining(
+        `51 entries besides the whole task.md; the budget is ${String(TASK_CONTEXT_ENTRIES_MAX)} entries`,
+      ) as string,
+    });
   });
 
   it('resolves context sections and refuses one that does not, naming the candidates', async () => {

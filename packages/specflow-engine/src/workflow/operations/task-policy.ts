@@ -1,4 +1,4 @@
-import { TASK_MAIN_DOCUMENT } from '@nevo/specflow-contracts/documents';
+import { isWholeTaskDocumentEntry, TASK_MAIN_DOCUMENT } from '@nevo/specflow-contracts/documents';
 import { OVERVIEW_DOCUMENT_ID } from '../../specs/document-rules/protection';
 import { describeSectionCandidates } from '../../specs/documents/sections';
 import { contextKey } from '../../tasks/resource/codec';
@@ -60,11 +60,13 @@ export async function effectiveContextOf(
  * kept; an `artifact` mark is dropped, the main document always exists). Entries naming a section of
  * `task.md` stay where they are, and every other entry is kept as the same object. A rule of reading:
  * a stored list is never rewritten for it. A list that already holds it so is returned as it is.
+ * The entry is outside the budget of explicit entries (`TASK_CONTEXT_ENTRIES_MAX`), so a list at the
+ * budget without it reads as one entry longer, and an edit may write that effective list back.
  */
 export function withTaskDocumentFirst(
   entries: readonly TaskContextEntry[],
 ): readonly TaskContextEntry[] {
-  const listed = entries.filter(isWholeTaskDocument);
+  const listed = entries.filter(isWholeTaskDocumentEntry);
   const [first] = entries;
   if (
     first !== undefined &&
@@ -85,14 +87,9 @@ export function withTaskDocumentFirst(
       required: true,
       ...(note !== undefined ? { note } : {}),
     },
-    ...entries.filter((entry) => !isWholeTaskDocument(entry)),
+    ...entries.filter((entry) => !isWholeTaskDocumentEntry(entry)),
   ];
 }
-
-const isWholeTaskDocument = (entry: TaskContextEntry): boolean =>
-  entry.kind === 'task-document' &&
-  entry.id === TASK_MAIN_DOCUMENT.id &&
-  entry.section === undefined;
 
 /**
  * The single rule of the default context: `task.md`, the Task's other registered documents and the

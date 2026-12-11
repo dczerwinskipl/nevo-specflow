@@ -153,6 +153,29 @@ describe('Task manifest', () => {
     );
   });
 
+  it('keeps the whole task.md outside the context budget (#359)', () => {
+    const others = Array.from({ length: 50 }, (_, index) => ({
+      kind: 'instructions' as const,
+      text: `Rule ${String(index)}.`,
+      required: true,
+    }));
+    const full: TaskManifest = {
+      ...manifest(),
+      context: [{ kind: 'task-document', id: 'task', required: true }, ...others],
+    };
+    expect(taskManifestProblems(full)).toEqual([]);
+    expect(parseTaskManifest(serializeTaskManifest(full), 'local-store')).toEqual(full);
+
+    const over: TaskManifest = {
+      ...manifest(),
+      context: [...others, { kind: 'task-document', id: 'task', section: 'scope', required: true }],
+    };
+    expect(taskManifestProblems(over)).toEqual([
+      'the context holds 51 entries besides the whole task.md; the budget is 50 entries (the whole task.md is outside it)',
+    ]);
+    expect(() => serializeTaskManifest(over)).toThrow(expect.objectContaining(corrupt));
+  });
+
   it('refuses a manifest over the byte budget as invalid input', () => {
     const value: TaskManifest = {
       ...manifest(),

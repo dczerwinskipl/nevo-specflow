@@ -204,6 +204,12 @@ and no attention.
 - It is a rule of reading, not a migration: create and edit store the list as sent and never refuse
   one without `task.md`. Every start, gate, projection (`taskAuthoring.context`), `unresolvedContext`
   check and agent context reads the effective list, so the context digest always covers `task.md`.
+- **Budget.** An explicit list holds at most `TASK_CONTEXT_ENTRIES_MAX` (50) entries besides the
+  whole `task.md`, which is outside the budget because the effective list always holds it: a list
+  may name it on top (at most 51 entries in all; a second one is a duplicate). A list at the budget
+  without `task.md` therefore reads as 51 entries, and an edit that sends that effective list back
+  (the UI context editor does) is stored as sent. Create, edit and the `task.yaml` read refuse more
+  than 50 other entries (`taskManifestProblems`); nothing is dropped.
 - Positions: start blockers, the authoring states and the agent context count in the effective list;
   a create or an edit names a refused entry by its position in the list it sent
   (`atListedPositions`).

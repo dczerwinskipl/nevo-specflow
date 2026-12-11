@@ -1,13 +1,13 @@
 import { Type, type Static } from 'typebox';
 
 import {
-  TASK_CONTEXT_ENTRIES_MAX,
   TASK_DEPENDENCIES_MAX,
   TASK_ID_PATTERN,
   TASK_STATUS_REASON_MAX_LENGTH,
   TASK_SUMMARY_MAX_LENGTH,
   TASK_TITLE_MAX_LENGTH,
   TaskContextEntrySchema,
+  TaskContextListSchema,
   TaskDocumentEntrySchema,
   TaskOriginSchema,
   TaskStatusChangeSchema,
@@ -35,7 +35,7 @@ const Dependencies = Type.Array(NewTaskId, {
   maxItems: TASK_DEPENDENCIES_MAX,
   uniqueItems: true,
 });
-const Context = Type.Array(TaskContextEntrySchema, { maxItems: TASK_CONTEXT_ENTRIES_MAX });
+const Context = TaskContextListSchema;
 
 export const TaskPreparationStatusSchema = Type.Union([
   Type.Literal('draft'),

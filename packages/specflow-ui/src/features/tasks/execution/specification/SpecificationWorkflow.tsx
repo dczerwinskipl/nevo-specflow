@@ -1,6 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useNavigate } from '@tanstack/react-router';
+import { useNavigate, useRouter } from '@tanstack/react-router';
 import type { WorkspaceHeaderAction } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { useApplicationCollection } from '../../../../app/navigation/ApplicationLocation';
@@ -72,6 +72,7 @@ function ProjectSpecificationWorkflow({
 }) {
   const { t } = useTranslation();
   const navigate = useNavigate();
+  const router = useRouter();
   const collection = useApplicationCollection();
   const actions = useSpecificationActions(specId);
   const projection = actions.data;
@@ -101,6 +102,12 @@ function ProjectSpecificationWorkflow({
       to: '/specs/$specId/tasks/$taskId',
       params: { specId, taskId },
       search: { collection },
+      // Opened from the Overview (a Close or Abandon blocker): the Task's Back steps back here
+      // (spec §5.7).
+      state: {
+        specflowTaskReturnTo: 'overview',
+        specflowTaskReturnIndex: router.state.location.state.__TSR_index,
+      },
     });
   const close = () => setDialog(undefined);
   const openTasks = () =>

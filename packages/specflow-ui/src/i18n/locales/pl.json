@@ -3410,7 +3410,7 @@
       "stopAgain": "Zatrzymaj ponownie",
       "returnNote": "Poproszono o powrót do kroku {{target}}. SpecFlow najpierw zatrzymuje agenta: krok wraca do {{target}} dopiero po zakończeniu jego procesu, więc nic, co jeszcze zapisze, nie zginie ani nie wmiesza się w następną próbę.",
       "returnStopFailed": "SpecFlow nie mógł zatrzymać agenta, więc może on nadal pracować. Powrót do {{target}} czeka, aż agent się zatrzyma.",
-      "returnNextAction": "Agent się zatrzymał. Powrót do {{target}} zostanie zastosowany przy Twojej następnej akcji w tym kroku: wybierz Cofnij… w Przepływie pracy.",
+      "returnNextAction": "Agent się zatrzymał. Powrót do {{target}} zostanie zastosowany przy Twojej następnej akcji w tym kroku: wybierz Wróć… w Przepływie pracy.",
       "returnRefused": "Powrót do {{target}} nie został zastosowany: {{reason}} ({{code}}). Próba pozostaje bez zmian.",
       "continueDialog": {
         "title": "Kontynuuj: {{step}}",
@@ -3788,18 +3788,18 @@
       "openTasks_many": "otwarte zadania: {{count}}",
       "openTasks_other": "otwarte zadania: {{count}}",
       "byYou": "{{label}} · gdy to wybierzesz",
-      "returnAction": "Cofnij…",
+      "returnAction": "Wróć…",
       "returnHeld": {
         "stale": "Czeka, aż stronę uda się odczytać ponownie.",
         "attempt-commit": "Czeka, aż praca agenta zostanie zatwierdzona.",
         "agent-stopping": "Czeka, aż agent się zatrzyma.",
         "outcome-unknown": "Czeka, aż wynik agenta będzie znany.",
-        "return-requested": "Cofnięcie jest już zlecone; zadziała, gdy agent się zatrzyma."
+        "return-requested": "Powrót jest już zlecony; zadziała, gdy agent się zatrzyma."
       },
       "pathSoFar": "Dotychczasowa ścieżka",
-      "attempt": "podejście {{attempt}}",
+      "attempt": "próba {{attempt}}",
       "now": "teraz",
-      "returnedTo": "Cofnięto do: {{step}}",
+      "returnedTo": "Cofnięte do kroku {{step}}",
       "pathEmpty": "Nic jeszcze nie zrobiono.",
       "pathFailed": "Nie udało się odczytać dotychczasowej ścieżki.",
       "pathTruncated": "Starsze kroki są pominięte.",

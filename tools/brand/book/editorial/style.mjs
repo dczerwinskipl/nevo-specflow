@@ -7,7 +7,7 @@ export function editorialCss({ kit, fontFaces }) {
   const { hex } = kit;
 
   return `${fontFaces}
-:root{--paper:${hex('paper')};--mist:${hex('mist')};--ink:${hex('ink')};--night:${hex('night')};--night-surface:${hex('night-surface')};--snow:${hex('snow')};--slate:${hex('text-secondary-light')};--fog:${hex('text-secondary-dark')};--line:${hex('line-light')};--line-dark:${hex('line-dark')};--blue:${hex('nevo-blue')};--azure:${hex('azure')};--cyan:${hex('cyan')};--azure-aa:${hex('azure-on-light-aa')}}
+:root{--paper:${hex('paper')};--mist:${hex('mist')};--ink:${hex('ink')};--night:${hex('night')};--night-surface:${hex('night-surface')};--snow:${hex('snow')};--slate:${hex('text-secondary-light')};--fog:${hex('text-secondary-dark')};--line:${hex('line-light')};--line-dark:${hex('line-dark')};--blue:${hex('nevo-blue')};--azure:${hex('azure')};--cyan:${hex('cyan')};--azure-aa:${hex('azure-on-light-aa')};--deep-blue:${hex('deep-blue')}}
 *{box-sizing:border-box}
 html,body{margin:0;background:#c9ccd0}
 body{font-family:Inter,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased;font-feature-settings:'cv11' 1,'ss03' 1;text-rendering:geometricPrecision}

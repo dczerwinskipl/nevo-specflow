@@ -1,90 +1,106 @@
-// Three cover directions for the editorial book. Each uses the approved logo files intact.
-import { stateRail, workflowSteps } from './devices.mjs';
+// Covers in the "Refined Architectural Diagonal" direction: the editorial cover's type hierarchy
+// (a large two-line title, the logo, one line of tagline) with large slanted planes that divide the
+// page. Every logo is an approved file, intact, on a ground made for it.
 import { col, h, page, span } from './kit.mjs';
-
-const chapters = [
-  'Identity',
-  'Logo',
-  'Colour',
-  'Typography',
-  'Visual language',
-  'Diagrams',
-  'Applications',
-  'Voice and tone',
-  'Quick reference',
-];
+import { edge, plane, ribbonFill, rightOf, runOver } from './planes.mjs';
 
 const year = (brand) => brand.meta.date.slice(0, 4);
+const { width: W, height: H } = page;
 
-/** (a) Minimal: the approved stacked lockup, one line of type, and space. */
-export function coverMinimal(kit) {
-  const { brand, logo, logoWidth } = kit;
-  const file = 'stacked-colour-on-light-accessible';
-  const height = 236;
-  const width = logoWidth(file, height);
-  const top = (page.height - height) / 2 - 40;
+const title = ({ top, size = 168, lineHeight = 150, colour, x = col(1) - 6 }) =>
+  `<h1 class="abs" style="left:${x}px;top:${top}px;width:${span(8)}px;font-size:${size}px;line-height:${lineHeight}px;font-weight:600;letter-spacing:-.055em${colour ? `;color:${colour}` : ''}">Brand<br>guidelines</h1>`;
 
-  return `<section class="pg">
-${logo(file, { height, className: 'abs', style: `left:${(page.width - width) / 2}px;top:${top}px` })}
-<p class="abs" style="left:0;right:0;top:${top + height + 64}px;text-align:center;font-size:22px;line-height:28px;font-weight:500;letter-spacing:-.015em;color:var(--slate)">Brand guidelines</p>
-<p class="abs small num" style="left:${page.margin}px;bottom:48px">Edition ${h(year(brand))}</p>
-<p class="abs small" style="right:${page.margin}px;bottom:48px">${h(brand.identity.tagline.value)}</p>
-</section>`;
-}
+const tagline = (brand, colour, { bottom = 64 } = {}) =>
+  `<p class="abs lead" style="left:${col(1)}px;bottom:${bottom}px;width:${span(6)}px;color:${colour}">${h(brand.identity.tagline.value)}</p>`;
 
-/** (b) Editorial: a large typographic title on the grid, contents as a quiet second voice. */
-export function coverEditorial(kit) {
+const edition = (brand, colour, position) =>
+  `<p class="abs num" style="${position};font-size:13px;line-height:20px;font-weight:500;color:${colour}">Edition ${h(year(brand))}</p>`;
+
+/**
+ * Light. Paper carries the type; a Mist plane takes the right of the page on one slanted edge,
+ * and the brand gradient fills the far corner on a second edge of the same tilt.
+ */
+export function coverLight(kit) {
   const { brand, logo } = kit;
-  const list = chapters
-    .map(
-      (chapter, index) =>
-        `<li style="display:flex;gap:20px;padding:9px 0 10px;border-top:1px solid var(--line)"><span class="num" style="width:22px;color:var(--slate)">${String(index + 1).padStart(2, '0')}</span><span>${h(chapter)}</span></li>`,
-    )
-    .join('');
+  const size = { width: W, height: H };
 
   return `<section class="pg">
-${logo('horizontal-colour-on-light-accessible', { height: 36, className: 'abs', style: `left:${col(1)}px;top:64px` })}
-<p class="abs small num" style="left:${col(10)}px;top:72px">Edition ${h(year(brand))}</p>
-<h1 class="abs" style="left:${col(1) - 6}px;top:352px;width:${span(9)}px;font-size:168px;line-height:150px;font-weight:600;letter-spacing:-.055em">Brand<br>guidelines</h1>
-<p class="abs lead" style="left:${col(1)}px;bottom:64px;width:${span(6)}px;color:var(--slate)">${h(brand.identity.tagline.value)}</p>
-<ol class="abs list" style="left:${col(10)}px;top:352px;width:${span(3)}px;font-size:14px;line-height:21px;list-style:none;margin:0;padding:0;border-bottom:1px solid var(--line)">${list}</ol>
+${rightOf(590, 'var(--mist)', size)}
+${rightOf(1190, ribbonFill(kit, { angle: 150, start: 58, middle: 94, end: 118 }), size)}
+${logo('horizontal-colour-on-light-accessible', { height: 46, className: 'abs', style: `left:${col(1)}px;top:64px` })}
+${edition(brand, 'var(--slate)', `left:${col(1)}px;top:${H - 64 - 20}px`)}
+${title({ top: 300 })}
+<p class="abs lead" style="left:${col(1)}px;top:640px;width:${span(6)}px;color:var(--slate)">${h(brand.identity.tagline.value)}</p>
 </section>`;
 }
 
 /**
- * (c) Expressive: a full Nevo Blue page carrying the state rail. The rail shows the real
- * Specification workflow with its current step ringed, and leaves the page at the right edge.
- * The only logo is the approved monochrome white lockup, the variant made for Nevo Blue.
+ * Light, second composition. One gradient plane hangs from the top edge and leaves the frame at
+ * the top and the right; its lower edge is level, its left edge slanted. The title stands below it.
  */
-export function coverExpressive(kit) {
-  const { brand, logo, hex, context } = kit;
-  const white = hex('paper');
-  const x = col(1) + 7;
-  const rail = stateRail({
-    steps: workflowSteps(context, 'specification'),
-    current: 2,
-    x,
-    y: 640,
-    width: page.width - page.margin - 120 - x,
-    node: 14,
-    label: 14,
-    numbered: true,
-    bleedEnd: page.width,
-    colours: {
-      line: white,
-      done: white,
-      current: white,
-      ground: hex('nevo-blue'),
-      text: white,
-      muted: white,
-    },
-  });
+export function coverLightHanging(kit) {
+  const { brand, logo } = kit;
+  const base = 420;
+  const bottomX = 720 - runOver(H - base);
+
+  return `<section class="pg">
+${plane(
+  [
+    [edge(bottomX, 0, H), 0],
+    [W + 2, 0],
+    [W + 2, base],
+    [edge(bottomX, base, H), base],
+  ],
+  ribbonFill(kit, { angle: 170, start: 0, middle: 92, end: 140 }),
+)}
+${logo('horizontal-colour-on-light-accessible', { height: 46, className: 'abs', style: `left:${col(1)}px;top:64px` })}
+${title({ top: 484, size: 148, lineHeight: 134 })}
+${edition(brand, 'var(--slate)', `right:${page.margin}px;bottom:64px`)}
+${tagline(brand, 'var(--slate)', { bottom: 64 })}
+</section>`;
+}
+
+/**
+ * Dark. Night carries the type; a Deep Blue plane gives depth on the right, and the brand
+ * gradient, kept between Nevo Blue and Azure, overlaps it on an edge of the same tilt.
+ */
+export function coverDark(kit) {
+  const { brand, logo } = kit;
+  const size = { width: W, height: H };
+
+  return `<section class="pg night">
+${rightOf(590, 'var(--night-surface)', size)}
+${rightOf(1190, ribbonFill(kit, { angle: 150, start: 58, middle: 94, end: 118 }), size)}
+${logo('horizontal-colour-on-dark', { height: 46, className: 'abs', style: `left:${col(1)}px;top:64px` })}
+${edition(brand, 'var(--fog)', `left:${col(1)}px;top:${H - 64 - 20}px`)}
+${title({ top: 300, colour: 'var(--snow)' })}
+<p class="abs lead" style="left:${col(1)}px;top:640px;width:${span(6)}px;color:var(--fog)">${h(brand.identity.tagline.value)}</p>
+</section>`;
+}
+
+/**
+ * Nevo Blue, second dark composition. The full identity colour as the ground; a Deep Blue plane
+ * rises from the bottom right with a level top and a slanted left edge, and the white logo, the
+ * variant made for Nevo Blue, is drawn large.
+ */
+export function coverBlue(kit) {
+  const { brand, logo } = kit;
+  const top = 600;
+  const bottomX = 820;
 
   return `<section class="pg" style="background:var(--blue);color:var(--paper)">
-${logo('horizontal-mono-white', { height: 32, className: 'abs', style: `left:${col(1)}px;top:64px` })}
-<p class="abs num" style="right:${page.margin}px;top:72px;font-size:15px;line-height:20px;font-weight:500">Edition ${h(year(brand))}</p>
-<h1 class="abs" style="left:${col(1) - 5}px;top:224px;width:${span(9)}px;font-size:120px;line-height:116px;font-weight:600;letter-spacing:-.045em">Brand<br>guidelines</h1>
-${rail}
-<p class="abs" style="left:${col(1)}px;bottom:64px;width:${span(6)}px;font-size:20px;line-height:28px;font-weight:500;letter-spacing:-.01em">${h(brand.identity.tagline.value)}</p>
+${plane(
+  [
+    [edge(bottomX, top, H), top],
+    [W + 2, top],
+    [W + 2, H + 2],
+    [bottomX, H + 2],
+  ],
+  'var(--deep-blue)',
+)}
+${logo('horizontal-mono-white', { height: 46, className: 'abs', style: `left:${col(1)}px;top:64px` })}
+${title({ top: 236, colour: 'var(--paper)' })}
+<p class="abs lead" style="left:${col(1)}px;top:584px;width:${span(5)}px;color:var(--paper)">${h(brand.identity.tagline.value)}</p>
+${edition(brand, 'var(--paper)', `right:${page.margin}px;bottom:64px`)}
 </section>`;
 }

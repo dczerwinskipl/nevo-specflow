@@ -1,33 +1,22 @@
-// The preview set of the editorial book: three cover directions and representative inner pages.
-import { coverEditorial, coverExpressive, coverMinimal } from './covers.mjs';
+// The preview set of the "Refined Architectural Diagonal" direction: covers in light and dark,
+// a chapter opener, the Colour page and one application page.
+import { chapterColour } from './chapter.mjs';
+import { coverBlue, coverDark, coverLight, coverLightHanging } from './covers.mjs';
 import { createKit, h, packageFontFaces, page } from './kit.mjs';
-import { applicationsPresentationPage, applicationsSocialPage } from './pages-applications.mjs';
+import { presentationPage } from './pages-applications.mjs';
 import { colourPage } from './pages-colour.mjs';
-import { typographyPage } from './pages-typography.mjs';
-import { candidateDevicesPage, visualLanguagePage } from './pages-visual.mjs';
 import { editorialCss } from './style.mjs';
 
 export function editorialPreview(context, { noLogo = false } = {}) {
   const kit = createKit(context, { noLogo });
   const pages = [
-    { name: 'cover-a-minimal', html: coverMinimal(kit) },
-    { name: 'cover-b-editorial', html: coverEditorial(kit) },
-    { name: 'cover-c-expressive', html: coverExpressive(kit) },
+    { name: 'cover-light', html: coverLight(kit) },
+    { name: 'cover-dark', html: coverDark(kit) },
+    { name: 'cover-light-variant-2', html: coverLightHanging(kit) },
+    { name: 'cover-dark-variant-2', html: coverBlue(kit) },
+    { name: 'chapter-colour', html: chapterColour(kit, { number: 3 }) },
     { name: 'page-colour', html: colourPage(kit, { number: 3, page: 8 }) },
-    { name: 'page-typography', html: typographyPage(kit, { number: 4, page: 10 }) },
-    { name: 'page-visual-language', html: visualLanguagePage(kit, { number: 5, page: 12 }) },
-    {
-      name: 'page-visual-language-2-candidates',
-      html: candidateDevicesPage(kit, { number: 5, page: 13 }),
-    },
-    {
-      name: 'page-applications-1-presentation',
-      html: applicationsPresentationPage(kit, { number: 7, page: 15 }),
-    },
-    {
-      name: 'page-applications-2-social',
-      html: applicationsSocialPage(kit, { number: 7, page: 16 }),
-    },
+    { name: 'application-presentation', html: presentationPage(kit, { number: 7, page: 15 }) },
   ];
   const css = editorialCss({ kit, fontFaces: packageFontFaces(context.brand) });
   const doc = (body, title) =>

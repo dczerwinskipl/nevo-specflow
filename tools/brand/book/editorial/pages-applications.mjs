@@ -1,11 +1,18 @@
-// Applications: presentation slides and announcement graphics built in the editorial language,
-// each drawn at its real size and shown scaled on the page. Margins are 1/20 of the width.
-import { clause, stateRail, workflowSteps } from './devices.mjs';
-import { col, h, span } from './kit.mjs';
-import { folio, pageNumber } from './style.mjs';
+// Applications: four 1920 × 1080 slides, each a different kind with its own composition: a cover,
+// a statement, a content slide and a diagram. Slides are drawn at their real size and shown scaled
+// on the page; the smallest slide text is chosen so it stays at least 11 px in the book.
+import { workflowSteps } from './devices.mjs';
+import { col, h, page } from './kit.mjs';
+import { edge, plane, ribbonFill, rightOf } from './planes.mjs';
+import { folio } from './style.mjs';
 
-/** The statement size: a recommendation for one-line slide statements, beyond Display. */
-export const statementType = { size: 144, lineHeight: 144, weight: 700, tracking: '-0.03em' };
+/** The statement size: a recommendation for short slide statements, beyond Display. */
+export const statementType = { size: 144, lineHeight: 148, weight: 700, tracking: '-0.035em' };
+
+const slide = { width: 1920, height: 1080, margin: 112 };
+const S = { width: slide.width, height: slide.height };
+/** Smallest text on a slide, in slide px. */
+const minText = 42;
 
 /** An artwork of a native size shown at `width` on the page. */
 function shown(art, x, y, width, { outline = false } = {}) {
@@ -15,170 +22,141 @@ function shown(art, x, y, width, { outline = false } = {}) {
   return `<div class="abs" style="left:${x}px;top:${y}px;width:${width}px;height:${height}px;overflow:hidden${outline ? ';box-shadow:0 0 0 1px var(--line)' : ''}"><div style="width:${art.width}px;height:${art.height}px;transform:scale(${scale.toFixed(5)});transform-origin:0 0;position:relative">${art.html}</div></div>`;
 }
 
-/** A 1920 × 1080 statement slide: one statement with its clause number, the logo small. */
-export function statementSlide(kit, { thumbnail = false } = {}) {
-  const { logo, hex } = kit;
-  const m = 96;
-  const textX = 400;
-  const t = statementType;
+/** Presentation cover: Night, a deeper plane and the gradient leaving the bottom-right corner. */
+function coverSlide(kit) {
+  const { logo } = kit;
+  const m = slide.margin;
 
   return {
-    width: 1920,
-    height: 1080,
+    ...S,
     html: `<div class="abs" style="inset:0;background:var(--night)"></div>
-${thumbnail ? '' : logo('horizontal-colour-on-dark', { height: 60, className: 'abs', style: `left:${m}px;top:${m}px` })}
-${clause('03', { x: textX, top: 372, size: t.size, colour: hex('azure'), weight: 400, gap: 0.2 })}
-<h1 class="abs" style="left:${textX - 8}px;top:360px;width:${1920 - textX - m}px;font-size:${t.size}px;line-height:${t.lineHeight}px;font-weight:${t.weight};letter-spacing:${t.tracking};color:var(--snow)">The workflow lives in <span style="color:var(--azure)">your repository.</span></h1>
-${thumbnail ? '' : `<p class="abs" style="left:${textX}px;top:712px;width:1200px;font-size:34px;line-height:46px;color:var(--fog)">Definitions, rules and state stay in Git, next to the code they govern.</p>`}`,
+${rightOf(1060, 'var(--night-surface)', S)}
+${rightOf(1500, ribbonFill(kit, { angle: 150, start: 60, middle: 94, end: 118 }), S)}
+${logo('horizontal-colour-on-dark', { height: 64, className: 'abs', style: `left:${m}px;top:${m}px` })}
+<h1 class="abs" style="left:${m - 8}px;top:452px;width:1300px;font-size:128px;line-height:128px;font-weight:600;letter-spacing:-.045em;color:var(--snow)">Workflows<br>you define.</h1>
+<p class="abs" style="left:${m}px;bottom:${m}px;font-size:${minText}px;line-height:56px;color:var(--fog)">Product overview · 2026</p>`,
   };
 }
 
-/** A 1920 × 1080 content slide: where a Specification stands, on the state rail. */
-export function workflowSlide(kit) {
-  const { logo, hex, context } = kit;
-  const m = 96;
-  const textX = 400;
-  const steps = workflowSteps(context, 'specification');
-
-  return {
-    width: 1920,
-    height: 1080,
-    html: `<div class="abs" style="inset:0;background:var(--paper)"></div>
-${clause('04', { x: textX, top: m + 182, size: 64, colour: hex('nevo-blue'), weight: 400, gap: 0.3 })}
-<h1 class="abs" style="left:${textX - 3}px;top:${m + 176}px;width:1200px;font-size:64px;line-height:72px;font-weight:700;letter-spacing:-.02em;color:var(--ink)">Where a Specification stands</h1>
-<p class="abs" style="left:${textX}px;top:${m + 272}px;width:1400px;font-size:34px;line-height:46px;color:var(--slate)">Each step is defined in the repository. The engine records which one is current.</p>
-${stateRail({
-  steps,
-  current: 5,
-  x: textX + 10,
-  y: 640,
-  width: 1920 - textX - m - 150,
-  node: 22,
-  label: 34,
-  labelWidth: 330,
-  numbered: true,
-  bleedEnd: 1920,
-  stagger: true,
-  colours: {
-    line: hex('line-strong-light'),
-    done: hex('ink'),
-    current: hex('nevo-blue'),
-    ground: hex('paper'),
-    text: hex('ink'),
-    muted: hex('text-secondary-light'),
-  },
-})}
-${logo('horizontal-colour-on-light-accessible', { height: 60, className: 'abs', style: `left:${m}px;bottom:${m}px` })}`,
-  };
-}
-
-/**
- * A 1200 × 675 announcement for social feeds. The state rail shows where the feature lives in
- * the real Task workflow and leaves the card at its left edge.
- */
-export function announcementCard(kit, { icon: iconName, label, title, line, workflow, current }) {
-  const { logo, icon, hex, context } = kit;
-  const fieldWidth = 420;
-  const m = 60;
-  const railY = 548;
-
-  return {
-    width: 1200,
-    height: 675,
-    html: `<div class="abs" style="inset:0;background:var(--paper)"></div>
-<div class="abs" style="right:0;top:0;bottom:0;width:${fieldWidth}px;background:var(--blue);display:flex;align-items:center;justify-content:center">${icon(iconName, { size: 200, colour: hex('paper'), stroke: 1.5 })}</div>
-${logo('horizontal-colour-on-light-accessible', { height: 30, className: 'abs', style: `left:${m}px;top:${m}px` })}
-<p class="abs" style="left:${m}px;top:196px;font-size:18px;line-height:24px;font-weight:600;color:var(--blue)">${h(label)}</p>
-<h1 class="abs" style="left:${m - 4}px;top:232px;width:${1200 - fieldWidth - 2 * m}px;font-size:76px;line-height:80px;font-weight:700;letter-spacing:-.03em;color:var(--ink)">${h(title)}</h1>
-<p class="abs" style="left:${m}px;top:412px;width:${1200 - fieldWidth - 2 * m - 20}px;font-size:20px;line-height:29px;color:var(--slate)">${h(line)}</p>
-${stateRail({
-  steps: workflowSteps(context, workflow),
-  current,
-  x: m + 9,
-  y: railY,
-  width: 1200 - fieldWidth - 2 * m - 120,
-  node: 14,
-  label: 17,
-  bleedStart: m + 9,
-  colours: {
-    line: hex('line-strong-light'),
-    done: hex('ink'),
-    current: hex('nevo-blue'),
-    ground: hex('paper'),
-    text: hex('ink'),
-    muted: hex('text-secondary-light'),
-  },
-})}`,
-  };
-}
-
-/** A 1080 × 1080 announcement on a Nevo Blue ground with the white logo. */
-export function announcementSquare(kit, { icon: iconName, label, title }) {
-  const { logo, icon, hex } = kit;
-  const m = 54;
-
-  return {
-    width: 1080,
-    height: 1080,
-    html: `<div class="abs" style="inset:0;background:var(--blue)"></div>
-<div class="abs" style="left:${m}px;top:${m + 10}px">${icon(iconName, { size: 168, colour: hex('paper'), stroke: 1.5 })}</div>
-<p class="abs" style="left:${m + 6}px;top:540px;font-size:28px;line-height:36px;font-weight:600;color:var(--paper)">${h(label)}</p>
-<h1 class="abs" style="left:${m}px;top:590px;width:${1080 - 2 * m}px;font-size:120px;line-height:120px;font-weight:700;letter-spacing:-.03em;color:var(--paper)">${h(title)}</h1>
-${logo('horizontal-mono-white', { height: 48, className: 'abs', style: `left:${m + 6}px;bottom:${m}px` })}`,
-  };
-}
-
-const note = (title, text) =>
-  `<div style="flex:1;padding-top:14px;border-top:1px solid var(--line)"><p class="h">${h(title)}</p><p class="body" style="margin-top:4px">${h(text)}</p></div>`;
-
-export function applicationsPresentationPage(kit, { number, page: pageNo }) {
-  const slideWidth = span(6);
-  const slideHeight = (slideWidth * 9) / 16;
-  const top = 236;
+/** Statement: the full Nevo Blue ground, one short message, a Deep Blue plane at the right. */
+function statementSlide(kit) {
+  const { logo } = kit;
+  const m = slide.margin;
   const t = statementType;
+  const top = 380;
 
-  return `<section class="pg">
-${folio({ number, title: 'Applications' })}
-<h2 class="abs" style="left:${col(1) - 2}px;top:112px;font-size:40px;line-height:44px;font-weight:600;letter-spacing:-.03em">Presentations</h2>
-<p class="abs lead" style="left:${col(7)}px;top:116px;width:${span(6)}px;font-size:17px;line-height:26px">A slide makes one point. Say it in the headline, large enough to read from the back of the room.</p>
-${shown(statementSlide(kit), col(1), top, slideWidth)}
-${shown(workflowSlide(kit), col(7), top, slideWidth, { outline: true })}
-<p class="abs small" style="left:${col(1)}px;top:${top + slideHeight + 14}px">Statement slide, dark ground, in the statement size.</p>
-<p class="abs small" style="left:${col(7)}px;top:${top + slideHeight + 14}px">Content slide, light ground: the Specification workflow as defined.</p>
-<div class="abs" style="left:${col(1)}px;top:${top + slideHeight + 72}px;width:${span(12)}px;display:flex;gap:24px">
-${note('One dominant message', 'Headline first; a single supporting line at most.')}
-${note('Quiet frame', 'The logo small in a corner and nothing else competing.')}
-${note('One accent', 'Nevo Blue on light grounds, Azure for text on dark grounds.')}
-${note('Statement size', `${t.size} px, ${t.weight}, for short statements. A recommendation beyond Display (64).`)}
-</div>
-${pageNumber(pageNo)}
-</section>`;
+  return {
+    ...S,
+    html: `<div class="abs" style="inset:0;background:var(--blue)"></div>
+${plane(
+  [
+    [edge(1260, top, slide.height), top],
+    [slide.width + 2, top],
+    [slide.width + 2, slide.height + 2],
+    [1260, slide.height + 2],
+  ],
+  'var(--deep-blue)',
+)}
+<h1 class="abs" style="left:${m - 8}px;top:236px;width:1400px;font-size:${t.size}px;line-height:${t.lineHeight}px;font-weight:${t.weight};letter-spacing:${t.tracking};color:var(--paper)">The owner<br>decides.</h1>
+<p class="abs" style="left:${m}px;top:${236 + 2 * t.lineHeight + 48}px;width:1100px;font-size:${minText + 6}px;line-height:64px;color:var(--paper)">Agents propose options and implement approved work.</p>
+${logo('horizontal-mono-white', { height: 56, className: 'abs', style: `left:${m}px;bottom:${m}px` })}`,
+  };
 }
 
-export function applicationsSocialPage(kit, { number, page: pageNo }) {
-  const feature = {
-    icon: 'notebook-pen',
-    label: 'New in Nevo SpecFlow',
-    title: 'Agents can leave notes',
-    line: 'An agent records an issue outside its Task, or an idea, as a note instead of stopping its work.',
-    workflow: 'task',
-    current: 0,
+/** Content: Paper, a headline and three short columns. No planes: content stays quiet. */
+function contentSlide() {
+  const m = slide.margin;
+  const columns = [
+    ['The owner', 'Decides what gets built, and when it is done.'],
+    ['Agents', 'Propose options with a recommendation and implement approved work.'],
+    ['The engine', 'Records where each Specification and Task stands.'],
+  ];
+  const gap = 64;
+  const area = 1560 - m;
+  const width = (area - 2 * gap) / 3;
+
+  return {
+    ...S,
+    html: `<div class="abs" style="inset:0;background:var(--paper)"></div>
+<p class="abs" style="left:${m}px;top:${m}px;font-size:${minText}px;line-height:56px;font-weight:600;color:var(--blue)">How work is shared</p>
+<h1 class="abs" style="left:${m - 4}px;top:${m + 80}px;width:1300px;font-size:88px;line-height:96px;font-weight:700;letter-spacing:-.03em;color:var(--ink)">Three roles, one record.</h1>
+${columns
+  .map(
+    ([title, text], index) =>
+      `<div class="abs" style="left:${m + index * (width + gap)}px;top:520px;width:${width}px;border-top:3px solid var(--ink);padding-top:32px"><p style="font-size:52px;line-height:64px;font-weight:600;letter-spacing:-.015em;color:var(--ink)">${h(title)}</p><p style="margin-top:16px;font-size:${minText}px;line-height:58px;color:var(--slate)">${h(text)}</p></div>`,
+  )
+  .join('')}`,
   };
-  const card = announcementCard(kit, feature);
-  const square = announcementSquare(kit, feature);
-  const available = span(12) - 24;
-  const height = available / (card.width / card.height + 1);
-  const cardWidth = height * (card.width / card.height);
-  const top = 236;
+}
+
+/** Diagram: the Specification workflow as defined, step by step; no planes, the functional register. */
+function diagramSlide(kit) {
+  const { context } = kit;
+  const m = slide.margin;
+  const steps = workflowSteps(context, 'specification');
+  const perRow = 4;
+  const gap = 48;
+  const width = (slide.width - 2 * m - (perRow - 1) * gap) / perRow;
+
+  return {
+    ...S,
+    html: `<div class="abs" style="inset:0;background:var(--snow)"></div>
+<h1 class="abs" style="left:${m - 4}px;top:${m}px;width:1500px;font-size:72px;line-height:84px;font-weight:700;letter-spacing:-.025em;color:var(--ink)">How a Specification moves</h1>
+<p class="abs" style="left:${m}px;top:${m + 104}px;width:1500px;font-size:${minText}px;line-height:56px;color:var(--slate)">Each step is defined in the repository, in this order.</p>
+${steps
+  .map((step, index) => {
+    const row = Math.floor(index / perRow);
+    const column = index % perRow;
+    const last = index === steps.length - 1;
+    const x = m + column * (width + gap);
+    const y = 470 + row * 260;
+
+    return `<div class="abs" style="left:${x}px;top:${y}px;width:${width}px;border-top:4px solid ${last ? 'var(--blue)' : 'var(--ink)'};padding-top:22px">
+<p class="num" style="font-size:${minText}px;line-height:52px;font-weight:600;color:${last ? 'var(--blue)' : 'var(--slate)'}">${String(index + 1).padStart(2, '0')}</p>
+<p style="margin-top:6px;font-size:${minText + 4}px;line-height:56px;font-weight:600;letter-spacing:-.01em;color:var(--ink)">${h(step)}</p></div>`;
+  })
+  .join('')}`,
+  };
+}
+
+export function presentationPage(kit, { number, page: pageNo }) {
+  const slideWidth = 504;
+  const slideHeight = (slideWidth * 9) / 16;
+  const gap = 24;
+  const x1 = page.width - page.margin - slideWidth;
+  const x0 = x1 - gap - slideWidth;
+  const rows = [168, 168 + slideHeight + 48];
+  const slides = [
+    [coverSlide(kit), 'Cover', 'Night, a deeper plane, the gradient at the corner.', false],
+    [
+      statementSlide(kit),
+      'Statement',
+      `Nevo Blue, ${statementType.size} px, one short message.`,
+      false,
+    ],
+    [contentSlide(), 'Content', 'Paper and type only; the grid does the work.', true],
+    [diagramSlide(kit), 'Diagram', 'Functional: no planes, the steps as defined.', true],
+  ];
+
+  const leftWidth = x0 - gap * 2 - col(1);
 
   return `<section class="pg">
 ${folio({ number, title: 'Applications' })}
-<h2 class="abs" style="left:${col(1) - 2}px;top:112px;font-size:40px;line-height:44px;font-weight:600;letter-spacing:-.03em">Announcements</h2>
-<p class="abs lead" style="left:${col(7)}px;top:116px;width:${span(6)}px;font-size:17px;line-height:26px">The news is the headline. One colour field and one icon give the image its weight; the logo stays small.</p>
-${shown(card, col(1), top, cardWidth, { outline: true })}
-${shown(square, col(1) + cardWidth + 24, top, height)}
-<p class="abs small" style="left:${col(1)}px;top:${top + height + 14}px">Social card, 1200 × 675: a Nevo Blue field and the Task workflow on the state rail.</p>
-<p class="abs small" style="left:${col(1) + cardWidth + 24}px;top:${top + height + 14}px">Square, 1080 × 1080, Nevo Blue ground.</p>
-${pageNumber(pageNo)}
+<h2 class="abs" style="left:${col(1) - 2}px;top:${rows[0] - 8}px;font-size:40px;line-height:44px;font-weight:600;letter-spacing:-.03em">Slides</h2>
+<p class="abs" style="left:${col(1)}px;top:${rows[0] + 56}px;width:${leftWidth}px;font-size:16px;line-height:24px">Each kind of slide has its own composition. Planes carry covers and statements; content and diagrams stay quiet.</p>
+<ul class="abs list" style="left:${col(1)}px;top:${rows[1]}px;width:${leftWidth}px;border-bottom:1px solid var(--line)">
+<li><b>Margin</b><br>64 px at 1920 × 1080, or more.</li>
+<li><b>Statement</b><br>${statementType.size} px, for a few words.</li>
+<li><b>Smallest text</b><br>${minText} px, readable from the back.</li>
+</ul>
+${slides
+  .map(([art, title, text, outline], index) => {
+    const x = index % 2 === 0 ? x0 : x1;
+    const y = rows[Math.floor(index / 2)];
+
+    return `${shown(art, x, y, slideWidth, { outline })}<p class="abs small" style="left:${x}px;top:${y + slideHeight + 10}px;width:${slideWidth}px"><b style="color:var(--ink);font-weight:600">${h(title)}</b>&ensp;${h(text)}</p>`;
+  })
+  .join('\n')}
+<div class="pageno">${pageNo}</div>
 </section>`;
 }

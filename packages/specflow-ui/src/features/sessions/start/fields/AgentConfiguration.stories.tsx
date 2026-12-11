@@ -61,7 +61,6 @@ function Configuration({
           item.limits.value.windows = item.limits.value.windows.map((window) => ({
             ...window,
             modelGroup: 'Gemini Models — Extended context and reasoning',
-            resetsAt: new Date(Date.now() + 8 * 86400000).toISOString(),
           }));
         }
       }
@@ -128,30 +127,39 @@ export const KeyboardAndShortViewport: Story = {
   tags: ['contract'],
   args: { initialProvider: 'antigravity', initialModel: 'agy-3' },
   play: async ({ canvas }) => {
+    const original = { width: window.innerWidth, height: window.innerHeight };
+    let resized = false;
     try {
       await browserPage();
       await settleViewport(844, 390);
+      resized = true;
     } catch {
       /* The browser toolbar owns size outside the test runner. */
     }
 
-    const model = await canvas.findByRole('button', { name: 'Model: Gemini 2 Pro' });
-    await userEvent.click(model);
-    const menu = await within(document.body).findByRole('menu', { name: 'Model' });
-    await expect(within(menu).queryByRole('textbox')).toBeNull();
-    await expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(13);
-    await userEvent.keyboard('Gemini 4');
-    await expect(document.activeElement).toHaveTextContent('Gemini 4');
-    await userEvent.keyboard('{Escape}');
-    await expect(model).toHaveFocus();
-    await userEvent.click(canvas.getByRole('button', { name: 'Effort: Domyślny' }));
-    await userEvent.click(
-      await within(document.body).findByRole('menuitemradio', { name: 'high' }),
-    );
-    await expect(canvas.getByRole('button', { name: 'Effort: high' })).toBeVisible();
-    await expect(model).toHaveTextContent('Gemini 2 Pro');
-    await waitFor(() =>
-      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth),
-    );
+    try {
+      const model = await canvas.findByRole('button', { name: 'Wybrany model: Gemini 2 Pro' });
+      await userEvent.click(model);
+      const menu = await within(document.body).findByRole('menu', { name: 'Model' });
+      await expect(within(menu).queryByRole('textbox')).toBeNull();
+      await expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(13);
+      await userEvent.keyboard('Gemini 4');
+      await expect(document.activeElement).toHaveTextContent('Gemini 4');
+      await userEvent.keyboard('{Escape}');
+      await expect(model).toHaveFocus();
+      await userEvent.click(canvas.getByRole('button', { name: 'Effort: Domyślny' }));
+      await userEvent.click(
+        await within(document.body).findByRole('menuitemradio', { name: 'high' }),
+      );
+      await expect(canvas.getByRole('button', { name: 'Effort: high' })).toBeVisible();
+      await expect(model).toHaveTextContent('Gemini 2 Pro');
+      await waitFor(() =>
+        expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth),
+      );
+    } finally {
+      if (resized) {
+        await settleViewport(original.width, original.height);
+      }
+    }
   },
 };

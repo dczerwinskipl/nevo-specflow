@@ -1,10 +1,14 @@
 import { useId, useMemo, type Ref } from 'react';
 import { cn } from '@nevo/ui';
 import { useMessage } from '../../../../i18n/message';
-import { ChoiceTile, ChoiceTileGroup } from '../../../../shared/controls/ChoiceTile';
+import {
+  ChoiceTile,
+  ChoiceTileGroup,
+  type ChoiceTileProps,
+} from '../../../../shared/controls/ChoiceTile';
 import { useNow } from '../../../../shared/operations/panel/relativeTime';
 import { SessionProviderIcon } from '../../shared/SessionProviderIcon';
-import { AgentTileLimits, type AgentTileStackAt } from '../../limits/AgentTileLimits';
+import { AgentTileLimits } from '../../limits/AgentTileLimits';
 import {
   selectLimitWindows,
   type LimitsReading,
@@ -17,14 +21,14 @@ import { AgentStatusGlyph, agentStatusText } from '../diagnostics/agentStatus';
 
 /**
  * Which agent runs the new Session: a radio group of compact cards (`ChoiceTile` `compact`: the
- * 28 px logo, the name over the short status, a fixed check slot). The provider is fixed for the
+ * 28 px logo, name and short status, without a trailing selection slot). The provider is fixed for the
  * life of a Session, so the Composer never offers this choice. Unavailable agents stay listed,
  * greyed out, but cannot be chosen; why, and how to fix it, is said once under the cards.
  *
  * With `limits` each available agent's tile also shows its account's limits (`AgentTileLimits`),
  * read while the picker is shown (`useProviderLimits`) and matched to the catalogue by provider id.
- * From the group's multi-column breakpoint a tile is a column (header, status, then the limits
- * stacked); below it (one tile per row, every phone) a row with the bars side by side.
+ * Quota rows share duration slots and caption heights across the collection. When the metadata
+ * cannot fit beside a label, the entire collection moves it below the labels.
  */
 export function AgentPicker({
   limits,
@@ -95,7 +99,7 @@ function AgentTiles({
     providers.length >= 5 && '@2xl:grid-cols-3',
   );
   // The breakpoint from which the group has more than one column (see `columns`).
-  const stackAt: AgentTileStackAt | undefined =
+  const stackAt: ChoiceTileProps['stackAt'] =
     providers.length === 3 ? '2xl' : providers.length > 1 ? 'lg' : undefined;
 
   return (
@@ -141,7 +145,7 @@ function AgentTile({
   windowSeconds: readonly number[];
   layout: AgentLimitLayout;
   now: number;
-  stackAt: AgentTileStackAt | undefined;
+  stackAt: ChoiceTileProps['stackAt'];
 }) {
   const text = useMessage();
   const limitsId = useId();

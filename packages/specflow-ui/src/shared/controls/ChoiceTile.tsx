@@ -58,8 +58,8 @@ export interface ChoiceTileProps {
   readonly iconClassName?: string;
   /**
    * `compact`: a short list of named choices (the agent picker): a 28 px mark centred on the left
-   * (greyed out while unavailable), the title over a one-line description without a trailing slot, 72 px
-   * high without `limits` in both layouts; from `stackAt` a column (see there). `meta` and `note` are not shown.
+   * (greyed out while unavailable), with title and status sharing the header and no trailing slot.
+   * The header stacks its status in narrower columns (see `stackAt`). `meta` and `note` are not shown.
    */
   readonly size?: 'default' | 'compact';
   /**
@@ -71,14 +71,14 @@ export interface ChoiceTileProps {
   readonly limitsDescriptionId?: string;
   /**
    * `compact` only: from this container breakpoint (the group's multi-column one) the tile is a
-   * column: the mark beside the title with the description under both.
+   * narrow column: the description sits below the title; wide columns restore the inline status.
    */
   readonly stackAt?: 'lg' | '2xl';
 }
 
 /**
- * Placement of a `compact` tile's parts: the row layout (the mark centred on the
- * title and description), then the column layout from `stackAt`. Static strings for Tailwind.
+ * Placement of a `compact` header: its mark stays centred on the whole title/status group.
+ * Static strings keep the container-driven status composition visible to Tailwind.
  */
 const compactPlacement = {
   none: '',

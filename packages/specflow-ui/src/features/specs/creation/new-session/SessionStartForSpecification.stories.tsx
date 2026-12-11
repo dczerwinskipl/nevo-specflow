@@ -111,7 +111,7 @@ async function pick(canvas: Canvas, field: string, option: string | RegExp) {
   const paired = field === 'Model' || field === 'Effort';
   await userEvent.click(
     await canvas.findByRole(paired ? 'button' : 'combobox', {
-      name: paired ? new RegExp(`^${field}:`) : field,
+      name: paired ? new RegExp(`^${field === 'Model' ? 'Wybrany model' : field}:`) : field,
     }),
   );
   await userEvent.click(
@@ -140,7 +140,7 @@ export const Open: Story = {
     await expect(await canvas.findByRole('form', { name: 'Rozpocznij sesję' })).toBeVisible();
     await expect(canvas.queryByRole('heading', { name: 'Rozpocznij sesję' })).toBeNull();
     // The three field rows exist before a model is chosen; Effort and Work mode wait for it.
-    await expect(canvas.getByRole('button', { name: /^Model:/ })).toBeEnabled();
+    await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toBeEnabled();
     await expect(canvas.getByRole('button', { name: /^Effort:/ })).toBeDisabled();
     await expect(canvas.getByRole('button', { name: /^Effort:/ })).toHaveTextContent('Domyślny');
     const modes = canvas.getByRole('radiogroup', { name: 'Tryb pracy' });
@@ -200,7 +200,7 @@ export const AntigravityLongModelList: Story = {
   play: async ({ canvas }) => {
     await settle();
     await expect(await canvas.findByRole('radio', { name: /Antigravity/ })).toBeChecked();
-    const model = canvas.getByRole('button', { name: /^Model:/ });
+    const model = canvas.getByRole('button', { name: /^Wybrany model:/ });
     await expect(model.tagName).toBe('BUTTON');
     await userEvent.click(model);
     await expect(await body().findAllByRole('menuitemradio')).toHaveLength(13);
@@ -225,7 +225,7 @@ export const Starting: Story = {
   play: async ({ canvas }) => {
     await settle();
     await expect(await canvas.findByRole('button', { name: 'Rozpoczynanie…' })).toBeDisabled();
-    await expect(canvas.getByRole('button', { name: /^Model:/ })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toBeDisabled();
     await expect(provider(canvas, /Claude/)).toBeDisabled();
     await expect(composer(canvas)).toBeDisabled();
     await expect(inContext(canvas, 'claude model A')).toBe(true);
@@ -321,7 +321,7 @@ export const StartFailed: Story = {
       'Nie udało się rozpocząć sesji',
     );
     await expect(provider(canvas, /Claude/)).toBeChecked();
-    await expect(canvas.getByRole('button', { name: /^Model:/ })).toHaveTextContent(
+    await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toHaveTextContent(
       'claude model A',
     );
     await expect(startButton(canvas)).toBeEnabled();
@@ -486,7 +486,7 @@ export const AllocationFails: Story = {
     await userEvent.click(startButton(canvas));
     await expect(await canvas.findByRole('alert')).toBeVisible();
     await expect(provider(canvas, /Codex/)).toBeChecked();
-    await expect(canvas.getByRole('button', { name: /^Model:/ })).toHaveTextContent(
+    await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toHaveTextContent(
       'codex model A',
     );
     await expect(canvas.queryByText('Nadawanie nazwy…')).toBeNull();
@@ -508,7 +508,7 @@ export const UnknownOutcome: Story = {
     await pick(canvas, 'Model', 'codex model A');
     await userEvent.click(startButton(canvas));
     await expect(await canvas.findByRole('button', { name: 'Sprawdź wynik' })).toBeEnabled();
-    await expect(canvas.getByRole('button', { name: /^Model:/ })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toBeDisabled();
     await expect(provider(canvas, /Codex/)).toBeDisabled();
     await expect(
       canvas.getByText('Operacja jest zachowana pod tym samym identyfikatorem.'),
@@ -555,7 +555,7 @@ export const NarrowStartFlow: Story = {
     await settle(375, 812);
     await pick(canvas, 'Model', 'codex model A');
     // The model and the work mode fields fit the 375 px column.
-    const model = canvas.getByRole('button', { name: /^Model:/ });
+    const model = canvas.getByRole('button', { name: /^Wybrany model:/ });
     await expect(model.getBoundingClientRect().right).toBeLessThanOrEqual(375);
     const modes = canvas.getByRole('radiogroup', { name: 'Tryb pracy' });
     await expect(modes.getBoundingClientRect().right).toBeLessThanOrEqual(375);

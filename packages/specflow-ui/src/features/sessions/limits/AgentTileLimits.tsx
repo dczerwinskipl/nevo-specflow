@@ -14,13 +14,6 @@ import {
 import type { LimitWindowSelection, ShownLimitWindow } from './limitWindows';
 import type { AgentLimitLayout } from './useAgentLimitLayout';
 
-/**
- * The tile's layout switch, by container width: from the agent group's multi-column breakpoint
- * (`@lg` or `@2xl`) a tile is a narrow column and its bars stack; below it (one tile per row, every
- * phone) the bars sit side by side. Static class strings for Tailwind.
- */
-export type AgentTileStackAt = 'lg' | '2xl';
-
 /** The reset time an agent tile shows: from 90% used, when known and still ahead. */
 function tileResetTime(entry: ShownLimitWindow, locale: string, now: number) {
   return entry.nearLimit && entry.resetsAt
@@ -47,7 +40,7 @@ function spokenWindow(entry: ShownLimitWindow, reset: string | undefined, t: TFu
 /**
  * A provider account's limits on its agent tile (full-session.md "Starting a Session"): the windows
  * `selectLimitWindows` chose (the Context panel's rule), each as a short label ("5 h", "Gemini
- * Models · 7 d"), the percent coloured by its tier and a bar; from 90% the reset time joins the
+ * Models · 7 d"), a neutral percent and a semantic bar; from 90% the reset time joins the
  * percent line when known. Information only: an exhausted limit never blocks the choice.
  *
  * The visible parts are hidden from screen readers; `descriptionId` is one sentence per window

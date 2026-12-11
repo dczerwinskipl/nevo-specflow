@@ -64,7 +64,7 @@ async function pick(canvas: Canvas, field: string, option: string | RegExp) {
   const paired = field === 'Model' || field === 'Effort';
   await userEvent.click(
     await canvas.findByRole(paired ? 'button' : 'combobox', {
-      name: paired ? new RegExp(`^${field}:`) : field,
+      name: paired ? new RegExp(`^${field === 'Model' ? 'Wybrany model' : field}:`) : field,
     }),
   );
   await userEvent.click(
@@ -95,7 +95,7 @@ export const ManagedInSpecification: Story = {
     await expect(canvas.getByRole('button', { name: /Środowisko/ })).toBeVisible();
     await expect(canvas.queryByRole('button', { name: /Przekazania/ })).toBeNull();
     await expect(canvas.getByText('nie wybrano modelu')).toBeVisible();
-    await expect(canvas.getByRole('button', { name: /^Model:/ })).toBeEnabled();
+    await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toBeEnabled();
     await expect(canvas.getByRole('button', { name: /^Effort:/ })).toBeDisabled();
     // The optional name: no switch, the placeholder says what it is called otherwise.
     await expect(canvas.queryByRole('switch')).toBeNull();
@@ -159,7 +159,7 @@ export const ProviderWithoutModels: Story = {
   play: async ({ canvas }) => {
     await settle();
     await expect(await canvas.findByText('Domyślny dostawcy')).toBeVisible();
-    await expect(canvas.queryByRole('button', { name: /^Model:/ })).toBeNull();
+    await expect(canvas.queryByRole('button', { name: /^Wybrany model:/ })).toBeNull();
     await expect(canvas.queryByRole('button', { name: /^Effort:/ })).toBeNull();
     // Nothing to wait for: the work mode is decided and Start is possible.
     await expect(canvas.getByRole('radio', { name: 'Agent' })).toBeChecked();
@@ -174,7 +174,7 @@ export const ManagedAntigravityLongModelList: Story = {
   play: async ({ canvas }) => {
     await settle();
     await expect(await canvas.findByRole('radio', { name: /Antigravity/ })).toBeChecked();
-    const model = canvas.getByRole('button', { name: /^Model:/ });
+    const model = canvas.getByRole('button', { name: /^Wybrany model:/ });
     await expect(model.tagName).toBe('BUTTON');
     await userEvent.click(model);
     await expect(await body().findAllByRole('menuitemradio')).toHaveLength(13);
@@ -239,7 +239,7 @@ export const ManagedProviderCliNotFound: Story = {
     await expect(howToFix(canvas)).toBeVisible();
     // The rest of the form is unchanged: the agent chosen, its settings and the form's last row.
     await expect(canvas.getByRole('radio', { name: /Claude/ })).toBeChecked();
-    await expect(canvas.getByRole('button', { name: /^Model:/ })).toBeEnabled();
+    await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toBeEnabled();
     await expect(startButton(canvas)).toBeDisabled();
   },
 };
@@ -479,7 +479,7 @@ export const ManagedStarting: Story = {
   play: async ({ canvas }) => {
     await settle();
     await expect(await canvas.findByRole('button', { name: 'Rozpoczynanie…' })).toBeDisabled();
-    await expect(canvas.getByRole('button', { name: /^Model:/ })).toBeDisabled();
+    await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toBeDisabled();
     await expect(canvas.getByRole('radio', { name: /Claude/ })).toBeDisabled();
   },
 };
@@ -504,7 +504,9 @@ export const ManagedStartFailed: Story = {
       'Nie udało się rozpocząć sesji',
     );
     await expect(canvas.getByRole('radio', { name: /Claude/ })).toBeChecked();
-    await expect(canvas.getByRole('button', { name: /^Model:/ })).toHaveTextContent('Claude Haiku');
+    await expect(canvas.getByRole('button', { name: /^Wybrany model:/ })).toHaveTextContent(
+      'Claude Haiku',
+    );
     await expect(startButton(canvas)).toBeEnabled();
   },
 };

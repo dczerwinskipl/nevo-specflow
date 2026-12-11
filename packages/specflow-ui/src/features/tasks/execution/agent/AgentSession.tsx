@@ -161,8 +161,8 @@ export function ContinuedSession({
 }
 
 /**
- * A new Session's agent in the dialog: the start screen's agent tiles and the Composer's model
- * picker, preselected from the agent role's settings, or that no agent and model are chosen yet.
+ * A new Session's agent in the dialog: the shared start configuration, preselected from the
+ * agent role's settings, or an explicit indication that no agent and model are chosen yet.
  */
 export function AgentSession({
   mode,

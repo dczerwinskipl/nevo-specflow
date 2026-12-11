@@ -1299,8 +1299,19 @@ const OutlineStepSchema = Type.Object({
 });
 
 /**
+ * A declared step of the outline: its id, title, 1-based declared position and kind (`work`: an
+ * agent or a person works on it; `wait`: the run waits for the Specification's Tasks). What the
+ * steps mean for a client (for example a phase) is its presentation, never a field here.
+ */
+const OutlineDeclaredStepSchema = Type.Object({
+  ...OutlineStepSchema.properties,
+  kind: Type.Union([Type.Literal('work'), Type.Literal('wait')]),
+});
+
+/**
  * Where a run stands among its workflow's steps, in declared order (display facts; a workflow may
- * loop or branch, so this is no execution order). `current`: the step the run is at (absent before
+ * loop or branch, so this is no execution order). `steps`: every declared step in declared order,
+ * with its kind. `current`: the step the run is at (absent before
  * the first start and once it ended); `next`: the one step every transition of `current` leads
  * to, absent when one of them ends the run or they lead to several steps (the entry step before the
  * first start); `tasksStep`: the first step that declares `produces: tasks`, only while following
@@ -1308,6 +1319,7 @@ const OutlineStepSchema = Type.Object({
  */
 export const WorkflowOutlineSchema = Type.Object({
   stepCount: Type.Integer({ minimum: 0 }),
+  steps: array(OutlineDeclaredStepSchema),
   current: Type.Optional(OutlineStepSchema),
   next: Type.Optional(OutlineStepSchema),
   tasksStep: Type.Optional(OutlineStepSchema),

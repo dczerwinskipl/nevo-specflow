@@ -279,6 +279,7 @@ export async function workspaceResponse(
         state: 'available',
         data: {
           activeWorks: [],
+          recentResults: { items: [], hasMore: false },
           completed: empty ? 0 : 1,
           total: empty ? 0 : 5,
           attention: [],

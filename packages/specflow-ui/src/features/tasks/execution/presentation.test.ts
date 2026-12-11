@@ -1,6 +1,10 @@
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
-import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type {
+  GateStatus,
+  WorkflowActionProjection,
+  WorkflowOutline,
+} from '@nevo/specflow-contracts/workflow';
 import {
   actorLabel,
   attemptLine,
@@ -13,6 +17,9 @@ import {
   stepGoal,
   stepTrack,
 } from './presentation';
+
+/** The outline's declared steps, which these cases do not read. */
+const NO_STEPS: WorkflowOutline['steps'] = [];
 
 const t = ((key: string) => (key === 'workflowExecution.actor.you' ? 'you' : key)) as TFunction;
 
@@ -72,16 +79,23 @@ describe('progress line', () => {
 
   it('names the position and the next step', () => {
     expect(
-      progressLine(echo, { stepCount: 7, current: step(2, 'Write'), next: step(3, 'Design') }),
+      progressLine(echo, {
+        stepCount: 7,
+        steps: NO_STEPS,
+        current: step(2, 'Write'),
+        next: step(3, 'Design'),
+      }),
     ).toBe('workflowExecution.now.progressNext {"position":2,"total":7,"next":"Design"}');
-    expect(progressLine(echo, { stepCount: 7, current: step(7, 'Accept') })).toBe(
+    expect(progressLine(echo, { stepCount: 7, steps: NO_STEPS, current: step(7, 'Accept') })).toBe(
       'workflowExecution.now.progress {"position":7,"total":7}',
     );
   });
 
   it('says nothing before the first start and once the run ended', () => {
-    expect(progressLine(echo, { stepCount: 7, next: step(1, 'Gather') })).toBeUndefined();
-    expect(progressLine(echo, { stepCount: 7 })).toBeUndefined();
+    expect(
+      progressLine(echo, { stepCount: 7, steps: NO_STEPS, next: step(1, 'Gather') }),
+    ).toBeUndefined();
+    expect(progressLine(echo, { stepCount: 7, steps: NO_STEPS })).toBeUndefined();
     expect(progressLine(echo, undefined)).toBeUndefined();
   });
 });
@@ -111,7 +125,12 @@ describe('step track', () => {
   it('places the current step', () => {
     expect(
       stepTrack(key, {
-        outline: { stepCount: 7, current: step(4, 'Break'), next: step(5, 'Review') },
+        outline: {
+          stepCount: 7,
+          steps: NO_STEPS,
+          current: step(4, 'Break'),
+          next: step(5, 'Review'),
+        },
         position: { kind: 'ready', next: { step: { id: 's4', title: 'Break', kind: 'work' } } },
       } as TrackInput),
     ).toMatchObject({ position: { state: 'current', step: 4 }, total: 7 });
@@ -120,19 +139,19 @@ describe('step track', () => {
   it('outlines the first step before the start, fills a completed run, skips an abandoned one', () => {
     expect(
       stepTrack(key, {
-        outline: { stepCount: 7, next: step(1, 'Gather') },
+        outline: { stepCount: 7, steps: NO_STEPS, next: step(1, 'Gather') },
         position: { kind: 'not-started', preview: { firstStepTitle: 'Gather' } },
       } as TrackInput)?.position,
     ).toEqual({ state: 'not-started' });
     expect(
       stepTrack(key, {
-        outline: { stepCount: 7 },
+        outline: { stepCount: 7, steps: NO_STEPS },
         position: { kind: 'terminal', outcome: 'completed' },
       })?.position,
     ).toEqual({ state: 'completed' });
     expect(
       stepTrack(key, {
-        outline: { stepCount: 7 },
+        outline: { stepCount: 7, steps: NO_STEPS },
         position: { kind: 'terminal', outcome: 'abandoned' },
       }),
     ).toBeUndefined();

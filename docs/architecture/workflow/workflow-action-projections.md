@@ -41,7 +41,7 @@ The Engine owns workflow definitions, pinned revisions, runs, transitions, gates
 ### Run position and next-step certainty
 
 - **Projection:** subject, pinned workflow (or start candidate), `not-started`/`ready`/`active`/`waiting`/`blocked`/`terminal` position, last handoff, allowed actions and terminal abandonment attribution.
-- **Outline:** `stepCount` and 1-based step positions follow the **definition**, not runtime progress; runs can branch or loop.
+- **Outline:** `stepCount` and 1-based step positions follow the **definition**, not runtime progress; runs can branch or loop. `steps` lists every declared step in declared order with its `kind` (`work` | `wait`) and position; the Engine derives no phase from it (phases, such as preparation before the one wait step, are UI presentation and never derived from step names).
 - **Certainty:** `current` is absent before start/after terminal. `next` exists only if all possible transitions reach the same step; before start it is the entry. `tasksStep` is the first certainly reachable `produces:tasks` step without branch/terminal edge.
 
 ### Agent option, agent attempt and project hold

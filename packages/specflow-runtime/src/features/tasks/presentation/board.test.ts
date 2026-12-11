@@ -202,6 +202,7 @@ describe('the Overview tasks section', () => {
                     actor: { class: 'human', details: { actorId: 'local:ann', trust: 'local' } },
                   },
                 ],
+                returns: [],
               },
             },
           }

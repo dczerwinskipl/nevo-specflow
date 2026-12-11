@@ -15,6 +15,7 @@ const literals = <const T extends readonly string[]>(values: T) =>
   Type.Unsafe<T[number]>(Type.Union(values.map((value) => Type.Literal(value))));
 export * from '../../tasks';
 export * from '../../documents';
+export * from './attention-placement';
 
 const IdSchema = Type.String({
   minLength: 1,
@@ -276,6 +277,95 @@ export const ActiveWorkSchema = Type.Object(
   { additionalProperties: false },
 );
 export type ActiveWork = Static<typeof ActiveWorkSchema>;
+
+/** At most this many items `recentResults` returns. */
+export const WORKSPACE_RECENT_RESULTS_LIMIT = 10;
+const StepRefSchema = Type.Object(
+  { id: Type.String({ minLength: 1 }), title: Type.String() },
+  { additionalProperties: false },
+);
+/** Who worked on or decided a result: the agent (as the attempt recorded it) or a person. */
+const RecentResultActorSchema = Type.Union([ActiveWorkAgentSchema, ActiveWorkPersonSchema]);
+/**
+ * One completed result of the Specification's or one of its Tasks' workflow: an attempt of a work
+ * step that ended with a transition whose confirmation is absent, `confirmed` or `rejected` (a
+ * result pending confirmation, wait-step attempts, returned, abandoned and taken-over attempts, and
+ * owner returns are never items).
+ *
+ * - `step`: the attempt's step (its title is the step id when the pinned definition is missing);
+ * - `at`: the confirmation's time when one was decided, otherwise when the attempt ended;
+ * - `transition`: the transition taken, its label (absent when the pinned definition is missing)
+ *   and the definition's `result` as recorded (`pass`, `fail`); no tone: presentation is the client's;
+ * - `target`: where the result handed the work: the step (with its title) or the end its
+ *   transition leads to; for a rejected result, the attempt's own step, where the run went back;
+ * - `actor`: the agent (provider, model, their titles, effort) or the person (`actorId`);
+ * - `sessionId`: an agent attempt's Session; absent when it has none or the caller may not view it;
+ * - `hasFeedback`: the outcome carries feedback, or the rejection does.
+ */
+export const RecentResultSchema = Type.Object(
+  {
+    subject: Type.Union([
+      Type.Object({ kind: Type.Literal('specification') }, { additionalProperties: false }),
+      Type.Object(
+        { kind: Type.Literal('task'), taskId: TaskIdSchema, taskTitle: Type.String() },
+        { additionalProperties: false },
+      ),
+    ]),
+    step: StepRefSchema,
+    attempt: Type.Integer({ minimum: 1 }),
+    sequence: Type.Integer({ minimum: 1 }),
+    at: Type.String({ minLength: 1, maxLength: 40 }),
+    transition: Type.Object(
+      {
+        id: Type.String({ minLength: 1 }),
+        label: Type.Optional(Type.String()),
+        result: Type.Optional(Type.String({ minLength: 1, maxLength: 64 })),
+      },
+      { additionalProperties: false },
+    ),
+    target: Type.Union([
+      Type.Object(
+        { kind: Type.Literal('step'), step: StepRefSchema },
+        { additionalProperties: false },
+      ),
+      Type.Object(
+        {
+          kind: Type.Literal('terminal'),
+          outcome: Type.Union([Type.Literal('completed'), Type.Literal('abandoned')]),
+        },
+        { additionalProperties: false },
+      ),
+    ]),
+    confirmation: Type.Optional(
+      Type.Object(
+        {
+          state: Type.Union([Type.Literal('confirmed'), Type.Literal('rejected')]),
+          at: Type.String({ minLength: 1, maxLength: 40 }),
+          actor: RecentResultActorSchema,
+        },
+        { additionalProperties: false },
+      ),
+    ),
+    actor: RecentResultActorSchema,
+    sessionId: Type.Optional(SessionIdSchema),
+    hasFeedback: Type.Boolean(),
+  },
+  { additionalProperties: false },
+);
+export type RecentResult = Static<typeof RecentResultSchema>;
+/**
+ * The newest completed results across the Specification and its Tasks, newest first by `at`; ties:
+ * the Specification before Tasks, then Task id ascending, then the run's `sequence` descending.
+ * `hasMore`: older results exist than `items` holds.
+ */
+export const RecentResultsSchema = Type.Object(
+  {
+    items: Type.Array(RecentResultSchema, { maxItems: WORKSPACE_RECENT_RESULTS_LIMIT }),
+    hasMore: Type.Boolean(),
+  },
+  { additionalProperties: false },
+);
+export type RecentResults = Static<typeof RecentResultsSchema>;
 const ChangesSchema = Type.Object({
   base: Type.Array(Type.String()),
   uncommitted: Type.Array(Type.String()),
@@ -301,6 +391,11 @@ const TaskCollectionSchema = Type.Object({
    * that needs the owner always has its Requires attention item.
    */
   activeWorks: Type.Array(ActiveWorkSchema),
+  /**
+   * The newest completed results of the Specification and its Tasks (Last completed), composed
+   * from the same reading as the rest of the section, so they never disagree with it.
+   */
+  recentResults: RecentResultsSchema,
 });
 const DocumentCollectionSchema = Type.Object({
   items: Type.Array(WorkspaceDocumentSchema),

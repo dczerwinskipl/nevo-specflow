@@ -30,6 +30,7 @@ function basis(): InspectionBasis {
         actor: { class: 'agent', details: { provider: 'claude', sessionId: 'session-10' } },
       },
     ],
+    returns: [],
   };
   const inspection = {
     specId: SPEC,

@@ -1,4 +1,7 @@
-import type { WorkspaceAttention } from '@nevo/specflow-contracts/specs/workspace';
+import {
+  attentionPlacementOf,
+  type WorkspaceAttention,
+} from '@nevo/specflow-contracts/specs/workspace';
 import { SessionCapabilities } from '@nevo/specflow-contracts/sessions';
 
 import type { RequestAuthorization } from '../../../auth';
@@ -69,9 +72,10 @@ export function permittedSessionInput(
 /**
  * A list row with the Overview's other Requires attention items added to its workflow's (dogfood
  * round 5, D9): the Sessions that wait for the owner's input and the interrupted or unknown agent
- * attempts (the Specification's own and its Tasks'). The count is all of them; the first item is the one the Overview lists first (by
- * priority, then in its order: a broken Task, a Session that waits for input, the workflow's items,
- * the attempts' items). A row whose workflow cannot be read stays as it is. Pure.
+ * attempts (the Specification's own and its Tasks'). The count is all of them; the lead item is the
+ * first the Overview shows as Needs you (`attentionPlacementOf`), else the first, in the Overview's
+ * Needs you order: the attempts' items (its attempt rows) first, then by priority a broken Task, a
+ * Session that waits for input and the workflow's items. A row whose workflow cannot be read stays as it is. Pure.
  */
 export function withRowAttention(
   spec: CurrentSpecRecord,
@@ -90,12 +94,18 @@ export function withRowAttention(
   const own = spec.attention;
   const session = added.sessions[0];
   const attempt = added.attempts[0];
+  // The Overview's Needs you order (attempt rows before attention rows), then the workspace's
+  // attention order (a broken Task, a Session that waits for input, the workflow's items); the lead
+  // is the first the Overview shows as Needs you, else the first of them.
+  const ordered = [
+    attempt ? { first: attempt } : undefined,
+    own?.first.priority === 'critical' ? own : undefined,
+    session ? { first: session } : undefined,
+    own,
+  ].filter((candidate) => candidate !== undefined);
   const attention =
-    own?.first.priority === 'critical'
-      ? own
-      : session
-        ? { first: session }
-        : (own ?? (attempt ? { first: attempt } : undefined));
+    ordered.find((candidate) => attentionPlacementOf(candidate.first) === 'needs-you') ??
+    ordered[0];
 
   return {
     ...spec,

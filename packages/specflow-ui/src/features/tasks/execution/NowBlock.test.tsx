@@ -3,7 +3,7 @@ import { QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type { WorkflowActionProjection, WorkflowOutline } from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
@@ -17,6 +17,9 @@ import { NowBlock } from './NowBlock';
 import { WorkflowNow } from './WorkflowNow';
 import type { NowLinks } from './StartBlockerLines';
 import type { FeedbackRef } from './feedback/feedbackRef';
+
+/** The outline's declared steps, which these cases do not read. */
+const NO_STEPS: WorkflowOutline['steps'] = [];
 
 afterEach(() => {
   cleanup();
@@ -63,6 +66,7 @@ function renderNow(ui: ReactNode, start: WorkflowExecutionApi['start'] = vi.fn(n
 
 const outline = (position: number, title: string) => ({
   stepCount: 7,
+  steps: NO_STEPS,
   current: { step: 'breakdown', title, position },
   next: { step: 'review', title: 'Review the breakdown', position: position + 1 },
 });

@@ -22,6 +22,7 @@ export function createWorkspaceIntegrationApi(): SpecificationApi {
         state: 'available',
         data: {
           activeWorks: [],
+          recentResults: { items: [], hasMore: false },
           groups: [
             {
               id: 'implementation',

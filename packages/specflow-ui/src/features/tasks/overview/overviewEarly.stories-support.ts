@@ -105,6 +105,11 @@ const outlineStep = (index: number) => ({
   position: index + 1,
 });
 const tasksStep = outlineStep(3);
+/** Every declared step with its kind: Implement is the wait step. */
+const outlineSteps = steps.map((entry, index) => ({
+  ...outlineStep(index),
+  kind: entry.id === 'implementation' ? ('wait' as const) : ('work' as const),
+}));
 /** The Tasks the breakdown created exist from that scenario on. */
 const withTasks = (scenario: EarlyScenario): boolean =>
   scenario === 'tasks-created' || scenario === 'waiting' || scenario === 'completed';
@@ -231,7 +236,7 @@ function earlyFixture(scenario: EarlyScenario): FixtureProjection {
         createTask: { kind: 'unavailable', reason: 'specification-ended' },
         exit: { close: { kind: 'allowed' }, abandon: { kind: 'unavailable', reason: 'ended' } },
       },
-      outline: { stepCount: steps.length },
+      outline: { stepCount: steps.length, steps: outlineSteps },
     };
   }
 
@@ -255,12 +260,17 @@ function earlyFixture(scenario: EarlyScenario): FixtureProjection {
         exit: { close: { kind: 'allowed' }, abandon: { kind: 'unavailable', reason: 'ended' } },
       },
       // Once the run ended the outline names no step: the track is not shown.
-      outline: { stepCount: steps.length },
+      outline: { stepCount: steps.length, steps: outlineSteps },
     };
   }
 
   if (notStarted(scenario)) {
-    const outline: WorkflowOutline = { stepCount: steps.length, next: outlineStep(0), tasksStep };
+    const outline: WorkflowOutline = {
+      stepCount: steps.length,
+      steps: outlineSteps,
+      next: outlineStep(0),
+      tasksStep,
+    };
 
     return {
       subject,
@@ -301,6 +311,7 @@ function earlyFixture(scenario: EarlyScenario): FixtureProjection {
   const index = activeIndex[scenario];
   const outline: WorkflowOutline = {
     stepCount: steps.length,
+    steps: outlineSteps,
     current: outlineStep(index),
     next: outlineStep(index + 1),
     // The steps run in a line: past the producing step the Engine claims no Tasks step.
@@ -519,6 +530,7 @@ export async function earlyWorkspace(
         state: 'available',
         data: {
           activeWorks: [],
+          recentResults: { items: [], hasMore: false },
           groups:
             tasks.length > 0
               ? [

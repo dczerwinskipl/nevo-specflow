@@ -36,6 +36,17 @@ actor), the actor (agent provider, model, their titles and effort, or the person
 agent attempt's `sessionId` (omitted when the caller may not view the Session) and `hasFeedback`.
 Which records count and their order are stated in the composition document below.
 
+## Sessions section
+
+`sections.sessions.items` lists at most 100 non-archived associated Sessions, most recent activity
+first: each row's `lastActivityAt` (ties by creation order, newest first), the same value and order
+as the Session list's `order=activity`
+([activity order](../../architecture/ai/session-association-and-list.md#activity-order)). `hasMore`
+reports more. `updatedAt` stays the Session's last update (it also moves on rename, archive and
+unarchive). The activity history's `session_started` events keep their own chronology: they are the
+100 newest associated non-archived Sessions by creation, also when more than 100 exist and their
+activity order differs.
+
 For identity, source selection, partial failures, authorization and freshness, see
 [Specification Workspace composition](../../architecture/runtime/specification-workspace-composition.md).
 For individual resources use [Task API](task-reads.md),

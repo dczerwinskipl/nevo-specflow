@@ -46,6 +46,8 @@ export interface WorkspaceSessionRecord {
   readonly modelTitle?: string;
   readonly effort?: string;
   readonly updatedAt: string;
+  /** The last meaningful activity; the section is ordered by it. */
+  readonly lastActivityAt: string;
 }
 export interface WorkspaceAttentionRecord {
   readonly id: string;

@@ -60,6 +60,8 @@ export interface SessionSummary {
   /** The agent step attempt an agent step Session was made for (its title and facts lines). */
   readonly agentStep?: AgentStepOrigin;
   readonly updatedAt?: string;
+  /** The last meaningful activity: the row's age and the workspace Sessions order. */
+  readonly lastActivityAt?: string;
   /**
    * The agent: ids from the Session, display titles resolved by the Runtime. Every workspace row
    * carries `providerId`; only the navigator, which never names the agent, reads summaries

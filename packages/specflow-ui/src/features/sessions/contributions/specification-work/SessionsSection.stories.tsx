@@ -14,7 +14,7 @@ const attention: SessionSummary = {
   activityCode: 'attention',
   activity: { label: '', tone: 'attention', icon: 'triangle-alert' },
   taskCount: 3,
-  updatedAt: minutesAgo(5),
+  lastActivityAt: minutesAgo(5),
   providerId: 'claude',
   providerTitle: 'Claude',
   modelId: 'claude-opus-4-1',

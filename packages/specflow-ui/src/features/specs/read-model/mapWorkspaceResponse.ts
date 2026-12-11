@@ -80,6 +80,7 @@ export function mapWorkspaceResponse(
     navigationStatus: session.status,
     taskCount: session.taskIds.length,
     updatedAt: session.updatedAt,
+    lastActivityAt: session.lastActivityAt,
     providerId: session.providerId,
     ...(session.providerTitle ? { providerTitle: session.providerTitle } : {}),
     ...(session.modelId ? { modelId: session.modelId } : {}),

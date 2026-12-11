@@ -296,6 +296,7 @@ function Connected({
                       taskIds: [],
                       providerId: 'codex',
                       updatedAt: '2026-10-01T12:00:00.000Z',
+                      lastActivityAt: '2026-10-01T12:00:00.000Z',
                     },
                   ],
                   attention: [],

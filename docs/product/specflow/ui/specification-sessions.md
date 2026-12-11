@@ -43,16 +43,19 @@ A row above the list holds the collection control and **New session**, which ope
 
 ## Rows
 
-One `OperationalRow` per Session in an `InformationList`, newest created first (the list read's
-order). The title opens `/sessions/:sessionId`. Rows show no ids; mode, effort and cost are not shown
+One `OperationalRow` per Session in an `InformationList`, most recent activity first: the list read
+with `order=activity` (`lastActivityAt`, ties newest created first). Activity is a Turn (start,
+settle, failure, Stop), a conversation entry, a question or permission and a tool work item; a
+rename, archive, unarchive or telemetry does not move a Session, so an unarchived Session returns to
+its place. The title opens `/sessions/:sessionId`. Rows show no ids; mode, effort and cost are not shown
 (cost is per-Session telemetry no row fetches; mode and effort stay in the Session's Context).
 
-| Slot    | Content                                                                                                                                                                 |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| leading | The provider mark (`SessionProviderIcon`, Codex, Claude, Antigravity; any other provider gets the `chat` glyph). Decorative, so every row has a mark                    |
-| primary | The Session title, else **Untitled session** (also used by the navigator preview and Continue session)                                                                  |
-| facts   | In this order, each omitted when absent: relative `updatedAt`; the agent fact; the associated Task count (**1 task**, **3 tasks**), only when the association has Tasks |
-| status  | The Session status below; nothing for a ready Session. No archived label under **Archive**                                                                              |
+| Slot    | Content                                                                                                                                                                                                                 |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| leading | The provider mark (`SessionProviderIcon`, Codex, Claude, Antigravity; any other provider gets the `chat` glyph). Decorative, so every row has a mark                                                                    |
+| primary | The Session title, else **Untitled session** (also used by the navigator preview and Continue session)                                                                                                                  |
+| facts   | In this order, each omitted when absent: relative last activity (`lastActivityAt`, the order the rows follow); the agent fact; the associated Task count (**1 task**, **3 tasks**), only when the association has Tasks |
+| status  | The Session status below; nothing for a ready Session. No archived label under **Archive**                                                                                                                              |
 
 - **Agent step Sessions.** A Session the Runtime reports with `agentStep` (an agent step
   execution) is named by its step, with the Task's title for a Task's step ("Review the
@@ -119,6 +122,10 @@ requested, or none, while `nextCursor` is present
 
 - One load (the first load or one press) follows `nextCursor` until at least one row arrives or the
   cursor ends, at most 4 requests.
+- **Activity while paging.** A Session that becomes active after its page was read only moves up,
+  above the first page: a later page never repeats it, and it shows at the top once the list is read
+  again from its first page ([Freshness](#freshness)). The UI adds no dedupe and no "new activity"
+  notice ([Session list, activity order](../../../architecture/ai/session-association-and-list.md#activity-order)).
 - **Rows arrived:** they are appended below without scrolling and a polite status says **Loaded N
   sessions**. Focus stays on the button, or moves to the first appended row when the list has ended
   and the button goes away.

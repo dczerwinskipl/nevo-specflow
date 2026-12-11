@@ -42,26 +42,26 @@ describe('Session row facts', () => {
   });
 
   it('orders age, agent and Tasks, omitting every absent fact', () => {
-    const updatedAt = '2026-11-08T11:55:00.000Z';
-    const facts = sessionRowFacts({ updatedAt, agent: claude, taskCount: 3 }, pl, now, 'pl');
+    const lastActivityAt = '2026-11-08T11:55:00.000Z';
+    const facts = sessionRowFacts({ lastActivityAt, agent: claude, taskCount: 3 }, pl, now, 'pl');
     expect(facts.map((fact) => (typeof fact === 'string' ? fact : fact.text))).toEqual([
       '5 minut temu',
       'Opus 4.1',
       '3 zadania',
     ]);
     expect(facts[2]).toMatchObject({ accessibleText: 'Powiązana z 3 zadaniami' });
-    expect(sessionRowFacts({ updatedAt, agent: claude, taskCount: 0 }, pl, now, 'pl')).toHaveLength(
-      2,
-    );
+    expect(
+      sessionRowFacts({ lastActivityAt, agent: claude, taskCount: 0 }, pl, now, 'pl'),
+    ).toHaveLength(2);
     expect(sessionRowFacts({ agent: undefined, taskCount: 1 }, pl, now, 'pl')).toEqual([
       { text: '1 zadanie', accessibleText: 'Powiązana z 1 zadaniem' },
     ]);
   });
 
   it('reads an agent step Session as its attempt, the model and the age', () => {
-    const updatedAt = '2026-11-08T02:00:00.000Z';
+    const lastActivityAt = '2026-11-08T02:00:00.000Z';
     const facts = sessionRowFacts(
-      { updatedAt, agent: claude, taskCount: 1, attempt: 1 },
+      { lastActivityAt, agent: claude, taskCount: 1, attempt: 1 },
       en,
       now,
       'en',

@@ -129,7 +129,7 @@ export function SessionsSection({
             compactFacts={sessionRowFacts(
               {
                 ...(session.agentStep ? { attempt: session.agentStep.attempt } : {}),
-                ...(session.updatedAt ? { updatedAt: session.updatedAt } : {}),
+                ...(session.lastActivityAt ? { lastActivityAt: session.lastActivityAt } : {}),
                 agent: agentOf(session),
                 taskCount: session.taskCount ?? 0,
               },

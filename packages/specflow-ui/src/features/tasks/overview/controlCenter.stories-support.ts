@@ -376,6 +376,7 @@ const sessions = {
     providerId: 'codex',
     providerTitle: 'Codex',
     updatedAt: '2026-11-14T09:00:00Z',
+    lastActivityAt: '2026-11-14T09:00:00Z',
   },
   draft: {
     id: 'session-spec',
@@ -385,6 +386,7 @@ const sessions = {
     providerId: 'claude',
     providerTitle: 'Claude',
     updatedAt: '2026-11-13T15:00:00Z',
+    lastActivityAt: '2026-11-13T15:00:00Z',
   },
   review: {
     id: 'session-review',
@@ -394,6 +396,7 @@ const sessions = {
     providerId: 'claude',
     providerTitle: 'Claude',
     updatedAt: '2026-11-14T09:40:00Z',
+    lastActivityAt: '2026-11-14T09:40:00Z',
   },
   // The agent's Session of the breakdown review: named by its step, the attempt in its facts.
   reviewBreakdown: {
@@ -407,6 +410,7 @@ const sessions = {
     modelId: 'claude-opus-5-5',
     modelTitle: 'Opus 5.5',
     updatedAt: '2026-11-14T01:12:00Z',
+    lastActivityAt: '2026-11-14T01:12:00Z',
   },
 } as const satisfies Record<string, WorkspaceSession>;
 

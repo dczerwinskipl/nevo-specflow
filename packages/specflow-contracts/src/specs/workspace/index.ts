@@ -104,6 +104,8 @@ export const WorkspaceSessionSchema = Type.Object(
     /** The title of the provider mode the Session runs in (for Claude: Auto, Manual, ...). */
     providerModeTitle: Type.Optional(Type.String({ minLength: 1, maxLength: 512 })),
     updatedAt: Type.String({ minLength: 1, maxLength: 40 }),
+    /** The Session's last meaningful activity (sessions `SessionListItem.lastActivityAt`). */
+    lastActivityAt: Type.String({ minLength: 1, maxLength: 40 }),
     /** An agent step execution Session's step and attempt (sessions `AgentStepOrigin`). */
     agentStep: Type.Optional(AgentStepOriginSchema),
   },
@@ -408,6 +410,7 @@ const DocumentCollectionSchema = Type.Object({
   overviewDocumentId: Type.Optional(IdSchema),
 });
 const SessionCollectionSchema = Type.Object({
+  /** Most recent activity first (`lastActivityAt`, ties by creation order), non-archived only. */
   items: Type.Array(WorkspaceSessionSchema),
   /** More associated Sessions exist than the bounded section returns. */
   hasMore: Type.Optional(

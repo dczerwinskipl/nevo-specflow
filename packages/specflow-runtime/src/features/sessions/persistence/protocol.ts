@@ -17,17 +17,20 @@ import type {
   SessionInfo,
   ToolOperation,
   SessionListFilter,
+  SessionListOrder,
   NoticeSeverity,
   RequestOrigin,
 } from '@nevo/specflow-contracts/sessions';
 import type { NativeProcessIdentity } from '../providers/process/process-identity';
 import type { WorkAggregate } from '../lifecycle/work-aggregate';
 import type { AssociationWrite } from './associations';
+import type { SessionListPosition } from './catalogue';
 
 export type { AssociationWrite, StoredAssociation } from './associations';
 export type {
   SessionIdentity,
   SessionListRow,
+  SessionListPosition,
   SessionListScan,
   SessionListSummary,
   StoredListSummary,
@@ -323,12 +326,25 @@ export type StoreCommand =
       origin: 'workflow';
     }
   /**
-   * `SessionListScan`: at most `scanBudget` (<= 500) index rows after `after` (a created_seq) or
-   * after the row a signed `cursor` of the same filter names (never both).
+   * `SessionListScan`: at most `scanBudget` (<= 500) index rows in `order` (default `created`)
+   * after the row `after` names or after the row a signed `cursor` of the same filter and order
+   * names (never both).
    */
-  | { op: 'list'; filter: SessionListFilter; after?: number; cursor?: string; scanBudget: number }
-  /** A signed list cursor continuing after `after`, bound to the store, project and filter. */
-  | { op: 'list-cursor'; filter: SessionListFilter; after: number }
+  | {
+      op: 'list';
+      filter: SessionListFilter;
+      order?: SessionListOrder;
+      after?: SessionListPosition;
+      cursor?: string;
+      scanBudget: number;
+    }
+  /** A signed list cursor continuing after `after`, bound to the store, project, filter and order. */
+  | {
+      op: 'list-cursor';
+      filter: SessionListFilter;
+      order?: SessionListOrder;
+      after: SessionListPosition;
+    }
   /** `StoredListSummary[]` for at most 100 Sessions, decoding only those rows. */
   | { op: 'summaries'; sessionIds: string[] }
   | { op: 'history'; sessionId: string; actor: string; before: string; limit: number }

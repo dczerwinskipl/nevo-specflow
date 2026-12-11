@@ -5,6 +5,8 @@ import type { StoredSession } from './protocol';
 
 /** Meta key of the monotonic Session creation counter; `sessions.created_seq` is never rewritten. */
 export const CREATED_SEQ_KEY = 'created-seq';
+/** The current schema version; an older store is upgraded in place, a newer one is refused. */
+const SESSION_SCHEMA_VERSION = 5;
 const LIST_COLUMNS = [
   'created_seq INTEGER',
   'archived_at TEXT',
@@ -14,7 +16,7 @@ const LIST_COLUMNS = [
 
 export function initializeSessionSchema(db: DatabaseSync, get: StoreDatabase['get']): void {
   const version = Number(get('PRAGMA user_version')?.user_version ?? 0);
-  if (version !== 0 && version !== 1 && version !== 2 && version !== 3 && version !== 4) {
+  if (version < 0 || version > SESSION_SCHEMA_VERSION || !Number.isInteger(version)) {
     return fail('SESSION_STORE_UNAVAILABLE', 'Unsupported Session schema.');
   }
 
@@ -26,7 +28,7 @@ export function initializeSessionSchema(db: DatabaseSync, get: StoreDatabase['ge
   }
 
   // DDL, backfill and the version marker advance together. Interrupted upgrades may be
-  // retried without presenting a partially initialized v4 database as complete.
+  // retried without presenting a partially initialized database as complete.
   db.exec('BEGIN IMMEDIATE');
   try {
     db.exec(`
@@ -88,13 +90,41 @@ export function initializeSessionSchema(db: DatabaseSync, get: StoreDatabase['ge
       addProviderColumn(db);
     }
 
-    db.exec('PRAGMA user_version=4');
+    if (current < 5) {
+      addActivityColumns(db);
+    }
+
+    db.exec(`PRAGMA user_version=${String(SESSION_SCHEMA_VERSION)}`);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');
 
     throw error;
   }
+}
+
+/**
+ * Schema v5: the Session's last meaningful activity (`activity_at`, ISO time) on `sessions` and its
+ * copy on `session_associations`, each indexed for the `activity` list order. The Worker moves both
+ * in one transaction (see `emit`); existing rows start at their last update. Runs inside the
+ * initialization transaction.
+ */
+function addActivityColumns(db: DatabaseSync): void {
+  for (const table of ['sessions', 'session_associations']) {
+    const existing = (db.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map(
+      (c) => c.name,
+    );
+    if (!existing.includes('activity_at')) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN activity_at TEXT`);
+    }
+  }
+
+  db.exec(`
+    UPDATE sessions SET activity_at=COALESCE(updated_at,json_extract(data,'$.snapshot.session.createdAt'));
+    UPDATE session_associations SET activity_at=(SELECT s.activity_at FROM sessions s WHERE s.id=session_associations.session);
+    CREATE INDEX IF NOT EXISTS sessions_activity ON sessions(project,activity_at,created_seq);
+    CREATE INDEX IF NOT EXISTS session_associations_activity ON session_associations(spec,activity_at,created_seq);
+  `);
 }
 
 /**

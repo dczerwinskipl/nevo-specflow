@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import { Alert, Button, EmptyState, InformationList, TextInput, Typography, cn } from '@nevo/ui';
 import { LoadingPresentation } from '../../../app/loading/LoadingPresentation';
 import {
-  CollectionColumns,
   FilterChip,
   collectionContainer,
   collectionTitleTrackMaxWidth,
@@ -15,6 +14,7 @@ import { getGroupTone } from './presentation';
 import { TaskGroupHeader } from './TaskGroupHeader';
 import { TaskRow } from './TaskRow';
 import type { TaskListView } from './taskListModel';
+import type { TaskStepTitle } from '../read-model';
 import { productIcons } from '../../../shared/product-icons';
 
 export type TaskListState =
@@ -43,14 +43,16 @@ export interface TasksPageProps {
   readonly empty?: EmptyTasks;
   /** The Specification's title, named by a row its `tasks-stuck` keeps waiting. */
   readonly specificationTitle?: string;
+  /** Names the step of each row (`type · step`), from the Specification projection. */
+  readonly stepTitleOf?: TaskStepTitle;
 }
 
 const groupHeadingId = (groupId: string) => `task-group-${groupId}-heading`;
 
 /**
  * The Tasks page (`/specs/:specId/tasks`): the full inventory in the Runtime's configured grouping,
- * as delivered, on the Specifications list pattern (the collection's `task` tracks with a Task |
- * Status column header from 48rem, stacked rows below it). Collapsed groups follow the
+ * as delivered, with the Overview's Task rows (`TaskRow`: the group says the state, a row only
+ * what adds to it). Collapsed groups follow the
  * configuration and the person's toggles; a search shows every group with a match expanded (its
  * toggle disabled) and clearing it restores them. A `group` filter lists that group's rows only,
  * without a group header (the chip names it). The active filter (blocking or group) is a removable
@@ -68,6 +70,7 @@ export function TasksPage({
   notice,
   empty,
   specificationTitle,
+  stepTitleOf,
 }: TasksPageProps) {
   const { t } = useTranslation();
   const [query, setQuery] = useState('');
@@ -216,10 +219,6 @@ export function TasksPage({
           <div
             className={cn(collectionContainer, 'grid min-w-0 gap-5 @min-[40rem]/collection:gap-6')}
           >
-            <CollectionColumns
-              tracks="task"
-              labels={[t('taskOverview.page.taskColumn'), t('taskOverview.page.statusColumn')]}
-            />
             {groups.map((group) => {
               const rows = (
                 <InformationList id={`task-group-${group.id}`}>
@@ -231,6 +230,7 @@ export function TasksPage({
                       onOpen={onOpenTask}
                       {...(specificationTitle ? { specificationTitle } : {})}
                       titleOf={titleOf}
+                      {...(stepTitleOf ? { stepTitleOf } : {})}
                     />
                   ))}
                 </InformationList>

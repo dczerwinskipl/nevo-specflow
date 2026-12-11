@@ -13,6 +13,7 @@ import { TaskGroupHeader } from '../../list/TaskGroupHeader';
 import { useSupportSectionChoice } from '../../authoring/supportSectionState';
 import { TaskRow } from '../../list/TaskRow';
 import { taskListViewOf } from '../../list/taskListModel';
+import { taskStepTitlesOf } from '../../read-model';
 import { getGroupTone } from '../../list/presentation';
 import { useOverviewTaskList } from '../../list/useOverviewTaskList';
 import { emptyTasks } from '../../overview/tasksStepLine';
@@ -67,6 +68,7 @@ export function emptyTasksLine(
 export function TasksSummarySection({ specId, data, actions }: SpecificationWorkSectionContext) {
   const { t } = useTranslation();
   const workflow = useSpecificationWorkflow();
+  const stepTitleOf = taskStepTitlesOf(workflow?.projection?.specification?.taskTypes);
   const list = useOverviewTaskList(
     specId,
     taskListDigestOf({ groups: data.taskGroups, activeWorks: data.activeWorks ?? [] }),
@@ -207,6 +209,7 @@ export function TasksSummarySection({ specId, data, actions }: SpecificationWork
                             onOpen={(taskId) => actions.openTask(taskId)}
                             specificationTitle={data.title}
                             titleOf={titleOf}
+                            stepTitleOf={stepTitleOf}
                             inGroup
                           />
                         ))}

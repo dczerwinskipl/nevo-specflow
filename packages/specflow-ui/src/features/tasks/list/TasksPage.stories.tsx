@@ -159,12 +159,15 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-/** In progress and a person's hold: the status is kept, the reason is the supporting line. */
+/**
+ * In progress and a person's hold: the group says "On hold", so the row does not repeat it; the
+ * reason is its supporting line, once.
+ */
 export const InProgressAndOnHold: Story = {
   play: ({ canvasElement }) => {
-    const held = canvasElement.querySelector('[data-row-task="sign-in-screen"]');
-    if (!held?.textContent?.includes(`On hold${HOLD}`)) {
-      throw new Error('On hold keeps its label and shows the reason once, under it.');
+    const text = canvasElement.querySelector('[data-row-task="sign-in-screen"]')?.textContent ?? '';
+    if (text.split(HOLD).length !== 2 || text.includes('On hold')) {
+      throw new Error('The row shows the hold reason once and leaves "On hold" to its group.');
     }
   },
 };

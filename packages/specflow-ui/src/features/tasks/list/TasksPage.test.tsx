@@ -65,28 +65,21 @@ describe('Tasks page', () => {
     expect(screen.queryByRole('checkbox')).toBeNull();
   });
 
-  it('lays the rows on the Task | Status columns: status kept, one supporting line', () => {
+  it('names a row by its key and type, and says only what its group does not', () => {
     const { container } = renderPage();
     const status = (taskId: string) =>
       row(container, taskId)!.querySelector<HTMLElement>('[data-task-status-cell]')!;
 
-    expect(container.querySelector('[data-collection-columns="task"]')?.textContent).toBe(
-      'TaskStatus',
-    );
     expect(row(container, 'T-05')!.querySelector('[data-task-identity]')?.textContent).toBe(
-      'T-05·Backend',
+      'T-05 · Backend',
     );
-    // On hold: the label once, then the reason verbatim as the supporting line.
-    expect(status('T-05').querySelector('p')?.textContent).toBe(
+    // On hold: the group says it; the reason verbatim is the supporting line.
+    expect(status('T-05').textContent).toBe(
       'Waiting for the retention policy from the security team.',
     );
-    expect(status('T-05').textContent).toBe(
-      'On holdWaiting for the retention policy from the security team.',
-    );
-    // A flagged row keeps its status; the overlay is added under it.
-    expect(status('T-07').textContent).toMatch(/^Cannot startRequires attention · Cannot start/);
+    // A flagged row: the overlay, never the group's state again.
+    expect(status('T-07').textContent).toMatch(/^Requires attention · Cannot start/);
     expect(row(container, 'T-07')?.dataset.taskAttention).toBe('true');
-    expect(row(container, 'T-07')?.querySelector('[data-mark-slot="empty"]')).not.toBeNull();
   });
 
   it('renders the attention the Runtime puts on the row, never the response list', () => {
@@ -114,7 +107,7 @@ describe('Tasks page', () => {
 
     expect(row(container, 'T-05')?.dataset.taskAttention).toBe('true');
     expect(row(container, 'T-05')?.textContent).toContain(
-      'On holdRequires attention · escalated to the specification: Waiting for the retention policy',
+      'Requires attention · escalated to the specification: Waiting for the retention policy',
     );
     expect(row(container, 'T-03')?.dataset.taskAttention).toBeUndefined();
   });

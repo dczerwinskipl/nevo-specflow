@@ -8,6 +8,9 @@ export interface TaskListRowView {
   /** Absent for a broken Task whose manifest cannot be read. */
   readonly title?: string;
   readonly typeTitle?: string;
+  /** The Task type id and the step its run stands on or starts next (none before its first start). */
+  readonly typeId?: string;
+  readonly stepId?: string;
   readonly dependsOn?: readonly string[];
   /** The status line's id (`draft`, `waiting`, …) and lifecycle. */
   readonly statusId: string;
@@ -76,6 +79,8 @@ export function taskRowViewOf(task: TaskListEntry): TaskListRowView {
   return {
     ...common,
     typeTitle: task.type.title,
+    typeId: task.type.id,
+    ...('step' in task.facts.position ? { stepId: task.facts.position.step } : {}),
     dependsOn: task.dependsOn,
     ...(task.holdReason !== undefined ? { holdReason: task.holdReason } : {}),
     ...(task.facts.dependencyWait && task.facts.dependencyWait.waitingFor.length > 0

@@ -1,13 +1,12 @@
 import type { MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { InformationList, Typography } from '@nevo/ui';
+import { Icon, InformationList, StatusIndicator, Typography, cn } from '@nevo/ui';
 import {
-  CollectionRow,
   CollectionSupportingLine,
   SemanticSupportingLine,
   collectionPrimaryLink,
 } from '../../../shared/operational-list';
-import { taskRequiresAttention } from '../read-model';
+import { taskRequiresAttention, type TaskStepTitle } from '../read-model';
 import type { TaskListRowView } from './taskListModel';
 import { taskRowAttention, taskRowLines } from './taskRowLine';
 
@@ -19,20 +18,18 @@ export interface TaskRowProps {
   readonly specificationTitle?: string;
   /** The titles of the Specification's Tasks the caller knows, for "Waiting for <title>". */
   readonly titleOf?: (taskId: string) => string | undefined;
-  /**
-   * The row inside a named group of the Overview: the group's heading already says the state, so
-   * the row says it only when it adds something ("Waiting for 4 other tasks"); the Task's key is
-   * left to the Tasks page.
-   */
+  /** Names the step of the row's position ("UI · Design"), when the caller holds the step titles. */
+  readonly stepTitleOf?: TaskStepTitle;
+  /** The Overview's preview: the Task's key is left to the Tasks page. */
   readonly inGroup?: boolean;
 }
 
 /**
- * The Task row, on the collection's `task` tracks (`CollectionRow`): the Task cell (the title as
- * the row's link, then the mono id · Task Type) and the Status cell (the status mark and label,
- * then the attention overlay the Engine reports and the hold reason or the dependencies; an overlay
- * and a hold reason share two lines). Below 48rem of collection width it stacks in that order. The title is a real link
- * to the Full Task (a new window from the browser's own link menu). No row menu and no selection.
+ * The Task row of the Overview's Tasks and the Tasks page (owner, 2026-12-11): the state mark, the
+ * title as the row's link, then `type · step` (the key before them on the Tasks page) and a chevron.
+ * The group's heading says the state, so the row says it only when it adds something ("Waiting for
+ * …"); the Engine's attention overlay and a hold reason or the dependencies follow under it. The
+ * title is a real link to the Full Task (a new window from the browser's own link menu).
  */
 export function TaskRow({
   row,
@@ -40,14 +37,21 @@ export function TaskRow({
   onOpen,
   specificationTitle,
   titleOf,
+  stepTitleOf,
   inGroup = false,
 }: TaskRowProps) {
   const { t } = useTranslation();
   const lines = taskRowLines(row, t, specificationTitle, titleOf);
-  // In a group only a status that says more than the group's name ("Waiting for …") is repeated.
-  const showStatus = !inGroup || lines.statusAddsDetail;
   // Two supporting lines (an overlay and the hold reason) share the two-line budget.
   const both = lines.overlay !== undefined && lines.text !== undefined;
+  const step = row.stepId ? (stepTitleOf?.(row.typeId, row.stepId) ?? undefined) : undefined;
+  const identity = [inGroup ? undefined : row.id, row.typeTitle, step].filter(Boolean);
+  const { status } = lines;
+  const mark = status.icon ? (
+    <Icon name={status.icon} size="sm" className={cn('shrink-0', status.iconClassName)} />
+  ) : status.indicator ? (
+    <StatusIndicator tone={status.indicator} />
+  ) : null;
 
   return (
     <InformationList.Item
@@ -58,8 +62,15 @@ export function TaskRow({
       {...(taskRequiresAttention(taskRowAttention(row)) ? { 'data-task-attention': 'true' } : {})}
     >
       <InformationList.Content>
-        <CollectionRow tracks="task">
-          <div className="min-w-0">
+        <div className="flex min-w-0 items-start gap-3">
+          <span
+            className="flex h-[1lh] w-4 shrink-0 items-center justify-center text-title-sm"
+            aria-hidden="true"
+            data-task-mark=""
+          >
+            {mark}
+          </span>
+          <div className="grid min-w-0 flex-1 gap-1">
             <Typography as="h3" variant="title-sm" className="min-w-0 text-content-primary">
               <a
                 href={fullTaskHref}
@@ -78,59 +89,57 @@ export function TaskRow({
                 {row.title ?? row.id}
               </a>
             </Typography>
-            <Typography
-              as="div"
-              variant="body-sm"
-              className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 text-content-muted"
-              data-task-identity
-            >
-              {inGroup ? null : (
-                <span className="font-mono [overflow-wrap:anywhere]">{row.id}</span>
-              )}
-              {row.typeTitle ? (
-                <>
-                  {inGroup ? null : <span aria-hidden="true">·</span>}
-                  <span>{row.typeTitle}</span>
-                </>
-              ) : null}
-            </Typography>
-          </div>
-          <div className="grid min-w-0 content-start gap-1" data-task-status-cell>
-            {!showStatus ? null : inGroup ? (
-              // The group's heading carries the mark; the row's line is plain supporting text.
-              <CollectionSupportingLine>{lines.status.text}</CollectionSupportingLine>
-            ) : (
-              <Typography as="div" variant="body-sm" className="min-w-0">
-                <SemanticSupportingLine line={lines.status} />
-              </Typography>
-            )}
-            {lines.overlay ? (
+            {identity.length > 0 ? (
               <Typography
-                as="p"
+                as="div"
                 variant="body-sm"
-                className="min-w-0"
-                data-task-overlay
-                {...(both ? { title: lines.overlay.text } : {})}
+                className="min-w-0 text-content-secondary [overflow-wrap:anywhere]"
+                data-task-identity
               >
-                <SemanticSupportingLine
-                  line={{
-                    text: lines.overlay.text,
-                    icon: lines.overlay.icon,
-                    tone: lines.overlay.tone,
-                  }}
-                  clamp={both ? 1 : true}
-                />
+                {inGroup ? null : (
+                  <>
+                    <span className="font-mono">{row.id}</span>
+                    {identity.length > 1 ? ' · ' : null}
+                  </>
+                )}
+                {identity.slice(inGroup ? 0 : 1).join(' · ')}
               </Typography>
             ) : null}
-            {lines.text ? (
-              <CollectionSupportingLine
-                {...(both ? { className: 'line-clamp-1', title: lines.text } : {})}
-              >
-                {lines.text}
-              </CollectionSupportingLine>
-            ) : null}
+            <div className="grid min-w-0 content-start gap-1 empty:hidden" data-task-status-cell>
+              {lines.statusAddsDetail ? (
+                <CollectionSupportingLine>{status.text}</CollectionSupportingLine>
+              ) : null}
+              {lines.overlay ? (
+                <Typography
+                  as="p"
+                  variant="body-sm"
+                  className="min-w-0"
+                  data-task-overlay
+                  {...(both ? { title: lines.overlay.text } : {})}
+                >
+                  <SemanticSupportingLine
+                    line={{
+                      text: lines.overlay.text,
+                      icon: lines.overlay.icon,
+                      tone: lines.overlay.tone,
+                    }}
+                    clamp={both ? 1 : true}
+                  />
+                </Typography>
+              ) : null}
+              {lines.text ? (
+                <CollectionSupportingLine
+                  {...(both ? { className: 'line-clamp-1', title: lines.text } : {})}
+                >
+                  {lines.text}
+                </CollectionSupportingLine>
+              ) : null}
+            </div>
           </div>
-        </CollectionRow>
+          <span className="flex h-[1lh] shrink-0 items-center text-title-sm" aria-hidden="true">
+            <Icon name="chevron-right" size="sm" className="text-content-muted" />
+          </span>
+        </div>
       </InformationList.Content>
     </InformationList.Item>
   );

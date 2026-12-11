@@ -107,7 +107,7 @@ export const GroupHeaders: Story = {
       await expect(header.querySelector('button')).toHaveAttribute('aria-expanded', 'true');
     }
 
-    await expectGroupHeaderBand(headers[0]!);
+    await expectGroupHeaderBand(headers[0]!, 'light');
   },
 };
 export const GroupHeadersMobile: Story = { ...GroupHeaders, globals: mobile };

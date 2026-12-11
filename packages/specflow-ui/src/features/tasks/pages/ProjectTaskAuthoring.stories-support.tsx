@@ -1014,15 +1014,17 @@ export function authoringApi(scenario: AuthoringScenario): TaskAuthoringApi {
             {
               id: 'ui',
               title: 'UI',
-              description: 'Screen or component change with an owner UX acceptance.',
+              description: 'Screen or component change, designed first and reviewed before done.',
               useWhen: 'UI work',
+              // The Task on this screen is a UI Task running Build and review: its type declares
+              // that Workflow, so Implementation after Design reads "2 / 3".
               workflow: {
-                id: 'ui-build',
-                title: 'UI build',
+                id: 'build',
+                title: 'Build and review',
                 steps: [
+                  { id: 'design', title: 'Design' },
                   { id: 'implement', title: 'Implementation' },
                   { id: 'review', title: 'Review' },
-                  { id: 'accept', title: 'UX acceptance' },
                 ],
               },
             },

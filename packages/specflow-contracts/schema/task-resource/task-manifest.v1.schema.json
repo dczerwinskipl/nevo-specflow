@@ -358,7 +358,7 @@
         ]
       },
       "maxItems": 51,
-      "description": "At most 50 entries besides the whole-document task.md entry, which the effective context always holds and which may be listed on top of them."
+      "description": "At most 50 entries besides the whole-document task.md entry, which the effective context always holds and which may be listed on top of them; the Engine enforces this budget."
     }
   },
   "additionalProperties": false

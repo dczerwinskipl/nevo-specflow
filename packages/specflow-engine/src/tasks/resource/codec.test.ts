@@ -176,6 +176,25 @@ describe('Task manifest', () => {
     expect(() => serializeTaskManifest(over)).toThrow(expect.objectContaining(corrupt));
   });
 
+  it('refuses a hand-written task.yaml with more context entries than the budget on read (#359)', () => {
+    const entries = Array.from(
+      { length: 51 },
+      (_, index) =>
+        `  - kind: instructions\n    text: Rule ${String(index)}.\n    required: true\n`,
+    );
+    const text = serializeTaskManifest({ ...manifest(), context: [] }).replace(
+      'context: []\n',
+      `context:\n${entries.join('')}`,
+    );
+    expect(text).toContain('text: Rule 50.');
+    expect(() => parseTaskManifest(text, 'local-store')).toThrow(
+      expect.objectContaining({
+        ...corrupt,
+        message: expect.stringContaining('51 entries besides the whole task.md') as string,
+      }),
+    );
+  });
+
   it('refuses a manifest over the byte budget as invalid input', () => {
     const value: TaskManifest = {
       ...manifest(),

@@ -628,7 +628,7 @@ export function NowBlock({
             className={cn(
               'grid',
               track || phase ? 'gap-2' : 'gap-0.5',
-              compact && 'min-w-0 flex-1',
+              compact && 'min-w-0 flex-1 basis-48',
             )}
             aria-live="polite"
           >

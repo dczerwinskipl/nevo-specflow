@@ -203,6 +203,30 @@ export const OutcomeUnknown: Story = {
   },
 };
 
+/**
+ * Two actions on a phone (375 px): the state keeps 12rem, so Retry start and Take over fall under
+ * it; the state reads on at most two lines, never one letter per line.
+ */
+export const SessionMissingPhone: Story = {
+  args: { scenario: 'attempt-session-missing' },
+  play: async ({ canvasElement }) => {
+    try {
+      await settleViewport(375, 812);
+      const now = await findNow(canvasElement);
+      const state = await within(now).findByText(/^the agent did not start$/i, {}, wait);
+      const lineHeight = parseFloat(getComputedStyle(state).lineHeight);
+      await expect(state.getBoundingClientRect().height).toBeLessThanOrEqual(lineHeight * 2 + 1);
+      const row = now.querySelector<HTMLElement>('[data-now-state-row]')!;
+      const content = row.firstElementChild!.getBoundingClientRect();
+      const actions = row.querySelector('[data-slot="workflow-actions"]')!.getBoundingClientRect();
+      await expect(content.width).toBeGreaterThanOrEqual(12 * 16 - 1);
+      await expect(actions.top).toBeGreaterThanOrEqual(content.bottom - 1);
+    } finally {
+      await settleViewport();
+    }
+  },
+};
+
 /** The attempt started but its Session was never created: Continue reads Retry start. */
 export const SessionMissing: Story = {
   args: { scenario: 'attempt-session-missing' },

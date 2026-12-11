@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Typography } from '@nevo/ui';
 import type { RecentResult } from '@nevo/specflow-contracts/specs/workspace';
 import { DisclosureToggle, TextAction } from '../../../../shared/actions';
-import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
+import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
 import { formatRelativeTime, useNow } from '../../../../shared/operations/panel/relativeTime';
 import { useAgentTitles } from '../agent/modelTitles';
 import { useOpenSession } from '../agent/useOpenSession';
@@ -49,7 +49,7 @@ export function NowLastCompleted({
   const actorName = (actor: RecentResult['actor']) =>
     'actorId' in actor
       ? personLabel(t, actor.actorId, viewer)
-      : agentDisplayName({ ...actor, catalogue: titles.catalogue });
+      : (agentNameParts({ ...actor, catalogue: titles.catalogue }).provider ?? '');
   const heading = t('workflowExecution.nowGrammar.lastCompleted');
   const visible = expanded ? items : items.slice(0, 1);
 
@@ -92,13 +92,15 @@ export function NowLastCompleted({
             : { icon: 'circle-check', className: nowToneText.success }
         }
         // The Task (the Specification's NOW) or the step (the Task's own), then one line:
-        // `step · result · age` (owner, 2026-12-11); who did it is in the result.
+        // `step · result · executor · age` on both screens (owner, 2026-12-11); a rejection
+        // already names who rejected it.
         title={showSubject ? subject : step}
         facts={
           <NowFacts
             parts={[
               showSubject ? step : undefined,
               rejected || fail ? { text: outcome, tone: 'attention' } : outcome,
+              rejected ? undefined : actorName(item.actor),
               formatRelativeTime(item.at, now, i18n.language),
             ]}
           />

@@ -192,7 +192,9 @@ dashboard configuration). The Overview renders what the reads deliver.
 
   **Last completed** closes Now: the newest completed result of the Specification or one of its
   Tasks (the workspace's `recentResults`): the Task's title (a link to the Task), then "step ·
-  result · age" (a rejection reads "Rejected by ‹person›", a `fail` result in the attention tone);
+  result · executor · age" ("Design · Design approved · You · 1 hour ago"; the executor is the
+  agent's tool or the person; a rejection reads "Rejected by ‹person›" without a separate executor,
+  a `fail` result in the attention tone);
   **View result ›** (its feedback, the one Feedback view in place, a Task's read from that Task's
   history) and **Session ›** (the run's Session) at the right, each only when it exists. "N earlier results" on the label line expands the
   others in place. A result that waits for confirmation is never one of them. It replaces the Last

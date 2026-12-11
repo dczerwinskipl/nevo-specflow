@@ -131,9 +131,10 @@ In reading order:
    one neutral line.
 6. **Last completed** (both screens, one component, after the actions): under a divider, the
    label "Last completed", then the newest completed result: the step as the title on the Task
-   screen (the subject on the Overview), one facts line "result · age" (on the Overview "step ·
-   result · age"; a rejection reads "Rejected by ‹person›", never as done; a `fail` result in the
-   attention tone), then **View result ›** only when the result has feedback and **Session** when
+   screen (the subject on the Overview), one facts line "result · executor · age" (on the Overview
+   "step · result · executor · age": the same information in the same form on both screens; the
+   executor is the agent's tool or the person; a rejection reads "Rejected by ‹person›", never as
+   done, without a separate executor; a `fail` result in the attention tone), then **View result ›** only when the result has feedback and **Session** when
    the attempt has a Session the viewer may open. "N earlier results" on the label line expands the
    others in place. The Task screen reads its own workflow history and applies the record rule the
    workspace's `recentResults` applies (an attempt of a work step that ended with a transition,

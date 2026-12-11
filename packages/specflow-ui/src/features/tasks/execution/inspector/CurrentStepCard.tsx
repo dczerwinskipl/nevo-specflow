@@ -93,8 +93,19 @@ export function CurrentStepCard({
             <Typography
               as="p"
               variant="body-sm"
-              className={confirm ? 'text-status-attention' : 'text-status-info'}
+              className={cn(
+                'flex items-center gap-1.5',
+                confirm ? 'text-status-attention' : 'text-status-info',
+              )}
             >
+              {current.status === 'working' ? (
+                <Icon
+                  name="loader"
+                  size="sm"
+                  aria-hidden="true"
+                  className="shrink-0 animate-spin motion-reduce:animate-none"
+                />
+              ) : null}
               {state}
             </Typography>
           ) : current.status === 'working' && actor?.class === 'human' ? (
@@ -174,7 +185,9 @@ export function CurrentStepCard({
                     onClick={() => setEarlier((value) => !value)}
                     className="text-body-sm text-content-secondary hover:text-content-primary"
                   >
-                    {`${t('workflowExecution.inspector.earlierAttempts')} ${String(step.attempts.length)}`}
+                    {t('workflowExecution.inspector.earlierAttempts', {
+                      count: step.attempts.length,
+                    })}
                   </DisclosureToggle>
                   {earlier ? <AttemptList attempts={step.attempts} /> : null}
                 </div>

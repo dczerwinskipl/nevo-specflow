@@ -204,7 +204,7 @@ function endOf(
 /** The finished attempts of every step, oldest first, without the attempt the run is at now. */
 function finishedAttempts(
   history: WorkflowHistory | undefined,
-  now: { readonly step: string; readonly attempt?: number } | undefined,
+  now: { readonly step: string; readonly attempt: number } | undefined,
   order: readonly string[],
   titleOf: (step: string) => string,
 ): ReadonlyMap<string, readonly StepperAttempt[]> {
@@ -218,8 +218,8 @@ function finishedAttempts(
 
     const before = lastAttempt;
     lastAttempt = item;
-    const isNow =
-      item.step === now?.step && (now.attempt === undefined || item.attempt === now.attempt);
+    // A wait step has no attempt number; its open attempt is dropped as unfinished below.
+    const isNow = item.step === now?.step && item.attempt === now.attempt;
     if (isNow || (item.endedAt === undefined && item.outcome === undefined)) {
       return;
     }
@@ -330,9 +330,7 @@ export function stepperOf(
   const nowAttempt =
     position.kind === 'active' || position.kind === 'awaiting-confirmation'
       ? { step: position.step.id, attempt: position.attempt.number }
-      : position.kind === 'waiting'
-        ? { step: position.step.id }
-        : undefined;
+      : undefined;
   const attempts = finishedAttempts(history, nowAttempt, order, titleOf);
   const currentIndex = currentId ? order.indexOf(currentId) : -1;
 

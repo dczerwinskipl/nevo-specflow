@@ -55,7 +55,11 @@ export function WorkflowInspector({
   const { position } = projection;
   // The step a return to which starts it again: the one the run is at (never "back to" it).
   const runningStepId =
-    position.kind === 'active' || position.kind === 'waiting' ? position.step.id : undefined;
+    position.kind === 'active' ||
+    position.kind === 'awaiting-confirmation' ||
+    position.kind === 'waiting'
+      ? position.step.id
+      : undefined;
   const only = returnTargets.length === 1 ? returnTargets[0] : undefined;
   const held = returnTargets.length > 0 ? returnHeld(projection, stale) : undefined;
   const returnOffer: ReturnOffer | undefined =

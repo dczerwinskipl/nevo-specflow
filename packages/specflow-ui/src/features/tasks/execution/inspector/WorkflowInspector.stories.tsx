@@ -196,6 +196,8 @@ export const SpecificationConfirm: Story = {
     const current = within(card(canvasElement));
     await expect(current.getByText('Result waits for your confirmation')).toBeVisible();
     await expect(current.getByText('Confirm or reject it in Now.')).toBeVisible();
+    // A return to the step the result waits on starts it again.
+    await expect(current.getByRole('button', { name: 'Start Breakdown again…' })).toBeVisible();
   },
 };
 

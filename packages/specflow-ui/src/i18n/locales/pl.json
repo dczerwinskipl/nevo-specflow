@@ -3773,7 +3773,7 @@
       "stepsUnavailable": "Nie udało się odczytać kroków tego przepływu pracy.",
       "stepsLabel": "Kroki",
       "attempt": "Próba {{attempt}}",
-      "earlierAttempts": "Wcześniejsze próby",
+      "earlierAttempts": "Wcześniejsze próby {{count}}",
       "you": "Ty",
       "agentWorking": "Agent pracuje",
       "youWorking": "Pracujesz nad tym",

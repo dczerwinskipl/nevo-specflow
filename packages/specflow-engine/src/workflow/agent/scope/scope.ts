@@ -20,7 +20,7 @@
  *
  * The scope is derived, never requested: the binding carries facts the Engine read from the pinned
  * step definition (`produces: tasks`, `taskScope: edit`), never a name of an archetype or a profile.
- * The Engine's Task document write refuses a read-only `task.md` itself (`taskScopeRefusal`); this
+ * The Engine's Task document write refuses a read-only `task.md` itself (`specs/documents/write/task-scope.ts`); this
  * scope lets the broker refuse it early and `scope.describe` tell the agent.
  *
  * Which Task is a draft of the step (owned by it, still a draft) is the Engine's state, not the

@@ -403,7 +403,10 @@ Task history opens beside the page as the workspace's Secondary.
   would create a cycle"; cancelled; broken) in a collapsed **Unavailable tasks · N** group, each with
   its reason. With no Task to add the available group says "No task can be added now." A list longer
   than a Select's (8) has a search that filters both groups. The confirm names the count ("Add 2
-  dependencies"). After the first start dependencies are fixed (a note, no add action).
+  dependencies"). After the first start, when the Engine no longer allows
+  the edit, dependencies are fixed: no standing note (owner, 2026-12-11). The section's `+` stays
+  in place, unavailable, and pressing it says "Dependencies are fixed once the task has started."
+  (also its accessible description); the rows have no remove action.
 - **One picker.** Add dependencies, New task's Depends on, and Add context's Specification and
   project documents use the same picker (the available items, then the collapsed unavailable ones
   with their reason, a search over a long list); Add context's confirm names the count too ("Add 2

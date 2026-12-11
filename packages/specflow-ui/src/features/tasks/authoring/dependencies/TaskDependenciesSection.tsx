@@ -1,13 +1,15 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   IconButton,
   InformationList,
-  InlineNote,
   Menu,
   MenuContent,
   MenuItem,
   MenuTrigger,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   Typography,
 } from '@nevo/ui';
 import type { TaskAuthoring } from '@nevo/specflow-contracts/workflow';
@@ -83,6 +85,8 @@ export function TaskDependenciesSection({
       actions={
         editable && dependsOn.length > 0 ? (
           <SectionAddButton label={t('taskAuthoring.dependencies.add')} onPress={openPicker} />
+        ) : started && !editable ? (
+          <FixedDependenciesButton />
         ) : undefined
       }
       dialogs={
@@ -114,10 +118,6 @@ export function TaskDependenciesSection({
             </Typography>
             <SectionCallToAction label={t('taskAuthoring.dependencies.add')} onPress={openPicker} />
           </>
-        ) : null}
-        {/* Said only when the Engine refuses the edit: a started Task may still allow it. */}
-        {started && !editable ? (
-          <InlineNote>{t('taskAuthoring.dependencies.fixed')}</InlineNote>
         ) : null}
         {dependsOn.length > 0 ? (
           <InformationList>
@@ -170,5 +170,42 @@ export function TaskDependenciesSection({
         ) : null}
       </div>
     </SupportSection>
+  );
+}
+
+/**
+ * Add dependency on a started Task whose edit the Engine refuses: the section's `+` in place,
+ * unavailable, and pressing it says why (owner, 2026-12-11: the reason where you try to edit, not a
+ * standing line). A started Task the Engine still lets edit gets the ordinary `+`.
+ */
+function FixedDependenciesButton() {
+  const { t } = useTranslation();
+  const reasonId = useId();
+
+  const reason = t('taskAuthoring.dependencies.fixed');
+
+  return (
+    <Popover>
+      {/* The reason is the button's description (read without opening it) and the popover's text. */}
+      <span id={reasonId} hidden>
+        {reason}
+      </span>
+      <PopoverTrigger asChild>
+        <IconButton
+          icon="plus"
+          size="sm"
+          variant="ghost"
+          aria-disabled
+          aria-label={t('taskAuthoring.dependencies.add')}
+          aria-describedby={reasonId}
+          data-dependencies-fixed=""
+        />
+      </PopoverTrigger>
+      <PopoverContent align="end" collisionPadding={16} className="w-72 p-3">
+        <Typography as="p" variant="body-sm">
+          {reason}
+        </Typography>
+      </PopoverContent>
+    </Popover>
   );
 }

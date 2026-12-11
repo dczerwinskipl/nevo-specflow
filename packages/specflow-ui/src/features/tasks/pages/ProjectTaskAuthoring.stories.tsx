@@ -248,7 +248,26 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Default: Story = {};
-export const StartedTask: Story = { tags: ['capture'], args: { scenario: 'started' } };
+/** Started: Depends on has no standing "fixed" line; its unavailable `+` says why when pressed. */
+export const StartedTask: Story = {
+  tags: ['capture'],
+  args: { scenario: 'started' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const add = await canvas.findByRole('button', { name: 'Add dependency' }, { timeout: 5000 });
+    await expect(add).toHaveAttribute('aria-disabled', 'true');
+    await expect(add).toHaveAccessibleDescription(
+      'Dependencies are fixed once the task has started.',
+    );
+    const shown = () =>
+      within(canvasElement.ownerDocument.body)
+        .queryAllByText('Dependencies are fixed once the task has started.')
+        .filter((element) => element.checkVisibility());
+    await expect(shown()).toHaveLength(0);
+    add.click();
+    await waitFor(() => expect(shown()).toHaveLength(1));
+  },
+};
 export const OverviewTasks: Story = { tags: ['capture'], args: { screen: 'overview' } };
 export const OverviewEmpty: Story = {
   tags: ['capture'],

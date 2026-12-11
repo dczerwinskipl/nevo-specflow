@@ -6932,10 +6932,10 @@
         "changing the Specification Overview at /specs/:specId, its sections or their order",
         "changing the one/two-column arrangement, its threshold or focus behaviour",
         "changing Activity history placement or its open/closed default",
-        "changing the Overview Tasks summary and its links to the full Task inventory",
+        "changing the Overview Tasks section (the full grouped list) and its links to the Tasks page",
         "changing what the Overview shows on a project Runtime (Now, Requires attention, Activity events, description)"
       ],
-      "summary": "Specification Overview as the control center of one Specification: summary, Now, Requires attention, the Tasks summary of the configured grouping, Sessions and Documents; the measured two-column arrangement from 1408 px of content width with 16 px hysteresis, focus restore across a crossing, Activity history as an on-demand Secondary and the preparation block. The separate Task inventory contract owns full-page filters and shared row status presentation.",
+      "summary": "Specification Overview as the control center of one Specification: summary, Now, Sessions and the full grouped Task list in Main; Documents, Documentation, Agent notes, Repository and Details in Secondary; Main + Secondary from 1040 px of content width (320 px Secondary, 16 px hysteresis), focus kept across a crossing, Activity history as an on-demand Secondary and the preparation block. The separate Task inventory contract owns full-page filters and shared row status presentation.",
       "related": [
         "product.specflow.ui.shell-geometry",
         "product.specflow.ui.interaction-model",

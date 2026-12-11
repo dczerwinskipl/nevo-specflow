@@ -41,6 +41,13 @@ A row above the list holds the collection control and **New session**, which ope
 `actions.startSession` is available or has reason `no_provider`; it is omitted otherwise
 ([Full Session, Starting a Session](full-session.md#starting-a-session)).
 
+**Task filter.** From a Task screen's **All sessions** the list is filtered to that Task
+(`taskId=<id>` in the URL, sent as the read's `taskId`): a removable chip "Task: ‹title›" (the
+Task's title from the workspace read, its id until then) sits above the rows; its clear button
+("Show all sessions") lists every Session again and replaces the history entry. Switching the
+collection keeps the filter; **New session** from a filtered list creates the Session with that
+Task. An empty filtered list says "No sessions for this task yet".
+
 ## Rows
 
 One `OperationalRow` per Session in an `InformationList`, most recent activity first: the list read
@@ -98,12 +105,15 @@ muted. Status is always text; colour and icon only repeat it.
 
 ### The same row elsewhere
 
-- **Continue session** on the [Specification Overview](specification-overview.md#sections-and-order)
+- The **Sessions** section of the [Specification Overview](specification-overview.md#sections-and-order)
   renders the same row (mark, age, agent, Task count, status) from the workspace Sessions section's
-  row fields.
+  row fields: the newest four by last activity, **All sessions** and **New session** in its header.
+- The **Sessions** section of the [Task screen](workflow-execution.md#full-task-specsspecidtaskstaskid)
+  renders this list's row from the list read filtered to the Task (`taskId`, `order=activity`, ten
+  rows); **All sessions** only when the read has more, opening this list with the Task filter;
+  **New session** creates the Session with the Task (`taskIds`).
 - The **navigator preview** keeps its own row: an active/attention marker, only active and attention
   Sessions, no mark and no model; a Session needing a sign-in does not enter it.
-- The Task screen's Sessions section lists Engine attempt executions, a different subject.
 
 ## Collections
 

@@ -21,8 +21,9 @@ related:
 # Specification Tasks page and Task row presentation
 
 Runtime owns grouping and filtering facts; this document owns how the Tasks page and shared rows
-present them. The Overview's compact summary remains in
-[Specification Overview](specification-overview.md#sections-and-order).
+present them. The Overview's Tasks section reuses this page's read, group header and Task row for
+the full grouped list ([Specification Overview](specification-overview.md#sections-and-order)).
+Group collapse toggles keep their visual size and reach the 44 px touch target by their hit area.
 
 ## Tasks page
 
@@ -67,7 +68,7 @@ The page's search is router-owned and validated; absence is the default:
   their groups, resolved by the Runtime when read, never from ids in the URL. A filter bar shows
   "Blocking specification · 2 tasks" (or "Nothing blocks the specification now") with a clear
   button, and the count reads "2 of 7 shown". Review tasks pushes the entry; clearing replaces it.
-- `group=<id>` (the Overview's "Show N more tasks: <group>", and an opened compact group's rows) lists only that group's
+- `group=<id>` lists only that group's
   Tasks, resolved by the Runtime when read (`GET /api/specs/:specId/tasks?group=<id>`), as rows
   without a group header (also a group the configuration collapses); focus stays where the page
   puts it. A filter chip names the group ("Waiting") with a clear button, and the section count

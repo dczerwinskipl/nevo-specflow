@@ -73,6 +73,8 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
               entry={entry}
               text={text}
               clampTitle
+              // The screen is the Task's own: its notes do not repeat its name.
+              showsTarget={false}
               onOpen={(noteId) =>
                 void navigate({
                   to: '/specs/$specId/notes/$noteId',

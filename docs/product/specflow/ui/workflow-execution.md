@@ -244,10 +244,37 @@ opened by the header's history toggle.
 ## Full Task (`/specs/:specId/tasks/:taskId`)
 
 Back to the Tasks page; the header (Narrow) or the trail's last item (Wide) names the Task by its icon
-and key, the body by its title, then "[Task] Task · Task Type" (see
-[Page identity](interaction-model.md#page-identity-and-product-icons)), the preparation notice (draft, cancelled
-with its reason, or on hold with its reason when Now is not shown), the summary, then the sections **Workflow** (the Now block; omitted when
-cancelled), **Documents**, **Context** and **Depends on**. Task history is the Secondary.
+and key. The identity leads: the title, then "[Task] Task · Task Type" with the copyable key on the
+same line (see [Page identity](interaction-model.md#page-identity-and-product-icons)), the
+preparation notice (draft, cancelled with its reason, or on hold with its reason when Now is not
+shown), the summary on one line with **Show more** when it runs past it (Show less folds it back),
+and the **Task scope** row. Below the identity the page has two regions, arranged by the
+[Overview's rule](specification-overview.md#one-or-two-columns) (Main and a 320 px Secondary side by
+side from 1040 px of content width, down to 1024 px shrinking; one column with Secondary last below):
+
+- **Main** — **Now** (the Now block; omitted when cancelled), then **Sessions**.
+- **Secondary** — **Depends on**, **Documents**, **Context**, **Notes** and **Repository**.
+
+Task history opens beside the page as the workspace's Secondary.
+
+- **Task scope.** One row for the Task's existing `task.md`: the document glyph, **Task scope** in
+  the link style, the edit pencil, and a disclosure chevron (down; up while open, `aria-expanded`).
+  The label and the chevron expand `task.md` in place, rendered as markdown under a small
+  `task.md` caption (a first heading that only repeats the Task's title is left out). A `task.md`
+  that still holds only its initial content says **Initial content only** instead and has no
+  disclosure. The pencil opens the existing document editor in the Secondary, as a Documents row
+  does; where the Task's documents cannot be saved (an archived Specification) the pencil is absent
+  and the reason shows in place. `task.md` stays the first Documents row.
+- **Sessions.** The Task's Sessions (`GET /api/sessions?specId=&taskId=&order=activity`), the ten
+  with the latest activity, on the [Sessions list](specification-sessions.md#rows) row. **All
+  sessions** shows only when the read has more (`nextCursor`) and opens the Sessions page filtered
+  to the Task; **New session** (the header's `+`, when the start is offered) creates the Session with
+  this Task (`taskIds: [taskId]`). Without a Session: "No sessions for this task yet". Forbidden and
+  unreadable reads are said in place (Retry for the latter); with Sessions turned off the section
+  is left out.
+- **Notes.** The agent notes about this Task ([Notes](specification-notes.md#task-notes)); hidden
+  while it has none.
+- **Repository.** The Specification's checkout, where the Task's work is uncommitted (B2).
 
 - **Placement.** Structured facts are edited where they are read, in these sections (no edit mode);
   documents open in the **Secondary** editor, several as tabs. On Narrow a document is a pushed page
@@ -278,11 +305,11 @@ cancelled), **Documents**, **Context** and **Depends on**. Task history is the S
 - **Context.** The effective list in declared order. Kinds: Task document, Specification document, Project
   document, Code path (with its current match count) and Instructions, each Required or Optional with an
   optional note. Each entry is the shared document row named by its file name (`overview.md`, not the
-  document title), with its kind and note in the tooltip and a trailing label: **Always first**
-  (`task.md`), **Required** or **Optional**, or the problem with its short reason, visible at every
-  width (**Not found · required**, **Not found · optional**, **Not registered · required**,
+  document title), with its kind and note in the tooltip and a trailing label: **Required** or
+  **Optional**, or the problem with its short reason, visible at every width (**Not found · required**, **Not found · optional**, **Not registered · required**,
   **Awaited · needed to start**). Trailing labels line up: while the context is
-  editable every row keeps the `⋯` slot. Above the rows a short label says which list it is,
+  editable every row keeps the `⋯` slot. The section opens with what the list is, "Context paths
+  of this task, in order"; under it a short label says which list it is,
   **Default context** or **Own context list**, with an info button (the size of the row buttons)
   that opens the explanation in a popover, by click or tap: what context is, by state (before the
   first start "Inputs this task needs before it starts, in the order they are read", once started

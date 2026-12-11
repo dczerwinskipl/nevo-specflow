@@ -10,13 +10,13 @@ read_when:
   - changing the Specification Overview at /specs/:specId, its sections or their order
   - changing the one/two-column arrangement, its threshold or focus behaviour
   - changing Activity history placement or its open/closed default
-  - changing the Overview Tasks summary and its links to the full Task inventory
+  - changing the Overview Tasks section (the full grouped list) and its links to the Tasks page
   - changing what the Overview shows on a project Runtime (Now, Requires attention, Activity events, description)
 summary: >
-  Specification Overview as the control center of one Specification: summary, Now, Requires
-  attention, the Tasks summary of the configured grouping, Sessions and Documents; the measured
-  two-column arrangement from 1408 px of content width with 16 px hysteresis, focus restore across
-  a crossing, Activity history as an on-demand Secondary and the preparation block.
+  Specification Overview as the control center of one Specification: summary, Now, Sessions and the
+  full grouped Task list in Main; Documents, Documentation, Agent notes, Repository and Details in
+  Secondary; Main + Secondary from 1040 px of content width (320 px Secondary, 16 px hysteresis),
+  focus kept across a crossing, Activity history as an on-demand Secondary and the preparation block.
   The separate Task inventory contract owns full-page filters and shared row status presentation.
 related:
   - product.specflow.ui.shell-geometry
@@ -48,11 +48,18 @@ grouping is [ADR 0023](../../../architecture/decisions/0023-neutral-workflow-coo
 
 The summary leads: the title, the line that says what the page is ("[Specification] Specification ·
 nevo-2", see [Page identity](interaction-model.md#page-identity-and-product-icons)) and the
-description. Below it: **Now** (or the preparation block), **Repository** (the current state of
-the work: the checkout's Git, ADR 0029; directly under Now, owner review 2026-12-01; absent while Git
-is off), **Tasks** (work), then **Sessions**, **Documents** and other
-context. **Tasks**, **Sessions** and **Documents** always keep their place: an empty
-one is its header and the design system's inline empty state (`EmptyState variant="inline"`).
+description. Below it the page has two regions ([One or two columns](#one-or-two-columns)):
+
+- **Main** — **Now** (or the preparation block), then **Sessions**, then **Tasks**.
+- **Secondary** — **Documents**, **Documentation**, **Agent notes**, **Repository** (the checkout's
+  Git, ADR 0029; absent while Git is off) and **Details** (the workflow the Specification runs, its
+  pinned revision, and the Specification's key; absent when neither is known).
+
+One column keeps that order with Secondary last. **Tasks**, **Sessions** and **Documents** always
+keep their place: an empty one is its header and the design system's inline empty state
+(`EmptyState variant="inline"`). While Now leads with Commit changes… (uncommitted files keep a run
+with an agent waiting), the Repository block's Commit is a secondary button, so the page has one
+primary action (F7).
 Every section header is the one shared section header: the icon, the title, the count only where
 the total is exact, a quiet **All …** link when a full view exists, the add operation as a `+` icon
 button named by its tooltip, and an overflow menu only for other operations. Its controls keep their
@@ -266,44 +273,28 @@ dashboard configuration). The Overview renders what the reads deliver.
   wait on it or the current step cannot finish while it is on hold); a hold that nothing waits on
   is not listed and its Tasks row shows "On hold" with the reason
   ([workflow kernel, Held Tasks](../../../architecture/workflow/workflow-continuation-and-attention.md#continuation-and-attention)).
-- **Tasks** — the Runtime's preview of the configured grouping, rendered as delivered, always as
-  Task rows (no mode switch by Task count). Each group the configuration marks `row` shows its first
-  Tasks (at most two, `TaskOverview.rows[].tasks`, chosen by the Runtime in importance order:
-  attention first, then held or unable to start with a Task waiting on it, then in
-  progress, then Task order) as the Tasks page's own **Task row** ([below](specification-tasks.md#tasks-page)), on the same
-  tracks without a column header. The rows switch with the Tasks page's one 48rem container query
-  (no second width switch): at a tablet's 834 px the section is wider than 48rem and keeps the
-  columns; on a phone the rows stack. Each group opens with the one group header of every grouped
-  list (the Tasks page's and the Specifications list's: a filled band with a disclosure chevron, the
-  status dot of the Tasks page's tone, the Runtime's name and the count, "Ready to start 5"); groups
-  start open and each can be collapsed (owner review, 2026-11-27), so its rows never repeat the
-  state: a row shows its title and Task Type, and a status line only where it says more than the
-  group's name. The Task's key is left to the Tasks page. A held Task that requires attention
-  shows the overlay and its hold reason, one line each. A waiting Task names the one Task it waits
-  for by its title ("Waiting for Identity provider sandbox tenant"), several by count ("Waiting for
-  3 other tasks"), never a list of keys; "after …" and "holds up …" name Tasks by title too (the
-  Runtime's `taskTitles`; the key only when no title is readable). Under a group's last row a link
-  in the link colour "Show 2 more" (read out as "Show 2 more tasks: Waiting") opens the Tasks page
-  filtered to that group
-  (`?group=<groupId>`); a group that fits shows no link. The section therefore never exceeds
-  row groups × 2 rows. Compact groups (Done, Cancelled, Ended) are groups like the others, never
-  bare links: the same banded group header with the count, that opens and closes in
-  place to the group's Tasks as the Tasks page lists them (read with its `?group=<groupId>` filter
-  only once opened). Every group starts open except Done, which starts collapsed (Cancelled and Ended
-  open too, owner 2026-12-02); the user's toggle of a group is remembered for the visit, so coming back to the
-  Overview keeps it (owner review 2026-12-01; owner, 2026-11-30;
-  replaces the "Done 2 · Cancelled 1" link line of 2026-11-14). A held Task carries its attention overlay on its row
-  only when the Engine reports it; its Needs you row with Resume and Cancel task is in Now (Resume
-  shows busy while its command runs). **All tasks** in the header opens the page; **New task** is the header's `+` add control
-  when the projection allows creating a Task (the shared section header below). Without Tasks the section keeps its
-  place with one line, `The "Break the solution down" step (4 of 7) creates the tasks.` when
-  the run is certain to get to a step that produces Tasks (`outline.tasksStep`, never a step id: no
-  branch on the way; the same line before the run reaches that step and while it is at it), else
-  "No tasks yet"; once the workflow ended
-  (completed or abandoned) it reads "No tasks were created", never "yet". No checkboxes and no bulk
-  actions.
-- **Sessions** — the recommended Session first, then the Specification's other Sessions, at most
-  three; the same row as in the [Specification Sessions list](specification-sessions.md#rows). A
+- **Tasks** — the full list in the Runtime's configured grouping, read with the Tasks page's own
+  read (`GET /api/specs/:specId/tasks`, the read Now's Next comes from; it is read again when the
+  polled workspace's Task groups, statuses, attention marks or open attempts change, never polled
+  on its own). Every non-empty group shows under the one group header of every grouped list (the
+  Tasks page's and the Specifications list's: a filled band with a disclosure chevron, the status
+  dot of the Tasks page's tone, the Runtime's name and the count) with all its Tasks as the Tasks
+  page's own **Task row** ([Tasks page](specification-tasks.md#tasks-page)), on the same tracks
+  without a column header; the rows switch with the Tasks page's one 48rem container query. A group
+  starts collapsed when the grouping says so (the default grouping collapses only Done); the user's
+  toggle of a group is remembered for the visit, so coming back to the Overview keeps it. A row shows
+  its title and Task Type, and a status line only where it says more than the group's name; the
+  Task's key is left to the Tasks page. A held Task that requires attention shows the overlay and its
+  hold reason, one line each; waiting, "after …" and "holds up …" name Tasks by title (the Runtime's
+  `taskTitles`). The header's count is the exact total; **All tasks** opens the page; **New task** is
+  the header's `+` add control when the projection allows creating a Task. Before the list's first
+  answer the section is its header (no false empty state); an unreadable list says so in place with
+  **Retry**. Without Tasks the section keeps its place with one inline line,
+  `The "Break the solution down" step (4 of 7) creates the tasks.` when the run is certain to get to
+  a step that produces Tasks (`outline.tasksStep`), else "No tasks yet"; once the workflow ended it
+  reads "No tasks were created", never "yet". No checkboxes and no bulk actions.
+- **Sessions** — the Specification's newest four Sessions by last activity, as the workspace read
+  orders them; the same row as in the [Specification Sessions list](specification-sessions.md#rows). A
   Session waiting for the person is a Needs you row in Now instead, never twice. **All sessions** is
   the header's quiet link; when the start is offered, **New session** is the header's `+` add
   control, with or without Sessions; never beside Start workflow. The header shows no count (the
@@ -387,28 +378,30 @@ Runtime stops), and its documents, Sessions and history are the demo data
 
 The arrangement follows the Overview's **content width**, not the viewport.
 
-- **Below 1408 px** it is one left-aligned reading column (`content-standard`) in the order above.
-- **From 1408 px** the summary spans two columns that fill the pane at the workspace's 16 px inset.
-  The **work column** (left, flexible) holds Now (or the preparation block), Repository, Requires attention and
-  Tasks. The **context column** (right, `22rem`–`30rem`) holds Sessions, then Documents, then any
-  other context. Sessions has its own slot (`resume`), so its place
-  never depends on module registration order.
-- **No empty bands.** Each column stacks on its own; a missing section leaves no gap and both columns
-  start on one line under the summary. Two columns need a section on each side; otherwise the
-  Overview stays one column at any width.
-- **No oscillation.** Two columns stay until the content is narrower than 1392 px (16 px
+- **Below 1040 px** it is one left-aligned reading column (`content-standard`): the summary, Main,
+  then Secondary.
+- **From 1040 px** the summary spans the page and **Main** (left, fluid) and **Secondary** (right,
+  320 px) stand side by side, 48 px apart, filling the pane at the workspace's 16 px inset. Now and
+  Main's sections start on the line of Secondary's first section. Each region has its slots
+  (`resume`, `main`; `related`, `context`, `status`, `details`), so a place never depends on module
+  registration order.
+- **No empty bands.** Each column stacks on its own; a missing section leaves no gap. Two columns
+  show only while Secondary renders something: a Specification whose Secondary sections all render
+  nothing stays one column at any width.
+- **No oscillation.** Two columns stay until the content is narrower than 1024 px (16 px
   hysteresis), which also absorbs a classic scrollbar appearing with the new arrangement.
 - Opening the Secondary narrows the Overview and may return it to one column; that is intended.
 
-Keyboard and reading order follow the visible order in both arrangements (one column in priority
-order; two columns: the work column, then the context column). The width is therefore measured on a
-zero-height sentinel (`useContainerMinWidth`), not a CSS container query, and the context sections
-are not mounted before the first measurement.
+The [Task screen](workflow-execution.md#full-task-specsspecidtaskstaskid) follows the same rule.
 
-**State across a crossing.** Work sections move without remounting. Context sections change parent
-and remount; their view state lives outside them (Documents' "show all" is kept per Specification
-for the visit). Focus inside them returns to the same control, found by its row's `data-focus-key`
-(`document:<id>`, `session:<id>`), but only when the crossing removed the focused control; once the
+Keyboard and reading order follow the visible order in both arrangements (Main, then Secondary). The
+width is therefore measured on a zero-height sentinel (`useContainerMinWidth`), not a CSS container
+query, and Secondary is not mounted before the first measurement.
+
+**State across a crossing.** Main and Secondary stay the same elements in both arrangements (only
+their boxes change), so a crossing moves every section without remounting and its view state stays.
+Should a crossing remove the focused control, focus returns to the same control, found by its row's
+`data-focus-key` (`document:<id>`, `session:<id>`); once the
 user moved focus, clicked inside the Overview or blurred to empty space, a later crossing leaves
 focus alone. A Secondary opened from such a row returns focus to it the same way.
 

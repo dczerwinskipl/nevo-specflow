@@ -210,6 +210,7 @@
     "sessionsHeading": "Sesje",
     "requiresAttentionHeading": "Wymaga uwagi",
     "staleReadTitle": "Stan z odczytu {{ago}}",
+    "staleReadTitleRecent": "Stan z odczytu sprzed chwili",
     "staleReadBody": "Runtime nie odpowiedział na ostatnie odświeżenie, więc wszystko na tej stronie mogło się od tego czasu zmienić.",
     "staleCommandsOff": "Polecenia są wyłączone, dopóki strona nie zostanie odczytana ponownie."
   },

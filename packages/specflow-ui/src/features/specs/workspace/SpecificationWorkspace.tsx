@@ -389,34 +389,43 @@ function StaleNotice({
 }) {
   const { t, i18n } = useTranslation();
   const now = useNow();
-  const ago =
-    readAt !== undefined && readAt > 0
-      ? formatRelativeTime(new Date(readAt).toISOString(), now, i18n.language)
-      : undefined;
+  const read = readAt !== undefined && readAt > 0 ? readAt : undefined;
+  // A read under a minute old is "moments ago", not "now": the page is stale, not current.
+  const title =
+    read === undefined
+      ? t('specification.staleDataTitle')
+      : now - read < 60_000
+        ? t('specification.staleReadTitleRecent')
+        : t('specification.staleReadTitle', {
+            ago: formatRelativeTime(new Date(read).toISOString(), now, i18n.language),
+          });
 
   return (
     <Alert
       tone="attention"
       role="status"
-      title={ago ? t('specification.staleReadTitle', { ago }) : t('specification.staleDataTitle')}
+      title={title}
       className="max-w-content-standard"
       data-stale-notice=""
+      {...(onRefresh
+        ? {
+            actions: (
+              <Button
+                variant="secondary"
+                size="sm"
+                leadingIcon="refresh"
+                disabled={refreshing}
+                onClick={() => void onRefresh()}
+              >
+                {t('workflowExecution.now.readRetry')}
+              </Button>
+            ),
+          }
+        : {})}
     >
       <span id={NOW_STALE_REASON_ID}>
         {t('specification.staleReadBody')} {t('specification.staleCommandsOff')}
       </span>
-      {onRefresh ? (
-        <Button
-          variant="secondary"
-          size="sm"
-          className="mt-2"
-          leadingIcon="refresh"
-          disabled={refreshing}
-          onClick={() => void onRefresh()}
-        >
-          {t('workflowExecution.now.readRetry')}
-        </Button>
-      ) : null}
     </Alert>
   );
 }

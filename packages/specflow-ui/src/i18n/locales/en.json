@@ -1717,7 +1717,13 @@
       "attempt": "Attempt {{attempt}}",
       "emptyTask": "No sessions for this task yet",
       "taskFilter": "Task: {{title}}",
-      "clearTaskFilter": "Show all sessions"
+      "clearTaskFilter": "Show all sessions",
+      "kind": {
+        "task": "Task",
+        "specification": "Specification",
+        "adHoc": "Ad hoc"
+      },
+      "stepAttempt": "{{step}} · attempt {{attempt}}"
     },
     "limits": {
       "windowShortHours": "{{count}} h",
@@ -2623,7 +2629,7 @@
       "confirmCount_many": "Add {{count}} documents to context",
       "noneAvailable": "Every document is in the context already.",
       "resultsInContext": "Every result is already in the context.",
-      "pathsInOrder": "Context paths of this task, in order"
+      "showFewer": "Show fewer"
     },
     "dependencies": {
       "none": "No dependencies: the task can start as soon as it is approved.",
@@ -2878,8 +2884,6 @@
         "abandoned": "Abandoned"
       },
       "abandonedBy": "{{at}} by {{actor}}",
-      "goal": "Goal",
-      "showMore": "Show more",
       "showLess": "Show less",
       "doneWhen": "Done when",
       "doneWhenWith": "Done with {{result}} when",
@@ -2936,7 +2940,6 @@
       "openSession": "Open session",
       "sessionGone": "Session deleted",
       "agentWorking": "Working since {{since}}",
-      "agentWorkingAttempt": "Attempt {{attempt}} · working since {{since}}",
       "activityAgentWorking": "Agent working · {{step}}",
       "activityAgentStopping": "Stopping the agent · {{step}}",
       "waitingForDependencies": "Waiting for dependencies",
@@ -2946,7 +2949,6 @@
       "dependenciesRemaining_other": "{{count}} dependencies remaining",
       "viewDependencies": "View dependencies",
       "activeWorks": {
-        "attempt": "{{step}} · attempt {{attempt}}",
         "state": {
           "working": "Agent working",
           "waiting-for-owner": "Waiting for your answer",
@@ -2958,11 +2960,11 @@
         },
         "personWorking": "{{actor}} is working on it",
         "time": {
-          "working": "{{duration}}",
+          "working": "{{ago}}",
           "waiting-for-owner": "asked {{ago}}",
           "awaiting-confirmation": "finished {{ago}}",
           "interrupted": "stopped {{ago}}",
-          "stopping": "{{duration}}",
+          "stopping": "{{ago}}",
           "outcome-unknown": "started {{ago}}",
           "owner-working": "started {{ago}}"
         }
@@ -3347,16 +3349,16 @@
       "continue": "Resume agent",
       "retryStart": "Retry start",
       "line": {
-        "working": "Attempt {{attempt}} · agent working since {{since}}",
-        "stopping": "Attempt {{attempt}} · stopping the agent",
-        "unknown": "Attempt {{attempt}} · the agent’s outcome is unknown",
-        "sessionMissing": "Attempt {{attempt}} · the agent did not start",
-        "stopped": "Attempt {{attempt}} · the agent stopped without a result · {{at}}",
-        "refused": "Attempt {{attempt}} · the agent’s result was not accepted",
-        "applying": "Attempt {{attempt}} · the agent proposed a result",
-        "returnRequested": "Attempt {{attempt}} · return requested · waiting for the agent to stop",
-        "returnStopped": "Attempt {{attempt}} · return requested · the agent has stopped",
-        "waiting": "Attempt {{attempt}} · agent working since {{since}} · waiting for you"
+        "working": "Agent working since {{since}}",
+        "stopping": "Stopping the agent",
+        "unknown": "The agent’s outcome is unknown",
+        "sessionMissing": "The agent did not start",
+        "stopped": "The agent stopped without a result · {{at}}",
+        "refused": "The agent’s result was not accepted",
+        "applying": "The agent proposed a result",
+        "returnRequested": "Return requested · waiting for the agent to stop",
+        "returnStopped": "Return requested · the agent has stopped",
+        "waiting": "Agent working since {{since}} · waiting for you"
       },
       "stoppingNote": "Asked the agent to stop. {{step}} stays locked until SpecFlow sees its process has ended; then you can continue or return.",
       "unknown": {
@@ -3435,7 +3437,6 @@
         "sessionGone": "The session <session/> no longer exists, so there is nothing to read."
       },
       "earlierStep": "an earlier step",
-      "workingNote": "You don't need to do anything until it finishes.",
       "waiting": {
         "title": {
           "question": "The agent is waiting for you: it asked a question.",
@@ -3718,10 +3719,7 @@
       "hiddenNeedYou_few": "({{count}} need you)",
       "hiddenNeedYou_many": "({{count}} need you)",
       "hiddenNeedYou_other": "({{count}} need you)",
-      "allReadyTasks": "All ready tasks",
       "readyToStart": "Ready to start",
-      "readyFor": "Ready for {{step}}",
-      "readyNextStep": "Ready for the next step",
       "changesRequested": "Changes requested",
       "creatingSession": "Creating session…",
       "starting": "Starting…",
@@ -3734,7 +3732,6 @@
       "takeOver": "Take over…",
       "runWithAgent": "Run with agent",
       "openSession": "Open session",
-      "viewFeedback": "View feedback",
       "waitsForOutcome": "Waits until {{subject}}’s outcome is known",
       "checkoutBlocker": "Agents wait for a clean checkout",
       "checkoutFiles_one": "{{count}} uncommitted file",
@@ -3765,7 +3762,11 @@
       "movedOn": "This task moved on since this page was read, so that cannot be done from here any more.",
       "openTask": "Open task",
       "startOnTask": "Start on the task…",
-      "unknownDetail": "Nothing can be saved in this checkout until its outcome is known. Check outcome asks the machine running SpecFlow again."
+      "unknownDetail": "Nothing can be saved in this checkout until its outcome is known. Check outcome asks the machine running SpecFlow again.",
+      "viewAll": "View all",
+      "viewResult": "View result",
+      "session": "Session",
+      "startHeld": "Start available after the current execution finishes."
     },
     "inspector": {
       "title": "Workflow",
@@ -3882,7 +3883,19 @@
       "waiting_other": "{{count}} waiting",
       "waiting_few": "{{count}} waiting",
       "waiting_many": "{{count}} waiting",
-      "summary": "{{done}}: {{parts}}"
+      "summary": "{{done}}: {{parts}}",
+      "running_one": "{{count}} running",
+      "running_few": "{{count}} running",
+      "running_many": "{{count}} running",
+      "running_other": "{{count}} running",
+      "ready_one": "{{count}} ready",
+      "ready_few": "{{count}} ready",
+      "ready_many": "{{count}} ready",
+      "ready_other": "{{count}} ready",
+      "started_one": "{{count}} started",
+      "started_few": "{{count}} started",
+      "started_many": "{{count}} started",
+      "started_other": "{{count}} started"
     },
     "terminal": {
       "allDone_one": "The task is done",
@@ -3943,8 +3956,6 @@
       "clearGroupUnnamed": "Clear group filter",
       "shown": "{{matched}} of {{total}} shown",
       "noMatch": "No task matches the filter.",
-      "taskColumn": "Task",
-      "statusColumn": "Status",
       "blocking_few": "Blocking specification · {{count}} tasks",
       "blocking_many": "Blocking specification · {{count}} tasks"
     }
@@ -4371,8 +4382,7 @@
       "retarget": "The note’s target is changed."
     },
     "task": {
-      "title": "Notes",
-      "raisedHere": "Raised while working on this task"
+      "title": "Notes"
     }
   }
 }

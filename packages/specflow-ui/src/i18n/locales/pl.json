@@ -1717,7 +1717,13 @@
       "attempt": "Próba {{attempt}}",
       "emptyTask": "To zadanie nie ma jeszcze sesji",
       "taskFilter": "Zadanie: {{title}}",
-      "clearTaskFilter": "Pokaż wszystkie sesje"
+      "clearTaskFilter": "Pokaż wszystkie sesje",
+      "kind": {
+        "task": "Zadanie",
+        "specification": "Specyfikacja",
+        "adHoc": "Doraźna"
+      },
+      "stepAttempt": "{{step}} · próba {{attempt}}"
     },
     "limits": {
       "windowShortHours": "{{count}} h",
@@ -2623,7 +2629,7 @@
       "confirmCount_other": "Dodaj {{count}} dokumentu do kontekstu",
       "noneAvailable": "Wszystkie dokumenty są już w kontekście.",
       "resultsInContext": "Wszystkie wyniki są już w kontekście.",
-      "pathsInOrder": "Ścieżki kontekstu tego zadania, w kolejności"
+      "showFewer": "Pokaż mniej"
     },
     "dependencies": {
       "none": "Brak zależności: zadanie może wystartować zaraz po zatwierdzeniu.",
@@ -2878,8 +2884,6 @@
         "abandoned": "Porzucono"
       },
       "abandonedBy": "{{at}}, porzucone przez {{actor}}",
-      "goal": "Cel",
-      "showMore": "Pokaż więcej",
       "showLess": "Pokaż mniej",
       "doneWhen": "Gotowe, gdy",
       "doneWhenWith": "Gotowe z wynikiem {{result}}, gdy",
@@ -2936,7 +2940,6 @@
       "openSession": "Otwórz sesję",
       "sessionGone": "Sesja usunięta",
       "agentWorking": "Pracuje od {{since}}",
-      "agentWorkingAttempt": "Próba {{attempt}} · pracuje od {{since}}",
       "activityAgentWorking": "Agent pracuje · {{step}}",
       "activityAgentStopping": "Zatrzymywanie agenta · {{step}}",
       "waitingForDependencies": "Czeka na zależności",
@@ -2946,7 +2949,6 @@
       "dependenciesRemaining_other": "Pozostało {{count}} zależności",
       "viewDependencies": "Pokaż zależności",
       "activeWorks": {
-        "attempt": "{{step}} · próba {{attempt}}",
         "state": {
           "working": "Agent pracuje",
           "waiting-for-owner": "Czeka na Twoją odpowiedź",
@@ -2958,11 +2960,11 @@
         },
         "personWorking": "{{actor}} pracuje nad tym",
         "time": {
-          "working": "{{duration}}",
+          "working": "{{ago}}",
           "waiting-for-owner": "pytanie {{ago}}",
           "awaiting-confirmation": "zakończone {{ago}}",
           "interrupted": "zatrzymane {{ago}}",
-          "stopping": "{{duration}}",
+          "stopping": "{{ago}}",
           "outcome-unknown": "rozpoczęte {{ago}}",
           "owner-working": "rozpoczęte {{ago}}"
         }
@@ -3347,16 +3349,16 @@
       "continue": "Wznów agenta",
       "retryStart": "Spróbuj uruchomić ponownie",
       "line": {
-        "working": "Próba {{attempt}} · agent pracuje od {{since}}",
-        "stopping": "Próba {{attempt}} · zatrzymywanie agenta",
-        "unknown": "Próba {{attempt}} · wynik pracy agenta jest nieznany",
-        "sessionMissing": "Próba {{attempt}} · agent się nie uruchomił",
-        "stopped": "Próba {{attempt}} · agent zatrzymał się bez wyniku · {{at}}",
-        "refused": "Próba {{attempt}} · wynik agenta nie został przyjęty",
-        "applying": "Próba {{attempt}} · agent zaproponował wynik",
-        "returnRequested": "Próba {{attempt}} · zażądano powrotu · czekanie na zatrzymanie agenta",
-        "returnStopped": "Próba {{attempt}} · zażądano powrotu · agent się zatrzymał",
-        "waiting": "Próba {{attempt}} · agent pracuje od {{since}} · czeka na Ciebie"
+        "working": "Agent pracuje od {{since}}",
+        "stopping": "Zatrzymywanie agenta",
+        "unknown": "Wynik pracy agenta jest nieznany",
+        "sessionMissing": "Agent się nie uruchomił",
+        "stopped": "Agent zatrzymał się bez wyniku · {{at}}",
+        "refused": "Wynik agenta nie został przyjęty",
+        "applying": "Agent zaproponował wynik",
+        "returnRequested": "Zażądano powrotu · czekanie na zatrzymanie agenta",
+        "returnStopped": "Zażądano powrotu · agent się zatrzymał",
+        "waiting": "Agent pracuje od {{since}} · czeka na Ciebie"
       },
       "stoppingNote": "Poproszono agenta o zatrzymanie. Krok {{step}} pozostaje zablokowany, dopóki SpecFlow nie zobaczy, że proces agenta się zakończył; wtedy można kontynuować lub wrócić.",
       "unknown": {
@@ -3435,7 +3437,6 @@
         "sessionGone": "Sesja <session/> już nie istnieje, więc nie ma czego czytać."
       },
       "earlierStep": "wcześniejszy krok",
-      "workingNote": "Nie musisz nic robić, dopóki nie skończy.",
       "waiting": {
         "title": {
           "question": "Agent czeka na Ciebie: zadał pytanie.",
@@ -3718,10 +3719,7 @@
       "hiddenNeedYou_few": "({{count}} czekają na ciebie)",
       "hiddenNeedYou_many": "({{count}} czeka na ciebie)",
       "hiddenNeedYou_other": "({{count}} czeka na ciebie)",
-      "allReadyTasks": "Wszystkie gotowe",
       "readyToStart": "Gotowe do startu",
-      "readyFor": "Gotowe do kroku {{step}}",
-      "readyNextStep": "Gotowe do następnego kroku",
       "changesRequested": "Poproszono o zmiany",
       "creatingSession": "Tworzę sesję…",
       "starting": "Uruchamiam…",
@@ -3734,7 +3732,6 @@
       "takeOver": "Przejmij…",
       "runWithAgent": "Uruchom agenta",
       "openSession": "Otwórz sesję",
-      "viewFeedback": "Zobacz uwagi",
       "waitsForOutcome": "Czeka, aż wynik {{subject}} będzie znany",
       "checkoutBlocker": "Agenci czekają na czysty checkout",
       "checkoutFiles_one": "{{count}} plik bez commitu",
@@ -3765,7 +3762,11 @@
       "movedOn": "To zadanie zmieniło się od odczytu tej strony, więc nie da się już tego zrobić stąd.",
       "openTask": "Otwórz zadanie",
       "startOnTask": "Rozpocznij w zadaniu…",
-      "unknownDetail": "Dopóki wynik nie jest znany, w tym checkoucie nic nie może zostać zapisane. „Sprawdź wynik” ponownie pyta komputer, na którym działa SpecFlow."
+      "unknownDetail": "Dopóki wynik nie jest znany, w tym checkoucie nic nie może zostać zapisane. „Sprawdź wynik” ponownie pyta komputer, na którym działa SpecFlow.",
+      "viewAll": "Zobacz wszystkie",
+      "viewResult": "Zobacz wynik",
+      "session": "Sesja",
+      "startHeld": "Start będzie możliwy po zakończeniu bieżącego wykonania."
     },
     "inspector": {
       "title": "Przepływ pracy",
@@ -3882,7 +3883,19 @@
       "waiting_few": "{{count}} czekają",
       "waiting_many": "{{count}} czeka",
       "waiting_other": "{{count}} czeka",
-      "summary": "{{done}} — {{parts}}"
+      "summary": "{{done}} — {{parts}}",
+      "running_one": "{{count}} wykonywane",
+      "running_few": "{{count}} wykonywane",
+      "running_many": "{{count}} wykonywanych",
+      "running_other": "{{count}} wykonywanego",
+      "ready_one": "{{count}} gotowe",
+      "ready_few": "{{count}} gotowe",
+      "ready_many": "{{count}} gotowych",
+      "ready_other": "{{count}} gotowego",
+      "started_one": "{{count}} rozpoczęte",
+      "started_few": "{{count}} rozpoczęte",
+      "started_many": "{{count}} rozpoczętych",
+      "started_other": "{{count}} rozpoczętego"
     },
     "terminal": {
       "allDone_one": "Zadanie ukończone",
@@ -3944,9 +3957,7 @@
       "clearGroup": "Wyczyść filtr: {{group}}",
       "clearGroupUnnamed": "Wyczyść filtr grupy",
       "shown": "Widoczne: {{matched}} z {{total}}",
-      "noMatch": "Żadne zadanie nie pasuje do filtra.",
-      "taskColumn": "Zadanie",
-      "statusColumn": "Status"
+      "noMatch": "Żadne zadanie nie pasuje do filtra."
     }
   },
   "documentReading": {
@@ -4371,8 +4382,7 @@
       "retarget": "Zmieniono, czego dotyczy notatka."
     },
     "task": {
-      "title": "Notatki",
-      "raisedHere": "Zgłoszone podczas pracy nad tym zadaniem"
+      "title": "Notatki"
     }
   }
 }

@@ -173,8 +173,8 @@ afterEach(() => {
 });
 
 async function chooseModel(name: string) {
-  fireEvent.keyDown(await screen.findByRole('combobox', { name: 'Model' }), { key: 'Enter' });
-  fireEvent.click(await screen.findByRole('option', { name }));
+  fireEvent.keyDown(await screen.findByRole('button', { name: /^Model:/ }), { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('menuitemradio', { name }));
 }
 
 describe('NewSessionScreen', () => {
@@ -231,8 +231,8 @@ describe('NewSessionScreen', () => {
   it('allocates the Session with the chosen agent and opens it with what it was started with', async () => {
     renderScreen('demo', ok);
     await chooseModel('codex model A');
-    fireEvent.keyDown(screen.getByRole('combobox', { name: 'Effort' }), { key: 'Enter' });
-    fireEvent.click(await screen.findByRole('option', { name: 'high' }));
+    fireEvent.keyDown(screen.getByRole('button', { name: /^Effort:/ }), { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitemradio', { name: 'high' }));
     fireEvent.click(screen.getByRole('radio', { name: 'Ask' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Start session' }));
     await waitFor(() => expect(open).toHaveBeenCalledWith('session-1'));
@@ -294,7 +294,7 @@ describe('NewSessionScreen', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Start session' }));
     const check = await screen.findByRole('button', { name: 'Check the result' });
     expect(check.hasAttribute('disabled')).toBe(false);
-    expect(screen.getByRole('combobox', { name: 'Model' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('button', { name: /^Model:/ }).hasAttribute('disabled')).toBe(true);
     expect(open).not.toHaveBeenCalled();
     expect(allocations).toHaveLength(1);
   });
@@ -314,7 +314,7 @@ describe('NewSessionScreen', () => {
     expect(await screen.findByRole('alert')).toBeTruthy();
     expect(open).not.toHaveBeenCalled();
     expect(
-      screen.getByRole('combobox', { name: 'Model' }).textContent?.includes('codex model A'),
+      screen.getByRole('button', { name: /^Model:/ }).textContent?.includes('codex model A'),
     ).toBe(true);
     expect(screen.getByRole('button', { name: 'Start session' }).hasAttribute('disabled')).toBe(
       false,

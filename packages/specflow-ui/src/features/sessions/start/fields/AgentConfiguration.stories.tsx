@@ -1,0 +1,157 @@
+import { useId, useMemo, useState } from 'react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { withLocale } from '../../../../i18n/StoryLocalization';
+import { browserPage } from '../../../../test-support/browserPage';
+import { settleViewport } from '../../../../test-support/viewportSettle.stories-support';
+import { startCatalogueFromProviders } from '../catalogue/fromProviderDescriptors';
+import {
+  managedProviders,
+  antigravityTurnedOff,
+} from '../catalogue/providerDescriptors.stories-support';
+import {
+  providerLimitsScenario,
+  providerLimitsSource,
+} from '../../limits/providerLimits.stories-support';
+import { AgentConfiguration } from './AgentConfiguration';
+
+function Configuration({
+  initialProvider,
+  initialModel,
+  unavailable,
+  uneven,
+}: {
+  initialProvider: string;
+  initialModel: string;
+  unavailable: boolean;
+  uneven: boolean;
+}) {
+  const [client] = useState(
+    () => new QueryClient({ defaultOptions: { queries: { retry: false } } }),
+  );
+  const [choice, setChoice] = useState<{ providerId: string; modelId: string; effort?: string }>({
+    providerId: initialProvider,
+    modelId: initialModel,
+  });
+  const catalogue = useMemo(
+    () =>
+      startCatalogueFromProviders(
+        managedProviders.map((provider) =>
+          unavailable && provider.providerId === 'antigravity' ? antigravityTurnedOff : provider,
+        ),
+      ),
+    [unavailable],
+  );
+  const source = useMemo(() => {
+    const reading = providerLimitsScenario('nearAndAtLimit');
+    if (uneven) {
+      for (const item of reading.items) {
+        if (item.limits.status !== 'available') {
+          continue;
+        }
+
+        if (item.providerId === 'claude') {
+          item.limits.value.windows = item.limits.value.windows
+            .filter((window) => window.windowSeconds === 604800)
+            .map((window) => ({ ...window, resetsAt: undefined }));
+        }
+
+        if (item.providerId === 'antigravity') {
+          item.limits.value.windows = item.limits.value.windows.map((window) => ({
+            ...window,
+            modelGroup: 'Gemini Models — Extended context and reasoning',
+            resetsAt: new Date(Date.now() + 8 * 86400000).toISOString(),
+          }));
+        }
+      }
+    }
+
+    return providerLimitsSource(reading);
+  }, [uneven]);
+  const id = useId();
+  const provider = catalogue.providers.find((item) => item.id === choice.providerId)!;
+
+  return (
+    <QueryClientProvider client={client}>
+      <div className="min-h-dvh bg-surface-workspace p-4 text-content-primary">
+        <div className="mx-auto grid max-w-240 gap-3">
+          <h1 className="text-title-lg">Konfiguracja agenta</h1>
+          <h2 id={id} className="text-label-md">
+            Agent
+          </h2>
+          <AgentConfiguration
+            catalogue={catalogue}
+            providerId={choice.providerId}
+            labelledBy={id}
+            limits={source}
+            onSelect={(providerId) =>
+              setChoice({
+                providerId,
+                modelId:
+                  catalogue.providers.find((item) => item.id === providerId)?.models[0]?.id ?? '',
+              })
+            }
+            settings={{
+              models: provider.models,
+              modelId: choice.modelId,
+              effort: choice.effort,
+              onModelChange: (modelId) =>
+                setChoice((previous) => ({ ...previous, modelId, effort: undefined })),
+              onEffortChange: (effort) => setChoice((previous) => ({ ...previous, effort })),
+            }}
+          />
+        </div>
+      </div>
+    </QueryClientProvider>
+  );
+}
+
+const meta = {
+  title: 'SpecFlow/Components/AgentConfiguration',
+  component: Configuration,
+  decorators: [withLocale('pl')],
+  parameters: { layout: 'fullscreen' },
+  args: {
+    initialProvider: 'claude',
+    initialModel: 'claude-sonnet',
+    unavailable: false,
+    uneven: false,
+  },
+} satisfies Meta<typeof Configuration>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+export const Default: Story = {};
+export const Unavailable: Story = { args: { unavailable: true } };
+export const UnevenQuotaWindows: Story = { args: { uneven: true } };
+export const KeyboardAndShortViewport: Story = {
+  tags: ['contract'],
+  args: { initialProvider: 'antigravity', initialModel: 'agy-3' },
+  play: async ({ canvas }) => {
+    try {
+      await browserPage();
+      await settleViewport(844, 390);
+    } catch {
+      /* The browser toolbar owns size outside the test runner. */
+    }
+
+    const model = await canvas.findByRole('button', { name: 'Model: Gemini 2 Pro' });
+    await userEvent.click(model);
+    const menu = await within(document.body).findByRole('menu', { name: 'Model' });
+    await expect(within(menu).queryByRole('textbox')).toBeNull();
+    await expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(13);
+    await userEvent.keyboard('Gemini 4');
+    await expect(document.activeElement).toHaveTextContent('Gemini 4');
+    await userEvent.keyboard('{Escape}');
+    await expect(model).toHaveFocus();
+    await userEvent.click(canvas.getByRole('button', { name: 'Effort: Domyślny' }));
+    await userEvent.click(
+      await within(document.body).findByRole('menuitemradio', { name: 'high' }),
+    );
+    await expect(canvas.getByRole('button', { name: 'Effort: high' })).toBeVisible();
+    await expect(model).toHaveTextContent('Gemini 2 Pro');
+    await waitFor(() =>
+      expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth),
+    );
+  },
+};

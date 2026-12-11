@@ -1711,6 +1711,8 @@
       "spokenWindow": "Limit {{window}}: {{value}}% used",
       "spokenGroupWindow": "{{group}}, {{window}}",
       "spokenResets": ", resets {{time}}",
+      "notReported": "Not reported",
+      "notReported": "Not reported",
       "spokenStale": ", out of date"
     }
   },

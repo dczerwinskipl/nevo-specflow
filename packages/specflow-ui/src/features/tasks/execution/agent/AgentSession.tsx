@@ -5,8 +5,7 @@ import { Typography, cn } from '@nevo/ui';
 import type { ProviderDescriptor } from '@nevo/specflow-contracts/sessions';
 import type { AgentLaunch } from '@nevo/specflow-contracts/workflow';
 import {
-  AgentPicker,
-  ModelEffortPicker,
+  AgentConfiguration,
   SessionProviderIcon,
   type ProviderLimitsSource,
   type StartCatalogue,
@@ -200,7 +199,7 @@ export function AgentSession({
         <>
           {ready ? (
             <>
-              <AgentPicker
+              <AgentConfiguration
                 catalogue={ready.catalogue}
                 providerId={choice.providerId}
                 labelledBy={labelId}
@@ -212,52 +211,51 @@ export function AgentSession({
                   );
                   onChoice({ providerId, modelId: next?.models[0]?.modelId ?? '' });
                 }}
-              />
-              {provider ? (
-                <>
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <Typography as="span" variant="body-sm" className="text-content-secondary">
-                      {t('workflowExecution.agent.session.model')}
-                    </Typography>
-                    <ModelEffortPicker
-                      provider={provider}
-                      {...(modelUnassigned
-                        ? { placeholder: t('workflowExecution.agent.session.chooseModel') }
-                        : {})}
-                      value={{
+                settings={
+                  provider
+                    ? {
+                        models:
+                          ready.catalogue.providers.find((item) => item.id === choice.providerId)
+                            ?.models ?? [],
                         modelId: choice.modelId,
-                        ...(choice.effort ? { effort: choice.effort } : {}),
-                      }}
-                      onChange={(modelId, effort) => {
-                        setOwnChoice(true);
-                        // Picking a model keeps the effort chosen so far (the agent settings') when
-                        // the model offers it; otherwise none, so the provider's own default runs,
-                        // never the first effort of the list. Picking an effort sets it.
-                        const offered =
-                          provider.models.find((model) => model.modelId === modelId)?.efforts ?? [];
-                        const kept =
-                          modelId === choice.modelId
-                            ? effort
-                            : choice.effort !== undefined && offered.includes(choice.effort)
+                        effort: choice.effort,
+                        ...(modelUnassigned
+                          ? { placeholder: t('workflowExecution.agent.session.chooseModel') }
+                          : {}),
+                        onModelChange: (modelId) => {
+                          setOwnChoice(true);
+                          const offered =
+                            provider.models.find((model) => model.modelId === modelId)?.efforts ??
+                            [];
+                          const kept =
+                            choice.effort !== undefined && offered.includes(choice.effort)
                               ? choice.effort
                               : undefined;
-                        onChoice({
-                          providerId: choice.providerId,
-                          modelId,
-                          ...(kept ? { effort: kept } : {}),
-                        });
-                      }}
-                    />
-                  </div>
-                  {workMode ? (
-                    // Information, not a setting: the Runtime decides the mode for this launch, so
-                    // it is a sentence, never a label and value that read like a disabled picker.
+                          onChoice({
+                            providerId: choice.providerId,
+                            modelId,
+                            ...(kept ? { effort: kept } : {}),
+                          });
+                        },
+                        onEffortChange: (effort) => {
+                          setOwnChoice(true);
+                          onChoice({
+                            providerId: choice.providerId,
+                            modelId: choice.modelId,
+                            ...(effort ? { effort } : {}),
+                          });
+                        },
+                      }
+                    : undefined
+                }
+                workMode={
+                  workMode ? (
                     <Typography as="p" variant="body-sm" className="text-content-secondary">
                       {t('workflowExecution.agent.session.workMode', { mode: workMode })}
                     </Typography>
-                  ) : null}
-                </>
-              ) : null}
+                  ) : undefined
+                }
+              />
             </>
           ) : catalogue.status === 'loading' ? (
             <Typography as="p" variant="body-sm" className="text-content-secondary" role="status">

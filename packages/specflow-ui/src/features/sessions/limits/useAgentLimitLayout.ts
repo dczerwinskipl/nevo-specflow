@@ -20,11 +20,13 @@ export function useAgentLimitLayout(revision: unknown) {
 
     let active = true;
     let frame = 0;
-    const context = document.createElement('canvas').getContext('2d');
+    let context: CanvasRenderingContext2D | null | undefined;
     const measure = () => {
-      if (!active) {
+      if (!active || element.getBoundingClientRect().width === 0) {
         return;
       }
+
+      context ??= document.createElement('canvas').getContext('2d');
 
       let allFit = true;
       const heights: Record<number, number> = {};
@@ -53,6 +55,10 @@ export function useAgentLimitLayout(revision: unknown) {
     };
 
     const schedule = () => {
+      if (!active) {
+        return;
+      }
+
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(measure);
     };

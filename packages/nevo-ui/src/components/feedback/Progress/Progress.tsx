@@ -32,12 +32,12 @@ export type ProgressPosition =
 type PositionSegment = 'before' | 'current' | 'after' | 'next' | 'completed' | 'ended';
 
 /**
- * A compact track supports a row's name (owner review 2026-12-01): the steps already passed recede
- * to a quieter neutral so the current step carries the track. Passed, current and later steps stay
- * three distinct tones.
+ * A compact track (a list row) reads as the Specification's phase bar beside it on the Overview
+ * (owner, 2026-12-11): the steps declared before the current one are done (success), the current
+ * step blue, later steps the empty track.
  */
 const compactPositionSegmentClasses: Partial<Record<PositionSegment, string>> = {
-  before: 'bg-content-muted/45',
+  before: 'bg-status-success',
 };
 
 const positionSegmentClasses: Record<PositionSegment, string> = {

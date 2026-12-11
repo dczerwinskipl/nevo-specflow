@@ -126,12 +126,13 @@ export const WriteSpec: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole('button', { name: 'Finish step' })).toBeVisible();
     await expectPhase(canvasElement, 'Step 2 of 7: Write the Specification · Preparation');
-    await expect(
-      canvas.getByText('Documents that state what to build and how to tell it is done.'),
-    ).toBeVisible();
     // A first attempt is not named; the step id and revision are in the Workflow inspector only.
     // With the phase bar the step's title is Now's heading.
     const now = canvasElement.querySelector<HTMLElement>('[data-workflow-now]')!;
+    // The step's purpose is the Workflow panel's, never Now's (owner, 2026-12-11).
+    await expect(
+      within(now).queryByText('Documents that state what to build and how to tell it is done.'),
+    ).toBeNull();
     await expect(now).not.toHaveTextContent(/Attempt|rev 1/);
     await expect(within(now).getByText(/^In progress since .+ · started by you$/)).toBeVisible();
     await expect(canvas.getAllByText('Initial content only')).toHaveLength(2);

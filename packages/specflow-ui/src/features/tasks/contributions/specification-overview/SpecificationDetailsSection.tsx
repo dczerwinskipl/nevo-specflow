@@ -1,0 +1,54 @@
+import { DescriptionList } from '@nevo/ui';
+import { useTranslation } from 'react-i18next';
+import { WorkspaceSection } from '../../../../shared/workspace-section';
+import type { SpecificationWorkSectionContext } from '../../../specs';
+import { useSpecificationWorkflow } from '../../execution/specification/SpecificationWorkflow';
+
+/**
+ * The Overview's Details (spec §5.5, Secondary, last): the technical metadata a person rarely needs
+ * first: the workflow the Specification runs (its title and pinned revision, from the
+ * Specification projection) and the Specification's key. Nothing without either.
+ */
+export function SpecificationDetailsSection({ data }: SpecificationWorkSectionContext) {
+  const { t } = useTranslation();
+  const workflow = useSpecificationWorkflow()?.projection?.workflow;
+  if (!workflow && !data.key) {
+    return null;
+  }
+
+  return (
+    <WorkspaceSection aria-labelledby="details-heading" data-overview-details="">
+      <WorkspaceSection.Header
+        id="details-heading"
+        headingTag="h2"
+        title={t('specification.details.title')}
+        icon="info"
+      />
+      <DescriptionList>
+        {workflow ? (
+          <>
+            <DescriptionList.Item>
+              <DescriptionList.Term>{t('specification.details.workflow')}</DescriptionList.Term>
+              <DescriptionList.Detail>{workflow.title}</DescriptionList.Detail>
+            </DescriptionList.Item>
+            <DescriptionList.Item>
+              <DescriptionList.Term>{t('specification.details.revision')}</DescriptionList.Term>
+              <DescriptionList.Detail emphasis="secondary">
+                {t('specification.details.revisionValue', {
+                  version: workflow.version,
+                  revision: workflow.revision,
+                })}
+              </DescriptionList.Detail>
+            </DescriptionList.Item>
+          </>
+        ) : null}
+        {data.key ? (
+          <DescriptionList.Item>
+            <DescriptionList.Term>{t('specification.details.key')}</DescriptionList.Term>
+            <DescriptionList.Detail emphasis="secondary">{data.key}</DescriptionList.Detail>
+          </DescriptionList.Item>
+        ) : null}
+      </DescriptionList>
+    </WorkspaceSection>
+  );
+}

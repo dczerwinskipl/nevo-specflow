@@ -27,9 +27,9 @@ export const notesUiModule: UiModule = {
   contributions: [
     contributeTo(specificationWorkSections, {
       id: 'specflow.notes.summary',
-      // With the work itself, after Tasks: notes are what agents observed while doing it. The
-      // section renders nothing until a note exists.
-      slot: 'main',
+      // In Secondary, after Documents and Documentation: notes are what agents observed while
+      // working. The section renders nothing until a note exists.
+      slot: 'context',
       Component: SpecificationAgentNotes,
     }),
   ],

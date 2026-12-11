@@ -86,11 +86,9 @@ export function entryState(row: ContextRow, t: TFunction): TreeRowState {
   }
 
   return {
-    text: row.locked
-      ? t('taskAuthoring.context.alwaysFirst')
-      : entry.required
-        ? t('taskAuthoring.context.required')
-        : t('taskAuthoring.context.optional'),
+    text: entry.required
+      ? t('taskAuthoring.context.required')
+      : t('taskAuthoring.context.optional'),
   };
 }
 

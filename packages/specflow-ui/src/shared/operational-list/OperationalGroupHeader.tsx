@@ -3,6 +3,7 @@ import {
   StatusIndicator,
   Typography,
   cn,
+  hitAreaClassName,
   useOptionalInformationListContext,
   type StatusTone,
 } from '@nevo/ui';
@@ -57,9 +58,13 @@ export function OperationalGroupHeader({
     >
       {/* Utility slot: 32px to align chevron with checkboxes when selectable */}
       <div className="flex size-8 shrink-0 items-center justify-center">
+        {/* The toggle reaches the 44 px target on coarse pointers by its hit area, not its size. */}
         <button
           type="button"
-          className="flex h-control-height-default w-full cursor-pointer items-center justify-center rounded-control outline-none hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus-ring aria-disabled:cursor-default"
+          className={cn(
+            hitAreaClassName,
+            'flex h-control-height-default w-full cursor-pointer items-center justify-center rounded-control outline-none hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus-ring aria-disabled:cursor-default',
+          )}
           aria-expanded={expanded}
           aria-disabled={ariaDisabled ? 'true' : undefined}
           aria-controls={controlsId}

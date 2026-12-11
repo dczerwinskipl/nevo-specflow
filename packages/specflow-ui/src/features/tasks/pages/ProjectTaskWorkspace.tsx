@@ -161,11 +161,15 @@ function Workspace({
             />
           }
         >
-          <AppContent className="w-content-xwide max-w-full">
+          <AppContent className="w-full">
             <AppWorkspaceBody scroll="area" contentClassName="py-6">
               <AppContentContainer align="start" size="full">
                 {stale ? (
-                  <Alert tone="attention" title={t('taskDetails.pageFailed')}>
+                  <Alert
+                    className="max-w-content-standard"
+                    tone="attention"
+                    title={t('taskDetails.pageFailed')}
+                  >
                     <Button variant="secondary" size="sm" onClick={onRetry}>
                       {t('common.retry')}
                     </Button>

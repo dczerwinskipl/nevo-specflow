@@ -1,7 +1,10 @@
-import { Fragment, useState, useSyncExternalStore } from 'react';
-import { cn, useContainerMinWidth } from '@nevo/ui';
+import { Fragment } from 'react';
+import { cn } from '@nevo/ui';
 import { useUiModules } from '../../../app/ui-modules/UiModulesProvider';
-import type { SpecificationWorkSectionContext } from '../extensions/specificationWorkSections';
+import type {
+  SpecificationWorkSectionContext,
+  SpecificationWorkSlot,
+} from '../extensions/specificationWorkSections';
 import {
   hasVisibleWorkSections,
   SpecificationWorkSectionOutlet,
@@ -14,17 +17,31 @@ import {
 import type { SpecificationWorkspaceData } from '../read-model/model';
 import { useWorkspaceRuntime } from './WorkspaceContext';
 import { SpecificationSummarySection, PreparationSection } from './sections';
-import { workspaceSectionDivider } from '../../../shared/workspace-section';
-import { usePreserveFocusAcrossLayout } from './usePreserveFocusAcrossLayout';
+import {
+  MAIN_SECONDARY_HYSTERESIS,
+  MAIN_SECONDARY_MIN_WIDTH,
+  mainColumnItem,
+  mainSecondaryGrid,
+  singleColumn,
+  useMainSecondaryLayout,
+  workspaceSectionDivider,
+} from '../../../shared/workspace-section';
 import { SpecificationNow, useSpecificationNowVisible } from '../../tasks';
 
-/** Content width (CSS px) from which the Overview shows two columns. Owner decision, 2026-11-07. */
-export const OVERVIEW_TWO_COLUMN_MIN_WIDTH = 1408;
-/**
- * Two columns stay until the content is this much narrower than the threshold, so the change of
- * arrangement (or a scrollbar it brings) can never make the Overview oscillate at the breakpoint.
- */
-export const OVERVIEW_TWO_COLUMN_HYSTERESIS = 16;
+/** Content width (CSS px) from which the Overview shows Main and Secondary (spec §5.1). */
+export const OVERVIEW_TWO_COLUMN_MIN_WIDTH = MAIN_SECONDARY_MIN_WIDTH;
+/** Two columns stay down to 1024 px of content width, so a crossing never oscillates. */
+export const OVERVIEW_TWO_COLUMN_HYSTERESIS = MAIN_SECONDARY_HYSTERESIS;
+
+/** Main's slots, under NOW: the Sessions, then the Tasks. */
+const MAIN_SLOTS = ['resume', 'main'] as const satisfies readonly SpecificationWorkSlot[];
+/** Secondary's slots, in reading order: Documents and Documentation, Agent notes, Repository, Details. */
+const SECONDARY_SLOTS = [
+  'related',
+  'context',
+  'status',
+  'details',
+] as const satisfies readonly SpecificationWorkSlot[];
 
 /** The first section of a column starts 12 px under the summary, without a divider. */
 const opening = 'pt-3 pb-4';
@@ -40,25 +57,6 @@ const opensColumn = '[&>*:first-child]:border-t-0 [&>*:first-child]:pt-3';
 const nowBand = '@max-[40rem]/app-content:pb-0';
 const afterNowBand = '@max-[40rem]/app-content:border-t-0';
 const outletAfterNowBand = '@max-[40rem]/app-content:[&>*:first-child]:border-t-0';
-/**
- * A shown Repository (`status`) takes Now's place for the band rule: what follows it keeps its
- * divider (more specific than the rules above, so it wins only while the block renders).
- */
-const afterStatusBand = [
-  '@max-[40rem]/app-content:[&_*:has(>[data-overview-status]>:not(:empty))>[data-overview-attention]]:border-t',
-  '@max-[40rem]/app-content:[&_*:has(>[data-overview-status]>:not(:empty))>[data-overview-main]>*:first-child]:border-t',
-].join(' ');
-
-const noSubscription = () => () => undefined;
-
-/** `false` while rendering on the server, `true` in the browser. */
-function useIsClient() {
-  return useSyncExternalStore(
-    noSubscription,
-    () => true,
-    () => false,
-  );
-}
 
 export interface WorkViewProps {
   readonly specId?: string;
@@ -70,37 +68,27 @@ export interface WorkViewProps {
 /**
  * Specification Overview composition root: the control center of one Specification.
  *
- * Below `OVERVIEW_TWO_COLUMN_MIN_WIDTH` of content width the sections form one reading column in
- * their priority order: summary, Now (or the preparation block), Repository, Requires attention, Tasks,
- * Sessions, Documents, other context. From that width they form two columns that fill the pane:
- * the work column (Now, Repository, Requires attention, Tasks) and the context column (Sessions, Documents,
- * other context), with the summary above both. Each column stacks on its own, so a missing section
- * leaves no gap and both columns start on one line. Two columns need a section on each side;
- * otherwise Overview stays one column at any width.
+ * Main reads identity → NOW (or the preparation block) → Sessions → Tasks; Secondary reads
+ * Documents → Documentation → Agent notes → Repository → Details. From
+ * `OVERVIEW_TWO_COLUMN_MIN_WIDTH` of content width (down to 1024 px shrinking) and only while
+ * Secondary has a section, they stand side by side: Main fluid, Secondary 320 px, 48 px apart,
+ * the identity above both (`useMainSecondaryLayout`). Below it one reading column keeps that order
+ * with Secondary last. Requires attention renders only without a workflow's NOW (its items are
+ * NOW's rows otherwise, spec §5.4a).
  *
- * The width is measured (`useContainerMinWidth`, on a zero-height sentinel) rather than queried in
- * CSS because the DOM order changes with it: keyboard and reading order follow the visible order
- * in both arrangements, and independent columns need their own containers. The summary, Now,
- * Requires attention and Tasks stay keyed children of one parent, so a crossing moves them without
- * remounting. The context sections change parent and do remount: their view state lives outside
- * them (Documents' "show all" in the Specification store), and focus inside them is restored by
- * `usePreserveFocusAcrossLayout`. They are not mounted before the first measurement, so an
- * Overview opening wide does not mount them in one column first.
+ * The summary, NOW, Requires attention and Main's sections stay keyed children of one parent, so a
+ * crossing moves them without remounting. Secondary's sections change parent and do remount: their
+ * view state lives outside them (Documents' "show all" in the Specification store), and focus
+ * inside them is restored. They are not mounted before the first measurement, so an Overview
+ * opening wide does not mount them in one column first.
  */
 export function WorkView({ specId, data, stale = false }: WorkViewProps) {
   const modules = useUiModules();
   const runtime = useWorkspaceRuntime();
-  const client = useIsClient();
-  const [root, setRoot] = useState<HTMLDivElement | null>(null);
-  const {
-    matches: wide,
-    measured,
-    setElement: setSentinel,
-  } = useContainerMinWidth(OVERVIEW_TWO_COLUMN_MIN_WIDTH, {
-    hysteresis: OVERVIEW_TWO_COLUMN_HYSTERESIS,
-  });
   const id = specId ?? data.id;
   const context: SpecificationWorkSectionContext = { specId: id, data, actions: runtime };
+  const hasSecondary = hasVisibleWorkSections(modules, SECONDARY_SLOTS, context);
+  const { twoColumns, secondaryReady, setRoot, setSentinel } = useMainSecondaryLayout(hasSecondary);
   // No Tasks and no Session to continue: the preparation block explains (and, when the start is
   // offered, opens) the way to Tasks.
   const preparationShown = data.isEmpty === true && !data.resumeSession;
@@ -111,14 +99,18 @@ export function WorkView({ specId, data, stale = false }: WorkViewProps) {
   // With a workflow's Now, the attention items are its rows (spec §5.4a): no Requires attention.
   const attentionShown = !nowShown && hasSpecificationAttention(modules, context);
   const nowAttention = nowShown ? collectSpecificationAttention(modules, context) : undefined;
-  const mainShown = hasVisibleWorkSections(modules, ['main'], context);
-  const hasContextSide = hasVisibleWorkSections(modules, ['resume', 'context', 'related'], context);
-  const statusShown = hasVisibleWorkSections(modules, ['status'], context);
-  const hasWorkSide = nowBlock || mainShown || attentionShown;
-  const twoColumns = wide && hasContextSide && hasWorkSide;
-  // In the browser the context sections wait for the first measurement (it runs before paint).
-  const contextReady = measured || !client;
-  usePreserveFocusAcrossLayout(root, twoColumns);
+  const mainShown = hasVisibleWorkSections(modules, MAIN_SLOTS, context);
+
+  const outlet = (slot: SpecificationWorkSlot) => (
+    <SpecificationWorkSectionOutlet
+      key={slot}
+      slot={slot}
+      specId={id}
+      data={data}
+      modules={modules}
+      preparationShown={preparationRendered}
+    />
+  );
 
   const summary = (
     <div key="summary" className={cn('pb-3', twoColumns && 'col-span-2')}>
@@ -140,12 +132,7 @@ export function WorkView({ specId, data, stale = false }: WorkViewProps) {
   const now = nowBlock ? (
     <div
       key="now"
-      className={cn(
-        opening,
-        nowShown && nowBand,
-        'empty:hidden',
-        twoColumns && 'col-start-1 min-w-0',
-      )}
+      className={cn(opening, nowShown && nowBand, 'empty:hidden', twoColumns && mainColumnItem)}
     >
       <SpecificationNow
         documents={data.documents.map((document) => ({
@@ -178,108 +165,65 @@ export function WorkView({ specId, data, stale = false }: WorkViewProps) {
       />
     </div>
   ) : null;
-  // The current state of the work (Repository), directly under Now. Its section may render nothing
-  // (Git off): the wrapper then takes no room, and what follows Now keeps Now's band rule.
-  const status = statusShown ? (
-    <div
-      key="status"
-      data-overview-status=""
-      className={cn(
-        'hidden has-[>:not(:empty)]:block',
-        twoColumns && 'col-start-1 min-w-0',
-        !nowBlock && opensColumn,
-        nowShown && outletAfterNowBand,
-      )}
-    >
-      <SpecificationWorkSectionOutlet
-        slot="status"
-        specId={id}
-        data={data}
-        modules={modules}
-        preparationShown={preparationRendered}
-      />
-    </div>
-  ) : null;
   const attention = attentionShown ? (
     <div
       key="attention"
-      data-overview-attention=""
       className={cn(
         nowBlock ? following : opening,
         nowShown && afterNowBand,
-        twoColumns && 'col-start-1 min-w-0',
+        twoColumns && mainColumnItem,
       )}
     >
       <SpecificationAttentionOutlet specId={id} data={data} />
     </div>
   ) : null;
+  // Sessions, then Tasks: one wrapper, so whichever shows first follows NOW's band rule.
   const main = mainShown ? (
     <div
       key="main"
       data-overview-main=""
       className={cn(
-        twoColumns && 'col-start-1 min-w-0',
+        twoColumns && mainColumnItem,
         !nowBlock && !attentionShown && opensColumn,
         nowShown && !attentionShown && outletAfterNowBand,
       )}
     >
-      <SpecificationWorkSectionOutlet
-        slot="main"
-        specId={id}
-        data={data}
-        modules={modules}
-        preparationShown={preparationRendered}
-      />
+      {MAIN_SLOTS.map(outlet)}
     </div>
   ) : null;
-  const outlet = (slot: 'resume' | 'context' | 'related') =>
-    contextReady ? (
-      <SpecificationWorkSectionOutlet
-        slot={slot}
-        specId={id}
-        data={data}
-        modules={modules}
-        preparationShown={preparationRendered}
-      />
-    ) : null;
+  const secondary = secondaryReady ? SECONDARY_SLOTS.map(outlet) : null;
 
   return (
     <div
       ref={setRoot}
-      className={cn('@container/work min-w-0', afterStatusBand)}
+      className="@container/work min-w-0"
       data-overview-columns={twoColumns ? 2 : 1}
     >
       {/* Measured instead of the content, whose height changes with the arrangement. */}
       <div ref={setSentinel} aria-hidden="true" className="h-0" data-overview-sentinel="" />
       {twoColumns ? (
-        // The last row is flexible, so the context column (spanning every row under the summary)
-        // never stretches the rows of the work column: Tasks follow Requires attention directly.
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(22rem,30rem)] grid-rows-[auto_auto_auto_auto_1fr] gap-x-12">
+        // The last row is flexible, so Secondary (spanning every row under the summary) never
+        // stretches Main's rows: Tasks follow NOW directly.
+        <div className={cn(mainSecondaryGrid, 'grid-rows-[auto_auto_auto_auto_1fr]')}>
           {summary}
           {now}
-          {status}
           {attention}
           {main}
           <div
-            key="side"
+            key="secondary"
             className={cn('col-start-2 row-span-4 row-start-2 min-w-0', opensColumn)}
-            data-overview-column="context"
+            data-overview-column="secondary"
           >
-            {outlet('resume')}
-            {outlet('related')}
-            {outlet('context')}
+            {secondary}
           </div>
         </div>
       ) : (
-        <div className="max-w-content-standard">
+        <div className={singleColumn}>
           {summary}
           {now}
-          {status}
           {attention}
           {main}
-          <Fragment key="resume">{outlet('resume')}</Fragment>
-          <Fragment key="related">{outlet('related')}</Fragment>
-          <Fragment key="context">{outlet('context')}</Fragment>
+          <Fragment key="secondary">{secondary}</Fragment>
         </div>
       )}
     </div>

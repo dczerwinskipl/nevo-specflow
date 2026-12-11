@@ -1,0 +1,85 @@
+import { useNavigate } from '@tanstack/react-router';
+import { useTranslation } from 'react-i18next';
+import { InformationList, Typography, TooltipProvider } from '@nevo/ui';
+import { useApplicationCollection } from '../../../../app/navigation/ApplicationLocation';
+import { productIcons } from '../../../../shared/product-icons';
+import { WorkspaceSection } from '../../../../shared/workspace-section';
+import { NoteRow } from '../../page/NoteRow';
+import { previewNotes } from '../../page/noteEntries';
+import { useNoteText, type NoteNames } from '../../page/useNoteText';
+import { useAgentNotes } from '../../read-model';
+
+/**
+ * The Task screen's Notes (spec §5.5): the agent notes about this Task (the Specification's notes
+ * read, the notes whose target is the Task), at most three on the shared note row, open ones first,
+ * each opening its note on the Notes page; All notes opens the page. Hidden while the Task has no
+ * note, as the Overview preview.
+ */
+export function TaskNotesSection({
+  specId,
+  taskId,
+  names,
+}: {
+  readonly specId: string;
+  readonly taskId: string;
+  /** The Specification's Task and Session titles, as the screen already holds them. */
+  readonly names: NoteNames;
+}) {
+  const { t } = useTranslation();
+  const navigate = useNavigate();
+  const collection = useApplicationCollection();
+  const text = useNoteText(names);
+  const { entries } = useAgentNotes(specId);
+  const own = entries.filter((entry) => entry.state.target.taskId === taskId);
+  if (own.length === 0) {
+    return null;
+  }
+
+  const open = own.some((entry) => entry.state.status === 'open');
+
+  return (
+    <WorkspaceSection aria-labelledby="task-notes-heading" data-task-notes="">
+      <WorkspaceSection.Header
+        id="task-notes-heading"
+        headingTag="h2"
+        title={t('agentNotes.task.title')}
+        icon={productIcons.note.collection}
+        count={own.length}
+        viewAll={{
+          label: t('agentNotes.preview.all'),
+          onPress: () =>
+            void navigate({
+              to: '/specs/$specId/notes',
+              params: { specId },
+              search: { collection, ...(open ? {} : { status: 'all' as const }) },
+            }),
+        }}
+      />
+      <Typography as="p" variant="body-sm" className="text-content-muted">
+        {t('agentNotes.task.raisedHere')}
+      </Typography>
+      <TooltipProvider delayDuration={300}>
+        <InformationList aria-labelledby="task-notes-heading">
+          {previewNotes(own).map((entry) => (
+            <NoteRow
+              key={entry.note.id}
+              entry={entry}
+              text={text}
+              clampTitle
+              onOpen={(noteId) =>
+                void navigate({
+                  to: '/specs/$specId/notes/$noteId',
+                  params: { specId, noteId },
+                  search: {
+                    collection,
+                    ...(entry.state.status === 'open' ? {} : { status: entry.state.status }),
+                  },
+                })
+              }
+            />
+          ))}
+        </InformationList>
+      </TooltipProvider>
+    </WorkspaceSection>
+  );
+}

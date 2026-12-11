@@ -176,6 +176,10 @@ export function TaskContextSection(props: TaskContextSectionProps) {
       }
     >
       <div className="grid gap-3">
+        {/* What the list is: the paths the agent reads for this Task, in their order (spec §5.5). */}
+        <Typography as="p" variant="body-sm" className="text-content-muted">
+          {t('taskAuthoring.context.pathsInOrder')}
+        </Typography>
         <SourceLabel
           explicit={view.explicit}
           firstChange={firstChange}

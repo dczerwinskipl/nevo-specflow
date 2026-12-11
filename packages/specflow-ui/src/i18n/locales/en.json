@@ -212,7 +212,14 @@
     "staleReadTitle": "Shown as read {{ago}}",
     "staleReadTitleRecent": "Shown as read moments ago",
     "staleReadBody": "The Runtime did not answer the last refresh, so everything on this page may have changed since.",
-    "staleCommandsOff": "Commands are off until the page is read again."
+    "staleCommandsOff": "Commands are off until the page is read again.",
+    "details": {
+      "title": "Details",
+      "workflow": "Workflow",
+      "revision": "Revision",
+      "revisionValue": "Version {{version}} · {{revision}}",
+      "key": "Key"
+    }
   },
   "playground": {
     "title": "UI Playground",
@@ -1707,7 +1714,10 @@
       "taskCount_many": "{{count}} tasks",
       "associatedTasks_few": "Associated with {{count}} tasks",
       "associatedTasks_many": "Associated with {{count}} tasks",
-      "attempt": "Attempt {{attempt}}"
+      "attempt": "Attempt {{attempt}}",
+      "emptyTask": "No sessions for this task yet",
+      "taskFilter": "Task: {{title}}",
+      "clearTaskFilter": "Show all sessions"
     },
     "limits": {
       "windowShortHours": "{{count}} h",
@@ -2550,7 +2560,6 @@
       },
       "required": "Required",
       "optional": "Optional",
-      "alwaysFirst": "Always first",
       "processArtifact": "Process artifact",
       "awaited": "Awaited: {{ref}} is created earlier in the process. Needed when the step starts.",
       "notFound": "Not found: {{ref}} was moved or deleted. Required, so the next step cannot start until you replace or remove it.",
@@ -2612,7 +2621,8 @@
       "confirmCount_few": "Add {{count}} documents to context",
       "confirmCount_many": "Add {{count}} documents to context",
       "noneAvailable": "Every document is in the context already.",
-      "resultsInContext": "Every result is already in the context."
+      "resultsInContext": "Every result is already in the context.",
+      "pathsInOrder": "Context paths of this task, in order"
     },
     "dependencies": {
       "none": "No dependencies: the task can start as soon as it is approved.",
@@ -2663,6 +2673,12 @@
       "searchTasks": "Search tasks",
       "searchDocuments": "Search documents",
       "noMatches": "Nothing matches the search."
+    },
+    "scope": {
+      "label": "Task scope",
+      "edit": "Edit task scope",
+      "show": "Show task scope",
+      "hide": "Hide task scope"
     }
   },
   "workflowExecution": {
@@ -4323,6 +4339,10 @@
       "reject": "The note is rejected.",
       "reopen": "The note is open again.",
       "retarget": "The note’s target is changed."
+    },
+    "task": {
+      "title": "Notes",
+      "raisedHere": "Raised while working on this task"
     }
   }
 }

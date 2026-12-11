@@ -26,7 +26,8 @@ export function useOverviewTaskList(specId: string, digest: string) {
   useEffect(() => {
     if (seen.current !== digest) {
       seen.current = digest;
-      void refetch();
+      // NOW and the Tasks section follow the same digest: the second joins the first read.
+      void refetch({ cancelRefetch: false });
     }
   }, [digest, refetch]);
 

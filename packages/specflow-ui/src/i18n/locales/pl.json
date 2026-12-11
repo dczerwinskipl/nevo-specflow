@@ -212,7 +212,14 @@
     "staleReadTitle": "Stan z odczytu {{ago}}",
     "staleReadTitleRecent": "Stan z odczytu sprzed chwili",
     "staleReadBody": "Runtime nie odpowiedział na ostatnie odświeżenie, więc wszystko na tej stronie mogło się od tego czasu zmienić.",
-    "staleCommandsOff": "Polecenia są wyłączone, dopóki strona nie zostanie odczytana ponownie."
+    "staleCommandsOff": "Polecenia są wyłączone, dopóki strona nie zostanie odczytana ponownie.",
+    "details": {
+      "title": "Szczegóły",
+      "workflow": "Przepływ pracy",
+      "revision": "Rewizja",
+      "revisionValue": "Wersja {{version}} · {{revision}}",
+      "key": "Klucz"
+    }
   },
   "playground": {
     "title": "UI Playground",
@@ -1707,7 +1714,10 @@
       "associatedTasks_few": "Powiązana z {{count}} zadaniami",
       "associatedTasks_many": "Powiązana z {{count}} zadaniami",
       "associatedTasks_other": "Powiązana z {{count}} zadaniami",
-      "attempt": "Próba {{attempt}}"
+      "attempt": "Próba {{attempt}}",
+      "emptyTask": "To zadanie nie ma jeszcze sesji",
+      "taskFilter": "Zadanie: {{title}}",
+      "clearTaskFilter": "Pokaż wszystkie sesje"
     },
     "limits": {
       "windowShortHours": "{{count}} h",
@@ -2550,7 +2560,6 @@
       },
       "required": "Wymagany",
       "optional": "Opcjonalny",
-      "alwaysFirst": "Zawsze pierwszy",
       "processArtifact": "Artefakt procesu",
       "awaited": "Oczekiwany: {{ref}} powstaje wcześniej w procesie. Potrzebny, gdy krok startuje.",
       "notFound": "Nie znaleziono: {{ref}} przeniesiono lub usunięto. Wymagany, więc następny krok nie wystartuje, dopóki go nie zastąpisz lub nie usuniesz.",
@@ -2612,7 +2621,8 @@
       "confirmCount_many": "Dodaj {{count}} dokumentów do kontekstu",
       "confirmCount_other": "Dodaj {{count}} dokumentu do kontekstu",
       "noneAvailable": "Wszystkie dokumenty są już w kontekście.",
-      "resultsInContext": "Wszystkie wyniki są już w kontekście."
+      "resultsInContext": "Wszystkie wyniki są już w kontekście.",
+      "pathsInOrder": "Ścieżki kontekstu tego zadania, w kolejności"
     },
     "dependencies": {
       "none": "Brak zależności: zadanie może wystartować zaraz po zatwierdzeniu.",
@@ -2663,6 +2673,12 @@
       "searchTasks": "Szukaj zadań",
       "searchDocuments": "Szukaj dokumentów",
       "noMatches": "Nic nie pasuje do wyszukiwania."
+    },
+    "scope": {
+      "label": "Zakres zadania",
+      "edit": "Edytuj zakres zadania",
+      "show": "Pokaż zakres zadania",
+      "hide": "Ukryj zakres zadania"
     }
   },
   "workflowExecution": {
@@ -4323,6 +4339,10 @@
       "reject": "Notatka jest odrzucona.",
       "reopen": "Notatka jest znowu otwarta.",
       "retarget": "Zmieniono, czego dotyczy notatka."
+    },
+    "task": {
+      "title": "Notatki",
+      "raisedHere": "Zgłoszone podczas pracy nad tym zadaniem"
     }
   }
 }

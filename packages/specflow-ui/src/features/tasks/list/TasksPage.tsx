@@ -1,19 +1,10 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  Alert,
-  Button,
-  EmptyState,
-  Icon,
-  IconButton,
-  InformationList,
-  TextInput,
-  Typography,
-  cn,
-} from '@nevo/ui';
+import { Alert, Button, EmptyState, InformationList, TextInput, Typography, cn } from '@nevo/ui';
 import { LoadingPresentation } from '../../../app/loading/LoadingPresentation';
 import {
   CollectionColumns,
+  FilterChip,
   collectionContainer,
   collectionTitleTrackMaxWidth,
 } from '../../../shared/operational-list';
@@ -179,23 +170,16 @@ export function TasksPage({
             />
           ) : null}
           {filterChip ? (
-            <div
-              role="status"
-              className="flex w-fit max-w-full items-center gap-2 rounded-control border border-border-default bg-surface-subtle py-1 pr-1 pl-3"
-              {...(blocking ? { 'data-blocking-filter': '' } : { 'data-group-filter': focusGroup })}
-            >
-              <Icon name="filter" size="sm" aria-hidden="true" />
-              <Typography as="span" variant="label-sm" className="min-w-0">
-                {filterChip.text}
-              </Typography>
-              <IconButton
-                icon="close"
-                size="xs"
-                variant="ghost"
-                aria-label={filterChip.clear}
-                onClick={onClearFilter}
-              />
-            </div>
+            <FilterChip
+              text={filterChip.text}
+              clearLabel={filterChip.clear}
+              onClear={onClearFilter}
+              dataAttributes={
+                blocking
+                  ? { 'data-blocking-filter': '' }
+                  : { 'data-group-filter': focusGroup ?? '' }
+              }
+            />
           ) : null}
         </div>
       ) : null}

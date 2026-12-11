@@ -25,6 +25,8 @@ export async function loadSessions(
   collection: SessionCollection,
   cursor: string | undefined,
   signal?: AbortSignal,
+  /** Only the Sessions of this Task (the Sessions page's Task filter). */
+  taskId?: string,
 ): Promise<SessionListLoad> {
   const archived = collection === 'archive' ? 'only' : 'exclude';
   const items: SessionListItem[] = [];
@@ -32,7 +34,13 @@ export async function loadSessions(
   let requests = 0;
   do {
     const page = await api.list(
-      { specId, archived, order: 'activity', ...(next ? { cursor: next } : {}) },
+      {
+        specId,
+        ...(taskId ? { taskId } : {}),
+        archived,
+        order: 'activity',
+        ...(next ? { cursor: next } : {}),
+      },
       signal,
     );
     requests += 1;

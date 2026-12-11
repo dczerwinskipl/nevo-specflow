@@ -56,8 +56,9 @@ function resolve(root: HTMLElement, address: FocusAddress): HTMLElement | null {
 /**
  * Keeps keyboard focus when a layout change remounts the focused control.
  *
- * Specification Overview moves its context sections into or out of the context column when it
- * crosses its two-column width, which remounts them. If the control that had focus inside `root`
+ * A work screen (Specification Overview, Task screen) moves its Secondary sections into or out of
+ * the Secondary column when it crosses its two-column width (`useMainSecondaryLayout`), which
+ * remounts them. If the control that had focus inside `root`
  * is detached by that crossing's own commit and focus fell to the document body, the same control
  * is focused again in the new arrangement, found by its closest `data-focus-key` (an opener row
  * keyed by its object) or else by its section and position.

@@ -1,5 +1,5 @@
-import type { MouseEvent, ReactNode } from 'react';
-import { Alert, Button, EmptyState, InformationList, Link, Typography, cn } from '@nevo/ui';
+import type { ReactNode } from 'react';
+import { Alert, Button, EmptyState, InformationList, cn } from '@nevo/ui';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
@@ -8,12 +8,13 @@ import { collectionContainer } from '../../../../shared/operational-list';
 import { WorkspaceSection } from '../../../../shared/workspace-section';
 import type { SpecificationWorkSectionContext } from '../../../specs';
 import { useSpecificationWorkflow } from '../../execution/specification/SpecificationWorkflow';
+import { taskListDigestOf } from '../../execution/now/nowModel';
 import { TaskGroupHeader } from '../../list/TaskGroupHeader';
-import { CollapsedTaskGroup } from './CollapsedTaskGroup';
 import { useSupportSectionChoice } from '../../authoring/supportSectionState';
 import { TaskRow } from '../../list/TaskRow';
-import { taskRowViewOf } from '../../list/taskListModel';
+import { taskListViewOf } from '../../list/taskListModel';
 import { getGroupTone } from '../../list/presentation';
+import { useOverviewTaskList } from '../../list/useOverviewTaskList';
 import { emptyTasks } from '../../overview/tasksStepLine';
 import { productIcons } from '../../../../shared/product-icons';
 import { unreadableCauseOfSection, unreadableCopy } from '../../../../shared/unreadable/unreadable';
@@ -22,9 +23,9 @@ import { unreadableCauseOfSection, unreadableCopy } from '../../../../shared/unr
 const groupChoiceKey = (specId: string, groupId: string) => `overview/${specId}/tasks/${groupId}`;
 
 /**
- * One group's open or collapsed state: every group starts open except Done; the user's toggle is
- * remembered for the visit (`useSupportSectionChoice`), so leaving the Overview and coming back
- * keeps it.
+ * One group's open or collapsed state: the group's configured `collapsed` (Done, by default) until
+ * the user toggles it; the toggle is remembered for the visit (`useSupportSectionChoice`), so
+ * leaving the Overview and coming back keeps it.
  */
 function GroupDisclosure({
   choiceKey,
@@ -40,10 +41,6 @@ function GroupDisclosure({
   return children(choice ?? defaultOpen, choose);
 }
 
-/** A plain click opens in the app; a modified click keeps the browser's own behaviour. */
-const plainClick = (event: MouseEvent) =>
-  !(event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0);
-
 /**
  * The line of a Tasks section without Tasks: when the workflow creates them, else "No tasks yet";
  * a workflow that ended creates no more, so it never says "yet" there.
@@ -58,19 +55,22 @@ export function emptyTasksLine(
 }
 
 /**
- * The Overview's Tasks:the Runtime's preview of its configured grouping, rendered as delivered.
- * Every `row` group shows its first Tasks (the Runtime picks them in importance order) as the Tasks
- * page's own `TaskRow`, on the same tracks without a column header (stacked below 48rem of
- * section width) under the group's name and count, then "Show N more" opening the Tasks page
- * filtered to that group. A row says its state only when it adds to the group's name ("Waiting
- * for 4 other tasks") and leaves the Task's key to the Tasks page. `compact` groups share one quiet line
- * of links. The shared section header holds All tasks and, when the projection allows it, New task
- * as its `+` add control. Without Tasks the section keeps its place with the line naming the
- * workflow step that produces them.
+ * The Overview's Tasks (spec §5.5): the full list in the Runtime's configured grouping, read with
+ * the Tasks page's own read (`GET /api/specs/:specId/tasks`, the one NOW's Next comes from, read
+ * again when the polled workspace's Task groups or open attempts change). Every group shows under
+ * the one group header of every grouped list with all its Tasks on the Tasks page's `TaskRow`,
+ * without a column header; a group starts collapsed when the grouping says so (Done), and the
+ * user's toggle is remembered for the visit. The shared section header holds the exact count, All
+ * tasks and, when the projection allows it, New task as its `+` add control. Without Tasks the
+ * section keeps its place with the line naming the workflow step that produces them.
  */
-export function TasksSummarySection({ data, actions }: SpecificationWorkSectionContext) {
+export function TasksSummarySection({ specId, data, actions }: SpecificationWorkSectionContext) {
   const { t } = useTranslation();
   const workflow = useSpecificationWorkflow();
+  const list = useOverviewTaskList(
+    specId,
+    taskListDigestOf({ groups: data.taskGroups, activeWorks: data.activeWorks ?? [] }),
+  );
   const availability = data.sectionAvailability?.tasks;
   if (
     availability === 'unavailable' &&
@@ -110,6 +110,9 @@ export function TasksSummarySection({ data, actions }: SpecificationWorkSectionC
     );
   }
 
+  const view = list.data ? taskListViewOf(list.data) : undefined;
+  const groups = view?.groups.filter((group) => group.rows.length > 0) ?? [];
+  const total = groups.reduce((count, group) => count + group.rows.length, 0);
   const openNewTask = workflow?.openNewTask;
   const header = (
     <WorkspaceSection.Header
@@ -117,6 +120,7 @@ export function TasksSummarySection({ data, actions }: SpecificationWorkSectionC
       headingTag="h2"
       title={t('specification.tasksHeading')}
       icon={productIcons.task.collection}
+      {...(total > 0 ? { count: total } : {})}
       viewAll={{ label: t('taskOverview.summary.allTasks'), onPress: () => actions.openTasks() }}
       {...(openNewTask
         ? { add: { label: t('taskAuthoring.tasks.newTask'), onPress: openNewTask } }
@@ -124,8 +128,23 @@ export function TasksSummarySection({ data, actions }: SpecificationWorkSectionC
     />
   );
 
-  const overview = data.taskOverview;
-  if (!overview || (overview.rows.length === 0 && overview.compact.length === 0)) {
+  if (!view) {
+    return (
+      <WorkspaceSection aria-labelledby="tasks-summary-heading" data-tasks-summary="">
+        {header}
+        {/* Before the first answer the section keeps its place: no false empty state. */}
+        {list.isError ? (
+          <Alert role="alert" tone="attention" title={t('taskOverview.page.failed')}>
+            <Button variant="secondary" size="sm" onClick={() => void list.refetch()}>
+              {t('common.retry')}
+            </Button>
+          </Alert>
+        ) : null}
+      </WorkspaceSection>
+    );
+  }
+
+  if (groups.length === 0) {
     return (
       <WorkspaceSection aria-labelledby="tasks-summary-heading" data-tasks-summary="">
         {header}
@@ -134,21 +153,12 @@ export function TasksSummarySection({ data, actions }: SpecificationWorkSectionC
     );
   }
 
-  // The titles of the Tasks the rows' facts name (the Runtime's `taskTitles`, also for a Task the
-  // preview does not list), else of the Tasks the preview shows: "Waiting for <title>".
+  // The titles of the Tasks the rows' facts name (the Runtime's `taskTitles`), else the listed
+  // Tasks: "Waiting for <title>".
   const titles = new Map(
-    overview.rows.flatMap((row) => row.tasks.map((entry) => [entry.id, entry.title] as const)),
+    groups.flatMap((group) => group.rows.map((row) => [row.id, row.title] as const)),
   );
-  const titleOf = (taskId: string) => overview.taskTitles?.[taskId] ?? titles.get(taskId);
-
-  const openGroup = (group: string) => (event: MouseEvent) => {
-    if (!plainClick(event)) {
-      return;
-    }
-
-    event.preventDefault();
-    actions.openTasks({ group });
-  };
+  const titleOf = (taskId: string) => view.taskTitles?.[taskId] ?? titles.get(taskId);
 
   return (
     <WorkspaceSection aria-labelledby="tasks-summary-heading" data-tasks-summary="">
@@ -158,37 +168,30 @@ export function TasksSummarySection({ data, actions }: SpecificationWorkSectionC
        * item's divider, on the same rounded box), so a group boundary reads like a row boundary.
        */}
       <div className={cn(collectionContainer, 'grid min-w-0 divide-y divide-border-subtle')}>
-        {overview.rows.map((row) => {
-          const views = row.tasks.map(taskRowViewOf);
-          const headingId = `tasks-summary-group-${row.groupId}`;
+        {groups.map((group) => {
+          const headingId = `tasks-summary-group-${group.id}`;
           const bodyId = `${headingId}-rows`;
 
           return (
             <GroupDisclosure
-              key={row.groupId}
-              choiceKey={groupChoiceKey(data.id, row.groupId)}
-              defaultOpen
+              key={group.id}
+              choiceKey={groupChoiceKey(data.id, group.id)}
+              defaultOpen={!group.collapsed}
             >
               {(expanded, setExpanded) => (
                 <section
-                  key={row.groupId}
                   className="grid min-w-0 gap-1 rounded-control pt-3"
                   aria-labelledby={headingId}
-                  data-summary-group={row.groupId}
+                  data-summary-group={group.id}
                 >
-                  {/* The group's name and count lead it, in the one group header of every grouped list
-                  (the Tasks page's, the Specifications list's): its rows never repeat the state. */}
+                  {/* The group's name and count lead it, in the one group header of every grouped
+                  list (the Tasks page's, the Specifications list's): its rows never repeat the state. */}
                   <TaskGroupHeader
                     // The Runtime's group name, as configured: no copy of the UI's own.
-                    name={row.name}
-                    count={row.count}
+                    name={group.name}
+                    count={group.rows.length}
                     isCollapsed={!expanded}
-                    tone={getGroupTone({
-                      id: row.groupId,
-                      name: row.name,
-                      collapsed: false,
-                      rows: views,
-                    })}
+                    tone={getGroupTone(group)}
                     controlsId={bodyId}
                     headingId={headingId}
                     onToggle={() => setExpanded(!expanded)}
@@ -196,11 +199,11 @@ export function TasksSummarySection({ data, actions }: SpecificationWorkSectionC
                   {expanded ? (
                     <div id={bodyId} className="grid min-w-0 gap-1">
                       <InformationList aria-labelledby={headingId}>
-                        {views.map((view) => (
+                        {group.rows.map((row) => (
                           <TaskRow
-                            key={view.id}
-                            row={view}
-                            fullTaskHref={actions.fullTaskHref(view.id)}
+                            key={row.id}
+                            row={row}
+                            fullTaskHref={actions.fullTaskHref(row.id)}
                             onOpen={(taskId) => actions.openTask(taskId)}
                             specificationTitle={data.title}
                             titleOf={titleOf}
@@ -208,23 +211,6 @@ export function TasksSummarySection({ data, actions }: SpecificationWorkSectionC
                           />
                         ))}
                       </InformationList>
-                      {row.more > 0 ? (
-                        <Typography as="p" variant="body-sm" className="px-2 pb-2">
-                          {/* Inside its group, so "Show 3 more" needs no group name (owner, 2026-11-25). */}
-                          <Link
-                            href={actions.tasksHref({ group: row.groupId })}
-                            onClick={openGroup(row.groupId)}
-                            data-summary-more={row.groupId}
-                            // Read on its own (a links list), the link still names its group.
-                            aria-label={t('taskOverview.summary.moreIn', {
-                              count: row.more,
-                              group: row.name,
-                            })}
-                          >
-                            {t('taskOverview.summary.showMore', { count: row.more })}
-                          </Link>
-                        </Typography>
-                      ) : null}
                     </div>
                   ) : null}
                 </section>
@@ -232,26 +218,6 @@ export function TasksSummarySection({ data, actions }: SpecificationWorkSectionC
             </GroupDisclosure>
           );
         })}
-        {/* Groups summarised by their count (Done, Cancelled): the same group, collapsed by default. */}
-        {overview.compact.map((group) => (
-          <GroupDisclosure
-            key={group.groupId}
-            choiceKey={groupChoiceKey(data.id, group.groupId)}
-            // Only Done starts collapsed (owner, 2026-12-02); Cancelled and Ended start open.
-            defaultOpen={group.groupId !== 'done'}
-          >
-            {(expanded, setExpanded) => (
-              <CollapsedTaskGroup
-                specId={data.id}
-                group={group}
-                expanded={expanded}
-                onToggle={() => setExpanded(!expanded)}
-                actions={actions}
-                specificationTitle={data.title}
-              />
-            )}
-          </GroupDisclosure>
-        ))}
       </div>
     </WorkspaceSection>
   );

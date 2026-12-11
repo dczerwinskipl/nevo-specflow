@@ -211,14 +211,19 @@ steps:
   (`ownsDraft`) in the state the finish would leave: Tasks the finish's list creates are judged with
   the `task.md` the same change would write (generated, so `baseline`), revised drafts with their
   documents on disk, drafts the finish drops (cancelled) and Tasks created by hand are not judged. It
-  holds when every such Task satisfies it in its own Task scope (for `task`, its single `task.md`).
+  holds when every such Task satisfies it in its own Task scope (for `task`, its single `task.md`;
+  for another type, a document of that type the Task registers, with every declared condition).
   With no drafts it shows as **satisfied**, but a finish whose list creates new Tasks is still
   refused: those Tasks get only their generated `task.md`, so draft them first (with their content,
-  or accept it) and list them. Unsatisfied, its `GateStatus`
+  or accept it; for another type, add that document) and list them. Unsatisfied, its `GateStatus`
   names every failing Task (`drafts[]`: `taskId`, `title`, the failing `documentId`, `reason`, in Task
-  id order) and the refusal says how to fix each one: write the document, create the draft with its
-  content, or accept the initial content. The Engine's own `task` document type needs no definition
-  for this gate. The finish's `--tasks-file` is not restricted: it is the gate that decides.
+  id order) and the refusal says how to fix each one for the gate's document type: for `task`, write
+  the document, create the draft with its content, or accept the initial content; for another type
+  (`documentType: test-plan`, `requiredSections: [Verification]`, `content: non-baseline`), add or
+  write that document in the Task (`specs documents add <spec-id> --task <task-id> --type test-plan`),
+  naming the sections and the content it still needs. The agent brief and the CLI start word it the
+  same way. The Engine's own `task` document type needs no definition for this gate. The finish's
+  `--tasks-file` is not restricted: it is the gate that decides.
 
 ### Gate projection and evaluation
 

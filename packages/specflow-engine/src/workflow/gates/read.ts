@@ -91,13 +91,27 @@ function draftDocumentName(documentId: string | undefined, documentType: string)
  */
 export type DraftsAdvice = 'agent' | 'owner';
 
-/** How to fix a draft whose document is still at its initial content, for whoever finishes. */
-function initialContentAdvice(specId: string, advice: DraftsAdvice | undefined): string {
-  const write = `write it (\`specs documents save ${specId} <document-id> --task <task-id> --expected-revision <revision> --content-file <file>\`) or accept its initial content as it is (\`specs documents accept-initial ${specId} <document-id> --task <task-id> --expected-revision <revision>\`); the revision is the document's in \`specs documents list ${specId} --task <task-id>\``;
-  const agent = `A Task that only your \`--tasks-file\` creates gets just its generated document: create the draft first with its scope (\`tasks create ${specId} ... --content-file <file>\`), then list it.`;
-  const owner = `A Task that only the \`--tasks-file\` creates cannot pass: add it by hand instead (New task, or \`tasks create ${specId} ...\`, optionally with \`--content-file <file>\`) and leave it out of the \`--tasks-file\` list; Tasks created by hand are not judged.`;
-  const listed = `For a draft the step produced, ${write}.`;
+/** What an agent planner does about a Task that only its `--tasks-file` would create. */
+function agentListAdvice(specId: string, documentType: string): string {
+  return documentType === TASK_MAIN_DOCUMENT.type
+    ? `A Task that only your \`--tasks-file\` creates gets just its generated document: create the draft first with its scope (\`tasks create ${specId} ... --content-file <file>\`), then list it.`
+    : `A Task that only your \`--tasks-file\` creates has no "${documentType}" document: create the draft first (\`tasks create ${specId} ...\`), add the document, then list it.`;
+}
 
+/** What an owner does about a Task that only the `--tasks-file` would create. */
+function ownerListAdvice(specId: string): string {
+  return `A Task that only the \`--tasks-file\` creates cannot pass: add it by hand instead (New task, or \`tasks create ${specId} ...\`, optionally with \`--content-file <file>\`) and leave it out of the \`--tasks-file\` list; Tasks created by hand are not judged.`;
+}
+
+/** The fix for a draft as `listed`, then for a Task only the list creates, for whoever finishes. */
+function draftsAdvice(
+  listed: string,
+  specId: string,
+  documentType: string,
+  advice: DraftsAdvice | undefined,
+): string {
+  const agent = agentListAdvice(specId, documentType);
+  const owner = ownerListAdvice(specId);
   switch (advice) {
     case 'agent':
       return `${listed} ${agent} Then finish again.`;
@@ -108,10 +122,58 @@ function initialContentAdvice(specId: string, advice: DraftsAdvice | undefined):
   }
 }
 
+const saveCommand = (specId: string) =>
+  `\`specs documents save ${specId} <document-id> --task <task-id> --expected-revision <revision> --content-file <file>\``;
+const acceptInitialCommand = (specId: string) =>
+  `\`specs documents accept-initial ${specId} <document-id> --task <task-id> --expected-revision <revision>\``;
+const revisionWhere = (specId: string) =>
+  `the revision is the document's in \`specs documents list ${specId} --task <task-id>\``;
+
+/** How to fix a draft whose Task scope (`task.md`) is still at its initial content. */
+function initialContentAdvice(specId: string, advice: DraftsAdvice | undefined): string {
+  return draftsAdvice(
+    `For a draft the step produced, write it (${saveCommand(specId)}) or accept its initial content as it is (${acceptInitialCommand(specId)}); ${revisionWhere(specId)}.`,
+    specId,
+    TASK_MAIN_DOCUMENT.type,
+    advice,
+  );
+}
+
+/**
+ * How to fix a draft that fails a gate on a document type other than the Task scope: the draft
+ * needs its own document of that type, with every condition the gate declares (its sections, more
+ * than its initial content).
+ */
+function documentAdvice(gate: GateStatus, advice: DraftsAdvice | undefined): string {
+  const specId = gate.scope.specId;
+  const type = gate.documentType;
+  const needs = [
+    ...(gate.requiredSections.length > 0
+      ? [
+          `the ${gate.requiredSections.map((section) => `"${section}"`).join(', ')} section${gate.requiredSections.length > 1 ? 's' : ''}`,
+        ]
+      : []),
+    ...(gate.content === 'non-baseline' ? ['more than its initial content'] : []),
+  ];
+  const accept =
+    gate.content === 'non-baseline'
+      ? `, or accept its initial content as it is (${acceptInitialCommand(specId)})`
+      : '';
+
+  return draftsAdvice(
+    `For a draft the step produced, add its "${type}" document (\`specs documents add ${specId} --task <task-id> --type ${type} --path <path> --content-file <file>\`) or write the one it has (${saveCommand(specId)})${accept}; ${revisionWhere(specId)}.${needs.length > 0 ? ` The document needs ${needs.join(' and ')}.` : ''}`,
+    specId,
+    type,
+    advice,
+  );
+}
+
 /**
  * How one unsatisfied gate reads in a refusal. A `drafts` gate names each failing Task and its
- * document, and says how to fix it for whoever finishes (`advice`): write the content, or accept
- * the initial content as it is; and what to do about a Task only the finish's list would create.
+ * document, and says how to fix it for whoever finishes (`advice`): for the Task scope, write the
+ * content or accept the initial content as it is; for another document type, add or write that
+ * document with every condition the gate declares; and what to do about a Task only the finish's
+ * list would create.
  */
 function refusalText(gate: GateStatus, advice?: DraftsAdvice): string {
   if (gate.drafts === undefined) {
@@ -124,11 +186,14 @@ function refusalText(gate: GateStatus, advice?: DraftsAdvice): string {
         `Task ${draft.taskId} "${draft.title}" (${draftDocumentName(draft.documentId, gate.documentType)}: ${draft.reason})`,
     )
     .join(', ');
-  const initial = gate.drafts.some((draft) => draft.reason === 'content-baseline')
-    ? ` ${initialContentAdvice(gate.scope.specId, advice)}`
-    : '';
+  const fix =
+    gate.documentType !== TASK_MAIN_DOCUMENT.type
+      ? ` ${documentAdvice(gate, advice)}`
+      : gate.drafts.some((draft) => draft.reason === 'content-baseline')
+        ? ` ${initialContentAdvice(gate.scope.specId, advice)}`
+        : '';
 
-  return `${gate.label}: not yet for ${tasks}.${initial}`;
+  return `${gate.label}: not yet for ${tasks}.${fix}`;
 }
 
 /** `WORKFLOW_GATE_UNSATISFIED`: the start or finish is refused before anything is written. */

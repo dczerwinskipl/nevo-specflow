@@ -394,6 +394,50 @@ describe('agent brief', () => {
     expect(brief).toContain('An agent planner creates such a draft first');
   });
 
+  it('states a drafts gate on another document type with that document, not task.md', () => {
+    const brief = renderAgentBrief({
+      context: {
+        ...base,
+        subject: { specId: 'S1' },
+        agent,
+        finish: {
+          transitions: [],
+          tasks: {
+            rule: 'The finish lists every draft Task.',
+            draftGates: [
+              {
+                label:
+                  'Each draft Task has a "test-plan" document with Verification, written or its initial content accepted',
+                documentType: 'test-plan',
+                requiredSections: ['Verification'],
+                content: 'non-baseline',
+              },
+            ],
+          },
+        },
+      } as unknown as StepContext,
+      scope: deriveAgentScope({
+        kind: 'attempt',
+        specId: 'S1',
+        attemptId: '00000000-0000-4000-8000-000000000001',
+        step: 'breakdown',
+        attempt: 1,
+        producesTasks: true,
+        taskScopeEditable: false,
+      }),
+    });
+
+    expect(brief).toContain(
+      '- Each draft Task has a "test-plan" document with Verification, written or its initial content accepted.',
+    );
+    expect(brief).toContain(
+      'Each draft Task needs its own "test-plan" document, with what the conditions above ask of it: add it to the Task (`specs documents add S1 --task <task-id> --type test-plan --path <path> --content-file <file>`)',
+    );
+    expect(brief).not.toContain(
+      'gets just the generated `task.md`, which does not count as written',
+    );
+  });
+
   it('tells a single-exit step to finish without --result', () => {
     const attemptScope = deriveAgentScope({
       kind: 'attempt',

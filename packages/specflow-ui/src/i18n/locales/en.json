@@ -2974,11 +2974,20 @@
           "owner-working": "started {{ago}}"
         }
       },
-      "openTask": "Open {{title}}",
       "draftsScopeToFinish_one": "To finish, write the scope of the listed task or use its initial content as scope.",
       "draftsScopeToFinish_other": "To finish, write the scope of each listed task or use its initial content as scope.",
       "draftsScopeToFinish_few": "To finish, write the scope of each listed task or use its initial content as scope.",
-      "draftsScopeToFinish_many": "To finish, write the scope of each listed task or use its initial content as scope."
+      "draftsScopeToFinish_many": "To finish, write the scope of each listed task or use its initial content as scope.",
+      "prepareScope": "Prepare scope",
+      "openFirstTask": "Open task",
+      "draftsNeedToFinish": "To finish, each listed task needs {{what}}.",
+      "needScope": "a scope",
+      "needDocument": "a {{type}} document",
+      "needWithSection": "{{subject}} with a {{sections}} section",
+      "needWithSectionVowel": "{{subject}} with an {{sections}} section",
+      "needWithSections": "{{subject}} with the {{sections}} sections",
+      "needWritten": "{{subject}}, written or its initial content accepted",
+      "needWrittenScope": "{{subject}}, written or its initial content used as scope"
     },
     "blocker": {
       "dependencies_one": "Waiting for {{count}} dependency",
@@ -3024,8 +3033,12 @@
       "unmetHidden": " (not met)",
       "createDocument": "Create {{type}} document",
       "draftsSubject": "Each draft task's {{type}} document",
+      "draftsScopeSubject": "Each draft task's scope",
       "draftsHaveDocument": "Each draft task has a {{type}} document",
       "isWritten": "{{subject}} is written",
+      "isWrittenHasSection": "{{subject}} is written and has a {{sections}} section",
+      "isWrittenHasSectionVowel": "{{subject}} is written and has an {{sections}} section",
+      "isWrittenHasSections": "{{subject}} is written and has the {{sections}} sections",
       "initialContentOnly": "not yet · initial content only",
       "draftsInitialContent_one": "not yet · {{count}} task has initial content only:",
       "draftsInitialContent_other": "not yet · {{count}} tasks have initial content only:",

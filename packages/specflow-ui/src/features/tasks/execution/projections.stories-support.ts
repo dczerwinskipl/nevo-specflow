@@ -821,6 +821,36 @@ export function draftsGate(failing: number): GateStatus {
 }
 
 /**
+ * A drafts gate on a document type other than the Task scope, as the Engine reports it for
+ * `{ id: test-plan, type: document, documentType: test-plan, scope: drafts, content: non-baseline,
+ * requiredSections: [Verification] }` (no declared label): each draft needs its own Test plan
+ * document with a Verification section, past its initial content. Of the first `failing` drafts,
+ * the first has no such document yet and the others hold one at its initial content.
+ */
+export function testPlanDraftsGate(failing: number): GateStatus {
+  const drafts = BREAKDOWN_DRAFTS.slice(0, failing).map((draft, index) =>
+    index === 0
+      ? { ...draft, reason: 'no-document' as const }
+      : { ...draft, documentId: 'test-plan', reason: 'content-baseline' as const },
+  );
+
+  return {
+    id: 'test-plan',
+    type: 'document',
+    label:
+      'Each draft Task has a "test-plan" document with Verification, written or its initial content accepted',
+    labelDeclared: false,
+    documentType: 'test-plan',
+    requiredSections: ['Verification'],
+    content: 'non-baseline',
+    scope: { kind: 'drafts', specId: SPEC },
+    ...(drafts.length > 0
+      ? { status: 'unsatisfied', reason: drafts[0]!.reason, drafts }
+      : { status: 'satisfied' }),
+  };
+}
+
+/**
  * The drafts a breakdown owns, as its finish lists them. The Engine takes the drafts gate's drafts
  * and the finish's owned drafts from the same ownership, so a gate on drafts never comes without
  * them.
@@ -835,13 +865,15 @@ export function ownedBreakdownDrafts(owned: number) {
 
 /**
  * The breakdown at work with its drafts gate: Finish step waits for it (`gate-unsatisfied`) while
- * `failing` of its `owned` drafts hold only their initial content; New task stays allowed.
+ * `failing` of its `owned` drafts fail it (`gateOf`: the Task scope gate, or {@link testPlanDraftsGate});
+ * New task stays allowed.
  */
 export function breakdownWithDraftsGate(
   failing: number,
   owned = Math.max(failing, 2),
+  gateOf: (failing: number) => GateStatus = draftsGate,
 ): WorkflowActionProjection {
-  const gate = draftsGate(failing);
+  const gate = gateOf(failing);
 
   return withExits({
     subject: { kind: 'specification', specId: SPEC },

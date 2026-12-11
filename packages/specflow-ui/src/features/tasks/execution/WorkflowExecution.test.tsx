@@ -3,7 +3,7 @@ import { QueryClientProvider } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
@@ -18,6 +18,7 @@ import {
   TASK,
   BREAKDOWN_DRAFTS,
   breakdownWithDraftsGate,
+  testPlanDraftsGate,
   closeBlockers,
   dominik,
   specificationWorkflowProjection,
@@ -1124,13 +1125,13 @@ describe('manual workflow execution', () => {
 
   describe("the breakdown's drafts gate", () => {
     const i18n = createSpecFlowI18n('en');
-    const renderDrafts = (failing: number) => {
+    const renderDrafts = (failing: number, gateOf?: (failing: number) => GateStatus) => {
       const onOpen = vi.fn();
       const onNewTask = vi.fn();
       renderWith(
         <WorkflowNow
           subject={{ specId: SPEC }}
-          projection={breakdownWithDraftsGate(failing)}
+          projection={breakdownWithDraftsGate(failing, undefined, gateOf)}
           headingId="now"
           links={{ tasks: vi.fn() }}
           artifactOptions={[]}
@@ -1168,11 +1169,11 @@ describe('manual workflow execution', () => {
         .getAllByRole('button')
         .map((button) => [button.textContent, variantOf(button)]);
 
-    it('makes opening the first failing Task the main action; New task is never the primary', () => {
+    it('makes Prepare scope (the first failing Task) the main action; New task is never the primary', () => {
       const { onOpen } = renderDrafts(2);
 
       expect(actionRow()).toEqual([
-        ['Open Calibrate and document the cutoff', 'primary'],
+        ['Prepare scope', 'primary'],
         ['Finish step', 'secondary'],
         ['New task', 'ghost'],
       ]);
@@ -1181,9 +1182,24 @@ describe('manual workflow execution', () => {
           'To finish, write the scope of each listed task or use its initial content as scope.',
         ),
       ).toBeTruthy();
-      fireEvent.click(
-        screen.getByRole('button', { name: 'Open Calibrate and document the cutoff' }),
+      fireEvent.click(screen.getByRole('button', { name: 'Prepare scope' }));
+      expect(onOpen).toHaveBeenCalledWith('cutoff-calibration');
+    });
+
+    it('names another document type in the fix: Open task, and every condition the gate declares', () => {
+      const { onOpen } = renderDrafts(2, testPlanDraftsGate);
+
+      expect(actionRow()[0]).toEqual(['Open task', 'primary']);
+      expect(
+        screen.getByText(
+          'To finish, each listed task needs a Test plan document with a Verification section, written or its initial content accepted.',
+        ),
+      ).toBeTruthy();
+      const drafts = document.querySelector<HTMLElement>('[data-gate-drafts]')!;
+      expect(drafts.closest('li')?.textContent).toContain(
+        "Each draft task's Test plan document is written and has a Verification section · not yet · 2 tasks do not meet it:",
       );
+      fireEvent.click(screen.getByRole('button', { name: 'Open task' }));
       expect(onOpen).toHaveBeenCalledWith('cutoff-calibration');
     });
 

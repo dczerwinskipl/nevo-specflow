@@ -429,9 +429,9 @@ export const DraftsGate: Story = {
   args: { scenario: 'tasks-created', draftsGate: { drafts: 2, failing: 2 } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole('button', { name: 'Open Calibrate and document the cutoff' });
+    await canvas.findByRole('button', { name: 'Prepare scope' });
     await expect(nowActionRow(canvasElement)).toEqual([
-      ['Open Calibrate and document the cutoff', 'primary'],
+      ['Prepare scope', 'primary'],
       ['Finish step', 'secondary'],
       ['New task', 'ghost'],
     ]);

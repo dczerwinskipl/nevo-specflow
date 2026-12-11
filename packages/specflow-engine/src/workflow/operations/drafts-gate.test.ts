@@ -29,23 +29,32 @@ import {
   work,
   type Dependencies,
 } from './operations.test-support';
+import { draftGateLines } from './step-context';
 import { createTask } from './task-resource';
 
 const GATE_LABEL = "Each draft Task's task.md is written, or its initial content accepted";
 
 /** The shipped seed: its Breakdown needs each draft's task.md past its first text (#361). */
-async function draftsGatedCatalogue(held = false): Promise<ExecutionCatalogue> {
+async function draftsGatedCatalogue(
+  held = false,
+  gate: string = SEED_DRAFTS_GATE,
+): Promise<ExecutionCatalogue> {
   const files = await shippedSeedDefinitionFiles();
   const seed = files[SEED_BREAKDOWN_WORKFLOW] ?? '';
   expect(seed).toContain(SEED_DRAFTS_GATE);
   expect(seed).toContain(`        label: ${GATE_LABEL}\n`);
   // `held`: the owner confirms the breakdown's result (D17), so a proposal waits for Confirm.
+  const gated = gate === SEED_DRAFTS_GATE ? seed : seed.replace(SEED_DRAFTS_GATE, gate);
+  if (gate !== SEED_DRAFTS_GATE) {
+    files['document-type/test-plan.yaml'] = TEST_PLAN_TYPE;
+  }
+
   files[SEED_BREAKDOWN_WORKFLOW] = held
-    ? seed.replace(
+    ? gated.replace(
         '        label: Breakdown proposed\n',
         '        label: Breakdown proposed\n        confirmation: owner\n',
       )
-    : seed;
+    : gated;
   const loaded = await loadDefinitions(
     new MemoryDefinitionSource(files),
     createDefaultDefinitionRegistry(),
@@ -55,6 +64,30 @@ async function draftsGatedCatalogue(held = false): Promise<ExecutionCatalogue> {
 
   return resolveExecutionCatalogue(loaded);
 }
+
+/**
+ * The cross-cutting fixture of a drafts gate on another document type (#361 review): each draft
+ * needs its own `test-plan` document with a Verification section, past its initial content. The UI
+ * mirrors the status it yields in `testPlanDraftsGate` (projections.stories-support.ts).
+ */
+const TEST_PLAN_DRAFTS_GATE = [
+  '    exitGates:',
+  '      - { id: test-plan, type: document, documentType: test-plan, scope: drafts, content: non-baseline, requiredSections: [Verification] }',
+  '',
+].join('\n');
+const TEST_PLAN_TYPE = [
+  'kind: document-type',
+  'schemaVersion: 1',
+  'id: test-plan',
+  'title: Test plan',
+  'description: How a Task is verified.',
+  'useWhen: A Task needs a written verification plan.',
+  'instructions: List the checks that prove the Task done.',
+  'defaultFilename: test-plan.md',
+  '',
+].join('\n');
+const TEST_PLAN_LABEL =
+  'Each draft Task has a "test-plan" document with Verification, written or its initial content accepted';
 
 let catalogue: ExecutionCatalogue;
 let heldCatalogue: ExecutionCatalogue;
@@ -407,6 +440,93 @@ describe('a drafts gate of the breakdown (content: non-baseline)', () => {
         }),
       ]),
     );
+  });
+});
+
+describe('a drafts gate on another document type (test-plan)', () => {
+  /** A draft's test-plan document as the gate reads it. */
+  function testPlan(
+    dependencies: Dependencies,
+    taskId: string,
+    text: string,
+    baseline = false,
+  ): void {
+    dependencies.references.gateDocuments.push({
+      taskId,
+      type: 'test-plan',
+      id: 'test-plan',
+      present: true,
+      text,
+      ...(baseline ? { baseline: true as const } : {}),
+    });
+  }
+
+  it('names the document type and both conditions in the brief, the CLI start and the refusal', async () => {
+    const testPlanCatalogue = await draftsGatedCatalogue(false, TEST_PLAN_DRAFTS_GATE);
+    const dependencies = memoryDependencies(testPlanCatalogue);
+    const context = await runToBreakdown(dependencies);
+
+    // The brief and the CLI start show these lines (`draftGateLines`), from the step context.
+    const lines = draftGateLines(context.finish.tasks?.draftGates ?? [], SPEC);
+    expect(lines).toEqual([
+      'This step finishes only when each draft Task it leaves meets these conditions; otherwise the finish is refused, nothing of it is applied, and the refusal names the Tasks to fix:',
+      `- ${TEST_PLAN_LABEL}.`,
+      `Each draft Task needs its own "test-plan" document, with what the conditions above ask of it: add it to the Task (\`specs documents add ${SPEC} --task <task-id> --type test-plan --path <path> --content-file <file>\`), or write the one it has (\`specs documents save ${SPEC} <document-id> --task <task-id> --expected-revision <revision> --content-file <file>\`). A Task that only the \`--tasks-file\` creates has just its generated \`task.md\` and no "test-plan" document, so it does not pass. An agent planner creates such a draft first (\`tasks create\`), adds the document and then lists it; an owner adds Tasks by hand (New task or \`tasks create\`) and leaves them out of the \`--tasks-file\` list, as Tasks created by hand are not judged.`,
+    ]);
+    expect(lines.join('\n')).not.toContain('does not count as written');
+
+    // api passes; cli has no test plan; web's is at its initial content; ops lacks the section.
+    await seedDrafts(dependencies, [
+      { id: 'api', written: true },
+      { id: 'cli', written: true },
+      { id: 'ops', written: true },
+      { id: 'web', written: true },
+    ]);
+    testPlan(dependencies, 'api', '# Test plan\n\n## Verification\n\nRun the API tests.\n');
+    testPlan(dependencies, 'web', '# Test plan\n\n## Verification\n', true);
+    testPlan(dependencies, 'ops', '# Test plan\n\nSomething.\n');
+    const before = await stateOf(dependencies);
+
+    const refusal = await refusalOf(finishBreakdown(dependencies, ['api', 'cli', 'ops', 'web']));
+
+    expect(refusal.gates).toEqual([
+      {
+        id: 'test-plan',
+        type: 'document',
+        label: TEST_PLAN_LABEL,
+        labelDeclared: false,
+        documentType: 'test-plan',
+        requiredSections: ['Verification'],
+        content: 'non-baseline',
+        scope: { kind: 'drafts', specId: SPEC },
+        status: 'unsatisfied',
+        reason: 'no-document',
+        drafts: [
+          { taskId: 'cli', title: 'CLI v2', reason: 'no-document' },
+          {
+            taskId: 'ops',
+            title: 'OPS v2',
+            documentId: 'test-plan',
+            reason: 'sections-missing',
+            missingSections: ['Verification'],
+          },
+          { taskId: 'web', title: 'WEB v2', documentId: 'test-plan', reason: 'content-baseline' },
+        ],
+      },
+    ]);
+    expect(refusal.message).toContain(
+      `${TEST_PLAN_LABEL}: not yet for Task cli "CLI v2" (a "test-plan" document: no-document), Task ops "OPS v2" (document "test-plan": sections-missing), Task web "WEB v2" (document "test-plan": content-baseline).`,
+    );
+    expect(refusal.message).toContain(
+      `For a draft the step produced, add its "test-plan" document (\`specs documents add ${SPEC} --task <task-id> --type test-plan --path <path> --content-file <file>\`) or write the one it has (\`specs documents save ${SPEC} <document-id> --task <task-id> --expected-revision <revision> --content-file <file>\`), or accept its initial content as it is (\`specs documents accept-initial ${SPEC} <document-id> --task <task-id> --expected-revision <revision>\`); the revision is the document's in \`specs documents list ${SPEC} --task <task-id>\`. The document needs the "Verification" section and more than its initial content.`,
+    );
+    // The agent planner's advice names the document, not the Task scope.
+    expect(refusal.message).toContain(
+      `A Task that only your \`--tasks-file\` creates has no "test-plan" document: create the draft first (\`tasks create ${SPEC} ...\`), add the document, then list it.`,
+    );
+    expect(refusal.message).not.toContain('task.md');
+    expect(refusal.message).not.toContain('with its scope');
+    expect(await stateOf(dependencies)).toEqual(before);
   });
 });
 

@@ -8,6 +8,7 @@ import {
   type TransitionTarget,
   type WorkflowPin,
 } from '@nevo/workflow';
+import { TASK_MAIN_DOCUMENT } from '../../tasks/resource/model';
 import { labelOf } from '../gates/evaluate';
 import type { AgentStepContext } from './agent-step-context';
 import type { StepNotes } from './step-notes';
@@ -98,11 +99,15 @@ export interface DraftGateDescription {
 
 /**
  * What a step's `drafts` gates require, in the one wording the agent brief and the CLI start show
- * (`draftGates`); none without gates. `line` makes a definition's text safe for its reader (the
- * brief flattens and neutralises it); the default leaves it as it is.
+ * (`draftGates`); none without gates. A gate on the Task scope (`task.md`) says what its generated
+ * text counts as; a gate on another document type says that each draft needs its own document of
+ * that type, with every condition the gate declares, and how to add it. `line` makes a
+ * definition's text safe for its reader (the brief flattens and neutralises it); the default leaves
+ * it as it is.
  */
 export function draftGateLines(
   gates: readonly DraftGateDescription[],
+  specId: string,
   line: (text: string) => string = (text) => text,
 ): string[] {
   if (gates.length === 0) {
@@ -117,15 +122,29 @@ export function draftGateLines(
 
     return `- ${line(gate.label)}${when}.`;
   });
+  const documentTypes = [
+    ...new Set(
+      gates
+        .filter((gate) => gate.documentType !== TASK_MAIN_DOCUMENT.type)
+        .map((gate) => gate.documentType),
+    ),
+  ];
 
   return [
     'This step finishes only when each draft Task it leaves meets these conditions; otherwise the finish is refused, nothing of it is applied, and the refusal names the Tasks to fix:',
     ...conditions,
-    ...(gates.some((gate) => gate.content === 'non-baseline')
+    ...(gates.some(
+      (gate) => gate.documentType === TASK_MAIN_DOCUMENT.type && gate.content === 'non-baseline',
+    )
       ? [
           'A Task that only the `--tasks-file` creates gets just the generated `task.md`, which does not count as written. An agent planner creates such a draft first (`tasks create --content-file`, or write or accept its `task.md`) and then lists it; an owner adds Tasks by hand (New task or `tasks create`) and leaves them out of the `--tasks-file` list, as Tasks created by hand are not judged.',
         ]
       : []),
+    ...documentTypes.map((type) => {
+      const name = line(type);
+
+      return `Each draft Task needs its own "${name}" document, with what the conditions above ask of it: add it to the Task (\`specs documents add ${specId} --task <task-id> --type ${name} --path <path> --content-file <file>\`), or write the one it has (\`specs documents save ${specId} <document-id> --task <task-id> --expected-revision <revision> --content-file <file>\`). A Task that only the \`--tasks-file\` creates has just its generated \`task.md\` and no "${name}" document, so it does not pass. An agent planner creates such a draft first (\`tasks create\`), adds the document and then lists it; an owner adds Tasks by hand (New task or \`tasks create\`) and leaves them out of the \`--tasks-file\` list, as Tasks created by hand are not judged.`;
+    }),
   ];
 }
 

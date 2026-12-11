@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createSpecFlowI18n } from '../../../i18n';
 import { translateMessage } from '../../../i18n/message';
-import { gateLine } from './gateLabel';
+import { testPlanDraftsGate } from '../../tasks/execution/projections.stories-support';
+import { draftsGateNeed, gateLine } from './gateLabel';
 
 const i18n = createSpecFlowI18n('en');
 const text = (value: Parameters<typeof translateMessage>[1]) =>
@@ -112,7 +113,7 @@ describe('gateLine', () => {
     it('says what each draft needs, never one file name, and counts the drafts that fail it', () => {
       const line = gateLine(gate(drafts(['content-baseline', 'content-baseline'])), 'task.md');
 
-      expect(text(line.label)).toBe("Each draft task's Task document is written");
+      expect(text(line.label)).toBe("Each draft task's scope is written");
       expect(line.namesDocument).toBe(false);
       expect(text(line.detail!)).toBe('not yet · 2 tasks have initial content only:');
       expect(text(gateLine(gate(drafts(['content-baseline']))).detail!)).toBe(
@@ -124,6 +125,62 @@ describe('gateLine', () => {
       const line = gateLine(gate(drafts(['content-baseline', 'sections-missing'])));
 
       expect(text(line.detail!)).toBe('not yet · 2 tasks do not meet it:');
+    });
+
+    it('names another document type with both conditions it declares (sections and content)', () => {
+      const gate = testPlanDraftsGate(2);
+      const line = gateLine(gate);
+
+      expect(text(line.label)).toBe(
+        "Each draft task's Test plan document is written and has a Verification section",
+      );
+      expect(text(line.detail!)).toBe('not yet · 2 tasks do not meet it:');
+      expect(text(draftsGateNeed(gate)!)).toBe(
+        'To finish, each listed task needs a Test plan document with a Verification section, written or its initial content accepted.',
+      );
+      const pl = createSpecFlowI18n('pl');
+      expect(translateMessage(pl.t, line.label, 'pl')).toBe(
+        'Dokument typu Test plan każdego szkicu zadania jest napisany i ma sekcję Verification',
+      );
+      expect(translateMessage(pl.t, draftsGateNeed(gate)!, 'pl')).toBe(
+        'Aby zakończyć, każde wymienione zadanie musi mieć dokument typu Test plan z sekcją Verification, napisany albo z zaakceptowaną treścią początkową.',
+      );
+    });
+
+    it('says each condition alone, and the Task scope in its own words', () => {
+      const base = testPlanDraftsGate(1);
+      const { content: _content, ...sectionsOnly } = base;
+      expect(text(gateLine(sectionsOnly).label)).toBe(
+        "Each draft task's Test plan document has a Verification section",
+      );
+      expect(text(draftsGateNeed(sectionsOnly)!)).toBe(
+        'To finish, each listed task needs a Test plan document with a Verification section.',
+      );
+      expect(text(draftsGateNeed({ ...base, requiredSections: [] })!)).toBe(
+        'To finish, each listed task needs a Test plan document, written or its initial content accepted.',
+      );
+      const scope = { ...base, documentType: 'task' };
+      expect(text(gateLine(scope).label)).toBe(
+        "Each draft task's scope is written and has a Verification section",
+      );
+      expect(text(draftsGateNeed(scope)!)).toBe(
+        'To finish, each listed task needs a scope with a Verification section, written or its initial content used as scope.',
+      );
+      // Only more than the initial content: the Task scope sentence says it (`draftsGateFix`).
+      expect(draftsGateNeed({ ...scope, requiredSections: [] })).toBeUndefined();
+    });
+
+    it('says both conditions of a gate on one document too', () => {
+      const line = gateLine(
+        {
+          ...derived('behaviour', ['Acceptance']),
+          content: 'non-baseline',
+          ...unmet(['Acceptance']),
+        },
+        'behaviour.md',
+      );
+
+      expect(text(line.label)).toBe('behaviour.md is written and has an Acceptance section');
     });
 
     it('keeps a declared label and says the count in Polish', () => {

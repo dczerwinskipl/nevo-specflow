@@ -1,5 +1,7 @@
 import type { TFunction } from 'i18next';
 import { describe, expect, it } from 'vitest';
+import { createSpecFlowI18n } from '../../../i18n';
+import { draftsGate, testPlanDraftsGate } from './projections.stories-support';
 import type {
   GateStatus,
   WorkflowActionProjection,
@@ -387,9 +389,10 @@ describe('Now: Done when', () => {
       ],
     };
 
+    // The Task scope: "Prepare scope" opens the first failing draft.
     expect(draftsGateFix(echo, drafts)).toEqual({
       taskId: 'a-first',
-      label: 'workflowExecution.now.openTask {"title":"First"}',
+      label: 'workflowExecution.now.prepareScope ',
       hint: 'workflowExecution.now.draftsScopeToFinish {"count":2}',
     });
     // A draft failing for another reason: no initial-content hint.
@@ -398,8 +401,20 @@ describe('Now: Done when', () => {
         ...drafts,
         drafts: [{ taskId: 'b-second', title: '', reason: 'sections-missing' }],
       }),
-    ).toEqual({ taskId: 'b-second', label: 'workflowExecution.now.openTask {"title":"b-second"}' });
+    ).toEqual({ taskId: 'b-second', label: 'workflowExecution.now.prepareScope ' });
     expect(draftsGateFix(echo, gate('task'))).toBeUndefined();
     expect(draftsGateFix(echo, { ...drafts, status: 'satisfied', drafts: [] })).toBeUndefined();
+  });
+
+  it('opens the first failing draft of a gate on another document type and names that document', () => {
+    const en = createSpecFlowI18n('en');
+    expect(draftsGateFix(en.t, testPlanDraftsGate(2))).toEqual({
+      taskId: 'cutoff-calibration',
+      label: 'Open task',
+      hint: 'To finish, each listed task needs a Test plan document with a Verification section, written or its initial content accepted.',
+    });
+    const pl = createSpecFlowI18n('pl');
+    expect(draftsGateFix(pl.t, testPlanDraftsGate(2))?.label).toBe('Otwórz zadanie');
+    expect(draftsGateFix(pl.t, draftsGate(2))?.label).toBe('Przygotuj zakres');
   });
 });

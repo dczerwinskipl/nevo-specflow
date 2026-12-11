@@ -137,9 +137,14 @@ In reading order:
    document still holds it. A gate on the drafts of a step that produces Tasks (`scope: drafts`,
    such as the breakdown's "each draft Task's task.md is written, or its initial content accepted")
    counts the drafts that fail it ("not yet · 2 tasks have initial content only:") and lists them
-   under its line as links to their Task screens, in Task id order: the first three, then
-   "Show N more" (four are shown in full). The links are that gate's fix, in Done when and in the
-   Finish dialog alike; no other action repeats them. Results that need different gates get one list each ("Done with Approved
+   under its line as links to their Task screens, one per line, in Task id order: the first three,
+   then "Show N more" (four are shown in full). The links are that gate's fix, in Done when and in
+   the Finish dialog alike; no other action repeats them. A derived label of a drafts gate names
+   what each draft needs: on the Task scope (`documentType: task`) "Each draft task's scope is
+   written"; on another document type that type, with every condition the gate declares ("Each
+   draft task's Test plan document is written and has a Verification section"). A gate on one
+   document that declares both says both too ("behaviour.md is written and has an Acceptance
+   section"). Results that need different gates get one list each ("Done with Approved
    when"); a result that waits for open Tasks is left out (see Open Tasks). Where the work goes next
    is the Workflow panel's, not a "Then" line. A step with no document gates (the shipped workflows
    declare none) has no "Done when" at all, never an empty heading; no document carries a relation
@@ -181,9 +186,12 @@ In reading order:
    alike (one rule, `nowActionPlan`). Finish step is the main action while some result can be taken.
    When every result waits for an unmet gate whose document exists, opening it is the main action
    ("Open task.md", with "Add the Verification section to task.md to finish.") and Finish step is the
-   secondary. For an unmet drafts gate the fix is opening its first failing draft ("Open Calibrate
-   and document the cutoff", with "To finish, write the scope of each listed task or use its initial
-   content as scope."), built from the gate's facts, never from a step id; at a step that produces
+   secondary. For an unmet drafts gate the fix opens its first failing draft: on the Task scope
+   **Prepare scope** (with "To finish, write the scope of each listed task or use its initial
+   content as scope." while they hold only their initial content), on another document type **Open
+   task** with that document and every condition the gate declares ("To finish, each listed task
+   needs a Test plan document with a Verification section, written or its initial content
+   accepted."); built from the gate's facts, never from a step id; at a step that produces
    Tasks New task then stays a quiet button and is never the primary. An unavailable Finish step and Hand to agent beside another secondary are in the ⋯
    menu, which is left out when it has nothing to hold. Beside it, **Workflow** opens the
    [Workflow inspector](#workflow-inspector) (on the Specification Overview it is "Workflow ›" in
@@ -247,7 +255,12 @@ opened by the header's history toggle.
   its neutral "Done when" checklist. A gate action closes the dialog but keeps its
   draft (result, feedback, artifacts) and opens the document in the Secondary; Finish step reopens the
   dialog with the draft and evaluates the gates again. A draft Task's link under a drafts gate does
-  the same and opens that Task's screen.
+  the same and opens that Task's screen. The dialog judges a drafts gate without the drafts the
+  owner unticks (the finish cancels them, and the Engine does not judge them): it lists only the
+  failing drafts that are kept, reads as met once none is left, and Finish becomes available when
+  that was the result's only unmet gate. Any other unmet gate still blocks, a kept draft that
+  depends on an unticked one is refused by the Engine as before, and a refusal is shown in the
+  dialog.
 - **Open Tasks.** A result that completes the Specification is unavailable while any Task is open
   (owner decision A, [ADR 0024](../../../architecture/decisions/0024-tasks-are-resources.md)): the
   dialog names each open Task with why it is open ("t-02 is in progress, t-05 waits for other
@@ -357,8 +370,9 @@ Task history opens beside the page as the workspace's Secondary.
   its run waits for now (**Initial content only · needed for Break the solution down**; the
   breakdown's drafts gate comes from the Specification's projection, a gate of the Task's own run
   from the Task's). The disclosure still shows that initial content. After the state, every such
-  `task.md` (gate or not) offers **Use as scope**, a text action: it accepts the initial content as
-  it is (`accept-initial`; the file does not change), with no confirmation, and reads "Saving…",
+  `task.md` (gate or not) offers **Use as scope** (Polish "Akceptuj zakres"), a text action: it
+  accepts the initial content as it is (`accept-initial`; the file does not change), with no
+  confirmation, and reads "Saving…",
   disabled, until the refreshed listing says so. Afterwards the row reads like any prepared scope,
   with no label of its own (the commit is the record). A reason known before the press (an agent's
   uncommitted work, the Git policy: the listing's `actions.acceptInitial`) is said under the row

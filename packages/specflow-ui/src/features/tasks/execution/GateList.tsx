@@ -27,7 +27,7 @@ export const GATE_DRAFTS_SHOWN = 3;
 
 /**
  * The draft Tasks an unmet `drafts` gate waits for, under its line: each a link to its Task screen
- * (there the Task scope row says why and offers Edit and Use as scope), the first
+ * on its own line (there the Task scope row says why and offers Edit and Use as scope), the first
  * {@link GATE_DRAFTS_SHOWN} and "Show N more" for the rest. Without `link` the titles are text.
  */
 function GateDrafts({
@@ -44,33 +44,34 @@ function GateDrafts({
   const shown = collapsible && !expanded ? drafts.slice(0, GATE_DRAFTS_SHOWN) : drafts;
 
   return (
-    <span className="block" data-gate-drafts="">
-      {shown.map((draft, index) => {
-        const title = draft.title || draft.taskId;
+    <div className="mt-0.5 grid gap-0.5" data-gate-drafts="">
+      <ul className="grid gap-0.5">
+        {shown.map((draft) => {
+          const title = draft.title || draft.taskId;
 
-        return (
-          <span key={draft.taskId}>
-            {index > 0 ? ', ' : null}
-            {link ? (
-              <Link
-                href={link.href(draft.taskId)}
-                className="font-medium"
-                onClick={(event: MouseEvent) => {
-                  event.preventDefault();
-                  link.onOpen(draft.taskId);
-                }}
-              >
-                {title}
-              </Link>
-            ) : (
-              <span className="font-medium text-content-primary">{title}</span>
-            )}
-          </span>
-        );
-      })}
+          return (
+            <li key={draft.taskId}>
+              {link ? (
+                <Link
+                  href={link.href(draft.taskId)}
+                  className="font-medium"
+                  onClick={(event: MouseEvent) => {
+                    event.preventDefault();
+                    link.onOpen(draft.taskId);
+                  }}
+                >
+                  {title}
+                </Link>
+              ) : (
+                <span className="font-medium text-content-primary">{title}</span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
       {collapsible ? (
-        // On its own line, so the toggle is not read as one more Task in the list.
-        <span className="mt-1 block">
+        // After the list, so the toggle is not read as one more Task in it.
+        <div>
           <DisclosureToggle expanded={expanded} onClick={() => setExpanded(!expanded)}>
             {expanded
               ? t('workflowExecution.gate.draftsShowLess')
@@ -78,9 +79,9 @@ function GateDrafts({
                   count: drafts.length - GATE_DRAFTS_SHOWN,
                 })}
           </DisclosureToggle>
-        </span>
+        </div>
       ) : null}
-    </span>
+    </div>
   );
 }
 
@@ -155,7 +156,7 @@ export function GateList({
                 }
               />
             </span>
-            <span className="min-w-0 [overflow-wrap:anywhere]">
+            <div className="min-w-0 [overflow-wrap:anywhere]">
               <span className="font-medium text-content-primary">{text(line.label)}</span>
               {detail ? (
                 <span className={open ? 'text-content-muted' : undefined}>{` · ${detail}`}</span>
@@ -174,7 +175,7 @@ export function GateList({
                 </>
               ) : null}
               {drafts.length > 0 ? <GateDrafts drafts={drafts} link={taskLink} /> : null}
-            </span>
+            </div>
           </li>
         );
       })}

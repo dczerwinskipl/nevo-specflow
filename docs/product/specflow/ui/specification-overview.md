@@ -248,8 +248,9 @@ dashboard configuration). The Overview renders what the reads deliver.
   Acceptance section to behaviour.md to finish.") and **Finish step** stays beside it as the
   secondary action (its dialog shows what is still unmet). An unmet gate on the drafts of a step
   that produces Tasks (the breakdown's "each draft has its scope") lists the failing drafts under its
-  line in Done when as links (the first three, then "Show N more"), and opening the first of them is
-  the main action; New task then stays the quiet button. Use as scope and a save of `task.md` mark
+  line in Done when as links, one per line (the first three, then "Show N more"), and opening the
+  first of them is the main action (**Prepare scope** on the Task scope, **Open task** for another
+  document type); New task then stays the quiet button. Use as scope and a save of `task.md` mark
   the Specification's projection stale, so it is read again as soon as the Overview shows (besides
   the Overview's own refresh): a draft prepared on its Task screen has left the list on the way
   back, without a reload. Beside the main action there is **at most

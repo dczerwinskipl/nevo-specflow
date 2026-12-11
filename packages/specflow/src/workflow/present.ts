@@ -337,7 +337,7 @@ export function startLines(result: StartResult): string[] {
   if (context.finish.tasks) {
     lines.push(`Finish needs: --tasks-file <path>. ${context.finish.tasks.rule}`);
     // The drafts gates of the step, in the brief's wording (#361).
-    lines.push(...draftGateLines(context.finish.tasks.draftGates ?? []));
+    lines.push(...draftGateLines(context.finish.tasks.draftGates ?? [], result.subject.specId));
   }
 
   return lines;

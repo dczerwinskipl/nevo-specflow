@@ -373,7 +373,7 @@ function taskScopeLines(
 ): string[] {
   return [
     `The \`summary\` is a one-line label, not the Task's scope. A Task's scope is its \`${TASK_MAIN_DOCUMENT.path}\`: write it when you draft the Task (\`tasks create ${specId} ... --content-file <file>\`) or afterwards (\`specs documents save ${specId} ${TASK_MAIN_DOCUMENT.id} --task <task-id> --expected-revision <revision> --content-file <file>\`). When the \`${TASK_MAIN_DOCUMENT.path}\` SpecFlow generates from the title and summary already says enough, accept it as it is: \`specs documents accept-initial ${specId} ${TASK_MAIN_DOCUMENT.id} --task <task-id> --expected-revision <revision>\`.`,
-    ...draftGateLines(gates, oneLine),
+    ...draftGateLines(gates, specId, oneLine),
   ];
 }
 

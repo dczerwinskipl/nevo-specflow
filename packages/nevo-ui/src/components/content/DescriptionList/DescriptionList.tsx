@@ -82,12 +82,11 @@ const DescriptionListDetail = forwardRef<HTMLElement, DescriptionListDetailProps
   ) {
     return (
       <dd ref={ref} className={cn('m-0 min-w-0 wrap-anywhere', className)} {...props}>
-        <span
-          className={emphasis === 'primary' ? 'text-content-primary' : 'text-content-secondary'}
-        >
+        {/* Block wrappers: a value may be flow content (e.g. Markdown paragraphs), valid in a dd. */}
+        <div className={emphasis === 'primary' ? 'text-content-primary' : 'text-content-secondary'}>
           {children}
-        </span>
-        {note ? <span className="mt-0.5 block text-content-muted">{note}</span> : null}
+        </div>
+        {note ? <div className="mt-0.5 text-content-muted">{note}</div> : null}
       </dd>
     );
   },

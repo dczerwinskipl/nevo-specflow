@@ -27,6 +27,15 @@ describe('MarkdownDocument', () => {
       standalone,
     );
   });
+  it('spaces compact paragraphs, lists and quotes by half a compact line, the document by 12 px', () => {
+    const source = ['One.', '', '- a', '- b', '', '> quoted'].join('\n');
+    const compact = renderToStaticMarkup(<MarkdownDocument source={source} textSize="compact" />);
+    const standalone = renderToStaticMarkup(<MarkdownDocument source={source} />);
+    expect(compact).not.toContain('my-3');
+    expect(compact.match(/my-2/g)).toHaveLength(4);
+    expect(standalone).not.toContain('my-2');
+    expect(standalone.match(/my-3/g)).toHaveLength(4);
+  });
   it('starts relative headings one level below the offset, and keeps source levels by default', () => {
     const source = '## What I saw\n\n### Detail\n\n```\n# not a heading\n```';
     const relative = renderToStaticMarkup(

@@ -103,8 +103,21 @@ const samlMetadata = note({
   id: '3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b',
   kind: 'issue',
   title: 'SAML metadata is fetched over plain HTTP',
-  body: 'The legacy tenants configure their IdP metadata URL by hand and two of them use `http://`. The metadata (and its signing certificate) can be swapped in transit.\n\nThe SAML fallback should refuse non-HTTPS metadata URLs.',
-  source: attempt('Breakdown', 1),
+  body: [
+    'The legacy tenants configure their IdP metadata URL by hand and two of them use `http://`. The metadata (and its signing certificate) can be swapped in transit.',
+    '',
+    'The tenants’ configuration export from commit `e41a7c9b2d0f6853a1c7e9b4d2f0a6c8e3b5d719` lists them:',
+    '',
+    '- `acme-legacy`: `http://idp.acme.example/metadata.xml`;',
+    '- `globex-eu`: `http://sso.globex.example/saml/metadata`.',
+    '',
+    'The SAML fallback should refuse non-HTTPS metadata URLs and say which tenant has to change its configuration.',
+  ].join('\n'),
+  source: { ...attempt('Breakdown', 1), sessionId: 'session-review-breakdown' },
+  refs: [
+    { path: 'config/tenants/legacy.yaml', line: 12, endLine: 19 },
+    { path: 'src/auth/saml/metadata.ts', line: 31 },
+  ],
   createdAt: '2026-12-08T16:00:00.000Z',
 });
 
@@ -334,6 +347,143 @@ const longBodyNote = note({
   ],
   createdAt: '2026-12-10T07:55:00.000Z',
 });
+
+/*
+ * Notes shaped like the ones agents write on a real Specification: several paragraphs with inline
+ * code, a long commit hash, bullets and two or three places in the repository. Their sources are
+ * Sessions of the Specification, so the details can open them.
+ */
+const outboxBody = [
+  'While wiring the session store into the token exchange I noticed that `OutboxRelay.flush()` reads the pending rows again after `commit()` returns, without checking their `dispatched_at`.',
+  '',
+  'On a slow replica the relay can publish the same `SessionIssued` event twice. I reproduced it once on commit `9f3c2a7e41b8d6c05e2f1a9b7d4c3e8f60a1b2c3` with two workers:',
+  '',
+  '- worker A commits the session and marks its outbox row as dispatched;',
+  '- worker B still holds the old snapshot and publishes the same row again;',
+  '- consumers that are not idempotent (the audit log, the welcome e-mail) act twice.',
+  '',
+  'This is outside my Task: the relay belongs to the messaging layer. The fix is probably `SELECT … FOR UPDATE SKIP LOCKED` in `claimPending()`, or a unique `(aggregate_id, sequence)` index on the consumer side.',
+  '',
+  'I did not change the relay; the session store calls it as before.',
+].join('\n');
+
+const outboxRefs = [
+  { path: 'src/messaging/outbox/OutboxRelay.ts', line: 88, endLine: 131 },
+  { path: 'src/messaging/outbox/claimPending.ts', line: 14 },
+  { path: 'docs/architecture/messaging-outbox.md' },
+];
+
+const outbox = note({
+  id: '4c5d6e7f-8a9b-4c0d-9e1f-2a3b4c5d6e7f',
+  kind: 'issue',
+  title: 'The outbox relay can publish a committed session event twice',
+  body: outboxBody,
+  source: { ...attempt('Implementation', 1, 'T-02'), sessionId: 'session-impl' },
+  target: { taskId: 'T-05' },
+  refs: outboxRefs,
+  createdAt: '2026-12-10T08:12:00.000Z',
+});
+
+/** Recorded by an Implementation attempt and never changed: no history beyond Recorded. */
+export const outboxNote = openEntryOf(outbox);
+
+const cookieScope = note({
+  id: '5d6e7f8a-9b0c-4d1e-8f2a-3b4c5d6e7f8a',
+  kind: 'issue',
+  title: 'The session cookie is scoped to the parent domain',
+  body: [
+    'The exchange sets the cookie with `Domain=example.com`, so every subdomain receives it, including the marketing site that runs third-party scripts.',
+    '',
+    'The decision record asks for a host-only cookie on `app.example.com`. Commit `3b8e1f0c9d27a4e6b5c81f2d0a9e7c4b13f6d580` introduced the domain attribute to make the old admin panel work; the panel moved to the app host since.',
+    '',
+    '- Drop the `Domain` attribute so the cookie stays host-only.',
+    '- Keep `SameSite=Lax` and `Secure`; both are already right.',
+  ].join('\n'),
+  source: { ...attempt('Review', 1, 'T-02'), sessionId: 'session-review' },
+  refs: [
+    { path: 'src/auth/session-cookie.ts', line: 22, endLine: 35 },
+    { path: 'docs/decisions/0007-session-cookie.md' },
+  ],
+  createdAt: '2026-12-09T13:40:00.000Z',
+});
+
+const cookieRetarget = event(
+  'e1000000-0000-4000-8000-000000000007',
+  cookieScope,
+  '2026-12-09T14:05:00.000Z',
+  owner,
+  {
+    kind: 'retarget',
+    targetTaskId: 'T-02',
+    reason: 'The cookie is set by the token exchange, so its Task owns the fix.',
+  },
+);
+
+const cookieResolve = event(
+  'e1000000-0000-4000-8000-000000000008',
+  cookieScope,
+  '2026-12-09T16:25:00.000Z',
+  { kind: 'attempt', ...attempt('Implementation', 2, 'T-02') },
+  {
+    kind: 'resolve',
+    resolution: 'implemented',
+    reason:
+      'The cookie no longer sets `Domain`; a test checks that `app.example.com` gets a host-only cookie.',
+    refs: [
+      { path: 'src/auth/session-cookie.ts', line: 22, endLine: 29 },
+      { path: 'src/auth/session-cookie.test.ts' },
+    ],
+  },
+  cookieRetarget.id,
+);
+
+/** Moved to its Task by the owner, then fixed by the Task's Implementation: a History. */
+export const cookieNote: AgentNoteEntry = {
+  note: cookieScope,
+  state: {
+    status: 'done',
+    storedStatus: 'done',
+    target: { taskId: 'T-02' },
+    revision: cookieResolve.id,
+    changedAt: cookieResolve.at,
+    statusEventId: cookieResolve.id,
+  },
+  events: [cookieRetarget, cookieResolve],
+};
+
+const retryHeader = note({
+  id: '6e7f8a9b-0c1d-4e2f-8a3b-4c5d6e7f8a9b',
+  kind: 'idea',
+  title: 'Honour the identity provider’s Retry-After header on token refresh',
+  body: [
+    'While we reviewed the security scenarios, the provider’s sandbox answered `429 Too Many Requests` with `Retry-After: 30`. Our client retries after a fixed 2 s and gives up after three tries, so a busy minute signs people out.',
+    '',
+    'The rate-limit Task could read `Retry-After` and wait for it (capped, so a wrong header cannot freeze the page):',
+    '',
+    '- up to 60 s for a background refresh;',
+    '- never for a sign-in the user is waiting on: show the error instead.',
+    '',
+    'Trace id of the sandbox run: `b7e2c4a9f1d3058e6a2c9b4f7d1e3a5c`.',
+  ].join('\n'),
+  source: { kind: 'session', sessionId: 'session-review' },
+  target: { taskId: 'T-07' },
+  refs: [
+    { path: 'src/auth/refresh.ts', line: 40, endLine: 66 },
+    { path: 'src/http/retry.ts', line: 9 },
+  ],
+  createdAt: '2026-12-10T09:48:00.000Z',
+});
+
+/** Recorded in an ad-hoc conversation (a Session source), about a Task. */
+export const retryHeaderNote = openEntryOf(retryHeader);
+
+/** The realistic notes, with the open-again one, for the details' before/after comparison. */
+export const realisticNoteEntries: readonly AgentNoteEntry[] = [
+  outboxNote,
+  retryHeaderNote,
+  reopenedNote,
+  cookieNote,
+];
 
 /** A long title and body with a code block (the page must wrap them, also at 320 px). */
 export const longNote = openEntryOf(longBodyNote);

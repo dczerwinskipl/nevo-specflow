@@ -187,7 +187,8 @@ Products pass localized `labels` (the defaults are English).
 
 `textSize="compact"` sets the body text (paragraphs, lists, table cells, quotes) to `body-sm`, for Markdown
 embedded in a dense row whose surrounding text is small (a history entry's feedback); headings and code keep
-their sizes. The default, `document`, is for reading surfaces.
+their sizes. Compact also spaces paragraphs, lists and quotes by 8 px instead of 12 px, so blocks never
+sit further apart than a heading from its text. The default, `document`, is for reading surfaces.
 
 ## MarkdownDocument diagrams
 

@@ -415,3 +415,89 @@ to `activeWorks[].commands`: today the projections never read Git (`operation.ts
 
 **changes-required, for R1 only.** It is a one-sentence fix in §4.6 and needs no new review round
 once it is applied. Q1–Q6 remain with the owner.
+
+## Round 3 (reduced scope, `3d3f5824b`)
+
+This was a closing check against the owner's boundary. The redesign may only use read contracts,
+projections and existing commands in new places. It must not change workflow rules, permissions,
+task.md editing, validation, breakdown or creation. Blockers and material findings only. The
+task-scope proposal is out of scope (issues #359–#361) and was not reviewed.
+
+**Checks that hold:**
+
+- **(1) Boundary.** Nothing in the spec crosses it.
+  - B1 and B3 are read additions.
+  - B4 changes the Session store, but the owner decided it (Q5 = B), and it is an independent unit.
+  - The Specifications list lead item changes a read projection (`row-attention.ts`).
+  - The Q6 Task filter uses the list's existing `taskId` filter.
+  - The hit-area fix applies an existing design-system rule.
+  - §6 changes only presentation.
+- **(2) B1 and B3 are necessary.**
+  - B1: no existing read gives results across the Specification and its Tasks without one history
+    read per Task. The workspace reading already holds every run (`inspect.ts:18-31`).
+  - B3: the phase bar needs the kind of every step, and `outline` has only
+    `stepCount/current/next/tasksStep` (`projection.ts:1293-1314`).
+  - Both are sufficient for the mock, apart from R3-2 below.
+- **(3) Replacements by existing reads.** They work, with the gaps named in R3-1 and R3-2.
+  - Task list rows carry `facts.startable`, `facts.position` (`not-started` / `ready` with
+    `step`) and `facts.definitionChanged` (`specflow-contracts/src/tasks/task-resource.ts:58-98`;
+    `task-list.ts:106-120`). The list's order is the Tasks page's order.
+  - Row commands follow `activeWorks` states. The operations judge again (`take-over.ts:41-47`).
+  - The Task screen's Last completed works from `/workflow/history`, whose items have `outcome`,
+    `confirmation` and `actor` (`history/workflow.ts:24-60`).
+  - The Task inspector works from the Task read's steps: `executors`, `purpose` and transitions
+    with targets (`task-read.ts:27-95`). The read has no "automatic" flag on a transition, so drop
+    that label on the Task inspector or take it from history. This is minor.
+- **(5) U5 is independent.** Q6 depends only on `nextCursor`, which the created-order list already
+  returns (`http/list.ts:198-204`). The sections work in today's order.
+
+### R3-1 (material): the Tasks list refetch misses a Task becoming a continuation
+
+- **Evidence:**
+  - Next now comes from the Tasks list read. That read refetches only "whenever the workspace
+    `tasks.groups` change (task id → group, status, attention mark)" (§4.6).
+  - A Task whose attempt ends at the next step (`active` → `ready`, for example Implement done and
+    Review ready) stays in the group `in-progress` (`default-grouping.ts:101-107`). Its status line
+    also stays `in-progress`, for both `active` and `ready` (`status-line.ts:41-43`).
+  - Only an attention mark, if one is raised, would trigger the refetch.
+- **Impact:**
+  - The continuation, which comes first in Next, can be missing until focus.
+  - In progress drops the row at the same moment, because `activeWorks` is polled.
+  - NOW then shows nothing for that Task.
+- **Fix:** add `activeWorks`, as task id → state, to the refetch trigger. Every agent and owner
+  attempt is an `activeWorks` row, so a run moving between `active`, `awaiting-confirmation` and
+  `ready` always changes it.
+
+### R3-2 (material): Next rows cannot name their step from the chosen reads
+
+- **Evidence:**
+  - The design's Next rows read "Ready for review", "Changes requested" and "Ready to start", with
+    the step (design §5 table, the `spec-last-completed-manual-other-task` story).
+  - A list row gives only the step **id** (`position.ready.step`, `task-resource.ts:65`). Its
+    status line says only "In progress" or "Ready" (`status-line.ts:41-47`).
+  - A fresh Task has no step at all (`not-started`).
+  - B1 items give the finished step, not the step it led to.
+- **Fix:** no new read is needed.
+  - Add the target step title to the B1 item. History already computes it as
+    `transitionTarget` (`history/workflow.ts:43,172`). The newest item for that Task then names
+    the continuation's step.
+  - Word a fresh row without the step ("Ready to start"), since the dialog shows the step.
+  - Or state that the step id is shown. That is a visible step back from the mock.
+
+### R3-3 (material): the reduced spec keeps a UI claim that the mock removed as untrue
+
+- **Evidence:**
+  - §6 says "The production 'Always first' context label is unchanged" (`en.json:2549` `alwaysFirst`).
+  - That label is untrue whenever an explicit context leaves task.md out (`task-policy.ts:45-52`).
+  - design.md §7 and review.md minor 5 said to keep the label only if task.md is made always first.
+    That change is now out of scope.
+  - The accepted mock reads "Context paths of this task, in order".
+- **Fix:** take the mock's wording, or label task.md only where it really is entry 0 (today's
+  `contextModel.ts:57` condition), without the word "Always". This is a copy change only, inside
+  the boundary.
+
+### Verdict
+
+**changes-required.** R3-1, R3-2 and R3-3 each need a sentence-level fix in the spec, and none
+crosses the owner's boundary or needs the owner. After they are fixed: pass, with no further review
+round.

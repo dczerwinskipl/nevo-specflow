@@ -207,6 +207,9 @@ logic in memory).
   at most 10 items, composed by the Engine function from the reading the `tasks` section already
   holds (the Specification's run and every readable Task's run). No extra read. NOW and Last
   completed therefore come from one reading and never disagree.
+  Each item also carries the **target step title** of its transition (history already computes it),
+  so a continuation row in Next can name its step (for example "Ready for review"); fresh Tasks have
+  no step yet and their Next row reads "Ready to start".
 - **Task screen: no new route.** The Task's Last completed comes from the existing
   `GET .../tasks/:taskId/workflow/history`, with the same record rule below applied by one UI
   presentation function. Shared test fixtures keep the two applications of the rule identical.
@@ -345,7 +348,7 @@ workspace at one Engine reading regardless of Task count. The inspector adds no 
 
 **Consistency.** NOW's Next rows and the Tasks section come from the same Tasks list read, so they
 never disagree. A Task becoming startable, starting or finishing changes its group or status line in
-the polled workspace `tasks.groups`, which triggers the Tasks list refetch in the same refresh. A
+the polled workspace `tasks.groups`, which triggers the Tasks list refetch in the same refresh. The refetch is also triggered when the workspace `activeWorks` (task id → state) change, because a Task whose attempt ends and whose next step is ready keeps its group and status line while it leaves In progress and becomes a Next continuation. A
 command started from a row is always re-judged by its operation, so a briefly stale row can only
 lead to the existing typed refusal, never to a wrong write. The workspace `groups` carry no row
 `facts`, so they cannot replace the Tasks list read.
@@ -617,7 +620,8 @@ Presentation only. No Engine, permission, validation or creation change.
   the Secondary, with the existing refusals (busy agent Turn, archived) explained in place.
 - "Initial content only" is shown from the existing `contentState: baseline` of the Task read.
 - task.md stays the first Documents row (SD3). The production "Always first" context label is
-  unchanged.
+  replaced by the mock's wording ("Context paths of this task, in order"), because the label is false
+  whenever an explicit context leaves task.md out; the context rule itself is unchanged.
 - The agent brief, the Task context rule, agent write permissions, task.md editing rules, breakdown
   finish conditions and Task creation inputs are unchanged. Those topics are in separate issues
   (see "Scope reduction 2026-12-11").
@@ -745,7 +749,7 @@ Recorded in the idea's owner decisions.
   without a snapshot read (§4.6). Mitigation: composed from the reading already held; the
   one-reading guard (#333).
 - **R2. Next depends on the unpolled Tasks list.** It refetches on focus and when the workspace
-  `tasks.groups` change, in the same refresh that updates NOW (§4.6 consistency). A briefly stale
+  `tasks.groups` or `activeWorks` change, in the same refresh that updates NOW (§4.6 consistency). A briefly stale
   row only leads to an existing typed refusal.
 - **R3. Run with agent on a Next row without per-row availability** (SD5). A refusal the Overview
   cannot know (agent limit, provider not ready, a step no agent may do) is shown by the existing

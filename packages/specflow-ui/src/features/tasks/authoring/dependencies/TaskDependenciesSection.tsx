@@ -12,7 +12,7 @@ import {
 } from '@nevo/ui';
 import type { TaskAuthoring } from '@nevo/specflow-contracts/workflow';
 import { OperationalRow } from '../../../../shared/operational-list';
-import { SectionAddButton, SectionCallToAction } from '../SectionAddButton';
+import { SectionAddButton, SectionCallToAction } from '../../../../shared/workspace-section';
 import { SectionEditError } from '../SectionEditError';
 import { OPEN_UP_TO, SupportSection } from '../SupportSection';
 import { taskStatusSupporting } from '../../read-model';

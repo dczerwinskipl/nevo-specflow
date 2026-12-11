@@ -53,6 +53,10 @@ the work: the checkout's Git, ADR 0029; directly under Now, owner review 2026-12
 is off), **Requires attention**, **Tasks** (work), then **Sessions**, **Documents** and other
 context. **Tasks**, **Sessions** and **Documents** always keep their place: an empty
 one is its header and the design system's inline empty state (`EmptyState variant="inline"`).
+Every section header is the one shared section header: the icon, the title, the count only where
+the total is exact, a quiet **All …** link when a full view exists, the add operation as a `+` icon
+button named by its tooltip, and an overflow menu only for other operations. Its controls keep their
+visual size and reach the 44 px touch target by their hit area.
 Requires attention appears only with items, or with its unavailable state when a source cannot
 answer; it never shows empty .
 
@@ -216,21 +220,21 @@ dashboard configuration). The Overview renders what the reads deliver.
   Overview keeps it (owner review 2026-12-01; owner, 2026-11-30;
   replaces the "Done 2 · Cancelled 1" link line of 2026-11-14). A held Task carries its Requires attention overlay on its row
   only when the Engine reports it; the Requires attention item with Resume and Cancel task is the
-  section above (its Resume and Start step show busy while their command runs). **All tasks** in the header opens the page; the header's overflow menu holds
-  **New task** when the projection allows creating a Task. Without Tasks the section keeps its
+  section above (its Resume and Start step show busy while their command runs). **All tasks** in the header opens the page; **New task** is the header's `+` add control
+  when the projection allows creating a Task (the shared section header below). Without Tasks the section keeps its
   place with one line, `The "Break the solution down" step (4 of 7) creates the tasks.` when
   the run is certain to get to a step that produces Tasks (`outline.tasksStep`, never a step id: no
   branch on the way; the same line before the run reaches that step and while it is at it), else
-  "No tasks yet", with a quiet **New task** beside it when allowed; once the workflow ended
+  "No tasks yet"; once the workflow ended
   (completed or abandoned) it reads "No tasks were created", never "yet". No checkboxes and no bulk
   actions.
 - **Sessions** — the recommended Session first, then the Specification's other Sessions, at most
   three; the same row as in the [Specification Sessions list](specification-sessions.md#rows). A
   Session waiting for the person is in Requires attention instead, never twice. **All sessions** is
-  a quiet header action; when the start is offered, the header's overflow menu holds **New
-  session**. A Specification without Sessions shows the Sessions page's text, "This specification
-  has no sessions yet.", with **New session** (`chat-plus`) as the section's secondary action when
-  the start is offered; never beside Start workflow. With Sessions turned off or an unreadable
+  the header's quiet link; when the start is offered, **New session** is the header's `+` add
+  control, with or without Sessions; never beside Start workflow. The header shows no count (the
+  section is bounded). A Specification without Sessions shows the Sessions page's text, "This
+  specification has no sessions yet." With Sessions turned off or an unreadable
   Sessions read the section is left out.
 - **Documents** — the Documents page's own row (type glyph and file name, the type in the tooltip
   and read with the name) in a flat list, every row the same height, at most eight before **Show
@@ -242,7 +246,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   finish this step**, in the attention tone only while it refuses Finish now). Both facts are named
   together only when both apply (**Initial content only · needed to finish this step**). When every
   listed document would carry the same content-only label, the header says it once ("4 · initial
-  content only") and the rows carry none. The overflow menu opens all documents. A document opened from
+  content only") and the rows carry none. **All documents** in the header opens the Documents page. A document opened from
   the Overview takes half of the split workspace, with the Overview in one column beside it. Narrow
   opens a stacked preview with Back to Overview. The header shows the file path when available.
   The document body keeps its

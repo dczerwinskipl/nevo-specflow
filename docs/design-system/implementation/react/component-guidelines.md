@@ -204,7 +204,9 @@ Rules:
   `absolute`/`fixed` through `cn` while retaining the same owned hit area.
 - Already applied: `Checkbox`, `RadioGroupItem`, `Switch`, every `IconButton` size, the label of
   `SwitchField`/`CheckboxField`/`RadioGroupOption` (`SwitchField` label also spans the row), and
-  `Link layout="standalone"`. `Link` defaults to `layout="inline"` (exempt, unchanged).
+  `Link layout="standalone"`, and `Button size="sm"` (its 32px visual stays). `Link` defaults to
+  `layout="inline"` (exempt, unchanged). In SpecFlow UI, `TextAction` and `DisclosureToggle` use
+  `hitAreaClassName` (a short label is narrower than the target too).
 - An unavailable `SwitchField` (nothing to switch to) is `aria-disabled`, not `disabled`: it stays
   reachable, the label and the control are muted, and the description holds the reason at normal
   strength. Never fade the whole field with an opacity class; that also fades the reason. The owner

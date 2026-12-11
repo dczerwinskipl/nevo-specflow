@@ -1,15 +1,5 @@
 import type { MouseEvent, ReactNode } from 'react';
-import {
-  Alert,
-  Button,
-  EmptyState,
-  InformationList,
-  Link,
-  MenuItem,
-  OverflowMenu,
-  Typography,
-  cn,
-} from '@nevo/ui';
+import { Alert, Button, EmptyState, InformationList, Link, Typography, cn } from '@nevo/ui';
 import type { TFunction } from 'i18next';
 import { useTranslation } from 'react-i18next';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
@@ -74,9 +64,9 @@ export function emptyTasksLine(
  * section width) under the group's name and count, then "Show N more" opening the Tasks page
  * filtered to that group. A row says its state only when it adds to the group's name ("Waiting
  * for 4 other tasks") and leaves the Task's key to the Tasks page. `compact` groups share one quiet line
- * of links. The header keeps All tasks, with New task in its overflow when the projection allows
- * it. Without Tasks the section keeps its place with the line naming the workflow step that
- * produces them, and a quiet New task.
+ * of links. The shared section header holds All tasks and, when the projection allows it, New task
+ * as its `+` add control. Without Tasks the section keeps its place with the line naming the
+ * workflow step that produces them.
  */
 export function TasksSummarySection({ data, actions }: SpecificationWorkSectionContext) {
   const { t } = useTranslation();
@@ -127,23 +117,10 @@ export function TasksSummarySection({ data, actions }: SpecificationWorkSectionC
       headingTag="h2"
       title={t('specification.tasksHeading')}
       icon={productIcons.task.collection}
-      actions={
-        <>
-          <Button variant="ghost" size="sm" onClick={() => actions.openTasks()}>
-            {t('taskOverview.summary.allTasks')}
-          </Button>
-          {openNewTask ? (
-            <OverflowMenu
-              label={t('specification.tasksHeading')}
-              triggerLabel={t('taskOverview.summary.moreActions')}
-            >
-              <MenuItem leadingIcon="plus" onSelect={openNewTask}>
-                {t('taskAuthoring.tasks.newTask')}
-              </MenuItem>
-            </OverflowMenu>
-          ) : null}
-        </>
-      }
+      viewAll={{ label: t('taskOverview.summary.allTasks'), onPress: () => actions.openTasks() }}
+      {...(openNewTask
+        ? { add: { label: t('taskAuthoring.tasks.newTask'), onPress: openNewTask } }
+        : {})}
     />
   );
 
@@ -152,19 +129,7 @@ export function TasksSummarySection({ data, actions }: SpecificationWorkSectionC
     return (
       <WorkspaceSection aria-labelledby="tasks-summary-heading" data-tasks-summary="">
         {header}
-        <EmptyState
-          variant="inline"
-          title={
-            <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span>{emptyTasksLine(t, workflow?.projection)}</span>
-              {openNewTask ? (
-                <Button variant="ghost" size="sm" leadingIcon="plus" onClick={openNewTask}>
-                  {t('taskAuthoring.tasks.newTask')}
-                </Button>
-              ) : null}
-            </span>
-          }
-        />
+        <EmptyState variant="inline" title={emptyTasksLine(t, workflow?.projection)} />
       </WorkspaceSection>
     );
   }

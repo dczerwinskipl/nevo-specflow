@@ -1,11 +1,12 @@
 import { forwardRef, type ButtonHTMLAttributes } from 'react';
-import { Icon, cn, hitAreaBlockClassName } from '@nevo/ui';
+import { Icon, cn, hitAreaClassName } from '@nevo/ui';
 
 /**
  * The one look of a text action (interaction-model.md "Visual conventions", Actions). Its hit area
- * reaches the target size on the block axis (24px, 44px on coarse pointers), as the DS `Link` does.
+ * reaches the target size on both axes (24px, 44px on coarse pointers), as the DS standalone `Link`
+ * does: a short label ("Edit") is narrower than the target too. The visual size does not change.
  */
-export const textActionClassName = `${hitAreaBlockClassName} cursor-pointer rounded-control-inline text-left font-medium text-content-link underline-offset-2 hover:text-content-link-hover hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed`;
+export const textActionClassName = `${hitAreaClassName} cursor-pointer rounded-control-inline text-left font-medium text-content-link underline-offset-2 hover:text-content-link-hover hover:underline focus-visible:outline-2 focus-visible:outline-focus-ring disabled:cursor-not-allowed`;
 
 export interface TextActionProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   /**

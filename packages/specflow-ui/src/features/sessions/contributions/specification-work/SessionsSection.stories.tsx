@@ -75,7 +75,7 @@ export const ContinueSessionRow: Story = {
     await expect(factTexts(canvasElement)).toEqual(['5 minut temu', 'Opus 4.1', '3 zadania']);
     await expect(canvas.getByText('Claude, model Opus 4.1')).toBeInTheDocument();
     await expect(canvas.getByText('Wymaga uwagi')).toBeVisible();
-    // New session is visible beside the rows, like the Tasks section's New task.
+    // New session is the shared header's add control, like the Tasks section's New task.
     await expect(canvas.getByRole('button', { name: 'Nowa sesja' })).toBeVisible();
     // Wide: the status is the last inline item, on the facts' line box.
     const age = canvasElement.querySelector('[data-inline-fact]')!.getBoundingClientRect();

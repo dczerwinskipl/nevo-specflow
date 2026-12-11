@@ -1,4 +1,4 @@
-import { Button, EmptyState, InformationList } from '@nevo/ui';
+import { EmptyState, InformationList } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { sessionActivityLabel, type SessionSummary } from '../../../specs/read-model';
@@ -74,9 +74,8 @@ function sessionStatus(session: SessionSummary, t: TFunction): SemanticSupportin
 /**
  * Sessions on the Overview: the recommended Session first, then other Sessions of the
  * Specification, each the same row as in the Specification Sessions list (age, agent, Tasks and
- * its effective status). "All sessions" is a quiet header action, so it never outweighs the rows.
- * When the start is offered, New session is always visible as the Tasks section's quiet add action
- * (a ghost "+" button): under the rows, or beside the empty text without Sessions.
+ * its effective status). The shared section header holds the quiet "All sessions" link, so it never
+ * outweighs the rows, and, when the start is offered, New session as its `+` add control.
  */
 export function SessionsSection({
   sessions,
@@ -88,47 +87,32 @@ export function SessionsSection({
 }: SessionsSectionProps) {
   const { t, i18n } = useTranslation();
   const now = useNow();
-  // The same quiet add action as the Tasks section's New task.
-  const newSession = canStartSession ? (
-    <Button variant="ghost" size="sm" leadingIcon="plus" onClick={() => onStartSession()}>
-      {t('sessions.list.newSession')}
-    </Button>
-  ) : null;
+  // The shared section header: All sessions and, when the start is offered, New session as `+`.
+  // No count: the section is bounded (the workspace reads at most 100 Sessions).
+  const header = (
+    <WorkspaceSection.Header
+      id="resume-heading"
+      headingTag="h2"
+      title={t('specification.sessionsHeading')}
+      icon={productIcons.session.collection}
+      viewAll={{ label: t('specification.allSessionsLink'), onPress: onOpenSessionsView }}
+      {...(canStartSession
+        ? { add: { label: t('sessions.list.newSession'), onPress: onStartSession } }
+        : {})}
+    />
+  );
   if (sessions.length === 0) {
     return (
       <WorkspaceSection aria-labelledby="resume-heading">
-        <WorkspaceSection.Header
-          id="resume-heading"
-          headingTag="h2"
-          title={t('specification.sessionsHeading')}
-          icon={productIcons.session.collection}
-        />
-        <EmptyState
-          variant="inline"
-          title={
-            <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span>{t('sessions.list.emptySpecification')}</span>
-              {newSession}
-            </span>
-          }
-        />
+        {header}
+        <EmptyState variant="inline" title={t('sessions.list.emptySpecification')} />
       </WorkspaceSection>
     );
   }
 
   return (
     <WorkspaceSection aria-labelledby="resume-heading">
-      <WorkspaceSection.Header
-        id="resume-heading"
-        headingTag="h2"
-        title={t('specification.sessionsHeading')}
-        icon={productIcons.session.collection}
-        actions={
-          <Button variant="ghost" size="sm" onClick={onOpenSessionsView}>
-            {t('specification.allSessionsLink')}
-          </Button>
-        }
-      />
+      {header}
 
       <InformationList>
         {sessions.map((session) => (
@@ -157,7 +141,6 @@ export function SessionsSection({
           />
         ))}
       </InformationList>
-      {newSession ? <div className="px-2">{newSession}</div> : null}
     </WorkspaceSection>
   );
 }

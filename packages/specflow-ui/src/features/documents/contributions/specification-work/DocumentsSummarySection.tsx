@@ -1,5 +1,5 @@
 import { useId } from 'react';
-import { Button, EmptyState, MenuItem, OverflowMenu, TooltipProvider } from '@nevo/ui';
+import { Button, EmptyState, TooltipProvider } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import { useDocumentsSummaryExpanded } from '../../../specs';
 import { useSpecificationActions } from '../../../tasks/read-model';
@@ -75,16 +75,7 @@ export function DocumentsSummarySection({
             ? t('documents.state.allInitialContent', { count: documents.length })
             : documents.length
         }
-        actions={
-          <OverflowMenu
-            triggerLabel={t('specification.documentsHeading')}
-            label={t('specification.documentsHeading')}
-          >
-            <MenuItem onSelect={onOpenDocumentsView}>
-              {t('specification.allDocumentsLink')}
-            </MenuItem>
-          </OverflowMenu>
-        }
+        viewAll={{ label: t('specification.allDocumentsLink'), onPress: onOpenDocumentsView }}
       />
       {documents.length === 0 ? (
         <EmptyState variant="inline" title={t('specification.documentsEmptyTitle')} />

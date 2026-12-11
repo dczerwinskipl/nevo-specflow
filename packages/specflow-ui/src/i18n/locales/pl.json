@@ -3748,7 +3748,6 @@
     },
     "summary": {
       "allTasks": "Wszystkie zadania",
-      "moreActions": "Zadania: więcej akcji",
       "showMore_one": "Pokaż jeszcze {{count}}",
       "showMore_few": "Pokaż jeszcze {{count}}",
       "showMore_many": "Pokaż jeszcze {{count}}",

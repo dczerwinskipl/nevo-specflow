@@ -41,6 +41,14 @@ describe('Button label overflow', () => {
     );
   });
 
+  it('reaches the target size by the hit area at the compact size, not the visual', () => {
+    const sm = buttonVariants({ size: 'sm' });
+    expect(sm).toContain('after:size-[max(100%,var(--target-size))]');
+    expect(sm).toContain('min-h-control-height-compact');
+    expect(sm).not.toContain('min-h-(--target-size)');
+    expect(buttonVariants({ size: 'md' })).not.toContain('after:');
+  });
+
   it('truncates on one line only when asked', () => {
     const markup = renderToStaticMarkup(<Button labelOverflow="truncate">Long label</Button>);
     expect(markup).toContain('whitespace-nowrap');

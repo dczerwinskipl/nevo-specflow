@@ -8,8 +8,9 @@ import {
 } from '@nevo/ui';
 
 /**
- * A section's add action once it has rows: the WorkspaceHeader icon action (ghost `sm`
- * `IconButton`, named by its label, the same label as tooltip).
+ * A section's add action, the shared section header's add control (`WorkspaceSectionHeader`
+ * `add`): a ghost `sm` `IconButton` `+`, named by its label, the same label as tooltip. A section
+ * that offers an empty state's {@link SectionCallToAction} shows it once it has rows.
  */
 export function SectionAddButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (

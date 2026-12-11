@@ -3748,7 +3748,6 @@
     },
     "summary": {
       "allTasks": "All tasks",
-      "moreActions": "Tasks: more actions",
       "showMore_one": "Show {{count}} more",
       "showMore_few": "Show {{count}} more",
       "showMore_many": "Show {{count}} more",

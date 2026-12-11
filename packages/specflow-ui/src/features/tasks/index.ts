@@ -14,7 +14,11 @@ export { NOW_STALE_REASON_ID } from './execution/now/nowStale';
 export type { AttemptRef } from './execution/StartBlockerLines';
 export type { FeedbackRef } from './execution/feedback/feedbackRef';
 export { feedbackStack } from './execution/feedback/feedbackStack';
-export { specificationInspectorStack } from './execution/inspector/specificationInspectorStack';
+export {
+  SpecificationInspectorHistory,
+  specificationInspectorStack,
+} from './execution/inspector/specificationInspectorStack';
+export type { PushSecondaryStack } from './execution/inspector/workflowInspectorScreen';
 export {
   SpecificationSituation,
   readyToStartOf,

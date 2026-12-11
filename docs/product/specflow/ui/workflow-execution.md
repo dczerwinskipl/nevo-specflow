@@ -49,7 +49,7 @@ Specification Overview and the Tasks page are described in
    on step ids, never invents results and never mutates to discover actions.
 2. **Titles, not ids.** Steps, workflows, transitions and returns are shown by their title. The step id
    and the workflow revision are detail: only in the [Workflow inspector](#workflow-inspector)'s
-   header ("Version 1 · rev-std-1 · step implement"), the history meta and, for the revision, the
+   Definition details, the history meta and, for the revision, the
    Specification's Details; for a Specification and a Task alike. An attempt number is shown only
    from the second attempt on ("Attempt 2 · …").
 3. **Only allowed actions are shown.** A disallowed action is omitted. When nothing is allowed and the
@@ -249,30 +249,43 @@ opened by the header's history toggle.
 
 **Workflow** in a Now block (a Specification's or a Task's) and the workflow title in the
 Specification's Details open the subject's Workflow inspector: the Secondary on split layouts, its
-own stacked screen with "Back to <screen>" on Narrow. It reads only what exists (the subject's
-projection, its `/workflow/history`, and the steps: the Specification projection's
-`outline.steps`, a Task read's definition section) and changes nothing except through Return, the
-existing command. Four facts stay apart and the steps are never drawn as progress:
+own stacked screen with "Back to <screen>" on Narrow. Its header is the workflow's name ("Build
+and review", "Feature specification"). It reads only what exists (the subject's projection, its
+`/workflow/history`, and the steps: the Specification projection's `outline.steps`, a Task read's
+definition section) and changes nothing except through Return, the existing command. It explains
+the process, not the whole execution record (owner's visual review, 2026-12-11): one vertical
+stepper of the declared steps in declared order, never drawn as progress.
 
-- **The header**: the workflow's title, then "Version N · <revision> · step <id>".
-- **Where it is now**: the current step's title, "Next to start" for a step not started yet,
-  "Step N of M" when the steps are known, "Task execution" for the wait step, and its purpose; an
-  ended run says Completed or Abandoned.
-- **Can go next**: the active step's results ("goes to Review" / "ends the workflow", with "<result>
-  · when the step finishes with this result"), a result waiting for confirmation ("once you confirm
-  the result"), the wait step's own way on ("goes to Close", "Every task done or cancelled ·
-  automatically · 4 tasks still open"), and each Return target ("back to Design", "· when you
-  choose it") with **Return…**: on the row for one target, under the rows for several, opening the
-  Return dialog. A return to the step the run is at restarts it and is named so ("starts Review
-  again", a new attempt of the step it is at), never "back to" where it already is. When Return cannot be sent now it stays visible, disabled, with why under it: the
-  page could not be read again (stale), the agent's work is being committed, the agent is stopping,
-  the agent's outcome is unknown, or a return is already requested.
-- **Path so far**: the executed history, oldest first; repeated steps with their attempt number,
-  the owner's returns as "Returned to <step>", the attempt the run is at marked now. Older records
-  left out by the history read, a failed read and an empty run are each said in one line.
-- **All steps**: the definition's steps in declared order with their count, the current one marked
-  (`aria-current`), the wait step "· waits for tasks", and for a Task each step's results and where
-  they lead ("Ready for review → Review"). Steps that could not be read are said in one line.
+- **Done and future steps** show their state icon (done: a check; to come: a grey dot) and name
+  only. Their chevron opens the rest: the step's goal (a Task's definition carries one per step),
+  its finished attempts (result → where it went, who and when; "After Changes requested in
+  Review" when an attempt ran again) and, for a step still to come, where its results lead
+  ("Changes requested → Implementation", a direction glyph, never a button). A step still to come
+  that ran before says how it last ended ("Changes requested in previous attempt"). The
+  Specification's steps other than the current one carry titles and their attempts only: today's
+  reads give no goals or results for them.
+- **The step the run is at** is the one card, on a soft background, with only what explains the
+  situation: its name, "Attempt N" from the second attempt on, its state ("Agent working",
+  "You're working on it", "Result waits for your confirmation", "Next to start"; the agent by
+  its provider only), its goal, the wait step's "5 of 12 tasks completed" with a small bar and
+  "Continues when all tasks are done or cancelled.", on a second attempt why it came back (the
+  hand-off's result, "Changes requested", in the attention tone for a `fail` result) with
+  **View feedback** when it left feedback, the agent's proposed result with "Confirm or reject it
+  in Now." (Confirm and Reject stay in Now), **Earlier attempts N** (collapsed) and Return.
+- **Return** is the only operation: "Return to Design…" for one target, "Return to an earlier
+  step…" for several, opening the Return dialog (its reason is optional unless the target requires
+  one). A return to the step the run is at restarts it and is named so ("Start Review again…"),
+  never "Return to" where it already is. When Return cannot be sent now it stays visible,
+  disabled, with why under it: the page could not be read again (stale), the agent's work is being
+  committed, the agent is stopping, the agent's outcome is unknown, or a return is already
+  requested.
+- **Execution history ›** pushes the subject's existing history (the Specification's Activity
+  history, the Task's history) over the inspector; Back returns to it. **Definition details**
+  (collapsed) holds the only technical metadata: workflow id, version, revision, and the step ids
+  with where each step's results lead.
+- An ended run says Completed or Abandoned above the steps. Steps that could not be read (only
+  the current step is shown), attempts that could not be read and older attempts left out by the
+  history read are each said in one line.
 
 ## Full Task (`/specs/:specId/tasks/:taskId`)
 

@@ -1,3 +1,4 @@
+import { createContext, useContext } from 'react';
 import { defineSecondaryStack, type SecondaryData } from '@nevo/ui';
 import { translateNow } from '../../../../i18n/message';
 import { appI18n } from '../../../../i18n';
@@ -15,7 +16,16 @@ import {
   WorkflowInspectorScreen,
   type WorkflowInspectorData,
   type WorkflowInspectorPages,
+  type PushSecondaryStack,
 } from './workflowInspectorScreen';
+
+/**
+ * How the Specification's inspector opens its execution history (the Specification's Activity
+ * history, a Secondary stack its workspace owns): provided by that workspace.
+ */
+export const SpecificationInspectorHistory = createContext<
+  ((push: PushSecondaryStack) => void) | undefined
+>(undefined);
 
 /**
  * The Specification's inspector data: its projection (the steps from `outline.steps`), its
@@ -31,6 +41,7 @@ function useSpecificationInspectorData({
   const history = useWorkflowHistory({ specId });
   const workflow = useSpecificationWorkflow();
   const workspace = useSpecificationWorkspace(specId);
+  const openHistory = useContext(SpecificationInspectorHistory);
   const workspaceStale = useRefreshFailed({
     queryKey: specificationKeys.detail(specId),
     isError: workspace.isError,
@@ -58,6 +69,7 @@ function useSpecificationInspectorData({
       history: history.data,
       historyFailed: history.isError,
       stale: workspaceStale || (workflow?.readStale ?? false),
+      ...(openHistory ? { openHistory } : {}),
     },
   };
 }

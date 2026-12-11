@@ -40,8 +40,10 @@ import {
   SpecificationWorkflowProvider,
   useSpecificationExitActions,
   feedbackStack,
+  SpecificationInspectorHistory,
   specificationInspectorStack,
   type FeedbackRef,
+  type PushSecondaryStack,
 } from '../../tasks';
 import { productIcons } from '../../../shared/product-icons';
 import { formatRelativeTime, useNow } from '../../../shared/operations/panel/relativeTime';
@@ -155,6 +157,11 @@ function SpecificationWorkspaceInner({
   const handleOpenWorkflow = useCallback(() => {
     recordOpen(secondaryNavigation.open(specificationInspectorStack, { specId }), false);
   }, [secondaryNavigation, specId, recordOpen]);
+  // Its "Execution history" pushes the Activity history over it: Back returns to the Workflow.
+  const openInspectorHistory = useCallback(
+    (push: PushSecondaryStack) => push(historyStack, { specId }),
+    [specId],
+  );
 
   const handleOpenFeedback = useCallback(
     (ref: FeedbackRef, taskId?: string) => {
@@ -269,113 +276,115 @@ function SpecificationWorkspaceInner({
   return (
     <SpecificationSecondaryDataContext.Provider value={secondaryContextValue}>
       <WorkspaceProvider runtime={runtime}>
-        <AppWorkspace split={split} fit="available" labels={workspaceLabels}>
-          <AppWorkspace.Primary
-            header={
-              <WorkspaceHeader
-                title={t('specification.viewOverview')}
-                as="span"
-                identityContent={
-                  <div className="flex min-w-0 items-center gap-2">
-                    <div className="min-w-0 flex-1">
-                      <ApplicationLocationIdentity
-                        title={t('specification.viewOverview')}
-                        view="overview"
-                        specId={specId}
-                      />
+        <SpecificationInspectorHistory.Provider value={openInspectorHistory}>
+          <AppWorkspace split={split} fit="available" labels={workspaceLabels}>
+            <AppWorkspace.Primary
+              header={
+                <WorkspaceHeader
+                  title={t('specification.viewOverview')}
+                  as="span"
+                  identityContent={
+                    <div className="flex min-w-0 items-center gap-2">
+                      <div className="min-w-0 flex-1">
+                        <ApplicationLocationIdentity
+                          title={t('specification.viewOverview')}
+                          view="overview"
+                          specId={specId}
+                        />
+                      </div>
+                      <RefreshStatus active={refreshing} label={t('specifications.refreshing')} />
                     </div>
-                    <RefreshStatus active={refreshing} label={t('specifications.refreshing')} />
-                  </div>
-                }
-                icon={productIcons.overview}
-                labels={{ moreActions: t('common.moreActions') }}
-                actions={[
-                  // Narrow: history opens as a contextual flow. Split: the declarative history
-                  // Secondary is shown or hidden by a toggle, the way back when it starts closed.
-                  supportsSplit
-                    ? {
-                        id: 'history',
-                        icon: productIcons.history,
-                        presentation: 'icon' as const,
-                        label: t('specification.activityHistory'),
-                        pressed: historyPanel.visible,
-                        direct: 'always' as const,
-                        onPress: () => void historyPanel.toggle(),
-                      }
-                    : {
-                        id: 'history',
-                        icon: productIcons.history,
-                        label: t('specification.activityHistory'),
-                        onPress: handleOpenHistory,
-                      },
-                  ...(onRefresh
-                    ? [
-                        {
-                          id: 'refresh',
-                          icon: 'refresh' as const,
-                          label: t(
-                            refreshing ? 'specifications.refreshing' : 'specifications.refresh',
-                          ),
-                          disabled: refreshing,
-                          onPress: () => {
-                            if (!refreshing) {
-                              void onRefresh();
-                            }
-                          },
+                  }
+                  icon={productIcons.overview}
+                  labels={{ moreActions: t('common.moreActions') }}
+                  actions={[
+                    // Narrow: history opens as a contextual flow. Split: the declarative history
+                    // Secondary is shown or hidden by a toggle, the way back when it starts closed.
+                    supportsSplit
+                      ? {
+                          id: 'history',
+                          icon: productIcons.history,
+                          presentation: 'icon' as const,
+                          label: t('specification.activityHistory'),
+                          pressed: historyPanel.visible,
+                          direct: 'always' as const,
+                          onPress: () => void historyPanel.toggle(),
+                        }
+                      : {
+                          id: 'history',
+                          icon: productIcons.history,
+                          label: t('specification.activityHistory'),
+                          onPress: handleOpenHistory,
                         },
-                      ]
-                    : []),
-                  ...exitActions,
-                ]}
-              />
-            }
-          >
-            {/* The scroller fills the pane. Overview is a left-aligned reading column inside it,
-              or two columns filling it once the pane is wide enough (WorkView). */}
-            <AppContent className="w-full">
-              <AppWorkspaceBody scroll="area" contentClassName="py-6">
-                <AppContentContainer align="start" size="full" className="grid gap-6">
-                  {refreshFailed ? (
-                    <StaleNotice
-                      readAt={readAt}
-                      refreshing={refreshing}
-                      {...(onRefresh ? { onRefresh } : {})}
-                    />
-                  ) : null}
-
-                  {/* Specification Overview contributions. Primary destinations belong to Router. */}
-                  <OverviewVisitScroll />
-                  <WorkView specId={specId} data={data} stale={refreshFailed === true} />
-                </AppContentContainer>
-              </AppWorkspaceBody>
-            </AppContent>
-          </AppWorkspace.Primary>
-
-          {/* Declarative base Secondary: Activity history on split-capable layouts, open by
-            default only when it has entries (useActivityHistoryPanel). */}
-          <AppWorkspace.Secondary
-            open={historyPanel.open}
-            onOpenChange={historyPanel.setOpen}
-            header={<WorkspaceHeader as="h2" title={t('specification.activityHistory')} />}
-          >
-            <AppContent>
-              <AppWorkspaceBody padding="none" scroll="area">
-                {/* The same Activity history as the stacked screen: one timeline. */}
-                <SpecificationActivityHistory
-                  specId={specId}
-                  events={data.activityEvents}
-                  availability={data.sectionAvailability?.activity ?? 'available'}
-                  unavailableReason={data.sectionUnavailableReason?.activity}
-                  onRetry={onRefresh ? () => void onRefresh() : undefined}
-                  onOpenTask={(taskId) => handleOpenFullTask(taskId)}
-                  onOpenSession={onOpenSession}
-                  onOpenDoc={(docId) => handleOpenDoc(docId, 'work')}
-                  onOpenFeedback={handleOpenFeedback}
+                    ...(onRefresh
+                      ? [
+                          {
+                            id: 'refresh',
+                            icon: 'refresh' as const,
+                            label: t(
+                              refreshing ? 'specifications.refreshing' : 'specifications.refresh',
+                            ),
+                            disabled: refreshing,
+                            onPress: () => {
+                              if (!refreshing) {
+                                void onRefresh();
+                              }
+                            },
+                          },
+                        ]
+                      : []),
+                    ...exitActions,
+                  ]}
                 />
-              </AppWorkspaceBody>
-            </AppContent>
-          </AppWorkspace.Secondary>
-        </AppWorkspace>
+              }
+            >
+              {/* The scroller fills the pane. Overview is a left-aligned reading column inside it,
+              or two columns filling it once the pane is wide enough (WorkView). */}
+              <AppContent className="w-full">
+                <AppWorkspaceBody scroll="area" contentClassName="py-6">
+                  <AppContentContainer align="start" size="full" className="grid gap-6">
+                    {refreshFailed ? (
+                      <StaleNotice
+                        readAt={readAt}
+                        refreshing={refreshing}
+                        {...(onRefresh ? { onRefresh } : {})}
+                      />
+                    ) : null}
+
+                    {/* Specification Overview contributions. Primary destinations belong to Router. */}
+                    <OverviewVisitScroll />
+                    <WorkView specId={specId} data={data} stale={refreshFailed === true} />
+                  </AppContentContainer>
+                </AppWorkspaceBody>
+              </AppContent>
+            </AppWorkspace.Primary>
+
+            {/* Declarative base Secondary: Activity history on split-capable layouts, open by
+            default only when it has entries (useActivityHistoryPanel). */}
+            <AppWorkspace.Secondary
+              open={historyPanel.open}
+              onOpenChange={historyPanel.setOpen}
+              header={<WorkspaceHeader as="h2" title={t('specification.activityHistory')} />}
+            >
+              <AppContent>
+                <AppWorkspaceBody padding="none" scroll="area">
+                  {/* The same Activity history as the stacked screen: one timeline. */}
+                  <SpecificationActivityHistory
+                    specId={specId}
+                    events={data.activityEvents}
+                    availability={data.sectionAvailability?.activity ?? 'available'}
+                    unavailableReason={data.sectionUnavailableReason?.activity}
+                    onRetry={onRefresh ? () => void onRefresh() : undefined}
+                    onOpenTask={(taskId) => handleOpenFullTask(taskId)}
+                    onOpenSession={onOpenSession}
+                    onOpenDoc={(docId) => handleOpenDoc(docId, 'work')}
+                    onOpenFeedback={handleOpenFeedback}
+                  />
+                </AppWorkspaceBody>
+              </AppContent>
+            </AppWorkspace.Secondary>
+          </AppWorkspace>
+        </SpecificationInspectorHistory.Provider>
       </WorkspaceProvider>
     </SpecificationSecondaryDataContext.Provider>
   );

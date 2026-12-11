@@ -282,7 +282,7 @@ const factText = (fact: HTMLElement) =>
 
 /**
  * Rows (specification-sessions.md "Rows"): the provider mark, the title (or the untitled
- * label), then age · agent · Tasks and the effective status as the last inline item at Wide. The
+ * label), then kind · agent · age and the effective status as the last inline item at Wide. The
  * agent's provider reaches assistive technology with the model; a provider sign-in names the
  * provider and is muted.
  */
@@ -294,9 +294,8 @@ export const CurrentSessions: Story = {
     ).toBeVisible();
     await expect(canvas.getByRole('radio', { name: 'Bieżące' })).toBeChecked();
     const first = rowParts(canvasElement, 'a');
-    await expect(first.facts.map(factText)).toEqual(['5 minut temu', 'Opus 4.1', '3 zadania']);
+    await expect(first.facts.map(factText)).toEqual(['Zadanie', 'Opus 4.1', '5 minut temu']);
     await expect(first.row).toHaveTextContent('Claude, model Opus 4.1');
-    await expect(canvas.getByText('Powiązana z 3 zadaniami')).toBeInTheDocument();
     await expect(canvas.getByText('Wymaga uwagi')).toBeVisible();
     await expect(canvas.getByText('Aktywna')).toBeVisible();
     const signIn = canvas.getByText('Claude: wymagane ponowne logowanie');
@@ -326,11 +325,11 @@ export const CurrentSessions: Story = {
 };
 
 /**
- * Mixed list (specification-sessions.md "Rows", inline facts): with and without Tasks, every age
- * starts under the title start and an absent fact takes no space; an age or a count never wraps
- * inside itself.
+ * Mixed list (specification-sessions.md "Rows", inline facts): with and without Tasks, what the
+ * Session works on starts under the title start and an absent fact takes no space; an age never
+ * wraps inside itself.
  */
-export const AgeLeadsEveryRow: Story = {
+export const KindLeadsEveryRow: Story = {
   args: {
     pages: {
       current: [
@@ -354,21 +353,27 @@ export const AgeLeadsEveryRow: Story = {
     await canvas.findByRole('button', { name: 'Sesja p' });
     for (const sessionId of ['p', 'q', 'r']) {
       const parts = rowParts(canvasElement, sessionId);
-      const age = parts.facts[0]!.lastElementChild!;
-      const box = age.getBoundingClientRect();
-      await expect(Math.abs(box.left - parts.title.left)).toBeLessThan(1);
-      await expect(box.height).toBeLessThan(parseFloat(getComputedStyle(age).lineHeight) * 1.5);
+      const kind = parts.facts[0]!.lastElementChild!.getBoundingClientRect();
+      await expect(Math.abs(kind.left - parts.title.left)).toBeLessThan(1);
+      const age = parts.facts.at(-1)!.lastElementChild!;
+      await expect(age.getBoundingClientRect().height).toBeLessThan(
+        parseFloat(getComputedStyle(age).lineHeight) * 1.5,
+      );
     }
 
-    await expect(rowParts(canvasElement, 'p').facts).toHaveLength(3);
+    const withTasks = rowParts(canvasElement, 'p').facts.map(factText);
+    await expect(withTasks.slice(0, 2)).toEqual(['Zadanie', 'Opus 4.1']);
+    await expect(withTasks).toHaveLength(3);
     await expect(rowParts(canvasElement, 'q').facts.map(factText)).toEqual([
-      '12 godzin temu',
+      'Specyfikacja',
       'gpt-5.1',
+      '12 godzin temu',
     ]);
     // A provider only: the provider names the agent, visibly and for assistive technology.
     await expect(rowParts(canvasElement, 'r').facts.map(factText)).toEqual([
-      '12 godzin temu',
+      'Specyfikacja',
       'Antigravity',
+      '12 godzin temu',
     ]);
   },
 };
@@ -404,12 +409,17 @@ export const UnlistedProvider: Story = {
   play: async ({ canvasElement, canvas }) => {
     await canvas.findByRole('button', { name: 'Sesja u' });
     const unlisted = rowParts(canvasElement, 'u');
-    await expect(unlisted.facts.map(factText)).toEqual(['3 minuty temu', 'model-x']);
+    await expect(unlisted.facts.map(factText)).toEqual([
+      'Specyfikacja',
+      'model-x',
+      '3 minuty temu',
+    ]);
     await expect(unlisted.row).toHaveTextContent('retired-cli, model model-x');
     await expect(unlisted.row.querySelector('svg')).not.toBeNull();
     await expect(rowParts(canvasElement, 'v').facts.map(factText)).toEqual([
-      '4 minuty temu',
+      'Specyfikacja',
       'retired-cli',
+      '4 minuty temu',
     ]);
     const long = rowParts(canvasElement, 'w').facts[1]!.lastElementChild as HTMLElement;
     const rootSize = parseFloat(getComputedStyle(document.documentElement).fontSize);

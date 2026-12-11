@@ -76,20 +76,28 @@ describe("the Task screen's Sessions", () => {
     });
   });
 
-  it('does not repeat the Task it is on, only a Session that also works on other Tasks', async () => {
+  it('implies the Task it is on: no kind, an agent step Session named by its step and attempt', async () => {
     renderSection({
       items: [
         item(1),
         {
           ...item(2),
-          association: { kind: 'specification', specId: 'sso', taskIds: ['t-1', 't-2'] },
+          // The title the Runtime gives an agent step Session.
+          title: 'Implementation · attempt 2 · Task one',
+          agentStep: {
+            stepId: 'implement',
+            stepTitle: 'Implementation',
+            attempt: 2,
+            taskId: 't-1',
+            taskTitle: 'Task one',
+          },
         },
       ],
     });
 
     expect(await screen.findByText('Session 1')).not.toBeNull();
-    expect(screen.queryByText(/^1 task$/)).toBeNull();
-    expect(screen.getByText('2 tasks')).not.toBeNull();
+    expect(screen.getByText('Implementation · attempt 2')).not.toBeNull();
+    expect(screen.queryByText(/^Task$/)).toBeNull();
   });
 
   it('says the Task has no Session yet and starts one with the Task', async () => {

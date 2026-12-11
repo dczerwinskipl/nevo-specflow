@@ -65,12 +65,26 @@ export function sessionRowFacts(
     readonly taskCount: number;
     /** The agent step attempt the Session was made for (`agentStep.attempt`). */
     readonly attempt?: number;
+    /** What it works on ("Task", "Specification", "Ad hoc"): first, with the agent and age. */
+    readonly kind?: string;
   },
   t: TFunction,
   now: number,
   locale: string,
 ): InlineFacts {
   const age = row.lastActivityAt ? formatRelativeTime(row.lastActivityAt, now, locale) : undefined;
+  const agentAndAge: CompactFacts = row.agent
+    ? age
+      ? [sessionAgentFact(row.agent, t), age]
+      : [sessionAgentFact(row.agent, t)]
+    : age
+      ? [age]
+      : [];
+  if (row.kind !== undefined) {
+    // What the Session works on leads (owner, 2026-12-11), then the model and the activity.
+    return prepend(row.kind, agentAndAge);
+  }
+
   if (row.attempt !== undefined) {
     const rest: CompactFacts = row.agent
       ? age
@@ -111,6 +125,23 @@ function prepend(fact: CompactFactItem, rest: CompactFacts): InlineFacts {
   }
 
   return rest.length === 1 ? [fact, rest[0]] : [fact, rest[0], rest[1]];
+}
+
+/** What a listed Session works on: a Task, its Specification, or nothing (ad hoc). */
+export function sessionKindOf(
+  item: Pick<SessionListItem, 'association' | 'agentStep'>,
+  t: TFunction,
+): string | undefined {
+  switch (item.association.kind) {
+    case 'standalone':
+      return t('sessions.list.kind.adHoc');
+    case 'specification':
+      return item.association.taskIds.length > 0 || item.agentStep?.taskId !== undefined
+        ? t('sessions.list.kind.task')
+        : t('sessions.list.kind.specification');
+    case 'restricted':
+      return undefined;
+  }
 }
 
 /**

@@ -72,7 +72,7 @@ export const ContinueSessionRow: Story = {
     await expect(
       await canvas.findByRole('button', { name: 'Przegląd logowania SSO i odświeżania tokenów' }),
     ).toBeVisible();
-    await expect(factTexts(canvasElement)).toEqual(['5 minut temu', 'Opus 4.1', '3 zadania']);
+    await expect(factTexts(canvasElement)).toEqual(['Zadanie', 'Opus 4.1', '5 minut temu']);
     await expect(canvas.getByText('Claude, model Opus 4.1')).toBeInTheDocument();
     await expect(canvas.getByText('Wymaga uwagi')).toBeVisible();
     // New session is the shared header's add control, like the Tasks section's New task.
@@ -101,7 +101,7 @@ export const ContinueSessionSignInRequired: Story = {
   play: async ({ canvasElement, canvas }) => {
     const status = await canvas.findByText('Claude: wymagane ponowne logowanie');
     await expect(status.closest('.text-content-muted')).not.toBeNull();
-    await expect(factTexts(canvasElement)).toEqual(['5 minut temu', 'Opus 4.1']);
+    await expect(factTexts(canvasElement)).toEqual(['Specyfikacja', 'Opus 4.1', '5 minut temu']);
   },
 };
 
@@ -196,13 +196,13 @@ export const AgentStepSessionTitlesMobile: Story = {
         name: 'Implementation · First step per archetype in the archetype catalogue',
       }),
     ).toBeVisible();
-    // The attempt leads the facts line, then the model and the age.
+    // What it works on leads the facts line (no attempt), then the model and the age.
     const rows = [...canvasElement.querySelectorAll('[data-focus-key^="session:"]')];
-    // This story reads in Polish: "Próba 1 · Opus 4.1 · 5 minut temu".
+    // This story reads in Polish: "Zadanie · Opus 4.1 · 5 minut temu".
     await expect(rows.map((row) => row.textContent)).toEqual([
-      'Review the breakdown·Próba 1·Opus 4.1Claude, model Opus 4.1·5 minut temu',
-      'Break down the solution·Próba 2·Opus 4.1Claude, model Opus 4.1·5 minut temu',
-      'Implementation · First step per archetype in the archetype catalogue·Próba 1·Opus 4.1Claude, model Opus 4.1·5 minut temu',
+      'Review the breakdown·Specyfikacja·Opus 4.1Claude, model Opus 4.1·5 minut temu',
+      'Break down the solution·Specyfikacja·Opus 4.1Claude, model Opus 4.1·5 minut temu',
+      'Implementation · First step per archetype in the archetype catalogue·Zadanie·Opus 4.1Claude, model Opus 4.1·5 minut temu',
     ]);
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(window.innerWidth);
   },

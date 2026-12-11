@@ -3,7 +3,12 @@ import type { SessionListItem } from '@nevo/specflow-contracts/sessions';
 import { OperationalRow } from '../../../shared/operational-list';
 import { useNow } from '../../../shared/operations/panel/relativeTime';
 import { SessionProviderIcon } from '../shared/SessionProviderIcon';
-import { sessionRowFacts, sessionRowStatus, type SessionRowAgent } from '../shared/sessionRow';
+import {
+  sessionKindOf,
+  sessionRowFacts,
+  sessionRowStatus,
+  type SessionRowAgent,
+} from '../shared/sessionRow';
 import { sessionTitleOf } from '../shared/agentStepTitle';
 
 /** A list row's agent: its ids and the Runtime's display titles. */
@@ -34,21 +39,34 @@ export function SessionListRow({
 }) {
   const { t, i18n } = useTranslation();
   const now = useNow();
-  const taskIds = item.association.kind === 'specification' ? item.association.taskIds : [];
-  const onlyOwnTask = ownTaskId !== undefined && taskIds.length === 1 && taskIds[0] === ownTaskId;
+  // On the Task's own screen the Task is implied: an agent step Session is its step and attempt
+  // ("Implementation · attempt 2"), and no kind is said (owner, 2026-12-11).
+  const own = ownTaskId !== undefined;
+  const ownStep =
+    own && item.agentStep && sessionTitleOf(item.title, item.agentStep) !== item.title
+      ? t('sessions.list.stepAttempt', {
+          step: item.agentStep.stepTitle,
+          attempt: item.agentStep.attempt,
+        })
+      : undefined;
+  const kind = own ? undefined : sessionKindOf(item, t);
 
   return (
     <OperationalRow
       leading={<SessionProviderIcon providerId={item.providerId} />}
-      primary={sessionTitleOf(item.title, item.agentStep) ?? t('sessions.untitled')}
+      primary={
+        <span className="line-clamp-2 [overflow-wrap:anywhere]">
+          {ownStep ?? sessionTitleOf(item.title, item.agentStep) ?? t('sessions.untitled')}
+        </span>
+      }
       onPrimaryClick={() => onOpen(item.sessionId)}
       factsLayout="inline"
       compactFacts={sessionRowFacts(
         {
-          ...(item.agentStep ? { attempt: item.agentStep.attempt } : {}),
           lastActivityAt: item.lastActivityAt,
           agent: agentOf(item),
-          taskCount: onlyOwnTask ? 0 : taskIds.length,
+          taskCount: 0,
+          ...(kind ? { kind } : {}),
         },
         t,
         now,

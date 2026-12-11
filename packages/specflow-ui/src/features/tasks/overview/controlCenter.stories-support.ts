@@ -315,7 +315,8 @@ function facts(task: FixtureTask, attention?: WorkflowAttentionItem): TaskFacts 
         : task.group === 'in-progress'
           ? { state: 'ready', step: 'implement' }
           : { state: 'not-started' },
-    startable: task.group === 'ready',
+    // A ready continuation (in progress, its next step ready) can start as a fresh Task can.
+    startable: task.group === 'ready' || task.group === 'in-progress',
     startBlockers: [],
     ...(task.waitingFor
       ? { dependencyWait: { waitingFor: [...task.waitingFor], unsatisfiable: [] } }

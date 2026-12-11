@@ -75,7 +75,8 @@ export function TaskProgress({
   readonly ready?: number;
   /** Tasks being worked on (the Runtime's "In progress" group), when known. */
   readonly inProgress?: number;
-  readonly variant?: 'block' | 'compact';
+  /** `lead`: the block with the done count as a large number ("**6** of 16 tasks done"). */
+  readonly variant?: 'block' | 'lead' | 'compact';
   /** Compact only: names the Specification in the bar's accessible summary. */
   readonly label?: string;
 }) {
@@ -86,7 +87,9 @@ export function TaskProgress({
   });
   const parts = taskProgressParts(progress, { ready, inProgress });
   const summary = taskProgressSummary(t, count, parts);
+  // The Task states the bar colours, in the bar's order (F8), then the Tasks set apart.
   const side = [
+    ...(inProgress ? [t('taskOverview.progress.inProgress', { count: inProgress })] : []),
     ...(ready ? [t('taskOverview.progress.readyToStart', { count: ready })] : []),
     ...(progress.cancelled
       ? [t('taskOverview.progress.cancelled', { count: progress.cancelled })]
@@ -118,9 +121,18 @@ export function TaskProgress({
   return (
     <div className={cn('grid min-w-0 gap-2', progressBlockMeasure)} data-now-tasks-progress="">
       <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
-        <Typography as="p" variant="title-sm" className="min-w-0">
-          {count}
-        </Typography>
+        {variant === 'lead' ? (
+          <p className="min-w-0 text-body-md text-content-secondary">
+            <span className="text-title-md font-semibold text-content-primary">
+              {progress.completed}
+            </span>{' '}
+            {t('workflowExecution.nowGrammar.ofTasksDone', { count: progress.total })}
+          </p>
+        ) : (
+          <Typography as="p" variant="title-sm" className="min-w-0">
+            {count}
+          </Typography>
+        )}
         {side ? (
           <Typography as="p" variant="body-sm" className="min-w-0 text-content-secondary">
             {side}

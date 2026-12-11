@@ -10,6 +10,7 @@ import {
   AppWorkspace,
   AppWorkspaceBody,
   AppWorkspaceProvider,
+  Button,
   useSecondaryNavigation,
   useWorkspaceCapabilities,
   WorkspaceHeader,
@@ -326,12 +327,23 @@ function SpecificationWorkspaceInner({
                       className="max-w-content-standard"
                     >
                       {t('specification.staleDataDescription')}
+                      {onRefresh ? (
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          className="mt-2"
+                          disabled={refreshing}
+                          onClick={() => void onRefresh()}
+                        >
+                          {t('workflowExecution.now.readRetry')}
+                        </Button>
+                      ) : null}
                     </Alert>
                   ) : null}
 
                   {/* Specification Overview contributions. Primary destinations belong to Router. */}
                   <OverviewVisitScroll />
-                  <WorkView specId={specId} data={data} />
+                  <WorkView specId={specId} data={data} stale={refreshFailed === true} />
                 </AppContentContainer>
               </AppWorkspaceBody>
             </AppContent>

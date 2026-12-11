@@ -37,6 +37,7 @@ import { ContinueDialog } from './ContinueDialog';
 import { ContinueRefused } from './ContinueRefused';
 import { useOpenSession } from './useOpenSession';
 import { useStartedSessionIntent } from './startedSessionIntent';
+import { useNowStale } from '../now/nowStale';
 import {
   useConfirmationAttemptCommit,
   useFinishedAttemptCommit,
@@ -84,11 +85,20 @@ function OpenSessionButton({
   readonly label: string;
 }) {
   const openSession = useOpenSession();
+  // Navigation stays live on a stale page, but no command is the primary there.
+  const stale = useNowStale();
   if (!openSession) {
     return null;
   }
 
-  return <Button onClick={() => openSession(sessionId)}>{label}</Button>;
+  return (
+    <Button
+      {...(stale ? { variant: 'secondary' as const } : {})}
+      onClick={() => openSession(sessionId)}
+    >
+      {label}
+    </Button>
+  );
 }
 
 /** What an agent's attempt (or its result waiting for the owner) adds to the Now block. */
@@ -267,6 +277,8 @@ function useAgentAttemptNowParts({
   readonly links: NowLinks;
 }): AgentNow | undefined {
   const { position, agentAttempt: view, actions } = projection;
+  // A stale page changes nothing: Stop, Continue, Take over and Check outcome wait for a read (F6).
+  const stale = useNowStale();
   const attemptCommit = useFinishedAttemptCommit(subject, projection);
   const confirmationCommit = useConfirmationAttemptCommit(subject, projection);
   // A Continue or Retry start that went through opens the Session the agent now works in. Closing
@@ -384,7 +396,7 @@ function useAgentAttemptNowParts({
       size="sm"
       leadingIcon={CircleStop}
       onClick={() => commands.stop.mutate(attemptId)}
-      disabled={pending}
+      disabled={pending || stale}
       aria-busy={pending}
     >
       {label}
@@ -713,7 +725,10 @@ function useAgentAttemptNowParts({
               }
             }}
             // A shown refusal (the projection's or the one a Continue answered with) disables it.
-            disabled={shownRefusal !== undefined || continuing || proposal?.state === 'pending'}
+            {...(stale ? { variant: 'secondary' as const } : {})}
+            disabled={
+              shownRefusal !== undefined || continuing || proposal?.state === 'pending' || stale
+            }
             aria-busy={continuing}
           >
             {continuing
@@ -723,7 +738,7 @@ function useAgentAttemptNowParts({
                 : t('workflowExecution.agentAttempt.continue')}
           </Button>
           {canTakeOver ? (
-            <Button variant="secondary" onClick={() => setTakingOver(true)}>
+            <Button variant="secondary" onClick={() => setTakingOver(true)} disabled={stale}>
               {t('workflowExecution.agentAttempt.takeOver')}
             </Button>
           ) : null}
@@ -888,12 +903,14 @@ function useAgentAttemptNowParts({
           </div>
         ),
         actions: (
+          // No primary while an outcome is unknown (the primary rule): Check outcome is secondary.
           <Button
+            variant="secondary"
             leadingIcon="refresh"
             onClick={() =>
               commands.checkOutcome.mutate({ sessionId: view.sessionId, turnId: view.turn.turnId })
             }
-            disabled={commands.checkOutcome.isPending}
+            disabled={commands.checkOutcome.isPending || stale}
             aria-busy={commands.checkOutcome.isPending}
           >
             {commands.checkOutcome.isPending

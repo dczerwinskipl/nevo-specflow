@@ -1,6 +1,7 @@
 import type { IconGlyph } from '@nevo/ui';
 import type {
   ActiveWork,
+  RecentResults,
   TaskOverview,
   WorkspaceAttention,
 } from '@nevo/specflow-contracts/specs/workspace';
@@ -260,5 +261,10 @@ export interface SpecificationWorkspaceData {
    * be read.
    */
   readonly activeWorks?: readonly ActiveWork[];
+  /**
+   * The newest completed results of the Specification and its Tasks (NOW's Last completed and the
+   * step a Next continuation goes to); absent when the Tasks could not be read.
+   */
+  readonly recentResults?: RecentResults;
   readonly changes?: SpecificationChangesData;
 }

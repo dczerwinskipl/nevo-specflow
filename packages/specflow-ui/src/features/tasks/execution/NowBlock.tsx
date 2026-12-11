@@ -27,6 +27,7 @@ import { useAgentTitles } from './agent/modelTitles';
 import { NowExecutor } from './NowExecutor';
 import { ReadinessLine } from './ReadinessLine';
 import { getTaskStatePresentation } from '../read-model';
+import { NowRow, nowToneText } from './now/NowRows';
 
 /**
  * The in-progress status mark of every surface (a Task "In progress" in a list or Depends on): the
@@ -138,10 +139,21 @@ export interface NowBlockProps {
   readonly menu?: ReactNode;
   /** Show the latest hand-off (default); the Specification Overview leaves it to the history. */
   readonly showHandoff?: boolean;
-  /** Replaces the default waiting lines (the Overview's progress and its explanation). */
-  readonly waitingContent?: ReactNode;
   /**
-   * The Specification's "Active in Tasks" list: under its Task progress at the wait step (inside
+   * Replaces the default waiting lines (the Overview's progress and its work groups). As a function
+   * it receives the step's own Needs you row (all Tasks settled: Re-evaluate wait), which then
+   * carries the block's actions instead of the action row.
+   */
+  readonly waitingContent?: ReactNode | ((ownRow: ReactNode | undefined) => ReactNode);
+  /**
+   * The phase bar (O4 = D): the step's title becomes the block's heading and `content` (the phases,
+   * then the Task progress) replaces the step line.
+   */
+  readonly phase?: { readonly title: string; readonly content: ReactNode };
+  /** Last completed (B1): replaces the latest hand-off, after the actions. */
+  readonly lastCompleted?: ReactNode;
+  /**
+   * The Specification's work groups away from its wait step (at the wait step they are inside
    * `waitingContent`), and after the position's supporting lines at any other step.
    */
   readonly activeWorks?: ReactNode;
@@ -188,6 +200,8 @@ export function NowBlock({
   menu,
   showHandoff = true,
   waitingContent,
+  phase,
+  lastCompleted,
   activeWorks,
   titleNote,
   summary,
@@ -215,6 +229,16 @@ export function NowBlock({
   let executor = givenExecutor;
   // Actionable readiness before the lifecycle state: dependencies hold the start.
   let readiness: ReactNode;
+  // The wait step's content was rendered (the Overview's progress and groups).
+  let waitingShown = false;
+  // The block's actions sit in the step's own Needs you row instead of the action row.
+  let actionsInRow = false;
+  const renderWaiting = (ownRow: ReactNode | undefined) => {
+    waitingShown = true;
+
+    return typeof waitingContent === 'function' ? waitingContent(ownRow) : waitingContent;
+  };
+
   // Something runs on the step now: the state line leads with the in-progress mark.
   let activity: 'agent-working' | 'agent-stopping' | 'person-working' | undefined = givenActivity;
   switch (position.kind) {
@@ -290,37 +314,55 @@ export function NowBlock({
 
       if (projection.attention?.waitAttempt) {
         facts = t('workflowExecution.now.waitReadyToSettle');
+        if (waitingContent !== undefined && actions) {
+          // All Tasks settled: the step's own Needs you row, with Re-evaluate wait (§5.4a).
+          actionsInRow = true;
+          supporting = renderWaiting(
+            <NowRow
+              data="wait-ready-to-settle"
+              mark={{ icon: 'circle-check', className: nowToneText.attention }}
+              title={t('workflowExecution.nowGrammar.allSettled')}
+              facts={<span className="text-content-secondary">{facts}</span>}
+              commands={actions}
+            />,
+          );
+          facts = undefined;
+        }
+
         break;
       }
 
       facts = t('workflowExecution.now.waitingNote');
-      supporting = waitingContent ?? (
-        <>
-          <InlineNote tone="attention" icon="clock">
-            <span className="font-medium text-content-primary">
-              {t('workflowExecution.now.waitingFor', {
-                count: position.blockingTasks.count,
-                total: position.totalTasks,
-              })}
-            </span>
-            {links.tasks ? (
-              <>
-                {' '}
-                <TextAction className="ml-1" onClick={links.tasks}>
-                  {t('workflowExecution.now.seeTasks')}
-                </TextAction>
-              </>
-            ) : null}
-          </InlineNote>
-          {position.attention ? (
-            <InlineNote tone="attention">
-              {t(`workflowExecution.now.attention.${position.attention.reason}`, {
-                ids: (position.attention.taskIds ?? []).join(', '),
-              })}
+      supporting =
+        waitingContent !== undefined ? (
+          renderWaiting(undefined)
+        ) : (
+          <>
+            <InlineNote tone="attention" icon="clock">
+              <span className="font-medium text-content-primary">
+                {t('workflowExecution.now.waitingFor', {
+                  count: position.blockingTasks.count,
+                  total: position.totalTasks,
+                })}
+              </span>
+              {links.tasks ? (
+                <>
+                  {' '}
+                  <TextAction className="ml-1" onClick={links.tasks}>
+                    {t('workflowExecution.now.seeTasks')}
+                  </TextAction>
+                </>
+              ) : null}
             </InlineNote>
-          ) : null}
-        </>
-      );
+            {position.attention ? (
+              <InlineNote tone="attention">
+                {t(`workflowExecution.now.attention.${position.attention.reason}`, {
+                  ids: (position.attention.taskIds ?? []).join(', '),
+                })}
+              </InlineNote>
+            ) : null}
+          </>
+        );
       break;
     case 'blocked':
       if (position.preview) {
@@ -465,10 +507,9 @@ export function NowBlock({
     </Typography>
   );
   // The Overview's wait step leads with its Task progress; "continues by itself" follows it.
-  const quietAfterWaiting =
-    position.kind === 'waiting' && waitingContent !== undefined && supporting === waitingContent;
+  const quietAfterWaiting = position.kind === 'waiting' && waitingShown;
   const lastHandoff =
-    showHandoff && handoff && position.kind !== 'terminal'
+    !lastCompleted && showHandoff && handoff && position.kind !== 'terminal'
       ? handoffView(t, handoff, { locale: i18n.language, viewer, titles })
       : undefined;
 
@@ -477,17 +518,32 @@ export function NowBlock({
     <AccentBlock aria-labelledby={headingId} role="region" bleed="narrow" data-workflow-now="">
       <div className="grid gap-3">
         {/* The shared section title, with Now's own icon like every other section. */}
+        {/* The shared section title, with Now's own icon; with phases the step is the title. */}
         <WorkspaceSection.Header
           id={headingId}
-          title={t('workflowExecution.now.heading')}
-          icon={productIcons.now}
+          title={phase ? phase.title : t('workflowExecution.now.heading')}
+          {...(phase ? {} : { icon: productIcons.now })}
           headingTag="h2"
           actions={menu}
         />
         {status}
         {/* A polite live region: a refresh after an action announces the new position. */}
-        <div className={cn('grid', track ? 'gap-2' : 'gap-0.5')} aria-live="polite">
-          {track ? (
+        <div className={cn('grid', track || phase ? 'gap-2' : 'gap-0.5')} aria-live="polite">
+          {phase ? (
+            <>
+              {phase.content}
+              {/* The heading names the step; an ordinary step still says what happens on it. */}
+              {position.kind === 'waiting' ? null : (
+                <Typography
+                  as="p"
+                  variant="title-sm"
+                  className={cn(titleTone, '[overflow-wrap:anywhere]')}
+                >
+                  {current}
+                </Typography>
+              )}
+            </>
+          ) : track ? (
             // The step and where it sits among the steps, on one line, the track under it.
             <StepProgress title={current} track={track} titleClassName={titleTone} />
           ) : (
@@ -523,7 +579,7 @@ export function NowBlock({
           />
         ) : null}
         {supporting}
-        {supporting === waitingContent && waitingContent !== undefined ? null : activeWorks}
+        {waitingShown ? null : activeWorks}
         {/* A wait step: what it waits for first (the Task progress), then how it continues. */}
         {quietAfterWaiting ? quietLine : null}
         {tasksOpen.map((transition) => (
@@ -567,11 +623,12 @@ export function NowBlock({
           />
         ) : null}
         {note}
-        {actions ? (
+        {actions && !actionsInRow ? (
           <div className="flex flex-wrap gap-2" data-slot="workflow-actions">
             {actions}
           </div>
         ) : null}
+        {lastCompleted}
       </div>
     </AccentBlock>
   );

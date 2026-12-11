@@ -15,7 +15,8 @@ import {
 } from './FinishStepDialog';
 import { closableInFinishDialog } from './FinishTasksOpen';
 import type { GateAction } from './GateList';
-import { NowBlock } from './NowBlock';
+import { NowBlock, type NowBlockProps } from './NowBlock';
+import { useNowStale } from './now/nowStale';
 import { AgentStartDialog } from './agent/AgentStartDialog';
 import { agentUnavailableWhy, blockerKeyOf } from './agent/agentBlockerKey';
 import { useAgentAttemptNow } from './agent/AgentAttemptNow';
@@ -62,6 +63,10 @@ export interface WorkflowNowProps {
   readonly hold?: { readonly reason?: string };
   /** Opens the subject's workflow history from the ⋯ menu. */
   readonly onOpenHistory?: () => void;
+  /** The phase bar heading (Specification, O4 = D). */
+  readonly phase?: NowBlockProps['phase'];
+  /** Last completed (B1), in place of the latest hand-off. */
+  readonly lastCompleted?: ReactNode;
   /**
    * The Specification Overview's own parts: Start workflow, New task beside Finish step at a step
    * that produces Tasks, the wait step's Task progress, and a Requires attention "return" that
@@ -71,7 +76,7 @@ export interface WorkflowNowProps {
     readonly specId: string;
     /** Opens New task; offered beside Finish step at a step that produces Tasks. */
     readonly onNewTask?: () => void;
-    readonly waitingContent?: ReactNode;
+    readonly waitingContent?: NowBlockProps['waitingContent'];
     /** The Tasks' active works, when the Now is not at its wait step (there they follow the progress). */
     readonly activeWorks?: ReactNode;
     readonly titleNote?: ReactNode;
@@ -119,8 +124,13 @@ export function WorkflowNow({
   onOpenHistory,
   hold,
   specification,
+  phase,
+  lastCompleted,
 }: WorkflowNowProps) {
   const { t } = useTranslation();
+  // A stale page changes nothing and has no primary; navigation stays live (F6).
+  const stale = useNowStale();
+  const demote = stale ? { variant: 'secondary' as const } : {};
   const viewer = useViewer();
   const commands = useWorkflowCommands(subject);
   const { actions, position } = projection;
@@ -180,7 +190,8 @@ export function WorkflowNow({
     commands.finish.isPending ||
     commands.returnTo.isPending ||
     commands.reevaluateWait.isPending ||
-    projection.attemptCommit !== undefined;
+    projection.attemptCommit !== undefined ||
+    stale;
   const waitAttempt = subject.taskId === undefined ? projection.attention?.waitAttempt : undefined;
   // The read may already show a journaled transition whose publication still needs retrying.
   const submittedWait = commands.reevaluateWait.variables;
@@ -392,6 +403,7 @@ export function WorkflowNow({
     (waitAttempt ? (
       <Button
         key="reevaluate-wait"
+        {...demote}
         onClick={() => endWait(waitAttempt.step, waitAttempt.attempt)}
         disabled={busy}
       >
@@ -407,7 +419,7 @@ export function WorkflowNow({
     (showStart ? (
       // The busy pattern: the pending label until the new position is read, never a stale one.
       <>
-        <Button key="start" onClick={startNow} disabled={busy} aria-busy={starting}>
+        <Button key="start" {...demote} onClick={startNow} disabled={busy} aria-busy={starting}>
           {starting ? t('workflowExecution.now.starting') : startLabel}
         </Button>
         {/* The one secondary: only when the step's executors include an agent. */}
@@ -425,14 +437,14 @@ export function WorkflowNow({
       </>
     ) : showFinish ? (
       <>
-        <Button key="finish" onClick={openFinish} disabled={busy}>
+        <Button key="finish" {...demote} onClick={openFinish} disabled={busy}>
           {t('workflowExecution.now.finish')}
         </Button>
         {secondaryButton ?? handButton}
       </>
     ) : mainGateAction ? (
       <>
-        <Button key="gate" onClick={mainGateAction.onSelect}>
+        <Button key="gate" {...demote} onClick={mainGateAction.onSelect}>
           {mainGateAction.label}
         </Button>
         {secondaryButton ?? handButton}
@@ -440,7 +452,7 @@ export function WorkflowNow({
       </>
     ) : plan.newTask === 'primary' && onNewTask ? (
       // No main workflow action (Finish step is unavailable): New task is the only action.
-      <Button key="new-task" leadingIcon="plus" onClick={onNewTask}>
+      <Button key="new-task" {...demote} leadingIcon="plus" onClick={onNewTask}>
         {t('workflowExecution.now.newTask')}
       </Button>
     ) : undefined);
@@ -695,6 +707,8 @@ export function WorkflowNow({
         showHandoff={agentNow?.showHandoff !== false}
         {...(agentNow?.handoffCommit ? { handoffCommit: agentNow.handoffCommit } : {})}
         {...(hold ? { hold } : {})}
+        {...(phase ? { phase } : {})}
+        {...(lastCompleted ? { lastCompleted } : {})}
         {...(specification
           ? {
               waitingContent: specification.waitingContent,

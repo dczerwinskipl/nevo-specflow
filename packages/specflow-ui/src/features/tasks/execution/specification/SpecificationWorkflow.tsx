@@ -5,7 +5,7 @@ import type { WorkspaceHeaderAction } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { useApplicationCollection } from '../../../../app/navigation/ApplicationLocation';
 import { useRuntimeMode } from '../../../../app/useRuntimeMode';
-import { useSpecificationWorkspace } from '../../../specs/read-model';
+import { refreshFailedOf, useSpecificationWorkspace } from '../../../specs/read-model';
 import { NewTaskDialog } from '../../authoring/NewTaskDialog';
 import { useSpecificationActions } from '../../read-model';
 import { goToHeading } from '../goToHeading';
@@ -23,6 +23,8 @@ interface SpecificationWorkflowValue {
   readonly projection: WorkflowActionProjection | undefined;
   /** The last read of the projection failed (kept `projection` is then the last one read). */
   readonly readFailed: boolean;
+  /** Reads kept failing (two in a row) while the last projection is shown (F6). */
+  readonly readStale: boolean;
   readonly retryRead: () => void;
   readonly retrying: boolean;
   readonly openExit: (dialog: ExitDialog) => void;
@@ -105,6 +107,13 @@ function ProjectSpecificationWorkflow({
         specId,
         projection,
         readFailed: actions.isError,
+        readStale: refreshFailedOf({
+          isError: actions.isError,
+          hasData: actions.data !== undefined,
+          dataUpdatedAt: actions.dataUpdatedAt,
+          errorUpdatedAt: actions.errorUpdatedAt,
+          ownFailedAt: undefined,
+        }),
         retryRead: () => void actions.refetch(),
         retrying: actions.isFetching,
         openExit: setDialog,

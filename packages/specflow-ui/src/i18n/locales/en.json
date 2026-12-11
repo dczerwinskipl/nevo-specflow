@@ -2930,19 +2930,6 @@
       "dependenciesRemaining_other": "{{count}} dependencies remaining",
       "viewDependencies": "View dependencies",
       "activeWorks": {
-        "heading": "Active in Tasks",
-        "needYou_one": "{{count}} needs you",
-        "needYou_few": "{{count}} need you",
-        "needYou_many": "{{count}} need you",
-        "needYou_other": "{{count}} need you",
-        "showMore_one": "Show {{count}} more",
-        "showMore_few": "Show {{count}} more",
-        "showMore_many": "Show {{count}} more",
-        "showMore_other": "Show {{count}} more",
-        "hiddenNeedYou_one": "({{count}} needs you)",
-        "hiddenNeedYou_few": "({{count}} need you)",
-        "hiddenNeedYou_many": "({{count}} need you)",
-        "hiddenNeedYou_other": "({{count}} need you)",
         "attempt": "{{step}} · attempt {{attempt}}",
         "state": {
           "working": "Agent working",
@@ -2962,10 +2949,7 @@
           "stopping": "{{duration}}",
           "outcome-unknown": "started {{ago}}",
           "owner-working": "started {{ago}}"
-        },
-        "rowAgent": ". {{agent}}. Open its session",
-        "rowAgentTask": ". {{agent}}. Open the task",
-        "rowTask": ". Open the task"
+        }
       }
     },
     "blocker": {
@@ -3703,6 +3687,65 @@
       "resultSection": "Result",
       "rejectionSection": "Why the result was rejected",
       "loading": "Loading feedback…"
+    },
+    "nowGrammar": {
+      "groups": {
+        "needs-you": "Needs you",
+        "in-progress": "In progress",
+        "next": "Next"
+      },
+      "showMore_one": "Show {{count}} more",
+      "showMore_few": "Show {{count}} more",
+      "showMore_many": "Show {{count}} more",
+      "showMore_other": "Show {{count}} more",
+      "hiddenNeedYou_one": "({{count}} needs you)",
+      "hiddenNeedYou_few": "({{count}} need you)",
+      "hiddenNeedYou_many": "({{count}} need you)",
+      "hiddenNeedYou_other": "({{count}} need you)",
+      "allReadyTasks": "All ready tasks",
+      "readyToStart": "Ready to start",
+      "readyFor": "Ready for {{step}}",
+      "readyNextStep": "Ready for the next step",
+      "changesRequested": "Changes requested",
+      "creatingSession": "Creating session…",
+      "starting": "Starting…",
+      "stopAgent": "Stop agent",
+      "checkOutcome": "Check outcome",
+      "reviewResult": "Review result",
+      "answerQuestion": "Answer the question",
+      "finishStep": "Finish {{step}}…",
+      "resumeAgent": "Resume agent",
+      "takeOver": "Take over…",
+      "runWithAgent": "Run with agent",
+      "openSession": "Open session",
+      "viewFeedback": "View feedback",
+      "waitsForOutcome": "Waits until {{subject}}’s outcome is known",
+      "checkoutBlocker": "Agents wait for a clean checkout",
+      "checkoutFiles_one": "{{count}} uncommitted file",
+      "checkoutFiles_few": "{{count}} uncommitted files",
+      "checkoutFiles_many": "{{count}} uncommitted files",
+      "checkoutFiles_other": "{{count}} uncommitted files",
+      "commitChanges": "Commit changes…",
+      "lastCompleted": "Last completed",
+      "earlierResults_one": "{{count}} earlier result",
+      "earlierResults_few": "{{count}} earlier results",
+      "earlierResults_many": "{{count}} earlier results",
+      "earlierResults_other": "{{count}} earlier results",
+      "hideEarlier": "Hide earlier results",
+      "rejectedBy": "Rejected by {{actor}}",
+      "specification": "Specification",
+      "phases": {
+        "preparation": "Preparation",
+        "execution": "Execution",
+        "finish": "Finish"
+      },
+      "ofTasksDone_one": "of {{count}} task done",
+      "ofTasksDone_few": "of {{count}} tasks done",
+      "ofTasksDone_many": "of {{count}} tasks done",
+      "ofTasksDone_other": "of {{count}} tasks done",
+      "attentionUnreadable": "Some items that may need you could not be read.",
+      "nextUnreadable": "The ready tasks could not be read.",
+      "allSettled": "All tasks settled"
     }
   },
   "taskOverview": {

@@ -153,6 +153,7 @@ export function mapWorkspaceResponse(
           },
           taskOverview: tasks.overview,
           activeWorks: tasks.activeWorks,
+          recentResults: tasks.recentResults,
         }
       : {}),
     documents:

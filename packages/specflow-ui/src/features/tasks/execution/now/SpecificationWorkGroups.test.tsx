@@ -1,0 +1,274 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
+import { LocalizationProvider, createSpecFlowI18n } from '../../../../i18n';
+import type { AttentionItem } from '../../../specs/read-model';
+import type { AttentionEntry } from './AttentionWorkRow';
+import { needsYouAttention } from './AttentionWorkRow';
+import type { NextWork } from './nowModel';
+import { NowStaleProvider } from './nowStale';
+import { SpecificationWorkGroups } from './SpecificationWorkGroups';
+
+/** The row commands' operations, observed (each is the existing operation of the Task). */
+const commands = vi.hoisted(() => ({
+  stop: vi.fn(),
+  checkOutcome: vi.fn(),
+  openAgent: vi.fn(),
+  starting: new Set<string>(),
+}));
+vi.mock('./useTaskRowCommands', () => ({
+  useTaskRowCommands: () => ({
+    stop: { mutate: commands.stop, isPending: false },
+    checkOutcome: { mutate: commands.checkOutcome, isPending: false },
+    openAgent: { mutate: commands.openAgent, isPending: false },
+    starting: (taskId: string) => commands.starting.has(taskId),
+    dialogs: null,
+  }),
+}));
+vi.mock('../agent/useOpenSession', () => ({ useOpenSession: () => vi.fn() }));
+const git = vi.hoisted((): { state: unknown } => ({ state: undefined }));
+vi.mock('../../../git/read-model', () => ({ useCheckoutGitState: () => ({ state: git.state }) }));
+vi.mock('../../../git', () => ({ CommitPanel: () => null }));
+
+afterEach(() => {
+  cleanup();
+  vi.clearAllMocks();
+  commands.starting.clear();
+  git.state = undefined;
+});
+
+const work = (
+  taskId: string,
+  state: ActiveWork['state'],
+  fields: Partial<ActiveWork> = {},
+): ActiveWork => ({
+  taskId,
+  taskTitle: `Task ${taskId}`,
+  step: { id: 'implement', title: 'Implement' },
+  attempt: 1,
+  state,
+  needsOwner: [
+    'waiting-for-owner',
+    'awaiting-confirmation',
+    'interrupted',
+    'outcome-unknown',
+  ].includes(state),
+  actor:
+    state === 'owner-working'
+      ? { actorId: 'user:local' }
+      : { provider: 'claude', providerTitle: 'Claude Code' },
+  activityAt: new Date().toISOString(),
+  ...(state === 'owner-working' ? {} : { sessionId: `session-${taskId}` }),
+  ...fields,
+});
+
+const fresh = (taskId: string): NextWork['rows'][number] => ({
+  taskId,
+  title: `Task ${taskId}`,
+  typeTitle: 'Backend',
+  label: { kind: 'fresh' },
+});
+
+const entry = (item: Partial<AttentionItem> & { readonly id: string }, onClick = vi.fn()) =>
+  ({
+    item: { kind: 'task', title: `Item ${item.id}`, reason: 'Why', actionLabel: '', ...item },
+    icon: 'circle-alert',
+    action: { label: 'Act', onClick },
+    renderKey: item.id,
+  }) as AttentionEntry;
+
+function renderGroups(
+  props: {
+    readonly activeWorks?: readonly ActiveWork[];
+    readonly attention?: readonly AttentionEntry[];
+    readonly next?: NextWork | 'failed';
+    readonly ownRow?: ReactNode;
+  },
+  stale = false,
+) {
+  return render(
+    <LocalizationProvider instance={createSpecFlowI18n('en')}>
+      <NowStaleProvider value={stale}>
+        <SpecificationWorkGroups
+          specId="spec-1"
+          activeWorks={props.activeWorks ?? []}
+          attention={props.attention ?? []}
+          next={props.next ?? { rows: [], count: 0 }}
+          readAt={0}
+          {...(props.ownRow ? { ownRow: props.ownRow } : {})}
+          fullTaskHref={(taskId) => `/specs/spec-1/tasks/${taskId}`}
+          onOpenTask={vi.fn()}
+          onOpenReadyTasks={vi.fn()}
+        />
+      </NowStaleProvider>
+    </LocalizationProvider>,
+  );
+}
+
+const disabled = (button: HTMLElement) => (button as HTMLButtonElement).disabled;
+const group = (name: string) => screen.queryByRole('region', { name });
+const filled = () =>
+  screen
+    .queryAllByRole('button')
+    .filter((button) => button.className.includes('bg-action-primary'));
+
+describe('SpecificationWorkGroups', () => {
+  it('renders Needs you, In progress and Next in order, never an empty group', () => {
+    const { container } = renderGroups({
+      activeWorks: [work('T-1', 'awaiting-confirmation'), work('T-2', 'working')],
+      next: { rows: [fresh('T-3')], count: 1 },
+    });
+
+    expect(
+      [...container.querySelectorAll('[data-now-group]')].map((node) =>
+        node.getAttribute('data-now-group'),
+      ),
+    ).toEqual(['needs-you', 'in-progress', 'next']);
+    cleanup();
+
+    renderGroups({ activeWorks: [work('T-2', 'working')] });
+    expect(group('Needs you')).toBeNull();
+    expect(group('Next')).toBeNull();
+    expect(group('In progress')).not.toBeNull();
+  });
+
+  it('bounds In progress at 4 rows with Show N more, naming the hidden ones that need you', () => {
+    renderGroups({
+      activeWorks: ['1', '2', '3', '4', '5', '6'].map((id) => work(`T-${id}`, 'working')),
+    });
+    const inProgress = group('In progress')!;
+
+    expect(within(inProgress).getAllByRole('listitem')).toHaveLength(4);
+    fireEvent.click(within(inProgress).getByRole('button', { name: 'Show 2 more' }));
+    expect(within(inProgress).getAllByRole('listitem')).toHaveLength(6);
+  });
+
+  it("offers each open attempt's commands by its state", () => {
+    renderGroups({
+      activeWorks: [
+        work('T-1', 'waiting-for-owner'),
+        work('T-2', 'awaiting-confirmation'),
+        work('T-3', 'interrupted'),
+        work('T-4', 'working'),
+        work('T-5', 'stopping'),
+        work('T-6', 'owner-working'),
+      ],
+    });
+    const names = (taskId: string) =>
+      within(screen.getByRole('link', { name: new RegExp(`Task ${taskId}`) }).closest('li')!)
+        .queryAllByRole('button')
+        .map((button) => button.textContent);
+
+    expect(names('T-1')).toEqual(['Answer the question', 'Stop agent']);
+    expect(names('T-2')).toEqual(['Review result']);
+    expect(names('T-3')).toEqual(['Resume agent', 'Take over…']);
+    expect(names('T-4')).toEqual(['Open session', 'Stop agent']);
+    expect(names('T-5')).toEqual(['Open session']);
+    expect(names('T-6')).toEqual(['Finish Implement…']);
+
+    fireEvent.click(
+      within(screen.getByRole('link', { name: /Task T-4/ }).closest('li')!).getByRole('button', {
+        name: 'Stop agent',
+      }),
+    );
+    expect(commands.stop).toHaveBeenCalledWith('T-4');
+  });
+
+  it('fills one command: the first Needs you row, passing on a row without an available one', () => {
+    renderGroups({
+      attention: [{ ...entry({ id: 'a', code: 'task-broken' }), action: undefined }],
+      activeWorks: [work('T-2', 'working')],
+      next: { rows: [fresh('T-3')], count: 1 },
+    });
+
+    // The Needs you row has no command: In progress's first command is the primary.
+    expect(filled().map((button) => button.textContent)).toEqual(['Open session']);
+  });
+
+  it('has no primary and holds every agent start while an outcome is unknown', () => {
+    renderGroups({
+      activeWorks: [work('T-1', 'outcome-unknown')],
+      next: { rows: [fresh('T-3')], count: 1 },
+    });
+    const next = group('Next')!;
+
+    expect(filled()).toEqual([]);
+    expect(disabled(within(next).getByRole('button', { name: 'Run with agent' }))).toBe(true);
+    expect(next.textContent).toContain('Waits until Task T-1’s outcome is known');
+  });
+
+  it('shows a start in flight as Creating session… with a disabled Starting…', () => {
+    commands.starting.add('T-3');
+    renderGroups({ next: { rows: [fresh('T-3')], count: 1 } });
+    const next = group('Next')!;
+
+    expect(next.textContent).toContain('Creating session…');
+    expect(disabled(within(next).getByRole('button', { name: 'Starting…' }))).toBe(true);
+  });
+
+  it('opens the agent start of a Next row and links All ready tasks beyond three', () => {
+    renderGroups({
+      next: { rows: [fresh('T-3'), fresh('T-4'), fresh('T-5')], count: 5 },
+    });
+    const next = group('Next')!;
+
+    expect(within(next).getByRole('link', { name: /All ready tasks/ })).toBeTruthy();
+    fireEvent.click(within(next).getAllByRole('button', { name: 'Run with agent' })[0]!);
+    expect(commands.openAgent).toHaveBeenCalledWith('T-3');
+    // The first Next row holds the primary when nothing comes before it.
+    expect(filled()).toEqual([within(next).getAllByRole('button')[0]]);
+  });
+
+  it('disables state-changing commands on a stale page, keeps navigation and fills none', () => {
+    renderGroups(
+      {
+        activeWorks: [work('T-4', 'working')],
+        next: { rows: [fresh('T-3')], count: 1 },
+      },
+      true,
+    );
+
+    expect(disabled(screen.getByRole('button', { name: 'Stop agent' }))).toBe(true);
+    expect(disabled(screen.getByRole('button', { name: 'Run with agent' }))).toBe(true);
+    expect(disabled(screen.getByRole('button', { name: 'Open session' }))).toBe(false);
+    expect(filled()).toEqual([]);
+  });
+
+  it('leads with the checkout blocker, whose Commit changes… is the primary before In progress', () => {
+    git.state = { waits: { runWithAgent: true }, files: [{}, {}] };
+    renderGroups({ activeWorks: [work('T-4', 'working')] });
+
+    expect(screen.getByText(/2 uncommitted files/)).toBeTruthy();
+    expect(filled().map((button) => button.textContent)).toEqual(['Commit changes…']);
+  });
+
+  it('says that Next could not be read instead of showing none', () => {
+    renderGroups({ next: 'failed' });
+
+    expect(screen.getByText('The ready tasks could not be read.')).toBeTruthy();
+  });
+});
+
+describe('needsYouAttention', () => {
+  it('keeps the items that block every way forward and leaves out those another row shows', () => {
+    const entries = [
+      entry({ id: 'owner', code: 'owner-action' }),
+      entry({ id: 'model', code: 'model-missing' }),
+      entry({ id: 'context', code: 'context-unresolved', targetId: 'T-9' }),
+      entry({ id: 'confirm', code: 'awaiting-confirmation', targetId: 'T-1' }),
+      entry({ id: 'session', kind: 'session', code: 'session-input', targetId: 'session-T-2' }),
+      entry({ id: 'adhoc', kind: 'session', code: 'session-input', targetId: 'other' }),
+      entry({ id: 'wait', kind: 'specification', code: 'wait-ready-to-settle' }),
+      entry({ id: 'new', code: 'something-new' }),
+    ];
+
+    expect(
+      needsYouAttention(entries, [
+        work('T-1', 'awaiting-confirmation'),
+        work('T-2', 'waiting-for-owner'),
+      ]).map(({ item }) => item.id),
+    ).toEqual(['context', 'adhoc', 'new']);
+  });
+});

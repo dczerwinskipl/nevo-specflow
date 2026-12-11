@@ -7,6 +7,7 @@ import {
   SpecificationWorkSectionOutlet,
 } from './SpecificationWorkSectionOutlet';
 import {
+  collectSpecificationAttention,
   hasSpecificationAttention,
   SpecificationAttentionOutlet,
 } from './SpecificationAttentionOutlet';
@@ -62,6 +63,8 @@ function useIsClient() {
 export interface WorkViewProps {
   readonly specId?: string;
   readonly data: SpecificationWorkspaceData;
+  /** The workspace could not be refreshed (F6): NOW disables its state-changing commands. */
+  readonly stale?: boolean;
 }
 
 /**
@@ -84,7 +87,7 @@ export interface WorkViewProps {
  * `usePreserveFocusAcrossLayout`. They are not mounted before the first measurement, so an
  * Overview opening wide does not mount them in one column first.
  */
-export function WorkView({ specId, data }: WorkViewProps) {
+export function WorkView({ specId, data, stale = false }: WorkViewProps) {
   const modules = useUiModules();
   const runtime = useWorkspaceRuntime();
   const client = useIsClient();
@@ -105,7 +108,9 @@ export function WorkView({ specId, data }: WorkViewProps) {
   const nowBlock = nowShown || preparationShown;
   // Without a workflow's Now the preparation block renders, and it owns the start of a Session.
   const preparationRendered = preparationShown && !nowShown;
-  const attentionShown = hasSpecificationAttention(modules, context);
+  // With a workflow's Now, the attention items are its rows (spec §5.4a): no Requires attention.
+  const attentionShown = !nowShown && hasSpecificationAttention(modules, context);
+  const nowAttention = nowShown ? collectSpecificationAttention(modules, context) : undefined;
   const mainShown = hasVisibleWorkSections(modules, ['main'], context);
   const hasContextSide = hasVisibleWorkSections(modules, ['resume', 'context', 'related'], context);
   const statusShown = hasVisibleWorkSections(modules, ['status'], context);
@@ -159,6 +164,11 @@ export function WorkView({ specId, data }: WorkViewProps) {
         inProgress={data.taskOverview?.rows.find((row) => row.groupId === 'in-progress')?.count}
         stuck={data.taskOverview?.stuck}
         activeWorks={data.activeWorks}
+        attention={nowAttention?.items ?? []}
+        attentionFailed={(nowAttention?.failures.length ?? 0) > 0}
+        recentResults={data.recentResults?.items ?? []}
+        stale={stale}
+        onOpenReadyTasks={() => runtime.openTasks({ group: 'ready' })}
         fullTaskHref={runtime.fullTaskHref}
         onOpenTask={(taskId) => runtime.openTask(taskId)}
         onOpenDocument={(documentId) => runtime.openDoc(documentId)}

@@ -1,0 +1,188 @@
+import type {
+  ActiveWork,
+  RecentResult,
+  TaskListResponse,
+} from '@nevo/specflow-contracts/specs/workspace';
+import { isFailResult } from '../presentation';
+
+/**
+ * The NOW grammar of the Specification Overview and the Task screen, as pure presentation rules:
+ * the groups and their order, the bounds, the Next composition from the Tasks list and the one
+ * primary command of a page. Every NOW surface uses these; none decides it again.
+ */
+
+/** The work groups, in the order NOW renders them. An empty group never renders. */
+export const NOW_GROUPS = ['needs-you', 'in-progress', 'next'] as const;
+export type NowGroupId = (typeof NOW_GROUPS)[number];
+
+/** In progress shows this many rows, then "Show N more" expands it in place. */
+export const IN_PROGRESS_VISIBLE = 4;
+/** Next suggests at most this many work items in total (owner decision O6). */
+export const NEXT_LIMIT = 3;
+
+/** A Task's open attempt needs the owner (Needs you), else it is work in progress. */
+export function activeWorkGroup(work: Pick<ActiveWork, 'needsOwner'>): NowGroupId {
+  return work.needsOwner ? 'needs-you' : 'in-progress';
+}
+
+/**
+ * What a Next row says about its Task:
+ *
+ * - `fresh`: the Task has not started ("Ready to start");
+ * - `continuation` with `step`: its newest result handed it to that step ("Ready for review");
+ * - `continuation` with `changesRequested`: its newest result was a `fail` result or a rejection
+ *   ("Changes requested", View feedback when the result has feedback);
+ * - `continuation` alone: no recent result names it (older than the newest results the workspace
+ *   holds), so it reads "Ready for the next step", without a mark and without View feedback.
+ */
+export type NextLabel =
+  | { readonly kind: 'fresh' }
+  | { readonly kind: 'continuation'; readonly step: string }
+  | { readonly kind: 'changes-requested'; readonly result: RecentResult }
+  | { readonly kind: 'next-step' };
+
+export interface NextRow {
+  readonly taskId: string;
+  readonly title: string;
+  /** The Task's type ("Implementation"), the row's first fact. */
+  readonly typeTitle: string;
+  /** The ready step of a continuation (its id), as the Tasks list's position names it. */
+  readonly stepId?: string;
+  readonly label: NextLabel;
+}
+
+export interface NextWork {
+  /** At most {@link NEXT_LIMIT}: continuations first, then fresh starts, each in list order. */
+  readonly rows: readonly NextRow[];
+  /** Every eligible Task (the group's count; "All ready tasks" when it exceeds the rows). */
+  readonly count: number;
+}
+
+/** A Task's newest result among the workspace's recent results (they are newest first). */
+function newestResultOf(taskId: string, recent: readonly RecentResult[]): RecentResult | undefined {
+  return recent.find((item) => item.subject.kind === 'task' && item.subject.taskId === taskId);
+}
+
+/** Whether a result asks for changes: the definition's `fail` result, or the owner's rejection. */
+export function requestsChanges(result: RecentResult): boolean {
+  return result.confirmation?.state === 'rejected' || isFailResult(result.transition.result);
+}
+
+function labelOf(taskId: string, recent: readonly RecentResult[]): NextLabel {
+  const newest = newestResultOf(taskId, recent);
+  if (!newest) {
+    return { kind: 'next-step' };
+  }
+
+  if (requestsChanges(newest)) {
+    return { kind: 'changes-requested', result: newest };
+  }
+
+  return newest.target.kind === 'step'
+    ? { kind: 'continuation', step: newest.target.step.title || newest.target.step.id }
+    : { kind: 'next-step' };
+}
+
+/**
+ * Next, composed from the Tasks list read (the Tasks page's rows in its order): a Task is eligible
+ * when its next step can start (`facts.startable`) and its pinned workflow did not change. A ready
+ * step of a started Task is a continuation, a Task not started a fresh start; continuations come
+ * first, each kind in the list's order.
+ */
+export function nextWorkOf(
+  list: TaskListResponse | undefined,
+  recent: readonly RecentResult[],
+): NextWork {
+  const continuations: NextRow[] = [];
+  const fresh: NextRow[] = [];
+  for (const group of list?.groups ?? []) {
+    for (const task of group.tasks) {
+      if (!('facts' in task) || !task.facts.startable || task.facts.definitionChanged) {
+        continue;
+      }
+
+      const { position } = task.facts;
+      if (position.state === 'ready') {
+        continuations.push({
+          taskId: task.id,
+          title: task.title,
+          typeTitle: task.type.title,
+          stepId: position.step,
+          label: labelOf(task.id, recent),
+        });
+      } else if (position.state === 'not-started') {
+        fresh.push({
+          taskId: task.id,
+          title: task.title,
+          typeTitle: task.type.title,
+          label: { kind: 'fresh' },
+        });
+      }
+    }
+  }
+
+  const eligible = [...continuations, ...fresh];
+
+  return { rows: eligible.slice(0, NEXT_LIMIT), count: eligible.length };
+}
+
+/** One row offered to the primary rule: its key and whether it has an available command now. */
+export interface PrimaryCandidate {
+  readonly key: string;
+  readonly group: NowGroupId | 'blocker';
+  readonly available: boolean;
+}
+
+/**
+ * The one primary (filled) command of a page, over its rows in NOW order: none while the page is
+ * stale or any agent's outcome is unknown; else the first Needs you row with an available command,
+ * then the checkout blocker's Commit changes…, then the first In progress row with one, then the
+ * first Next row with one. A candidate without an available command passes it on.
+ */
+export function primaryKeyOf(
+  candidates: readonly PrimaryCandidate[],
+  page: { readonly stale: boolean; readonly outcomeUnknown: boolean },
+): string | undefined {
+  if (page.stale || page.outcomeUnknown) {
+    return undefined;
+  }
+
+  const order: readonly PrimaryCandidate['group'][] = [
+    'needs-you',
+    'blocker',
+    'in-progress',
+    'next',
+  ];
+  for (const group of order) {
+    const found = candidates.find((candidate) => candidate.group === group && candidate.available);
+    if (found) {
+      return found.key;
+    }
+  }
+
+  return undefined;
+}
+
+/**
+ * The digest of what makes NOW's Next and the Tasks section stale: each Task's group, status and
+ * attention mark (the workspace `tasks.groups`), and each open attempt's state (`activeWorks`). The
+ * Tasks list is read again whenever it changes.
+ */
+export function taskListDigestOf(input: {
+  readonly groups: readonly {
+    readonly id: string;
+    readonly tasks: readonly {
+      readonly id: string;
+      readonly status: string;
+      readonly attention?: unknown;
+    }[];
+  }[];
+  readonly activeWorks: readonly Pick<ActiveWork, 'taskId' | 'state'>[];
+}): string {
+  return JSON.stringify([
+    input.groups.flatMap((group) =>
+      group.tasks.map((task) => [task.id, group.id, task.status, task.attention ? 1 : 0]),
+    ),
+    input.activeWorks.map((work) => [work.taskId, work.state]),
+  ]);
+}

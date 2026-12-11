@@ -1,15 +1,26 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Alert, Button, InlineNote, Link, Typography } from '@nevo/ui';
-import type { GateStatus } from '@nevo/specflow-contracts/workflow';
-import type { ActiveWork, TaskOverview } from '@nevo/specflow-contracts/specs/workspace';
-import type { TaskProgressData } from '../../../specs/read-model';
+import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type {
+  ActiveWork,
+  RecentResult,
+  TaskOverview,
+} from '@nevo/specflow-contracts/specs/workspace';
+import { useSpecificationWorkspace, type TaskProgressData } from '../../../specs/read-model';
+import { useOverviewTaskList } from '../../list/useOverviewTaskList';
 import { terminalSummary } from '../../overview/progress';
 import { TaskProgress } from '../progress/TaskProgress';
 import { WorkflowNow } from '../WorkflowNow';
-import { NowActiveWorks } from './NowActiveWorks';
 import type { FeedbackRef } from '../feedback/feedbackRef';
 import { documentGateFix, stepPurpose } from '../presentation';
+import type { AttentionEntry } from '../now/AttentionWorkRow';
+import { NowLastCompleted } from '../now/NowLastCompleted';
+import { nextWorkOf, taskListDigestOf } from '../now/nowModel';
+import { NowStaleProvider } from '../now/nowStale';
+import { PhaseBar } from '../now/PhaseBar';
+import { phaseBarOf } from '../now/phases';
+import { SpecificationWorkGroups } from '../now/SpecificationWorkGroups';
 import {
   SPECIFICATION_NOW_HEADING,
   useSpecificationNowVisible,
@@ -18,27 +29,7 @@ import {
 
 type StuckTask = NonNullable<TaskOverview['stuck']>[number];
 
-/**
- * The Specification's Now block on its Overview, in the preparation block's place: with a workflow
- * (project Runtime, current Specification) the block, else `fallback`. A `wait` step shows the Task
- * progress (only here) and, when it cannot continue, why, naming the Tasks; it offers no action.
- * Once the workflow ended, Close specification is its one action.
- */
-export function SpecificationNow({
-  documents,
-  fallback,
-  progress,
-  ready,
-  inProgress,
-  stuck,
-  activeWorks,
-  fullTaskHref,
-  onOpenTask,
-  onOpenDocument,
-  onOpenHistory,
-  onOpenFeedback,
-  documentName,
-}: {
+export interface SpecificationNowProps {
   /** The Specification's documents, offered as finish artifacts. */
   readonly documents: readonly { readonly value: string; readonly label: string }[];
   /** The file name of a registered document (a gate's `specification.md`). */
@@ -53,45 +44,122 @@ export function SpecificationNow({
   readonly stuck?: TaskOverview['stuck'];
   /** The Tasks' open attempts (an agent's or a person's) and results waiting for the owner. */
   readonly activeWorks?: readonly ActiveWork[] | undefined;
+  /** The Overview's attention entries; NOW keeps those that are their own Needs you rows. */
+  readonly attention?: readonly AttentionEntry[];
+  /** An attention source could not answer: NOW says so instead of an empty Needs you. */
+  readonly attentionFailed?: boolean;
+  /** The newest completed results of the Specification and its Tasks (B1). */
+  readonly recentResults?: readonly RecentResult[];
+  /** The workspace could not be refreshed (F6). */
+  readonly stale?: boolean;
   readonly fullTaskHref: (taskId: string) => string;
   readonly onOpenTask: (taskId: string) => void;
+  /** The Tasks page filtered to the Tasks that can start. */
+  readonly onOpenReadyTasks?: () => void;
   readonly onOpenDocument: (documentId: string) => void;
   readonly onOpenHistory: () => void;
   /** Opens the Activity history at an attempt, its feedback open. */
   readonly onOpenFeedback: (ref: FeedbackRef) => void;
-}) {
+}
+
+/**
+ * The Specification's NOW on its Overview, in the preparation block's place: with a workflow
+ * (project Runtime, current Specification) the block, else `fallback`. With phase facts the step is
+ * the heading over the phase bar (O4 = D). At the wait step: the Task progress, then the work
+ * groups (Needs you, In progress, Next) and why the wait cannot continue; Last completed closes
+ * it. Once the workflow ended, Close specification is its one action.
+ */
+export function SpecificationNow(props: SpecificationNowProps) {
   const { t } = useTranslation();
   const workflow = useSpecificationWorkflow();
   const visible = useSpecificationNowVisible();
   const projection = workflow?.projection;
   if (!workflow || !visible) {
-    return fallback;
+    return props.fallback;
   }
 
-  const readFailure = workflow.readFailed ? (
-    <Alert
-      tone="attention"
-      role={projection ? 'status' : 'alert'}
-      title={t(projection ? 'workflowExecution.now.readStale' : 'workflowExecution.now.readFailed')}
-    >
-      <Button
-        variant="secondary"
-        size="sm"
-        disabled={workflow.retrying}
-        onClick={workflow.retryRead}
-      >
-        {t('workflowExecution.now.readRetry')}
-      </Button>
-    </Alert>
-  ) : null;
+  // One failed read changes nothing visible; reads that kept failing say so, with Retry (F6).
+  const readFailure =
+    !projection || workflow.readStale ? (
+      workflow.readFailed ? (
+        <Alert
+          tone="attention"
+          role={projection ? 'status' : 'alert'}
+          title={t(
+            projection ? 'workflowExecution.now.readStale' : 'workflowExecution.now.readFailed',
+          )}
+        >
+          <Button
+            variant="secondary"
+            size="sm"
+            disabled={workflow.retrying}
+            onClick={workflow.retryRead}
+          >
+            {t('workflowExecution.now.readRetry')}
+          </Button>
+        </Alert>
+      ) : null
+    ) : null;
   if (!projection) {
     // Loading: the block appears once the projection is read. A failed read says so, with Retry.
     return readFailure;
   }
 
+  const block = (
+    <NowStaleProvider value={props.stale === true || workflow.readStale}>
+      <SpecificationNowBlock {...props} projection={projection} />
+    </NowStaleProvider>
+  );
+
+  // A failed refresh keeps the last projection; navigation stays reachable.
+  return readFailure ? (
+    <div className="grid gap-3">
+      {readFailure}
+      {block}
+    </div>
+  ) : (
+    block
+  );
+}
+
+function SpecificationNowBlock({
+  documents,
+  progress,
+  ready,
+  inProgress,
+  stuck,
+  activeWorks = [],
+  attention = [],
+  attentionFailed = false,
+  recentResults = [],
+  fullTaskHref,
+  onOpenTask,
+  onOpenReadyTasks,
+  onOpenDocument,
+  onOpenHistory,
+  onOpenFeedback,
+  documentName,
+  projection,
+}: SpecificationNowProps & { readonly projection: WorkflowActionProjection }) {
+  const { t } = useTranslation();
+  const workflow = useSpecificationWorkflow()!;
+  const specId = workflow.specId;
+  const workspace = useSpecificationWorkspace(specId);
+  const taskGroups = workspace.data?.taskGroups ?? [];
+  // Next follows the Tasks list: read again whenever a Task's group, status or mark, or an open
+  // attempt's state changes in the workspace (§4.6); never polled.
+  const list = useOverviewTaskList(specId, taskListDigestOf({ groups: taskGroups, activeWorks }));
+  const next =
+    list.data !== undefined
+      ? nextWorkOf(list.data, recentResults)
+      : list.isError
+        ? ('failed' as const)
+        : undefined;
+
   const { position } = projection;
   const terminal = position.kind === 'terminal';
   const abandonment = terminal ? position.abandonment : undefined;
+  const phases = terminal ? undefined : phaseBarOf(projection.outline);
   const taskLink = (task: StuckTask) => (
     <Link
       href={fullTaskHref(task.taskId)}
@@ -104,21 +172,39 @@ export function SpecificationNow({
       {task.title ?? task.taskId}
     </Link>
   );
-  // "Active in Tasks": directly under the Task progress at the wait step, else after the position.
-  const activeList =
-    activeWorks && activeWorks.length > 0 ? (
-      <NowActiveWorks works={activeWorks} taskHref={fullTaskHref} onOpenTask={onOpenTask} />
-    ) : null;
-  const waitingContent = (
+  const openFeedback = (item: RecentResult) =>
+    item.subject.kind === 'task'
+      ? // A Task's feedback is on its page (no Overview route opens it).
+        onOpenTask(item.subject.taskId)
+      : onOpenFeedback({ step: item.step.id, attempt: item.attempt });
+
+  const waitingContent = (ownRow: ReactNode | undefined) => (
     <>
       {progress && progress.total > 0 ? (
         <TaskProgress
           progress={progress}
+          {...(phases ? { variant: 'lead' as const } : {})}
           {...(ready ? { ready } : {})}
           {...(inProgress ? { inProgress } : {})}
         />
       ) : null}
-      {activeList}
+      {attentionFailed ? (
+        <InlineNote tone="attention" icon="circle-alert" data-now-attention-unreadable="">
+          {t('workflowExecution.nowGrammar.attentionUnreadable')}
+        </InlineNote>
+      ) : null}
+      <SpecificationWorkGroups
+        specId={specId}
+        activeWorks={activeWorks}
+        attention={attention}
+        next={next}
+        readAt={workspace.dataUpdatedAt}
+        ownRow={ownRow}
+        fullTaskHref={fullTaskHref}
+        onOpenTask={onOpenTask}
+        {...(onOpenReadyTasks ? { onOpenReadyTasks } : {})}
+        onOpenFeedback={openFeedback}
+      />
       {stuck && stuck.length > 0 ? (
         <InlineNote tone="attention" icon="circle-alert" data-now-stuck="">
           {t('taskOverview.stuck.before')}{' '}
@@ -133,6 +219,21 @@ export function SpecificationNow({
       ) : null}
     </>
   );
+  // Away from the wait step the Tasks' open attempts still show, after the step's own lines.
+  const otherWork =
+    position.kind !== 'waiting' && !terminal && (activeWorks.length > 0 || attention.length > 0) ? (
+      <SpecificationWorkGroups
+        specId={specId}
+        activeWorks={activeWorks}
+        attention={attention}
+        next={{ rows: [], count: 0 }}
+        ownPrimary
+        readAt={workspace.dataUpdatedAt}
+        fullTaskHref={fullTaskHref}
+        onOpenTask={onOpenTask}
+        onOpenFeedback={openFeedback}
+      />
+    ) : undefined;
   const terminalText =
     terminal && progress ? terminalSummary(progress, position.outcome, t) : undefined;
   // The step's position is the Now block's step track; the purpose follows the quiet line.
@@ -160,9 +261,21 @@ export function SpecificationNow({
     };
   };
 
-  const block = (
+  const lastCompleted =
+    recentResults.length > 0 ? (
+      <NowLastCompleted
+        items={recentResults}
+        specId={specId}
+        showSubject
+        taskHref={fullTaskHref}
+        onOpenTask={onOpenTask}
+        onOpenFeedback={openFeedback}
+      />
+    ) : undefined;
+
+  return (
     <WorkflowNow
-      subject={{ specId: workflow.specId }}
+      subject={{ specId }}
       projection={projection}
       headingId={SPECIFICATION_NOW_HEADING}
       links={{
@@ -192,11 +305,20 @@ export function SpecificationNow({
       }
       onOpenHistory={onOpenHistory}
       {...(summary ? { summary } : {})}
+      {...(phases
+        ? {
+            phase: {
+              title: projection.outline?.current?.title ?? t('workflowExecution.now.heading'),
+              content: <PhaseBar phases={phases} />,
+            },
+          }
+        : {})}
+      {...(lastCompleted ? { lastCompleted } : {})}
       specification={{
-        specId: workflow.specId,
+        specId,
         ...(workflow.openNewTask ? { onNewTask: workflow.openNewTask } : {}),
         waitingContent,
-        ...(activeList ? { activeWorks: activeList } : {}),
+        ...(otherWork ? { activeWorks: otherWork } : {}),
         ...(abandonment
           ? {
               // One archive icon, on the title; the reason under it, said once.
@@ -209,15 +331,5 @@ export function SpecificationNow({
           : {}),
       }}
     />
-  );
-
-  // A failed refresh keeps the last projection, so Stop, Take over and Return stay reachable.
-  return readFailure ? (
-    <div className="grid gap-3">
-      {readFailure}
-      {block}
-    </div>
-  ) : (
-    block
   );
 }

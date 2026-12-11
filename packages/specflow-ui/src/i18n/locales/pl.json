@@ -2930,19 +2930,6 @@
       "dependenciesRemaining_other": "Pozostało {{count}} zależności",
       "viewDependencies": "Pokaż zależności",
       "activeWorks": {
-        "heading": "Aktywne w zadaniach",
-        "needYou_one": "{{count}} czeka na Ciebie",
-        "needYou_few": "{{count}} czekają na Ciebie",
-        "needYou_many": "{{count}} czeka na Ciebie",
-        "needYou_other": "{{count}} czeka na Ciebie",
-        "showMore_one": "Pokaż {{count}} więcej",
-        "showMore_few": "Pokaż {{count}} więcej",
-        "showMore_many": "Pokaż {{count}} więcej",
-        "showMore_other": "Pokaż {{count}} więcej",
-        "hiddenNeedYou_one": "({{count}} czeka na Ciebie)",
-        "hiddenNeedYou_few": "({{count}} czekają na Ciebie)",
-        "hiddenNeedYou_many": "({{count}} czeka na Ciebie)",
-        "hiddenNeedYou_other": "({{count}} czeka na Ciebie)",
         "attempt": "{{step}} · próba {{attempt}}",
         "state": {
           "working": "Agent pracuje",
@@ -2962,10 +2949,7 @@
           "stopping": "{{duration}}",
           "outcome-unknown": "rozpoczęte {{ago}}",
           "owner-working": "rozpoczęte {{ago}}"
-        },
-        "rowAgent": ". {{agent}}. Otwórz jego sesję",
-        "rowAgentTask": ". {{agent}}. Otwórz zadanie",
-        "rowTask": ". Otwórz zadanie"
+        }
       }
     },
     "blocker": {
@@ -3703,6 +3687,65 @@
       "resultSection": "Wynik",
       "rejectionSection": "Dlaczego wynik odrzucono",
       "loading": "Wczytywanie uwag…"
+    },
+    "nowGrammar": {
+      "groups": {
+        "needs-you": "Czeka na ciebie",
+        "in-progress": "W toku",
+        "next": "Dalej"
+      },
+      "showMore_one": "Pokaż jeszcze {{count}}",
+      "showMore_few": "Pokaż jeszcze {{count}}",
+      "showMore_many": "Pokaż jeszcze {{count}}",
+      "showMore_other": "Pokaż jeszcze {{count}}",
+      "hiddenNeedYou_one": "({{count}} czeka na ciebie)",
+      "hiddenNeedYou_few": "({{count}} czekają na ciebie)",
+      "hiddenNeedYou_many": "({{count}} czeka na ciebie)",
+      "hiddenNeedYou_other": "({{count}} czeka na ciebie)",
+      "allReadyTasks": "Wszystkie gotowe",
+      "readyToStart": "Gotowe do startu",
+      "readyFor": "Gotowe do kroku {{step}}",
+      "readyNextStep": "Gotowe do następnego kroku",
+      "changesRequested": "Poproszono o zmiany",
+      "creatingSession": "Tworzę sesję…",
+      "starting": "Uruchamiam…",
+      "stopAgent": "Zatrzymaj agenta",
+      "checkOutcome": "Sprawdź wynik",
+      "reviewResult": "Przejrzyj wynik",
+      "answerQuestion": "Odpowiedz na pytanie",
+      "finishStep": "Zakończ {{step}}…",
+      "resumeAgent": "Wznów agenta",
+      "takeOver": "Przejmij…",
+      "runWithAgent": "Uruchom agenta",
+      "openSession": "Otwórz sesję",
+      "viewFeedback": "Zobacz uwagi",
+      "waitsForOutcome": "Czeka, aż wynik {{subject}} będzie znany",
+      "checkoutBlocker": "Agenci czekają na czysty checkout",
+      "checkoutFiles_one": "{{count}} plik bez commitu",
+      "checkoutFiles_few": "{{count}} pliki bez commitu",
+      "checkoutFiles_many": "{{count}} plików bez commitu",
+      "checkoutFiles_other": "{{count}} pliku bez commitu",
+      "commitChanges": "Zrób commit zmian…",
+      "lastCompleted": "Ostatnio ukończone",
+      "earlierResults_one": "{{count}} wcześniejszy wynik",
+      "earlierResults_few": "{{count}} wcześniejsze wyniki",
+      "earlierResults_many": "{{count}} wcześniejszych wyników",
+      "earlierResults_other": "{{count}} wcześniejszego wyniku",
+      "hideEarlier": "Ukryj wcześniejsze",
+      "rejectedBy": "Odrzucone przez: {{actor}}",
+      "specification": "Specyfikacja",
+      "phases": {
+        "preparation": "Przygotowanie",
+        "execution": "Realizacja",
+        "finish": "Zakończenie"
+      },
+      "ofTasksDone_one": "z {{count}} zadania ukończone",
+      "ofTasksDone_few": "z {{count}} zadań ukończonych",
+      "ofTasksDone_many": "z {{count}} zadań ukończonych",
+      "ofTasksDone_other": "z {{count}} zadania ukończonych",
+      "attentionUnreadable": "Nie udało się odczytać części spraw, które mogą na ciebie czekać.",
+      "nextUnreadable": "Nie udało się odczytać gotowych zadań.",
+      "allSettled": "Wszystkie zadania rozliczone"
     }
   },
   "taskOverview": {

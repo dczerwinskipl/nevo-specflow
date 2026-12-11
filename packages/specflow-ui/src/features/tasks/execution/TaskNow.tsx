@@ -11,6 +11,12 @@ import { DisclosureToggle } from '../../../shared/actions';
 import { documentGateFix, stepGoal } from './presentation';
 import { WorkflowNow } from './WorkflowNow';
 import type { FeedbackRef } from './feedback/feedbackRef';
+import { refreshFailedOf } from '../../specs/read-model';
+import { useTaskActions } from '../authoring/useTaskAuthoring';
+import { useWorkflowHistory } from './agent/useWorkflowHistory';
+import { historyResultsOf } from './now/lastCompleted';
+import { NowLastCompleted } from './now/NowLastCompleted';
+import { NowStaleProvider } from './now/nowStale';
 
 /** The Task Now block's heading: a link to the Task's decision lands on it (`#` anchor). */
 export const TASK_NOW_HEADING = 'task-workflow-heading';
@@ -96,6 +102,28 @@ export function TaskNow({
 }: TaskNowProps) {
   const { t } = useTranslation();
   const documents = useTaskDocumentOperations(specId, taskId);
+  // The Task's projection read (the page's own query): reads that kept failing make NOW stale (F6).
+  const read = useTaskActions(specId, taskId);
+  const stale = refreshFailedOf({
+    isError: read.isError,
+    hasData: read.data !== undefined,
+    dataUpdatedAt: read.dataUpdatedAt,
+    errorUpdatedAt: read.errorUpdatedAt,
+    ownFailedAt: undefined,
+  });
+  // Last completed (B1): the Task's history under the record rule the workspace applies; a result
+  // that waits for the owner is the step's own row, never a completed one.
+  const history = useWorkflowHistory({ specId, taskId });
+  const { position } = projection;
+  const results = history.data
+    ? historyResultsOf(
+        history.data,
+        { taskId, taskTitle: '' },
+        position.kind === 'awaiting-confirmation'
+          ? { step: position.step.id, attempt: position.attempt.number }
+          : undefined,
+      )
+    : [];
   const goal = stepGoal(projection.position);
   const documentPath = (documentId: string) =>
     resource.documents.find((document) => document.id === documentId)?.path;
@@ -136,56 +164,77 @@ export function TaskNow({
   };
 
   return (
-    <div className="grid gap-3 pb-6 @max-[40rem]/app-content:pb-0" data-task-now="">
-      <WorkflowNow
-        subject={{ specId, taskId }}
-        projection={projection}
-        headingId={TASK_NOW_HEADING}
-        links={{
-          context: () => goToHeading('task-context-heading'),
-          dependencies: () => goToHeading('task-dependencies-heading'),
-          ...(onOpenHistory ? { attempt: onOpenHistory } : {}),
-          ...(onOpenFeedback ? { feedback: onOpenFeedback } : {}),
-          // The agent's paths are checkout-relative; the Task's documents are its folder's.
-          document: (path) => {
-            const document = resource.documents.find((item) => path.endsWith(`/${item.path}`));
-            if (document) {
-              onOpenDocument(document.id);
-            }
+    <NowStaleProvider value={stale}>
+      <div className="grid gap-3 pb-6 @max-[40rem]/app-content:pb-0" data-task-now="">
+        <WorkflowNow
+          subject={{ specId, taskId }}
+          projection={projection}
+          headingId={TASK_NOW_HEADING}
+          links={{
+            context: () => goToHeading('task-context-heading'),
+            dependencies: () => goToHeading('task-dependencies-heading'),
+            ...(onOpenHistory ? { attempt: onOpenHistory } : {}),
+            ...(onOpenFeedback ? { feedback: onOpenFeedback } : {}),
+            // The agent's paths are checkout-relative; the Task's documents are its folder's.
+            document: (path) => {
+              const document = resource.documents.find((item) => path.endsWith(`/${item.path}`));
+              if (document) {
+                onOpenDocument(document.id);
+              }
 
-            return document !== undefined;
-          },
-        }}
-        primaryAction={
-          primary ? (
-            <Button onClick={primary.onPress} disabled={primary.busy}>
-              {primary.label}
-            </Button>
-          ) : undefined
-        }
-        firstStart={{
-          taskId,
-          typeTitle,
-          ...(onCancelTask ? { onCancelTask } : {}),
-          ...(onRemoveTask ? { onRemoveTask } : {}),
-        }}
-        artifactOptions={resource.documents.map((document) => ({
-          value: document.path,
-          label: document.path,
-        }))}
-        gateAction={gateAction}
-        gateDocument={(gate) =>
-          gate.scope.kind === 'task' && gate.scope.taskId === taskId && gate.documentId
-            ? documentPath(gate.documentId)
-            : undefined
-        }
-        {...(goal ? { summary: <TaskGoal key={goal.text} goal={goal} /> } : {})}
-        {...(resource.status === 'on-hold'
-          ? { hold: resource.statusChange?.reason ? { reason: resource.statusChange.reason } : {} }
-          : {})}
-        {...(onOpenHistory ? { onOpenHistory } : {})}
-      />
-      {documents.create.isError ? <RefusalAlert error={documents.create.error} /> : null}
-    </div>
+              return document !== undefined;
+            },
+          }}
+          primaryAction={
+            primary ? (
+              <Button onClick={primary.onPress} disabled={primary.busy}>
+                {primary.label}
+              </Button>
+            ) : undefined
+          }
+          firstStart={{
+            taskId,
+            typeTitle,
+            ...(onCancelTask ? { onCancelTask } : {}),
+            ...(onRemoveTask ? { onRemoveTask } : {}),
+          }}
+          artifactOptions={resource.documents.map((document) => ({
+            value: document.path,
+            label: document.path,
+          }))}
+          gateAction={gateAction}
+          gateDocument={(gate) =>
+            gate.scope.kind === 'task' && gate.scope.taskId === taskId && gate.documentId
+              ? documentPath(gate.documentId)
+              : undefined
+          }
+          {...(goal ? { summary: <TaskGoal key={goal.text} goal={goal} /> } : {})}
+          {...(resource.status === 'on-hold'
+            ? {
+                hold: resource.statusChange?.reason ? { reason: resource.statusChange.reason } : {},
+              }
+            : {})}
+          {...(onOpenHistory ? { onOpenHistory } : {})}
+          {...(results.length > 0
+            ? {
+                lastCompleted: (
+                  <NowLastCompleted
+                    items={results}
+                    specId={specId}
+                    showSubject={false}
+                    {...(onOpenFeedback
+                      ? {
+                          onOpenFeedback: (item) =>
+                            onOpenFeedback({ step: item.step.id, attempt: item.attempt }),
+                        }
+                      : {})}
+                  />
+                ),
+              }
+            : {})}
+        />
+        {documents.create.isError ? <RefusalAlert error={documents.create.error} /> : null}
+      </div>
+    </NowStaleProvider>
   );
 }

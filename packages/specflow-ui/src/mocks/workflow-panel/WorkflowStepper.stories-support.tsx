@@ -330,8 +330,8 @@ function CurrentStep({
           </span>
           <span
             className={cn(
-              'mt-0.5 shrink-0 text-body-sm font-medium',
-              confirm ? 'text-status-attention' : 'text-status-info',
+              'mt-0.5 shrink-0 text-body-sm',
+              confirm ? 'font-medium text-status-attention' : 'text-content-muted',
             )}
           >
             {confirm ? copy.waitingForYou : copy.current}
@@ -563,7 +563,7 @@ export function WorkflowStepper({
   const currentStep = scenario.steps[index]!;
 
   return (
-    <div className="grid min-w-0 gap-5 p-4" data-workflow-stepper="">
+    <div className="grid min-w-0 gap-5" data-workflow-stepper="">
       <div className="grid min-w-0 gap-0.5">
         <Typography as="p" variant="title-sm" className="[overflow-wrap:anywhere]">
           {scenario.workflow.title}

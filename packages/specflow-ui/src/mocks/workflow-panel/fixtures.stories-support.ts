@@ -93,9 +93,8 @@ export interface PanelScenario {
 }
 
 const you: Actor = { kind: 'you' };
-const dominik: Actor = { kind: 'person', name: 'dominik' };
-const claude: Actor = { kind: 'agent', name: 'Claude Code · Opus 5.5' };
-const codex: Actor = { kind: 'agent', name: 'Codex · GPT-5.5' };
+const claude: Actor = { kind: 'agent', name: 'Claude Code' };
+const codex: Actor = { kind: 'agent', name: 'Codex' };
 
 const toEnd = (label: string, tone: Tone = 'success'): ResultView => ({
   label,
@@ -145,7 +144,7 @@ const taskSimple: PanelScenario = {
       {
         attempt: 1,
         result: to('Design approved', 'Implementation', 'next', 'success'),
-        actor: dominik,
+        actor: you,
         ago: [2, 'day'],
       },
     ]),
@@ -218,7 +217,7 @@ function taskRework(held?: Held): PanelScenario {
           {
             attempt: 1,
             result: to('Changes requested', 'Implementation', 'back', 'attention'),
-            actor: dominik,
+            actor: you,
             ago: [3, 'hour'],
           },
         ],
@@ -244,7 +243,14 @@ const taskConfirm: PanelScenario = {
   ...taskSimple,
   currentId: 'review',
   steps: [
-    taskSimple.steps[0]!,
+    design([
+      {
+        attempt: 1,
+        result: to('Design approved', 'Implementation', 'next', 'success'),
+        actor: you,
+        ago: [4, 'day'],
+      },
+    ]),
     {
       ...taskSimple.steps[1]!,
       state: 'done',
@@ -271,7 +277,7 @@ const taskConfirm: PanelScenario = {
         {
           attempt: 1,
           result: to('Changes requested', 'Implementation', 'back', 'attention'),
-          actor: dominik,
+          actor: you,
           ago: [2, 'day'],
         },
       ],
@@ -339,7 +345,7 @@ const taskLongNames: PanelScenario = (() => {
         kind: 'sent-back',
         result: 'Changes requested by the reviewer',
         from: long.review,
-        ago: [28, 'day'],
+        ago: [3, 'hour'],
       },
       returnTargets: [
         { step: 'design', title: long.design, feedback: 'optional' },
@@ -534,7 +540,10 @@ function specReviewBranch(definition: boolean): PanelScenario {
     base.steps[0]!,
     base.steps[1]!,
     base.steps[2]!,
-    { ...base.steps[3]!, attempts: base.steps[3]!.attempts.slice(0, 1) },
+    {
+      ...base.steps[3]!,
+      attempts: [{ ...base.steps[3]!.attempts[0]!, ago: [2, 'hour'] }],
+    },
     {
       ...specStep('review-breakdown', 'Review the breakdown', 'current', []),
       goal: SPEC_DEFINITION['review-breakdown']!.goal,

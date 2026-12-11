@@ -14,7 +14,7 @@ const meta = {
   parameters: { layout: 'fullscreen', chromatic: { disableSnapshot: true }, a11y: { test: 'off' } },
   args: { scenario: 'task-simple', panel: true },
   argTypes: {
-    screen: { control: 'inline-radio', options: [undefined, 'spec', 'task', 'sessions'] },
+    screen: { control: 'inline-radio', options: [undefined, 'spec', 'task', 'sessions', 'tasks'] },
     day: { control: 'inline-radio', options: ['ordinary', 'busy'] },
     scenario: { control: 'select', options: SCENARIOS },
     held: {
@@ -87,9 +87,28 @@ export const SpecOrdinaryDayPolish: Story = {
   ...capture,
   args: { scenario: 'spec-waiting', panel: false, day: 'ordinary', locale: 'pl' },
 };
+/** Variant B (owner decision F2): the Overview in one column, Secondary's sections after Main. */
+export const SpecOrdinaryDayOneColumn: Story = {
+  ...capture,
+  args: { scenario: 'spec-waiting', panel: false, day: 'ordinary', oneColumn: true },
+};
+export const SpecBusyOneColumn: Story = {
+  ...capture,
+  args: { scenario: 'spec-waiting', panel: false, day: 'busy', oneColumn: true },
+};
+export const SpecOrdinaryDayDark: Story = {
+  ...capture,
+  globals: { theme: 'dark' },
+  args: { scenario: 'spec-waiting', panel: false, day: 'ordinary' },
+};
 export const SpecBeforeTasks: Story = {
   ...capture,
-  args: { scenario: 'spec-review-branch', panel: false, definition: true },
+  args: { scenario: 'spec-review-branch', panel: false },
+};
+/** The Tasks page: the same group header and row as the Overview's Tasks section. */
+export const TasksPageOrdinary: Story = {
+  ...capture,
+  args: { scenario: 'spec-waiting', screen: 'tasks', panel: false },
 };
 /** The Task screen, ordinary day: the agent works on Implementation. */
 export const TaskScreenOrdinary: Story = {
@@ -117,11 +136,6 @@ export const SessionsFilteredByTask: Story = {
 
 /** The Specification at the wait step, with what today's reads carry. */
 export const SpecWaiting: Story = { ...capture, args: { scenario: 'spec-waiting' } };
-/** The same with the definition read (G3): goals and results of the steps the run is not at. */
-export const SpecWaitingWithDefinition: Story = {
-  ...capture,
-  args: { scenario: 'spec-waiting', definition: true },
-};
 export const SpecWaitingReturnDialog: Story = {
   ...capture,
   args: { scenario: 'spec-waiting', returnOpen: true },
@@ -129,8 +143,5 @@ export const SpecWaitingReturnDialog: Story = {
 /** Reached by the owner's return from the wait: Break the solution down, attempt 3. */
 export const SpecByReturn: Story = { ...capture, args: { scenario: 'spec-by-return' } };
 /** One step, three results (branching). */
-export const SpecReviewBranch: Story = {
-  ...capture,
-  args: { scenario: 'spec-review-branch', definition: true },
-};
+export const SpecReviewBranch: Story = { ...capture, args: { scenario: 'spec-review-branch' } };
 export const SpecPolish: Story = { ...capture, args: { scenario: 'spec-waiting', locale: 'pl' } };

@@ -203,6 +203,21 @@ function tasksOf(day: Day): readonly DayTask[] {
 
 export const dayTasks = tasksOf;
 
+/** A Task's title by its key (rows name the Task they wait for, never its id). */
+export function titleOf(key: string | undefined): string {
+  return tasksOf('ordinary').find((task) => task.key === key)?.title ?? key ?? '';
+}
+
+/** A question asked in a Session started from t-04's page (associated, not an attempt). */
+export const TASK_QUESTION: DaySession = {
+  id: 's6',
+  title: 'Should the session cookie be SameSite=Lax or Strict for the callback?',
+  kind: 'task',
+  taskKey: 't-04',
+  provider: 'codex',
+  ago: [4, 'day'],
+};
+
 /** Drafts the breakdown produced (the Specification before its Tasks are approved). */
 export function draftTasks(): readonly DayTask[] {
   return tasksOf('ordinary').map((task) => ({ ...task, state: 'draft' as const, step: 'Design' }));
@@ -294,16 +309,7 @@ export function daySessions(day: Day): readonly DaySession[] {
 export function allSessions(): readonly DaySession[] {
   const all: DaySession[] = [
     ...daySessions('ordinary'),
-    {
-      id: 's6',
-      title: FOCUS.title,
-      kind: 'task',
-      taskKey: 't-04',
-      step: 'Design',
-      attempt: 1,
-      provider: 'claude',
-      ago: [2, 'day'],
-    },
+    TASK_QUESTION,
     {
       id: 's7',
       title: 'Session table migration',
@@ -351,6 +357,7 @@ export interface DayCopy {
   readonly overview: string;
   readonly tasks: string;
   readonly allTasks: string;
+  readonly filterTasks: string;
   readonly newTask: string;
   readonly sessions: string;
   readonly allSessions: string;
@@ -424,11 +431,11 @@ const en: DayCopy = {
   state: (task) =>
     ({
       'agent-working': 'Agent working',
-      'changes-requested': 'Changes requested · continue',
+      'changes-requested': 'Changes requested',
       'awaiting-confirmation': 'Result waits for your confirmation',
       'waiting-answer': 'Waiting for your answer',
       ready: 'Ready to start',
-      'waiting-deps': `Waiting for ${task.waitingFor ?? ''}`,
+      'waiting-deps': `Waiting for ${titleOf(task.waitingFor)}`,
       'cannot-start': 'Cannot start: a context entry is missing',
       draft: 'Draft · needs approval',
       done: 'Done',
@@ -436,6 +443,7 @@ const en: DayCopy = {
   overview: 'Overview',
   tasks: 'Tasks',
   allTasks: 'All tasks',
+  filterTasks: 'Filter tasks',
   newTask: 'New task',
   sessions: 'Sessions',
   allSessions: 'All sessions',
@@ -448,9 +456,9 @@ const en: DayCopy = {
     started: 'In progress',
     cannotStart: 'Cannot start',
     ready: 'Ready to start',
-    waiting: 'Waiting for other tasks',
+    waiting: 'Waiting',
     done: 'Done',
-    drafts: 'Drafts',
+    drafts: 'Needs approval',
   },
   needsYou: 'Needs you',
   inProgress: 'In progress',
@@ -510,11 +518,11 @@ const pl: DayCopy = {
   state: (task) =>
     ({
       'agent-working': 'Agent pracuje',
-      'changes-requested': 'Poproszono o zmiany · kontynuuj',
+      'changes-requested': 'Poproszono o zmiany',
       'awaiting-confirmation': 'Wynik czeka na twoje zatwierdzenie',
       'waiting-answer': 'Czeka na twoją odpowiedź',
       ready: 'Gotowe do startu',
-      'waiting-deps': `Czeka na ${task.waitingFor ?? ''}`,
+      'waiting-deps': `Czeka na: ${titleOf(task.waitingFor)}`,
       'cannot-start': 'Nie może wystartować: brak wpisu kontekstu',
       draft: 'Szkic · wymaga zatwierdzenia',
       done: 'Wykonane',
@@ -522,6 +530,7 @@ const pl: DayCopy = {
   overview: 'Przegląd',
   tasks: 'Zadania',
   allTasks: 'Wszystkie zadania',
+  filterTasks: 'Filtruj zadania',
   newTask: 'Nowe zadanie',
   sessions: 'Sesje',
   allSessions: 'Wszystkie sesje',
@@ -534,9 +543,9 @@ const pl: DayCopy = {
     started: 'W toku',
     cannotStart: 'Nie może wystartować',
     ready: 'Gotowe do startu',
-    waiting: 'Czekają na inne zadania',
+    waiting: 'Czekają',
     done: 'Wykonane',
-    drafts: 'Szkice',
+    drafts: 'Do zatwierdzenia',
   },
   needsYou: 'Czeka na ciebie',
   inProgress: 'W toku',

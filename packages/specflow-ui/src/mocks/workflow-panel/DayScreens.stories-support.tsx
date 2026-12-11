@@ -6,6 +6,7 @@ import {
   Icon,
   InformationList,
   SegmentedControl,
+  TextInput,
   Typography,
   cn,
   hitAreaBlockClassName,
@@ -19,9 +20,10 @@ import { SessionProviderIcon } from '../../features/sessions/shared/SessionProvi
 import { useCopy, type Copy } from './copy.stories-support';
 import {
   FOCUS,
-  SPEC,
+  TASK_QUESTION,
   allSessions,
   dayTasks,
+  seconds,
   daySessions,
   draftTasks,
   useDayCopy,
@@ -145,9 +147,12 @@ export function WorkRow({
           <a
             href="#task"
             onClick={(event) => event.preventDefault()}
-            className="line-clamp-2 w-fit text-body-md font-medium text-content-primary underline-offset-2 [overflow-wrap:anywhere] hover:underline"
+            className={cn(
+              'w-fit text-body-md font-medium text-content-primary underline-offset-2 [overflow-wrap:anywhere] hover:underline',
+              hitAreaBlockClassName,
+            )}
           >
-            {title}
+            <span className="line-clamp-2">{title}</span>
           </a>
         ) : null}
         <span
@@ -391,7 +396,10 @@ function LastCompleted({
           count ? (
             <button
               type="button"
-              className="inline-flex items-center gap-1 font-medium text-content-link"
+              className={cn(
+                'inline-flex items-center gap-1 font-medium text-content-link',
+                hitAreaBlockClassName,
+              )}
             >
               {d.earlierResults(count)}
               <Icon name="chevron-down" size="sm" aria-hidden="true" />
@@ -694,9 +702,34 @@ function TaskGroup({
   );
 }
 
-function TasksSection({ tasks }: { readonly tasks: readonly DayTask[] }) {
+/** The groups of the Tasks (Overview section and Tasks page alike), in the Tasks page's order. */
+function TaskGroups({
+  tasks,
+  doneCollapsed = true,
+}: {
+  readonly tasks: readonly DayTask[];
+  readonly doneCollapsed?: boolean;
+}) {
   const d = useDayCopy();
   const of = (...states: DayTask['state'][]) => tasks.filter((task) => states.includes(task.state));
+
+  return (
+    <div className="grid min-w-0 gap-1">
+      <TaskGroup label={d.groups.drafts} tasks={of('draft')} />
+      <TaskGroup
+        label={d.groups.started}
+        tasks={of('waiting-answer', 'awaiting-confirmation', 'agent-working', 'changes-requested')}
+      />
+      <TaskGroup label={d.groups.ready} tasks={of('ready')} />
+      <TaskGroup label={d.groups.cannotStart} tasks={of('cannot-start')} />
+      <TaskGroup label={d.groups.waiting} tasks={of('waiting-deps')} />
+      <TaskGroup label={d.groups.done} tasks={of('done')} collapsed={doneCollapsed} />
+    </div>
+  );
+}
+
+function TasksSection({ tasks }: { readonly tasks: readonly DayTask[] }) {
+  const d = useDayCopy();
 
   return (
     <WorkspaceSection aria-labelledby="mock-tasks" className={workspaceSectionDivider}>
@@ -708,22 +741,7 @@ function TasksSection({ tasks }: { readonly tasks: readonly DayTask[] }) {
         viewAll={{ label: d.allTasks, onPress: () => undefined }}
         add={{ label: d.newTask, onPress: () => undefined }}
       />
-      <div className="grid min-w-0 gap-1">
-        <TaskGroup
-          label={d.groups.started}
-          tasks={of(
-            'waiting-answer',
-            'awaiting-confirmation',
-            'agent-working',
-            'changes-requested',
-          )}
-        />
-        <TaskGroup label={d.groups.cannotStart} tasks={of('cannot-start')} />
-        <TaskGroup label={d.groups.drafts} tasks={of('draft')} />
-        <TaskGroup label={d.groups.ready} tasks={of('ready')} />
-        <TaskGroup label={d.groups.waiting} tasks={of('waiting-deps')} />
-        <TaskGroup label={d.groups.done} tasks={of('done')} collapsed />
-      </div>
+      <TaskGroups tasks={tasks} />
     </WorkspaceSection>
   );
 }
@@ -731,15 +749,25 @@ function TasksSection({ tasks }: { readonly tasks: readonly DayTask[] }) {
 /* ---------------------------------------------------------------------------------------------- */
 /* Sessions                                                                                        */
 
-function SessionRow({ session }: { readonly session: DaySession }) {
+function SessionRow({
+  session,
+  own = false,
+}: {
+  readonly session: DaySession;
+  /** On its own Task's screen: the Task is implied, the step names the row. */
+  readonly own?: boolean;
+}) {
   const d = useDayCopy();
   const copy = useCopy();
-  const kind =
-    session.kind === 'task'
-      ? `${d.kind.task} ${session.taskKey ?? ''}`
+  const kind = own
+    ? undefined
+    : session.kind === 'task'
+      ? d.kind.task
       : session.kind === 'specification'
         ? d.kind.specification
         : d.kind.adHoc;
+  const named = own && session.step !== undefined;
+  const title = named ? `${session.step} · ${d.attempt(session.attempt ?? 1)}` : session.title;
 
   return (
     <li>
@@ -757,19 +785,21 @@ function SessionRow({ session }: { readonly session: DaySession }) {
         </span>
         <span className="grid min-w-0 gap-0.5">
           <span className="line-clamp-2 text-body-md font-medium text-content-primary [overflow-wrap:anywhere] group-hover:underline">
-            {session.title}
+            {title}
           </span>
           <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 text-body-sm text-content-muted">
-            <span className="font-medium text-content-secondary">{kind}</span>
+            {kind ? <span className="font-medium text-content-secondary">{kind}</span> : null}
             {[
-              session.step && session.kind !== 'specification' ? session.step : undefined,
-              session.attempt && session.attempt > 1 ? d.attempt(session.attempt) : undefined,
+              session.step && session.kind !== 'specification' && !own ? session.step : undefined,
+              session.attempt && session.attempt > 1 && !named
+                ? d.attempt(session.attempt)
+                : undefined,
               PROVIDER[session.provider],
               copy.ago(session.ago),
             ]
               .filter(Boolean)
-              .map((part) => (
-                <span key={part}>{`· ${part}`}</span>
+              .map((part, index) => (
+                <span key={part}>{kind || index > 0 ? `· ${part}` : part}</span>
               ))}
             {session.attention ? (
               <span className="inline-flex items-center gap-1 text-status-attention">
@@ -794,7 +824,57 @@ function SessionRow({ session }: { readonly session: DaySession }) {
   );
 }
 
-function SessionsSection({ sessions }: { readonly sessions: readonly DaySession[] }) {
+/** The Sessions of a subject's agent attempts (and the running one), newest first. */
+export function attemptSessions(panel: PanelScenario): DaySession[] {
+  const task = panel.subject === 'task';
+  const row = (
+    step: string,
+    attempt: number,
+    name: string,
+    ago: DaySession['ago'],
+    active = false,
+  ): DaySession => ({
+    id: `${step}-${attempt}`,
+    title: task ? panel.subjectTitle : step,
+    kind: task ? 'task' : 'specification',
+    ...(task ? { taskKey: FOCUS.key } : {}),
+    step,
+    attempt,
+    provider: name.startsWith('Codex') ? 'codex' : 'claude',
+    ago,
+    active,
+  });
+  const rows = panel.steps.flatMap((step) =>
+    step.attempts.flatMap((attempt) =>
+      attempt.actor.kind === 'agent'
+        ? [row(step.title, attempt.attempt, attempt.actor.name, attempt.ago)]
+        : [],
+    ),
+  );
+  const current = panel.steps.find((step) => step.id === panel.currentId)!;
+  const { actor } = panel.current;
+  if (actor?.kind === 'agent') {
+    rows.push(
+      row(
+        current.title,
+        panel.current.attempt ?? 1,
+        actor.name,
+        panel.current.since ?? [1, 'minute'],
+        panel.current.status === 'working',
+      ),
+    );
+  }
+
+  return rows.sort((a, b) => seconds(a.ago) - seconds(b.ago));
+}
+
+function SessionsSection({
+  sessions,
+  own = false,
+}: {
+  readonly sessions: readonly DaySession[];
+  readonly own?: boolean;
+}) {
   const d = useDayCopy();
 
   return (
@@ -808,7 +888,7 @@ function SessionsSection({ sessions }: { readonly sessions: readonly DaySession[
       />
       <ul className="grid min-w-0">
         {sessions.map((session) => (
-          <SessionRow key={session.id} session={session} />
+          <SessionRow key={session.id} session={session} own={own} />
         ))}
       </ul>
     </WorkspaceSection>
@@ -959,7 +1039,11 @@ function Identity({
   );
 }
 
-export function SpecOverview({
+/**
+ * The Overview's Main under the identity: NOW, Sessions, Tasks. The identity and Secondary are the
+ * production ones (the mock runs inside the production Overview).
+ */
+export function SpecOverviewMain({
   day,
   panel,
   onOpenWorkflow,
@@ -968,7 +1052,6 @@ export function SpecOverview({
   readonly panel: PanelScenario;
   readonly onOpenWorkflow: () => void;
 }) {
-  const d = useDayCopy();
   const copy = useCopy();
   const wait = panel.currentId === 'wait-for-tasks';
   const drafts = panel.currentId === 'review-breakdown';
@@ -979,77 +1062,74 @@ export function SpecOverview({
     .map((_step, position) =>
       position < index ? 'done' : position === index ? 'current' : 'future',
     ) as ('done' | 'current' | 'future')[];
+  // Before the Tasks run, the Specification's own attempts are its Sessions.
+  const sessions = wait ? daySessions(day) : attemptSessions(panel).slice(0, 4);
+  const finished = panel.steps
+    .flatMap((step) => step.attempts.map((attempt) => ({ step: step.title, ...attempt })))
+    .sort((a, b) => seconds(a.ago) - seconds(b.ago));
+  const latest = finished[0];
 
   return (
     <div className="grid min-w-0">
-      <Identity
-        title={SPEC.title}
-        label={
-          <>
-            <Icon name="book-open" size="sm" aria-hidden="true" />
-            {d.specLabel}
-          </>
-        }
-        summary={SPEC.summary}
+      {wait ? (
+        <SpecNowWait day={day} onOpenWorkflow={onOpenWorkflow} />
+      ) : (
+        <StepNow
+          panel={panel}
+          phase={<PhaseTrack prep={prep} exec="future" current="preparation" />}
+          {...(latest
+            ? {
+                last: {
+                  title: latest.step,
+                  result: latest.result.label,
+                  tone: latest.result.tone === 'attention' ? 'attention' : 'success',
+                  parts: [
+                    latest.actor.kind === 'agent' ? latest.actor.name : copy.you,
+                    copy.ago(latest.ago),
+                  ],
+                },
+              }
+            : {})}
+          onOpenWorkflow={onOpenWorkflow}
+        />
+      )}
+      <SessionsSection sessions={sessions} />
+      <TasksSection tasks={tasks} />
+    </div>
+  );
+}
+
+/** The Tasks page body: the same group header and row as the Overview's Tasks section. */
+export function TasksPage({ day }: { readonly day: Day }) {
+  const d = useDayCopy();
+  const tasks = dayTasks(day);
+  const done = tasks.filter((task) => task.state === 'done').length;
+
+  return (
+    <div className="grid min-w-0 gap-4">
+      <Typography as="h1" variant="title-lg">
+        {d.tasks}
+      </Typography>
+      <TextInput
+        aria-label={d.filterTasks}
+        placeholder={d.filterTasks}
+        className="w-full max-w-xl"
       />
-      <TwoColumns
-        main={
-          <>
-            {wait ? (
-              <SpecNowWait day={day} onOpenWorkflow={onOpenWorkflow} />
-            ) : (
-              <StepNow
-                panel={panel}
-                phase={<PhaseTrack prep={prep} exec="future" current="preparation" />}
-                last={
-                  drafts
-                    ? {
-                        title: 'Break the solution down',
-                        result: d.approvedDrafts,
-                        tone: 'neutral',
-                        parts: ['Claude Code', copy.ago([2, 'hour'])],
-                      }
-                    : {
-                        title: 'Waiting for tasks',
-                        result: copy
-                          .returnedBy(copy.you, 'Waiting for tasks')
-                          .replace(/^[^:]+: /, ''),
-                        tone: 'attention',
-                        parts: [copy.ago([1, 'hour'])],
-                      }
-                }
-                onOpenWorkflow={onOpenWorkflow}
-              />
-            )}
-            <SessionsSection sessions={daySessions(day)} />
-            <TasksSection tasks={tasks} />
-          </>
-        }
-        side={
-          <>
-            <SideSection
-              id="mock-docs"
-              title={d.documents}
-              icon={productIcons.document.collection}
-              count={3}
-              viewAll={d.allDocuments}
-              add={d.newDocument}
-            >
-              <ul className="grid">
-                <FileRow name="specification.md" />
-                <FileRow name="requirements.md" />
-                <FileRow name="solution.md" />
-              </ul>
-            </SideSection>
-            <SideSection id="mock-details" title={d.details} icon="info">
-              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-body-sm">
-                <dt className="text-content-muted">{copy.workflow}</dt>
-                <dd className="text-content-secondary">{panel.workflow.title}</dd>
-              </dl>
-            </SideSection>
-          </>
-        }
-      />
+      <WorkspaceSection aria-labelledby="mock-tasks-page">
+        <WorkspaceSection.Header
+          id="mock-tasks-page"
+          headingTag="h2"
+          title={d.tasks}
+          icon={productIcons.task.collection}
+          count={`${done} ${d.tasksDoneRest(tasks.length)}`}
+          actions={
+            <Button size="sm" variant="secondary" leadingIcon="plus">
+              {d.newTask}
+            </Button>
+          }
+        />
+        <TaskGroups tasks={tasks} doneCollapsed={false} />
+      </WorkspaceSection>
     </div>
   );
 }
@@ -1068,7 +1148,9 @@ export function TaskScreen({
     .flatMap((step) => step.attempts.map((attempt) => ({ step: step.title, ...attempt })))
     .sort((a, b) => toS(a.ago) - toS(b.ago));
   const latest = finished[0];
-  const sessions = allSessions().filter((session) => session.taskKey === FOCUS.key);
+  const sessions = [...attemptSessions(panel), TASK_QUESTION].sort(
+    (a, b) => seconds(a.ago) - seconds(b.ago),
+  );
 
   return (
     <div className="grid min-w-0">
@@ -1122,7 +1204,7 @@ export function TaskScreen({
                 : {})}
               onOpenWorkflow={onOpenWorkflow}
             />
-            <SessionsSection sessions={sessions} />
+            <SessionsSection sessions={sessions} own />
           </>
         }
         side={

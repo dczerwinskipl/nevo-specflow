@@ -243,8 +243,6 @@ export interface MockAppProps {
   readonly services: MockServicesOptions;
   readonly locale?: AppLocale;
   readonly nav?: NavKey;
-  /** The Specification the navigation names (another mock's fixture). */
-  readonly specTitle?: string;
   readonly children: () => ReactNode;
 }
 
@@ -253,7 +251,6 @@ export function MockApp({
   services,
   locale = 'en',
   nav: initialNav = 'overview',
-  specTitle = SPEC_TITLE,
   children,
 }: MockAppProps) {
   const [nav, setNav] = useState<NavKey>(initialNav);
@@ -290,7 +287,12 @@ export function MockApp({
                     navigationTitle: 'Specification navigation',
                     closeNavigation: 'Close navigation',
                   }}
-                  navigation={<MockNavigation current={nav} title={specTitle} />}
+                  navigation={
+                    <MockNavigation
+                      current={nav}
+                      title={services.scenario === 'long-names' ? SPEC_TITLE : SPEC_TITLE}
+                    />
+                  }
                 >
                   <RouterProvider router={setup.router as never} />
                 </AppShell>

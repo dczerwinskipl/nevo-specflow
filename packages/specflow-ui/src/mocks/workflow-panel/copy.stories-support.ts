@@ -173,7 +173,7 @@ const en: Copy = {
 
 const pl: Copy = {
   locale: 'pl',
-  panelTitle: 'Proces',
+  panelTitle: 'Przepływ pracy',
   stepOf: (index, total) => `Krok ${index} z ${total}`,
   current: 'Bieżący',
   waitingForYou: 'Czeka na ciebie',
@@ -218,7 +218,7 @@ const pl: Copy = {
   history: 'Historia wykonania',
   historyHelp: 'Każde podejście i powrót, z uwagami',
   details: 'Szczegóły definicji',
-  detailsWorkflow: 'Proces',
+  detailsWorkflow: 'Przepływ pracy',
   detailsVersion: 'Wersja',
   detailsRevision: 'Rewizja',
   detailsStepIds: 'Identyfikatory kroków',
@@ -232,7 +232,7 @@ const pl: Copy = {
   backTo: (target) => `Wróć do: ${target}`,
   overview: 'Przegląd',
   now: 'Teraz',
-  workflow: 'Proces',
+  workflow: 'Przepływ pracy',
   inProgress: 'W toku',
   needsYou: 'Czeka na ciebie',
   finishStep: 'Zakończ krok',

@@ -61,12 +61,12 @@ One column keeps that order with Secondary last. **Tasks**, **Sessions** and **D
 keep their place: an empty one is its header and the design system's inline empty state
 (`EmptyState variant="inline"`). While Now leads with Commit changes… (uncommitted files keep a run
 with an agent waiting), the Repository block's Commit is a secondary button, so the page has one
-primary action (F7).
+primary action.
 Every section header is the one shared section header: the icon, the title, the count only where
 the total is exact, a quiet **All …** link when a full view exists, the add operation as a `+` icon
 button named by its tooltip, and an overflow menu only for other operations. Its controls keep their
 visual size and reach the 44 px touch target by their hit area.
-There is no Requires attention section while Now shows (Q2 = A): its items are Now's own rows,
+There is no Requires attention section while Now shows: its items are Now's own rows,
 placed by one rule ([Attention in Now](#attention-in-now)). Without a workflow's Now (no project
 workflow) the attention items keep their Requires attention section.
 
@@ -101,14 +101,14 @@ dashboard configuration). The Overview renders what the reads deliver.
   neutral), waiting or blocked (the track), then cancelled and ended (muted); above 24 Tasks one
   continuous stacked bar of the same colours; one image named by its summary ("1 of 11 tasks done:
   1 in progress, 2 ready to start, 7 waiting, 1 cancelled"). With phase facts (the projection's
-  `outline.current` and exactly one `wait` step among `outline.steps`, O4 = D) the step's title is
+  `outline.current` and exactly one `wait` step among `outline.steps`) the step's title is
   Now's heading and a **phase bar** replaces the step track: one short segment per step declared
   before the wait step (Preparation), one wide segment for the wait step (Execution), one short
   segment per step after it (Finish); done steps green, the current one blue, steps to come the empty
   track, by declared position (definition position, not progress); Preparation, Execution and Finish
   under it, the current phase highlighted. Widths are emphasis only. The bar is one image named by
   the step's position and the current phase ("Step 6 of 7: Implement · Execution"). At the wait step the Task
-  progress then leads with the done count as a large number ("**6** of 16 tasks done", F8: "1 in
+  progress then leads with the done count as a large number ("**6** of 16 tasks done", then "1 in
   progress · 4 ready to start" before the rest of the line). Without phase facts (no current step,
   or not exactly one wait step) Now keeps the "Now" heading, the step track and the Task progress as
   above; a terminal run has no phase bar.
@@ -172,7 +172,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   control is never filled. Away from the wait step the Specification step keeps its own actions (the
   page's primary) and the Tasks' open attempts follow its lines as Needs you and In progress.
 
-  **Last completed** closes Now (B1): the newest completed result of the Specification or one of its
+  **Last completed** closes Now: the newest completed result of the Specification or one of its
   Tasks (the workspace's `recentResults`), its outcome ("Ready for review"; a rejection reads
   "Rejected by ‹person›", a `fail` result in the attention tone) and "subject · step · actor ·
   time"; **Open session** and **View feedback** only when they exist (View feedback opens the one
@@ -192,7 +192,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   without a reload. These reads are quiet: only the owner's own Refresh shows
   "Refreshing…", and only reads that keep failing (two in a row) say so: one notice, "Shown as read
   ‹time ago›" ("moments ago" under a minute), that the Runtime did not answer the last refresh, and "Commands are off until the page
-  is read again", with Retry; a failed Refresh says it at once. While it says so (F6), and while
+  is read again", with Retry; a failed Refresh says it at once. While it says so, and while
   Now's own workflow read fails twice in a row, every state-changing Now command is disabled in
   place, points at that notice as its reason (`aria-describedby`), none is the primary, and
   navigation (Open session, Review result, the Task links) stays live; one failed read changes
@@ -252,7 +252,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   The `sessions_disabled` case uses the shared [Sessions-off guidance](specification-sessions.md#states)
   naming project policy and how a project maintainer enables it; it remains distinct from a
   forbidden action or failed read.
-- <a id="attention-in-now"></a>**Attention in Now** (Q2 = A, implementation spec §5.4a) — the
+- <a id="attention-in-now"></a>**Attention in Now** — the
   workspace's attention items are unchanged; Now places each by one rule
   (`attentionPlacementOf`, `@nevo/specflow-contracts`): an item is its own **Needs you** row only
   when it blocks every way forward for its subject until a person acts, agent and manual start
@@ -270,7 +270,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   Review tasks (the Tasks page filtered to the blocking Tasks), Edit context and Edit dependencies
   (the Task's section), Review new revision, Cancel task, Open task, Resume (a held Task, at once,
   busy while it runs), Return to an earlier step, Answer (an ad hoc Session). Actions without a UI
-  of their own yet (project settings, archetype configuration) have no button: the reason says what
+  of their own (project settings, archetype configuration) have no button: the reason says what
   is needed. A source that cannot answer says so in Now ("Some items that may need you could not be
   read"), never an empty Needs you. The Specification-level `tasks-stuck` item states the
   intervention ("Resolve 2 blocking tasks"); Now's note carries the diagnosis. A Task on hold is a

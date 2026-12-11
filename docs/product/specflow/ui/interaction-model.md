@@ -438,7 +438,7 @@ brief sent, View feedback). An **icon action** (`IconButton`, or a header action
 a Session is an icon action that shows its label from the split width (`labelWhenWide`), so it
 never competes with Continue or Start.
 
-**One primary per page** (T3). A NOW surface fills at most one button, chosen by one rule over its
+**One primary per page**. A NOW surface fills at most one button, chosen by one rule over its
 rows in order (Needs you, the checkout blocker's Commit changes…, In progress, Next; see
 [Specification Overview](specification-overview.md#sections-and-order)); a row without an available
 command passes it on. **A disabled control is never filled**: while the page is stale, or an agent's

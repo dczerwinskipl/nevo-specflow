@@ -122,7 +122,7 @@ In reading order:
    context entry · See Context; dependencies that can never finish). Dependencies still to finish
    are the readiness lead above, not a second line. An awaited process artifact is
    one neutral line.
-6. **Last completed** (B1, both screens, one component, after the actions): under a divider, the
+6. **Last completed** (both screens, one component, after the actions): under a divider, the
    label "Last completed", then the newest completed result: its outcome as the title ("Ready for
    review"; a rejection reads "Rejected by ‹person›", never as done; a `fail` result in the
    attention tone) and one facts line "step · actor · time" (on the Overview "subject · step · actor
@@ -161,7 +161,7 @@ In reading order:
    history is the page header's Activity history. A lifecycle main action (Approve, Resume) replaces
    the workflow actions and is not repeated in the header.
 
-**Rows and the step's own Now** (T3, see
+**Rows and the step's own Now** (see
 [Specification Overview](specification-overview.md#sections-and-order)): the Overview's work groups
 (Needs you / In progress / Next) are rows of one component: a state mark, the subject, one facts line
 "step · state · time", the agent's executor line and the row's commands beside it, each the existing
@@ -175,7 +175,7 @@ Overview and the main action of its own Now. **One primary** per page: none whil
 or an agent's outcome is unknown (Check outcome is then a secondary button); a disabled control is
 never filled.
 
-**Stale** (F6): when the subject's projection read fails twice in a row (counted from the last good
+**Stale**: when the subject's projection read fails twice in a row (counted from the last good
 read, never by the data's age), or the owner's own Refresh failed, while the last projection is
 shown, every state-changing Now command (Start, Finish step, Confirm, Reject, Stop agent, Resume
 agent, Take over, Check outcome, Re-evaluate wait) is disabled in place, points at the page's notice
@@ -311,7 +311,7 @@ Task history opens beside the page as the workspace's Secondary.
   is left out.
 - **Notes.** The agent notes about this Task ([Notes](specification-notes.md#task-notes)); hidden
   while it has none.
-- **Repository.** The Specification's checkout, where the Task's work is uncommitted (B2).
+- **Repository.** The Specification's checkout, where the Task's work is uncommitted.
 
 - **Placement.** Structured facts are edited where they are read, in these sections (no edit mode);
   documents open in the **Secondary** editor, several as tabs. On Narrow a document is a pushed page
@@ -903,12 +903,12 @@ their line (under it on a narrow phone):
 - the owner **returned** the work before the next step started: "Handed off to: Review" and
   "Returned to Implementation"; returned during the attempt: "Returned to Implementation";
 - the attempt **completed the workflow**: "Task workflow completed" (or Specification, or
-  abandoned), only in that attempt's Session, and the ways on (spec §5.7): **Open the
+  abandoned), only in that attempt's Session, and the ways on: **Open the
   Specification** first, the one bordered (secondary) button of the records since nothing waits
   here, then **Open the Task** as a link; a Specification's attempt has Open the Specification
   only.
 
-The ways on (spec §5.7) are also on the record of the Session's **last** attempt when it handed
+The ways on are also on the record of the Session's **last** attempt when it handed
 its work to the next step and nothing waits above the Composer: **Open the Specification** as the
 button, then **Open the Task** as a link. Beside a decision or a start the notice above the
 Composer offers (Confirm and Reject, Run agent), both are links on a line of their own; a viewer

@@ -30,6 +30,31 @@ related:
 
 # Overview redesign: implementation specification
 
+> **Status: implemented in PR #357** (2026-12-11), except two parts the owner did not accept and
+> that are being redesigned, mock first: the Workflow inspector panel and the content of the Task
+> screen's Now (purpose, "Then: …" and "‹person› is doing this step…"). The shipped behaviour is
+> described by the product docs ([Specification Overview](../../../product/specflow/ui/specification-overview.md),
+> [Manual workflow execution](../../../product/specflow/ui/workflow-execution.md),
+> [Interaction model](../../../product/specflow/ui/interaction-model.md),
+> [Specification Sessions](../../../product/specflow/ui/specification-sessions.md)); this document stays as the decision
+> record. The disposable Storybook mock stays until that redesign is settled. The task-scope topics
+> are not part of this work: issues #359 (agent brief and task.md), #360 (scope edit permission) and
+> #361 (scope readiness).
+>
+> Accepted deviations from this document, from the implementation reviews:
+>
+> - The workflow title in the Specification's Details links to the Workflow inspector.
+> - The "result was not saved" notice of a finished Session keeps **Open the Task** as its button
+>   (Retry commit is on the Task's Now) and **Open the Specification** as a link.
+> - The Activity history is unchanged (the page header's history action; Secondary or a stacked
+>   screen).
+> - The Overview's Sessions are the newest four by last activity, without a "recommended first"
+>   Session.
+> - In Polish at 375 px, the Now row commands ("Odpowiedz na pytanie", "Zatrzymaj agenta") may wrap
+>   onto two lines.
+> - Known and not caused by this work: the `DialogTrigger must be used within Dialog` console error
+>   in `routes.test`.
+
 Profile: `nevo-agents:spec-writer`. Verified on branch `docs/overview-work-orchestration-idea` at
 `c80e734dc` (main `6f16c4449`; main has since gained only #358, a notes detail fix). Revised after
 the independent review ([spec-review.md](spec-review.md)) and the owner's answers to Q1–Q6

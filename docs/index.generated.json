@@ -5457,6 +5457,34 @@
       ]
     },
     {
+      "id": "ideas.specflow-ui.overview-work-orchestration.owner-visual-review",
+      "type": "engineering",
+      "title": "Specification and Task Overview — owner visual review of the implemented screens (2026-12-11)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/owner-visual-review.md",
+      "read_when": [
+        "revising the look of the Overview redesign in PR 357"
+      ],
+      "summary": "Owner's visual review of the 28 current screenshots of PR 357: changes required. The Main + Secondary layout, Sessions before Tasks, dark mode and the routes after a finished session are good. Tasks, NOW, progress bars, Sessions, the Task screen's side sections and the Workflow panel need a visual pass, and the fixtures must show an ordinary working day.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration.current-screens",
+        "ideas.specflow-ui.overview-work-orchestration.design"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "tasks",
+        "sessions",
+        "workflow-panel",
+        "review"
+      ]
+    },
+    {
       "id": "ideas.specflow-ui.overview-work-orchestration.review",
       "type": "engineering",
       "title": "Specification and Task Overview — work orchestration mock, independent UX review",

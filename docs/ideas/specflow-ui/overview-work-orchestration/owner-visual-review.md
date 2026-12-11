@@ -1,0 +1,84 @@
+---
+id: ideas.specflow-ui.overview-work-orchestration.owner-visual-review
+type: engineering
+title: Specification and Task Overview — owner visual review of the implemented screens (2026-12-11)
+status: draft
+scope: specflow
+areas: [ui, workflow]
+tags: [overview, now, tasks, sessions, workflow-panel, review]
+read_when:
+  - revising the look of the Overview redesign in PR 357
+summary: >
+  Owner's visual review of the 28 current screenshots of PR 357: changes required. The
+  Main + Secondary layout, Sessions before Tasks, dark mode and the routes after a finished
+  session are good. Tasks, NOW, progress bars, Sessions, the Task screen's side sections and the
+  Workflow panel need a visual pass, and the fixtures must show an ordinary working day.
+related:
+  - ideas.specflow-ui.overview-work-orchestration.current-screens
+  - ideas.specflow-ui.overview-work-orchestration.design
+---
+
+# Owner visual review (2026-12-11): changes required
+
+Based on the rendered screenshots in `screenshots/current/`; code and interactions were not
+reviewed in this round. No Engine or Runtime scope growth: UI, composition and consistency of
+existing data only. Do not merge before visual acceptance. Correct rendering and contract
+conformance are not UX acceptance.
+
+## Keep
+
+Main + Secondary layout; Sessions before Tasks; dark mode; direct routes to the Specification
+and the Task after a finished session. No full redesign, no new backend scope.
+
+## Findings and handover
+
+1. **Tasks (P1/P2).** Keep the full grouped list. Rows in "In progress" look identical although
+   one awaits confirmation, one has an agent working and one waits for an answer. Each row shows
+   step and real state (e.g. `UI · Review · Awaiting confirmation`), a state icon and a chevron.
+   Group headers are weaker than row titles on a large grey band; rows are tall with little
+   information. Fix group/row proportions and density; no start buttons here (that is NOW).
+   Compare with the dedicated Tasks page.
+2. **NOW.** One shared pattern for Specification and Task.
+   - P1: the explicit Workflow entry disappears under `⋯` in some states and in PL mobile.
+   - P1: Task NOW still uses the old hierarchy and redundant descriptions (Goal, Then,
+     "<user> is doing this step").
+   - P2: "Continues by itself when…" is still shown although the owner called it redundant.
+   - P2: before breakdown, "Break the solution down" is shown twice.
+   - P2: mobile action placement inconsistent (some beside the name, some below), rows of
+     different heights in Needs you.
+   - P2: Last completed shows the result but the related Task is lost in the metadata.
+   - Row hierarchy: title → state (coloured) → `step · provider · age` → actions. Effort and
+     exact model belong to details, not every row.
+3. **Progress bars.** Task bar much shorter than the workflow bar on desktop (looks accidental);
+   "Execution" label not centred on its segment; too many states in similar greys; "3 in
+   progress" while only one agent works — distinguish started Tasks from work actually running
+   (not necessarily a domain error).
+4. **Sessions.** Show the active Task filter clearly with a way to remove it (the filtered list
+   must not look like a full list with one item); distinguish Specification / Task / ad hoc
+   sessions; limit long names (a name took six lines on mobile); verify activity order (PL
+   mobile showed 18 min before an active 6 min one); check availability of New session and
+   header consistency.
+5. **Task screen.** Task scope access is good, but an expanded long document must not push NOW
+   far down by default. NOW rebuilt per 2. Depends on: too much metadata and fixed explanations.
+   Context: too much explanatory text and repeated missing-document messages. Notes header lacks
+   the same actions as Documents. Secondary too dense versus Main (Main ends at Sessions while
+   the side column runs much longer): reduce default detail of side sections, keep access to full
+   Context, Dependencies, Documents and Notes, no change to their semantics or permissions.
+6. **Workflow panel.** One coherent visualisation of the process (vertical stepper: done steps
+   compact, current step highlighted with its goal, results and the explicit Return action,
+   future steps with their transitions) instead of four equal sections (Where it is now, Can go
+   next, Path so far, All steps). Technical details and history on demand (Execution history,
+   Definition details). Keep all real transitions and operations; keep returns and repeated
+   attempts for iterative workflows.
+7. **Fixtures.** Inconsistencies make the design impossible to judge:
+   - `spec-long-*`: progress shows 10 Tasks, the list 7;
+   - `spec-no-tasks-*`: no Tasks yet but Task implementation and breakdown review sessions exist;
+   - `task-empty-1500`: labelled not started but NOW shows a started implementation;
+   - `task-1500`: NOW shows a person's work while Sessions shows an active agent session;
+   - `sessions-task-filter-*`: the only session is "Review the breakdown", unrelated to the Task.
+
+   Add realistic ordinary-day screens: one agent working, the next Task ready to start, a
+   continuation of a started Task, a calm state without blockers, and a larger Task list. The
+   current set over-represents warnings and exceptional states.
+
+Deliver before/after comparisons of whole screens at 375 and 1500 px.

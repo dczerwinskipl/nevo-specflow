@@ -110,7 +110,7 @@ describe('the Workflow stepper', () => {
       'Waiting for tasks:current',
       'Close:todo',
     ]);
-    expect(stepper.current).toEqual({ status: 'waiting', wait: { open: 4, total: 5 } });
+    expect(stepper.current).toEqual({ status: 'waiting', wait: { open: 4 } });
     expect(stepper.steps[0]?.attempts[0]?.end).toMatchObject({
       kind: 'result',
       result: { label: 'Solution ready', direction: 'next' },

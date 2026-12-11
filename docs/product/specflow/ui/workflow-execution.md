@@ -284,7 +284,9 @@ stepper of the declared steps in declared order, never drawn as progress.
 - **The step the run is at** is the one card, on a soft background, with only what explains the
   situation: its name, "Attempt N" from the second attempt on, its state ("Agent working",
   "You're working on it", "Result waits for your confirmation", "Next to start"; the agent by
-  its provider only), its goal, the wait step's "5 of 12 tasks completed" with a small bar and
+  its provider only), its goal, the wait step's "7 tasks still open" (the Tasks that keep it
+  waiting, no total: NOW's "5 of 12 tasks done" counts the Tasks meant to be done, cancelled and
+  ended apart, so a second "x of y" would read as another number for the same Tasks) and
   "Continues when all tasks are done or cancelled.", on a second attempt why it came back (the
   hand-off's result, "Changes requested", in the attention tone for a `fail` result) with
   **View feedback** when it left feedback, the agent's proposed result with "Confirm or reject it

@@ -76,7 +76,7 @@ export interface CurrentStep {
   };
   /** The agent's result waiting for the owner's Confirm or Reject. */
   readonly proposal?: StepperResult;
-  readonly wait?: { readonly open: number; readonly total: number };
+  readonly wait?: { readonly open: number };
 }
 
 export interface Stepper {
@@ -300,7 +300,7 @@ function currentOf(projection: WorkflowActionProjection, order: readonly string[
     case 'waiting':
       return {
         status: 'waiting',
-        wait: { open: position.blockingTasks.count, total: position.totalTasks },
+        wait: { open: position.blockingTasks.count },
       };
     default:
       return { status: 'upcoming' };

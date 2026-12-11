@@ -76,7 +76,7 @@ describe('the Workflow inspector', () => {
       onOpenHistory,
     });
 
-    expect(current().textContent).toContain('1 of 5 tasks completed');
+    expect(current().textContent).toContain('4 tasks still open');
     expect(current().textContent).toContain('Continues when all tasks are done or cancelled.');
     fireEvent.click(screen.getByRole('button', { name: 'Execution history' }));
     expect(onOpenHistory).toHaveBeenCalled();

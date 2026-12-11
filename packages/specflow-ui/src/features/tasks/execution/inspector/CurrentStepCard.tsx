@@ -1,6 +1,6 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Icon, ProgressDistribution, Typography, cn } from '@nevo/ui';
+import { Icon, Typography, cn } from '@nevo/ui';
 import { DisclosureToggle, TextAction } from '../../../../shared/actions';
 import type { FeedbackRef } from '../feedback/feedbackRef';
 import { personLabel } from '../presentation';
@@ -50,9 +50,11 @@ export function CurrentStepCard({
             : undefined
           : undefined;
   const wait = current.wait;
-  const done = wait ? Math.max(0, wait.total - wait.open) : 0;
+  // The Tasks that keep the wait open, without a total: NOW's "1 of 6 tasks done" counts the Tasks
+  // meant to be done (cancelled and ended apart), the wait closes on done or cancelled, so a second
+  // "x of y" would read as a different number for the same Tasks. The open count is the same in both.
   const waitText = wait
-    ? t('workflowExecution.inspector.tasksCompleted', { done, count: wait.total })
+    ? t('workflowExecution.inspector.tasksOpen', { count: wait.open })
     : undefined;
   const arrived = current.arrived;
   const feedback = arrived?.feedback;
@@ -122,19 +124,11 @@ export function CurrentStepCard({
             </Typography>
           ) : null}
 
-          {wait && waitText ? (
+          {waitText ? (
             <div className="grid min-w-0 gap-2" data-wait-progress="">
               <Typography as="p" variant="body-sm" className="text-content-secondary">
                 {waitText}
               </Typography>
-              <ProgressDistribution
-                parts={[
-                  { tone: 'success', count: done },
-                  { tone: 'track', count: wait.open },
-                ]}
-                size="compact"
-                aria-label={waitText}
-              />
               <Typography as="p" variant="body-sm" className="text-content-primary">
                 {t('workflowExecution.inspector.continuesWhenDone')}
               </Typography>

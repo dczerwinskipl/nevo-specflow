@@ -176,7 +176,7 @@ export const SpecificationWaiting: Story = {
   args: { scenario: 'spec-waiting' },
   play: async ({ canvasElement }) => {
     const current = within(card(canvasElement));
-    await expect(current.getByText('5 of 12 tasks completed')).toBeVisible();
+    await expect(current.getByText('7 tasks still open')).toBeVisible();
     await expect(
       current.getByText('Continues when all tasks are done or cancelled.'),
     ).toBeVisible();

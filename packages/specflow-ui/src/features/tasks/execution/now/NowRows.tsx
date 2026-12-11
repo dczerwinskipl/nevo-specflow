@@ -53,7 +53,12 @@ export function NowGroup({
   readonly children: ReactNode;
 }) {
   return (
-    <section className="grid min-w-0 gap-0.5" aria-label={label} data-now-group={group}>
+    <section
+      role="group"
+      className="grid min-w-0 gap-0.5"
+      aria-label={label}
+      data-now-group={group}
+    >
       <div className="flex min-w-0 flex-wrap items-center gap-x-2">
         <Typography as="h3" variant="label-sm" className="text-content-secondary">
           {label}

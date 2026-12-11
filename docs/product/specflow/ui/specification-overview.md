@@ -97,7 +97,8 @@ dashboard configuration). The Overview renders what the reads deliver.
   before the wait step (Preparation), one wide segment for the wait step (Execution), one short
   segment per step after it (Finish); done steps green, the current one blue, steps to come the empty
   track, by declared position (definition position, not progress); Preparation, Execution and Finish
-  under it, the current phase highlighted. Widths are emphasis only. At the wait step the Task
+  under it, the current phase highlighted. Widths are emphasis only. The bar is one image named by
+  the step's position and the current phase ("Step 6 of 7: Implement · Execution"). At the wait step the Task
   progress then leads with the done count as a large number ("**6** of 16 tasks done", F8: "1 in
   progress · 4 ready to start" before the rest of the line). Without phase facts (no current step,
   or not exactly one wait step) Now keeps the "Now" heading, the step track and the Task progress as
@@ -106,7 +107,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   **Work groups** (the NOW row grammar; the Specification's own step keeps the Now block the Task
   page also uses, see [Now block](workflow-execution.md#now-block)): under the Task progress, **Needs you**, **In
   progress** and **Next**, in that order; an empty group never renders. Each group is a label with
-  its count, then rows of one shape: a state mark, the subject (the Task's title, a link to the Task),
+  its count (a named group, not a landmark: the Tasks list has sections of the same names), then rows of one shape: a state mark, the subject (the Task's title, a link to the Task),
   one facts line "step · state · time" with the state in its tone, the agent's executor line for an
   agent's attempt, and the row's commands beside it (under it on a narrow container; every control
   reaches 44 px on coarse pointers by its hit area).

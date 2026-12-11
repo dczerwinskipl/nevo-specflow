@@ -315,7 +315,16 @@ function SpecificationNowBlock({
         ? {
             phase: {
               title: projection.outline?.current?.title ?? t('workflowExecution.now.heading'),
-              content: <PhaseBar phases={phases} />,
+              content: (
+                <PhaseBar
+                  phases={phases}
+                  stepLabel={t('workflowExecution.now.track.current', {
+                    position: projection.outline?.current?.position,
+                    total: projection.outline?.stepCount,
+                    title: projection.outline?.current?.title,
+                  })}
+                />
+              ),
             },
           }
         : {})}

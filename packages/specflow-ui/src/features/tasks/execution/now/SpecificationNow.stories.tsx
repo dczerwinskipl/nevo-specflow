@@ -27,7 +27,7 @@ type Story = StoryObj<typeof meta>;
 const wait = { timeout: 5000 };
 
 const findGroup = (canvasElement: HTMLElement, name: string) =>
-  within(canvasElement).findByRole('region', { name }, wait);
+  within(canvasElement).findByRole('group', { name }, wait);
 const rowsOf = (group: HTMLElement) => [...group.querySelectorAll<HTMLElement>('li[data-now-row]')];
 const filled = (canvasElement: HTMLElement) =>
   [...canvasElement.querySelectorAll<HTMLButtonElement>('[data-workflow-now] button')].filter(
@@ -113,7 +113,7 @@ export const NoneActive: Story = {
   args: { scenario: 'none' },
   play: async ({ canvasElement }) => {
     const next = await findGroup(canvasElement, 'Next');
-    await expect(within(canvasElement).queryByRole('region', { name: 'In progress' })).toBeNull();
+    await expect(within(canvasElement).queryByRole('group', { name: 'In progress' })).toBeNull();
     await expect(within(canvasElement).getByText('Last completed')).toBeVisible();
     const human = await waitFor(() => {
       const row = rowsOf(next).find((candidate) =>

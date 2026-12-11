@@ -40,15 +40,13 @@ function EarlyOverviewApp({
  * state while empty; Now with the step's purpose and its position in the workflow.
  */
 /**
- * The Now's position: the count on the step's label line ("Step 2 of 7"), the full position with
- * the next step as its tooltip (specification-overview.md, Now).
+ * The Now's position: the phase bar replaces the step track (O4 = D), one image named by the step's
+ * position and the current phase (specification-overview.md, Now).
  */
-async function expectNowPosition(canvasElement: HTMLElement, count: string, full: string) {
-  const position = canvasElement.querySelector<HTMLElement>(
-    '[data-workflow-now] [data-step-progress-count]',
-  );
-  await expect(position).toHaveTextContent(count);
-  await expect(position).toHaveAttribute('title', full);
+async function expectPhase(canvasElement: HTMLElement, name: string) {
+  await expect(
+    await within(canvasElement).findByRole('img', { name }, { timeout: 5000 }),
+  ).toHaveAttribute('data-now-phase-bar');
 }
 
 const meta = {
@@ -121,25 +119,19 @@ export const NotStartedBare: Story = {
   },
 };
 
-/** Writing the Specification by hand: "Step 2 of 7 · next: â€¦", two documents still templates. */
+/** Writing the Specification by hand: Step 2 of 7 in Preparation, two documents still templates. */
 export const WriteSpec: Story = {
   tags: ['contract'],
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole('button', { name: 'Finish step' })).toBeVisible();
-    await expectNowPosition(
-      canvasElement,
-      'Step 2 of 7',
-      'Step 2 of 7 · next: Design the solution',
-    );
-    await expect(
-      canvas.getByRole('img', { name: 'Step 2 of 7: Write the Specification' }),
-    ).toBeVisible();
+    await expectPhase(canvasElement, 'Step 2 of 7: Write the Specification · Preparation');
     await expect(
       canvas.getByText('Documents that state what to build and how to tell it is done.'),
     ).toBeVisible();
     // A first attempt is not named; the step id and revision are in the ⋯ note only.
-    const now = canvas.getByRole('region', { name: 'Now' });
+    // With the phase bar the step's title is Now's heading.
+    const now = canvasElement.querySelector<HTMLElement>('[data-workflow-now]')!;
     await expect(now).not.toHaveTextContent(/Attempt|rev 1/);
     await expect(within(now).getByText(/^In progress since .+ · started by you$/)).toBeVisible();
     await expect(canvas.getAllByText('Initial content only')).toHaveLength(2);
@@ -201,9 +193,7 @@ export const Breakdown: Story = {
         .getAllByRole('button')
         .map((button) => button.textContent),
     ).toEqual(['Finish step', 'New task']);
-    await expect(
-      canvas.getByRole('img', { name: 'Step 4 of 7: Break the solution down' }),
-    ).toBeVisible();
+    await expectPhase(canvasElement, 'Step 4 of 7: Break the solution down · Preparation');
     await userEvent.click(within(actions).getByRole('button', { name: 'New task' }));
     // The dialog is portalled to the document body.
     await expect(
@@ -234,41 +224,38 @@ export const TasksCreated: Story = {
     // The Tasks section lists the drafts as Task rows instead of its step line.
     await expect(await canvas.findByRole('list', { name: 'Needs approval' })).toBeVisible();
     await expect(canvas.queryByText(/creates the tasks\.$/)).toBeNull();
-    await expectNowPosition(
-      canvasElement,
-      'Step 4 of 7',
-      'Step 4 of 7 · next: Review the breakdown',
-    );
+    await expectPhase(canvasElement, 'Step 4 of 7: Break the solution down · Preparation');
   },
 };
 
-/** The wait step: the step track is compact; the Task progress is the dominant one. */
+/** The wait step: the phase bar is on Execution; the Task progress leads below it. */
 export const Waiting: Story = {
   tags: ['contract'],
   args: { scenario: 'waiting' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const track = await canvas.findByRole('img', { name: 'Step 6 of 7: Implement' });
-    // The Now's track: the default height, across its block as in the Specifications list.
-    await expect(track).toHaveClass('h-progress-track');
-    await expect(track).toHaveAttribute('data-progress-representation', 'position');
-    await expect(canvas.queryByRole('button', { name: 'New task' })).toBeNull();
+    await expectPhase(canvasElement, 'Step 6 of 7: Implement · Execution');
+    await expect(
+      canvas.getByRole('img', { name: '0 of 2 tasks done: 2 in progress' }),
+    ).toBeVisible();
+    // Now offers no New task at the wait (the Tasks section keeps its own quiet one).
+    const now = canvasElement.querySelector<HTMLElement>('[data-workflow-now]')!;
+    await expect(within(now).queryByRole('button', { name: 'New task' })).toBeNull();
   },
 };
 
 /**
- * The Now draws its two bars as the Specifications list does: the step track spans its block, the
- * position on the step's label line, the label line as wide as the bar. The workspace pane decides
- * the width, not the viewport: while the pane is narrower than 48rem (a phone at 375 and 412 px, a
- * tablet at 768 px) both blocks span the Now's content; in a wider pane (1024, 1280, 1920 px) they
- * stop at the list's Workflow width (22rem). A narrow pane on a wide screen: `TaskProgress` stories.
+ * The phase bar spans the Now's content; the Task progress below it is drawn as the Specifications
+ * list does, its label line as wide as its bar. The workspace pane decides the width, not the
+ * viewport: while the pane is narrower than 48rem (a phone at 375 and 412 px, a tablet at 768 px)
+ * the Task progress spans the Now's content too; in a wider pane (1024, 1280, 1920 px) it stops at
+ * the list's Workflow width (22rem). A narrow pane on a wide screen: `TaskProgress` stories.
  */
 export const NowProgressWidth: Story = {
   tags: ['contract', '!autodocs'],
   args: { scenario: 'waiting' },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await canvas.findByRole('img', { name: 'Step 6 of 7: Implement' });
+    await expectPhase(canvasElement, 'Step 6 of 7: Implement · Execution');
     const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
     const now = () => canvasElement.querySelector<HTMLElement>('[data-workflow-now]')!;
     try {
@@ -284,16 +271,11 @@ export const NowProgressWidth: Story = {
           await expect(Math.abs(pane - (width - 34))).toBeLessThan(1);
         }
 
-        const step = now().querySelector<HTMLElement>('[data-step-progress]')!;
-        const track = step.querySelector<HTMLElement>('[role="img"]')!;
-        // The Now's content: the region the step block sits in, less its padding.
-        const content = step.parentElement!.getBoundingClientRect().width;
-        await expect(
-          Math.abs(track.getBoundingClientRect().width - step.getBoundingClientRect().width),
-        ).toBeLessThan(1);
-        for (const block of now().querySelectorAll<HTMLElement>(
-          '[data-step-progress], [data-now-tasks-progress]',
-        )) {
+        // The Now's content: the phase bar spans it.
+        const content = now()
+          .querySelector<HTMLElement>('[data-now-phase-bar]')!
+          .getBoundingClientRect().width;
+        for (const block of now().querySelectorAll<HTMLElement>('[data-now-tasks-progress]')) {
           const blockWidth = block.getBoundingClientRect().width;
           const labels = block.firstElementChild!.getBoundingClientRect();
           const bar = block.querySelector<HTMLElement>('[role="img"]')!.getBoundingClientRect();
@@ -332,14 +314,7 @@ export const Requirements: Story = {
   args: { scenario: 'requirements' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(
-      await canvas.findByRole('img', { name: 'Step 1 of 7: Gather requirements' }),
-    ).toBeVisible();
-    await expectNowPosition(
-      canvasElement,
-      'Step 1 of 7',
-      'Step 1 of 7 · next: Write the Specification',
-    );
+    await expectPhase(canvasElement, 'Step 1 of 7: Gather requirements · Preparation');
     await expect(canvas.getByRole('button', { name: 'Finish step' })).toBeVisible();
     // Now offers no New task before the breakdown (the Tasks section keeps its own quiet one).
     const now = canvasElement.querySelector<HTMLElement>('[data-workflow-now]')!;
@@ -357,9 +332,7 @@ export const Ready: Story = {
       await canvas.findByRole('button', { name: 'Start Design the solution' }),
     ).toBeVisible();
     await expect(canvas.getByText('Ready to start')).toBeVisible();
-    await expect(
-      canvas.getByRole('img', { name: 'Step 3 of 7: Design the solution' }),
-    ).toBeVisible();
+    await expectPhase(canvasElement, 'Step 3 of 7: Design the solution · Preparation');
   },
 };
 

@@ -114,7 +114,7 @@ function renderGroups(
 }
 
 const disabled = (button: HTMLElement) => (button as HTMLButtonElement).disabled;
-const group = (name: string) => screen.queryByRole('region', { name });
+const group = (name: string) => screen.queryByRole('group', { name });
 const filled = () =>
   screen
     .queryAllByRole('button')

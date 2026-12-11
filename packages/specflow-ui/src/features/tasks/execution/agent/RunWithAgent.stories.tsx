@@ -41,7 +41,7 @@ async function expectFooter(dialog: HTMLElement, primaryEnabled: boolean) {
   }
 }
 
-/** Entry: Start step stays the main action; Run with agent is the one secondary. */
+/** Entry: Run with agent leads a ready step; Start step follows as the secondary. */
 export const Entry: Story = {
   play: async ({ canvasElement }) => {
     const now = await within(canvasElement).findByRole('region', { name: 'Now' }, wait);
@@ -51,8 +51,8 @@ export const Entry: Story = {
       wait,
     );
     await expect(actions.map((button) => button.textContent)).toEqual([
-      'Start Implementation',
       'Run with agent',
+      'Start Implementation',
     ]);
   },
 };

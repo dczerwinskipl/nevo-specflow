@@ -168,7 +168,7 @@ describe('Specification control center', () => {
     await screen.findByRole('region', { name: NOW_REGION });
 
     // `owner-action` (T-02): the Next row offers the start; no second row repeats it.
-    const next = await screen.findByRole('region', { name: 'Next' });
+    const next = await screen.findByRole('group', { name: 'Next' });
     const t02 = await waitFor(() => {
       const row = within(next)
         .getByRole('link', { name: /Token exchange endpoint and session cookie/ })
@@ -180,7 +180,7 @@ describe('Specification control center', () => {
     expect(within(t02).getByRole('button', { name: 'Run with agent' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Start Implementation' })).toBeNull();
     // `context-unresolved` (T-07) blocks every way forward: its own Needs you row, its action.
-    const needsYou = screen.getByRole('region', { name: 'Needs you' });
+    const needsYou = screen.getByRole('group', { name: 'Needs you' });
     expect(within(needsYou).getByRole('button', { name: 'Edit context' })).toBeTruthy();
     // Requires attention is gone from the Overview.
     expect(document.querySelector('[data-requires-attention]')).toBeNull();
@@ -409,10 +409,9 @@ describe('Specification control center', () => {
       next = 'fail';
       // NOW's state-changing commands follow it: live after one failure, disabled once stale.
       const run = () =>
-        within(screen.getByRole('region', { name: 'Next' })).getByRole<HTMLButtonElement>(
-          'button',
-          { name: 'Run with agent' },
-        );
+        within(screen.getByRole('group', { name: 'Next' })).getByRole<HTMLButtonElement>('button', {
+          name: 'Run with agent',
+        });
       await tick();
       expect(stale()).toBeNull();
       expect(run().disabled).toBe(false);

@@ -26,9 +26,17 @@ function Segments({ states }: { readonly states: readonly PhaseSegmentState[] })
 /**
  * The Specification's phase bar (O4 = D): one short segment per preparation step, one wide segment
  * for the execution (the wait for the Tasks), one short segment per finish step; Preparation,
- * Execution and Finish under it, the current phase highlighted. Widths are emphasis only.
+ * Execution and Finish under it, the current phase highlighted. Widths are emphasis only. One image
+ * named by the step's position ("Step 2 of 7: Write the Specification") and the current phase.
  */
-export function PhaseBar({ phases }: { readonly phases: PhaseBarFacts }) {
+export function PhaseBar({
+  phases,
+  stepLabel,
+}: {
+  readonly phases: PhaseBarFacts;
+  /** The current step's position in the step track's words. */
+  readonly stepLabel: string;
+}) {
   const { t } = useTranslation();
   const label = (phase: PhaseBarFacts['current']) => (
     <span
@@ -46,11 +54,7 @@ export function PhaseBar({ phases }: { readonly phases: PhaseBarFacts }) {
     <div
       className="grid gap-1"
       role="img"
-      aria-label={[
-        t('workflowExecution.nowGrammar.phases.preparation'),
-        t('workflowExecution.nowGrammar.phases.execution'),
-        t('workflowExecution.nowGrammar.phases.finish'),
-      ].join(' · ')}
+      aria-label={`${stepLabel} · ${t(`workflowExecution.nowGrammar.phases.${phases.current}`)}`}
       data-now-phase-bar=""
     >
       <div className="flex h-progress-track w-full gap-1">

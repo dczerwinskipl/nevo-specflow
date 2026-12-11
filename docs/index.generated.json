@@ -5360,6 +5360,34 @@
       ]
     },
     {
+      "id": "ideas.specflow-ui.overview-work-orchestration.current-screens",
+      "type": "engineering",
+      "title": "Specification and Task Overview — current implemented screens (owner visual review)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/screenshots/current/README.md",
+      "read_when": [
+        "reviewing the look of the implemented Overview redesign in PR 357"
+      ],
+      "summary": "Screenshots of the screens as implemented on the PR 357 branch after T1–T6 (Storybook, demo data), for the owner's visual review. The Workflow panel and the Task screen's NOW are shown as built but are not accepted and are being redesigned.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration",
+        "ideas.specflow-ui.overview-work-orchestration.design"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "mobile",
+        "screenshots",
+        "tasks",
+        "sessions"
+      ]
+    },
+    {
       "id": "ideas.specflow-ui.overview-work-orchestration.design",
       "type": "engineering",
       "title": "Specification and Task Overview — work orchestration design (mock v4)",

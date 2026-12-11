@@ -75,7 +75,7 @@ Facts that matter for the decision:
   (`:93-94`); `workflow-tasks.md:242-251` (step context lists task type instructions etc.);
   `agent-step-execution.md` "Scope > Incremental brief" (context-changed brief).
 - Mock inaccuracy: the branch's mock copy says "task.md is what the agent reads first"
-  (`ui/src/mocks/overview-work-orchestration/copy.stories-support.ts:59`, fixtures `:1434`). Today the
+  (its copy and fixtures; the mock has since been removed). Today the
   agent **reads the summary first (inline)**; `task.md` is first only in the default context.
 
 ## 2. How the initial `task.md` is generated

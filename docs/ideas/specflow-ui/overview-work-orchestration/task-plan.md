@@ -25,14 +25,16 @@ related:
 
 # Overview redesign: task plan
 
-> **Status: implemented in PR #357** (2026-12-11), except two parts the owner did not accept and
-> that are being redesigned, mock first: the Workflow inspector panel and the content of the Task
-> screen's Now (purpose, "Then: …" and "‹person› is doing this step…"). The shipped behaviour is
+> **Status: implemented in PR #357** (2026-12-11), including the visual round that answered the
+> [owner's visual review](owner-visual-review.md) (the Workflow panel stepper and the Task screen's
+> Now were reworked there). The shipped behaviour is
 > described by the product docs ([Specification Overview](../../../product/specflow/ui/specification-overview.md),
 > [Manual workflow execution](../../../product/specflow/ui/workflow-execution.md),
 > [Interaction model](../../../product/specflow/ui/interaction-model.md),
 > [Specification Sessions](../../../product/specflow/ui/specification-sessions.md)); this document stays as the decision
-> record. The disposable Storybook mock stays until that redesign is settled. The task-scope topics
+> record. The disposable Storybook mocks are removed; their rendered screens stay as the record
+> ([current screens](screenshots/current/README.md),
+> [visual round](screenshots/visual-round/README.md)). The task-scope topics
 > are not part of this work: issues #359 (agent brief and task.md), #360 (scope edit permission) and
 > #361 (scope readiness).
 >

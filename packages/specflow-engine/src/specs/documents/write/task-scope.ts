@@ -12,8 +12,9 @@ import type { DocumentContainerRef } from '../loaded-specification';
  * attempt's own Task with `taskScope: edit`, or a Specification attempt's own draft. Otherwise it is
  * refused here, at admission, before anything is written: read-only (`task-scope-read-only`),
  * another Task's or not a draft of the step (`task-scope-not-own`), or an attempt that cannot be
- * resolved (`task-scope-unresolved`, never admitted). The owner's writes (no owned execution) and an
- * ad hoc Turn's are not judged here; the broker's scope refuses the same writes earlier.
+ * resolved or an Engine without the port, where the rule cannot be checked (`task-scope-unresolved`,
+ * never admitted). The owner's writes (no owned execution) and an ad hoc Turn's are not judged here;
+ * the broker's scope refuses the same writes earlier.
  */
 export async function assertTaskScopeWritable(
   engine: SpecFlowEngine,
@@ -29,8 +30,16 @@ export async function assertTaskScopeWritable(
   const changesScope =
     plan.documents.some((document) => isRequiredDocument(container, document)) ||
     plan.removedDocumentIds.some((id) => isRequiredDocument(container, { id }));
-  if (!changesScope || engine.agentTaskScopeWrite === undefined) {
+  if (!changesScope) {
     return;
+  }
+
+  // Fail closed: without the workflow's port the scope rule cannot be checked.
+  if (engine.agentTaskScopeWrite === undefined) {
+    throw documentChangeError(
+      'task-scope-unresolved',
+      `SpecFlow cannot check the scope rule for this agent write (no workflow is composed), so the scope (task.md) of Task ${target.taskId} is not changed. Stop and tell the owner.`,
+    );
   }
 
   const verdict = await engine.agentTaskScopeWrite(ownedExecution.operationId, target);

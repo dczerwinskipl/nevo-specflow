@@ -56,7 +56,8 @@ export interface SpecFlowEngine {
   /**
    * Whether the Turn of the agent execution `executionId` may change the scope (`task.md`) of the
    * Task `taskId`: the Task document write asks it before it changes a Task's required document
-   * under an owned execution. Absent where no workflow is composed (then no agent attempt exists).
+   * under an owned execution. Absent where no workflow is composed: such a write is then refused
+   * (`task-scope-unresolved`, fail closed), the owner's writes are not affected.
    */
   readonly agentTaskScopeWrite?: (
     executionId: string,

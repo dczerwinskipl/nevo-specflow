@@ -238,7 +238,8 @@ documents, notes and the finish.
     Specification attempt and a Task that is not a draft its producing step owns in its active
     attempt (`assertAgentDraftTask`, the rule the broker applies to a draft's documents);
   - `task-scope-unresolved`: the execution, the attempt journal or the pinned step cannot be
-    resolved. That state should never exist, so the write is refused, never admitted.
+    resolved, or the Engine has no `agentTaskScopeWrite` port (no workflow composed), so the rule
+    cannot be checked. That state should never exist, so the write is refused, never admitted.
 
   The owner's writes (no owned execution) and an ad-hoc Turn's (no attempt) are not judged by it; a
   `produces: tasks` step's write of its own drafts' `task.md` is admitted.

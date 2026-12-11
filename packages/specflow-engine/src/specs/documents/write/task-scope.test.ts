@@ -135,9 +135,24 @@ describe("an agent execution's write of a Task's scope (task.md)", () => {
       owned,
     );
     expect(agentTaskScopeWrite).not.toHaveBeenCalled();
-    // No workflow composed: no agent attempt exists.
-    await expect(
-      assertTaskScopeWritable({} as SpecFlowEngine, task, plan([taskMd]), owned),
-    ).resolves.toBe(undefined);
+  });
+
+  it('fails closed without the workflow port for an agent write, and admits the owner', async () => {
+    const unchecked = {} as SpecFlowEngine;
+    const refusal = await refusalOf(
+      assertTaskScopeWritable(unchecked, task, plan([taskMd]), owned),
+    );
+    expect(refusal).toMatchObject({
+      code: 'DOCUMENT_PROTECTED',
+      details: { reason: 'protected', cause: 'task-scope-unresolved' },
+    });
+    expect(refusal.message).toMatch(/cannot check the scope rule/);
+
+    await expect(assertTaskScopeWritable(unchecked, task, plan([taskMd]), undefined)).resolves.toBe(
+      undefined,
+    );
+    await expect(assertTaskScopeWritable(unchecked, task, plan([review]), owned)).resolves.toBe(
+      undefined,
+    );
   });
 });

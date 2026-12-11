@@ -401,7 +401,7 @@ header carries its title and state.
 | Agent name            | `AgentName` (`body-md` in Now, `body-sm` in a Session) | "Claude Code · Opus 5.5"                         |
 | Text action           | `TextAction` or the DS `Link`, `content-link`          | View dependencies, Open session                  |
 
-**Section hierarchy** (owner review 2026-12-01). A page section (Now, Repository, Requires attention,
+**Section hierarchy** (owner review 2026-12-01). A page section (Now, Repository,
 Tasks, Sessions, Documents on the Overview; the same sections on the Task page) is headed by
 `WorkspaceSection.Header` (`section-title`, with the section's icon at `sm` in `content-secondary`)
 and, after the first, opens with the shared section divider (`workspaceSectionDivider`:
@@ -431,6 +431,15 @@ brief sent, View feedback). An **icon action** (`IconButton`, or a header action
 `presentation: 'icon'`) is a compact auxiliary action with a tooltip (copy, history, ⋯). Context in
 a Session is an icon action that shows its label from the split width (`labelWhenWide`), so it
 never competes with Continue or Start.
+
+**One primary per page** (T3). A NOW surface fills at most one button, chosen by one rule over its
+rows in order (Needs you, the checkout blocker's Commit changes…, In progress, Next; see
+[Specification Overview](specification-overview.md#sections-and-order)); a row without an available
+command passes it on. **A disabled control is never filled**: while the page is stale, or an agent's
+outcome is unknown, no button is primary and the disabled ones are secondary. **Stop stays with the
+attempt**: Stop agent is a secondary, small button of the attempt's own row (its executor group on
+the subject's Now, its row on the Overview), never the page's action row, and it acts at once
+without a confirmation.
 
 **Page-level toggles.** A toggle that changes how the whole screen shows its content (Work
 history's **Show every operation**, a tool detail's **Wrap lines**) is an icon action in the

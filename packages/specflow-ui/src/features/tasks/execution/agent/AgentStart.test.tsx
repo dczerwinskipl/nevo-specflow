@@ -228,8 +228,28 @@ function renderNoticeDialog(
 }
 
 describe('Run with agent entry', () => {
-  it('offers the manual start as the main action and Run with agent beside it', () => {
+  it('offers Run with agent as the main action and the manual start beside it', () => {
     renderNow(agentOptions.fresh, { checkAgentExecution: never, startAgentExecution: never });
+
+    const actions = screen
+      .getAllByRole('button')
+      .filter(
+        (button) =>
+          button.textContent === 'Start Implementation' || button.textContent === 'Run with agent',
+      );
+    expect(actions.map((button) => button.textContent)).toEqual([
+      'Run with agent',
+      'Start Implementation',
+    ]);
+    // One primary: the manual start is the secondary, never a second filled button.
+    expect(actions[1]!.className).not.toContain('bg-action-primary');
+  });
+
+  it('keeps the manual start as the main action while the agent cannot run now', () => {
+    renderNow(agentOptions['no-agent'], {
+      checkAgentExecution: never,
+      startAgentExecution: never,
+    });
 
     const actions = screen
       .getAllByRole('button')

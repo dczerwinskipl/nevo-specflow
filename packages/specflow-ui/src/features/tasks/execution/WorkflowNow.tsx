@@ -338,6 +338,8 @@ export function WorkflowNow({
       : undefined;
   const starting = commands.start.isPending;
   const showStart = actions.start !== undefined && startLabel !== undefined;
+  // An agent that can do the step now leads; the manual start stays beside it (spec §5.4).
+  const agentLeads = next?.agent?.kind === 'available';
   const showFinish = finish !== undefined && !finishBlocked;
   // The actions around the main one, from projection facts (never a step id).
   const plan = nowActionPlan(
@@ -419,11 +421,30 @@ export function WorkflowNow({
     (showStart ? (
       // The busy pattern: the pending label until the new position is read, never a stale one.
       <>
-        <Button key="start" {...demote} onClick={startNow} disabled={busy} aria-busy={starting}>
+        {/* An available agent makes Run with agent the main action and the manual start its
+            secondary (T3); an agent that cannot run now stays offered as the secondary. */}
+        {next && agentLeads ? (
+          <Button
+            key="run-with-agent"
+            {...demote}
+            leadingIcon="circle-play"
+            onClick={() => setDialog('agent')}
+            disabled={busy}
+          >
+            {t('workflowExecution.now.runWithAgent')}
+          </Button>
+        ) : null}
+        <Button
+          key="start"
+          {...(agentLeads ? { variant: 'secondary' as const } : demote)}
+          onClick={startNow}
+          disabled={busy}
+          aria-busy={starting}
+        >
           {starting ? t('workflowExecution.now.starting') : startLabel}
         </Button>
         {/* The one secondary: only when the step's executors include an agent. */}
-        {next && offersAgent(next.agent) ? (
+        {next && !agentLeads && offersAgent(next.agent) ? (
           <Button
             key="run-with-agent"
             variant="secondary"

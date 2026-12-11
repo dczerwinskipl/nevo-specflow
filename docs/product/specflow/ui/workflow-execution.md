@@ -121,7 +121,19 @@ In reading order:
    context entry · See Context; dependencies that can never finish). Dependencies still to finish
    are the readiness lead above, not a second line. An awaited process artifact is
    one neutral line.
-6. **Last hand-off** (the Specification and the Task, one shared component): under a divider, the
+6. **Last completed** (B1, both screens, one component, after the actions): under a divider, the
+   label "Last completed", then the newest completed result: its outcome as the title ("Ready for
+   review"; a rejection reads "Rejected by ‹person›", never as done; a `fail` result in the
+   attention tone) and one facts line "step · actor · time" (on the Overview "subject · step · actor
+   · time"), with **Open session** when the attempt has a Session the viewer may open and **View
+   feedback** only when the result has feedback. "N earlier results" on the label line expands the
+   others in place. The Task screen reads its own workflow history and applies the record rule the
+   workspace's `recentResults` applies (an attempt of a work step that ended with a transition,
+   confirmed, rejected or needing no confirmation; a result that waits for the owner's confirmation
+   is the step's own row, never Last completed), so both screens list the same results in the same
+   order. It is absent when there is no result. It replaces the Last hand-off below wherever it is
+   shown; the Last hand-off stays the component of the step's own row on other surfaces.
+7. **Last hand-off** (the Specification and the Task, one shared component): under a divider, the
    label "Last hand-off", then one row: a status mark and the result as its title ("Breakdown
    approved"); the row opens nothing (one chevron per block, View feedback's; the work history is
    the header's History action); under it one line each for the step
@@ -137,7 +149,7 @@ In reading order:
    wherever a result appears (the Specification's and the Task's Now, the history and the
    Feedback view): the definition's `fail` result, never the result's label. The Now of a terminal
    run shows no hand-off.
-7. **The main action**, with at most one button-styled secondary, for the Specification and the Task
+8. **The main action**, with at most one button-styled secondary, for the Specification and the Task
    alike (one rule, `nowActionPlan`). Finish step is the main action while some result can be taken.
    When every result waits for an unmet gate whose document exists, opening it is the main action
    ("Open task.md", with "Add the Verification section to task.md to finish.") and Finish step is the
@@ -145,6 +157,24 @@ In reading order:
    step the run is at), an unavailable Finish step, Workflow history and the step id and revision
    are in the ⋯ menu. A lifecycle main action (Approve, Resume) replaces the workflow
    actions and is not repeated in the header.
+
+**One row grammar** (T3, shared with the Specification Overview's work groups,
+[Specification Overview](specification-overview.md#sections-and-order)): every NOW row is a state
+mark, its subject, one facts line "step · state · time", the agent's executor line and its commands
+beside it, from one row component; the Overview's Needs you / In progress / Next rows and the step's
+own row offer the same commands from the same operations. At a ready step **Run with agent** is the
+main action when an agent may do the step, and **Start myself** (the manual start) stays beside it as
+the secondary: a missing default provider or model is chosen in the agent start dialog and never
+blocks the manual start. A held Task's **Resume task** is its Needs you row's command on the
+Overview and the main action of its own Now. **One primary** per page: none while the page is stale
+or an agent's outcome is unknown (Check outcome is then a secondary button); a disabled control is
+never filled.
+
+**Stale** (F6): when the subject's projection read keeps failing (two quiet re-reads in a row, or
+the owner's own Refresh failed) while the last projection is shown, every state-changing Now command
+(Start, Finish step, Confirm, Reject, Stop agent, Resume agent, Take over, Check outcome, Re-evaluate
+wait) is disabled in place and none is filled; navigation (Open session, a gate's document, the
+Task links) stays live. One failed read changes nothing visible.
 
 The full attempt history is the Secondary (Task history, Activity history), closed by default and
 opened by the header's history toggle.

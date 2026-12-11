@@ -2,6 +2,8 @@ import {
   WorkflowDefinitionFileSchema,
   type WorkflowDefinitionFile,
 } from '@nevo/specflow-contracts/documents';
+import { canonicalJson } from '@nevo/workflow';
+import { createHash } from 'node:crypto';
 import { Value } from 'typebox/value';
 import { describe, expect, it } from 'vitest';
 
@@ -14,6 +16,10 @@ import type {
   WorkflowTransition,
 } from './model';
 import { checkWorkflow, sessionGroupIssues } from './workflow-rules';
+
+/** The revision of a compiled definition: sha256 of its canonical JSON (`@nevo/workflow`). */
+const revisionOf = (definition: unknown) =>
+  createHash('sha256').update(canonicalJson(definition), 'utf8').digest('hex');
 
 const workflowFile = (): WorkflowDefinitionFile => ({
   kind: 'workflow',
@@ -420,6 +426,47 @@ describe('checkWorkflow', () => {
           ],
         }),
       ).toBe(false);
+
+      // Absent: no `content` key at all, so a gate that does not declare it compiles as before and
+      // its workflow keeps its revision; declaring it is a new revision.
+      const absent = parseWorkflowFile({
+        ...file,
+        steps: [
+          {
+            ...file.steps[0],
+            exitGates: [{ type: 'document', documentType: 'task', scope: 'drafts' }],
+          },
+          file.steps[1],
+        ],
+      } as WorkflowDefinitionFile);
+      const absentStep = absent.steps[0]!;
+      const absentGate =
+        absentStep.kind === 'work' ? absentStep.annotations.exitGates?.[0] : undefined;
+      expect(absentGate).not.toHaveProperty('content');
+      expect(canonicalJson(absentGate)).toBe(
+        canonicalJson({
+          id: 'exit-1',
+          type: 'document',
+          documentType: 'task',
+          scope: 'drafts',
+          requiredSections: [],
+        }),
+      );
+      expect(revisionOf(absent)).not.toBe(revisionOf(parseWorkflowFile(file)));
+      expect(revisionOf(absent)).toBe(
+        revisionOf(
+          parseWorkflowFile({
+            ...file,
+            steps: [
+              {
+                ...file.steps[0],
+                exitGates: [{ type: 'document', documentType: 'task', scope: 'drafts' }],
+              },
+              file.steps[1],
+            ],
+          } as WorkflowDefinitionFile),
+        ),
+      );
     });
   });
 

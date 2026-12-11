@@ -204,36 +204,72 @@ export function markdownHeadings(text: string): ReadonlySet<string> {
 
 /**
  * A `document` gate over the documents of its type the scope registers (registry order): satisfied
- * by the first readable document with a file that has every required section as a heading.
- * Otherwise the reason is the furthest any document got (`sections-missing` naming the document that
- * lacks the fewest sections, the first of equals; then `unreadable`; then `file-missing`).
- *
- * With `content: non-baseline` a gate satisfied so far also needs every registered document of the
- * type with a file to be past its initial content: the first one (registry order) that could not be
- * read is `unreadable` (fail closed), the first one still `baseline` is `content-baseline`.
+ * by the first readable document with a file that meets every declared condition together: it has
+ * every required section as a heading and, with `content: non-baseline`, it is past its initial
+ * content (not `baseline`). One document is enough; conditions are never met by different
+ * documents. Otherwise the reason is the furthest any document got: `content-baseline` (a document
+ * with every section, still at its initial content; the first such), then `sections-missing`
+ * (naming the document that lacks the fewest sections, the first of equals), then `unreadable`,
+ * then `file-missing`.
  */
 export function evaluateDocumentGate(
   gate: DocumentGate,
   scope: GateScopeRef,
   documents: readonly GateDocument[],
 ): GateStatus {
-  const status = evaluateSectionsAndFiles(gate, scope, documents);
-  if (status.status !== 'satisfied' || gate.content !== 'non-baseline') {
-    return status;
+  const base = statusBase(gate, scope);
+  let initial: string | undefined;
+  let closest: { readonly id: string; readonly missing: readonly string[] } | undefined;
+  let unreadable: string | undefined;
+  for (const document of documents) {
+    if (!document.present) {
+      continue;
+    }
+
+    if (document.unreadable) {
+      unreadable ??= document.id;
+      continue;
+    }
+
+    const headings =
+      document.text === undefined ? new Set<string>() : markdownHeadings(document.text);
+    const missing = gate.requiredSections.filter((section) => !headings.has(normalized(section)));
+    if (missing.length === 0) {
+      if (gate.content !== 'non-baseline' || document.baseline !== true) {
+        return { ...base, status: 'satisfied', documentId: document.id };
+      }
+
+      initial ??= document.id;
+      continue;
+    }
+
+    if (closest === undefined || missing.length < closest.missing.length) {
+      closest = { id: document.id, missing };
+    }
   }
 
-  const initial = documents.find(
-    (document) => document.present && (document.unreadable === true || document.baseline === true),
-  );
-  if (initial === undefined) {
-    return status;
+  if (initial !== undefined) {
+    return { ...base, status: 'unsatisfied', reason: 'content-baseline', documentId: initial };
+  }
+
+  if (closest) {
+    return {
+      ...base,
+      status: 'unsatisfied',
+      reason: 'sections-missing',
+      documentId: closest.id,
+      missingSections: closest.missing,
+    };
+  }
+
+  if (unreadable !== undefined) {
+    return { ...base, status: 'unsatisfied', reason: 'unreadable', documentId: unreadable };
   }
 
   return {
-    ...statusBase(gate, scope),
+    ...base,
     status: 'unsatisfied',
-    reason: initial.unreadable ? 'unreadable' : 'content-baseline',
-    documentId: initial.id,
+    reason: documents.length === 0 ? 'no-document' : 'file-missing',
   };
 }
 
@@ -278,58 +314,6 @@ export function evaluateDraftsGate(
   return failing.length === 0
     ? { ...base, status: 'satisfied' }
     : { ...base, status: 'unsatisfied', reason: failing[0]!.reason, drafts: failing };
-}
-
-/** The gate without its `content` requirement. */
-function evaluateSectionsAndFiles(
-  gate: DocumentGate,
-  scope: GateScopeRef,
-  documents: readonly GateDocument[],
-): GateStatus {
-  const base = statusBase(gate, scope);
-  let closest: { readonly id: string; readonly missing: readonly string[] } | undefined;
-  let unreadable: string | undefined;
-  for (const document of documents) {
-    if (!document.present) {
-      continue;
-    }
-
-    if (document.unreadable) {
-      unreadable ??= document.id;
-      continue;
-    }
-
-    const headings =
-      document.text === undefined ? new Set<string>() : markdownHeadings(document.text);
-    const missing = gate.requiredSections.filter((section) => !headings.has(normalized(section)));
-    if (missing.length === 0) {
-      return { ...base, status: 'satisfied', documentId: document.id };
-    }
-
-    if (closest === undefined || missing.length < closest.missing.length) {
-      closest = { id: document.id, missing };
-    }
-  }
-
-  if (closest) {
-    return {
-      ...base,
-      status: 'unsatisfied',
-      reason: 'sections-missing',
-      documentId: closest.id,
-      missingSections: closest.missing,
-    };
-  }
-
-  if (unreadable !== undefined) {
-    return { ...base, status: 'unsatisfied', reason: 'unreadable', documentId: unreadable };
-  }
-
-  return {
-    ...base,
-    status: 'unsatisfied',
-    reason: documents.length === 0 ? 'no-document' : 'file-missing',
-  };
 }
 
 /** The exit gates of a step that apply to finishing it with a transition of this result. */

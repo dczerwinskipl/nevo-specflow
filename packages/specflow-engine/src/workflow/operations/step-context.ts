@@ -96,6 +96,39 @@ export interface DraftGateDescription {
   readonly when?: readonly string[];
 }
 
+/**
+ * What a step's `drafts` gates require, in the one wording the agent brief and the CLI start show
+ * (`draftGates`); none without gates. `line` makes a definition's text safe for its reader (the
+ * brief flattens and neutralises it); the default leaves it as it is.
+ */
+export function draftGateLines(
+  gates: readonly DraftGateDescription[],
+  line: (text: string) => string = (text) => text,
+): string[] {
+  if (gates.length === 0) {
+    return [];
+  }
+
+  const conditions = gates.map((gate) => {
+    const when =
+      gate.when !== undefined
+        ? ` (when you finish with ${gate.when.map((result) => `\`--result ${line(result)}\``).join(' or ')})`
+        : '';
+
+    return `- ${line(gate.label)}${when}.`;
+  });
+
+  return [
+    'This step finishes only when each draft Task it leaves meets these conditions; otherwise the finish is refused, nothing of it is applied, and the refusal names the Tasks to fix:',
+    ...conditions,
+    ...(gates.some((gate) => gate.content === 'non-baseline')
+      ? [
+          'A Task that only your `--tasks-file` creates gets just the generated `task.md`, which does not count as written: draft such Tasks with `tasks create` first and write or accept their `task.md` before you finish.',
+        ]
+      : []),
+  ];
+}
+
 /** The `drafts` exit gates of a step, in declared order. */
 function draftGatesOf(step: WorkflowStep): DraftGateDescription[] {
   return step.kind === 'work'

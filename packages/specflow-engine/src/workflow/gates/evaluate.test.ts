@@ -133,33 +133,62 @@ describe('evaluateDocumentGate', () => {
 describe('a gate on content past its initial content (content: non-baseline)', () => {
   const content = gate({ requiredSections: [], content: 'non-baseline' });
 
-  it('is satisfied only when no document of the type is still at its initial content', () => {
+  const architecture = gate({ requiredSections: ['Decision'], content: 'non-baseline' });
+  const decided = '# Architecture\n\n## Decision\n\nOne store.\n';
+
+  it('is satisfied by one document that meets every condition, whatever the others hold', () => {
+    // architecture.md is written; alternative-architecture.md is still at its initial content.
     expect(
-      evaluateDocumentGate(content, scope, [
-        { id: 'a', present: true, text: '# A' },
-        { id: 'b', present: false },
+      evaluateDocumentGate(architecture, scope, [
+        { id: 'architecture', present: true, text: decided },
+        { id: 'alternative-architecture', present: true, text: decided, baseline: true },
       ]),
-    ).toMatchObject({ status: 'satisfied', documentId: 'a', content: 'non-baseline' });
+    ).toMatchObject({ status: 'satisfied', documentId: 'architecture', content: 'non-baseline' });
     expect(
-      evaluateDocumentGate(content, scope, [
-        { id: 'a', present: true, text: '# A' },
-        { id: 'b', present: true, text: '# B', baseline: true },
+      evaluateDocumentGate(architecture, scope, [
+        { id: 'alternative-architecture', present: true, text: decided, baseline: true },
+        { id: 'architecture', present: true, text: decided },
       ]),
-    ).toMatchObject({ status: 'unsatisfied', reason: 'content-baseline', documentId: 'b' });
+    ).toMatchObject({ status: 'satisfied', documentId: 'architecture' });
   });
 
-  it('fails closed on a file it cannot read, and keeps the reasons of the other conditions first', () => {
+  it('is content-baseline when the only document has the sections but is at its initial content', () => {
     expect(
-      evaluateDocumentGate(content, scope, [
-        { id: 'a', present: true, text: '# A' },
-        { id: 'b', present: true, unreadable: true },
+      evaluateDocumentGate(architecture, scope, [
+        { id: 'architecture', present: true, text: decided, baseline: true },
       ]),
-    ).toMatchObject({ status: 'unsatisfied', reason: 'unreadable', documentId: 'b' });
+    ).toMatchObject({
+      status: 'unsatisfied',
+      reason: 'content-baseline',
+      documentId: 'architecture',
+    });
+  });
+
+  it('never meets the conditions with two documents: sections in one, written content in another', () => {
     expect(
-      evaluateDocumentGate({ ...content, requiredSections: ['Findings'] }, scope, [
+      evaluateDocumentGate(architecture, scope, [
+        { id: 'a', present: true, text: decided, baseline: true },
+        { id: 'b', present: true, text: '# Architecture\n\nNo decision yet.\n' },
+      ]),
+    ).toMatchObject({ status: 'unsatisfied', reason: 'content-baseline', documentId: 'a' });
+  });
+
+  it('keeps the other reasons: sections-missing, unreadable, no-document', () => {
+    expect(
+      evaluateDocumentGate(architecture, scope, [
         { id: 'a', present: true, text: '# A', baseline: true },
       ]),
-    ).toMatchObject({ status: 'unsatisfied', reason: 'sections-missing' });
+    ).toMatchObject({ status: 'unsatisfied', reason: 'sections-missing', documentId: 'a' });
+    expect(
+      evaluateDocumentGate(content, scope, [{ id: 'b', present: true, unreadable: true }]),
+    ).toMatchObject({ status: 'unsatisfied', reason: 'unreadable', documentId: 'b' });
+    // A readable written document is enough; an unreadable one beside it does not refuse.
+    expect(
+      evaluateDocumentGate(content, scope, [
+        { id: 'b', present: true, unreadable: true },
+        { id: 'a', present: true, text: '# A' },
+      ]),
+    ).toMatchObject({ status: 'satisfied', documentId: 'a' });
     expect(evaluateDocumentGate(content, scope, [])).toMatchObject({ reason: 'no-document' });
   });
 

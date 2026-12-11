@@ -37,6 +37,10 @@ import {
   type WorkspaceExecutionIntent,
 } from '../../src/testing';
 import { readLedgerRecord } from '../../src/specs/durable';
+import {
+  SEED_BREAKDOWN_WORKFLOW,
+  SEED_DRAFTS_GATE,
+} from '../../src/workflow/operations/operations.test-support';
 import { setLocalAutoCommit } from './document-writes';
 import { commitStaged, createGitTestProject, git } from './git-project';
 
@@ -395,6 +399,20 @@ export async function ownerWritesOfHeldDocumentsRefused(spec: Spec, attemptId: s
   expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
 }
 
+/**
+ * The installed Breakdown without its drafts gate (#361): these cases finish the breakdown with a
+ * Task list that creates its drafts, which that gate refuses. A case about the gate adds it back.
+ */
+export async function withoutDraftsGate(project: string): Promise<void> {
+  const definition = join(project, '.nevo', 'definitions', SEED_BREAKDOWN_WORKFLOW);
+  const text = await readFile(definition, 'utf8');
+  if (!text.includes(SEED_DRAFTS_GATE)) {
+    throw new Error('The installed Breakdown does not declare the drafts gate.');
+  }
+
+  await writeFile(definition, text.replace(SEED_DRAFTS_GATE, ''));
+}
+
 /** A Specification archetype whose workflow has one step an agent may finish: it ends the run. */
 export const ONE_STEP = 'one-step';
 
@@ -497,6 +515,7 @@ export function useAttemptProject(prefix: string): void {
     git(template, 'checkout', '-q', '-b', 'feature/work');
     const designated = await bootstrapProjectHome(template);
     await installProjectDefinitions(designated);
+    await withoutDraftsGate(template);
     await writeOneStepDefinitions(template);
     await mkdir(join(template, 'src'), { recursive: true });
     await writeFile(join(template, 'src', 'app.ts'), 'export const app = 1;\n');

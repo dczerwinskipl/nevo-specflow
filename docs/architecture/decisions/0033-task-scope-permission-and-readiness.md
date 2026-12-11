@@ -49,22 +49,31 @@ keeps writing its own drafts' `task.md`: that right comes from `produces: tasks`
 
 **Readiness (#361).**
 
-- A `document` gate gains optional `content: non-baseline`: a document still at the initial content
-  SpecFlow wrote (content state `baseline`) does not satisfy it (reason `content-baseline`). The
-  value names what the content is not, not who wrote it.
+- A `document` gate gains optional `content: non-baseline`: one more condition on the document
+  that satisfies the gate, which must be past the initial content SpecFlow wrote (content state
+  `baseline`). The gate stays existential: it holds when ONE registered document of the type in its
+  scope meets every condition together (readable file, required sections, past its initial
+  content); other documents of the type do not matter, and two documents never combine (one with
+  the sections, another written). Unmet, the reason is the furthest any document got:
+  `content-baseline` for a document with every section still at its initial content, else
+  `sections-missing`, `unreadable`, `file-missing`. There is no configurable any/all. The value
+  names what the content is not, not who wrote it.
 - A gate scope `drafts`, valid only in an exit gate of a step that produces Tasks, judges the gate
   on each Task the step owns as a draft, in the state the finish would leave (new drafts with the
   `task.md` the same change writes, so `baseline`; revised drafts as they are; dropped and manual
-  drafts not judged). No drafts: satisfied. Unsatisfied: the status and the refusal name every
+  drafts not judged); every such draft must satisfy the gate in its own Task scope (for `task`, its
+  single `task.md`). No drafts: the gate shows as satisfied, but a finish whose list creates new
+  Tasks is refused, since those get only their generated `task.md`. Unsatisfied: the status and the refusal name every
   failing Task (id, title, document, reason) and how to fix it.
 - `accept-initial` is a documents operation for Specification and Task registries: the registry
   entry drops `baselineRevision` in one Engine change, the file is unchanged, and a document past
-  its initial content is a no-op. Owner: HTTP `document-operations` and `specs documents
-accept-initial`; agent: broker `documents.accept-initial`, admitted like `documents.save` and judged
+  its initial content is a no-op. Owner: HTTP `document-operations` and
+  `specs documents accept-initial`; agent: broker `documents.accept-initial`, admitted like `documents.save` and judged
   by the #360 rule (a planner accepts its drafts' `task.md`; a Task attempt cannot accept a
   read-only one).
-- The repository's `specification-standard` Breakdown declares the gate. Task workflows declare
-  nothing. A finish's `--tasks-file` is not restricted and gains no fields: the gate decides.
+- The `specification-standard` Breakdown declares the gate, in the repository's definitions and in
+  the Engine's shipped seed alike. It stays optional configuration: projects already installed are
+  not migrated (ADR 0017). Task workflows declare nothing. A finish's `--tasks-file` is not restricted and gains no fields: the gate decides.
 - **Atomicity.** The exit gates are part of planning the finish (`completeFinish`), for the owner's
   finish, an agent's proposal and finalize, and a confirmation alike. A refused finish applies
   nothing: no Task, no `task.md`, no run, journal or transition change, no attempt commit, no claim
@@ -77,4 +86,4 @@ accept-initial`; agent: broker `documents.accept-initial`, admitted like `docume
 - The content state `authored` now also covers accepted initial content; texts say "written or
   accepted". The contract value is unchanged.
 - Projects whose installed definitions predate this keep their Breakdown without the gate until
-  they add it (ADR 0017); the Engine's seed definition is unchanged.
+  they add it (ADR 0017); new projects install it from the seed.

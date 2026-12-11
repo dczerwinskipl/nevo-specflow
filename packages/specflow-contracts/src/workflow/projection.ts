@@ -539,7 +539,10 @@ export const GATE_UNSATISFIED_REASONS = [
   'file-missing',
   'sections-missing',
   'unreadable',
-  /** `content: non-baseline`: a document of the type still holds only its initial content. */
+  /**
+   * `content: non-baseline`: a document of the type has every required section but still holds only
+   * its initial content, and no other document meets every condition (`documentId` names it).
+   */
   'content-baseline',
 ] as const;
 
@@ -564,7 +567,7 @@ export const GateDraftSchema = Type.Object({
   taskId: TaskIdSchema,
   /** The Task's title (display text), as the judged state has it: a finish's own new title too. */
   title: Type.String(),
-  /** The Task's document that fails (`content-baseline`: the first one still at its initial content). */
+  /** The Task's closest document (`content-baseline`: the first with every section, at its initial content). */
   documentId: Type.Optional(Type.String()),
   reason: literals(GATE_UNSATISFIED_REASONS),
   missingSections: Type.Optional(array(Type.String())),
@@ -585,7 +588,10 @@ export const GateStatusSchema = Type.Object({
   documentType: Type.String(),
   /** The section headings the document needs, in declared order (empty: any document with a file). */
   requiredSections: array(Type.String()),
-  /** `non-baseline`: no document of the type may still hold only its initial content. */
+  /**
+   * `non-baseline`: the document that satisfies the gate must also be past its initial content (one
+   * document meets every condition together; the others of the type do not matter).
+   */
   content: Type.Optional(Type.Literal('non-baseline')),
   scope: GateScopeSchema,
   status: Type.Union([Type.Literal('satisfied'), Type.Literal('unsatisfied')]),

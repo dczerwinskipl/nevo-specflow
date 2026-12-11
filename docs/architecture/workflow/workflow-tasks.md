@@ -148,7 +148,7 @@ registry entry records that text as the initial content (content state `baseline
 one-line label, not the scope. A producing step may require each draft's scope to be past that first
 text with an exit gate `type: document`, `documentType: task`, `scope: drafts`,
 `content: non-baseline` ([gates](workflow-definitions-and-gates.md#document-and-section-gates),
-issue 361). The repository's `specification-standard` Breakdown declares it. Its drafts then need a
+issue 361). The `specification-standard` Breakdown declares it, in this repository's definitions and in the Engine's shipped seed (installed projects are not migrated). Its drafts then need a
 `task.md` that was written (the draft created with `tasks create --content-file`, or saved with
 `specs documents save <spec-id> task --task <task-id>`) or whose initial content was accepted as it
 is (`specs documents accept-initial <spec-id> task --task <task-id>`). A finish whose list creates a

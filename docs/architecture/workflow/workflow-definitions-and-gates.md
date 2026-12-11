@@ -191,20 +191,30 @@ steps:
   Ignored: a front matter block at the very start (`---` to `---` or `...`), fenced code (CommonMark: a
   fence closes only with the same character, at least as many, and no info string) and the lines of an
   HTML comment (`<!--` to `-->`). A required section has a non-whitespace character (schema).
-- **Content.** With `content: non-baseline`, a document still at its initial content (content state
-  `baseline`: the file is exactly the text SpecFlow generated when it created the document, such as a
-  draft Task's `task.md` from its title and summary) does not count: the gate fails `content-baseline`
-  with that document. A document counts once someone wrote it, it was created from given content, or
-  its initial content was **accepted as it is** (`accept-initial`, a documents operation that drops
-  the entry's recorded baseline without changing the file; a no-op on a document already past it).
-  The value is the only one; the gate never asks who wrote the document.
+- **Content.** `content: non-baseline` adds one condition on the document that satisfies the gate:
+  it is past its initial content (content state `baseline`: the file is exactly the text SpecFlow
+  generated when it created the document, such as a draft Task's `task.md` from its title and
+  summary). The gate stays existential: it holds when **one** registered document of the type meets
+  **every** condition together (a readable file, every required section, past its initial content);
+  the other documents of the type do not matter, and the conditions are never met by different
+  documents (one with the sections, another written). For example `architecture.md` written and
+  `alternative-architecture.md` still at its initial content satisfy it. When no document meets
+  them all, the reason is the furthest any got: `content-baseline` (a document with every section,
+  still at its initial content; it is named), then `sections-missing`, `unreadable`, `file-missing`.
+  A document is past its initial content once someone wrote it, it was created from given content,
+  or its initial content was **accepted as it is** (`accept-initial`, a documents operation that
+  drops the entry's recorded baseline without changing the file; a no-op on a document already past
+  it). The value is the only one; the gate never asks who wrote the document.
 - **Drafts (`scope: drafts`, issue 361).** Valid only in an **exit gate of a step with
   `produces: tasks`** (a definition error anywhere else, entry gates and Task workflows included:
   `/steps/<n>/exitGates/<m>/scope`). The gate is judged on **each Task the step owns as a draft**
   (`ownsDraft`) in the state the finish would leave: Tasks the finish's list creates are judged with
   the `task.md` the same change would write (generated, so `baseline`), revised drafts with their
   documents on disk, drafts the finish drops (cancelled) and Tasks created by hand are not judged. It
-  holds when every such Task satisfies it, so also when there is none. Unsatisfied, its `GateStatus`
+  holds when every such Task satisfies it in its own Task scope (for `task`, its single `task.md`).
+  With no drafts it shows as **satisfied**, but a finish whose list creates new Tasks is still
+  refused: those Tasks get only their generated `task.md`, so draft them first (with their content,
+  or accept it) and list them. Unsatisfied, its `GateStatus`
   names every failing Task (`drafts[]`: `taskId`, `title`, the failing `documentId`, `reason`, in Task
   id order) and the refusal says how to fix each one: write the document, create the draft with its
   content, or accept the initial content. The Engine's own `task` document type needs no definition

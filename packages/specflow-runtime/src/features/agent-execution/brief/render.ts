@@ -27,7 +27,7 @@ import type {
   StepNotes,
 } from '@nevo/specflow-engine';
 
-import { PRIOR_WORK_BRIEF_LIMITS } from '@nevo/specflow-engine';
+import { PRIOR_WORK_BRIEF_LIMITS, draftGateLines } from '@nevo/specflow-engine';
 
 import {
   finishCommand,
@@ -371,28 +371,9 @@ function taskScopeLines(
   specId: string,
   gates: NonNullable<NonNullable<StepContext['finish']['tasks']>['draftGates']>,
 ): string[] {
-  const conditions = gates.map((gate) => {
-    const when =
-      gate.when !== undefined
-        ? ` (when you finish with ${gate.when.map((result) => `\`--result ${oneLine(result)}\``).join(' or ')})`
-        : '';
-
-    return `- ${oneLine(gate.label)}${when}.`;
-  });
-
   return [
     `The \`summary\` is a one-line label, not the Task's scope. A Task's scope is its \`${TASK_MAIN_DOCUMENT.path}\`: write it when you draft the Task (\`tasks create ${specId} ... --content-file <file>\`) or afterwards (\`specs documents save ${specId} ${TASK_MAIN_DOCUMENT.id} --task <task-id> --expected-revision <revision> --content-file <file>\`). When the \`${TASK_MAIN_DOCUMENT.path}\` SpecFlow generates from the title and summary already says enough, accept it as it is: \`specs documents accept-initial ${specId} ${TASK_MAIN_DOCUMENT.id} --task <task-id> --expected-revision <revision>\`.`,
-    ...(conditions.length > 0
-      ? [
-          'This step finishes only when each draft Task it leaves meets these conditions; otherwise the finish is refused, nothing of it is applied, and the refusal names the Tasks to fix:',
-          ...conditions,
-        ]
-      : []),
-    ...(gates.some((gate) => gate.content === 'non-baseline')
-      ? [
-          `A Task that only your \`--tasks-file\` creates gets just the generated \`${TASK_MAIN_DOCUMENT.path}\`, which does not count as written: draft such Tasks with \`tasks create\` first and write or accept their \`${TASK_MAIN_DOCUMENT.path}\` before you finish.`,
-        ]
-      : []),
+    ...draftGateLines(gates, oneLine),
   ];
 }
 

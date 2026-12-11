@@ -6,6 +6,8 @@ import { MemoryDefinitionSource } from '../../specs/definitions/test-support';
 import { generatedTaskMainDocument, initialTaskDocument } from '../../tasks/resource/codec';
 import { TASK_MAIN_DOCUMENT, type TaskManifest } from '../../tasks/resource/model';
 import { memoryAgentDependencies } from '../agent/memory.test-support';
+import { confirmAgentResult } from '../agent/confirmation/confirmation';
+import { finalizeAgentAttempt } from '../agent/finalize/finalize';
 import { proposeAgentFinish, readAgentAttempt } from '../agent/proposal/propose';
 import { startAgentAttempt } from '../agent/start';
 import { resolveExecutionCatalogue, type ExecutionCatalogue } from '../definitions/catalogue';
@@ -13,13 +15,15 @@ import type { AgentActor } from '../state/model';
 import { inspectActions } from './actions';
 import { finishStep } from './finish';
 import {
+  SEED_BREAKDOWN_WORKFLOW,
+  SEED_DRAFTS_GATE,
   SPEC,
   claude,
   memoryDependencies,
   owner,
   positionOf,
   runToBreakdown,
-  seedDefinitionFiles,
+  shippedSeedDefinitionFiles,
   specification,
   startSpecification,
   work,
@@ -29,25 +33,19 @@ import { createTask } from './task-resource';
 
 const GATE_LABEL = "Each draft Task's task.md is written, or its initial content accepted";
 
-/** The seed Specification workflow whose breakdown needs each draft's task.md past its first text. */
-async function draftsGatedCatalogue(): Promise<ExecutionCatalogue> {
-  const files = await seedDefinitionFiles();
-  const workflow = files['workflow/specification-standard.yaml'] ?? '';
-  expect(workflow).toContain('    produces: tasks\n');
-  files['workflow/specification-standard.yaml'] = workflow.replace(
-    '    produces: tasks\n',
-    [
-      '    produces: tasks',
-      '    exitGates:',
-      '      - id: draft-scopes',
-      `        label: "${GATE_LABEL}"`,
-      '        type: document',
-      '        documentType: task',
-      '        scope: drafts',
-      '        content: non-baseline',
-      '',
-    ].join('\n'),
-  );
+/** The shipped seed: its Breakdown needs each draft's task.md past its first text (#361). */
+async function draftsGatedCatalogue(held = false): Promise<ExecutionCatalogue> {
+  const files = await shippedSeedDefinitionFiles();
+  const seed = files[SEED_BREAKDOWN_WORKFLOW] ?? '';
+  expect(seed).toContain(SEED_DRAFTS_GATE);
+  expect(seed).toContain(`        label: ${GATE_LABEL}\n`);
+  // `held`: the owner confirms the breakdown's result (D17), so a proposal waits for Confirm.
+  files[SEED_BREAKDOWN_WORKFLOW] = held
+    ? seed.replace(
+        '        label: Breakdown proposed\n',
+        '        label: Breakdown proposed\n        confirmation: owner\n',
+      )
+    : seed;
   const loaded = await loadDefinitions(
     new MemoryDefinitionSource(files),
     createDefaultDefinitionRegistry(),
@@ -59,9 +57,11 @@ async function draftsGatedCatalogue(): Promise<ExecutionCatalogue> {
 }
 
 let catalogue: ExecutionCatalogue;
+let heldCatalogue: ExecutionCatalogue;
 
 beforeAll(async () => {
   catalogue = await draftsGatedCatalogue();
+  heldCatalogue = await draftsGatedCatalogue(true);
 });
 
 /** A draft of the breakdown as the agent's Turn left it: its task.md written, or still generated. */
@@ -181,9 +181,15 @@ describe('a drafts gate of the breakdown (content: non-baseline)', () => {
     ]);
     expect(refusal.message).toContain('Task api "API v2" (task.md: content-baseline)');
     expect(refusal.message).toContain('Task cli "CLI v2" (task.md: content-baseline)');
-    expect(refusal.message).toMatch(/specs documents save .* --task <task-id>/u);
-    expect(refusal.message).toMatch(/tasks create --content-file/u);
-    expect(refusal.message).toMatch(/specs documents accept-initial .* --task <task-id>/u);
+    // Each fix command is complete as written: the real Specification id and every required option.
+    expect(refusal.message).toContain(
+      `\`specs documents save ${SPEC} <document-id> --task <task-id> --expected-revision <revision> --content-file <file>\``,
+    );
+    expect(refusal.message).toContain(
+      `\`specs documents accept-initial ${SPEC} <document-id> --task <task-id> --expected-revision <revision>\``,
+    );
+    expect(refusal.message).toContain(`\`specs documents list ${SPEC} --task <task-id>\``);
+    expect(refusal.message).toContain(`\`tasks create ${SPEC} ... --content-file <file>\``);
     // Nothing of the finish exists: no Task, no transition, no record written.
     expect(await stateOf(dependencies)).toEqual(before);
     expect(before.snapshot.index).toBeUndefined();
@@ -439,5 +445,127 @@ describe("an agent's finish proposal under a drafts gate", () => {
       step: 'breakdown',
       attempt: 1,
     });
+  });
+});
+
+describe('a drafts gate judged again after the proposal', () => {
+  const ATTEMPT_ID = '2a1d7b63-7b54-4d66-8e4f-2c8b6e3a9d02';
+  const INVOCATION = '3b2e8c74-8c65-4e77-9f5a-3d9c7f4bae03';
+  const REQUEST = '5d4fae96-ae87-4a99-9b7c-5fbec16dc005';
+  const planner: AgentActor = {
+    class: 'agent',
+    details: { archetype: 'task-planner', provider: 'claude', sessionId: 'session-p' },
+  };
+  const turn = {
+    attemptId: ATTEMPT_ID,
+    invocationId: INVOCATION,
+    actor: planner,
+    subject: specification,
+    step: 'breakdown',
+    attempt: 1,
+  };
+  const finalizeInput = {
+    attemptId: ATTEMPT_ID,
+    intent: { operationId: INVOCATION, ownerId: 'session-p', binding: 'c'.repeat(64) },
+    receipt: { invocationId: INVOCATION, process: 'stopped', outcome: 'completed' },
+  } as const;
+
+  /** The planner drafted `api` with its scope written and proposed it: the gate held then. */
+  async function proposedWithWrittenScope(definitions: ExecutionCatalogue) {
+    const fixture = memoryAgentDependencies(definitions, ATTEMPT_ID);
+    const { dependencies, workflow, claims } = fixture;
+    for (let index = 0; index < 3; index += 1) {
+      await work(workflow, specification);
+    }
+
+    claims.set(INVOCATION, { phase: 'dispatched' });
+    await startAgentAttempt(dependencies, {
+      subject: specification,
+      archetype: 'feature',
+      actor: planner,
+      expected: { step: 'breakdown' },
+      workspaceId: '1f0c6a52-6a43-4c55-9d3e-1b7a5d2f8c01',
+      turn: { invocationId: INVOCATION, turnId: 'turn-1' },
+    });
+    await createTask(workflow, {
+      specId: SPEC,
+      taskId: 'api',
+      title: 'API',
+      type: 'implementation',
+      document: '# API\n\n## Scope\n\nThe routes.\n',
+      actor: planner,
+      agentAttempt: { attemptId: ATTEMPT_ID },
+    });
+    workflow.references.gateDocuments.push({
+      taskId: 'api',
+      type: 'task',
+      id: 'task',
+      present: true,
+      text: '# API',
+    });
+    await proposeAgentFinish(dependencies, { turn, input: { tasks: [proposal('api')] } });
+    fixture.state.claimDispatched = false;
+
+    return fixture;
+  }
+
+  /** The draft's task.md is back at its initial content (the gate reads it as `baseline`). */
+  const backAtInitialContent = (fixture: Awaited<ReturnType<typeof proposedWithWrittenScope>>) => {
+    gateDocument(fixture.workflow, 'api', false);
+  };
+
+  it('refuses the proposal at finalize when a draft is back at its initial content, applying nothing', async () => {
+    const fixture = await proposedWithWrittenScope(catalogue);
+    backAtInitialContent(fixture);
+    const before = await stateOf(fixture.workflow);
+
+    expect(await finalizeAgentAttempt(fixture.dependencies, finalizeInput)).toMatchObject({
+      kind: 'refused',
+      of: 'proposal',
+      refusal: { code: 'WORKFLOW_GATE_UNSATISFIED' },
+    });
+    expect(fixture.journal.journals.get(ATTEMPT_ID)).toMatchObject({
+      proposal: { state: 'refused', refusal: { code: 'WORKFLOW_GATE_UNSATISFIED' } },
+    });
+    // No transition, no Task change: the draft keeps its first definition (title `API`).
+    expect(await stateOf(fixture.workflow)).toEqual(before);
+    expect(await positionOf(fixture.workflow, specification)).toMatchObject({
+      state: 'active',
+      step: 'breakdown',
+      attempt: 1,
+    });
+  });
+
+  it("refuses the owner's Confirm of a held result whose draft is back at its initial content, applying nothing", async () => {
+    const fixture = await proposedWithWrittenScope(heldCatalogue);
+    expect(await finalizeAgentAttempt(fixture.dependencies, finalizeInput)).toMatchObject({
+      kind: 'awaiting-confirmation',
+    });
+    const projection = await inspectActions(fixture.workflow, specification);
+    if (projection.position.kind !== 'awaiting-confirmation') {
+      throw new Error(`Nothing awaits a confirmation (${projection.position.kind}).`);
+    }
+
+    const confirm = {
+      subject: specification,
+      step: 'breakdown',
+      attempt: 1,
+      actor: owner,
+      requestId: REQUEST,
+      confirmsDigest: projection.position.confirmsDigest,
+    };
+    backAtInitialContent(fixture);
+    const before = await stateOf(fixture.workflow);
+
+    await expect(confirmAgentResult(fixture.dependencies, confirm)).rejects.toMatchObject({
+      code: 'WORKFLOW_GATE_UNSATISFIED',
+      gates: [{ drafts: [{ taskId: 'api', title: 'API v2', reason: 'content-baseline' }] }],
+    });
+    expect(await stateOf(fixture.workflow)).toEqual(before);
+    expect(await positionOf(fixture.workflow, specification)).toMatchObject({
+      state: 'awaiting-confirmation',
+      step: 'breakdown',
+    });
+    expect(fixture.state.ownerPostActions).toEqual([]);
   });
 });

@@ -214,6 +214,38 @@ describe('startLines', () => {
       'Finish needs: --tasks-file <path>. List every draft Task.',
     );
   });
+
+  it("states the step's drafts gates as the brief does: a Task only the list creates does not pass", () => {
+    const result = {
+      kind: 'started',
+      subject: { kind: 'specification', specId: 'spec' },
+      context: {
+        step: { id: 'breakdown', title: 'Break the solution down', purpose: 'Draft Tasks.' },
+        attempt: 1,
+        finish: {
+          transitions: [{ id: 'proposed', feedback: 'optional' }],
+          tasks: {
+            rule: 'List every draft Task.',
+            draftGates: [
+              {
+                label: "Each draft Task's task.md is written, or its initial content accepted",
+                documentType: 'task',
+                requiredSections: [],
+                content: 'non-baseline',
+              },
+            ],
+          },
+        },
+      },
+    } as unknown as StartResult;
+
+    expect(startLines(result).slice(-4)).toEqual([
+      'Finish needs: --tasks-file <path>. List every draft Task.',
+      'This step finishes only when each draft Task it leaves meets these conditions; otherwise the finish is refused, nothing of it is applied, and the refusal names the Tasks to fix:',
+      "- Each draft Task's task.md is written, or its initial content accepted.",
+      'A Task that only your `--tasks-file` creates gets just the generated `task.md`, which does not count as written: draft such Tasks with `tasks create` first and write or accept their `task.md` before you finish.',
+    ]);
+  });
 });
 
 describe('finishLines', () => {

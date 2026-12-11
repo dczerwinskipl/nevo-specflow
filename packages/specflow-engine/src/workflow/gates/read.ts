@@ -100,8 +100,9 @@ function refusalText(gate: GateStatus): string {
         `Task ${draft.taskId} "${draft.title}" (${draftDocumentName(draft.documentId, gate.documentType)}: ${draft.reason})`,
     )
     .join(', ');
+  const specId = gate.scope.specId;
   const initial = gate.drafts.some((draft) => draft.reason === 'content-baseline')
-    ? ' A document at its initial content is written (`specs documents save <spec-id> <document-id> --task <task-id>`, or a draft created with `tasks create --content-file`) or its initial content accepted as it is (`specs documents accept-initial <spec-id> <document-id> --task <task-id>`); then finish again.'
+    ? ` A document at its initial content is written (\`specs documents save ${specId} <document-id> --task <task-id> --expected-revision <revision> --content-file <file>\`, or a draft created with \`tasks create ${specId} ... --content-file <file>\`) or its initial content accepted as it is (\`specs documents accept-initial ${specId} <document-id> --task <task-id> --expected-revision <revision>\`); the revision is the document's in \`specs documents list ${specId} --task <task-id>\`. Then finish again.`
     : '';
 
   return `${gate.label}: not yet for ${tasks}.${initial}`;

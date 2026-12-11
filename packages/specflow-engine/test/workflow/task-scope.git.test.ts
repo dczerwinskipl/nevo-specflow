@@ -30,6 +30,10 @@ import {
   useAttemptProject,
 } from '../support/agent-attempt-project';
 import { commitStaged, git } from '../support/git-project';
+import {
+  SEED_BREAKDOWN_WORKFLOW,
+  SEED_DRAFTS_GATE,
+} from '../../src/workflow/operations/operations.test-support';
 
 useAttemptProject('specflow-task-scope-');
 
@@ -206,26 +210,16 @@ it("keeps a producing step's write of its own draft's task.md", async () => {
   );
 }, 600_000);
 
-/** The project's breakdown needs each draft's task.md past its first text (#361), committed. */
+/**
+ * The Breakdown's drafts gate as the Engine ships it (#361), back in the project (the fixture removes
+ * it for the cases that finish with a Task list), committed.
+ */
 async function gateTheBreakdown(): Promise<void> {
-  const definition = join(root, '.nevo', 'definitions', 'workflow', 'specification-standard.yaml');
+  const definition = join(root, '.nevo', 'definitions', SEED_BREAKDOWN_WORKFLOW);
   const text = await readFile(definition, 'utf8');
-  await writeFile(
-    definition,
-    text.replace(
-      '    produces: tasks\n',
-      [
-        '    produces: tasks',
-        '    exitGates:',
-        '      - id: draft-scopes',
-        '        type: document',
-        '        documentType: task',
-        '        scope: drafts',
-        '        content: non-baseline',
-        '',
-      ].join('\n'),
-    ),
-  );
+  const produces = '    produces: tasks\n';
+  expect(text).toContain(produces);
+  await writeFile(definition, text.replace(produces, produces + SEED_DRAFTS_GATE));
   expect(await readFile(definition, 'utf8')).toContain('scope: drafts');
   git(root, 'add', '.nevo/definitions');
   commitStaged(root, 'breakdown drafts gate');

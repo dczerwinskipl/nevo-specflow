@@ -120,20 +120,22 @@ export const WORKFLOW_GATE_SCOPES = ['subject', 'specification', 'drafts'] as co
 export type WorkflowGateScope = (typeof WORKFLOW_GATE_SCOPES)[number];
 
 /**
- * What a `document` gate requires of the content: `non-baseline`, every registered document of the
- * type in the scope no longer holds only the initial content the Engine wrote (its file differs from
- * the entry's `baselineRevision`, or the initial content was accepted, which removes it).
+ * What a `document` gate requires of the content: `non-baseline`, the document that satisfies the
+ * gate no longer holds only the initial content the Engine wrote (its file differs from the entry's
+ * `baselineRevision`, or the initial content was accepted, which removes it). One more condition on
+ * that one document, not a rule over every document of the type.
  */
 export const WORKFLOW_GATE_CONTENT = ['non-baseline'] as const;
 export type WorkflowGateContent = (typeof WORKFLOW_GATE_CONTENT)[number];
 
 /**
  * A `document` gate: satisfied when the scope (the Task or the Specification the run drives, or the
- * Specification of a Task) registers a document of `documentType` whose file exists and, when
- * `requiredSections` is given, has a Markdown heading with each of these texts (case-insensitive);
- * with `content: non-baseline`, also no registered document of the type holds only its initial
- * content. A `drafts` scope (exit gates of a step that produces Tasks only) requires all of it of
- * each draft Task the step owns after the finish (checked by the Engine).
+ * Specification of a Task) registers ONE document of `documentType` that meets every condition
+ * together: its file exists and can be read, it has a Markdown heading with each `requiredSections`
+ * text (case-insensitive) and, with `content: non-baseline`, it is past its initial content. Other
+ * documents of the type do not matter. A `drafts` scope (exit gates of a step that produces Tasks
+ * only) requires it of each draft Task the step owns after the finish, in that Task's own scope
+ * (checked by the Engine).
  */
 const documentGateFields = () => ({
   /** Names the gate in projections and refusals; default `entry-<n>` or `exit-<n>` (from 1). */

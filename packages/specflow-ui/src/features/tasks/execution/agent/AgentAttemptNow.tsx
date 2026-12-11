@@ -363,7 +363,14 @@ function useAgentAttemptNowParts({
     > & { readonly primary?: boolean } = {},
   ) => (
     <NowExecutor
-      agent={agentOf(view.provider, view.sessionId, view.model)}
+      // The attempt's recorded titles first ("Claude Code"), as the Specification's row reads them.
+      agent={{
+        ...agentOf(view.provider, view.sessionId, view.model),
+        ...(position.kind === 'active' && position.attempt.actor.class === 'agent'
+          ? agentOfActor(position.attempt.actor, titles)
+          : {}),
+        provider: view.provider,
+      }}
       state={state}
       at={at}
       sessionId={view.sessionId}

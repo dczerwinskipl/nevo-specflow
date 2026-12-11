@@ -60,7 +60,8 @@ const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).
 export const AGENT_SESSION_ID = SESSION_ID;
 const agent: WorkflowActor = {
   ...agentActor,
-  details: { ...agentActor.details, sessionId: AGENT_SESSION_ID },
+  // The tool's title as the Runtime records it on the attempt (the Overview's row reads the same).
+  details: { ...agentActor.details, providerTitle: 'Claude Code', sessionId: AGENT_SESSION_ID },
 };
 
 const allowed = { kind: 'allowed' } as const;

@@ -11,7 +11,6 @@ import { createSpecFlowRouter } from '../../../app/router';
 import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModules';
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
 import { StoryLocalization } from '../../../i18n/StoryLocalization';
-import { managedProviders } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
 import { createSpecFlowAppServices } from '../../../services';
 import {
   createFixtureAgentNotesApi,
@@ -200,11 +199,6 @@ export function TaskAuthoringFixture({
       sessionAssociationsApi: {
         ...defaults.sessionAssociationsApi,
         list: () => sessionPage(scenario, sessions, longNames),
-      },
-      // The provider catalogue names the agent's tool ("Claude Code"), as on the Overview.
-      managedSessionsApi: {
-        ...defaults.managedSessionsApi,
-        providers: () => Promise.resolve({ items: managedProviders }),
       },
       agentNotesApi: createFixtureAgentNotesApi(
         notes ? [aboutTask(openNote), aboutTask(openEntryOf(taskCreatedNote.note))] : [],

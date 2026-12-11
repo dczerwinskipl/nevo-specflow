@@ -53,7 +53,8 @@ display order (`sections`; a project may configure `specs.overview.current.secti
 
 1. **Requires attention** (`requires-attention`) — progress waits on a person: an attention item of
    the workflow (the Overview's Requires attention: a step to start, Tasks to decide, a blocker) or
-   an attention signal on the Specification, a Task or a Session;
+   an attention signal on the Specification, a Task or a Session. Agent launch settings (a missing
+   model or provider) are not attention here: the agent start dialog asks for them (owner, Q2);
 2. **In progress** (`in-progress`) — the run is at a step (an attempt works on it, it waits between
    attempts, or it waits for its Tasks), or a Session executes, without higher attention;
 3. **Not started** (`not-started`) — the workflow run has not started;

@@ -207,6 +207,24 @@ describe('overviewExecutionOf: the lead item', () => {
     expect(facts.firstAttention?.taskTitles).toEqual({ screen: 'Screen' });
   });
 
+  it('never counts or leads with an agent launch setting (the start dialog asks for it)', () => {
+    const modelMissing: AttentionItem = {
+      subject: { kind: 'task', specId: 'spec', taskId: 'screen' },
+      reason: 'model-missing',
+      actor: 'owner',
+      action: 'start-step',
+      message: '"Review" cannot continue on its own.',
+    };
+
+    const only = overviewExecutionOf(listing([modelMissing]));
+    expect(only.attention).toBe(0);
+    expect(only.firstAttention).toBeUndefined();
+
+    const mixed = overviewExecutionOf(listing([modelMissing, ready]));
+    expect(mixed.attention).toBe(1);
+    expect(mixed.firstAttention?.first).toMatchObject({ code: 'owner-action' });
+  });
+
   it('leads with the first item when none needs a person', () => {
     expect(overviewExecutionOf(listing([ready])).firstAttention?.first).toMatchObject({
       code: 'owner-action',

@@ -402,13 +402,18 @@ export function overviewWorkflowOf(listing: SpecificationListing): CurrentSpecWo
 
 /**
  * The list facts of one listing: its lead attention item as the Overview's record
- * (`workspaceAttentionOf`), with the titles of the Tasks it names. The lead is the first item the
- * Overview shows as Needs you (`attentionPlacementOf`), else the first item. Pure.
+ * (`workspaceAttentionOf`), with the titles of the Tasks it names. Agent launch settings
+ * (`attentionPlacementOf` `launch-dialog`: a missing model or provider) are the agent start
+ * dialog's, never the list's attention (owner decision Q2), so they are neither counted nor led
+ * with. The lead is the first item the Overview shows as Needs you, else the first counted. Pure.
  */
 export function overviewExecutionOf(listing: SpecificationListing): OverviewExecutionFacts {
+  const counted = listing.attention.filter(
+    (item) => attentionPlacementOf({ code: item.reason }) !== 'launch-dialog',
+  );
   const first =
-    listing.attention.find((item) => attentionPlacementOf({ code: item.reason }) === 'needs-you') ??
-    listing.attention[0];
+    counted.find((item) => attentionPlacementOf({ code: item.reason }) === 'needs-you') ??
+    counted[0];
   const titles = listing.taskTitles;
   const named = first
     ? [...(first.subject.kind === 'task' ? [first.subject.taskId] : []), ...itemTaskIds(first)]
@@ -424,7 +429,7 @@ export function overviewExecutionOf(listing: SpecificationListing): OverviewExec
   return {
     progress: { completed: listing.progress.completed, total: listing.progress.total },
     workflow: overviewWorkflowOf(listing),
-    attention: listing.attention.length,
+    attention: counted.length,
     ...(first
       ? {
           firstAttention: {

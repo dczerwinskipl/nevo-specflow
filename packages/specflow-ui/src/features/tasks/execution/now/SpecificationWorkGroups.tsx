@@ -55,7 +55,7 @@ export interface SpecificationWorkGroupsProps {
   /** Next's "View all": the Tasks page (`continuations`: Next holds started Tasks too). */
   readonly onOpenReadyTasks?: (continuations: boolean) => void;
   /**
-   * Another subject's agent holds the checkout (the projection's `checkoutHold`, `agent-working`):
+   * Another subject's agent holds the checkout (the projection's `checkoutHold`, working or unknown):
    * no agent can start until it finishes. Next keeps Run with agent visible, disabled, and says why
    * once above its rows.
    */
@@ -197,9 +197,14 @@ export function SpecificationWorkGroups({
     })),
   ];
   const primary = primaryKeyOf(candidates, { stale, outcomeUnknown: unknown !== undefined });
-  const commandsOf = (key: string, commands: readonly RowCommand[]) =>
+  const commandsOf = (key: string, commands: readonly RowCommand[], subject?: string) =>
     commands.length > 0 ? (
-      <RowCommands commands={commands} primary={primary === key} stale={stale} />
+      <RowCommands
+        commands={commands}
+        primary={primary === key}
+        stale={stale}
+        {...(subject ? { subject } : {})}
+      />
     ) : undefined;
   const failureNote = (taskId: string) => {
     const error = rows.failureOf(taskId);
@@ -215,7 +220,7 @@ export function SpecificationWorkGroups({
       work={work}
       href={fullTaskHref(work.taskId)}
       onOpenTask={() => onOpenTask(work.taskId)}
-      commands={commandsOf(key, commands)}
+      commands={commandsOf(key, commands, work.taskTitle)}
       // What an unknown outcome holds and what Check outcome does (explain before action).
       detail={
         work.state === 'outcome-unknown'

@@ -141,7 +141,7 @@ dashboard configuration). The Overview renders what the reads deliver.
     read). No attempt numbers, ids or descriptions. The count is every eligible Task; "View all ›"
     on the label line opens the Tasks page when more than 3 are eligible: filtered to Ready, or
     unfiltered when Next holds continuations (the Ready group does not list started Tasks). When the
-    projection says an agent holds the checkout (`checkoutHold: agent-working`), every Run with
+    projection says an agent holds the checkout (`checkoutHold`, its agent working or its outcome unknown; the start command refuses as `checkout-busy`), every Run with
     agent stays visible but disabled, and one line above the rows says why: "Start available after
     the current execution finishes." No other concurrency rule is derived.
 

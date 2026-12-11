@@ -174,8 +174,9 @@ function SpecificationNowBlock({
   const running = activeWorks.filter((work) => RUNNING.has(work.state)).length;
   const started = Math.max(0, (inProgress ?? 0) - running);
   const readyCount = next !== undefined && next !== 'failed' ? next.count : (ready ?? 0);
-  // Another subject's agent holds the checkout: no agent can start until it is done.
-  const startHeld = projection.checkoutHold?.kind === 'agent-working';
+  // Another subject's agent attempt holds the checkout (working, or its outcome unknown): the start
+  // command refuses every agent start (`checkout-busy`) until it is settled.
+  const startHeld = projection.checkoutHold !== undefined;
 
   const { position } = projection;
   const terminal = position.kind === 'terminal';

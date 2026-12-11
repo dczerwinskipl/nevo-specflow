@@ -168,16 +168,16 @@ describe('SpecificationWorkGroups', () => {
         .map((button) => button.textContent || button.getAttribute('aria-label'));
 
     // Stop agent is the row's ⋯ operation (owner, 2026-12-11).
-    expect(names('T-1')).toEqual(['Answer the question', 'Workflow operations']);
+    expect(names('T-1')).toEqual(['Answer the question', 'More for Task T-1']);
     expect(names('T-2')).toEqual(['Review result']);
     expect(names('T-3')).toEqual(['Resume agent', 'Take over…']);
-    expect(names('T-4')).toEqual(['Open session', 'Workflow operations']);
+    expect(names('T-4')).toEqual(['Open session', 'More for Task T-4']);
     expect(names('T-5')).toEqual(['Open session']);
     expect(names('T-6')).toEqual(['Finish Implement…']);
 
     fireEvent.pointerDown(
       within(screen.getByRole('link', { name: /Task T-4/ }).closest('li')!).getByRole('button', {
-        name: 'Workflow operations',
+        name: 'More for Task T-4',
       }),
       { button: 0, pointerType: 'mouse' },
     );

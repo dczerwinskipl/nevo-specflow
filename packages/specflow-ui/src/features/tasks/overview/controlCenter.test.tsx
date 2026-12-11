@@ -343,7 +343,7 @@ describe('Specification control center', () => {
       await waitFor(() => expect(row()?.dataset.nowRow).toBe('working'));
       // The row opens its Task; the agent's attempt can be stopped from its ⋯ operations.
       expect(within(row()!).getByRole('link').getAttribute('href')).toContain('/tasks/T-02');
-      expect(within(row()!).getByRole('button', { name: 'Workflow operations' })).toBeTruthy();
+      expect(within(row()!).getByRole('button', { name: /^More for / })).toBeTruthy();
 
       // Take over: still active, now the owner's own work, which needs no one.
       server = 'owner';

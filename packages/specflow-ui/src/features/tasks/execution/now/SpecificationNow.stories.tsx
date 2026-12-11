@@ -299,7 +299,7 @@ export const RowCommandMovedOn: Story = {
     const inProgress = await findGroup(canvasElement, 'In progress');
     // The fixture's Task projection has no agent attempt to stop: the state moved on. Stop is one
     // of the row's less frequent operations, in its menu.
-    await userEvent.click(within(inProgress).getByRole('button', { name: 'Workflow operations' }));
+    await userEvent.click(within(inProgress).getByRole('button', { name: /^More for / }));
     await userEvent.click(
       await within(document.body).findByRole('menuitem', { name: 'Stop agent' }, wait),
     );

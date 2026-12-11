@@ -82,11 +82,14 @@ export function RowCommands({
   commands,
   primary,
   stale,
+  subject,
 }: {
   readonly commands: readonly RowCommand[];
   /** This row holds the page's one primary: its first available command is filled. */
   readonly primary: boolean;
   readonly stale: boolean;
+  /** The row's Task, so its `⋯` is named after it ("More for ‹title›"), not alike on every row. */
+  readonly subject?: string;
 }) {
   const { t } = useTranslation();
   const available = (command: RowCommand) => command.disabled !== true && !(command.act && stale);
@@ -120,7 +123,11 @@ export function RowCommands({
               icon="ellipsis"
               size="sm"
               variant="ghost"
-              aria-label={t('workflowExecution.now.operations')}
+              aria-label={
+                subject
+                  ? t('workflowExecution.now.rowOperations', { title: subject })
+                  : t('workflowExecution.now.operations')
+              }
             />
           </MenuTrigger>
           <MenuContent align="end">

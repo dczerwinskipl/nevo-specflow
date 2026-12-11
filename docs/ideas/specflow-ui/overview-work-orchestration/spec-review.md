@@ -350,3 +350,68 @@ Each item was checked against the code.
 | ------------------------------------------------ | --------------------------------------------------- |
 | `pnpm docs:check --write` then `pnpm docs:check` | passed (309 documents, corpus valid, index current) |
 | Code tests                                       | not run (documentation review; no code changed)     |
+
+## Re-check (revision `1cc497a3f`)
+
+This was a closing-gate re-check: only blockers and material findings count. I checked each
+"Changes after review" item against the revised spec and spot-checked the new claims in the code.
+
+**Resolved, and consistent with the code:**
+
+- **M1:**
+  - `recentResults` can be built from the reading the `tasks` section already holds. The
+    inspection carries the Specification's run and every Task's run (`ExecutionInspection.specification.record.run`,
+    `tasks[].record.run`: `specflow-engine/src/workflow/operations/inspect.ts:18-31`;
+    `state/model.ts:114-121,152-157`).
+  - The refresh budget's cadences match the code: the git read every 20 s
+    (`useCheckoutGitState.ts:9`), and the workspace and workflow reads every 10 s.
+- **M2:**
+  - The `session_associations(spec, activity_at, created_seq)` copy mirrors `a.created_seq`.
+  - `sessionStarts` keeps created order through a separate scan.
+  - `SessionListPage.hasMore` and the 500-row budget are named.
+- **M3:** the Specification-step column and the shared row function are in place, and §5.8 requires
+  stories for each state.
+- **M4:**
+  - R4 states the direct-edit path through Take over and the Commit panel.
+  - The flag reuses `isEngineAttributed`, and a Take over refusal is added with its test.
+  - The HTTP assumption is stated.
+- **M5:** the touch item is now the hit-area recipe, and `TextAction`'s location is correct.
+- **M6:**
+  - The Needs you and In progress order matches `orderActiveWorks`: need the owner first, then
+    activity, then Task id (`specflow-runtime/src/features/specs/workspace/active-works.ts:60-73`).
+  - In progress keeps today's 4 + "Show N more".
+  - The primary passes on to the next candidate when one has no available command.
+  - Stale is the documented two-failures threshold (`specification-overview.md:114-116`).
+- **Minors m1–m11, SD4 and Q1–Q6** were reframed as asked.
+
+### R1 (material): the Overview's full Task list would go stale
+
+- **Evidence:**
+  - §4.6 refetches `GET /api/specs/:specId/tasks` only on mount, on focus, and "when the workspace
+    `revision` or the `tasks` progress counts change".
+  - The workspace `revision` is the manifest's `sourceRevision` only. Its contract says it "does
+    not change when … Task progress … change" (`specflow-contracts/src/specs/workspace/index.ts:343-347`).
+  - The progress counts (`completed/total/cancelled/ended/onHold`) do not change when a Task moves
+    between Ready, In progress or Needs attention, gains or loses its attention mark, or changes
+    its title.
+- **Impact:**
+  - On an open Overview, the Tasks section keeps showing a started Task under Ready, or a finished
+    review without its mark, until focus. Meanwhile NOW, read from the polled workspace, shows the
+    new state.
+  - The screen contradicts itself.
+- **Fix:** one sentence in §4.6.
+  - Either refetch the Tasks list when the workspace `tasks.groups` change. Compare a digest of
+    task id → group id, status id and `attention`. The polled workspace already returns these.
+  - Or render the section from the workspace `groups`, which the spec already allows ("MAY"), and
+    make that the default.
+
+**Implementation note, not a finding.** Show the "changed outside SpecFlow" flag from the existing
+git read: its files have kind `outside` or `attempt` (`checkout-git.ts:18,30-40`). Enforce the Take
+over refusal in the Take over write itself. Do not add a checkout read to the polled projections or
+to `activeWorks[].commands`: today the projections never read Git (`operation.ts:496-500`,
+`baseline: unchecked`).
+
+### Final verdict
+
+**changes-required, for R1 only.** It is a one-sentence fix in §4.6 and needs no new review round
+once it is applied. Q1–Q6 remain with the owner.

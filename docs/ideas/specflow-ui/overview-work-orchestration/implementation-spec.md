@@ -344,16 +344,16 @@ logic in memory).
 
 Every read the two screens make, and when. "Snapshot" = an Engine `store.read` of the Specification.
 
-| Screen   | Read                                                       | When                                                                                                        | Snapshots   |
-| -------- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ----------- |
-| Overview | workspace (`tasks` incl. `nextWork`, `recentResults`, ...) | 10 s while visible (unchanged), focus, after a write                                                        | 1           |
-| Overview | Specification workflow actions (projection, `outline`)     | 10 s while visible (unchanged), focus, after a write                                                        | 1           |
-| Overview | Tasks list `GET /api/specs/:specId/tasks` (full list)      | **not polled**: on mount, on focus, and when the workspace `revision` or the `tasks` progress counts change | 1 when read |
-| Overview | git state                                                  | 20 s (unchanged), focus                                                                                     | 0           |
-| Overview | definition                                                 | only when the inspector opens                                                                               | 1 when read |
-| Task     | Task read, Task workflow actions                           | as today                                                                                                    | as today    |
-| Task     | Task results `.../workflow/results`                        | on mount, focus, and when the Task projection's position or hand-off changes                                | 1 when read |
-| Task     | Task Sessions `?order=activity&limit=10`                   | on mount, focus, after creating a Session; not polled                                                       | 0           |
+| Screen   | Read                                                       | When                                                                                                                           | Snapshots   |
+| -------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------- |
+| Overview | workspace (`tasks` incl. `nextWork`, `recentResults`, ...) | 10 s while visible (unchanged), focus, after a write                                                                           | 1           |
+| Overview | Specification workflow actions (projection, `outline`)     | 10 s while visible (unchanged), focus, after a write                                                                           | 1           |
+| Overview | Tasks list `GET /api/specs/:specId/tasks` (full list)      | **not polled**: on mount, on focus, and whenever the workspace `tasks.groups` change (task id → group, status, attention mark) | 1 when read |
+| Overview | git state                                                  | 20 s (unchanged), focus                                                                                                        | 0           |
+| Overview | definition                                                 | only when the inspector opens                                                                                                  | 1 when read |
+| Task     | Task read, Task workflow actions                           | as today                                                                                                                       | as today    |
+| Task     | Task results `.../workflow/results`                        | on mount, focus, and when the Task projection's position or hand-off changes                                                   | 1 when read |
+| Task     | Task Sessions `?order=activity&limit=10`                   | on mount, focus, after creating a Session; not polled                                                                          | 0           |
 
 Per 10 s Overview refresh: **2 snapshot reads, unchanged from today**. A Runtime test guards the
 workspace at one Engine reading regardless of Task count. The Overview Tasks section MAY render from
@@ -858,8 +858,9 @@ already filters by Task, but the Sessions page has no Task filter. Gates: a smal
   once per request, at most 3 next items, availability only for open attempts, the one-reading
   guard (#333).
 - **R2. Full Task list on the Overview.** It is not polled; it refetches on focus and when the
-  workspace revision or Task counts change. A row's status can therefore lag NOW by one refresh in
-  between. Mitigation: if the workspace `groups` rows prove identical, render from them (§4.6).
+  workspace `tasks.groups` (task id → group, status, attention mark) change, so a group change
+  triggers a refetch in the same refresh that updates NOW (§4.6). If the workspace `groups` rows
+  prove identical to the full list rows, render from them instead.
 - **R3. Context guarantee changes existing digests.** nevo-1 Tasks with explicit lists gain task.md.
   Their next Turn gets the context-changed brief. Intended.
 - **R4. Protected task.md vs gates.** Only a gate the agent is expected to satisfy by adding task.md

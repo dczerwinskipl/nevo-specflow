@@ -189,6 +189,11 @@ describe('Specification control center', () => {
     expect(within(needsYou).getByRole('button', { name: 'Edit context' })).toBeTruthy();
     // Requires attention is gone from the Overview.
     expect(document.querySelector('[data-requires-attention]')).toBeNull();
+    // The Tasks list marks only the item that needs a person: T-02's start is its Next row.
+    await waitFor(() => expect(document.querySelector('[data-row-task="T-02"]')).not.toBeNull());
+    expect(
+      document.querySelector('[data-row-task="T-02"]')?.hasAttribute('data-task-attention'),
+    ).toBe(false);
   });
 
   it('follows an attempt changed on another device while the Overview stays open', async () => {

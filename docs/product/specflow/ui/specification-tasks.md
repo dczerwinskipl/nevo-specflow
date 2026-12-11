@@ -59,7 +59,11 @@ the row never repeats it; under the line, at most two lines of support (pretty w
   keeps its reason under the overlay (one line each, the full text in their tooltip), except an
   escalated one, whose overlay already quotes it. The row's item is the read's own `attention` field (the Task's own item, or
   the Specification's `task-escalated` naming it, resolved by the Runtime), or the `tasks-stuck`
-  its `blocksSpecification` reflects; the row renders it and never derives attention. A broken
+  its `blocksSpecification` reflects; the row renders it and never derives attention. Only an
+  item that needs a person gets the overlay (`attentionPlacementOf` is `needs-you`): a ready step
+  its Next row offers (`owner-action`, `human-step`) and an agent launch setting the start dialog
+  resolves (`model-missing` and the other launch blockers) add none, the row's status ("Ready to
+  continue") is enough. A broken
   Task gets no overlay line: its status already says it ("Cannot start · files broken"). The
   reason is worded from the item: a held Task that keeps the step from finishing "<step> cannot
   finish while this task is on hold" (it names the finish; its dependents only when it holds up

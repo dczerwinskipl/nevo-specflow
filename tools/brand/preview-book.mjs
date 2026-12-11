@@ -2,8 +2,11 @@
 // PNG files at 2x and one combined PDF. It writes outside the brand package and does not touch
 // the shipped book, examples or markdown.
 //
-//   node tools/brand/preview-book.mjs [output-dir] [--only=<name,...>]
-import { mkdirSync, writeFileSync } from 'node:fs';
+//   node tools/brand/preview-book.mjs [output-dir] [--only=<name,...>] [--no-logo]
+//
+// --no-logo draws every logo as an empty box: a test of whether the pages still read as the
+// brand without it. Its output is for inspection only.
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { createContext } from './build.mjs';
 import { openRenderer } from './lib/render.mjs';
@@ -17,8 +20,16 @@ const only = args
   .split(',');
 
 const context = await createContext();
-const { pages, documentFor, combined, size } = editorialPreview(context);
+const { pages, documentFor, combined, size } = editorialPreview(context, {
+  noLogo: args.includes('--no-logo'),
+});
 mkdirSync(outDir, { recursive: true });
+if (!only) {
+  // A full run owns the directory: remove PNG and PDF files left from earlier page sets.
+  for (const file of readdirSync(outDir).filter((name) => /\.(png|pdf)$/.test(name))) {
+    rmSync(path.join(outDir, file));
+  }
+}
 
 const renderer = await openRenderer();
 try {

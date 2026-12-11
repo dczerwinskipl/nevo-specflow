@@ -45,7 +45,8 @@ export function packageFontFaces(brand) {
     .join('');
 }
 
-export function createKit(context) {
+/** `noLogo` replaces every logo with an empty box of its size (a no-logo test, never shipped). */
+export function createKit(context, { noLogo = false } = {}) {
   const { brand, colours } = context;
   const sources = new Map();
   let uses = 0;
@@ -67,6 +68,10 @@ export function createKit(context) {
     const [, vbWidth, vbHeight] = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(svg);
     const width = Math.round(((Number(vbWidth) * height) / Number(vbHeight)) * 100) / 100;
     const prefix = `u${(uses += 1)}-`;
+
+    if (noLogo) {
+      return `<span class="logo ${className}" style="${style};width:${width}px;height:${height}px"></span>`;
+    }
 
     return svg
       .replace(/ width="[^"]+" height="[^"]+"/, ` width="${width}" height="${height}"`)
@@ -109,5 +114,5 @@ export function createKit(context) {
     return `<svg class="icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${colour}" stroke-width="${stroke}" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
   };
 
-  return { brand, colours, logo, logoWidth, hex, name, ratio, icon };
+  return { context, brand, colours, logo, logoWidth, hex, name, ratio, icon };
 }

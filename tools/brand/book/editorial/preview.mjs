@@ -4,11 +4,11 @@ import { createKit, h, packageFontFaces, page } from './kit.mjs';
 import { applicationsPresentationPage, applicationsSocialPage } from './pages-applications.mjs';
 import { colourPage } from './pages-colour.mjs';
 import { typographyPage } from './pages-typography.mjs';
-import { visualLanguagePage } from './pages-visual.mjs';
+import { candidateDevicesPage, visualLanguagePage } from './pages-visual.mjs';
 import { editorialCss } from './style.mjs';
 
-export function editorialPreview(context) {
-  const kit = createKit(context);
+export function editorialPreview(context, { noLogo = false } = {}) {
+  const kit = createKit(context, { noLogo });
   const pages = [
     { name: 'cover-a-minimal', html: coverMinimal(kit) },
     { name: 'cover-b-editorial', html: coverEditorial(kit) },
@@ -16,6 +16,10 @@ export function editorialPreview(context) {
     { name: 'page-colour', html: colourPage(kit, { number: 3, page: 8 }) },
     { name: 'page-typography', html: typographyPage(kit, { number: 4, page: 10 }) },
     { name: 'page-visual-language', html: visualLanguagePage(kit, { number: 5, page: 12 }) },
+    {
+      name: 'page-visual-language-2-candidates',
+      html: candidateDevicesPage(kit, { number: 5, page: 13 }),
+    },
     {
       name: 'page-applications-1-presentation',
       html: applicationsPresentationPage(kit, { number: 7, page: 15 }),

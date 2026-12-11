@@ -42,17 +42,17 @@ ${folio({ number, title: 'Typography' })}
 ${annotate(224, 'Label', '12 · 600 · caps')}
 <p class="abs" style="left:${textX}px;top:226px;font-size:12px;line-height:16px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--slate)">${h(principle.title)}</p>
 
-${annotate(280, 'Display', '64 · 600')}
-<p class="abs" style="left:${textX - 3}px;top:272px;width:${textW}px;font-size:64px;line-height:68px;font-weight:600;letter-spacing:-.035em">The owner decides.</p>
+${annotate(300, 'Display', '64 · 700')}
+<p class="abs" style="left:${textX - 3}px;top:292px;width:${textW}px;font-size:64px;line-height:72px;font-weight:700;letter-spacing:-.02em">The owner decides.</p>
 
-${annotate(452, 'Lead', '20 · 400')}
-<p class="abs" style="left:${textX}px;top:452px;width:${textW}px;font-size:20px;line-height:30px;letter-spacing:-.005em">${h(principle.summary)}</p>
+${annotate(484, 'Lead', '20 · 400')}
+<p class="abs" style="left:${textX}px;top:484px;width:${textW}px;font-size:20px;line-height:30px;letter-spacing:-.005em">${h(principle.summary)}</p>
 
-${annotate(576, 'Body', '16 · 400')}
-<p class="abs" style="left:${textX}px;top:576px;width:${textW}px;font-size:16px;line-height:24px;color:var(--slate)">${h(description)}.</p>
+${annotate(604, 'Body', '16 · 400')}
+<p class="abs" style="left:${textX}px;top:604px;width:${textW}px;font-size:16px;line-height:24px;color:var(--slate)">${h(description)}.</p>
 
-<div class="abs" style="left:${col(7)}px;top:744px;width:${span(6)}px;border-top:1px solid var(--line);padding-top:24px;display:flex;gap:24px;align-items:flex-start">
-<div style="width:${span(2)}px">${logo('horizontal-colour-on-light', { height: 22 })}</div>
+<div class="abs" style="left:${col(7)}px;top:762px;width:${span(6)}px;border-top:1px solid var(--line);padding-top:20px;display:flex;gap:24px;align-items:flex-start">
+<div style="width:${span(2)}px">${logo('horizontal-colour-on-light-accessible', { height: 22 })}</div>
 <p class="body" style="width:${textW}px">The wordmark is drawn, not typed: <b style="color:var(--ink);font-weight:600">nevo</b> in Nunito Black, <b style="color:var(--ink);font-weight:600">SpecFlow</b> in Inter Medium. Use the logo files; never set the name in type as a logo.</p>
 </div>
 ${pageNumber(pageNo)}

@@ -1,4 +1,5 @@
 // Three cover directions for the editorial book. Each uses the approved logo files intact.
+import { clause, stateRail } from './devices.mjs';
 import { col, h, page, span } from './kit.mjs';
 
 const chapters = [
@@ -15,18 +16,17 @@ const chapters = [
 
 const year = (brand) => brand.meta.date.slice(0, 4);
 
-/** (a) Minimal: the mark, one line of type, and space. */
+/** (a) Minimal: the approved stacked lockup, one line of type, and space. */
 export function coverMinimal(kit) {
-  const { brand, logo } = kit;
-  const markHeight = 216;
-  const markWidth = (188 / 176) * markHeight;
+  const { brand, logo, logoWidth } = kit;
+  const file = 'stacked-colour-on-light-accessible';
+  const height = 236;
+  const width = logoWidth(file, height);
+  const top = (page.height - height) / 2 - 40;
 
   return `<section class="pg">
-${logo('mark-colour', { height: markHeight, className: 'abs', style: `left:${(page.width - markWidth) / 2}px;top:${(page.height - markHeight) / 2 - 36}px` })}
-<div class="abs" style="left:0;right:0;top:${(page.height + markHeight) / 2 + 28}px;text-align:center">
-  <p style="font-size:22px;line-height:28px;font-weight:600;letter-spacing:-.015em">Nevo SpecFlow</p>
-  <p style="font-size:22px;line-height:28px;font-weight:400;letter-spacing:-.015em;color:var(--slate)">Brand guidelines</p>
-</div>
+${logo(file, { height, className: 'abs', style: `left:${(page.width - width) / 2}px;top:${top}px` })}
+<p class="abs" style="left:0;right:0;top:${top + height + 64}px;text-align:center;font-size:22px;line-height:28px;font-weight:500;letter-spacing:-.015em;color:var(--slate)">Brand guidelines</p>
 <p class="abs small num" style="left:${page.margin}px;bottom:48px">Edition ${h(year(brand))}</p>
 <p class="abs small" style="right:${page.margin}px;bottom:48px">${h(brand.identity.tagline.value)}</p>
 </section>`;
@@ -43,7 +43,7 @@ export function coverEditorial(kit) {
     .join('');
 
   return `<section class="pg">
-${logo('horizontal-colour-on-light', { height: 36, className: 'abs', style: `left:${col(1)}px;top:64px` })}
+${logo('horizontal-colour-on-light-accessible', { height: 36, className: 'abs', style: `left:${col(1)}px;top:64px` })}
 <p class="abs small num" style="left:${col(10)}px;top:72px">Edition ${h(year(brand))}</p>
 <h1 class="abs" style="left:${col(1) - 6}px;top:352px;width:${span(9)}px;font-size:168px;line-height:150px;font-weight:600;letter-spacing:-.055em">Brand<br>guidelines</h1>
 <p class="abs lead" style="left:${col(1)}px;bottom:64px;width:${span(6)}px;color:var(--slate)">${h(brand.identity.tagline.value)}</p>
@@ -52,24 +52,40 @@ ${logo('horizontal-colour-on-light', { height: 36, className: 'abs', style: `lef
 }
 
 /**
- * (c) Expressive: a Night page with the colour mark at a very large uniform scale, placed so the
- * page edge crops its lower-right corner (the mark itself is the whole, undistorted file), and one
- * Nevo Blue field below the title holding the line and edition.
+ * (c) Expressive: a full Nevo Blue page carrying the two candidate devices. The title hangs its
+ * clause number in the margin; the chapters run along a state rail that leaves both page edges.
+ * The only logo is the approved monochrome white lockup, the variant made for Nevo Blue.
  */
 export function coverExpressive(kit) {
-  const { brand, logo } = kit;
-  const markHeight = 760;
-  const markWidth = (188 / 176) * markHeight;
-  const markLeft = page.width - markWidth + 70;
-  const markTop = page.height - markHeight + 120;
-  const field = { width: span(5) + page.margin, height: 168 };
+  const { brand, logo, hex } = kit;
+  const white = hex('paper');
+  const textX = col(3);
+  const rail = stateRail({
+    steps: chapters,
+    current: 0,
+    x: textX,
+    y: 612,
+    width: page.width - page.margin - 112 - textX,
+    node: 14,
+    label: 14,
+    numbered: true,
+    bleed: page.width,
+    colours: {
+      line: white,
+      done: white,
+      current: white,
+      ground: hex('nevo-blue'),
+      text: white,
+      muted: white,
+    },
+  });
 
-  return `<section class="pg night">
-${logo('mark-colour', { height: markHeight, className: 'abs', style: `left:${markLeft}px;top:${markTop}px` })}
+  return `<section class="pg" style="background:var(--blue);color:var(--paper)">
 ${logo('horizontal-mono-white', { height: 32, className: 'abs', style: `left:${col(1)}px;top:64px` })}
-<h1 class="abs" style="left:${col(1) - 5}px;top:288px;width:${span(6)}px;font-size:120px;line-height:112px;font-weight:600;letter-spacing:-.05em;color:var(--snow)">Brand<br>guidelines</h1>
-<div class="abs" style="left:0;bottom:0;width:${field.width}px;height:${field.height}px;background:var(--blue)"></div>
-<p class="abs" style="left:${col(1)}px;bottom:56px;width:${span(5)}px;font-size:20px;line-height:28px;font-weight:500;letter-spacing:-.01em;color:var(--paper)">${h(brand.identity.tagline.value)}</p>
-<p class="abs num" style="left:${col(1)}px;top:${page.height - field.height + 32}px;font-size:13px;line-height:18px;font-weight:500;color:var(--paper);opacity:.8">Edition ${h(year(brand))}</p>
+<p class="abs num" style="right:${page.margin}px;top:72px;font-size:15px;line-height:20px;font-weight:500">Edition ${h(year(brand))}</p>
+${clause('00', { x: textX, top: 236, size: 120, colour: white, weight: 300, gap: 0.22 })}
+<h1 class="abs" style="left:${textX - 5}px;top:224px;width:${span(9)}px;font-size:120px;line-height:116px;font-weight:600;letter-spacing:-.045em">Brand<br>guidelines</h1>
+${rail}
+<p class="abs" style="left:${textX}px;bottom:64px;width:${span(6)}px;font-size:20px;line-height:28px;font-weight:500;letter-spacing:-.01em">${h(brand.identity.tagline.value)}</p>
 </section>`;
 }

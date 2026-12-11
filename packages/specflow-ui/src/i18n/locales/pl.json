@@ -2775,7 +2775,6 @@
         "earlier": "Wcześniejsza sesja",
         "gone": "Ta sesja już nie istnieje.",
         "notChosen": "Nie wybrano agenta ani modelu",
-        "model": "Model",
         "preselected": "Wstępnie wybrane z ustawień roli „{{role}}”. Twój wybór dotyczy tylko tej próby.",
         "catalogueFailed": "Nie udało się wyświetlić listy agentów, więc próba wystartuje z agentem {{agent}} z ustawień roli „{{role}}”.",
         "catalogueFailedUnassigned": "Nie udało się wyświetlić listy agentów i ich modeli, a ustawienia roli „{{role}}” zostawiają wybór Tobie, więc nie można przygotować tego startu. Zamknij okno i spróbuj ponownie.",

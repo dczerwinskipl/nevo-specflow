@@ -2776,7 +2776,6 @@
         "earlier": "Earlier session",
         "gone": "This session no longer exists.",
         "notChosen": "Agent and model not chosen",
-        "model": "Model",
         "preselected": "Preselected from the {{role}} settings. Your choice applies to this attempt only.",
         "catalogueFailed": "The agents could not be listed, so the attempt starts with {{agent}} from the {{role}} settings.",
         "catalogueFailedUnassigned": "The agents and their models could not be listed, and the {{role}} settings leave the choice to you, so this start cannot be prepared. Close the dialog and try again.",

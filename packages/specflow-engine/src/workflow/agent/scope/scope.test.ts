@@ -13,6 +13,7 @@ describe('agent write scope', () => {
         'documents.create',
         'documents.save',
         'documents.classify',
+        'documents.accept-initial',
         'documents.authoring',
         'notes.add',
         'notes.resolve',
@@ -28,6 +29,7 @@ describe('agent write scope', () => {
     'documents.create',
     'documents.save',
     'documents.classify',
+    'documents.accept-initial',
     'documents.authoring',
     'notes.add',
     'notes.resolve',
@@ -76,6 +78,7 @@ describe('agent write scope', () => {
         'documents.create',
         'documents.save',
         'documents.classify',
+        'documents.accept-initial',
         'documents.authoring',
         'workflow.finish',
         'notes.add',
@@ -89,6 +92,7 @@ describe('agent write scope', () => {
       'documents.create',
       'documents.save',
       'documents.classify',
+      'documents.accept-initial',
       'documents.authoring',
       'tasks.create',
       'tasks.edit',
@@ -106,6 +110,7 @@ describe('agent write scope', () => {
       'documents.create',
       'documents.save',
       'documents.classify',
+      'documents.accept-initial',
       'workflow.finish',
       'notes.add',
       'notes.resolve',
@@ -244,5 +249,27 @@ describe('agent write scope', () => {
         documentId: 'task',
       }),
     ).toEqual({ admitted: true, operation: 'documents.save', draftTask: 'api' });
+  });
+
+  it('admits accepting the initial content of task.md exactly like saving it', () => {
+    const target = { operation: 'documents.accept-initial', specId: 'S1', documentId: 'task' };
+    // A Task attempt's read-only task.md: refused, with the same reason as a save.
+    expect(
+      admitAgentOperation(attempt({ taskId: 'T1' }), { ...target, taskId: 'T1' }),
+    ).toMatchObject({ admitted: false, reason: 'task-scope-read-only' });
+    expect(
+      admitAgentOperation(attempt({ taskId: 'T1', taskScopeEditable: true }), {
+        ...target,
+        taskId: 'T1',
+      }),
+    ).toMatchObject({ admitted: true, operation: 'documents.accept-initial' });
+    // A planner's draft: admitted by shape, for the Engine to judge the draft.
+    expect(
+      admitAgentOperation(attempt({ producesTasks: true }), { ...target, taskId: 'api' }),
+    ).toEqual({ admitted: true, operation: 'documents.accept-initial', draftTask: 'api' });
+    expect(admitAgentOperation(attempt(), { ...target, taskId: 'api' })).toMatchObject({
+      admitted: false,
+      reason: 'task-not-in-scope',
+    });
   });
 });

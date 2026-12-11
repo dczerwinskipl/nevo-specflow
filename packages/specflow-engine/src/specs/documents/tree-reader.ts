@@ -124,7 +124,7 @@ async function buildDocumentTree(
   });
 }
 
-function commitReadOptions(
+export function commitReadOptions(
   options: DocumentReadOptions,
   now: () => number,
   policy: CommitReadOptions['policy'],

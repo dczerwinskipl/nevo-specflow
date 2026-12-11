@@ -210,6 +210,7 @@ function pathsNeedingContentHash(
     case 'save':
     case 'classify':
     case 'authoring':
+    case 'accept-initial':
       return document(request.documentId);
     case 'save-all':
       return request.documents.flatMap((entry) => document(entry.documentId));

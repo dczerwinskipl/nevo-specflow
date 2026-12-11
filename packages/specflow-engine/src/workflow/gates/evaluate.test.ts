@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 
 import type { DocumentGate, WorkStep } from '../definitions/model';
-import { evaluateDocumentGate, exitGatesFor, gateScope, markdownHeadings } from './evaluate';
+import {
+  evaluateDocumentGate,
+  evaluateDraftsGate,
+  exitGatesFor,
+  gateScope,
+  markdownHeadings,
+} from './evaluate';
 
 const gate = (overrides: Partial<DocumentGate> = {}): DocumentGate => ({
   id: 'findings',
@@ -121,6 +127,107 @@ describe('evaluateDocumentGate', () => {
         { id: 'pdf', present: true },
       ]),
     ).toMatchObject({ status: 'satisfied', label: 'Findings written', documentId: 'pdf' });
+  });
+});
+
+describe('a gate on content past its initial content (content: non-baseline)', () => {
+  const content = gate({ requiredSections: [], content: 'non-baseline' });
+
+  it('is satisfied only when no document of the type is still at its initial content', () => {
+    expect(
+      evaluateDocumentGate(content, scope, [
+        { id: 'a', present: true, text: '# A' },
+        { id: 'b', present: false },
+      ]),
+    ).toMatchObject({ status: 'satisfied', documentId: 'a', content: 'non-baseline' });
+    expect(
+      evaluateDocumentGate(content, scope, [
+        { id: 'a', present: true, text: '# A' },
+        { id: 'b', present: true, text: '# B', baseline: true },
+      ]),
+    ).toMatchObject({ status: 'unsatisfied', reason: 'content-baseline', documentId: 'b' });
+  });
+
+  it('fails closed on a file it cannot read, and keeps the reasons of the other conditions first', () => {
+    expect(
+      evaluateDocumentGate(content, scope, [
+        { id: 'a', present: true, text: '# A' },
+        { id: 'b', present: true, unreadable: true },
+      ]),
+    ).toMatchObject({ status: 'unsatisfied', reason: 'unreadable', documentId: 'b' });
+    expect(
+      evaluateDocumentGate({ ...content, requiredSections: ['Findings'] }, scope, [
+        { id: 'a', present: true, text: '# A', baseline: true },
+      ]),
+    ).toMatchObject({ status: 'unsatisfied', reason: 'sections-missing' });
+    expect(evaluateDocumentGate(content, scope, [])).toMatchObject({ reason: 'no-document' });
+  });
+
+  it('changes nothing for a gate that does not declare it', () => {
+    expect(
+      evaluateDocumentGate(gate({ requiredSections: [] }), scope, [
+        { id: 'a', present: true, text: '# A', baseline: true },
+      ]),
+    ).toEqual({
+      id: 'findings',
+      type: 'document',
+      label: 'A "research" document',
+      labelDeclared: false,
+      documentType: 'research',
+      requiredSections: [],
+      scope,
+      status: 'satisfied',
+      documentId: 'a',
+    });
+  });
+});
+
+describe('a drafts gate', () => {
+  const drafts = gate({
+    documentType: 'task',
+    scope: 'drafts',
+    requiredSections: [],
+    content: 'non-baseline',
+  });
+
+  it('judges each draft alone, naming every failing one, and is satisfied without drafts', () => {
+    expect(evaluateDraftsGate(drafts, 's', [])).toMatchObject({
+      status: 'satisfied',
+      scope: { kind: 'drafts', specId: 's' },
+      label: 'Each draft Task has a "task" document, written or its initial content accepted',
+    });
+    const status = evaluateDraftsGate(drafts, 's', [
+      {
+        taskId: 'api',
+        title: 'API',
+        documents: [{ id: 'task', present: true, text: '# API', baseline: true }],
+      },
+      {
+        taskId: 'cli',
+        title: 'CLI',
+        documents: [{ id: 'task', present: true, text: '# CLI\n\n## Scope' }],
+      },
+      { taskId: 'ui', title: 'UI', documents: [{ id: 'task', present: false }] },
+    ]);
+    expect(status).toMatchObject({ status: 'unsatisfied', reason: 'content-baseline' });
+    expect(status.documentId).toBeUndefined();
+    expect(status.drafts).toEqual([
+      { taskId: 'api', title: 'API', documentId: 'task', reason: 'content-baseline' },
+      { taskId: 'ui', title: 'UI', reason: 'file-missing' },
+    ]);
+  });
+
+  it('is satisfied when every draft is', () => {
+    expect(
+      evaluateDraftsGate(drafts, 's', [
+        { taskId: 'api', title: 'API', documents: [{ id: 'task', present: true, text: '# API' }] },
+      ]),
+    ).toMatchObject({ status: 'satisfied' });
+    expect(
+      evaluateDraftsGate(drafts, 's', [
+        { taskId: 'api', title: 'API', documents: [{ id: 'task', present: true, text: '# API' }] },
+      ]).drafts,
+    ).toBeUndefined();
   });
 });
 

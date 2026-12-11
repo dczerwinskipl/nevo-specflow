@@ -329,6 +329,100 @@ describe('checkWorkflow', () => {
     expect(checkWorkflow(build()).map((issue) => issue.location)).toContain(location);
   });
 
+  describe('a drafts gate', () => {
+    const draftsGate = {
+      id: 'scoped',
+      type: 'document' as const,
+      documentType: 'task',
+      scope: 'drafts' as const,
+      requiredSections: [],
+      content: 'non-baseline' as const,
+    };
+    const producing = {
+      ...implement,
+      annotations: { ...implement.annotations, produces: 'tasks' as const },
+    };
+    const locations = (definition: WorkflowDefinition) =>
+      checkWorkflow(definition).map((issue) => issue.location);
+
+    it('is valid as an exit gate of a step that produces Tasks', () => {
+      expect(
+        locations(
+          specificationWith([
+            { ...producing, annotations: { ...producing.annotations, exitGates: [draftsGate] } },
+            review,
+          ]),
+        ),
+      ).toEqual([]);
+    });
+
+    it.each([
+      [
+        'an entry gate of a producing step',
+        specificationWith([
+          { ...producing, annotations: { ...producing.annotations, entryGates: [draftsGate] } },
+          review,
+        ]),
+        '/steps/0/entryGates/0/scope',
+      ],
+      [
+        'an exit gate of a step that produces nothing',
+        specificationWith([
+          { ...implement, annotations: { ...implement.annotations, exitGates: [draftsGate] } },
+          review,
+        ]),
+        '/steps/0/exitGates/0/scope',
+      ],
+      [
+        'an exit gate of a Task workflow step',
+        withSteps([
+          { ...implement, annotations: { ...implement.annotations, exitGates: [draftsGate] } },
+          review,
+        ]),
+        '/steps/0/exitGates/0/scope',
+      ],
+    ])('is a definition error in %s', (_name, definition, location) => {
+      expect(locations(definition)).toContain(location);
+    });
+
+    it('parses content: non-baseline, and omits it when absent (the revision stays)', () => {
+      const file = workflowFile();
+      file.subject = 'specification';
+      file.steps[0] = {
+        ...file.steps[0]!,
+        produces: 'tasks',
+        exitGates: [
+          { type: 'document', documentType: 'task', scope: 'drafts', content: 'non-baseline' },
+        ],
+      } as unknown as (typeof file.steps)[0];
+      expect(Value.Check(WorkflowDefinitionFileSchema, file)).toBe(true);
+      const step = parseWorkflowFile(file).steps[0]!;
+
+      expect(step.kind === 'work' && step.annotations.exitGates).toEqual([
+        {
+          id: 'exit-1',
+          type: 'document',
+          documentType: 'task',
+          scope: 'drafts',
+          requiredSections: [],
+          content: 'non-baseline',
+        },
+      ]);
+      expect(
+        Value.Check(WorkflowDefinitionFileSchema, {
+          ...file,
+          steps: [
+            {
+              ...file.steps[0],
+              exitGates: [{ type: 'document', documentType: 'task', content: 'authored' }],
+            },
+            file.steps[1],
+          ],
+        }),
+      ).toBe(false);
+    });
+  });
+
   it("parses a Task step's taskScope: edit, accepts it, and omits it when absent (the revision stays)", () => {
     const file = workflowFile();
     file.steps[0] = { ...file.steps[0]!, taskScope: 'edit' } as (typeof file.steps)[0];

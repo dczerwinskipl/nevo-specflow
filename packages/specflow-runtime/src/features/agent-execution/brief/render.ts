@@ -356,6 +356,41 @@ function renderFinish(context: StepContext, finish: string): string[] {
           '  type: implementation',
           '  dependsOn: [create-adapter]',
           '```',
+          ...taskScopeLines(context.subject.specId, context.finish.tasks.draftGates ?? []),
+        ]
+      : []),
+  ];
+}
+
+/**
+ * Where a draft Task's scope goes (#361): `summary` is one line; the scope is the Task's `task.md`,
+ * written when the draft is created or afterwards, or its generated first text accepted as it is.
+ * A step with `drafts` gates says what each draft must have before the finish is accepted.
+ */
+function taskScopeLines(
+  specId: string,
+  gates: NonNullable<NonNullable<StepContext['finish']['tasks']>['draftGates']>,
+): string[] {
+  const conditions = gates.map((gate) => {
+    const when =
+      gate.when !== undefined
+        ? ` (when you finish with ${gate.when.map((result) => `\`--result ${oneLine(result)}\``).join(' or ')})`
+        : '';
+
+    return `- ${oneLine(gate.label)}${when}.`;
+  });
+
+  return [
+    `The \`summary\` is a one-line label, not the Task's scope. A Task's scope is its \`${TASK_MAIN_DOCUMENT.path}\`: write it when you draft the Task (\`tasks create ${specId} ... --content-file <file>\`) or afterwards (\`specs documents save ${specId} ${TASK_MAIN_DOCUMENT.id} --task <task-id> --expected-revision <revision> --content-file <file>\`). When the \`${TASK_MAIN_DOCUMENT.path}\` SpecFlow generates from the title and summary already says enough, accept it as it is: \`specs documents accept-initial ${specId} ${TASK_MAIN_DOCUMENT.id} --task <task-id> --expected-revision <revision>\`.`,
+    ...(conditions.length > 0
+      ? [
+          'This step finishes only when each draft Task it leaves meets these conditions; otherwise the finish is refused, nothing of it is applied, and the refusal names the Tasks to fix:',
+          ...conditions,
+        ]
+      : []),
+    ...(gates.some((gate) => gate.content === 'non-baseline')
+      ? [
+          `A Task that only your \`--tasks-file\` creates gets just the generated \`${TASK_MAIN_DOCUMENT.path}\`, which does not count as written: draft such Tasks with \`tasks create\` first and write or accept their \`${TASK_MAIN_DOCUMENT.path}\` before you finish.`,
         ]
       : []),
   ];
@@ -939,8 +974,8 @@ function renderTask(
   const where = document
     ? `: \`${meaningfulLine(document.path, reads.stepContext)}\` (revision ${oneLine(document.revision)}, ${
         document.templateOnly
-          ? 'initial content only: SpecFlow wrote it from the title and summary and nobody has written the scope yet'
-          : 'authored'
+          ? 'initial content only: SpecFlow wrote it from the title and summary and nobody has written or accepted the scope yet'
+          : 'written or accepted'
       })`
     : '';
 

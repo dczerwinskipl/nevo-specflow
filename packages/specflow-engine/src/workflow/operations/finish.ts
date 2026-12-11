@@ -2,6 +2,7 @@ import type { ContinuationDecision } from '../continuation/resolve';
 import { activeAttempt, decide, findStep, type RunPosition } from '@nevo/workflow';
 import { WorkflowError } from '../errors';
 import { exitGatesFor } from '../gates/evaluate';
+import { gateDraftsOf } from '../gates/drafts';
 import { assertGatesSatisfied } from '../gates/read';
 import {
   assertActorShape,
@@ -446,6 +447,9 @@ export async function completeFinish(
 }> {
   const { loaded, step, transition, decision } = completion;
   const { subject } = loaded;
+  // The drafts as the finish's own Task list leaves them, before its decisions and effects (an
+  // effect that approves drafts does not exempt them from a `drafts` gate).
+  const drafted = step.annotations.produces === 'tasks' ? context.set.tasks() : [];
   for (const task of applyTaskDecisions(
     context.set.tasks(),
     completion.taskDecisions,
@@ -474,12 +478,23 @@ export async function completeFinish(
 
   // The authoritative check of the exit gates, after every input rule, on nothing written yet (the
   // change above is only planned). A repeated finish never evaluates them again.
+  // A `drafts` gate judges the drafts as this finish leaves them: its own new drafts (their
+  // generated task.md only planned), revised ones (their task.md on disk), none it cancels.
   await assertGatesSatisfied(
     dependencies.references,
     subject,
     'exit',
     step,
     exitGatesFor(step, transition.result),
+    step.annotations.produces === 'tasks'
+      ? gateDraftsOf({
+          documents: dependencies.references,
+          specId: subject.specId,
+          step: step.id,
+          tasks: drafted.filter((task) => context.set.task(task.taskId).status !== 'cancelled'),
+          planned: (taskId) => context.set.plannedTaskDocument(taskId),
+        })
+      : undefined,
   );
 
   const held =

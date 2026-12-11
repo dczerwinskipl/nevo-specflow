@@ -35,6 +35,7 @@ export const AGENT_WRITE_OPERATIONS = [
   'documents.create',
   'documents.save',
   'documents.classify',
+  'documents.accept-initial',
   'documents.authoring',
   'tasks.create',
   'tasks.edit',
@@ -48,7 +49,17 @@ export const AGENT_WRITE_OPERATIONS = [
 ] as const;
 export type AgentWriteOperation = (typeof AGENT_WRITE_OPERATIONS)[number];
 
-const DOCUMENT_OPERATIONS = ['documents.create', 'documents.save', 'documents.classify'] as const;
+/**
+ * The document writes, admitted alike: `documents.accept-initial` (accept a document's initial
+ * content as it is) changes what the document's content state says, so it is admitted exactly like
+ * `documents.save` of the same document (a read-only `task.md` refuses both).
+ */
+const DOCUMENT_OPERATIONS = [
+  'documents.create',
+  'documents.save',
+  'documents.classify',
+  'documents.accept-initial',
+] as const;
 
 /**
  * Agent notes (ADR 0031) and their lifecycle (ADR 0032): granular, so a future read-only Turn can be
@@ -148,7 +159,10 @@ export interface AgentOperationTarget {
    * finishes; it must be the scope's Task subject. A Task draft's own id is not named here.
    */
   readonly taskId?: string;
-  /** The document a document write names by id (`documents.save`, `documents.classify`). */
+  /**
+   * The document a document write names by id (`documents.save`, `documents.classify`,
+   * `documents.accept-initial`).
+   */
   readonly documentId?: string;
 }
 

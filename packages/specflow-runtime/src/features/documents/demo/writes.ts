@@ -313,7 +313,9 @@ function assertOperationShape(input: DocumentOperationInput) {
         input.name !== undefined ||
         input.targetFolder !== undefined)) ||
     (input.action !== 'authoring' &&
-      (input.state !== undefined || input.expectedAuthoringRevision !== undefined));
+      (input.state !== undefined || input.expectedAuthoringRevision !== undefined)) ||
+    (input.action === 'accept-initial' &&
+      (input.kind !== 'document' || input.name !== undefined || input.targetFolder !== undefined));
   if (invalid) {
     throw refuse('DOCUMENT_OPERATION_INVALID', 'Malformed operation.');
   }
@@ -380,7 +382,7 @@ function planDocumentOperation(
     if (located.entry) {
       throw refuse('DOCUMENT_ALREADY_CLASSIFIED', 'The document is already registered.');
     }
-  } else if (isProtected && input.action !== 'authoring') {
+  } else if (isProtected && input.action !== 'authoring' && input.action !== 'accept-initial') {
     throw refuse('DOCUMENT_PROTECTED', 'The overview cannot be deleted, renamed or moved.', {
       reason: 'protected',
     });
@@ -388,6 +390,22 @@ function planDocumentOperation(
 
   if (located.file.revision !== input.expectedRevision) {
     throw refuse('DOCUMENT_REVISION_CONFLICT', 'The document changed since it was read.');
+  }
+
+  // The demo records no initial content (no baseline): every document is past it already, so
+  // accepting it changes nothing, as the Engine's accept of such a document.
+  if (input.action === 'accept-initial') {
+    if (!located.entry) {
+      throw refuse('DOCUMENT_NOT_FOUND', 'A registered document is required.');
+    }
+
+    return {
+      registry: documents.registry,
+      files: documents.files,
+      folders: documents.folders,
+      affectedPaths: [],
+      removedDocumentIds: [],
+    };
   }
 
   if (input.action === 'authoring') {

@@ -108,6 +108,11 @@ export const DocumentTreeDocumentSchema = Type.Object(
         /** Save the text of the document; unavailable for `not-editable` kinds and wherever a write is refused. */
         save: Type.Optional(ActionSchema),
         authoring: Type.Optional(ActionSchema),
+        /**
+         * Accept the initial content as it is (`accept-initial`, registered documents): the registry
+         * stops recording a baseline, the file is unchanged. A no-op for an `authored` document.
+         */
+        acceptInitial: Type.Optional(ActionSchema),
         rename: ActionSchema,
         move: ActionSchema,
         delete: ActionSchema,

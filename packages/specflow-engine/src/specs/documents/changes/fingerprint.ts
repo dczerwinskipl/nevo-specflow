@@ -76,6 +76,12 @@ function canonicalRequest(request: DocumentWriteRequest): Record<string, unknown
         expectedRevision: request.expectedRevision,
         expectedAuthoringRevision: request.expectedAuthoringRevision,
       };
+    case 'accept-initial':
+      return {
+        action: request.action,
+        documentId: request.documentId,
+        expectedRevision: request.expectedRevision,
+      };
     case 'folder':
       return { action: request.action, path: request.path };
     case 'rename':

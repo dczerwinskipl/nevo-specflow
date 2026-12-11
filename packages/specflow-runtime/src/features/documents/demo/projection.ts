@@ -80,6 +80,9 @@ export function demoTree(documents: DemoSpecDocuments): DocumentTree {
       ...document,
       actions: {
         ...(document.actions.authoring ? { authoring: write(document.actions.authoring) } : {}),
+        ...(document.actions.acceptInitial
+          ? { acceptInitial: write(document.actions.acceptInitial) }
+          : {}),
         rename: write(document.actions.rename),
         move: write(document.actions.move),
         delete: write(document.actions.delete),

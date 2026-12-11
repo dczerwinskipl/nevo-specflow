@@ -309,6 +309,18 @@
                         {
                           "type": "string",
                           "const": "specification"
+                        },
+                        {
+                          "type": "string",
+                          "const": "drafts"
+                        }
+                      ]
+                    },
+                    "content": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "const": "non-baseline"
                         }
                       ]
                     },
@@ -365,6 +377,18 @@
                         {
                           "type": "string",
                           "const": "specification"
+                        },
+                        {
+                          "type": "string",
+                          "const": "drafts"
+                        }
+                      ]
+                    },
+                    "content": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "const": "non-baseline"
                         }
                       ]
                     },

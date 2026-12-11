@@ -82,3 +82,36 @@ and the Task after a finished session. No full redesign, no new backend scope.
    current set over-represents warnings and exceptional states.
 
 Deliver before/after comparisons of whole screens at 375 and 1500 px.
+
+## Owner acceptance of the visual round (2026-12-11)
+
+Visual round accepted for implementation (8/10). No further prototype round. Layout **A**
+(Main + Secondary) is final; B rejected (NOW actions too far from their content, Tasks needlessly
+full width, documents far down). Workflow panel stepper accepted (earlier attempts, transitions,
+details on demand); missing goals of non-current Specification steps is fine, no backend for it.
+
+Corrections to apply during implementation (no Engine or Runtime changes):
+
+1. **Tasks:** do not repeat the group state in each row (no "Ready to start" in the Ready to start
+   group, likewise Done, Needs approval…); state in a row only adds what the group does not say
+   (e.g. Agent working, Changes requested). Omit Task ids on the Overview; the Tasks page may keep
+   them. Keep the shared components with the Tasks page. Row: title, then `kind · step`.
+2. **NOW Next:** fresh Tasks are two-line rows (title, `step · Ready to start`) + action; three
+   lines only for started Tasks / results (state, `step · attempt n`). Check that "All ready tasks"
+   includes continuations (Next showed 4, Ready to start 3).
+3. **Progress copy:** keep the representation; better words than "working now / started"
+   (PL: "1 wykonywane · 1 rozpoczęte · 3 gotowe do startu").
+4. **Last completed:** keep direct Open session when the run has a session (agent runs), not only
+   View feedback; likewise direct access to the result's session next to Confirm / Reject.
+5. **Sessions:** keep the agreed conditional All sessions on the Task screen (only when there are
+   more than shown); keep the agent model in Sessions list metadata (it was removed from NOW rows
+   only); don't drop information without a reason.
+6. **Session filter:** one clear way to remove the Task filter (not both × and Show all sessions).
+7. **Task scope:** keep access to the existing task.md editing.
+8. **Workflow panel Return copy:** match the real contract (reason is optional) without changing
+   the operation.
+9. Do not lose existing sections and operations just because the ordinary fixture lacks them:
+   Repository, Notes, real blockers, manual execution.
+
+Then: representative renders of the final implementation, remove the temporary mocks, keep the
+decision documentation; no merge before the final review. A supplementary owner message may follow.

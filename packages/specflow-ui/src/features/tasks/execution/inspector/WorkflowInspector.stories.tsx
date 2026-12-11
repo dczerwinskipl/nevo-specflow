@@ -15,6 +15,7 @@ import { WorkflowInspector } from './WorkflowInspector';
 import {
   specConfirm,
   specWaiting,
+  taskCompleted,
   taskRework,
   taskSimple,
   taskSteps,
@@ -23,6 +24,7 @@ import {
 type Scenario =
   | 'task-simple'
   | 'task-rework'
+  | 'task-completed'
   | 'task-stopping'
   | 'task-return-requested'
   | 'spec-waiting'
@@ -40,6 +42,8 @@ function read(scenario: Scenario): {
       return { ...taskSimple(), steps: taskSteps, taskId: TASK };
     case 'task-rework':
       return { ...taskRework(), steps: taskSteps, taskId: TASK };
+    case 'task-completed':
+      return { ...taskCompleted(), steps: taskSteps, taskId: TASK };
     case 'task-stopping':
       return { ...taskRework('stopping'), steps: taskSteps, taskId: TASK };
     case 'task-return-requested':
@@ -163,6 +167,22 @@ export const TechnicalDetailsPolish: Story = {
     await userEvent.click(
       within(canvasElement).getByRole('button', { name: 'Szczegóły techniczne' }),
     );
+  },
+};
+
+/**
+ * A completed run, Review opened: its attempts, then its possible outcomes (collapsed, as on the
+ * current step), so the result it did not take ("Changes requested → Implementation") stays known.
+ */
+export const DoneStepOutcomes: Story = {
+  tags: ['contract'],
+  args: { scenario: 'task-completed' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Review' }));
+    const review = canvasElement.querySelector<HTMLElement>('[data-possible-outcomes]')!;
+    await userEvent.click(within(review).getByRole('button', { name: 'Possible outcomes' }));
+    await expect(review).toHaveTextContent('Changes requested → Implementation');
   },
 };
 

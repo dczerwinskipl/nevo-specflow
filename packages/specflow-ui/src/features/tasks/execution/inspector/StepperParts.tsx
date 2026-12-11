@@ -2,6 +2,7 @@ import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { ArrowDown, Flag } from 'lucide-react';
 import { Icon, Typography, cn, hitAreaBlockClassName } from '@nevo/ui';
+import { DisclosureToggle } from '../../../../shared/actions';
 import type { StepperAttempt, StepperResult, StepperStep } from './stepperModel';
 import { useStepperText } from './useStepperText';
 
@@ -91,6 +92,34 @@ export function ResultLine({ result }: { readonly result: StepperResult }) {
   );
 }
 
+/**
+ * A step's possible outcomes, each result and where it leads, collapsed behind "Possible outcomes"
+ * so the step stays short: the current step's card and a done step opened in the stepper.
+ */
+export function PossibleOutcomes({ results }: { readonly results: readonly StepperResult[] }) {
+  const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="grid min-w-0 justify-items-start gap-2" data-possible-outcomes="">
+      <DisclosureToggle
+        expanded={open}
+        onClick={() => setOpen((value) => !value)}
+        className="text-body-sm text-content-secondary hover:text-content-primary"
+      >
+        {t('workflowExecution.inspector.possibleOutcomes')}
+      </DisclosureToggle>
+      {open ? (
+        <ul className="grid w-full gap-0.5" data-step-results="">
+          {results.map((result) => (
+            <ResultLine key={result.label} result={result} />
+          ))}
+        </ul>
+      ) : null}
+    </div>
+  );
+}
+
 /** The finished attempts of a step, oldest first, each with why it ran again. */
 export function AttemptList({ attempts }: { readonly attempts: readonly StepperAttempt[] }) {
   const { t } = useTranslation();
@@ -158,8 +187,9 @@ export function OtherStep({ step, last }: { readonly step: StepperStep; readonly
     step.state === 'todo' && latest?.end.kind === 'result'
       ? t('workflowExecution.inspector.inPreviousAttempt', { result: latest.end.result.label })
       : undefined;
-  // Where its results lead, for a step still to come (a done step shows what it did instead).
-  const results = step.state === 'todo' ? (step.results ?? []) : [];
+  // Where its results lead: listed for a step still to come; for a done step after what it did,
+  // collapsed as on the current step, so no transition is lost once a step is past.
+  const results = step.results ?? [];
   const expandable = step.purpose !== undefined || step.attempts.length > 0 || results.length > 0;
   const header = (
     <>
@@ -229,7 +259,9 @@ export function OtherStep({ step, last }: { readonly step: StepperStep; readonly
               </Typography>
             ) : null}
             {step.attempts.length > 0 ? <AttemptList attempts={step.attempts} /> : null}
-            {results.length > 0 ? (
+            {results.length > 0 && step.state === 'done' ? (
+              <PossibleOutcomes results={results} />
+            ) : results.length > 0 ? (
               <ul className="grid gap-0.5" data-step-results="">
                 {results.map((result) => (
                   <ResultLine key={result.label} result={result} />

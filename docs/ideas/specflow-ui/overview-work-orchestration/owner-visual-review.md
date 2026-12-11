@@ -216,7 +216,8 @@ left and value right-aligned; the revision shows its first 8 characters (`5c924f
 action used next to the Task key, which copies the full value. The step list with transitions is
 removed; the stepper stays unchanged.
 
-Consequence of the removal, reported to the owner: a done step shows only the results its attempts
-took, so the results a done step did not take (for example "Changes requested → Implement" on a
-Review that was approved, or every step of a completed run) are no longer listed in the panel, and
-step ids are no longer shown in it.
+No transition is lost: a done step opened in the stepper shows, after its attempts, the same
+collapsed "Possible outcomes" as the current step, so the results it did not take (for example
+"Changes requested → Implementation" on an approved Review, or every step of a completed run) stay
+listed. Only step ids are no longer shown in the panel; they remain in the history meta.
+Specification steps carry no transitions and show nothing extra.

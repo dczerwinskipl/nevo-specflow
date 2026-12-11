@@ -9,7 +9,7 @@ import { taskWorkParts } from '../progress/TaskProgress';
 import { useViewer } from '../useViewer';
 import type { ReturnHeld } from './inspectorModel';
 import type { CurrentStep, StepperStep } from './stepperModel';
-import { AttemptList, ResultLine, StepMarker, StepRail } from './StepperParts';
+import { AttemptList, PossibleOutcomes, ResultLine, StepMarker, StepRail } from './StepperParts';
 
 export interface ReturnOffer {
   /** The label of the one operation the panel offers ("Return to Design…"). */
@@ -49,7 +49,6 @@ export function CurrentStepCard({
 }) {
   const { t } = useTranslation();
   const [earlier, setEarlier] = useState(false);
-  const [outcomes, setOutcomes] = useState(false);
   // Where its results lead, when the read says (a Task's steps): collapsed, so the card stays short.
   const results = step.results ?? [];
   const confirm = current.status === 'confirm';
@@ -145,24 +144,7 @@ export function CurrentStepCard({
             </Typography>
           ) : null}
 
-          {results.length > 0 ? (
-            <div className="grid min-w-0 justify-items-start gap-2" data-current-outcomes="">
-              <DisclosureToggle
-                expanded={outcomes}
-                onClick={() => setOutcomes((value) => !value)}
-                className="text-body-sm text-content-secondary hover:text-content-primary"
-              >
-                {t('workflowExecution.inspector.possibleOutcomes')}
-              </DisclosureToggle>
-              {outcomes ? (
-                <ul className="grid w-full gap-0.5" data-step-results="">
-                  {results.map((result) => (
-                    <ResultLine key={result.label} result={result} />
-                  ))}
-                </ul>
-              ) : null}
-            </div>
-          ) : null}
+          {results.length > 0 ? <PossibleOutcomes results={results} /> : null}
 
           {waitText ? (
             <div className="grid min-w-0 gap-2" data-wait-progress="">

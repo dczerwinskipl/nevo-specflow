@@ -17,6 +17,7 @@ import {
   taskWorkflowProjection,
 } from '../projections.stories-support';
 import { WorkflowInspector, type WorkflowInspectorProps } from './WorkflowInspector';
+import { taskCompleted, taskSteps } from './WorkflowInspector.stories-support';
 
 afterEach(cleanup);
 
@@ -139,6 +140,33 @@ describe('the Workflow inspector', () => {
     fireEvent.click(within(details).getByRole('button', { name: 'Copy revision' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('rev-build-4'));
     vi.unstubAllGlobals();
+  });
+
+  it("keeps a done step's possible outcomes after its attempts, collapsed", () => {
+    renderInspector({
+      ...taskCompleted(),
+      steps: taskSteps,
+      taskId: TASK,
+      historyFailed: false,
+      stale: false,
+    });
+
+    // Collapsed: only the step names.
+    expect(screen.queryByText('Possible outcomes')).toBeNull();
+    const review = within(steps())
+      .getAllByRole('listitem')
+      .find(
+        (item) =>
+          item.getAttribute('data-step-state') === 'done' && item.textContent?.startsWith('Review'),
+      )!;
+    fireEvent.click(within(review).getByRole('button', { name: 'Review' }));
+    const outcomes = review.querySelector<HTMLElement>('[data-possible-outcomes]')!;
+    expect(review.querySelector('[data-attempts]')).toBeTruthy();
+    expect(outcomes.querySelector('[data-step-results]')).toBeNull();
+    fireEvent.click(within(outcomes).getByRole('button', { name: 'Possible outcomes' }));
+    expect(outcomes.querySelector('[data-step-results]')?.textContent).toContain(
+      'Changes requested → Implementation',
+    );
   });
 
   it("lists the current step's possible outcomes on demand, only when the read names them", () => {

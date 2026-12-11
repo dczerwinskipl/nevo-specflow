@@ -279,11 +279,12 @@ stepper of the declared steps in declared order, never drawn as progress.
 - **Done and future steps** show their state icon (done: a check; to come: a grey dot) and name
   only. Their chevron opens the rest: the step's goal (a Task's definition carries one per step),
   its finished attempts (result → where it went, who and when; "After Changes requested in
-  Review" when an attempt ran again) and, for a step still to come, where its results lead
-  ("Changes requested → Implementation", a direction glyph, never a button). A step still to come
-  that ran before says how it last ended ("Changes requested in previous attempt"). The
-  Specification's steps other than the current one carry titles and their attempts only: today's
-  reads give no goals or results for them.
+  Review" when an attempt ran again) and where its results lead ("Changes requested →
+  Implementation", a direction glyph, never a button): listed for a step still to come, and for a
+  done step after its attempts behind the current step's collapsed **Possible outcomes**, so the
+  results it did not take stay known. A step still to come that ran before says how it last ended
+  ("Changes requested in previous attempt"). The Specification's steps other than the current one
+  carry titles and their attempts only: today's reads give no goals or results for them.
 - **The step the run is at** is the one card, on a soft background, with only what explains the
   situation: its name, "Attempt N" from the second attempt on, its state ("Agent working",
   "You're working on it", "Result waits for your confirmation", "Next to start"; the agent by
@@ -310,8 +311,8 @@ stepper of the declared steps in declared order, never drawn as progress.
   (collapsed) holds the only technical metadata, one row each with the label on the left and the
   value on the right: Identifier (the workflow id), Version and Revision, shortened to its first 8
   characters with a copy action that copies all of it. It does not repeat the steps or where their
-  results lead: the stepper above shows them (the current step's Possible outcomes, a step still
-  to come on expand, a done step's attempts with the result each took).
+  results lead: the stepper above shows them (Possible outcomes on the current step and on a done
+  step opened, the list on a step still to come opened).
 - An ended run says Completed or Abandoned above the steps. Steps that could not be read (only
   the current step is shown), attempts that could not be read and older attempts left out by the
   history read are each said in one line.

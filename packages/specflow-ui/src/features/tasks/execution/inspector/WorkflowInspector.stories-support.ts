@@ -151,6 +151,30 @@ export function taskRework(
   return { projection: agentAttemptProjection(state), history: reworkHistory };
 }
 
+/** Completed: Review approved the second Implementation, every step is done. */
+export function taskCompleted(): {
+  projection: WorkflowActionProjection;
+  history: WorkflowHistory;
+} {
+  const projection = taskWorkflowProjection('implement-gate');
+
+  return {
+    projection: {
+      ...projection,
+      position: { kind: 'terminal', outcome: 'completed' },
+      actions: {},
+    },
+    history: {
+      ...reworkHistory,
+      items: [
+        ...reworkHistory.items,
+        attempt(4, implement, 2, agentActor, 2 * HOUR, { label: 'Ready for review', to: review }),
+        attempt(5, review, 2, dominik, HOUR, { label: 'Approved' }),
+      ],
+    },
+  };
+}
+
 /* Specification: Feature specification -------------------------------------------------------- */
 
 const specOutline = [

@@ -133,7 +133,6 @@ export function MockSessionsSection({
                 factsLayout="inline"
                 compactFacts={sessionRowFacts(
                   {
-                    ...(session.agentStep ? { attempt: session.agentStep.attempt } : {}),
                     lastActivityAt: session.lastActivityAt,
                     agent,
                     taskCount: session.taskIds.length,

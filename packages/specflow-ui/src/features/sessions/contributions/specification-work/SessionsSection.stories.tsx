@@ -72,7 +72,8 @@ export const ContinueSessionRow: Story = {
     await expect(
       await canvas.findByRole('button', { name: 'Przegląd logowania SSO i odświeżania tokenów' }),
     ).toBeVisible();
-    await expect(factTexts(canvasElement)).toEqual(['Zadanie', 'Opus 4.1', '5 minut temu']);
+    await expect(factTexts(canvasElement)).toEqual(['3 zadania', 'Opus 4.1', '5 minut temu']);
+    await expect(canvas.getByText('Powiązana z 3 zadaniami')).toBeInTheDocument();
     await expect(canvas.getByText('Claude, model Opus 4.1')).toBeInTheDocument();
     await expect(canvas.getByText('Wymaga uwagi')).toBeVisible();
     // New session is the shared header's add control, like the Tasks section's New task.

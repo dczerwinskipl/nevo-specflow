@@ -41,35 +41,28 @@ describe('Session row facts', () => {
     });
   });
 
-  it('orders age, agent and Tasks, omitting every absent fact', () => {
+  it('orders what it works on, the agent and the age, omitting every absent fact', () => {
     const lastActivityAt = '2026-11-08T11:55:00.000Z';
-    const facts = sessionRowFacts({ lastActivityAt, agent: claude, taskCount: 3 }, pl, now, 'pl');
-    expect(facts.map((fact) => (typeof fact === 'string' ? fact : fact.text))).toEqual([
-      '5 minut temu',
-      'Opus 4.1',
-      '3 zadania',
-    ]);
-    expect(facts[2]).toMatchObject({ accessibleText: 'Powiązana z 3 zadaniami' });
+    const text = (facts: ReturnType<typeof sessionRowFacts>) =>
+      facts.map((fact) => (typeof fact === 'string' ? fact : fact.text));
     expect(
-      sessionRowFacts({ lastActivityAt, agent: claude, taskCount: 0 }, pl, now, 'pl'),
-    ).toHaveLength(2);
-    expect(sessionRowFacts({ agent: undefined, taskCount: 1 }, pl, now, 'pl')).toEqual([
-      { text: '1 zadanie', accessibleText: 'Powiązana z 1 zadaniem' },
-    ]);
-  });
-
-  it('reads an agent step Session as its attempt, the model and the age', () => {
-    const lastActivityAt = '2026-11-08T02:00:00.000Z';
-    const facts = sessionRowFacts(
-      { lastActivityAt, agent: claude, taskCount: 1, attempt: 1 },
-      en,
+      text(sessionRowFacts({ lastActivityAt, agent: claude, kind: 'Zadanie' }, pl, now, 'pl')),
+    ).toEqual(['Zadanie', 'Opus 4.1', '5 minut temu']);
+    // Several Tasks: how many, with the association for assistive technology.
+    const several = sessionRowFacts(
+      { lastActivityAt, agent: claude, kind: 'Zadanie', taskCount: 3 },
+      pl,
       now,
-      'en',
+      'pl',
     );
-    expect(facts.map((fact) => (typeof fact === 'string' ? fact : fact.text))).toEqual([
-      'Attempt 1',
-      'Opus 4.1',
-      '10 hours ago',
+    expect(text(several)).toEqual(['3 zadania', 'Opus 4.1', '5 minut temu']);
+    expect(several[0]).toMatchObject({ accessibleText: 'Powiązana z 3 zadaniami' });
+    // A Task's own screen implies the Task: the agent and the age, in the same order.
+    expect(
+      text(sessionRowFacts({ lastActivityAt, agent: claude, taskCount: 3 }, pl, now, 'pl')),
+    ).toEqual(['Opus 4.1', '5 minut temu']);
+    expect(sessionRowFacts({ agent: undefined, kind: 'Doraźna' }, pl, now, 'pl')).toEqual([
+      'Doraźna',
     ]);
   });
 });

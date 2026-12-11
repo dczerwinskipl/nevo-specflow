@@ -65,7 +65,8 @@ export function SessionListRow({
         {
           lastActivityAt: item.lastActivityAt,
           agent: agentOf(item),
-          taskCount: 0,
+          taskCount:
+            item.association.kind === 'specification' ? item.association.taskIds.length : 0,
           ...(kind ? { kind } : {}),
         },
         t,

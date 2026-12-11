@@ -144,7 +144,7 @@ export function SessionsSection({
               {
                 ...(session.lastActivityAt ? { lastActivityAt: session.lastActivityAt } : {}),
                 agent: agentOf(session),
-                taskCount: 0,
+                taskCount: session.taskCount ?? 0,
                 // Every Session here is the Specification's: on one of its Tasks, or on itself.
                 kind:
                   (session.taskCount ?? 0) > 0 || session.agentStep?.taskId !== undefined

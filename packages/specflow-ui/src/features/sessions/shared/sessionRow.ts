@@ -53,20 +53,19 @@ export function sessionAgentFact(agent: SessionRowAgent, t: TFunction): CompactF
 }
 
 /**
- * A Session row's inline facts, in order and each omitted when absent: the relative last activity, the
- * agent, the associated Task count (only above zero). An agent step Session reads "Attempt 1 ·
- * Opus 5.5 · 10 hours ago": its step and Task are the title line already.
+ * A Session row's inline facts, in this order and each omitted when absent (owner, 2026-12-11):
+ * what it works on ("Task", "Specification", "Ad hoc"; "3 tasks" when it works on several), the
+ * agent, the relative last activity. On a Task's own screen the Task is implied: no first fact.
  */
 export function sessionRowFacts(
   row: {
     /** The Session's last meaningful activity (`lastActivityAt`), the order its lists use. */
     readonly lastActivityAt?: string;
     readonly agent: SessionRowAgent | undefined;
-    readonly taskCount: number;
-    /** The agent step attempt the Session was made for (`agentStep.attempt`). */
-    readonly attempt?: number;
-    /** What it works on ("Task", "Specification", "Ad hoc"): first, with the agent and age. */
+    /** What it works on; omitted where the screen implies it (a Task's own Sessions). */
     readonly kind?: string;
+    /** The Tasks it is associated with: above one, it says how many instead of the kind. */
+    readonly taskCount?: number;
   },
   t: TFunction,
   now: number,
@@ -80,37 +79,18 @@ export function sessionRowFacts(
     : age
       ? [age]
       : [];
-  if (row.kind !== undefined) {
-    // What the Session works on leads (owner, 2026-12-11), then the model and the activity.
-    return prepend(row.kind, agentAndAge);
-  }
+  const count = row.taskCount ?? 0;
+  const what: CompactFactItem | undefined =
+    row.kind === undefined
+      ? undefined
+      : count > 1
+        ? {
+            text: t('sessions.list.taskCount', { count }),
+            accessibleText: t('sessions.list.associatedTasks', { count }),
+          }
+        : row.kind;
 
-  if (row.attempt !== undefined) {
-    const rest: CompactFacts = row.agent
-      ? age
-        ? [sessionAgentFact(row.agent, t), age]
-        : [sessionAgentFact(row.agent, t)]
-      : age
-        ? [age]
-        : [];
-
-    return prepend(t('sessions.list.attempt', { attempt: row.attempt }), rest);
-  }
-
-  const tasks: readonly [] | readonly [CompactFactItem] =
-    row.taskCount > 0
-      ? [
-          {
-            text: t('sessions.list.taskCount', { count: row.taskCount }),
-            accessibleText: t('sessions.list.associatedTasks', { count: row.taskCount }),
-          },
-        ]
-      : [];
-  const agentAndTasks: CompactFacts = row.agent
-    ? prepend(sessionAgentFact(row.agent, t), tasks)
-    : tasks;
-
-  return age ? prepend(age, agentAndTasks) : agentAndTasks;
+  return what === undefined ? agentAndAge : prepend(what, agentAndAge);
 }
 
 /** One fact before at most two: the tuple length stays known, so no cast is needed. */

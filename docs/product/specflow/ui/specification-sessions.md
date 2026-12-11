@@ -57,12 +57,12 @@ rename, archive, unarchive or telemetry does not move a Session, so an unarchive
 its place. The title opens `/sessions/:sessionId`. Rows show no ids; mode, effort and cost are not shown
 (cost is per-Session telemetry no row fetches; mode and effort stay in the Session's Context).
 
-| Slot    | Content                                                                                                                                                                                   |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| leading | The provider mark (`SessionProviderIcon`, Codex, Claude, Antigravity; any other provider gets the `chat` glyph). Decorative, so every row has a mark                                      |
-| primary | The Session title, else **Untitled session** (also used by the navigator preview and Continue session); two lines at most                                                                 |
-| facts   | In this order, each omitted when absent: what it works on (**Task**, **Specification**, **Ad hoc**); the agent fact; relative last activity (`lastActivityAt`, the order the rows follow) |
-| status  | The Session status below; nothing for a ready Session. No archived label under **Archive**                                                                                                |
+| Slot    | Content                                                                                                                                                                                                                                                                    |
+| ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| leading | The provider mark (`SessionProviderIcon`, Codex, Claude, Antigravity; any other provider gets the `chat` glyph). Decorative, so every row has a mark                                                                                                                       |
+| primary | The Session title, else **Untitled session** (also used by the navigator preview and Continue session); two lines at most                                                                                                                                                  |
+| facts   | In this order, each omitted when absent: what it works on (**Task**, **Specification**, **Ad hoc**; **3 tasks** for a Session of several Tasks, read as **Associated with 3 tasks**); the agent fact; relative last activity (`lastActivityAt`, the order the rows follow) |
+| status  | The Session status below; nothing for a ready Session. No archived label under **Archive**                                                                                                                                                                                 |
 
 - **Agent step Sessions.** A Session the Runtime reports with `agentStep` (an agent step
   execution) is named by its step, with the Task's title for a Task's step ("Review the
@@ -110,7 +110,7 @@ muted. Status is always text; colour and icon only repeat it.
   Sessions section's row fields: the newest four by last activity, **All sessions** and **New session** in its header.
 - The **Sessions** section of the [Task screen](workflow-execution.md#full-task-specsspecidtaskstaskid)
   renders this list's row from the list read filtered to the Task (`taskId`, `order=activity`, ten
-  rows). The Task is implied there: no kind fact, and an agent step Session is named by its step
+  rows). The Task is implied there: no kind fact (the agent, then the age, as in every list), and an agent step Session is named by its step
   and attempt ("Implementation · attempt 2") unless the owner gave it a title. **All sessions** only when the read has
   more, opening this list with the Task filter; **New session** creates the Session with the Task
   (`taskIds`), and the start form says so before Start ("The session is created for the task

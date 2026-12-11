@@ -294,7 +294,8 @@ export const CurrentSessions: Story = {
     ).toBeVisible();
     await expect(canvas.getByRole('radio', { name: 'Bieżące' })).toBeChecked();
     const first = rowParts(canvasElement, 'a');
-    await expect(first.facts.map(factText)).toEqual(['Zadanie', 'Opus 4.1', '5 minut temu']);
+    await expect(first.facts.map(factText)).toEqual(['3 zadania', 'Opus 4.1', '5 minut temu']);
+    await expect(canvas.getByText('Powiązana z 3 zadaniami')).toBeInTheDocument();
     await expect(first.row).toHaveTextContent('Claude, model Opus 4.1');
     await expect(canvas.getByText('Wymaga uwagi')).toBeVisible();
     await expect(canvas.getByText('Aktywna')).toBeVisible();
@@ -362,7 +363,7 @@ export const KindLeadsEveryRow: Story = {
     }
 
     const withTasks = rowParts(canvasElement, 'p').facts.map(factText);
-    await expect(withTasks.slice(0, 2)).toEqual(['Zadanie', 'Opus 4.1']);
+    await expect(withTasks.slice(0, 2)).toEqual(['3 zadania', 'Opus 4.1']);
     await expect(withTasks).toHaveLength(3);
     await expect(rowParts(canvasElement, 'q').facts.map(factText)).toEqual([
       'Specyfikacja',

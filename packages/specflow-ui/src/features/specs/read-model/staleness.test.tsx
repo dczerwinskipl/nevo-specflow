@@ -128,3 +128,55 @@ it('counts a failure that reaches React in the same render as the good read befo
   await waitFor(() => expect(result.current.read.errorUpdateCount).toBe(3));
   expect(result.current.stale).toBe(true);
 });
+
+// A good read while no page reads the query (another observer, a prefetch) still resets the count:
+// the page that comes back sees only the failure after it.
+it('counts from a good read that landed while the page was away', async () => {
+  let failing = false;
+  const key = ['staleness-away'];
+  const client = createSpecFlowQueryClient();
+  const queryFn = () => (failing ? Promise.reject(new Error('down')) : Promise.resolve('read'));
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const page = () =>
+    renderHook(
+      () => {
+        // No re-read on mount: the page shows what the cache holds.
+        const read = useQuery({ queryKey: key, queryFn, staleTime: Infinity });
+
+        return {
+          read,
+          stale: useRefreshFailed({
+            queryKey: key,
+            isError: read.isError,
+            hasData: read.data !== undefined,
+            dataUpdatedAt: read.dataUpdatedAt,
+            errorUpdateCount: read.errorUpdateCount,
+          }),
+        };
+      },
+      { wrapper },
+    );
+  const reread = () => client.refetchQueries({ queryKey: key });
+
+  const first = page();
+  await waitFor(() => expect(first.result.current.read.data).toBe('read'));
+  failing = true;
+  await act(reread);
+  await act(reread);
+  await waitFor(() => expect(first.result.current.read.errorUpdateCount).toBe(2));
+  expect(first.result.current.stale).toBe(true);
+  first.unmount();
+
+  // Away: a good read, then one failure.
+  failing = false;
+  await reread();
+  failing = true;
+  await reread();
+  expect(client.getQueryState(key)?.errorUpdateCount).toBe(3);
+
+  const second = page();
+  expect(second.result.current.read.isError).toBe(true);
+  expect(second.result.current.stale).toBe(false);
+});

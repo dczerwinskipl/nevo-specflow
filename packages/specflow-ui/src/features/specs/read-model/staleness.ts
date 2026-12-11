@@ -66,6 +66,26 @@ function baselineOf(query: Query): number {
   return baseline;
 }
 
+/** The query caches whose good reads are recorded: one listener per cache, for its lifetime. */
+const recordingCaches = new WeakSet<QueryCache>();
+
+/**
+ * Records every query's good reads in `cache` from now on, whether or not a page that reads it is
+ * mounted: a good read while the page is away must still reset the count when it comes back.
+ */
+function recordGoodReads(cache: QueryCache): void {
+  if (recordingCaches.has(cache)) {
+    return;
+  }
+
+  recordingCaches.add(cache);
+  cache.subscribe((event) => {
+    if (event.type === 'updated' && event.action.type === 'success') {
+      failuresAtLastGoodRead.set(event.query, event.query.state.errorUpdateCount);
+    }
+  });
+}
+
 function subscribeToGoodReads(cache: QueryCache, queryHash: string, onChange: () => void) {
   return cache.subscribe((event) => {
     if (
@@ -73,7 +93,6 @@ function subscribeToGoodReads(cache: QueryCache, queryHash: string, onChange: ()
       event.action.type === 'success' &&
       event.query.queryHash === queryHash
     ) {
-      failuresAtLastGoodRead.set(event.query, event.query.state.errorUpdateCount);
       onChange();
     }
   });
@@ -85,6 +104,7 @@ function subscribeToGoodReads(cache: QueryCache, queryHash: string, onChange: ()
  */
 export function useRefreshFailed(read: ReadFacts, ownFailedAt?: number): boolean {
   const cache = useQueryClient().getQueryCache();
+  recordGoodReads(cache);
   const queryHash = hashKey(read.queryKey);
   const subscribe = useCallback(
     (onChange: () => void) => subscribeToGoodReads(cache, queryHash, onChange),

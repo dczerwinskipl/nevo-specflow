@@ -3,8 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Icon, cn, hitAreaBlockClassName } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { productIcons } from '../../../../shared/product-icons';
-import type { StepperStep } from './stepperModel';
-import { ResultLine } from './StepperParts';
+import { CopyableIdentifier } from '../../../../shared/clipboard/CopyableIdentifier';
 
 const rowClassName = cn(
   'flex w-full min-w-0 items-center gap-3 rounded-control py-1.5 text-left hover:bg-surface-hover focus-visible:outline-2 focus-visible:outline-focus-ring',
@@ -13,16 +12,14 @@ const rowClassName = cn(
 
 /**
  * What the panel keeps on demand: the execution history (the existing history view) and the
- * definition's details, the only technical metadata (workflow id, version, revision, step ids with
- * where each step's results lead).
+ * technical details: the workflow's identifier, version and revision (shortened, copied in full).
+ * Steps and where their results lead are the stepper's, not repeated here.
  */
 export function InspectorFooter({
   workflow,
-  steps,
   onOpenHistory,
 }: {
   readonly workflow: WorkflowActionProjection['workflow'];
-  readonly steps: readonly StepperStep[];
   readonly onOpenHistory?: () => void;
 }) {
   const { t } = useTranslation();
@@ -73,7 +70,7 @@ export function InspectorFooter({
             />
           </button>
           <div id={detailsId} hidden={!details}>
-            {details ? <DefinitionDetails workflow={workflow} steps={steps} /> : null}
+            {details ? <TechnicalDetails workflow={workflow} /> : null}
           </div>
         </>
       ) : null}
@@ -81,54 +78,42 @@ export function InspectorFooter({
   );
 }
 
-function DefinitionDetails({
+function TechnicalDetails({
   workflow,
-  steps,
 }: {
   readonly workflow: NonNullable<WorkflowActionProjection['workflow']>;
-  readonly steps: readonly StepperStep[];
 }) {
   const { t } = useTranslation();
+  // Label on the left, value on the right, one row each (owner's correction, 2026-12-11).
   const row = (label: string, value: ReactNode) => (
-    <div className="grid min-w-0 grid-cols-[minmax(0,7rem)_minmax(0,1fr)] gap-2 text-body-sm">
-      <dt className="text-content-muted">{label}</dt>
-      <dd className="min-w-0 text-content-secondary [overflow-wrap:anywhere]">{value}</dd>
+    <div className="flex min-w-0 items-center justify-between gap-3 text-body-sm">
+      <dt className="shrink-0 text-content-muted">{label}</dt>
+      <dd className="min-w-0 text-right text-content-secondary [overflow-wrap:anywhere]">
+        {value}
+      </dd>
     </div>
   );
 
   return (
-    <dl className="grid gap-1.5 pt-1 pb-2 pl-9" data-definition-details="">
+    <dl className="grid gap-1.5 pt-1 pb-2 pl-9" data-technical-details="">
       {row(
-        t('workflowExecution.inspector.detailsWorkflow'),
+        t('workflowExecution.inspector.detailsIdentifier'),
         <code className="font-mono">{workflow.workflowId}</code>,
       )}
       {row(t('workflowExecution.inspector.detailsVersion'), workflow.version)}
       {row(
         t('workflowExecution.inspector.detailsRevision'),
-        <code className="font-mono">{workflow.revision}</code>,
+        // The revision is a long hash: its first 8 characters identify it here, the copy action
+        // copies all of it.
+        <CopyableIdentifier
+          value={workflow.revision}
+          displayValue={workflow.revision.slice(0, 8)}
+          copyLabel={t('workflowExecution.inspector.detailsCopyRevision')}
+          copiedLabel={t('workflowExecution.inspector.detailsRevisionCopied')}
+          failedLabel={t('workflowExecution.inspector.detailsRevisionCopyFailed')}
+          className="justify-end text-content-secondary"
+        />,
       )}
-      {steps.length > 0
-        ? row(
-            t('workflowExecution.inspector.detailsSteps'),
-            <ul className="grid gap-1.5">
-              {steps.map((step) => (
-                <li key={step.id} className="grid min-w-0 gap-0.5">
-                  <span className="[overflow-wrap:anywhere]">
-                    <code className="font-mono">{step.id}</code>
-                    <span className="text-content-muted">{` · ${step.title}`}</span>
-                  </span>
-                  {step.results && step.results.length > 0 ? (
-                    <ul className="grid gap-0.5">
-                      {step.results.map((result) => (
-                        <ResultLine key={result.label} result={result} />
-                      ))}
-                    </ul>
-                  ) : null}
-                </li>
-              ))}
-            </ul>,
-          )
-        : null}
     </dl>
   );
 }

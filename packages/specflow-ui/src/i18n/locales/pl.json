@@ -3800,11 +3800,13 @@
       "attemptsFailed": "Nie udało się odczytać prób.",
       "attemptsTruncated": "Najstarsze próby są pominięte.",
       "history": "Historia wykonania",
-      "details": "Szczegóły definicji",
-      "detailsWorkflow": "Przepływ pracy",
+      "details": "Szczegóły techniczne",
+      "detailsIdentifier": "Identyfikator",
       "detailsVersion": "Wersja",
       "detailsRevision": "Rewizja",
-      "detailsSteps": "Kroki"
+      "detailsCopyRevision": "Kopiuj rewizję",
+      "detailsRevisionCopied": "Skopiowano rewizję",
+      "detailsRevisionCopyFailed": "Nie udało się skopiować rewizji"
     }
   },
   "taskOverview": {

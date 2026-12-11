@@ -48,8 +48,8 @@ Specification Overview and the Tasks page are described in
    `ready`, `active`, `waiting`, `blocked`, `terminal`) and the actions allowed now. It never branches
    on step ids, never invents results and never mutates to discover actions.
 2. **Titles, not ids.** Steps, workflows, transitions and returns are shown by their title. The step id
-   and the workflow revision are detail: only in the [Workflow inspector](#workflow-inspector)'s
-   Definition details, the history meta and, for the revision, the
+   and the workflow revision are detail: the step id only in the history meta, the revision only in
+   the [Workflow inspector](#workflow-inspector)'s Technical details, the history meta and the
    Specification's Details; for a Specification and a Task alike. The Now lines name no attempt
    number; it stays in the history and in an agent step Session's name ("Implementation · attempt
    2"). The Workflow panel numbers a step's attempts only once it has more than one.
@@ -306,9 +306,12 @@ stepper of the declared steps in declared order, never drawn as progress.
   committed, the agent is stopping, the agent's outcome is unknown, or a return is already
   requested.
 - **Execution history ›** pushes the subject's existing history (the Specification's Activity
-  history, the Task's history) over the inspector; Back returns to it. **Definition details**
-  (collapsed) holds the only technical metadata: workflow id, version, revision, and the step ids
-  with where each step's results lead.
+  history, the Task's history) over the inspector; Back returns to it. **Technical details**
+  (collapsed) holds the only technical metadata, one row each with the label on the left and the
+  value on the right: Identifier (the workflow id), Version and Revision, shortened to its first 8
+  characters with a copy action that copies all of it. It does not repeat the steps or where their
+  results lead: the stepper above shows them (the current step's Possible outcomes, a step still
+  to come on expand, a done step's attempts with the result each took).
 - An ended run says Completed or Abandoned above the steps. Steps that could not be read (only
   the current step is shown), attempts that could not be read and older attempts left out by the
   history read are each said in one line.

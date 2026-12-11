@@ -90,7 +90,7 @@ describe('the Workflow inspector', () => {
     );
   });
 
-  it('says why a rework came back, keeps the definition on demand and says why Return waits', () => {
+  it('says why a rework came back, keeps the definition on demand and says why Return waits', async () => {
     const onOpenFeedback = vi.fn();
     renderInspector({
       taskId: TASK,
@@ -126,8 +126,19 @@ describe('the Workflow inspector', () => {
     expect(within(steps()).queryByText('Approved')).toBeNull();
     fireEvent.click(within(steps()).getByRole('button', { name: 'Review' }));
     expect(within(steps()).getByText('Approved')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Definition details' }));
-    expect(screen.getByText('rev-build-4')).toBeTruthy();
+    // Technical details: identifier, version and the revision shortened, copied in full; the steps
+    // and their results stay the stepper's.
+    fireEvent.click(screen.getByRole('button', { name: 'Technical details' }));
+    const details = document.querySelector<HTMLElement>('[data-technical-details]')!;
+    expect(within(details).getByText('build')).toBeTruthy();
+    expect(within(details).getByText('rev-buil')).toBeTruthy();
+    expect(within(details).queryByText('rev-build-4')).toBeNull();
+    expect(within(details).queryByText('Approved')).toBeNull();
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    fireEvent.click(within(details).getByRole('button', { name: 'Copy revision' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('rev-build-4'));
+    vi.unstubAllGlobals();
   });
 
   it("lists the current step's possible outcomes on demand, only when the read names them", () => {

@@ -206,3 +206,17 @@ On the dogfood install the Specification Now still showed the step's long purpos
 bar ("Review the breakdown", "Waiting for Tasks"). The renders missed it because the story fixtures
 had empty purposes. Decision: Now never shows the step's purpose; it stays on the Workflow panel's
 current step card. The fixtures now carry realistic purposes so renders show the real case.
+
+## Owner correction: Technical details (2026-12-11)
+
+The Workflow panel's "Definition details" section repeated the steps and their transitions that the
+stepper already shows. Decision: rename it "Technical details" ("Szczegóły techniczne") and keep
+only Identifier (the workflow id, e.g. `task-standard`), Version and Revision, one row each, label
+left and value right-aligned; the revision shows its first 8 characters (`5c924f70`) with the copy
+action used next to the Task key, which copies the full value. The step list with transitions is
+removed; the stepper stays unchanged.
+
+Consequence of the removal, reported to the owner: a done step shows only the results its attempts
+took, so the results a done step did not take (for example "Changes requested → Implement" on a
+Review that was approved, or every step of a completed run) are no longer listed in the panel, and
+step ids are no longer shown in it.

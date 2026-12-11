@@ -280,7 +280,12 @@ function taskFixture(
     // The accepted mock's Implement: one exit gate on task.md, its Verification section missing.
     return {
       subject,
-      workflow: { ...buildWorkflow, title: 'Standard Task', version: 1, revision: 'rev-std-1' },
+      workflow: {
+        ...buildWorkflow,
+        title: 'Standard Task',
+        version: 1,
+        revision: '5c924f70e1b3a9d27c4f8e6b0a1d3c5e7f9b2468',
+      },
       position: {
         kind: 'active',
         step: {

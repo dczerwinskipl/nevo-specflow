@@ -44,7 +44,7 @@ export interface WorkflowInspectorProps {
  * Details' workflow title, the Secondary on split layouts and its own stacked screen on Narrow.
  * Done and future steps show their state icon and name, the rest on expand; the step the run is at
  * explains the situation and offers the one operation the workflow allows here, Return, through
- * today's dialog. Execution history and the definition's details on demand. Read-only otherwise:
+ * today's dialog. Execution history and the workflow's technical details on demand. Read-only otherwise:
  * it never draws the steps as progress and never derives a rule.
  */
 export function WorkflowInspector({
@@ -144,7 +144,6 @@ export function WorkflowInspector({
 
       <InspectorFooter
         workflow={projection.workflow}
-        steps={stepper.steps}
         {...(onOpenHistory ? { onOpenHistory } : {})}
       />
 

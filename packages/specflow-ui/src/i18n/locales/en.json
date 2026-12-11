@@ -3800,11 +3800,13 @@
       "attemptsFailed": "The attempts could not be read.",
       "attemptsTruncated": "The oldest attempts are left out.",
       "history": "Execution history",
-      "details": "Definition details",
-      "detailsWorkflow": "Workflow",
+      "details": "Technical details",
+      "detailsIdentifier": "Identifier",
       "detailsVersion": "Version",
       "detailsRevision": "Revision",
-      "detailsSteps": "Steps"
+      "detailsCopyRevision": "Copy revision",
+      "detailsRevisionCopied": "Revision copied",
+      "detailsRevisionCopyFailed": "Could not copy the revision"
     }
   },
   "taskOverview": {

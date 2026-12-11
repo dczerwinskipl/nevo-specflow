@@ -109,7 +109,7 @@ function Fixture({
 /**
  * The Workflow panel's stepper (workflow-execution.md "Workflow inspector"): done and future steps
  * by name, the step the run is at with what explains the situation, Return through today's dialog,
- * Execution history and Definition details on demand. The composed panel (header, Back, the
+ * Execution history and Technical details on demand. The composed panel (header, Back, the
  * Secondary) is in "Specification NOW" › Workflow inspector and the Task screen's Workflow story.
  */
 const meta = {
@@ -137,6 +137,32 @@ export const TaskSimple: Story = {
     await expect(canvas.queryByText('Design approved')).toBeNull();
     await userEvent.click(canvas.getByRole('button', { name: 'Design' }));
     await expect(canvas.getByText('Design approved')).toBeVisible();
+  },
+};
+
+/**
+ * Technical details open: the workflow's identifier, version and its revision shortened to 8
+ * characters, the copy action copying all of it. Steps and their results are the stepper's only.
+ */
+export const TechnicalDetails: Story = {
+  tags: ['contract'],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole('button', { name: 'Technical details' }));
+    const details = within(canvasElement.querySelector<HTMLElement>('[data-technical-details]')!);
+    await expect(details.getByText('5c924f70')).toBeVisible();
+    await expect(details.getByRole('button', { name: 'Copy revision' })).toBeVisible();
+    await expect(details.queryByText('Implementation')).toBeNull();
+  },
+};
+
+export const TechnicalDetailsPolish: Story = {
+  tags: ['capture'],
+  args: { locale: 'pl' },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      within(canvasElement).getByRole('button', { name: 'Szczegóły techniczne' }),
+    );
   },
 };
 

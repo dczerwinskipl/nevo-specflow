@@ -84,7 +84,8 @@ runs. On a Specification workflow it is a definition error (`/steps/<n>/taskScop
 enforces it at the Task document write and the broker refuses earlier
 ([agent step execution](../runtime/agent-step-execution.md#scope)). It is an explicit, per-step
 permission: the Engine never infers it from an archetype or profile name, and there is no general
-per-document permission.
+per-document permission. The decision, with the readiness condition below, is
+[ADR 0033](../decisions/0033-task-scope-permission-and-readiness.md).
 
 ## Executors and actors
 
@@ -164,8 +165,9 @@ steps:
       - id: findings # optional; default exit-<n> / entry-<n> (from 1)
         type: document
         documentType: research # a defined document type
-        scope: subject # default; or specification (the Specification of a Task)
+        scope: subject # default; or specification (the Specification of a Task); or drafts
         requiredSections: [Findings, Open questions] # optional Markdown headings
+        content: non-baseline # optional: not just the initial content SpecFlow wrote
         when: [answered] # exit gates only: just for these results; default every one
         label: Findings are written # optional display text
     transitions:
@@ -189,6 +191,24 @@ steps:
   Ignored: a front matter block at the very start (`---` to `---` or `...`), fenced code (CommonMark: a
   fence closes only with the same character, at least as many, and no info string) and the lines of an
   HTML comment (`<!--` to `-->`). A required section has a non-whitespace character (schema).
+- **Content.** With `content: non-baseline`, a document still at its initial content (content state
+  `baseline`: the file is exactly the text SpecFlow generated when it created the document, such as a
+  draft Task's `task.md` from its title and summary) does not count: the gate fails `content-baseline`
+  with that document. A document counts once someone wrote it, it was created from given content, or
+  its initial content was **accepted as it is** (`accept-initial`, a documents operation that drops
+  the entry's recorded baseline without changing the file; a no-op on a document already past it).
+  The value is the only one; the gate never asks who wrote the document.
+- **Drafts (`scope: drafts`, issue 361).** Valid only in an **exit gate of a step with
+  `produces: tasks`** (a definition error anywhere else, entry gates and Task workflows included:
+  `/steps/<n>/exitGates/<m>/scope`). The gate is judged on **each Task the step owns as a draft**
+  (`ownsDraft`) in the state the finish would leave: Tasks the finish's list creates are judged with
+  the `task.md` the same change would write (generated, so `baseline`), revised drafts with their
+  documents on disk, drafts the finish drops (cancelled) and Tasks created by hand are not judged. It
+  holds when every such Task satisfies it, so also when there is none. Unsatisfied, its `GateStatus`
+  names every failing Task (`drafts[]`: `taskId`, `title`, the failing `documentId`, `reason`, in Task
+  id order) and the refusal says how to fix each one: write the document, create the draft with its
+  content, or accept the initial content. The Engine's own `task` document type needs no definition
+  for this gate. The finish's `--tasks-file` is not restricted: it is the gate that decides.
 
 ### Gate projection and evaluation
 
@@ -209,3 +229,9 @@ steps:
   evaluates the step's entry gates after the Task's own readiness and context checks. An unsatisfied
   gate refuses with `WORKFLOW_GATE_UNSATISFIED` (`GateUnsatisfiedError`: `phase`, `step`, `gates`). A
   repeated finish (F16 replay) returns the recorded result without evaluating gates again.
+- **Atomic refusal.** The exit gates are part of planning the finish (`completeFinish`, also for an
+  agent's proposal and its finalize, and for the owner's confirmation): a refused finish applies
+  nothing of itself, so no Task is created, revised or cancelled, no `task.md` is written, the run,
+  its journal and transitions are unchanged and no attempt commit is made. A `drafts` gate is judged
+  on the change's own working set (`ExecutionWorkingSet`), so it sees the state that change would
+  write, not the state before it.

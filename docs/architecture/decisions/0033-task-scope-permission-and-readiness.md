@@ -1,0 +1,80 @@
+---
+id: adr.0033-task-scope-permission-and-readiness
+type: adr
+title: 'Task scope: declared permission and readiness condition'
+status: current
+date: 2026-12-11
+scope: specflow
+areas: [workflow, runtime, cli]
+tags: [tasks, task-scope, gates, broker, scope, documents, content-state, breakdown]
+summary: >
+  A Task's scope is its whole `task.md`. A Task's own agent attempt changes it only when its step
+  declares `taskScope: edit` (#360); the Engine judges every Task document change of an agent
+  attempt, the broker refuses earlier. A producing step may require each draft Task's scope to be
+  past its generated first text with an exit gate `scope: drafts`, `content: non-baseline` (#361);
+  `accept-initial` is a documents operation that accepts a document's initial content as it is.
+  The gate is judged on the state the finish would leave, and a refused finish applies nothing.
+related:
+  - adr.0026-agent-step-execution
+  - adr.0017-definitions-as-project-data
+  - architecture.workflow.workflow-definitions-and-gates
+  - architecture.workflow.workflow-tasks
+  - architecture.runtime.agent-step-execution
+---
+
+# 0033 — Task scope: declared permission and readiness condition
+
+## Status
+
+Current. Owner decisions of issues 360 (permission) and 361 (readiness), 2026-12. It amends
+[ADR 0026](0026-agent-step-execution.md#scope-of-an-attempt): a Task subject's attempt no longer
+writes every document of its Task.
+
+## Context
+
+A Task's `task.md` is its scope, the source of truth for what to do and when it is done (#359). Two
+gaps remained. A Task's implement or review attempt could rewrite the scope it was judged against.
+And a breakdown could finish with drafts whose `task.md` was only the text SpecFlow generated from
+the title and a one-line summary, so the owner approved Tasks with no scope written.
+
+## Decision
+
+**Permission (#360).** `taskScope: edit` on a work step of a Task workflow lets the step's agent
+attempts change `task.md`; absent, it is read-only for them. It is an explicit per-step
+declaration, never inferred from an archetype or profile, and a definition error on a Specification
+workflow. The Engine judges every Task document change of an agent attempt (`DOCUMENT_PROTECTED`,
+causes `task-scope-read-only`, `task-scope-not-own`, `task-scope-unresolved`); the broker refuses
+earlier with the same explanation. The owner's writes are never limited. A `produces: tasks` step
+keeps writing its own drafts' `task.md`: that right comes from `produces: tasks`.
+
+**Readiness (#361).**
+
+- A `document` gate gains optional `content: non-baseline`: a document still at the initial content
+  SpecFlow wrote (content state `baseline`) does not satisfy it (reason `content-baseline`). The
+  value names what the content is not, not who wrote it.
+- A gate scope `drafts`, valid only in an exit gate of a step that produces Tasks, judges the gate
+  on each Task the step owns as a draft, in the state the finish would leave (new drafts with the
+  `task.md` the same change writes, so `baseline`; revised drafts as they are; dropped and manual
+  drafts not judged). No drafts: satisfied. Unsatisfied: the status and the refusal name every
+  failing Task (id, title, document, reason) and how to fix it.
+- `accept-initial` is a documents operation for Specification and Task registries: the registry
+  entry drops `baselineRevision` in one Engine change, the file is unchanged, and a document past
+  its initial content is a no-op. Owner: HTTP `document-operations` and `specs documents
+accept-initial`; agent: broker `documents.accept-initial`, admitted like `documents.save` and judged
+  by the #360 rule (a planner accepts its drafts' `task.md`; a Task attempt cannot accept a
+  read-only one).
+- The repository's `specification-standard` Breakdown declares the gate. Task workflows declare
+  nothing. A finish's `--tasks-file` is not restricted and gains no fields: the gate decides.
+- **Atomicity.** The exit gates are part of planning the finish (`completeFinish`), for the owner's
+  finish, an agent's proposal and finalize, and a confirmation alike. A refused finish applies
+  nothing: no Task, no `task.md`, no run, journal or transition change, no attempt commit, no claim
+  left.
+
+## Consequences
+
+- An agent drafting Tasks writes each scope (`tasks create --content-file`, `specs documents save
+--task`) or accepts the generated text; the brief and the refusal say so.
+- The content state `authored` now also covers accepted initial content; texts say "written or
+  accepted". The contract value is unchanged.
+- Projects whose installed definitions predate this keep their Breakdown without the gate until
+  they add it (ADR 0017); the Engine's seed definition is unchanged.

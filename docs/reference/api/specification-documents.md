@@ -47,8 +47,12 @@ headers. See [document read and revision semantics](../../architecture/runtime/d
   `PUT /api/specs/{specId}/documents/{documentId}` updates one.
 - `POST /api/specs/{specId}/documents/save` saves a batch;
   `POST /api/specs/{specId}/folders` creates a folder.
-- `POST /api/specs/{specId}/document-operations` submits a document operation;
-  `GET /api/specs/{specId}/document-operations/{operationId}` inspects its outcome.
+- `POST /api/specs/{specId}/document-operations` submits a document operation (rename, move,
+  delete, classify, authoring, or `accept-initial`: accept a document's initial content as it is,
+  dropping its recorded baseline without changing the file);
+  `GET /api/specs/{specId}/document-operations/{operationId}` inspects its outcome. The document
+  tree says whether each is available now and why not (`documents[].actions`, for example
+  `acceptInitial`; a Task's `document-tree` gives `documents[].actions.acceptInitial`).
 - `POST /api/specs/{specId}/document-commits/flush` settles pending commits;
   `GET /api/specs/{specId}/uncommitted` inspects outstanding changes;
   `POST /api/specs/{specId}/commit` requests an explicit commit of ledger paths.

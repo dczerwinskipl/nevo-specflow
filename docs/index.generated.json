@@ -3263,6 +3263,38 @@
       ]
     },
     {
+      "id": "adr.0033-task-scope-permission-and-readiness",
+      "type": "adr",
+      "title": "Task scope: declared permission and readiness condition",
+      "status": "current",
+      "file": "docs/architecture/decisions/0033-task-scope-permission-and-readiness.md",
+      "read_when": [],
+      "summary": "A Task's scope is its whole `task.md`. A Task's own agent attempt changes it only when its step declares `taskScope: edit` (#360); the Engine judges every Task document change of an agent attempt, the broker refuses earlier. A producing step may require each draft Task's scope to be past its generated first text with an exit gate `scope: drafts`, `content: non-baseline` (#361); `accept-initial` is a documents operation that accepts a document's initial content as it is. The gate is judged on the state the finish would leave, and a refused finish applies nothing.",
+      "related": [
+        "adr.0026-agent-step-execution",
+        "adr.0017-definitions-as-project-data",
+        "architecture.workflow.workflow-definitions-and-gates",
+        "architecture.workflow.workflow-tasks",
+        "architecture.runtime.agent-step-execution"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "runtime",
+        "cli"
+      ],
+      "tags": [
+        "tasks",
+        "task-scope",
+        "gates",
+        "broker",
+        "scope",
+        "documents",
+        "content-state",
+        "breakdown"
+      ]
+    },
+    {
       "id": "design-system.implementation.library-packaging",
       "type": "engineering",
       "title": "UI library packaging boundary",

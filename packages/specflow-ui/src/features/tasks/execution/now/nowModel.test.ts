@@ -108,6 +108,7 @@ describe('nextWorkOf', () => {
         },
       ],
       count: 1,
+      continuations: 0,
     });
   });
 

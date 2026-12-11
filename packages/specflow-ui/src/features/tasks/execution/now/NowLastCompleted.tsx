@@ -59,29 +59,24 @@ export function NowLastCompleted({
     const outcome = rejected
       ? t('workflowExecution.nowGrammar.rejectedBy', { actor: actorName(rejected.actor) })
       : transitionLabel(item.transition);
-    const step =
-      item.attempt > 1
-        ? t('workflowExecution.now.activeWorks.attempt', {
-            step: item.step.title || item.step.id,
-            attempt: item.attempt,
-          })
-        : item.step.title || item.step.id;
+    const step = item.step.title || item.step.id;
     const subject =
       item.subject.kind === 'task'
         ? item.subject.taskTitle
         : t('workflowExecution.nowGrammar.specification');
     const taskId = item.subject.kind === 'task' ? item.subject.taskId : undefined;
+    // View result (its feedback) and the run's Session, each only when it exists.
     const links =
       (item.sessionId && openSession) || (item.hasFeedback && onOpenFeedback) ? (
-        <span className="flex flex-wrap gap-x-5 text-body-sm">
-          {item.sessionId && openSession ? (
-            <TextAction chevron="navigate" onClick={() => openSession(item.sessionId!)}>
-              {t('workflowExecution.nowGrammar.openSession')}
-            </TextAction>
-          ) : null}
+        <span className="flex flex-wrap justify-end gap-x-5 text-body-sm">
           {item.hasFeedback && onOpenFeedback ? (
             <TextAction chevron="navigate" onClick={() => onOpenFeedback(item)}>
-              {t('workflowExecution.nowGrammar.viewFeedback')}
+              {t('workflowExecution.nowGrammar.viewResult')}
+            </TextAction>
+          ) : null}
+          {item.sessionId && openSession ? (
+            <TextAction chevron="navigate" onClick={() => openSession(item.sessionId!)}>
+              {t('workflowExecution.nowGrammar.session')}
             </TextAction>
           ) : null}
         </span>
@@ -96,13 +91,14 @@ export function NowLastCompleted({
             ? { icon: 'circle-alert', className: nowToneText.attention }
             : { icon: 'circle-check', className: nowToneText.success }
         }
-        title={outcome}
+        // The Task (the Specification's NOW) or the step (the Task's own), then one line:
+        // `step · result · age` (owner, 2026-12-11); who did it is in the result.
+        title={showSubject ? subject : step}
         facts={
           <NowFacts
             parts={[
-              showSubject ? subject : undefined,
-              step,
-              actorName(item.actor),
+              showSubject ? step : undefined,
+              rejected || fail ? { text: outcome, tone: 'attention' } : outcome,
               formatRelativeTime(item.at, now, i18n.language),
             ]}
           />

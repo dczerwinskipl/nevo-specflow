@@ -49,6 +49,11 @@ export interface NextRow {
   readonly typeTitle: string;
   /** The ready step of a continuation (its id), as the Tasks list's position names it. */
   readonly stepId?: string;
+  /**
+   * The step the row names: a continuation's ready step by its title (its result's, else the Task
+   * type's); absent for a fresh start, whose first step the Tasks list read does not name.
+   */
+  readonly stepTitle?: string;
   readonly label: NextLabel;
   /** Only a person may do its next step (the step has no agent executor, `human-step`). */
   readonly humanOnly: boolean;
@@ -57,8 +62,10 @@ export interface NextRow {
 export interface NextWork {
   /** At most {@link NEXT_LIMIT}: continuations first, then fresh starts, each in list order. */
   readonly rows: readonly NextRow[];
-  /** Every eligible Task (the group's count; "All ready tasks" when it exceeds the rows). */
+  /** Every eligible Task (the group's count; "View all" when it exceeds the rows). */
   readonly count: number;
+  /** Eligible started Tasks ready to continue: not in the Tasks page's "Ready to start" group. */
+  readonly continuations?: number;
 }
 
 /** A Task's newest result among the workspace's recent results (they are newest first). */
@@ -78,6 +85,15 @@ function handedTo(result: RecentResult): string | undefined {
   }
 
   return result.target.kind === 'step' ? result.target.step.id : undefined;
+}
+
+/** The title of the step a result handed the work to (where the changes are to be made). */
+function stepOfResult(result: RecentResult): string {
+  if (result.confirmation?.state !== 'rejected' && result.target.kind === 'step') {
+    return result.target.step.title || result.target.step.id;
+  }
+
+  return result.step.title || result.step.id;
 }
 
 /**
@@ -109,6 +125,7 @@ function labelOf(taskId: string, stepId: string, recent: readonly RecentResult[]
 export function nextWorkOf(
   list: TaskListResponse | undefined,
   recent: readonly RecentResult[],
+  stepTitleOf: (typeId: string, stepId: string) => string | undefined = () => undefined,
 ): NextWork {
   const continuations: NextRow[] = [];
   const fresh: NextRow[] = [];
@@ -121,12 +138,18 @@ export function nextWorkOf(
       const { position } = task.facts;
       const humanOnly = task.facts.attention?.reason === 'human-step';
       if (position.state === 'ready') {
+        const label = labelOf(task.id, position.step, recent);
+        const stepTitle =
+          label.kind === 'changes-requested'
+            ? stepOfResult(label.result)
+            : (stepTitleOf(task.type.id, position.step) ?? position.step);
         continuations.push({
           taskId: task.id,
           title: task.title,
           typeTitle: task.type.title,
           stepId: position.step,
-          label: labelOf(task.id, position.step, recent),
+          stepTitle,
+          label,
           humanOnly,
         });
       } else if (position.state === 'not-started') {
@@ -143,7 +166,11 @@ export function nextWorkOf(
 
   const eligible = [...continuations, ...fresh];
 
-  return { rows: eligible.slice(0, NEXT_LIMIT), count: eligible.length };
+  return {
+    rows: eligible.slice(0, NEXT_LIMIT),
+    count: eligible.length,
+    continuations: continuations.length,
+  };
 }
 
 /** One row offered to the primary rule: its key and whether it has an available command now. */

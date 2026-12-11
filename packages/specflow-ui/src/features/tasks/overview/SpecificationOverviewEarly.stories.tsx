@@ -236,7 +236,7 @@ export const Waiting: Story = {
     const canvas = within(canvasElement);
     await expectPhase(canvasElement, 'Step 6 of 7: Implement · Execution');
     await expect(
-      canvas.getByRole('img', { name: '0 of 2 tasks done: 2 in progress' }),
+      canvas.getByRole('img', { name: /^0 of 2 tasks done · 2 (running|started)/ }),
     ).toBeVisible();
     // Now offers no New task at the wait (the Tasks section keeps its own quiet one).
     const now = canvasElement.querySelector<HTMLElement>('[data-workflow-now]')!;
@@ -245,11 +245,10 @@ export const Waiting: Story = {
 };
 
 /**
- * The phase bar spans the Now's content; the Task progress below it is drawn as the Specifications
- * list does, its label line as wide as its bar. The workspace pane decides the width, not the
- * viewport: while the pane is narrower than 48rem (a phone at 375 and 412 px, a tablet at 768 px)
- * the Task progress spans the Now's content too; in a wider pane (1024, 1280, 1920 px) it stops at
- * the list's Workflow width (22rem). A narrow pane on a wide screen: `TaskProgress` stories.
+ * The phase bar spans the Now's content, and so does the Task progress line below it ("5 of 12 tasks
+ * done · 1 running · 4 ready"), its label line as wide as its bar, at every pane width (owner visual
+ * review, 2026-12-11). The workspace pane decides the layout, not the viewport: narrower than 48rem
+ * at 375, 412 and 768 px, wider at 1024, 1280 and 1920 px.
  */
 export const NowProgressWidth: Story = {
   tags: ['contract', '!autodocs'],
@@ -281,11 +280,7 @@ export const NowProgressWidth: Story = {
           const bar = block.querySelector<HTMLElement>('[role="img"]')!.getBoundingClientRect();
           await expect(Math.abs(labels.left - bar.left)).toBeLessThan(1);
           await expect(Math.abs(labels.right - bar.right)).toBeLessThan(1);
-          if (pane < 48 * rem) {
-            await expect(Math.abs(blockWidth - content)).toBeLessThan(1);
-          } else {
-            await expect(Math.abs(blockWidth - 22 * rem)).toBeLessThan(1);
-          }
+          await expect(Math.abs(blockWidth - content)).toBeLessThan(1);
         }
       }
     } finally {

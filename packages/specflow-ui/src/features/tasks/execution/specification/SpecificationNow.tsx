@@ -10,7 +10,8 @@ import type {
 import { useSpecificationWorkspace, type TaskProgressData } from '../../../specs/read-model';
 import { useOverviewTaskList } from '../../list/useOverviewTaskList';
 import { terminalSummary } from '../../overview/progress';
-import { TaskProgress } from '../progress/TaskProgress';
+import { NowTaskProgress, TaskProgress } from '../progress/TaskProgress';
+import { taskStepTitlesOf } from '../../read-model';
 import { WorkflowNow } from '../WorkflowNow';
 import type { FeedbackRef } from '../feedback/feedbackRef';
 import { documentGateFix, stepPurpose } from '../presentation';
@@ -28,6 +29,9 @@ import {
 } from './SpecificationWorkflow';
 
 type StuckTask = NonNullable<TaskOverview['stuck']>[number];
+
+/** The open attempts whose work runs now (the Task bar's "running"). */
+const RUNNING: ReadonlySet<ActiveWork['state']> = new Set(['working', 'stopping', 'owner-working']);
 
 export interface SpecificationNowProps {
   /** The Specification's documents, offered as finish artifacts. */
@@ -55,8 +59,11 @@ export interface SpecificationNowProps {
   readonly fullTaskHref: (taskId: string) => string;
   /** Opens the Task; `now` lands on its NOW (the step's own commands and dialogs). */
   readonly onOpenTask: (taskId: string, section?: 'now') => void;
-  /** The Tasks page filtered to the Tasks that can start. */
-  readonly onOpenReadyTasks?: () => void;
+  /**
+   * Next's "View all": the Tasks page, filtered to the Tasks that can start unless Next holds a
+   * started Task ready to continue (`continuations`), which that group does not list.
+   */
+  readonly onOpenReadyTasks?: (continuations: boolean) => void;
   readonly onOpenDocument: (documentId: string) => void;
   readonly onOpenHistory: () => void;
   /** Opens the Specification's Workflow inspector (the header's "Workflow"). */
@@ -155,12 +162,20 @@ function SpecificationNowBlock({
   // Next follows the Tasks list: read again whenever a Task's group, status or mark, or an open
   // attempt's state changes in the workspace (§4.6); never polled.
   const list = useOverviewTaskList(specId, taskListDigestOf({ groups: taskGroups, activeWorks }));
+  // Idle Tasks' steps by title, from the task types the Specification projection lists.
+  const stepTitleOf = taskStepTitlesOf(projection.specification?.taskTypes);
   const next =
     list.data !== undefined
-      ? nextWorkOf(list.data, recentResults)
+      ? nextWorkOf(list.data, recentResults, stepTitleOf)
       : list.isError
         ? ('failed' as const)
         : undefined;
+  // Work that runs now (an agent's Turn, a person's attempt) versus Tasks started and idle.
+  const running = activeWorks.filter((work) => RUNNING.has(work.state)).length;
+  const started = Math.max(0, (inProgress ?? 0) - running);
+  const readyCount = next !== undefined && next !== 'failed' ? next.count : (ready ?? 0);
+  // Another subject's agent holds the checkout: no agent can start until it is done.
+  const startHeld = projection.checkoutHold?.kind === 'agent-working';
 
   const { position } = projection;
   const terminal = position.kind === 'terminal';
@@ -190,12 +205,20 @@ function SpecificationNowBlock({
   const waitingContent = (ownRow: ReactNode | undefined) => (
     <>
       {progress && progress.total > 0 ? (
-        <TaskProgress
-          progress={progress}
-          {...(phases ? { variant: 'lead' as const } : {})}
-          {...(ready ? { ready } : {})}
-          {...(inProgress ? { inProgress } : {})}
-        />
+        phases ? (
+          <NowTaskProgress
+            progress={progress}
+            running={running}
+            started={started}
+            ready={readyCount}
+          />
+        ) : (
+          <TaskProgress
+            progress={progress}
+            {...(ready ? { ready } : {})}
+            {...(inProgress ? { inProgress } : {})}
+          />
+        )
       ) : null}
       {attentionFailed ? (
         <InlineNote tone="attention" icon="circle-alert" data-now-attention-unreadable="">
@@ -212,7 +235,7 @@ function SpecificationNowBlock({
         fullTaskHref={fullTaskHref}
         onOpenTask={onOpenTask}
         {...(onOpenReadyTasks ? { onOpenReadyTasks } : {})}
-        onOpenFeedback={openFeedback}
+        startHeld={startHeld}
       />
       {stuck && stuck.length > 0 ? (
         <InlineNote tone="attention" icon="circle-alert" data-now-stuck="">
@@ -240,7 +263,6 @@ function SpecificationNowBlock({
         readAt={workspace.dataUpdatedAt}
         fullTaskHref={fullTaskHref}
         onOpenTask={onOpenTask}
-        onOpenFeedback={openFeedback}
       />
     ) : undefined;
   const terminalText =

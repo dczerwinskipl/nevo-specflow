@@ -2,12 +2,20 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { CircleStop } from 'lucide-react';
-import { Button, cn, type ButtonProps } from '@nevo/ui';
+import {
+  Button,
+  IconButton,
+  Menu,
+  MenuContent,
+  MenuItem,
+  MenuTrigger,
+  cn,
+  type ButtonProps,
+} from '@nevo/ui';
 import type { ActiveWork, ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
 import { productIcons } from '../../../../shared/product-icons';
-import { agentDisplayName } from '../../../../shared/agents/agentDisplayName';
+import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
 import { formatRelativeTime, useNow } from '../../../../shared/operations/panel/relativeTime';
-import { SessionProviderIcon } from '../../../sessions';
 import { personLabel } from '../presentation';
 import { useViewer } from '../useViewer';
 import { NowFacts, NowRow, nowToneText, runningMark, type NowMark } from './NowRows';
@@ -63,9 +71,13 @@ export interface RowCommand {
   readonly act: boolean;
   readonly disabled?: boolean;
   readonly busy?: boolean;
+  /** A less important operation (Stop agent): in the row's `⋯`, never a button of its own. */
+  readonly inMenu?: boolean;
+  /** Why a disabled command waits, when one shared line above the rows says it (its id). */
+  readonly describedBy?: string;
 }
 
-/** A row's commands as buttons: the primary filled, never a disabled one. */
+/** A row's commands as buttons, then its `⋯`: the primary filled, never a disabled one. */
 export function RowCommands({
   commands,
   primary,
@@ -76,29 +88,63 @@ export function RowCommands({
   readonly primary: boolean;
   readonly stale: boolean;
 }) {
+  const { t } = useTranslation();
   const available = (command: RowCommand) => command.disabled !== true && !(command.act && stale);
-  const filled = primary ? commands.find(available) : undefined;
+  const buttons = commands.filter((command) => command.inMenu !== true);
+  const menu = commands.filter((command) => command.inMenu === true);
+  const filled = primary ? buttons.find(available) : undefined;
 
-  return commands.map((command) => (
-    <Button
-      key={command.id}
-      size="sm"
-      variant={command === filled ? 'primary' : 'secondary'}
-      {...(command.icon ? { leadingIcon: command.icon } : {})}
-      disabled={!available(command) || command.busy === true}
-      aria-busy={command.busy === true ? true : undefined}
-      // A command the stale page disabled points at the notice that says why.
-      aria-describedby={command.act && stale ? NOW_STALE_REASON_ID : undefined}
-      onClick={command.onPress}
-    >
-      {command.label}
-    </Button>
-  ));
+  return (
+    <>
+      {buttons.map((command) => (
+        <Button
+          key={command.id}
+          size="sm"
+          variant={command === filled ? 'primary' : 'secondary'}
+          {...(command.icon ? { leadingIcon: command.icon } : {})}
+          disabled={!available(command) || command.busy === true}
+          aria-busy={command.busy === true ? true : undefined}
+          // A command the stale page disabled points at the notice that says why.
+          aria-describedby={
+            command.act && stale ? NOW_STALE_REASON_ID : (command.describedBy ?? undefined)
+          }
+          onClick={command.onPress}
+        >
+          {command.label}
+        </Button>
+      ))}
+      {menu.length > 0 ? (
+        <Menu modal={false}>
+          <MenuTrigger asChild>
+            <IconButton
+              icon="ellipsis"
+              size="sm"
+              variant="ghost"
+              aria-label={t('workflowExecution.now.operations')}
+            />
+          </MenuTrigger>
+          <MenuContent align="end">
+            {menu.map((command) => (
+              <MenuItem
+                key={command.id}
+                disabled={!available(command) || command.busy === true}
+                onSelect={command.onPress}
+              >
+                {command.label}
+              </MenuItem>
+            ))}
+          </MenuContent>
+        </Menu>
+      ) : null}
+    </>
+  );
 }
 
-/** Whether a row has a command the primary rule may take. */
+/** Whether a row has a button the primary rule may take (a `⋯` operation never is the primary). */
 export const hasAvailableCommand = (commands: readonly RowCommand[], stale: boolean) =>
-  commands.some((command) => command.disabled !== true && !(command.act && stale));
+  commands.some(
+    (command) => command.inMenu !== true && command.disabled !== true && !(command.act && stale),
+  );
 
 /**
  * The commands of a Task's open attempt on the Specification, by its `activeWorks` state: the
@@ -137,6 +183,8 @@ export function taskWorkCommands(
     onPress: handlers.stop,
     act: true,
     busy: handlers.stopping,
+    // Stopping is the rare operation: the row's `⋯` (owner, 2026-12-11).
+    inMenu: true,
   };
   const onTask = (id: string, label: string): RowCommand => ({
     id,
@@ -179,22 +227,17 @@ export function taskWorkCommands(
   }
 }
 
-/** The time phrase of an attempt: how long it runs, or when it asked, finished or stopped. */
+/**
+ * The time phrase of an attempt (when it started, asked, finished or stopped), with the one
+ * relative-time formatter every list uses, so NOW and Sessions never round the same moment apart.
+ */
 function useTimeText() {
   const { i18n } = useTranslation();
   const now = useNow();
 
-  return (work: ActiveWork) => {
-    const at = Date.parse(work.activityAt);
-    const minutes = Number.isNaN(at) ? 0 : Math.max(1, Math.floor((now - at) / 60_000));
-    const duration = new Intl.NumberFormat(i18n.language, {
-      style: 'unit',
-      unit: minutes < 60 ? 'minute' : 'hour',
-      unitDisplay: 'short',
-    }).format(minutes < 60 ? minutes : Math.round(minutes / 60));
-
-    return { duration, ago: formatRelativeTime(work.activityAt, now, i18n.language) ?? '' };
-  };
+  return (work: ActiveWork) => ({
+    ago: formatRelativeTime(work.activityAt, now, i18n.language) ?? '',
+  });
 }
 
 /** One Task's open attempt as a NOW row of the Specification: the Task opens; its state, its agent. */
@@ -218,13 +261,6 @@ export function TaskWorkRow({
   const viewer = useViewer();
   const timeOf = useTimeText();
   const look = LOOK[work.state];
-  const step =
-    work.attempt > 1
-      ? t('workflowExecution.now.activeWorks.attempt', {
-          step: work.step.title,
-          attempt: work.attempt,
-        })
-      : work.step.title;
   const person = 'actorId' in work.actor ? personLabel(t, work.actor.actorId, viewer) : undefined;
   const state =
     person === undefined || person === t('workflowExecution.actor.you')
@@ -232,6 +268,8 @@ export function TaskWorkRow({
       : t('workflowExecution.now.activeWorks.personWorking', { actor: person });
   const time = t(`workflowExecution.now.activeWorks.time.${work.state}`, timeOf(work));
   const agent = 'actorId' in work.actor ? undefined : work.actor;
+  // Agent working is what the In progress group already says: the provider names who works.
+  const running = work.state === 'working';
 
   return (
     <NowRow
@@ -239,20 +277,21 @@ export function TaskWorkRow({
       mark={look.mark}
       title={work.taskTitle}
       open={{ href, onOpen: onOpenTask }}
-      facts={<NowFacts parts={[step, { text: state, tone: look.tone }, time]} />}
-      {...(agent
-        ? {
-            executor: (
-              <span
-                className="flex min-w-0 items-center gap-1.5 text-body-sm text-content-secondary"
-                data-now-row-executor=""
-              >
-                <SessionProviderIcon providerId={agent.provider} />
-                <span className="min-w-0 [overflow-wrap:anywhere]">{agentDisplayName(agent)}</span>
-              </span>
-            ),
-          }
-        : {})}
+      facts={
+        <NowFacts
+          parts={[
+            work.step.title,
+            // One line (owner, 2026-12-11): a running attempt names its tool (never the model, the
+            // Session's detail), any other state names itself.
+            running
+              ? agent
+                ? agentNameParts(agent).provider
+                : undefined
+              : { text: state, tone: look.tone },
+            time,
+          ]}
+        />
+      }
       detail={detail}
       notice={notice}
       commands={commands}

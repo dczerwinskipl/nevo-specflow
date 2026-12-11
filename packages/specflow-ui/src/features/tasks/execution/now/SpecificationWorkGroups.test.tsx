@@ -165,20 +165,23 @@ describe('SpecificationWorkGroups', () => {
     const names = (taskId: string) =>
       within(screen.getByRole('link', { name: new RegExp(`Task ${taskId}`) }).closest('li')!)
         .queryAllByRole('button')
-        .map((button) => button.textContent);
+        .map((button) => button.textContent || button.getAttribute('aria-label'));
 
-    expect(names('T-1')).toEqual(['Answer the question', 'Stop agent']);
+    // Stop agent is the row's ⋯ operation (owner, 2026-12-11).
+    expect(names('T-1')).toEqual(['Answer the question', 'Workflow operations']);
     expect(names('T-2')).toEqual(['Review result']);
     expect(names('T-3')).toEqual(['Resume agent', 'Take over…']);
-    expect(names('T-4')).toEqual(['Open session', 'Stop agent']);
+    expect(names('T-4')).toEqual(['Open session', 'Workflow operations']);
     expect(names('T-5')).toEqual(['Open session']);
     expect(names('T-6')).toEqual(['Finish Implement…']);
 
-    fireEvent.click(
+    fireEvent.pointerDown(
       within(screen.getByRole('link', { name: /Task T-4/ }).closest('li')!).getByRole('button', {
-        name: 'Stop agent',
+        name: 'Workflow operations',
       }),
+      { button: 0, pointerType: 'mouse' },
     );
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop agent' }));
     expect(commands.stop).toHaveBeenCalledWith('T-4');
   });
 
@@ -214,17 +217,41 @@ describe('SpecificationWorkGroups', () => {
     expect(disabled(within(next).getByRole('button', { name: 'Starting…' }))).toBe(true);
   });
 
-  it('opens the agent start of a Next row and links All ready tasks beyond three', () => {
+  it('opens the agent start of a Next row and offers View all beyond three', () => {
     renderGroups({
       next: { rows: [fresh('T-3'), fresh('T-4'), fresh('T-5')], count: 5 },
     });
     const next = group('Next')!;
 
-    expect(within(next).getByRole('link', { name: /All ready tasks/ })).toBeTruthy();
+    expect(within(next).getByRole('button', { name: /View all/ })).toBeTruthy();
     fireEvent.click(within(next).getAllByRole('button', { name: 'Run with agent' })[0]!);
     expect(commands.openAgent).toHaveBeenCalledWith('T-3');
     // The first Next row holds the primary when nothing comes before it.
-    expect(filled()).toEqual([within(next).getAllByRole('button')[0]]);
+    expect(filled()).toEqual([within(next).getAllByRole('button', { name: 'Run with agent' })[0]]);
+  });
+
+  it('keeps Run with agent visible but disabled while a start is held, with one reason', () => {
+    render(
+      <LocalizationProvider instance={createSpecFlowI18n('en')}>
+        <SpecificationWorkGroups
+          specId="spec-1"
+          activeWorks={[]}
+          attention={[]}
+          next={{ rows: [fresh('T-3'), fresh('T-4')], count: 2 }}
+          readAt={0}
+          fullTaskHref={(taskId) => `/specs/spec-1/tasks/${taskId}`}
+          onOpenTask={vi.fn()}
+          startHeld
+        />
+      </LocalizationProvider>,
+    );
+    const next = group('Next')!;
+
+    const starts = within(next).getAllByRole('button', { name: 'Run with agent' });
+    expect(starts.map(disabled)).toEqual([true, true]);
+    expect(
+      within(next).getAllByText('Start available after the current execution finishes.'),
+    ).toHaveLength(1);
   });
 
   it('disables state-changing commands on a stale page, keeps navigation and fills none', () => {
@@ -236,7 +263,6 @@ describe('SpecificationWorkGroups', () => {
       true,
     );
 
-    expect(disabled(screen.getByRole('button', { name: 'Stop agent' }))).toBe(true);
     expect(disabled(screen.getByRole('button', { name: 'Run with agent' }))).toBe(true);
     expect(disabled(screen.getByRole('button', { name: 'Open session' }))).toBe(false);
     expect(filled()).toEqual([]);

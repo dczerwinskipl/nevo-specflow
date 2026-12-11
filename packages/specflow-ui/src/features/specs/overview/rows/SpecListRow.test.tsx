@@ -171,7 +171,7 @@ describe('SpecListRow situation', () => {
         workflow: workflowFixtures.agentWorking,
         classification: { section: 'in-progress' },
       }),
-    ).toMatch(/^Break the solution down \| Step 4 of 7 \| Attempt 1 · agent working since /);
+    ).toMatch(/^Break the solution down \| Step 4 of 7 \| Agent working since /);
     cleanup();
     expect(
       situation({

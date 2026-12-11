@@ -104,6 +104,22 @@ export const LongNames = capture('long');
 export const OrdinaryDay = capture('ordinaryDay');
 /** A calm day: one agent works and Next offers what can start; nothing needs you. */
 export const OrdinaryDayCalm = capture('ordinaryDayCalm');
+/**
+ * The calm day while the working agent holds the checkout (owner, 2026-12-11): Next's Run with
+ * agent stays visible but disabled, one shared reason above the rows.
+ */
+export const OrdinaryDayStartHeld: Story = {
+  tags: ['capture', 'contract'],
+  args: { scenario: 'ordinaryDayHeld' },
+  play: async ({ canvasElement }) => {
+    const next = await findGroup(canvasElement, 'Next');
+    const starts = await within(next).findAllByRole('button', { name: 'Run with agent' });
+    await expect(starts.every((button) => (button as HTMLButtonElement).disabled)).toBe(true);
+    await expect(
+      within(next).getAllByText('Start available after the current execution finishes.'),
+    ).toHaveLength(1);
+  },
+};
 /** The ordinary day with twelve Tasks across five groups. */
 export const ManyTasks = capture('manyTasks');
 /** Seven open attempts: In progress shows four rows, then "Show N more". */
@@ -252,8 +268,12 @@ export const RowCommandMovedOn: Story = {
   args: { scenario: 'one' },
   play: async ({ canvasElement }) => {
     const inProgress = await findGroup(canvasElement, 'In progress');
-    // The fixture's Task projection has no agent attempt to stop: the state moved on.
-    await userEvent.click(within(inProgress).getByRole('button', { name: 'Stop agent' }));
+    // The fixture's Task projection has no agent attempt to stop: the state moved on. Stop is one
+    // of the row's less frequent operations, in its menu.
+    await userEvent.click(within(inProgress).getByRole('button', { name: 'Workflow operations' }));
+    await userEvent.click(
+      await within(document.body).findByRole('menuitem', { name: 'Stop agent' }, wait),
+    );
     await expect(await within(inProgress).findByRole('alert', undefined, wait)).toHaveTextContent(
       /This task moved on/,
     );

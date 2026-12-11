@@ -155,7 +155,11 @@ export function WorkView({ specId, data, stale = false }: WorkViewProps) {
         attentionFailed={(nowAttention?.failures.length ?? 0) > 0}
         recentResults={data.recentResults?.items ?? []}
         stale={stale}
-        onOpenReadyTasks={() => runtime.openTasks({ group: 'ready' })}
+        // Next counts the started Tasks ready to continue too, which the "Ready to start" group does
+        // not hold: then the whole list, else that group.
+        onOpenReadyTasks={(continuations) =>
+          continuations ? runtime.openTasks() : runtime.openTasks({ group: 'ready' })
+        }
         fullTaskHref={runtime.fullTaskHref}
         onOpenTask={(taskId, section) => runtime.openTask(taskId, section)}
         onOpenDocument={(documentId) => runtime.openDoc(documentId)}

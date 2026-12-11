@@ -9,10 +9,11 @@ import {
 } from '@nevo/ui';
 
 /**
- * The one row grammar of NOW (both screens, every subject): a group label with its count, then rows
- * of the same shape: a state mark, the subject (a Task on the Specification, the step on the Task),
- * one facts line ("step · state · time"), the executor line of an agent's attempt, an optional
- * detail sentence, and the row's commands beside it (under it on a narrow container).
+ * The one row grammar of NOW (both screens, every subject; owner, 2026-12-11): a group label with
+ * its count, then rows of the same shape: a state mark, the title (a Task on the Specification; on
+ * the Task's own NOW its state), ONE facts line (`step · state · provider · age`, no attempt numbers,
+ * effort or ids by default), an optional detail sentence for a state that must be explained, and
+ * the row's commands at its right, wrapping under it only when the row has no room left.
  */
 
 export const nowToneText: Record<StatusTone, string> = {
@@ -40,14 +41,17 @@ export function NowGroup({
   label,
   count,
   trailing,
+  lead,
   footer,
   children,
 }: {
   readonly group: string;
   readonly label: string;
   readonly count?: number;
-  /** The group's own link on its label line ("All ready tasks ›"). */
+  /** The group's own link on its label line ("View all ›"). */
   readonly trailing?: ReactNode;
+  /** One line above the rows that holds for all of them (why their starts wait). */
+  readonly lead?: ReactNode;
   /** Under the rows ("Show N more"). */
   readonly footer?: ReactNode;
   readonly children: ReactNode;
@@ -70,6 +74,7 @@ export function NowGroup({
         ) : null}
         {trailing ? <span className="ml-auto text-body-sm">{trailing}</span> : null}
       </div>
+      {lead}
       <ul className="grid min-w-0">{children}</ul>
       {footer}
     </section>
@@ -114,8 +119,8 @@ export function NowFacts({
 export function NowRow({
   mark,
   title,
+  titleTone,
   facts,
-  executor,
   detail,
   commands,
   notice,
@@ -123,10 +128,11 @@ export function NowRow({
   data,
 }: {
   readonly mark: NowMark;
+  /** The subject (a Task), or on a Task's own NOW the state, which then leads in its tone. */
   readonly title: ReactNode;
+  readonly titleTone?: StatusTone;
+  /** The one facts line: `step · state · provider · age`. */
   readonly facts?: ReactNode;
-  /** Who works on it (an agent's attempt): the provider mark and the agent's name. */
-  readonly executor?: ReactNode;
   readonly detail?: ReactNode;
   readonly commands?: ReactNode;
   /** Under the row, full width: what happened to a command just used (a refusal, a moved-on state). */
@@ -143,14 +149,15 @@ export function NowRow({
       <span className="grid min-w-0 gap-0.5">
         <span
           className={cn(
-            'line-clamp-2 text-body-md font-medium text-content-primary [overflow-wrap:anywhere]',
+            'line-clamp-2 text-body-md font-medium [overflow-wrap:anywhere]',
+            titleTone ? nowToneText[titleTone] : 'text-content-primary',
             open && 'group-hover/row:underline',
           )}
+          {...(titleTone ? { 'data-now-row-state': titleTone } : {})}
         >
           {title}
         </span>
         {facts ? <span className="text-body-sm [overflow-wrap:anywhere]">{facts}</span> : null}
-        {executor}
         {detail ? (
           <span className="text-body-sm text-content-secondary [overflow-wrap:anywhere]">
             {detail}
@@ -170,7 +177,7 @@ export function NowRow({
             open.onOpen();
           }}
           className={cn(
-            'group/row -mx-1 flex min-w-0 flex-1 basis-56 items-start gap-3 rounded-control px-1 py-1 underline-offset-2 focus-visible:outline-2 focus-visible:outline-focus-ring',
+            'group/row -mx-1 flex min-w-0 flex-1 basis-40 items-start gap-3 rounded-control px-1 py-1 underline-offset-2 focus-visible:outline-2 focus-visible:outline-focus-ring',
             hitAreaBlockClassName,
           )}
           data-now-row-target=""
@@ -178,11 +185,12 @@ export function NowRow({
           {body}
         </a>
       ) : (
-        <div className="flex min-w-0 flex-1 basis-56 items-start gap-3 py-1">{body}</div>
+        <div className="flex min-w-0 flex-1 basis-40 items-start gap-3 py-1">{body}</div>
       )}
+      {/* Content left, the commands right; they wrap under it only when the row has no room. */}
       {commands ? (
         <span
-          className="ml-8 flex min-w-0 flex-wrap items-center gap-2 py-1 @min-[40rem]/app-content:ml-0"
+          className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2 py-1"
           data-now-row-commands=""
         >
           {commands}

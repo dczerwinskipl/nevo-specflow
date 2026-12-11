@@ -485,7 +485,7 @@ export const CurrentContract: Story = {
         ?.textContent,
     ).toBe('2 ready to start');
     await expect(situationOf(canvasElement, 'providers')).toMatch(
-      /^Break the solution down \| Step 4 of 7 \| Attempt 1 · agent working since /,
+      /^Break the solution down \| Step 4 of 7 \| Agent working since /,
     );
     await expect(situationOf(canvasElement, 'localization')).toBe(
       'Not started | 7 steps | First step · Gather requirements',
@@ -878,7 +878,7 @@ export const WorkflowPhases: Story = {
       ['waiting', 'Waiting for Tasks | Step 6 of 7'],
       ['running', 'Waiting for Tasks | Step 6 of 7 | Waiting for 3 of 4 tasks'],
       ['remaining', 'Waiting for Tasks | Step 6 of 7 | Waiting for 2 of 4 tasks'],
-      ['agent', /^Break the solution down \| Step 4 of 7 \| Attempt 1 · agent working since /],
+      ['agent', /^Break the solution down \| Step 4 of 7 \| Agent working since /],
       ['owner', /^Design the solution \| Step 3 of 7 \| In progress since .+ · started by /],
       ['changes', 'Break the solution down | Step 4 of 7 | Changes requested'],
       ['next', 'Review the breakdown | Step 5 of 7 | Ready to start'],

@@ -67,7 +67,7 @@ function trackOf(t: TFunction, workflow: CurrentSpecWorkflow): StepTrack | undef
 
 /**
  * Who or what the step waits for, in the Now's words: the running attempt ("In progress since
- * 11:18 · started by you", "Attempt 1 · agent working since 11:18"), a hand-off the next attempt must
+ * 11:18 · started by you", "Agent working since 11:18"), a hand-off the next attempt must
  * act on ("Changes requested"), "Ready to start", or, for the wait step when no Task can start,
  * "Waiting for 7 of 12 tasks" (Tasks that can start are the row's Task progress, {@link
  * readyToStartOf}).

@@ -525,6 +525,11 @@ interface ScenarioFacts {
   readonly failsAfterFirst?: boolean;
   /** Workspace sections the Runtime could not read (or the viewer may not), the rest as usual. */
   readonly sections?: Partial<Record<'tasks' | 'sessions', UnreadSection>>;
+  /**
+   * The working agent holds the checkout (`checkoutHold: agent-working`), so no other agent can
+   * start in it: Next's Run with agent waits.
+   */
+  readonly startHeld?: boolean;
 }
 
 /** A workspace section that is not `available`, as the Runtime answers it. */
@@ -609,6 +614,13 @@ export const SCENARIOS = {
     works: () => [ORDINARY_WORK.signIn()],
     tasks: CALM_TASKS,
     results: 'calm',
+  },
+  /** The calm day while the working agent holds the checkout: Next's agent starts wait. */
+  ordinaryDayHeld: {
+    works: () => [ORDINARY_WORK.signIn()],
+    tasks: CALM_TASKS,
+    results: 'calm',
+    startHeld: true,
   },
   /** The ordinary day further on: twelve Tasks across five groups. */
   manyTasks: {
@@ -1006,6 +1018,15 @@ function waitingProjection(list: TaskListResponse): WorkflowActionProjection {
   );
   const open = tasks.filter((task) => task.group !== 'done' && task.group !== 'cancelled');
 
+  // The Task types the list's Tasks have, each on "Build and review": rows name a step by its title.
+  const types = [
+    ...new Map(
+      list.groups
+        .flatMap((group) => group.tasks)
+        .flatMap((task) => ('type' in task ? [[task.type.id, task.type] as const] : [])),
+    ).values(),
+  ];
+
   return {
     ...projection,
     position: {
@@ -1013,6 +1034,20 @@ function waitingProjection(list: TaskListResponse): WorkflowActionProjection {
       blockingTasks: { count: open.length, ids: open.map((task) => task.id) },
       totalTasks: tasks.length,
     },
+    ...(projection.specification
+      ? {
+          specification: {
+            ...projection.specification,
+            taskTypes: types.map((type) => ({
+              id: type.id,
+              title: type.title,
+              description: '',
+              useWhen: '',
+              workflow: { id: 'build', title: 'Build and review', steps: Object.values(STEP) },
+            })),
+          },
+        }
+      : {}),
   };
 }
 
@@ -1312,7 +1347,25 @@ export function SpecificationNowScreen({
           ? Promise.reject(new Error('The Runtime did not answer'))
           : workspaceOf(scenario);
       },
-      projection: () => (counts.noTasks ? noTasksProjection() : waitingProjection(list)),
+      projection: () =>
+        counts.noTasks
+          ? noTasksProjection()
+          : {
+              ...waitingProjection(list),
+              ...(counts.startHeld
+                ? {
+                    checkoutHold: {
+                      kind: 'agent-working' as const,
+                      subject: {
+                        specId: SPEC,
+                        taskId: ORDINARY.signIn.id,
+                        title: ORDINARY.signIn.title,
+                      },
+                      sessionId: ORDINARY_WORK.signIn().sessionId ?? '',
+                    },
+                  }
+                : {}),
+            },
       taskList: (query) =>
         counts.sections?.tasks
           ? failedTaskListRead(counts.sections.tasks)

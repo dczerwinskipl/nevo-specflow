@@ -75,11 +75,24 @@ export function PhaseBar({
           </div>
         ) : null}
       </div>
-      {/* The outer phases at the edges, Execution centred between them, never overlapping. */}
-      <div className="grid w-full grid-cols-[auto_minmax(0,1fr)_auto] items-baseline gap-2">
-        {label('preparation')}
-        <span className="min-w-0 truncate text-center">{label('execution')}</span>
-        {label('finish')}
+      {/* Each label under its own part (the segments' proportions): Preparation at its start,
+          Execution centred on its segment, Finish at its end. */}
+      <div className="flex w-full items-baseline gap-1">
+        <span
+          className="flex min-w-max"
+          style={{ flex: `${Math.max(1, phases.preparation.length)} 1 0` }}
+        >
+          {label('preparation')}
+        </span>
+        <span className="flex min-w-0 justify-center" style={{ flex: '6 1 0' }}>
+          {label('execution')}
+        </span>
+        <span
+          className="flex min-w-max justify-end"
+          style={{ flex: `${Math.max(1, phases.finish.length)} 1 0` }}
+        >
+          {label('finish')}
+        </span>
       </div>
     </div>
   );

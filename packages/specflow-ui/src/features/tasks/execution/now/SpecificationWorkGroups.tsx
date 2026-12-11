@@ -1,8 +1,8 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, InlineNote, Link } from '@nevo/ui';
-import type { ActiveWork, RecentResult } from '@nevo/specflow-contracts/specs/workspace';
-import { DisclosureToggle } from '../../../../shared/actions';
+import { Button, Icon, InlineNote, Link, Typography } from '@nevo/ui';
+import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
+import { DisclosureToggle, TextAction } from '../../../../shared/actions';
 import { productIcons } from '../../../../shared/product-icons';
 import { CommitPanel } from '../../../git';
 import { useCheckoutGitState } from '../../../git/read-model';
@@ -33,6 +33,9 @@ import {
 } from './TaskWorkRow';
 import { RowMovedOn, useTaskRowCommands } from './useTaskRowCommands';
 
+/** The one line that says why Next's agent starts wait (their `aria-describedby`). */
+const NEXT_HELD_ID = 'now-next-held';
+
 export interface SpecificationWorkGroupsProps {
   readonly specId: string;
   readonly activeWorks: readonly ActiveWork[];
@@ -49,10 +52,14 @@ export interface SpecificationWorkGroupsProps {
   readonly fullTaskHref: (taskId: string) => string;
   /** Opens the Task; `now` lands on its NOW, where the step's own commands and dialogs are. */
   readonly onOpenTask: (taskId: string, section?: 'now') => void;
-  /** The Tasks page filtered to the Tasks that can start ("All ready tasks"). */
-  readonly onOpenReadyTasks?: () => void;
-  /** Opens a Task item's feedback (the Task page, where its feedback is). */
-  readonly onOpenFeedback?: (result: RecentResult) => void;
+  /** Next's "View all": the Tasks page (`continuations`: Next holds started Tasks too). */
+  readonly onOpenReadyTasks?: (continuations: boolean) => void;
+  /**
+   * Another subject's agent holds the checkout (the projection's `checkoutHold`, `agent-working`):
+   * no agent can start until it finishes. Next keeps Run with agent visible, disabled, and says why
+   * once above its rows.
+   */
+  readonly startHeld?: boolean;
 }
 
 /**
@@ -73,7 +80,7 @@ export function SpecificationWorkGroups({
   fullTaskHref,
   onOpenTask,
   onOpenReadyTasks,
-  onOpenFeedback,
+  startHeld = false,
 }: SpecificationWorkGroupsProps) {
   const { t } = useTranslation();
   const stale = useNowStale();
@@ -86,6 +93,12 @@ export function SpecificationWorkGroups({
   const blockerFiles = git.state?.waits.runWithAgent ? git.state.files.length : undefined;
 
   const unknown = activeWorks.find((work) => work.state === 'outcome-unknown');
+  // Why Next's agent starts wait, said once above its rows (owner, 2026-12-11).
+  const heldReason = unknown
+    ? t('workflowExecution.nowGrammar.waitsForOutcome', { subject: unknown.taskTitle })
+    : startHeld
+      ? t('workflowExecution.nowGrammar.startHeld')
+      : undefined;
   const needsYouWorks = activeWorks.filter((work) => work.needsOwner);
   const inProgressWorks = activeWorks.filter((work) => !work.needsOwner);
   const attentionRows = needsYouAttention(attention, activeWorks);
@@ -103,18 +116,9 @@ export function SpecificationWorkGroups({
   const nextCommands = (row: NextRow): readonly RowCommand[] => {
     const starting = rows.starting(row.taskId, readAt);
     const opening = rows.openAgent.isPending && rows.openAgent.variables === row.taskId;
-    const feedback =
-      row.label.kind === 'changes-requested' && row.label.result.hasFeedback && onOpenFeedback
-        ? [
-            {
-              id: 'feedback',
-              label: t('workflowExecution.nowGrammar.viewFeedback'),
-              onPress: () =>
-                onOpenFeedback((row.label as { readonly result: RecentResult }).result),
-              act: false,
-            },
-          ]
-        : [];
+    // A row offers its start only (owner, 2026-12-11): the feedback is on the Task and in Last
+    // completed.
+    const feedback: RowCommand[] = [];
 
     if (row.humanOnly) {
       // Only a person may do its next step: the manual start is on the Task, at its NOW.
@@ -138,9 +142,11 @@ export function SpecificationWorkGroups({
         icon: 'circle-play',
         onPress: () => rows.openAgent.mutate(row.taskId),
         act: true,
-        // An unknown outcome holds every agent start (SD5); a start in flight is not sent twice.
-        disabled: unknown !== undefined || starting,
+        // An unknown outcome holds every agent start (SD5), a working agent holds the checkout; a
+        // start in flight is not sent twice.
+        disabled: unknown !== undefined || startHeld || starting,
         busy: opening,
+        ...(heldReason ? { describedBy: NEXT_HELD_ID } : {}),
       },
       ...feedback,
     ];
@@ -302,26 +308,41 @@ export function SpecificationWorkGroups({
           count={nextCount}
           trailing={
             nextCount > nexts.length && onOpenReadyTasks ? (
-              <Link
-                href="#"
-                className="inline-flex items-center gap-1"
-                onClick={(event) => {
-                  event.preventDefault();
-                  onOpenReadyTasks();
-                }}
+              <TextAction
+                chevron="navigate"
+                className="text-body-sm"
+                onClick={() =>
+                  onOpenReadyTasks(typeof next === 'object' && (next.continuations ?? 0) > 0)
+                }
               >
-                {t('workflowExecution.nowGrammar.allReadyTasks')}
-                <span aria-hidden="true">›</span>
-              </Link>
+                {t('workflowExecution.nowGrammar.viewAll')}
+              </TextAction>
             ) : undefined
           }
+          {...(heldReason
+            ? {
+                lead: (
+                  <Typography
+                    as="p"
+                    variant="body-sm"
+                    id={NEXT_HELD_ID}
+                    className="flex items-start gap-1.5 py-1 text-content-secondary"
+                    data-now-next-held=""
+                  >
+                    <span className="flex h-[1lh] shrink-0 items-center">
+                      <Icon name="info" size="sm" aria-hidden="true" />
+                    </span>
+                    {heldReason}
+                  </Typography>
+                ),
+              }
+            : {})}
         >
           {nexts.map(({ key, row, commands }) => (
             <NextWorkRow
               key={key}
               row={row}
               starting={rows.starting(row.taskId, readAt)}
-              held={unknown?.taskTitle}
               href={fullTaskHref(row.taskId)}
               onOpenTask={() => onOpenTask(row.taskId)}
               commands={commandsOf(key, commands)}
@@ -341,11 +362,14 @@ export function SpecificationWorkGroups({
   );
 }
 
-/** A Task that can start: its type, what it is ready for, and Run with agent. */
+/**
+ * A Task that can start: its title, then one line `step · state` ("Design · Ready to start",
+ * "Implementation · Changes requested"), and Run with agent. A fresh Task's first step is not in the
+ * Tasks list read: its type stands in its place.
+ */
 function NextWorkRow({
   row,
   starting,
-  held,
   href,
   onOpenTask,
   commands,
@@ -353,8 +377,6 @@ function NextWorkRow({
 }: {
   readonly row: NextRow;
   readonly starting: boolean;
-  /** An agent's outcome is unknown: every agent start waits for it (its Task's title). */
-  readonly held?: string | undefined;
   readonly href: string;
   readonly onOpenTask: () => void;
   readonly commands: ReactNode;
@@ -364,13 +386,9 @@ function NextWorkRow({
   const label = row.label;
   const state = starting
     ? { text: t('workflowExecution.nowGrammar.creatingSession'), tone: 'info' as const }
-    : label.kind === 'fresh'
-      ? t('workflowExecution.nowGrammar.readyToStart')
-      : label.kind === 'continuation'
-        ? t('workflowExecution.nowGrammar.readyFor', { step: label.step })
-        : label.kind === 'changes-requested'
-          ? { text: t('workflowExecution.nowGrammar.changesRequested'), tone: 'attention' as const }
-          : t('workflowExecution.nowGrammar.readyNextStep');
+    : label.kind === 'changes-requested'
+      ? { text: t('workflowExecution.nowGrammar.changesRequested'), tone: 'attention' as const }
+      : t('workflowExecution.nowGrammar.readyToStart');
 
   return (
     <NowRow
@@ -380,24 +398,11 @@ function NextWorkRow({
           ? runningMark
           : label.kind === 'changes-requested'
             ? { icon: 'undo', className: nowToneText.attention }
-            : { icon: productIcons.task.item, className: nowToneText.neutral }
+            : { icon: 'circle-play', className: nowToneText.info }
       }
       title={row.title}
       open={{ href, onOpen: onOpenTask }}
-      facts={
-        <NowFacts
-          parts={[
-            row.typeTitle,
-            state,
-            held && !starting
-              ? {
-                  text: t('workflowExecution.nowGrammar.waitsForOutcome', { subject: held }),
-                  tone: 'attention',
-                }
-              : undefined,
-          ]}
-        />
-      }
+      facts={<NowFacts parts={[row.stepTitle ?? row.typeTitle, state]} />}
       commands={commands}
       notice={notice}
     />

@@ -48,6 +48,79 @@ function taskProgressSummary(
 }
 
 /**
+ * The Task bar of NOW at the wait step: done (success), work running now (info: an agent's or a
+ * person's open attempt that runs), started but not running (the lighter blue: waiting for the
+ * owner, ready to continue), the rest one track, then cancelled and ended (muted).
+ */
+export function taskWorkParts(
+  progress: TaskProgressData,
+  states: { readonly running: number; readonly started: number },
+): readonly ProgressDistributionPart[] {
+  const open = Math.max(0, progress.total - progress.completed);
+  const running = Math.min(states.running, open);
+  const started = Math.min(states.started, open - running);
+
+  return [
+    { tone: 'success', count: progress.completed },
+    { tone: 'info', count: running },
+    { tone: 'info-subtle', count: started },
+    { tone: 'track', count: open - running - started },
+    { tone: 'muted', count: (progress.cancelled ?? 0) + (progress.ended ?? 0) },
+  ];
+}
+
+/**
+ * NOW's Task progress at the wait step (owner, 2026-12-11): "5 of 12 tasks done" and, at its right,
+ * "1 running · 4 ready"; the bar over the full width of NOW, the same width as the phase bar above
+ * it. `ready` counts every Task Next may start (started ones ready to continue included).
+ */
+export function NowTaskProgress({
+  progress,
+  running,
+  started,
+  ready,
+}: {
+  readonly progress: TaskProgressData;
+  readonly running: number;
+  readonly started: number;
+  readonly ready: number;
+}) {
+  const { t } = useTranslation();
+  const count = t('taskOverview.progress.tasksDone', {
+    completed: progress.completed,
+    total: progress.total,
+  });
+  const side = [
+    ...(running ? [t('taskOverview.progress.running', { count: running })] : []),
+    ...(ready ? [t('taskOverview.progress.ready', { count: ready })] : []),
+  ].join(' · ');
+  const parts = taskWorkParts(progress, { running, started });
+  const summary = [
+    count,
+    ...(started ? [t('taskOverview.progress.started', { count: started })] : []),
+    side,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  return (
+    <div className="grid min-w-0 gap-2 border-t border-divider pt-3" data-now-tasks-progress="">
+      <div className="flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
+        <Typography as="p" variant="body-md" className="min-w-0 text-content-primary">
+          {count}
+        </Typography>
+        {side ? (
+          <Typography as="p" variant="body-sm" className="min-w-0 text-content-secondary">
+            {side}
+          </Typography>
+        ) : null}
+      </div>
+      <ProgressDistribution parts={parts} aria-label={summary} />
+    </div>
+  );
+}
+
+/**
  * A Specification's Task progress: "0 of 12 tasks done", then one segment per Task coloured by its
  * state (`ProgressDistribution`, the step track's style; one continuous stacked bar of the same
  * colours above 24 Tasks). The counts are the Runtime's. Shared by the Specification's Now and the

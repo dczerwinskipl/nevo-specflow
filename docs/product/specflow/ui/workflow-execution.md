@@ -284,7 +284,9 @@ stepper of the declared steps in declared order, never drawn as progress.
 - **The step the run is at** is the one card, on a soft background, with only what explains the
   situation: its name, "Attempt N" from the second attempt on, its state ("Agent working",
   "You're working on it", "Result waits for your confirmation", "Next to start"; the agent by
-  its provider only), its goal, the wait step's Task progress as the Specification's NOW reads it
+  its provider only), its goal, **Possible outcomes** (collapsed, so the card keeps its height;
+  each result → where it leads, "Ready for review → Review"; only when the read names them, a
+  Task's steps), the wait step's Task progress as the Specification's NOW reads it
   ("5 of 12 tasks done" with the same small bar and tones: done, running, started, the rest,
   cancelled and ended apart), from the same workspace read, never a count of its own (the
   projection's wait counts a cancelled Task as closed over every Task); without that read, the

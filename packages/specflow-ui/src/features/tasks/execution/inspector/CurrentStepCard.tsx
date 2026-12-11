@@ -1,9 +1,11 @@
 import { useId, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Icon, Typography, cn } from '@nevo/ui';
+import { Icon, ProgressDistribution, Typography, cn } from '@nevo/ui';
+import type { TaskProgressData } from '../../../specs/read-model';
 import { DisclosureToggle, TextAction } from '../../../../shared/actions';
 import type { FeedbackRef } from '../feedback/feedbackRef';
 import { personLabel } from '../presentation';
+import { taskWorkParts } from '../progress/TaskProgress';
 import { useViewer } from '../useViewer';
 import type { ReturnHeld } from './inspectorModel';
 import type { CurrentStep, StepperStep } from './stepperModel';
@@ -17,6 +19,13 @@ export interface ReturnOffer {
   readonly onReturn: () => void;
 }
 
+/** The Specification's Tasks as NOW's Task bar counts them (`NowTaskProgress`). */
+export interface InspectorTaskWork {
+  readonly progress: TaskProgressData;
+  readonly running: number;
+  readonly started: number;
+}
+
 /**
  * The step the run is at, on a soft background, with only what explains the situation (owner's
  * simplification, 2026-12-11): its state, its goal, the wait step's Task count, the attempt number,
@@ -26,12 +35,14 @@ export function CurrentStepCard({
   step,
   current,
   last,
+  taskWork,
   returnOffer,
   onOpenFeedback,
 }: {
   readonly step: StepperStep;
   readonly current: CurrentStep;
   readonly last: boolean;
+  readonly taskWork?: InspectorTaskWork;
   readonly returnOffer?: ReturnOffer;
   readonly onOpenFeedback?: (ref: FeedbackRef) => void;
 }) {
@@ -50,12 +61,18 @@ export function CurrentStepCard({
             : undefined
           : undefined;
   const wait = current.wait;
-  // The Tasks that keep the wait open, without a total: NOW's "1 of 6 tasks done" counts the Tasks
-  // meant to be done (cancelled and ended apart), the wait closes on done or cancelled, so a second
-  // "x of y" would read as a different number for the same Tasks. The open count is the same in both.
-  const waitText = wait
-    ? t('workflowExecution.inspector.tasksOpen', { count: wait.open })
-    : undefined;
+  // The wait reads as NOW's Task progress on the same screen ("1 of 6 tasks done", the same bar),
+  // never a second count of its own: the projection's wait counts a cancelled Task as closed over
+  // every Task. Without the workspace's progress, the Tasks that keep it open (the same number).
+  const shared = wait && taskWork && taskWork.progress.total > 0 ? taskWork : undefined;
+  const waitText = shared
+    ? t('taskOverview.progress.tasksDone', {
+        completed: shared.progress.completed,
+        total: shared.progress.total,
+      })
+    : wait
+      ? t('workflowExecution.inspector.tasksOpen', { count: wait.open })
+      : undefined;
   const arrived = current.arrived;
   const feedback = arrived?.feedback;
 
@@ -129,6 +146,13 @@ export function CurrentStepCard({
               <Typography as="p" variant="body-sm" className="text-content-secondary">
                 {waitText}
               </Typography>
+              {shared ? (
+                <ProgressDistribution
+                  parts={taskWorkParts(shared.progress, shared)}
+                  size="compact"
+                  aria-label={waitText}
+                />
+              ) : null}
               <Typography as="p" variant="body-sm" className="text-content-primary">
                 {t('workflowExecution.inspector.continuesWhenDone')}
               </Typography>

@@ -6,7 +6,12 @@ import type { WorkflowSubjectRef } from '../api';
 import type { FeedbackRef } from '../feedback/feedbackRef';
 import { ReturnStepDialog } from '../ReturnStepDialog';
 import { useWorkflowCommands } from '../useWorkflowCommands';
-import { CurrentStepCard, ReturnAction, type ReturnOffer } from './CurrentStepCard';
+import {
+  CurrentStepCard,
+  ReturnAction,
+  type InspectorTaskWork,
+  type ReturnOffer,
+} from './CurrentStepCard';
 import { InspectorFooter } from './InspectorFooter';
 import { returnHeld, type InspectorStep } from './inspectorModel';
 import { stepperOf } from './stepperModel';
@@ -22,6 +27,11 @@ export interface WorkflowInspectorProps {
   readonly historyFailed: boolean;
   /** The page shows data it could not refresh (F6): Return waits, the reading stays. */
   readonly stale: boolean;
+  /**
+   * The Specification's Tasks as its Overview's NOW counts them (the workspace's Task progress):
+   * the wait step reads the same "1 of 6 tasks done" and bar; absent where that read is not at hand.
+   */
+  readonly taskWork?: InspectorTaskWork;
   /** Opens the subject's execution history (the existing history view). */
   readonly onOpenHistory?: () => void;
   /** Opens the feedback that sent the run back to its step (the shared Feedback view). */
@@ -44,6 +54,7 @@ export function WorkflowInspector({
   history,
   historyFailed,
   stale,
+  taskWork,
   onOpenHistory,
   onOpenFeedback,
 }: WorkflowInspectorProps) {
@@ -99,6 +110,7 @@ export function WorkflowInspector({
               step={step}
               current={stepper.current}
               last={last}
+              {...(taskWork ? { taskWork } : {})}
               {...(returnOffer ? { returnOffer } : {})}
               {...(onOpenFeedback ? { onOpenFeedback } : {})}
             />

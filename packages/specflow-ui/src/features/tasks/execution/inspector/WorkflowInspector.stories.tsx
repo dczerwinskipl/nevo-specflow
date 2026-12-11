@@ -9,6 +9,7 @@ import { createSpecFlowAppServices } from '../../../../services';
 import { TestServicesRouterContext } from '../../../../../test-support/app/TestServicesRouterContext';
 import type { WorkflowExecutionApi } from '../api';
 import { SPEC, TASK } from '../projections.stories-support';
+import type { InspectorTaskWork } from './CurrentStepCard';
 import { outlineSteps, type InspectorStep } from './inspectorModel';
 import { WorkflowInspector } from './WorkflowInspector';
 import {
@@ -32,6 +33,7 @@ function read(scenario: Scenario): {
   readonly history: WorkflowHistory;
   readonly steps: readonly InspectorStep[];
   readonly taskId?: string;
+  readonly taskWork?: InspectorTaskWork;
 } {
   switch (scenario) {
     case 'task-simple':
@@ -45,7 +47,13 @@ function read(scenario: Scenario): {
     case 'spec-waiting': {
       const { projection, history } = specWaiting();
 
-      return { projection, history, steps: outlineSteps(projection.outline) };
+      // The Overview's Task progress of the same Specification: 7 of 12 still open.
+      return {
+        projection,
+        history,
+        steps: outlineSteps(projection.outline),
+        taskWork: { progress: { completed: 5, total: 12 }, running: 1, started: 2 },
+      };
     }
 
     case 'spec-confirm': {
@@ -170,13 +178,16 @@ export const ReturnDialog: Story = {
   },
 };
 
-/** Waiting for tasks: the Task count and when it goes on; Return to one of two earlier steps. */
+/**
+ * Waiting for tasks: the Overview's own Task progress ("5 of 12 tasks done", the same bar) and when
+ * it goes on; Return to one of two earlier steps.
+ */
 export const SpecificationWaiting: Story = {
   tags: ['contract'],
   args: { scenario: 'spec-waiting' },
   play: async ({ canvasElement }) => {
     const current = within(card(canvasElement));
-    await expect(current.getByText('7 tasks still open')).toBeVisible();
+    await expect(current.getByText('5 of 12 tasks done')).toBeVisible();
     await expect(
       current.getByText('Continues when all tasks are done or cancelled.'),
     ).toBeVisible();

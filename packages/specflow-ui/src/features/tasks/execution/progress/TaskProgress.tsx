@@ -1,4 +1,5 @@
 import type { TFunction } from 'i18next';
+import type { ActiveWork } from '@nevo/specflow-contracts/specs/workspace';
 import { useTranslation } from 'react-i18next';
 import { ProgressDistribution, Typography, cn, type ProgressDistributionPart } from '@nevo/ui';
 import type { TaskProgressData } from '../../../specs/read-model';
@@ -45,6 +46,22 @@ function taskProgressSummary(
   return words.length
     ? t('taskOverview.progress.summary', { done: count, parts: words.join(', ') })
     : count;
+}
+
+/** The open attempts whose work runs now (the Task bar's "running"). */
+const RUNNING: ReadonlySet<ActiveWork['state']> = new Set(['working', 'stopping', 'owner-working']);
+
+/**
+ * The Tasks' work by state, as NOW's Task bar counts it: work that runs now (an agent's Turn, a
+ * person's attempt) and Tasks started but idle (the rest of the Runtime's "In progress" group).
+ */
+export function taskWorkStatesOf(
+  activeWorks: readonly ActiveWork[],
+  inProgress: number | undefined,
+): { readonly running: number; readonly started: number } {
+  const running = activeWorks.filter((work) => RUNNING.has(work.state)).length;
+
+  return { running, started: Math.max(0, (inProgress ?? 0) - running) };
 }
 
 /**

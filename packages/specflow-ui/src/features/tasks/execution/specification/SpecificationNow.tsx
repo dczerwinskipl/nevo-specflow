@@ -10,7 +10,7 @@ import type {
 import { useSpecificationWorkspace, type TaskProgressData } from '../../../specs/read-model';
 import { useOverviewTaskList } from '../../list/useOverviewTaskList';
 import { terminalSummary } from '../../overview/progress';
-import { NowTaskProgress, TaskProgress } from '../progress/TaskProgress';
+import { NowTaskProgress, TaskProgress, taskWorkStatesOf } from '../progress/TaskProgress';
 import { taskStepTitlesOf } from '../../read-model';
 import { WorkflowNow } from '../WorkflowNow';
 import type { FeedbackRef } from '../feedback/feedbackRef';
@@ -29,9 +29,6 @@ import {
 } from './SpecificationWorkflow';
 
 type StuckTask = NonNullable<TaskOverview['stuck']>[number];
-
-/** The open attempts whose work runs now (the Task bar's "running"). */
-const RUNNING: ReadonlySet<ActiveWork['state']> = new Set(['working', 'stopping', 'owner-working']);
 
 export interface SpecificationNowProps {
   /** The Specification's documents, offered as finish artifacts. */
@@ -171,8 +168,7 @@ function SpecificationNowBlock({
         ? ('failed' as const)
         : undefined;
   // Work that runs now (an agent's Turn, a person's attempt) versus Tasks started and idle.
-  const running = activeWorks.filter((work) => RUNNING.has(work.state)).length;
-  const started = Math.max(0, (inProgress ?? 0) - running);
+  const { running, started } = taskWorkStatesOf(activeWorks, inProgress);
   const readyCount = next !== undefined && next !== 'failed' ? next.count : (ready ?? 0);
   // Another subject's agent attempt holds the checkout (working, or its outcome unknown): the start
   // command refuses every agent start (`checkout-busy`) until it is settled.

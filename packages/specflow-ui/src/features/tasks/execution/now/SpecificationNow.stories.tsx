@@ -328,6 +328,8 @@ export const WorkflowInspector: Story = {
     const steps = await canvas.findByRole('list', { name: 'Steps' }, wait);
     const current = steps.querySelector<HTMLElement>('[aria-current="step"]')!;
     await expect(within(current).getByText('Waiting for tasks')).toBeVisible();
+    // The same Task progress as NOW on the same screen, never a count of its own.
+    await expect(within(current).getByText('1 of 6 tasks done')).toBeVisible();
     await expect(current).toHaveTextContent('Continues when all tasks are done or cancelled.');
     await expect(
       within(current).getByRole('button', { name: 'Return to Break the solution down…' }),

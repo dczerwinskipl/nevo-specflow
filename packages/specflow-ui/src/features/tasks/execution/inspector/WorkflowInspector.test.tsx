@@ -76,6 +76,7 @@ describe('the Workflow inspector', () => {
       onOpenHistory,
     });
 
+    // Without the workspace's Task progress: the Tasks that keep the wait open.
     expect(current().textContent).toContain('4 tasks still open');
     expect(current().textContent).toContain('Continues when all tasks are done or cancelled.');
     fireEvent.click(screen.getByRole('button', { name: 'Execution history' }));
@@ -146,5 +147,21 @@ describe('the Workflow inspector', () => {
 
     expect(within(current()).getByRole('button', { name: 'Start Review again…' })).toBeTruthy();
     expect(screen.getByText('The steps of this workflow could not be read.')).toBeTruthy();
+  });
+
+  it("reads the wait as the Overview's Task progress when it has it", () => {
+    // The projection counts the cancelled Task as closed over all 7; the Overview counts 1 of 6.
+    renderInspector({
+      projection: specificationWorkflowProjection('waiting'),
+      steps: undefined,
+      history: undefined,
+      historyFailed: false,
+      stale: false,
+      taskWork: { progress: { completed: 1, total: 6, cancelled: 1 }, running: 1, started: 1 },
+    });
+
+    expect(current().textContent).toContain('1 of 6 tasks done');
+    expect(current().textContent).not.toContain('still open');
+    expect(within(current()).getByRole('img', { name: '1 of 6 tasks done' })).toBeTruthy();
   });
 });

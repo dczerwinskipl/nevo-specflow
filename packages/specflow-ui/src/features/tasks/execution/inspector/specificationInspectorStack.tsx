@@ -9,6 +9,7 @@ import {
 } from '../../../specs/read-model';
 import { useSpecificationActions } from '../../read-model';
 import { useWorkflowHistory } from '../agent/useWorkflowHistory';
+import { taskWorkStatesOf } from '../progress/TaskProgress';
 import { useSpecificationWorkflow } from '../specification/SpecificationWorkflow';
 import { outlineSteps } from './inspectorModel';
 import {
@@ -29,7 +30,7 @@ export const SpecificationInspectorHistory = createContext<
 
 /**
  * The Specification's inspector data: its projection (the steps from `outline.steps`), its
- * `/workflow/history`, and whether the Overview is stale (the projection's or the workspace's reads
+ * `/workflow/history`, its Tasks' progress as NOW counts it, and whether the Overview is stale (the projection's or the workspace's reads
  * kept failing, F6), the same reads the Overview's NOW already makes.
  */
 function useSpecificationInspectorData({
@@ -50,6 +51,19 @@ function useSpecificationInspectorData({
     errorUpdateCount: workspace.errorUpdateCount,
   });
   const projection = actions.data;
+  // The Overview's Task progress from the same workspace read (no read of its own), counted as NOW
+  // counts it: the wait step then reads the same "1 of 6 tasks done" and bar.
+  const tasks = workspace.data;
+  const taskWork = tasks?.taskProgress
+    ? {
+        progress: tasks.taskProgress,
+        ...taskWorkStatesOf(
+          tasks.activeWorks ?? [],
+          // The Runtime's "In progress" group (default id `in-progress`), as the Overview reads it.
+          tasks.taskOverview?.rows.find((row) => row.groupId === 'in-progress')?.count,
+        ),
+      }
+    : undefined;
   if (!projection) {
     return actions.isError
       ? {
@@ -69,6 +83,7 @@ function useSpecificationInspectorData({
       history: history.data,
       historyFailed: history.isError,
       stale: workspaceStale || (workflow?.readStale ?? false),
+      ...(taskWork ? { taskWork } : {}),
       ...(openHistory ? { openHistory } : {}),
     },
   };

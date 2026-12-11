@@ -205,7 +205,8 @@ export const ModelNotOffered: Story = {
     await userEvent.click(
       await within(document.body).findByRole('menuitemradio', { name: /Claude Sonnet/ }, wait),
     );
-    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(within(document.body).queryByRole('menu')).toBeNull(), wait);
+    await expect(dialog).toBeVisible();
     await waitFor(() => expectFooter(dialog, true), wait);
   },
 };

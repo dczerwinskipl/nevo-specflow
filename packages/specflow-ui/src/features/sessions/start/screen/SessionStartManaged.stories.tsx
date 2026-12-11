@@ -678,7 +678,7 @@ const limitsLoaded = (canvas: Canvas) => canvas.findAllByText('5 h');
 /**
  * Typical usage: each tile shows its account's limits as two bars, one per window length ("5 h",
  * "7 d"); Antigravity's are its most used model group's, named ("Gemini Models · 5 h"). Below the
- * group's multi-column width the tiles are rows with the bars side by side.
+ * group's multi-column width, the same aligned quota rows occupy each full-width card.
  */
 export const LimitsTypical: Story = {
   args: { limits: providerLimitsScenario('typical') },
@@ -690,8 +690,8 @@ export const LimitsTypical: Story = {
 };
 
 /**
- * Near and at the limit: the percent takes its bar's tier colour, from 90% with the reset time on
- * its line. An exhausted agent stays available and selectable.
+ * Near and at the limit: the bar carries its semantic tier while the percent stays neutral. From
+ * 90%, a known reset time joins the metadata. An exhausted agent stays available and selectable.
  */
 export const LimitsNearAndAtLimit: Story = {
   args: { limits: providerLimitsScenario('nearAndAtLimit') },
@@ -730,7 +730,7 @@ export const LimitsHidden: Story = {
   },
 };
 
-/** Narrow 375 px: rows with the two bars side by side. */
+/** Narrow 375 px: quota metadata adapts together across the vertically arranged cards. */
 export const NarrowLimitsNearAndAtLimit: Story = {
   ...LimitsNearAndAtLimit,
   globals: mobile,

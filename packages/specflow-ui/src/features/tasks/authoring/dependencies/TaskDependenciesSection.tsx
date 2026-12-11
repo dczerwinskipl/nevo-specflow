@@ -115,7 +115,10 @@ export function TaskDependenciesSection({
             <SectionCallToAction label={t('taskAuthoring.dependencies.add')} onPress={openPicker} />
           </>
         ) : null}
-        {started ? <InlineNote>{t('taskAuthoring.dependencies.fixed')}</InlineNote> : null}
+        {/* Said only when the Engine refuses the edit: a started Task may still allow it. */}
+        {started && !editable ? (
+          <InlineNote>{t('taskAuthoring.dependencies.fixed')}</InlineNote>
+        ) : null}
         {dependsOn.length > 0 ? (
           <InformationList>
             {dependsOn.map((id) => {
@@ -127,12 +130,8 @@ export function TaskDependenciesSection({
                   titleAs="h3"
                   primary={other?.title ?? id}
                   onPrimaryClick={other ? () => onOpenTask(id) : undefined}
-                  factsLayout="inline"
-                  compactFacts={
-                    other?.typeTitle
-                      ? [{ text: id, mono: true }, other.typeTitle]
-                      : [{ text: id, mono: true }]
-                  }
+                  // Lighter (owner, 2026-12-11): the Task by its title and its state; its key and
+                  // type are its own screen's.
                   supporting={
                     other
                       ? // The dependency's state is its status, presented as on every surface.

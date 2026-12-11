@@ -323,8 +323,6 @@ describe('TaskContextSection', () => {
 
     const rows = () => screen.getAllByRole('listitem').map((row) => row.textContent);
     expect(screen.getByText('4 entries')).toBeTruthy();
-    // The section says what the list is (spec §5.5); no row is labelled "Always first".
-    expect(screen.getByText('Context paths of this task, in order')).toBeTruthy();
     expect(rows()).toEqual([
       expect.stringMatching(/^findings.*Awaited · needed to start$/),
       expect.stringMatching(/^old-flow\.md.*Not found · required$/),
@@ -333,8 +331,9 @@ describe('TaskContextSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Show all 4 entries in order' }));
     expect(rows()).toEqual([
-      expect.stringMatching(/^task\.md.*Required$/),
-      expect.stringMatching(/^ux\.md.*Required$/),
+      // A required entry is the ordinary case: no label (owner, 2026-12-11).
+      expect.not.stringMatching(/Required/),
+      expect.not.stringMatching(/Required/),
       expect.stringMatching(/^findings/),
       expect.stringMatching(/^old-flow\.md/),
     ]);

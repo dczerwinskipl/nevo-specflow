@@ -583,7 +583,8 @@ export function taskAgentSessions(scenario: AuthoringScenario): readonly Session
   return [
     {
       sessionId: AGENT_SESSION_ID,
-      title: 'Return users to where they were · Implementation',
+      // The title the Runtime gives an agent step Session.
+      title: 'Implementation · attempt 1 · Return users to where they were',
       providerId: 'claude',
       providerTitle: 'Claude',
       modelId: 'claude-sonnet',

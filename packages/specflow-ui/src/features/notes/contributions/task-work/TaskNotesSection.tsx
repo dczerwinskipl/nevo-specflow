@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { Button, InformationList, Typography, TooltipProvider } from '@nevo/ui';
+import { Button, InformationList, TooltipProvider } from '@nevo/ui';
 import { useApplicationCollection } from '../../../../app/navigation/ApplicationLocation';
 import { productIcons } from '../../../../shared/product-icons';
 import { NoteRow } from '../../page/NoteRow';
@@ -71,9 +71,6 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
         </Button>
       }
     >
-      <Typography as="p" variant="body-sm" className="text-content-muted">
-        {t('agentNotes.task.raisedHere')}
-      </Typography>
       <TooltipProvider delayDuration={300}>
         <InformationList aria-labelledby="task-notes-heading">
           {shown.map((entry) => (

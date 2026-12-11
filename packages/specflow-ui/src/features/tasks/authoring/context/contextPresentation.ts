@@ -73,7 +73,7 @@ const UNRESOLVED_DETAILS = {
  * stays quiet. In a narrow row (the 320 px side column) the label sits under the name: the name is
  * the entry's identity and never gives way to it.
  */
-export function entryState(row: ContextRow, t: TFunction): TreeRowState {
+export function entryState(row: ContextRow, t: TFunction): TreeRowState | undefined {
   const { entry, problem } = row;
   const need = entry.required
     ? t('taskAuthoring.context.requiredShort')
@@ -90,12 +90,8 @@ export function entryState(row: ContextRow, t: TFunction): TreeRowState {
     };
   }
 
-  return {
-    text: entry.required
-      ? t('taskAuthoring.context.required')
-      : t('taskAuthoring.context.optional'),
-    stack: true,
-  };
+  // An ordinary entry is required: only the exception, Optional, is said (owner, 2026-12-11).
+  return entry.required ? undefined : { text: t('taskAuthoring.context.optional'), stack: true };
 }
 
 /**

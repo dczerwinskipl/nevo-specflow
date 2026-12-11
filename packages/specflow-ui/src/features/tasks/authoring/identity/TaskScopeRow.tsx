@@ -10,8 +10,8 @@ import { useTaskDocumentTree } from '../useTaskAuthoring';
 /**
  * The Task scope row of the Task screen's identity (spec §5.2, §6): direct access to the Task's
  * existing `task.md`. The document glyph, the link-style "Task scope", the edit pencil and the
- * disclosure chevron (down; up while open, `aria-expanded`). Expanding shows `task.md` in place,
- * rendered as markdown under a small "task.md" caption. A `task.md` that still holds only its
+ * disclosure chevron (down; up while open, `aria-expanded`), the file name beside the label. Expanding shows `task.md` in place,
+ * rendered as markdown. A `task.md` that still holds only its
  * initial content (`contentState: baseline`) says "Initial content only" instead and keeps the
  * pencil. The pencil opens the existing document editor in the Secondary; where the Task's documents
  * cannot be saved (an archived Specification) the existing reason shows in place instead. Nothing
@@ -68,11 +68,12 @@ export function TaskScopeRow({
               {t('taskAuthoring.scope.label')}
             </TextAction>
           )}
-          {baseline ? (
-            <Typography as="span" variant="body-sm" className="text-content-muted">
-              {t('documents.state.initialContent')}
-            </Typography>
-          ) : null}
+          <Typography as="span" variant="body-sm" className="text-content-muted">
+            {/* The file it is, on the collapsed row already (owner, 2026-12-11). */}
+            {baseline
+              ? t('documents.state.initialContent')
+              : (document.path.split('/').at(-1) ?? document.path)}
+          </Typography>
         </span>
         {saveRefused ? null : (
           <IconButton
@@ -103,9 +104,6 @@ export function TaskScopeRow({
         <div id={contentId} hidden={!expanded} className="min-w-0 pb-3">
           {expanded ? (
             <div className="grid min-w-0 gap-2">
-              <Typography as="p" variant="body-sm" className="font-mono text-content-muted">
-                {document.path.split('/').at(-1) ?? document.path}
-              </Typography>
               <DocumentContent
                 specId={taskDocumentScope(specId, taskId)}
                 documentId={document.id}

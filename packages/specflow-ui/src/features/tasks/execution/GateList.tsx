@@ -45,7 +45,8 @@ function GateDrafts({
 
   return (
     <div className="mt-0.5 grid gap-0.5" data-gate-drafts="">
-      <ul className="grid gap-0.5">
+      {/* One Task per line, far enough apart to be separate touch targets (24px). */}
+      <ul className="grid gap-1.5">
         {shown.map((draft) => {
           const title = draft.title || draft.taskId;
 

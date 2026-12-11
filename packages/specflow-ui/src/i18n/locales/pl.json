@@ -2974,10 +2974,10 @@
           "owner-working": "rozpoczęte {{ago}}"
         }
       },
-      "draftsScopeToFinish_one": "Aby zakończyć, napisz zakres wymienionego zadania albo użyj jego treści początkowej jako zakresu.",
-      "draftsScopeToFinish_few": "Aby zakończyć, napisz zakres każdego wymienionego zadania albo użyj jego treści początkowej jako zakresu.",
-      "draftsScopeToFinish_many": "Aby zakończyć, napisz zakres każdego wymienionego zadania albo użyj jego treści początkowej jako zakresu.",
-      "draftsScopeToFinish_other": "Aby zakończyć, napisz zakres każdego wymienionego zadania albo użyj jego treści początkowej jako zakresu.",
+      "draftsScopeToFinish_one": "Aby zakończyć, napisz zakres wymienionego zadania albo zaakceptuj jego treść początkową jako zakres.",
+      "draftsScopeToFinish_few": "Aby zakończyć, napisz zakres każdego wymienionego zadania albo zaakceptuj jego treść początkową jako zakres.",
+      "draftsScopeToFinish_many": "Aby zakończyć, napisz zakres każdego wymienionego zadania albo zaakceptuj jego treść początkową jako zakres.",
+      "draftsScopeToFinish_other": "Aby zakończyć, napisz zakres każdego wymienionego zadania albo zaakceptuj jego treść początkową jako zakres.",
       "prepareScope": "Przygotuj zakres",
       "openFirstTask": "Otwórz zadanie",
       "draftsNeedToFinish": "Aby zakończyć, każde wymienione zadanie musi mieć {{what}}.",

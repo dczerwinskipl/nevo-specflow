@@ -18,6 +18,7 @@ import {
   TASK,
   BREAKDOWN_DRAFTS,
   breakdownWithDraftsGate,
+  draftsGate,
   testPlanDraftsGate,
   closeBlockers,
   dominik,
@@ -1296,6 +1297,53 @@ describe('manual workflow execution', () => {
 
       const gateItem = (dialog: Dialog) =>
         dialog.getByRole('list', { name: 'Needed to finish with Breakdown proposed' });
+
+      it('A and B prepared, C initial content only: unticking C enables Finish, the finish drops C', async () => {
+        const finish = vi.fn(() => never());
+        const [a, b, c] = BREAKDOWN_DRAFTS;
+        // Only C fails the gate; A and B have their scope.
+        const onlyC = (failing: number): GateStatus => {
+          const gate = draftsGate(failing);
+
+          return { ...gate, drafts: gate.drafts!.filter((entry) => entry.taskId === c.taskId) };
+        };
+
+        const dialog = finishWith(breakdownWithDraftsGate(3, 3, onlyC), finish);
+        const links = () =>
+          within(gateItem(dialog))
+            .queryAllByRole('link')
+            .map((link) => link.textContent);
+
+        expect(finishButton().disabled).toBe(true);
+        expect(links()).toEqual([c.title]);
+        expect(gateItem(dialog).textContent).toContain(
+          'not yet · 1 task has initial content only:',
+        );
+
+        tick(dialog, 2);
+        expect(finishButton().disabled).toBe(false);
+        expect(gateItem(dialog).textContent).toContain('(met)');
+        expect(links()).toEqual([]);
+
+        tick(dialog, 2);
+        expect(finishButton().disabled).toBe(true);
+        expect(links()).toEqual([c.title]);
+
+        tick(dialog, 2);
+        fireEvent.click(finishButton());
+        await waitFor(() =>
+          expect(finish).toHaveBeenCalledWith(
+            { specId: SPEC },
+            expect.objectContaining({
+              step: 'breakdown',
+              tasks: [
+                expect.objectContaining({ id: a.taskId }),
+                expect.objectContaining({ id: b.taskId }),
+              ],
+            }),
+          ),
+        );
+      });
 
       it('enables Finish once the last failing draft is unticked, and disables it when ticked again', () => {
         // Three drafts; only the first still holds its initial content.

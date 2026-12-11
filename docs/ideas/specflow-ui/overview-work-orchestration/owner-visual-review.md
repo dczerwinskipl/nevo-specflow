@@ -221,3 +221,16 @@ collapsed "Possible outcomes" as the current step, so the results it did not tak
 "Changes requested → Implementation" on an approved Review, or every step of a completed run) stay
 listed. Only step ids are no longer shown in the panel; they remain in the history meta.
 Specification steps carry no transitions and show nothing extra.
+
+## Owner corrections after dogfood, continued (2026-12-11)
+
+- **Task NOW actions:** on one line the state takes the free space and the actions sit on the
+  right; when they wrap they start at the left edge.
+- **Task rows (Overview and Tasks page):** "Requires attention" only for items that need a person
+  (`attentionPlacementOf` → `needs-you`, decision Q2). Agent-launch settings (missing model,
+  provider) belong to the agent start dialog, a ready step to Next; real blockers stay visible.
+  The Runtime's importance order uses the same rule, so such a Task is not sorted first without a
+  visible reason.
+- **Specifications list rows read as the Overview NOW:** passed steps are green on every step
+  track, and the Task bar counts running work as NOW does (an interrupted or idle started Task is
+  not running), from a read-only `running` count in the list projection.

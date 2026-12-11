@@ -70,7 +70,7 @@ function trackOf(t: TFunction, workflow: CurrentSpecWorkflow): StepTrack | undef
  * 11:18 · started by you", "Agent working since 11:18"), a hand-off the next attempt must
  * act on ("Changes requested"), "Ready to start", or, for the wait step when no Task can start,
  * "Waiting for 7 of 12 tasks" (Tasks that can start are the row's Task progress, {@link
- * readyToStartOf}).
+ * taskWorkOf}).
  */
 function stepDetail(
   t: TFunction,
@@ -182,16 +182,6 @@ export function situationOf(
       };
     }
   }
-}
-
-/**
- * Tasks the owner can start now, while the workflow waits for its Tasks: the list row shows them
- * with its Task progress, as the Now does ("0 of 11 tasks done · 3 ready to start").
- */
-export function readyToStartOf(workflow: CurrentSpecWorkflow | undefined): number | undefined {
-  return workflow?.kind === 'step' && workflow.state === 'waiting' && workflow.tasks
-    ? workflow.tasks.readyToStart || undefined
-    : undefined;
 }
 
 /**

@@ -1,9 +1,11 @@
+import { attentionPlacementOf } from '@nevo/specflow-contracts/specs/workspace';
 import type { TaskListEntry } from '@nevo/specflow-contracts/tasks';
 
 /**
  * The importance order of the Tasks inside a group (owner decision A-Q2), one comparator for the
  * Tasks page groups and the Overview preview: a Task that requires attention (the Engine's item
- * that names it, the Specification's `tasks-stuck`, or broken files), then one on hold or Cannot
+ * that names it and needs a person, `attentionPlacementOf` `needs-you`, the same rule as the row's
+ * Requires attention line; the Specification's `tasks-stuck`; or broken files), then one on hold or Cannot
  * start that an open Task waits on directly, then one in progress, then the rest. Ties keep the
  * input order, the Engine's Task order (by id, broken Tasks in their place; `board.ts`), so the
  * order is deterministic.
@@ -14,7 +16,10 @@ type Rank = (typeof Rank)[keyof typeof Rank];
 const isBroken = (row: TaskListEntry) => 'broken' in row;
 
 function rankOf(row: TaskListEntry, awaited: ReadonlySet<string>): Rank {
-  if (row.attention !== undefined || row.blocksSpecification !== undefined || isBroken(row)) {
+  const needsYou =
+    row.attention !== undefined &&
+    attentionPlacementOf({ code: row.attention.reason }) === 'needs-you';
+  if (needsYou || row.blocksSpecification !== undefined || isBroken(row)) {
     return Rank.Attention;
   }
 

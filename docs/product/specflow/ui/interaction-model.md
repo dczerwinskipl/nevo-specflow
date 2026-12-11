@@ -423,8 +423,8 @@ a group the user toggles stays so for the visit.
 
 **Specifications list rows.** The Specification's name (`title-sm`, `content-primary`) is the one
 strong line of a row; its key is metadata (`content-muted`). The workflow and Task progress support
-it: their labels are `body-sm` in `content-secondary` with the counts ("Step 6 of 7", "2 ready to
-start") and the step's detail line in `content-muted`, and both bars are the compact 3 px track
+it: their labels are `body-sm` in `content-secondary` with the counts ("Step 6 of 7", "2 ready")
+and the step's detail line in `content-muted`, and both bars are the compact 3 px track
 (`progress-track-compact`). The steps declared before the current one are done (green, success),
 the current step blue and later steps the empty track, as in the Specification's phase bar and on
 every step track (owner, 2026-12-11); the Task bar's inactive parts (Tasks that can start, cancelled Tasks) are quieter than

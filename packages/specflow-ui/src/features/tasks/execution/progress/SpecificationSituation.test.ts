@@ -14,7 +14,7 @@ import { taskAttentionEntry } from '../../contributions/specification-overview/a
 import { attentionActionLabel } from '../../overview/attentionWording';
 import { stepTrack } from '../presentation';
 import { handoffView } from './handoffView';
-import { readyToStartOf, situationOf } from './SpecificationSituation';
+import { situationOf, taskWorkOf } from './SpecificationSituation';
 
 /** The outline's declared steps, which these cases do not read. */
 const NO_STEPS: WorkflowOutline['steps'] = [];
@@ -102,7 +102,7 @@ const states: readonly {
         totalTasks: 12,
       },
     },
-    // Tasks that can start are the row's Task progress (`readyToStartOf`), as in the Now.
+    // Tasks that can start are the row's Task progress (`taskWorkOf`), as in the Now.
     title: 'Waiting for Tasks',
   },
   {
@@ -150,9 +150,9 @@ describe('a Specifications list row and the Overview say the same', () => {
 
   it('hands the Tasks that can start to the row’s Task progress, not the workflow line', () => {
     expect(situationOf(t, workflowFixtures.waiting, { locale }).detail).toBeUndefined();
-    expect(readyToStartOf(workflowFixtures.waiting)).toBe(5);
-    expect(readyToStartOf(workflowFixtures.agentWorking)).toBeUndefined();
-    expect(readyToStartOf(undefined)).toBeUndefined();
+    expect(taskWorkOf(workflowFixtures.waiting)?.ready).toBe(5);
+    expect(taskWorkOf(workflowFixtures.agentWorking)).toBeUndefined();
+    expect(taskWorkOf(undefined)).toBeUndefined();
   });
 
   it('says when an abandoned run was abandoned, in the Now’s words for the time', () => {

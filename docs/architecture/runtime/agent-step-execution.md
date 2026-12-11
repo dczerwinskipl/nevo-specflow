@@ -241,8 +241,10 @@ documents, notes and the finish.
     resolved, or the Engine has no `agentTaskScopeWrite` port (no workflow composed), so the rule
     cannot be checked. That state should never exist, so the write is refused, never admitted.
 
-  The owner's writes (no owned execution) and an ad-hoc Turn's (no attempt) are not judged by it; a
-  `produces: tasks` step's write of its own drafts' `task.md` is admitted.
+  The owner's writes (no owned execution) are never judged by it. An ad-hoc Turn's write (no
+  attempt) is admitted when the port answers that no attempt owns the execution; without the port it
+  is refused like any agent write (`task-scope-unresolved`). A `produces: tasks` step's write of its
+  own drafts' `task.md` is admitted.
 
 - **Broker (early).** `admitAgentOperation` refuses `documents.save` or `documents.classify` naming
   the document `task` of the scope's Task with `AGENT_SCOPE_REFUSED`, reason `task-scope-read-only`,

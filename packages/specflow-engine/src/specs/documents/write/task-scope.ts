@@ -13,8 +13,9 @@ import type { DocumentContainerRef } from '../loaded-specification';
  * refused here, at admission, before anything is written: read-only (`task-scope-read-only`),
  * another Task's or not a draft of the step (`task-scope-not-own`), or an attempt that cannot be
  * resolved or an Engine without the port, where the rule cannot be checked (`task-scope-unresolved`,
- * never admitted). The owner's writes (no owned execution) and an ad hoc Turn's are not judged here;
- * the broker's scope refuses the same writes earlier.
+ * never admitted). The owner's writes (no owned execution) are not judged here; an ad hoc Turn's is
+ * admitted when the port answers `not-an-attempt`, and refused without the port like any agent write.
+ * The broker's scope refuses the same writes earlier.
  */
 export async function assertTaskScopeWritable(
   engine: SpecFlowEngine,

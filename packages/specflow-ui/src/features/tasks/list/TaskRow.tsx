@@ -88,7 +88,8 @@ export function TaskRow({
   // Two supporting lines (an overlay and the hold reason) share the two-line budget.
   const both = lines.overlay !== undefined && lines.text !== undefined;
   const step = row.stepId ? (stepTitleOf?.(row.typeId, row.stepId) ?? undefined) : undefined;
-  const started = step ? startedWorkOf(row, t, workStateOf) : undefined;
+  // Without the step's title (a type the projection no longer lists) the state stands alone.
+  const started = startedWorkOf(row, t, workStateOf);
   const state = started ? (
     <span className={started.tone} data-task-work-state="">
       {started.text}

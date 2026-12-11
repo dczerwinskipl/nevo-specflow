@@ -821,10 +821,26 @@ export function draftsGate(failing: number): GateStatus {
 }
 
 /**
- * The breakdown at work with its drafts gate: Finish step waits for it (`gate-unsatisfied`) while
- * `failing` drafts hold only their initial content; New task stays allowed.
+ * The drafts a breakdown owns, as its finish lists them. The Engine takes the drafts gate's drafts
+ * and the finish's owned drafts from the same ownership, so a gate on drafts never comes without
+ * them.
  */
-export function breakdownWithDraftsGate(failing: number): WorkflowActionProjection {
+export function ownedBreakdownDrafts(owned: number) {
+  return BREAKDOWN_DRAFTS.slice(0, owned).map((draft) => ({
+    id: draft.taskId,
+    title: draft.title,
+    type: 'backend',
+  }));
+}
+
+/**
+ * The breakdown at work with its drafts gate: Finish step waits for it (`gate-unsatisfied`) while
+ * `failing` of its `owned` drafts hold only their initial content; New task stays allowed.
+ */
+export function breakdownWithDraftsGate(
+  failing: number,
+  owned = Math.max(failing, 2),
+): WorkflowActionProjection {
   const gate = draftsGate(failing);
 
   return withExits({
@@ -856,6 +872,7 @@ export function breakdownWithDraftsGate(failing: number): WorkflowActionProjecti
             ...(failing > 0 ? { unavailable: 'gate-unsatisfied' as const } : {}),
           },
         ],
+        drafts: ownedBreakdownDrafts(owned),
       },
     },
     specification: { createTask: allowed, taskTypes: [] },

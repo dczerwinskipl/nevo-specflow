@@ -17,6 +17,7 @@ import {
   BREAKDOWN_DRAFTS,
   SPEC,
   draftsGate,
+  ownedBreakdownDrafts,
   withExits,
   type FixtureProjection,
 } from '../execution/projections.stories-support';
@@ -494,7 +495,11 @@ function earlyRow(
  * gate (#361): unmet while the first `failing` drafts hold only their initial content (Finish step
  * waits for it), met with none.
  */
-export function earlyDraftsGateProjection(failing: number): WorkflowActionProjection {
+export function earlyDraftsGateProjection(
+  failing: number,
+  /** The drafts the breakdown owns: the finish lists them (the drafts on the Overview). */
+  owned: number,
+): WorkflowActionProjection {
   const base = earlyProjection('tasks-created');
   const finish = base.actions.finish;
   if (base.position.kind !== 'active' || !finish) {
@@ -518,6 +523,7 @@ export function earlyDraftsGateProjection(failing: number): WorkflowActionProjec
           gates,
           ...(failing > 0 ? { unavailable: 'gate-unsatisfied' as const } : {}),
         })),
+        drafts: ownedBreakdownDrafts(owned),
       },
     },
   };

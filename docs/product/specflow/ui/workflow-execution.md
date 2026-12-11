@@ -399,9 +399,9 @@ Task history opens beside the page as the workspace's Secondary.
   ([document state](documents-tree.md#document-state-label)): the content state from the
   Task document listing (**Initial content only**, also for a generated `task.md` nobody edited yet)
   and the relation from the Task's own projection, with "this step" for the Task's active step
-  (**Needed to finish this step** while `task.md` lacks a section its finish needs), else, while a
-  document holds only its initial content, from the Specification's projection, naming its step
-  (**Initial content only · needed to finish Break the solution down** for a draft's `task.md`). A file that is
+  (**Needed to finish this step** while `task.md` lacks a section its finish needs). A draft's
+  `task.md` that the Specification's step needs keeps the short **Initial content only** here, as in
+  the Specification's Documents list; the Task scope row above names that step. A file that is
   not on disk shows **File missing** and opens nothing. New document; Rename
   and Delete in the row menu, none for `task.md`. While the context is the Task's own list, New
   document says that the new document is not added to it ("Add it from Context if a step should

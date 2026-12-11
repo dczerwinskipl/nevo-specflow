@@ -57,7 +57,7 @@ export function TaskScopeRow({
   }
 
   const document = { ...found, file };
-  const row = taskScopeRowModel(tree.data, document, relationOf(document.id)?.relation);
+  const row = taskScopeRowModel(tree.data, document, relationOf(document.id));
   const toggle = () => setExpanded(!expanded);
   const pending = acceptInitial.isPending;
   const useAsScope = () => {

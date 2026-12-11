@@ -34,7 +34,7 @@ function EarlyOverviewApp({
       draftsGate
         ? {
             workspace: () => earlyWorkspace('tasks-created', draftsGate.drafts),
-            projection: () => earlyDraftsGateProjection(draftsGate.failing),
+            projection: () => earlyDraftsGateProjection(draftsGate.failing, draftsGate.drafts),
             taskList: () => earlyTaskList('tasks-created', draftsGate.drafts),
             documents: earlyDocumentApi,
             catalogue: earlyCatalogue,

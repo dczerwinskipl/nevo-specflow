@@ -22,7 +22,7 @@ import { TaskDocumentEditorHost, taskDocumentStack } from '../../documents';
 import { useSpecificationWorkspace } from '../../specs/read-model';
 import type { FullTaskData } from '../read-model/model';
 import { useQueryClient } from '@tanstack/react-query';
-import { taskAuthoringKeys } from '../authoring/queries';
+import { invalidateAfterTaskDocumentSave } from '../authoring/queries';
 import { contextView as viewOf } from '../authoring/context/contextModel';
 import { entryName, type ContextNames } from '../authoring/context/contextPresentation';
 import { EditTaskDetailsDialog, type TaskDetailsVersion } from '../authoring/EditTaskDetailsDialog';
@@ -73,18 +73,7 @@ export function ProjectTaskWorkspace(props: ProjectTaskWorkspaceProps) {
       specId={props.specId}
       taskId={props.task.id}
       writable={writable}
-      // Exit gates and process artifacts read the Task's documents: a save can change what the
-      // projection allows, and the document tree (revisions). The Specification's projection too:
-      // its breakdown's drafts gate reads each draft's task.md (the Overview's "Done when").
-      onSaved={() =>
-        void Promise.all([
-          queryClient.invalidateQueries({ queryKey: taskAuthoringKeys.all(props.specId) }),
-          queryClient.invalidateQueries({
-            queryKey: taskAuthoringKeys.specificationActions(props.specId),
-            exact: true,
-          }),
-        ])
-      }
+      onSaved={() => void invalidateAfterTaskDocumentSave(queryClient, props.specId)}
     >
       <Workspace {...props} />
     </TaskDocumentEditorHost>

@@ -33,7 +33,7 @@ type PositionSegment = 'before' | 'current' | 'after' | 'next' | 'completed' | '
 
 /**
  * The steps declared before the current one are done (success), the current step blue, later steps
- * the empty track: the Specification's phase bar's colours, on every position track (owner,
+ * the empty track: the colours of a phase bar, on every position track (owner,
  * 2026-12-11).
  */
 const positionSegmentClasses: Record<PositionSegment, string> = {

@@ -7,7 +7,12 @@ import type {
   TaskListResponse,
 } from '@nevo/specflow-contracts/specs/workspace';
 import type { ArchetypeCatalogue } from '@nevo/specflow-contracts/documents';
-import type { WorkflowActionProjection, WorkflowHistory } from '@nevo/specflow-contracts/workflow';
+import type {
+  AgentStepExecutionCheck,
+  WorkflowActionProjection,
+  WorkflowHistory,
+} from '@nevo/specflow-contracts/workflow';
+import type { WorkflowSubjectRef } from '../execution/api';
 import { createFixtureSpecsOverviewApi } from '../../../../test-support/specs/overview/api';
 import { createAuthStore } from '../../../auth/store';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
@@ -21,6 +26,7 @@ import type { DocumentApi } from '../../documents/api';
 import type { AgentNotesApi } from '../../notes/read-model';
 import { createFixtureAgentNotesApi } from '../../notes/page/noteEntries.stories-support';
 import type { CheckoutGitApi } from '../../git/read-model';
+import { managedProviders } from '../../sessions/start/catalogue/providerDescriptors.stories-support';
 import { SPEC } from '../execution/projections.stories-support';
 import { authoringApi, taskDocumentApi } from '../pages/ProjectTaskAuthoring.stories-support';
 import {
@@ -52,6 +58,13 @@ export interface ControlCenterSource {
   readonly git?: CheckoutGitApi;
   /** The agent notes of the Specification (their list read and the owner's changes); absent: none. */
   readonly notes?: AgentNotesApi;
+  /** A Task's projection (an Overview row's command reads it); absent: the authoring fixture's. */
+  readonly taskActions?: (taskId: string) => WorkflowActionProjection;
+  /**
+   * Run with agent's check of a subject, with the providers its dialog offers; a start then stays in
+   * flight ("Creating session…"). Absent: the dialog's check never answers.
+   */
+  readonly agentCheck?: (subject: WorkflowSubjectRef) => AgentStepExecutionCheck;
 }
 
 const never = () => new Promise<never>(() => undefined);
@@ -85,6 +98,12 @@ function services(source: ControlCenterSource) {
     taskAuthoringApi: {
       ...authoringApi('started'),
       specificationActions: () => Promise.resolve(source.projection()),
+      ...(source.taskActions
+        ? {
+            taskActions: (_specId: string, taskId: string) =>
+              Promise.resolve(source.taskActions!(taskId)),
+          }
+        : {}),
     },
     workflowExecutionApi: {
       start: never,
@@ -92,7 +111,9 @@ function services(source: ControlCenterSource) {
       returnTo: never,
       reevaluateWait: never,
       abandon: never,
-      checkAgentExecution: never,
+      checkAgentExecution: source.agentCheck
+        ? (subject) => Promise.resolve(source.agentCheck!(subject))
+        : never,
       startAgentExecution: never,
       closePreview: never,
       stopAgentExecution: never,
@@ -107,6 +128,14 @@ function services(source: ControlCenterSource) {
     documentApi: source.documents ?? taskDocumentApi,
     ...(source.git ? { checkoutGitApi: source.git } : {}),
     agentNotesApi: source.notes ?? createFixtureAgentNotesApi([]),
+    ...(source.agentCheck
+      ? {
+          managedSessionsApi: {
+            ...defaults.managedSessionsApi,
+            providers: () => Promise.resolve({ items: managedProviders }),
+          },
+        }
+      : {}),
     ...(source.catalogue
       ? {
           projectDocumentsApi: {

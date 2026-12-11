@@ -165,6 +165,7 @@ describe('Reference identity and projection integrity HTTP', () => {
                     status: 'active',
                     providerId: 'mock',
                     updatedAt: '2026-11-08T00:00:00.000Z',
+                    lastActivityAt: '2026-11-08T00:00:00.000Z',
                   },
                 ],
                 attention: [

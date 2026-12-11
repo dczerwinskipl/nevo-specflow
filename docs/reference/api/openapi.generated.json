@@ -23438,7 +23438,7 @@
         "tags": [
           "Sessions"
         ],
-        "description": "List Sessions with keyset pagination in immutable creation order, newest first. Filters select but never grant: specId requires spec.view before association disclosure, each row requires session.view at store-derived scope. An unfiltered caller with only Specification-scoped grants must supply specId or standalone. At most 500 index rows scanned per request, default limit 50/max 100; a page can be empty with nextCursor present after authorization filtering. Cursor is HMAC-signed and bound to store generation, project and exact filter. Default archived=exclude.",
+        "description": "List Sessions with keyset pagination, newest first: in immutable creation order (order=created, the default) or by last meaningful activity (order=activity, ties by creation order; a Session that becomes active while paging moves above the first page and is not repeated). Filters select but never grant: specId requires spec.view before association disclosure, each row requires session.view at store-derived scope. An unfiltered caller with only Specification-scoped grants must supply specId or standalone. At most 500 index rows scanned per request, default limit 50/max 100; a page can be empty with nextCursor present after authorization filtering. Cursor is HMAC-signed and bound to store generation, project, exact filter and order. Default archived=exclude.",
         "parameters": [
           {
             "schema": {
@@ -23496,6 +23496,27 @@
           },
           {
             "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "created"
+                  ]
+                },
+                {
+                  "type": "string",
+                  "enum": [
+                    "activity"
+                  ]
+                }
+              ]
+            },
+            "in": "query",
+            "name": "order",
+            "required": false
+          },
+          {
+            "schema": {
               "type": "string",
               "pattern": "^[1-9][0-9]{0,2}$"
             },
@@ -23540,6 +23561,7 @@
                           "readiness",
                           "createdAt",
                           "updatedAt",
+                          "lastActivityAt",
                           "association"
                         ],
                         "properties": {
@@ -23674,6 +23696,10 @@
                             "maxLength": 40
                           },
                           "updatedAt": {
+                            "type": "string",
+                            "maxLength": 40
+                          },
+                          "lastActivityAt": {
                             "type": "string",
                             "maxLength": 40
                           },
@@ -80106,7 +80132,8 @@
                                           "taskIds",
                                           "status",
                                           "providerId",
-                                          "updatedAt"
+                                          "updatedAt",
+                                          "lastActivityAt"
                                         ],
                                         "properties": {
                                           "id": {
@@ -80187,6 +80214,11 @@
                                             "maxLength": 512
                                           },
                                           "updatedAt": {
+                                            "type": "string",
+                                            "minLength": 1,
+                                            "maxLength": 40
+                                          },
+                                          "lastActivityAt": {
                                             "type": "string",
                                             "minLength": 1,
                                             "maxLength": 40

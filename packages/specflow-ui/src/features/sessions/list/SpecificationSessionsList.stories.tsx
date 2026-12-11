@@ -28,6 +28,7 @@ function row(
     readiness: 'ready',
     createdAt: minutesAgo(90),
     updatedAt: minutesAgo(12),
+    lastActivityAt: minutesAgo(12),
     association: {
       kind: 'specification',
       specId: 'auth',

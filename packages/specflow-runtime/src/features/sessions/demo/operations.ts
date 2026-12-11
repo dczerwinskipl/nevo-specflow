@@ -185,22 +185,28 @@ export function createDemoSessions(state: DemoState) {
         ? { section: { state: 'available' as const, data: { items: [], attention: [] } } }
         : buildDemoSessionContribution(record, seededDemoAgent(state.catalogue));
 
-      // Sessions allocated in this environment are the newest, newest first.
+      // Sessions allocated in this environment are the newest, newest first. A demo Session has no
+      // activity after its creation, so this is also the activity order.
       const items = [
         ...[...state.sessions.values()]
           .filter((session) => session.specId === specId)
           .reverse()
-          .map((session) => ({
-            id: session.sessionId,
-            title: session.title,
-            taskIds: [],
-            status: 'quiet' as const,
-            providerId: session.configuration.providerId,
-            providerTitle: session.configuration.providerTitle,
-            modelId: session.configuration.modelId,
-            modelTitle: session.configuration.modelTitle,
-            updatedAt: allocatedAt.get(session.sessionId) ?? DEMO_SEEDED_AT,
-          })),
+          .map((session) => {
+            const at = allocatedAt.get(session.sessionId) ?? DEMO_SEEDED_AT;
+
+            return {
+              id: session.sessionId,
+              title: session.title,
+              taskIds: [],
+              status: 'quiet' as const,
+              providerId: session.configuration.providerId,
+              providerTitle: session.configuration.providerTitle,
+              modelId: session.configuration.modelId,
+              modelTitle: session.configuration.modelTitle,
+              updatedAt: at,
+              lastActivityAt: at,
+            };
+          }),
         ...original.section.data.items,
       ];
 

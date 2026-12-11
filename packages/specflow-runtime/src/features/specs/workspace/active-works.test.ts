@@ -57,6 +57,7 @@ const sessionsSection = (
   data: {
     items: items.map((item) => ({
       ...item,
+      lastActivityAt: item.updatedAt,
       taskIds: [],
       status: 'attention',
       providerId: 'claude',

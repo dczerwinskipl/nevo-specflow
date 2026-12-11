@@ -4,6 +4,7 @@ import { SpecIdSchema, TaskIdSchema } from '@nevo/specflow-contracts/documents';
 import {
   SessionCapabilities,
   SessionListArchivedSchema,
+  SessionListOrderSchema,
   type AgentStepOrigin,
   SessionListLimits,
   SessionListPageSchema,
@@ -11,12 +12,14 @@ import {
   type SessionListArchived,
   type SessionListFilter,
   type SessionListItem,
+  type SessionListOrder,
   type SessionListPage,
 } from '@nevo/specflow-contracts/sessions';
 import { SpecCapabilities } from '@nevo/specflow-contracts/specs';
 import { SessionError } from '../errors';
 import type { SessionCoordinator } from '../lifecycle/coordinator';
 import type {
+  SessionListPosition,
   SessionListRow,
   SessionListScan,
   SessionListSummary,
@@ -36,6 +39,7 @@ const querystring = Type.Object(
     taskId: Type.Optional(TaskIdSchema),
     standalone: Type.Optional(Type.Literal('true')),
     archived: Type.Optional(SessionListArchivedSchema),
+    order: Type.Optional(SessionListOrderSchema),
     limit: Type.Optional(Type.String({ pattern: '^[1-9][0-9]{0,2}$' })),
     cursor: Type.Optional(Type.String({ minLength: 1, maxLength: 1024 })),
   },
@@ -46,6 +50,7 @@ interface Query {
   taskId?: string;
   standalone?: 'true';
   archived?: SessionListArchived;
+  order?: SessionListOrder;
   limit?: string;
   cursor?: string;
 }
@@ -88,9 +93,13 @@ function limitOf(value: string | undefined): number {
 
 /** Where the list reads from: the Session store (project) or the demo catalogue. */
 export interface SessionListSource {
-  /** At most `scanBudget` rows, newest first, after the row a cursor of the same filter names. */
+  /**
+   * At most `scanBudget` rows in `order`, newest first, after the row a cursor of the same filter
+   * and order names.
+   */
   scan(
     filter: SessionListFilter,
+    order: SessionListOrder,
     cursor: string | undefined,
     scanBudget: number,
   ): Promise<SessionListScan>;
@@ -99,18 +108,23 @@ export interface SessionListSource {
    * IDs are omitted.
    */
   summaries(sessionIds: readonly string[]): Promise<SessionListSummary[]>;
-  /** A cursor continuing after `after`, bound to the filter. */
-  cursor(filter: SessionListFilter, after: number): Promise<string>;
+  /** A cursor continuing after `after`, bound to the filter and the order. */
+  cursor(
+    filter: SessionListFilter,
+    order: SessionListOrder,
+    after: SessionListPosition,
+  ): Promise<string>;
 }
 
 export function storeSessionListSource(coordinator: SessionCoordinator): SessionListSource {
   const store = coordinator.store;
 
   return {
-    scan: (filter, cursor, scanBudget) =>
+    scan: (filter, order, cursor, scanBudget) =>
       store.call<SessionListScan>({
         op: 'list',
         filter,
+        order,
         ...(cursor !== undefined ? { cursor } : {}),
         scanBudget,
       }),
@@ -120,12 +134,15 @@ export function storeSessionListSource(coordinator: SessionCoordinator): Session
             await store.call<StoredListSummary[]>({ op: 'summaries', sessionIds: [...sessionIds] })
           ).map((summary) => listedSession(summary, coordinator.provider))
         : [],
-    cursor: (filter, after) => store.call<string>({ op: 'list-cursor', filter, after }),
+    cursor: (filter, order, after) =>
+      store.call<string>({ op: 'list-cursor', filter, order, after }),
   };
 }
 
 /**
- * `GET /api/sessions`: newest first, keyset-paged on the creation order. A filter only selects;
+ * `GET /api/sessions`: newest first, keyset-paged on the creation order, or with `order=activity`
+ * on the last meaningful activity (ties by creation order). Activity never decreases, so a Session
+ * already paged past can only move above the first page, never repeat. A filter only selects;
  * every scanned row is authorized at its own store-derived scope and its association is redacted
  * without `spec.view`. One request scans at most 500 index rows, so a page may be short (even
  * empty) while `nextCursor` is present.
@@ -144,7 +161,7 @@ export function registerSessionListRoute(
         tags: ['Sessions'],
         summary: 'List Sessions',
         description:
-          'List Sessions with keyset pagination in immutable creation order, newest first. Filters select but never grant: specId requires spec.view before association disclosure, each row requires session.view at store-derived scope. An unfiltered caller with only Specification-scoped grants must supply specId or standalone. At most 500 index rows scanned per request, default limit 50/max 100; a page can be empty with nextCursor present after authorization filtering. Cursor is HMAC-signed and bound to store generation, project and exact filter. Default archived=exclude.',
+          'List Sessions with keyset pagination, newest first: in immutable creation order (order=created, the default) or by last meaningful activity (order=activity, ties by creation order; a Session that becomes active while paging moves above the first page and is not repeated). Filters select but never grant: specId requires spec.view before association disclosure, each row requires session.view at store-derived scope. An unfiltered caller with only Specification-scoped grants must supply specId or standalone. At most 500 index rows scanned per request, default limit 50/max 100; a page can be empty with nextCursor present after authorization filtering. Cursor is HMAC-signed and bound to store generation, project, exact filter and order. Default archived=exclude.',
         querystring,
         response: { 200: SessionListPageSchema, ...capabilityRefusal },
       },
@@ -159,6 +176,7 @@ export function registerSessionListRoute(
       const query = request.query as Query;
       const filter = filterOf(query);
       const limit = limitOf(query.limit);
+      const order = query.order ?? 'created';
       if ('specId' in filter) {
         // Selecting by a Specification (or its Task) is a Specification read: without spec.view a
         // page of matching rows would reveal which Sessions belong to it.
@@ -183,7 +201,7 @@ export function registerSessionListRoute(
         );
       }
 
-      const scan = await sessions.scan(filter, query.cursor, SessionListLimits.scanBudget);
+      const scan = await sessions.scan(filter, order, query.cursor, SessionListLimits.scanBudget);
       const visible: SessionListRow[] = [];
       let scanned = 0;
       for (const row of scan.rows) {
@@ -200,7 +218,12 @@ export function registerSessionListRoute(
       const last = scan.rows[scanned - 1];
       const [summaries, nextCursor] = await Promise.all([
         sessions.summaries(visible.map((row) => row.sessionId)),
-        more && last ? sessions.cursor(filter, last.createdSeq) : Promise.resolve(undefined),
+        more && last
+          ? sessions.cursor(filter, order, {
+              createdSeq: last.createdSeq,
+              activityAt: last.activityAt,
+            })
+          : Promise.resolve(undefined),
       ]);
       const byId = new Map(summaries.map((summary) => [summary.sessionId, summary]));
       const associations = new Map(

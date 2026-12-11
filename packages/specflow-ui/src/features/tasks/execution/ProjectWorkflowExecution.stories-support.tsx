@@ -1086,6 +1086,7 @@ async function specificationWorkspace(
                         // The effort the owner chose at Create (dogfood 4b: "Opus 5.5 · high").
                         effort: 'high',
                         updatedAt: session.at,
+                        lastActivityAt: session.at,
                       }))
                     : []),
                   ...(scenario === 'attempt-confirmation'
@@ -1097,6 +1098,7 @@ async function specificationWorkspace(
                           taskIds: [],
                           providerId: 'claude',
                           updatedAt: '2026-11-12T14:05:00.000Z',
+                          lastActivityAt: '2026-11-12T14:05:00.000Z',
                         },
                       ]
                     : []),
@@ -1119,6 +1121,7 @@ async function specificationWorkspace(
                           providerTitle: 'Claude',
                           modelTitle: 'Sonnet 5',
                           updatedAt: '2026-11-13T10:05:00.000Z',
+                          lastActivityAt: '2026-11-13T10:05:00.000Z',
                         },
                       ]
                     : []),
@@ -1131,6 +1134,7 @@ async function specificationWorkspace(
                     providerTitle: 'Claude',
                     modelTitle: 'Sonnet 5',
                     updatedAt: '2026-11-13T10:00:00.000Z',
+                    lastActivityAt: '2026-11-13T10:00:00.000Z',
                   },
                 ],
                 attention: [],

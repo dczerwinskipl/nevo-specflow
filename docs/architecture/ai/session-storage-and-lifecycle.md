@@ -121,7 +121,12 @@ same statement as the JSON snapshot, so a list never decodes a snapshot per row:
 decodes only the rows it returns. The 2 -> 3 migration runs in one transaction and backfills the
 four columns by decoding each existing snapshot once (`created_seq` in `createdAt` order, ties by
 rowid). Version 3 also creates the association tables ([association persistence](session-association-and-list.md#authorization-and-associations)), empty: Sessions created before it
-are standalone. Versions 0-3 are accepted; a later version is refused.
+are standalone. Schema version 4 adds the indexed `provider` column. Schema version 5 adds
+`activity_at` (the last meaningful activity, ISO time) to `sessions` and copies it into
+`session_associations`, with `sessions_activity(project, activity_at, created_seq)` and
+`session_associations_activity(spec, activity_at, created_seq)` for the `activity` list order
+([activity order](session-association-and-list.md#activity-order)); the 4 -> 5 migration starts
+each Session at its `updated_at`. Versions 0-5 are accepted; a later version is refused.
 
 **Brief delivery registry** (`brief_deliveries`, `persistence/brief-deliveries.ts`; created with
 the other tables, no version bump): for agent step execution's incremental brief, per Session and

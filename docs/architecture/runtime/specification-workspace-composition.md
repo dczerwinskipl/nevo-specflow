@@ -112,8 +112,9 @@ and contribute through narrow ports. Project mode never falls back to demo fixtu
 
 ## Sessions, capability and attention
 
-- Session contribution consists of non-archived associated Sessions, newest-created first, at
-  most **100** records; `hasMore` indicates additional rows. The full archive-aware list is
+- Session contribution consists of non-archived associated Sessions, most recent activity first
+  (`lastActivityAt`, ties newest-created first; [activity order](../ai/session-association-and-list.md#activity-order)),
+  at most **100** records; `hasMore` indicates additional rows. The full archive-aware list is
   `GET /api/sessions?specId=...`.
 - Effective provider readiness maps to Workspace status:
   `busy -> active`, `requiresAttention -> attention`, `ready -> quiet`,
@@ -136,8 +137,8 @@ and contribute through narrow ports. Project mode never falls back to demo fixtu
 - Activity is a bounded **partial** history, newest first, at most **50** after per-Session
   authorization. Current events are `specification_created` (valid manifest date only,
   stable id `specification-created`, sorted at UTC start of day) and `session_started`
-  (associated, visible and non-archived; id `session-started.<sessionId>`, title and creation
-  time, Session provenance). Same-day Session events sort before Specification creation.
+  (associated, visible and non-archived, the **100** newest by creation whatever their activity;
+  id `session-started.<sessionId>`, title and creation time, Session provenance). Same-day Session events sort before Specification creation.
   When Sessions are unavailable, the Specification creation event remains; demo may be empty.
 - An event's `event` code is localizable and its text is fallback; absent code means source
   text is displayed as delivered. Event time may be an ISO instant or `YYYY-MM-DD` date.

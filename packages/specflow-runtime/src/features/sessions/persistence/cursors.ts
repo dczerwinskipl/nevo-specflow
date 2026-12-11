@@ -1,8 +1,9 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
-import type { SessionListFilter } from '@nevo/specflow-contracts/sessions';
+import type { SessionListFilter, SessionListOrder } from '@nevo/specflow-contracts/sessions';
+import type { SessionListPosition } from './catalogue';
 import { StoreFault, fail } from './encoding';
 
-const LIST_CURSOR_VERSION = 1;
+const LIST_CURSOR_VERSION = 2;
 const TTL_MS = 86400000;
 
 /** Canonical filter identity: the same selection always hashes the same, any other never. */
@@ -103,21 +104,38 @@ export function createSessionCursors(generation: string, projectId: string, curs
     }
   }
 
-  /** A Session list keyset cursor, bound to this store generation, project and exact filter. */
-  function listCursor(filter: SessionListFilter, after: number): string {
+  /**
+   * A Session list keyset cursor, bound to this store generation, project, exact filter and order.
+   * It names the last scanned row: its `created_seq`, and with the `activity` order its
+   * `activity_at` too.
+   */
+  function listCursor(
+    filter: SessionListFilter,
+    order: SessionListOrder,
+    after: SessionListPosition,
+  ): string {
     return sign({
       kind: 'list',
       version: LIST_CURSOR_VERSION,
       generation,
       project: projectId,
       filter: filterHash(filter),
-      after,
+      order,
+      after: after.createdSeq,
+      ...(order === 'activity' ? { activityAt: after.activityAt } : {}),
       expires: Date.now() + TTL_MS,
     });
   }
 
-  /** The `created_seq` a list cursor continues after; a changed filter invalidates it. */
-  function listBoundary(token: string, filter: SessionListFilter): number {
+  /**
+   * The row a list cursor continues after; a cursor of another filter or order is invalid. With the
+   * `created` order only `createdSeq` is meaningful.
+   */
+  function listBoundary(
+    token: string,
+    filter: SessionListFilter,
+    order: SessionListOrder,
+  ): SessionListPosition {
     const value = verify(token);
     if (
       value?.kind !== 'list' ||
@@ -125,8 +143,10 @@ export function createSessionCursors(generation: string, projectId: string, curs
       value.generation !== generation ||
       value.project !== projectId ||
       value.filter !== filterHash(filter) ||
+      value.order !== order ||
       !Number.isSafeInteger(value.after) ||
       (value.after as number) < 1 ||
+      (order === 'activity' && (typeof value.activityAt !== 'string' || !value.activityAt)) ||
       typeof value.expires !== 'number'
     ) {
       return fail('SESSION_CURSOR_INVALID', 'Invalid Session list cursor.');
@@ -136,7 +156,10 @@ export function createSessionCursors(generation: string, projectId: string, curs
       fail('SESSION_CURSOR_EXPIRED', 'Session list cursor expired. Open the list again.');
     }
 
-    return value.after as number;
+    return {
+      createdSeq: value.after as number,
+      ...(order === 'activity' ? { activityAt: value.activityAt as string } : {}),
+    };
   }
 
   return { cursor, boundary, listCursor, listBoundary };

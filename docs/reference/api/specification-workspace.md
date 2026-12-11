@@ -27,6 +27,17 @@ The request, DTO and errors are defined in [OpenAPI](openapi.md), operation
 `getSpecsBySpecIdWorkspace`. Detailed Task and Document reads have their own endpoints
 and do not require first fetching this composite view.
 
+## Sessions section
+
+`sections.sessions.items` lists at most 100 non-archived associated Sessions, most recent activity
+first: each row's `lastActivityAt` (ties by creation order, newest first), the same value and order
+as the Session list's `order=activity`
+([activity order](../../architecture/ai/session-association-and-list.md#activity-order)). `hasMore`
+reports more. `updatedAt` stays the Session's last update (it also moves on rename, archive and
+unarchive). The activity history's `session_started` events keep their own chronology: they are the
+100 newest associated non-archived Sessions by creation, also when more than 100 exist and their
+activity order differs.
+
 For identity, source selection, partial failures, authorization and freshness, see
 [Specification Workspace composition](../../architecture/runtime/specification-workspace-composition.md).
 For individual resources use [Task API](task-reads.md),

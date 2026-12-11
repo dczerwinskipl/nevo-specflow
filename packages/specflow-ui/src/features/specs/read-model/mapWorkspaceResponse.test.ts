@@ -41,6 +41,7 @@ describe('Workspace response mapping', () => {
                 status: 'quiet',
                 providerId: 'claude',
                 updatedAt: '2026-11-08T10:00:00.000Z',
+                lastActivityAt: '2026-11-08T10:00:00.000Z',
               },
               {
                 id: 's2',
@@ -52,6 +53,7 @@ describe('Workspace response mapping', () => {
                 modelId: 'claude-opus-4-1',
                 modelTitle: 'Opus 4.1',
                 updatedAt: '2026-11-08T11:00:00.000Z',
+                lastActivityAt: '2026-11-08T11:00:00.000Z',
               },
             ],
             hasMore: true,

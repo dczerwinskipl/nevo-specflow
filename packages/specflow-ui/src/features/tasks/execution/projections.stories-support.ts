@@ -687,7 +687,13 @@ export function specificationWorkflowProjection(
         ? { kind: 'terminal', outcome: 'completed' }
         : {
             kind: 'waiting',
-            step: { id: 'wait-for-tasks', title: 'Waiting for tasks', kind: 'wait', purpose: '' },
+            step: {
+              id: 'wait-for-tasks',
+              title: 'Waiting for tasks',
+              kind: 'wait',
+              purpose:
+                'Wait until every Task is finished. An escalated Task returns to the design step for fixes within the approved model.',
+            },
             blockingTasks: { count: 4, ids: ['t-02', TASK, 't-07', 't-03'] },
             totalTasks: 5,
           },
@@ -732,7 +738,13 @@ function tasksOpenProjection(): FixtureProjection {
     workflow: specWorkflow,
     position: {
       kind: 'active',
-      step: { id: 'acceptance', title: 'Acceptance', kind: 'work', purpose: '' },
+      step: {
+        id: 'acceptance',
+        title: 'Acceptance',
+        kind: 'work',
+        purpose:
+          'Check that the delivered change meets the approved specification and is safe to close.',
+      },
       attempt: { number: 1, startedAt: '2026-11-14T09:30:00Z', actor: dominik },
     },
     actions: {

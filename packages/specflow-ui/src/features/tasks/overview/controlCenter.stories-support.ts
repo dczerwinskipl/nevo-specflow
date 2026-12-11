@@ -627,7 +627,7 @@ const workStep = (id: string, title: string) => ({
   id,
   title,
   kind: 'work' as const,
-  purpose: '',
+  purpose: `Do the ${title.toLowerCase()} work and record its result for the next step.`,
   executors: ['agent' as const, 'human' as const],
 });
 
@@ -852,7 +852,13 @@ function controlCenterFixture(scenario: ControlCenterScenario): FixtureProjectio
         },
         position: {
           kind: 'waiting',
-          step: { id: 'wait-for-tasks', title: 'Waiting for tasks', kind: 'wait', purpose: '' },
+          step: {
+            id: 'wait-for-tasks',
+            title: 'Waiting for tasks',
+            kind: 'wait',
+            purpose:
+              'Wait until every Task is finished. An escalated Task returns to the design step for fixes within the approved model.',
+          },
           blockingTasks: stuck
             ? { count: 2, ids: ['T-04', 'T-05'] }
             : { count: 5, ids: ['T-02', 'T-03', 'T-04', 'T-05', 'T-07'] },

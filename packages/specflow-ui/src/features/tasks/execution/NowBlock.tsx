@@ -161,7 +161,7 @@ export interface NowBlockProps {
   readonly activeWorks?: ReactNode;
   /** A line under the position's title (an abandonment's reason). */
   readonly titleNote?: ReactNode;
-  /** A summary under the position (the step's purpose or Goal, a terminal Specification's Tasks). */
+  /** A summary under the position (a terminal Specification's Tasks). */
   readonly summary?: ReactNode;
   /** A start was sent and its new position is not read yet: say so instead of "Ready to start". */
   readonly starting?: boolean;

@@ -14,7 +14,7 @@ import { NowTaskProgress, TaskProgress, taskWorkStatesOf } from '../progress/Tas
 import { taskStepTitlesOf } from '../../read-model';
 import { WorkflowNow } from '../WorkflowNow';
 import type { FeedbackRef } from '../feedback/feedbackRef';
-import { documentGateFix, stepPurpose } from '../presentation';
+import { documentGateFix } from '../presentation';
 import type { AttentionEntry } from '../now/AttentionWorkRow';
 import { NowLastCompleted } from '../now/NowLastCompleted';
 import { nextWorkOf, taskListDigestOf } from '../now/nowModel';
@@ -264,16 +264,11 @@ function SpecificationNowBlock({
     ) : undefined;
   const terminalText =
     terminal && progress ? terminalSummary(progress, position.outcome, t) : undefined;
-  // The step's position is the Now block's step track; the purpose follows the quiet line.
-  const purpose = stepPurpose(position);
+  // The step's purpose lives on the Workflow panel's current step card, not in Now: Now says
+  // where the work is and what to do next.
   const summary = terminalText ? (
     <Typography as="p" variant="body-sm" className="text-content-secondary">
       {terminalText}
-    </Typography>
-  ) : purpose ? (
-    // The step's purpose is progress commentary (interaction-model.md "Visual conventions").
-    <Typography as="p" variant="body-md" className="text-content-secondary" data-now-purpose="">
-      {purpose}
     </Typography>
   ) : undefined;
   const gateAction = (gate: GateStatus) => {

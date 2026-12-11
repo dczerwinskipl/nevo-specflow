@@ -1241,7 +1241,7 @@ function taskProjectionOf(list: TaskListResponse, taskId: string): WorkflowActio
               id: stepId,
               title: STEP_TITLES[stepId] ?? stepId,
               kind: 'work',
-              purpose: '',
+              purpose: `Do the ${(STEP_TITLES[stepId] ?? stepId).toLowerCase()} work and record its result for the next step.`,
               executors: ['agent', 'human'],
             },
             human: true,

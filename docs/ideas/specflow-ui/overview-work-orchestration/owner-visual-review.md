@@ -199,3 +199,10 @@ come from dogfooding. Merge after these point fixes and green CI:
 3. NOW rows on narrow widths (variant B, `owner-references/now-row-menu-placement.jpg`): the
    operations menu stays in the row's top-right corner; only the primary action moves below,
    left-aligned under the metadata. Wide layout unchanged.
+
+## Owner correction after dogfood (2026-12-11)
+
+On the dogfood install the Specification Now still showed the step's long purpose under the phase
+bar ("Review the breakdown", "Waiting for Tasks"). The renders missed it because the story fixtures
+had empty purposes. Decision: Now never shows the step's purpose; it stays on the Workflow panel's
+current step card. The fixtures now carry realistic purposes so renders show the real case.

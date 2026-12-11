@@ -14,7 +14,6 @@ import {
   nowActionPlan,
   personLabel,
   progressLine,
-  stepGoal,
   stepTrack,
 } from './presentation';
 
@@ -241,7 +240,7 @@ describe('the Now secondary action', () => {
   });
 });
 
-describe('Task Now: Goal and Done when', () => {
+describe('Now: Done when', () => {
   type Position = WorkflowActionProjection['position'];
   type Transition = NonNullable<
     WorkflowActionProjection['actions']['finish']
@@ -288,18 +287,6 @@ describe('Task Now: Goal and Done when', () => {
   const agentWith = (...transitions: Transition[]) => ({
     position: at({ purpose: '' }, transitions.map(exitOf)),
     actions: {},
-  });
-
-  it('is the purpose, else the first paragraph of the instructions, else nothing', () => {
-    expect(stepGoal(at({ purpose: 'Write the code.' }))).toEqual({ text: 'Write the code.' });
-    expect(stepGoal(at({ purpose: '', instructions: 'Only one paragraph.' }))).toEqual({
-      text: 'Only one paragraph.',
-    });
-    expect(stepGoal(at({ purpose: '', instructions: 'First.\n\nSecond.' }))).toEqual({
-      text: 'First.',
-      more: 'First.\n\nSecond.',
-    });
-    expect(stepGoal(at({ purpose: '' }))).toBeUndefined();
   });
 
   it('lists every exit gate, met or not, once, and where the work goes', () => {

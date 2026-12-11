@@ -86,7 +86,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   a wide Overview or Task page never stretches them (the same in a Task's Now); the full position
   ("Step 2 of 7 · next: Design the solution") is the count's tooltip. Then one quiet line "In
   progress since 11:18 · started by you" ("Attempt 2 · …" only from a second attempt on, never
-  "Attempt 1"); then the step's purpose. The track and the number show the step's position in the
+  "Attempt 1"). The step's purpose is not repeated in Now: it is on the Workflow panel's current step card. The track and the number show the step's position in the
   workflow definition, not progress (a workflow may loop or branch, and after a return the current
   segment moves back). The track is one image named "Step 2 of 7: Write the specification"; its
   visible count is not read twice. Before the first start the track outlines the first segment and
@@ -238,7 +238,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   pending state follows the workflow subject across responsive remounts and leaving/reopening its
   Overview in the same application session; changing layout cannot re-enable Start for a request
   still being recorded. Other Specifications keep their independent availability. Under the
-  step's purpose, **Done when** lists the active step's exit gates as a neutral checklist (an unmet
+  position, **Done when** lists the active step's exit gates as a neutral checklist (an unmet
   gate is an open circle with "not yet"; the list is shared with the Task Now, see
   [Now block](workflow-execution.md#now-block); a step without document gates has no Done when
   at all). When every

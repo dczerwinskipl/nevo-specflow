@@ -120,8 +120,8 @@ In reading order:
    first step), and
    closes the state with "2 dependencies remaining · View dependencies ›". The domain state is
    unchanged; only the order and weight of its presentation.
-3. **What the step is for.** The Specification shows the step's purpose. The compact Task Now
-   does not repeat it: the step's instructions are in the Workflow panel.
+3. **What the step is for.** Neither Now repeats it: the step's purpose is on the Workflow
+   panel's current step card, and its instructions are in the Workflow panel.
 4. **Done when**: the active step's exit gates, met or not, as one checklist (the same list for the
    Specification and the Task). It is read from the step's results (`position.exits`), so it shows
    whoever runs the attempt, an agent included, when the viewer has no Finish step. A met gate is a

@@ -59,7 +59,7 @@ export interface WorkflowNowProps {
   readonly gateAction?: (gate: GateStatus) => GateAction | undefined;
   /** The file name of a gate's document (`findings.md`). */
   readonly gateDocument?: (gate: GateStatus) => string | undefined;
-  /** Under the position: the step's purpose (Specification) or Goal (Task). */
+  /** Under the position: a terminal Specification's Tasks. */
   readonly summary?: ReactNode;
   /** The subject is on hold (a Task): Now leads with it and its reason. */
   readonly hold?: { readonly reason?: string };

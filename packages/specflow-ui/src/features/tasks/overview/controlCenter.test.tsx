@@ -168,7 +168,9 @@ describe('Specification control center', () => {
 
   it("places each attention item by its kind: an owner's start is its Task's Next row", async () => {
     await renderAt(`/specs/${SPEC}`, 'waiting');
-    await screen.findByRole('region', { name: NOW_REGION });
+    const now = await screen.findByRole('region', { name: NOW_REGION });
+    // The step's purpose belongs to the Workflow panel, never to Now.
+    expect(within(now).queryByText(/Wait until every Task is finished/)).toBeNull();
 
     // `owner-action` (T-02): the Next row offers the start; no second row repeats it.
     const next = await screen.findByRole('group', { name: 'Next' });

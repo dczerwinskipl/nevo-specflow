@@ -44,6 +44,8 @@ export interface SessionStartSource {
   catalogue: StartCatalogueState;
   /** The Specification the Session is pinned to; absent for a Session without one. */
   specification?: ContextFact<ContextSpecification>;
+  /** The Task the Session is created for (started from that Task's Sessions): the form says so. */
+  forTask?: { readonly title: string };
   /**
    * Starts the Session with what was chosen. Resolves with its id once it exists, and with what the
    * request actually carried (`sent`; a kept request is resent unchanged, whatever the form holds

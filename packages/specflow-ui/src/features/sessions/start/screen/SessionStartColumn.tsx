@@ -73,6 +73,7 @@ export function SessionStartColumn({
           status={status}
           pending={source.pending}
           notice={source.notice}
+          {...(source.forTask ? { forTask: source.forTask.title } : {})}
           configurationUnavailable={catalogue.configurationUnavailable}
           refreshing={catalogue.refreshing}
           onRefresh={catalogue.refresh}

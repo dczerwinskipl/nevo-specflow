@@ -2290,7 +2290,8 @@
       "starting": "Rozpoczynanie…",
       "failedTitle": "Nie udało się rozpocząć sesji",
       "failedBody": "Twoje wybory zostały zachowane. Spróbuj ponownie.",
-      "configurationBody": "Twoje wybory pozostają zachowane. Odśwież konfigurację przed rozpoczęciem sesji."
+      "configurationBody": "Twoje wybory pozostają zachowane. Odśwież konfigurację przed rozpoczęciem sesji.",
+      "forTask": "Sesja zostanie utworzona dla zadania „{{title}}”: pojawi się w sesjach tego zadania."
     },
     "fields": {
       "effort": "Effort",

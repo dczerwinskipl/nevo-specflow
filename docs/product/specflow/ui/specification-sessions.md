@@ -110,8 +110,10 @@ muted. Status is always text; colour and icon only repeat it.
   row fields: the newest four by last activity, **All sessions** and **New session** in its header.
 - The **Sessions** section of the [Task screen](workflow-execution.md#full-task-specsspecidtaskstaskid)
   renders this list's row from the list read filtered to the Task (`taskId`, `order=activity`, ten
-  rows); **All sessions** only when the read has more, opening this list with the Task filter;
-  **New session** creates the Session with the Task (`taskIds`).
+  rows); a row of only that Task leaves out the Task count. **All sessions** only when the read has
+  more, opening this list with the Task filter; **New session** creates the Session with the Task
+  (`taskIds`), and the start form says so before Start ("The session is created for the task
+  ‹title›").
 - The **navigator preview** keeps its own row: an active/attention marker, only active and attention
   Sessions, no mark and no model; a Session needing a sign-in does not enter it.
 

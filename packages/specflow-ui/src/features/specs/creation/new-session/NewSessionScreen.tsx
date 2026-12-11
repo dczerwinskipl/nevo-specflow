@@ -195,11 +195,20 @@ function ProjectStartScreen({
     () => ({ specId, fact, ...(taskId ? { taskIds: [taskId] } : {}) }),
     [specId, fact, taskId],
   );
-  const source = useManagedStartSource(
+  const managed = useManagedStartSource(
     owner,
     services.managedSessionsApi,
     services.sessionAssociationsApi,
     specification,
+  );
+  // Started from a Task's Sessions: the form says which Task the Session is created for.
+  const taskTitle = useSpecificationWorkspace(specId)
+    .data?.taskGroups.flatMap((group) => group.tasks)
+    .find((task) => task.id === taskId)?.title;
+  const forTaskTitle = taskId === undefined ? undefined : (taskTitle ?? taskId);
+  const source = useMemo(
+    () => (forTaskTitle === undefined ? managed : { ...managed, forTask: { title: forTaskTitle } }),
+    [managed, forTaskTitle],
   );
 
   return (

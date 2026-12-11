@@ -1,37 +1,38 @@
-import type {
-  WorkflowActionProjection,
-  WorkflowHistory,
-  WorkflowOutline,
-} from '@nevo/specflow-contracts/workflow';
+import type { WorkflowActionProjection, WorkflowOutline } from '@nevo/specflow-contracts/workflow';
 import type { SpecificationTaskResponse } from '@nevo/specflow-contracts/tasks';
 import { agentStageOf } from '../agent/agentAttempt';
+import { transitionLabel } from '../presentation';
 
 /**
- * The Workflow inspector's reading of one subject (spec §5.7, B3 "Inspector"): where the run is,
- * what can happen next from there, the path it actually took and the definition's steps. Pure
- * presentation over existing reads (the subject's projection, its `/workflow/history`, and the
- * steps: the Specification projection's `outline.steps`, a Task read's definition section). It
- * never draws the steps as progress and never derives a rule: who may do what stays the
+ * The Workflow inspector's sources (spec §5.7, B3 "Inspector"): the declared steps (the
+ * Specification projection's `outline.steps`, a Task read's definition section), where the run is
+ * and why Return waits. Pure presentation over existing reads; who may do what stays the
  * projection's.
  */
+
+/** Where a result leads: a declared step (by id, for its direction) or the end of the workflow. */
+export type InspectorTarget =
+  { readonly kind: 'step'; readonly id: string; readonly title: string } | { readonly kind: 'end' };
+
+export interface InspectorTransitionTarget {
+  readonly label: string;
+  /** The definition's result (`fail`: a result the next attempt must act on). */
+  readonly result?: string;
+  readonly to: InspectorTarget;
+}
 
 /** A declared step as the inspector lists it, in declared order. */
 export interface InspectorStep {
   readonly id: string;
   readonly title: string;
-  /** Only the Specification outline carries it (`wait`: the run waits for the Tasks). */
   readonly kind?: 'work' | 'wait';
+  /** The step's goal: a Task definition carries it for every step, the outline for none. */
+  readonly purpose?: string;
   /** Where the step's results lead (a Task definition carries them; the outline does not). */
   readonly transitions?: readonly InspectorTransitionTarget[];
 }
 
-export interface InspectorTransitionTarget {
-  readonly label: string;
-  /** The target step's title, or `end` when the transition ends the run. */
-  readonly to: { readonly kind: 'step'; readonly title: string } | { readonly kind: 'end' };
-}
-
-/** The Specification outline's steps (B3). */
+/** The Specification outline's steps (B3): titles and kinds only. */
 export function outlineSteps(outline: WorkflowOutline | undefined): readonly InspectorStep[] {
   return (outline?.steps ?? []).map((step) => ({
     id: step.step,
@@ -45,22 +46,30 @@ type TaskWork = Extract<
   { state: 'available' }
 >['data'];
 
-/** A Task read's definition section: its steps with where each result leads. */
+/** A Task read's definition section: its steps, their goals and where each result leads. */
 export function definitionSteps(work: TaskWork | undefined): readonly InspectorStep[] {
-  return (work?.definition.steps ?? []).map(({ step, transitions }) => ({
-    id: step.id,
-    title: step.title ?? step.id,
-    transitions: transitions.map((transition) => ({
-      label: transition.label ?? transition.result ?? transition.id,
-      to:
-        transition.target.kind === 'step'
-          ? {
-              kind: 'step' as const,
-              title: transition.target.step.title ?? transition.target.step.id,
-            }
-          : { kind: 'end' as const },
-    })),
-  }));
+  return (work?.definition.steps ?? []).map(({ step, transitions }) => {
+    const purpose = step.purpose?.trim();
+
+    return {
+      id: step.id,
+      title: step.title ?? step.id,
+      kind: step.executors.length === 0 ? ('wait' as const) : ('work' as const),
+      ...(purpose ? { purpose } : {}),
+      transitions: transitions.map((transition) => ({
+        label: transitionLabel(transition),
+        ...(transition.result ? { result: transition.result } : {}),
+        to:
+          transition.target.kind === 'step'
+            ? {
+                kind: 'step' as const,
+                id: transition.target.step.id,
+                title: transition.target.step.title ?? transition.target.step.id,
+              }
+            : { kind: 'end' as const },
+      })),
+    };
+  });
 }
 
 /** Where the run is now. */
@@ -113,82 +122,6 @@ export function whereNow(
   };
 }
 
-/** One way on from where the run is now. */
-export type NextTransition =
-  | {
-      /** A result of the active step: whoever finishes the step chooses it. */
-      readonly kind: 'result';
-      readonly label: string;
-      readonly to: InspectorTransitionTarget['to'];
-    }
-  /** The agent's proposed result, taken once the owner confirms it. */
-  | {
-      readonly kind: 'proposal';
-      readonly label: string;
-      readonly to: InspectorTransitionTarget['to'];
-    }
-  /** The wait step goes on by itself once every Task is done or cancelled. */
-  | {
-      readonly kind: 'automatic';
-      readonly to?: string;
-      readonly openTasks: number;
-    };
-
-function targetOf(
-  target: { readonly kind: 'step' } | { readonly kind: 'terminal' },
-  title: string | undefined,
-  step: string | undefined,
-): InspectorTransitionTarget['to'] {
-  return target.kind === 'step' ? { kind: 'step', title: title ?? step ?? '' } : { kind: 'end' };
-}
-
-/**
- * The transitions the run can take from where it is now, from the projection alone: the active
- * step's results (`position.exits`), the result waiting for confirmation, or the wait step's own
- * way on (`outline.next`, the Specification's). A step not started yet has none here.
- */
-export function nextTransitions(projection: WorkflowActionProjection): readonly NextTransition[] {
-  const { position } = projection;
-  switch (position.kind) {
-    case 'active':
-      return position.exits.map((exit) => ({
-        kind: 'result',
-        label: exit.label ?? exit.result ?? exit.id,
-        to: targetOf(
-          exit.target,
-          exit.targetTitle,
-          exit.target.kind === 'step' ? exit.target.step : undefined,
-        ),
-      }));
-    case 'awaiting-confirmation': {
-      const exit = position.proposal.transition;
-
-      return [
-        {
-          kind: 'proposal',
-          label: exit.label ?? exit.result ?? exit.id,
-          to: targetOf(
-            exit.target,
-            exit.targetTitle,
-            exit.target.kind === 'step' ? exit.target.step : undefined,
-          ),
-        },
-      ];
-    }
-
-    case 'waiting':
-      return [
-        {
-          kind: 'automatic',
-          ...(projection.outline?.next ? { to: projection.outline.next.title } : {}),
-          openTasks: position.blockingTasks.count,
-        },
-      ];
-    default:
-      return [];
-  }
-}
-
 /**
  * Why Return cannot be sent now, when the projection offers it. The Now block took its ⋯ menu away
  * in the same states; here Return stays visible with the reason (explain before action).
@@ -225,67 +158,4 @@ export function returnHeld(
     : stage === 'unknown'
       ? 'outcome-unknown'
       : undefined;
-}
-
-/** One entry of the path the run actually took, oldest first. */
-export type PathEntry =
-  | {
-      readonly kind: 'step';
-      readonly key: string;
-      readonly title: string;
-      /** The attempt number when the step ran more than once. */
-      readonly attempt?: number;
-      readonly current: boolean;
-    }
-  | { readonly kind: 'return'; readonly key: string; readonly to: string };
-
-/**
- * The executed history as a path (repeats numbered by their attempt, the owner's returns said as
- * such). The entry the run is at now is marked: the active, waiting or confirming attempt.
- */
-export function pathSoFar(
-  history: WorkflowHistory,
-  projection: WorkflowActionProjection,
-): readonly PathEntry[] {
-  const { position } = projection;
-  const now =
-    position.kind === 'active' || position.kind === 'awaiting-confirmation'
-      ? { step: position.step.id, attempt: position.attempt.number }
-      : position.kind === 'waiting'
-        ? { step: position.step.id, attempt: undefined }
-        : undefined;
-  const items = [...history.items].sort((a, b) => a.sequence - b.sequence);
-  // A return names its target step by the title the history records for it.
-  const titleOf = (step: string) => {
-    for (const item of items) {
-      if (item.kind === 'attempt' && item.step === step && item.stepTitle) {
-        return item.stepTitle;
-      }
-    }
-
-    return step;
-  };
-
-  const lastOfNow = now
-    ? items.findLast(
-        (item) =>
-          item.kind === 'attempt' &&
-          item.step === now.step &&
-          (now.attempt === undefined || item.attempt === now.attempt),
-      )
-    : undefined;
-
-  return items.map((item): PathEntry => {
-    if (item.kind === 'return') {
-      return { kind: 'return', key: `return-${String(item.sequence)}`, to: titleOf(item.to) };
-    }
-
-    return {
-      kind: 'step',
-      key: `${item.step}-${String(item.attempt)}-${String(item.sequence)}`,
-      title: item.stepTitle || item.step,
-      ...(item.attempt > 1 ? { attempt: item.attempt } : {}),
-      current: item === lastOfNow,
-    };
-  });
 }

@@ -187,6 +187,8 @@ function useTaskInspectorData({
       history: history.data,
       historyFailed: history.isError,
       stale: projectionStale || context.stale === true,
+      // The Task's history, pushed over the inspector: Back returns to the Workflow.
+      openHistory: (push) => push(historyStack, { taskId }),
     },
   };
 }

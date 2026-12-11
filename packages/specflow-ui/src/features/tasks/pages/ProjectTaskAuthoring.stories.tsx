@@ -342,7 +342,8 @@ export const TaskScreenPolish: Story = {
 };
 /**
  * NOW's "Workflow" entry on the Task screen opens the Task's Workflow inspector (spec §5.7): the
- * active step, its results with where each goes, the path so far and the definition's steps.
+ * stepper titled "Build and review", Design done, Implementation the step it is at with its goal
+ * and Return, Review to come; Execution history on demand.
  */
 export const TaskScreenWorkflow: Story = {
   tags: ['capture'],
@@ -361,15 +362,14 @@ export const TaskScreenWorkflow: Story = {
       { timeout: 10000 },
     );
     entry.click();
-    const where = await canvas.findByRole('region', { name: 'Where it is now' }, { timeout: 5000 });
-    await expect(where).toHaveTextContent('Step 2 of 3');
-    const next = canvas.getByRole('region', { name: 'Can go next' });
-    await expect(next).toHaveTextContent('goes to Review');
-    await expect(next).toHaveTextContent('back to Design');
-    const path = canvas.getByRole('region', { name: 'Path so far' });
-    await waitFor(() => expect(path).toHaveTextContent(/Design.*Implementation.*now/));
-    await expect(
-      within(canvas.getByRole('region', { name: /^All steps/ })).getByText('Implementation'),
-    ).toHaveAttribute('aria-current', 'step');
+    const steps = await canvas.findByRole('list', { name: 'Steps' }, { timeout: 5000 });
+    await expect(canvas.getByRole('heading', { name: 'Build and review' })).toBeVisible();
+    const current = steps.querySelector<HTMLElement>('[aria-current="step"]')!;
+    await expect(within(current).getByText('Implementation')).toBeVisible();
+    await expect(within(current).getByRole('button', { name: 'Return to Design…' })).toBeVisible();
+    await waitFor(() =>
+      expect(steps.querySelector('[data-step-state="done"]')).toHaveTextContent('Design'),
+    );
+    await expect(canvas.getByRole('button', { name: 'Execution history' })).toBeVisible();
   },
 };

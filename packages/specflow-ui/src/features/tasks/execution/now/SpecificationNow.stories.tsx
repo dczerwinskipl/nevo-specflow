@@ -264,8 +264,8 @@ export const Polish: Story = { tags: ['capture'], args: { scenario: 'parallel', 
 
 /**
  * NOW's "Workflow" entry opens the Workflow inspector (spec §5.7): the Secondary on split layouts,
- * its own screen on Narrow. Where the run is, what can happen next (the wait goes on by itself;
- * Return with today's dialog), the path so far and the definition's steps, the current one marked.
+ * its own screen on Narrow, titled with the workflow's name. One stepper: the done steps by name,
+ * the wait step the run is at with its Tasks and Return through today's dialog, Close to come.
  */
 export const WorkflowInspector: Story = {
   tags: ['capture', 'contract'],
@@ -276,20 +276,14 @@ export const WorkflowInspector: Story = {
     const entry = canvasElement.querySelector<HTMLElement>('[data-now-workflow-entry]')!;
     await expect(entry).toHaveTextContent('Workflow');
     await userEvent.click(entry);
-    const where = await canvas.findByRole('region', { name: 'Where it is now' }, wait);
-    await expect(within(where).getByText('Waiting for tasks')).toBeVisible();
-    const next = canvas.getByRole('region', { name: 'Can go next' });
-    await expect(within(next).getByText('goes to Close')).toBeVisible();
-    await expect(within(next).getByText('back to Break the solution down')).toBeVisible();
-    // The path ends where the run is: the wait step, marked now.
-    const path = canvas.getByRole('region', { name: 'Path so far' });
-    await expect(path).toHaveTextContent(
-      /Break the solution down.*Review the breakdown.*Waiting for tasks.*now/,
-    );
-    const steps = canvas.getByRole('region', { name: /^All steps/ });
-    await expect(within(steps).getByText('Waiting for tasks')).toHaveAttribute(
-      'aria-current',
-      'step',
-    );
+    const steps = await canvas.findByRole('list', { name: 'Steps' }, wait);
+    const current = steps.querySelector<HTMLElement>('[aria-current="step"]')!;
+    await expect(within(current).getByText('Waiting for tasks')).toBeVisible();
+    await expect(current).toHaveTextContent('Continues when all tasks are done or cancelled.');
+    await expect(
+      within(current).getByRole('button', { name: 'Return to Break the solution down…' }),
+    ).toBeVisible();
+    await expect(within(steps).getByText('Review the breakdown')).toBeVisible();
+    await expect(canvas.getByRole('button', { name: 'Execution history' })).toBeVisible();
   },
 };

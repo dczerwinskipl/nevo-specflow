@@ -7,7 +7,8 @@ import {
   specificationWorkflowProjection,
   taskWorkflowProjection,
 } from '../projections.stories-support';
-import { nextTransitions, outlineSteps, pathSoFar, returnHeld, whereNow } from './inspectorModel';
+import { outlineSteps, returnHeld, type InspectorStep } from './inspectorModel';
+import { stepperOf } from './stepperModel';
 
 const waiting = (): WorkflowActionProjection => ({
   ...specificationWorkflowProjection('waiting'),
@@ -17,57 +18,167 @@ const waiting = (): WorkflowActionProjection => ({
       { step: 'solution', title: 'Solution', kind: 'work', position: 1 },
       { step: 'breakdown', title: 'Breakdown', kind: 'work', position: 2 },
       { step: 'wait-for-tasks', title: 'Waiting for tasks', kind: 'wait', position: 3 },
-      { step: 'acceptance', title: 'Acceptance', kind: 'work', position: 4 },
+      { step: 'close', title: 'Close', kind: 'work', position: 4 },
     ],
     current: { step: 'wait-for-tasks', title: 'Waiting for tasks', position: 3 },
-    next: { step: 'acceptance', title: 'Acceptance', position: 4 },
+    next: { step: 'close', title: 'Close', position: 4 },
   },
 });
 
-const attempt = (sequence: number, step: string, stepTitle: string, number: number) =>
-  ({
-    kind: 'attempt',
-    sequence,
-    step,
-    stepTitle,
-    attempt: number,
-    startedAt: '2026-11-13T10:00:00Z',
-    actor: dominik,
-  }) as const;
+const at = (hour: number) => `2026-11-13T${String(hour).padStart(2, '0')}:00:00Z`;
 
-describe('the Workflow inspector model', () => {
-  it('places the waiting Specification in its outline and goes on by itself', () => {
+const finished = (
+  sequence: number,
+  step: string,
+  stepTitle: string,
+  attempt: number,
+  label: string,
+  to: { step: string; title: string },
+  result?: string,
+): WorkflowHistory['items'][number] => ({
+  kind: 'attempt',
+  sequence,
+  step,
+  stepTitle,
+  attempt,
+  startedAt: at(sequence),
+  endedAt: at(sequence + 1),
+  actor: dominik,
+  outcome: {
+    kind: 'transition',
+    transition: label,
+    artifacts: [],
+    ...(result ? { result } : {}),
+  },
+  transitionLabel: label,
+  transitionTarget: { kind: 'step', step: to.step, stepTitle: to.title },
+});
+
+const buildSteps: readonly InspectorStep[] = [
+  {
+    id: 'design',
+    title: 'Design',
+    transitions: [
+      { label: 'Design approved', to: { kind: 'step', id: 'implement', title: 'Implementation' } },
+    ],
+  },
+  { id: 'implement', title: 'Implementation', purpose: 'Build it.' },
+  {
+    id: 'review',
+    title: 'Review',
+    transitions: [
+      { label: 'Approved', to: { kind: 'end' } },
+      {
+        label: 'Changes requested',
+        result: 'fail',
+        to: { kind: 'step', id: 'implement', title: 'Implementation' },
+      },
+    ],
+  },
+];
+
+describe('the Workflow stepper', () => {
+  it('reads the waiting Specification: done steps, the wait with its Tasks, the rest to come', () => {
     const projection = waiting();
-    const steps = outlineSteps(projection.outline);
+    const history: WorkflowHistory = {
+      subject: { kind: 'specification', specId: SPEC },
+      items: [
+        finished(1, 'solution', 'Solution', 1, 'Solution ready', {
+          step: 'breakdown',
+          title: 'Breakdown',
+        }),
+        finished(2, 'breakdown', 'Breakdown', 1, 'Breakdown ready', {
+          step: 'wait-for-tasks',
+          title: 'Waiting for tasks',
+        }),
+        {
+          kind: 'attempt',
+          sequence: 3,
+          step: 'wait-for-tasks',
+          stepTitle: 'Waiting',
+          attempt: 1,
+          startedAt: at(3),
+        },
+      ],
+    };
 
-    expect(whereNow(projection, steps)).toMatchObject({
-      kind: 'step',
-      title: 'Waiting for tasks',
-      position: { index: 3, total: 4 },
-      wait: true,
-      upcoming: false,
-    });
-    expect(nextTransitions(projection)).toEqual([
-      { kind: 'automatic', to: 'Acceptance', openTasks: 4 },
+    const stepper = stepperOf(projection, outlineSteps(projection.outline), history);
+
+    expect(stepper.steps.map((step) => `${step.title}:${step.state}`)).toEqual([
+      'Solution:done',
+      'Breakdown:done',
+      'Waiting for tasks:current',
+      'Close:todo',
     ]);
+    expect(stepper.current).toEqual({ status: 'waiting', wait: { open: 4, total: 5 } });
+    expect(stepper.steps[0]?.attempts[0]?.end).toMatchObject({
+      kind: 'result',
+      result: { label: 'Solution ready', direction: 'next' },
+    });
+    // The wait's open attempt is where the run is, not a finished one.
+    expect(stepper.steps[2]?.attempts).toEqual([]);
     expect(returnHeld(projection, false)).toBeUndefined();
     expect(returnHeld(projection, true)).toBe('stale');
   });
 
-  it("lists the active Task step's results and says an ended run ended", () => {
-    const projection = taskWorkflowProjection('implement-gate');
+  it('keeps the rework loop: the reason it came back, its earlier attempt and Review ran before', () => {
+    const projection = taskWorkflowProjection('rework');
+    const history: WorkflowHistory = {
+      subject: { kind: 'task', specId: SPEC, taskId: TASK },
+      items: [
+        {
+          kind: 'attempt',
+          sequence: 4,
+          step: 'implement',
+          stepTitle: 'Implementation',
+          attempt: 2,
+          startedAt: at(5),
+          actor: dominik,
+        },
+        finished(
+          3,
+          'review',
+          'Review',
+          1,
+          'Changes requested',
+          { step: 'implement', title: 'Implementation' },
+          'fail',
+        ),
+        finished(2, 'implement', 'Implementation', 1, 'Ready for review', {
+          step: 'review',
+          title: 'Review',
+        }),
+        finished(1, 'design', 'Design', 1, 'Design approved', {
+          step: 'implement',
+          title: 'Implementation',
+        }),
+      ],
+    };
 
-    expect(whereNow(projection, [])).toMatchObject({ title: 'Implement', upcoming: false });
-    expect(nextTransitions(projection)).toEqual([
-      { kind: 'result', label: 'Ready for review', to: { kind: 'step', title: 'Review' } },
-    ]);
-    expect(whereNow(specificationWorkflowProjection('completed'), [])).toEqual({
-      kind: 'terminal',
-      outcome: 'completed',
+    const stepper = stepperOf(projection, buildSteps, history);
+    const [design, implement, review] = stepper.steps;
+
+    expect(design?.state).toBe('done');
+    expect(implement).toMatchObject({ state: 'current', purpose: 'Implementation of the change.' });
+    expect(implement?.attempts.map((attempt) => attempt.attempt)).toEqual([1]);
+    expect(stepper.current).toMatchObject({
+      status: 'working',
+      attempt: { number: 2 },
+      arrived: {
+        reason: 'Changes requested',
+        attention: true,
+        feedback: { step: 'review', attempt: 1 },
+      },
     });
+    expect(review?.state).toBe('todo');
+    expect(review?.attempts[0]?.end).toMatchObject({
+      kind: 'result',
+      result: { label: 'Changes requested', direction: 'back', attention: true },
+    });
+    expect(review?.results?.map((result) => result.direction)).toEqual(['end', 'back']);
   });
 
-  it('holds Return while a result is being committed', () => {
+  it('says why an attempt ran again after a return, and holds Return while work is committed', () => {
     const projection: WorkflowActionProjection = {
       ...taskWorkflowProjection('implement-gate'),
       attemptCommit: {
@@ -79,35 +190,46 @@ describe('the Workflow inspector model', () => {
         attemptId: 'attempt-design-1',
       },
     };
-
-    expect(returnHeld(projection, false)).toBe('attempt-commit');
-  });
-
-  it('numbers repeated steps, names returns and marks where the run is now', () => {
     const history: WorkflowHistory = {
       subject: { kind: 'task', specId: SPEC, taskId: TASK },
       items: [
-        attempt(4, 'implement', 'Implement', 2),
-        { kind: 'return', sequence: 3, at: '2026-11-13T11:00:00Z', to: 'design' },
-        attempt(2, 'implement', 'Implement', 1),
-        attempt(1, 'design', 'Design', 1),
+        finished(1, 'design', 'Design', 1, 'Design approved', {
+          step: 'implement',
+          title: 'Implementation',
+        }),
+        {
+          kind: 'attempt',
+          sequence: 2,
+          step: 'implement',
+          stepTitle: 'Implementation',
+          attempt: 1,
+          startedAt: at(2),
+          endedAt: at(3),
+          actor: dominik,
+          outcome: { kind: 'returned', to: 'design' },
+        },
+        finished(3, 'design', 'Design', 2, 'Design approved', {
+          step: 'implement',
+          title: 'Implementation',
+        }),
       ],
     };
-    const projection = taskWorkflowProjection('implement-gate');
-    const now = {
-      ...projection,
-      position: {
-        ...(projection.position as Extract<typeof projection.position, { kind: 'active' }>),
-        attempt: { number: 2, startedAt: '2026-11-13T12:00:00Z', actor: dominik },
-      },
-    } satisfies WorkflowActionProjection;
 
-    expect(
-      pathSoFar(history, now).map((entry) =>
-        entry.kind === 'return'
-          ? `returned to ${entry.to}`
-          : `${entry.title}${entry.attempt ? ` #${String(entry.attempt)}` : ''}${entry.current ? ' (now)' : ''}`,
-      ),
-    ).toEqual(['Design', 'Implement', 'returned to Design', 'Implement #2 (now)']);
+    const design = stepperOf(projection, buildSteps, history).steps[0];
+
+    expect(design?.attempts.map((attempt) => attempt.arrived)).toEqual([
+      undefined,
+      { kind: 'returned', from: 'Implementation' },
+    ]);
+    expect(returnHeld(projection, false)).toBe('attempt-commit');
+  });
+
+  it('lets the step the run is at stand alone when the definition could not be read', () => {
+    const stepper = stepperOf(taskWorkflowProjection('implement-gate'), undefined, undefined);
+
+    expect(stepper.steps.map((step) => step.state)).toEqual(['current']);
+    expect(stepperOf(specificationWorkflowProjection('completed'), [], undefined).terminal).toBe(
+      'completed',
+    );
   });
 });

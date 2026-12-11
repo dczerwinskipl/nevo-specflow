@@ -112,6 +112,8 @@ export function TaskSessionsSection({
             <SessionListRow
               key={item.sessionId}
               item={item}
+              // On the Task's own screen, "1 task" would only repeat the screen it is on.
+              ownTaskId={taskId}
               onOpen={(sessionId) =>
                 void navigate({
                   to: '/sessions/$sessionId',

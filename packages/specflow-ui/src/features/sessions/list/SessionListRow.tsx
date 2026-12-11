@@ -25,12 +25,17 @@ function agentOf(item: SessionListItem): SessionRowAgent {
 export function SessionListRow({
   item,
   onOpen,
+  ownTaskId,
 }: {
   readonly item: SessionListItem;
   readonly onOpen: (sessionId: string) => void;
+  /** The Task whose own screen lists the row: a Session of only that Task says no Task count. */
+  readonly ownTaskId?: string;
 }) {
   const { t, i18n } = useTranslation();
   const now = useNow();
+  const taskIds = item.association.kind === 'specification' ? item.association.taskIds : [];
+  const onlyOwnTask = ownTaskId !== undefined && taskIds.length === 1 && taskIds[0] === ownTaskId;
 
   return (
     <OperationalRow
@@ -43,8 +48,7 @@ export function SessionListRow({
           ...(item.agentStep ? { attempt: item.agentStep.attempt } : {}),
           lastActivityAt: item.lastActivityAt,
           agent: agentOf(item),
-          taskCount:
-            item.association.kind === 'specification' ? item.association.taskIds.length : 0,
+          taskCount: onlyOwnTask ? 0 : taskIds.length,
         },
         t,
         now,

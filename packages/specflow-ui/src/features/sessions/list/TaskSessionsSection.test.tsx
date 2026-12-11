@@ -76,6 +76,22 @@ describe("the Task screen's Sessions", () => {
     });
   });
 
+  it('does not repeat the Task it is on, only a Session that also works on other Tasks', async () => {
+    renderSection({
+      items: [
+        item(1),
+        {
+          ...item(2),
+          association: { kind: 'specification', specId: 'sso', taskIds: ['t-1', 't-2'] },
+        },
+      ],
+    });
+
+    expect(await screen.findByText('Session 1')).not.toBeNull();
+    expect(screen.queryByText(/^1 task$/)).toBeNull();
+    expect(screen.getByText('2 tasks')).not.toBeNull();
+  });
+
   it('says the Task has no Session yet and starts one with the Task', async () => {
     renderSection({ items: [] });
 

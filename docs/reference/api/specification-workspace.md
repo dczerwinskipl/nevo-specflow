@@ -27,6 +27,15 @@ The request, DTO and errors are defined in [OpenAPI](openapi.md), operation
 `getSpecsBySpecIdWorkspace`. Detailed Task and Document reads have their own endpoints
 and do not require first fetching this composite view.
 
+The Tasks section carries `recentResults` (`{ items, hasMore }`, at most 10, newest first): the
+completed results of the Specification and its Tasks for Last completed. Each item names its
+subject (Specification, or Task with id and title), step (id and title), attempt and `sequence`,
+`at`, the transition (id, label, recorded `result`), its `target` (the step with its title or the
+end; for a rejected result the attempt's own step), the decided confirmation (state, time,
+actor), the actor (agent provider, model, their titles and effort, or the person's `actorId`), an
+agent attempt's `sessionId` (omitted when the caller may not view the Session) and `hasFeedback`.
+Which records count and their order are stated in the composition document below.
+
 For identity, source selection, partial failures, authorization and freshness, see
 [Specification Workspace composition](../../architecture/runtime/specification-workspace-composition.md).
 For individual resources use [Task API](task-reads.md),

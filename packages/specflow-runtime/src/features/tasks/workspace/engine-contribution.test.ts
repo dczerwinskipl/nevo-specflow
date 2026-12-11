@@ -175,6 +175,45 @@ describe('overviewExecutionOf', () => {
   });
 });
 
+describe('overviewExecutionOf: the lead item', () => {
+  const listing = (attention: AttentionItem[]): SpecificationListing => ({
+    standing: { kind: 'step', state: 'waiting' },
+    tasks: { open: 2, total: 2, inProgress: 0, readyToStart: 1 },
+    attention,
+    taskTitles: new Map([['screen', 'Screen']]),
+    progress: { completed: 0, total: 2, cancelled: 0, ended: 0, onHold: 0 },
+    preparation: 'prepared',
+  });
+  const ready: AttentionItem = {
+    subject: { kind: 'specification', specId: 'spec' },
+    reason: 'owner-action',
+    actor: 'owner',
+    action: 'start-step',
+    message: 'Start Review.',
+  };
+  const blocked: AttentionItem = {
+    subject: { kind: 'task', specId: 'spec', taskId: 'screen' },
+    reason: 'context-unresolved',
+    actor: 'owner',
+    action: 'edit-context',
+    message: 'A context path is not found.',
+  };
+
+  it('leads with the first item the Overview shows as Needs you; the count stays all', () => {
+    const facts = overviewExecutionOf(listing([ready, blocked]));
+
+    expect(facts.attention).toBe(2);
+    expect(facts.firstAttention?.first).toMatchObject({ code: 'context-unresolved' });
+    expect(facts.firstAttention?.taskTitles).toEqual({ screen: 'Screen' });
+  });
+
+  it('leads with the first item when none needs a person', () => {
+    expect(overviewExecutionOf(listing([ready])).firstAttention?.first).toMatchObject({
+      code: 'owner-action',
+    });
+  });
+});
+
 describe('createEngineWorkspaceTasks', () => {
   const engineFailing = (error: Error): TaskEngine => ({
     openWorkflow: () => Promise.reject(error),

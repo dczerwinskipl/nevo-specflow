@@ -50,6 +50,19 @@ export function authorizeSessionReferences(
                     ? { ...visible, state: 'working' as const, needsOwner: false }
                     : visible;
                 }),
+                // The result stays; only the Session the caller may not view is not linked.
+                recentResults: {
+                  ...sections.tasks.data.recentResults,
+                  items: sections.tasks.data.recentResults.items.map((item) => {
+                    if (!item.sessionId || isAllowed(item.sessionId)) {
+                      return item;
+                    }
+
+                    const { sessionId: _hidden, ...visible } = item;
+
+                    return visible;
+                  }),
+                },
               },
             }
           : sections.tasks,

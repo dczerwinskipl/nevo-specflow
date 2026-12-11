@@ -47,7 +47,7 @@ export interface CurrentSpecSignalRecord {
 /** Where the Specification's workflow run stands (the Overview's Now position). */
 export type CurrentSpecWorkflowRecord = CurrentSpecWorkflow;
 
-/** The workflow's first attention item, the Overview's own record, with the Tasks it names. */
+/** The row's lead attention item, the Overview's own record, with the Tasks it names. */
 export type CurrentSpecAttentionRecord = NonNullable<CurrentSpecOverviewItem['attention']>;
 
 /** Why the Specification's workflow could not be read. */
@@ -61,7 +61,10 @@ export interface CurrentSpecRecord extends SpecOverviewRecord {
    * progress there is: the manifest has no status.
    */
   readonly workflow: CurrentSpecWorkflowRecord | null;
-  /** The workflow's first attention item as the Overview lists it; absent without one. */
+  /**
+   * The lead attention item: the first the Overview shows as Needs you, else the first item; absent
+   * without one.
+   */
   readonly attention?: CurrentSpecAttentionRecord;
   /** Present when `workflow` is `null` because the workflow could not be read. */
   readonly unreadable?: { readonly reason: CurrentSpecUnreadableReason };

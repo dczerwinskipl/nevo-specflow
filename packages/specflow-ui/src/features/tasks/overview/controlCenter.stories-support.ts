@@ -500,6 +500,7 @@ export async function controlCenterWorkspace(
         state: 'available',
         data: {
           activeWorks: [],
+          recentResults: { items: [], hasMore: false },
           groups: groups.map((group) => ({
             id: group.id,
             name: group.name,
@@ -631,20 +632,25 @@ const claude = {
   details: { provider: 'claude', model: 'Opus 5.5', archetype: 'reviewer' },
 };
 
-/** The Specification workflow's seven steps, as the outline names them. */
-const outlineStep = (position: number) =>
-  [
-    { step: 'requirements', title: 'Requirements' },
-    { step: 'specification', title: 'Specification' },
-    { step: 'solution', title: 'Solution' },
-    { step: 'breakdown', title: 'Break the solution down' },
-    { step: 'review-breakdown', title: 'Review the breakdown' },
-    { step: 'wait-for-tasks', title: 'Waiting for tasks' },
-    { step: 'close', title: 'Close' },
-  ].map((entry, index) => ({ ...entry, position: index + 1 }))[position - 1]!;
+/** The Specification workflow's seven steps, as the outline names them (one wait step). */
+const OUTLINE_STEPS = [
+  { step: 'requirements', title: 'Requirements' },
+  { step: 'specification', title: 'Specification' },
+  { step: 'solution', title: 'Solution' },
+  { step: 'breakdown', title: 'Break the solution down' },
+  { step: 'review-breakdown', title: 'Review the breakdown' },
+  { step: 'wait-for-tasks', title: 'Waiting for tasks' },
+  { step: 'close', title: 'Close' },
+].map((entry, index) => ({ ...entry, position: index + 1 }));
+
+const outlineStep = (position: number) => OUTLINE_STEPS[position - 1]!;
 
 const outlineAt = (position: number) => ({
   stepCount: 7,
+  steps: OUTLINE_STEPS.map((entry) => ({
+    ...entry,
+    kind: entry.step === 'wait-for-tasks' ? ('wait' as const) : ('work' as const),
+  })),
   current: outlineStep(position),
   ...(position < 7 ? { next: outlineStep(position + 1) } : {}),
 });

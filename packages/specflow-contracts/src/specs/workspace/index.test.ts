@@ -1,6 +1,6 @@
 import { Value } from 'typebox/value';
 import { describe, expect, it } from 'vitest';
-import { SpecificationWorkspaceResponseSchema } from './index';
+import { RecentResultsSchema, SpecificationWorkspaceResponseSchema } from './index';
 
 function workspace() {
   return {
@@ -23,6 +23,7 @@ function workspace() {
           attention: [],
           overview: { rows: [], compact: [] },
           activeWorks: [],
+          recentResults: { items: [], hasMore: false },
         },
       },
       documents: { state: 'unavailable', reason: 'not_implemented' },
@@ -150,5 +151,76 @@ describe('Specification Workspace Attention contract', () => {
         sections: { ...response.sections, sessions },
       }),
     ).toBe(true);
+  });
+});
+
+describe('Specification Workspace recent results', () => {
+  const agentResult = {
+    subject: { kind: 'task', taskId: 'api', taskTitle: 'API' },
+    step: { id: 'implement', title: 'Implement' },
+    attempt: 2,
+    sequence: 5,
+    at: '2026-12-01T12:00:00.000Z',
+    transition: { id: 'done', label: 'Ready for review', result: 'pass' },
+    target: { kind: 'step', step: { id: 'review', title: 'Review' } },
+    actor: { provider: 'claude', model: 'claude-opus-5-5', effort: 'high' },
+    sessionId: '00000000-0000-4000-8000-000000000001',
+    hasFeedback: false,
+  };
+  const personResult = {
+    subject: { kind: 'specification' },
+    step: { id: 'review', title: 'review' },
+    attempt: 1,
+    sequence: 3,
+    at: '2026-12-01T11:00:00.000Z',
+    transition: { id: 'approved' },
+    target: { kind: 'terminal', outcome: 'completed' },
+    confirmation: {
+      state: 'rejected',
+      at: '2026-12-01T11:00:00.000Z',
+      actor: { actorId: 'owner' },
+    },
+    actor: { actorId: 'owner' },
+    hasFeedback: true,
+  };
+
+  it('is required in the tasks section and carries agent and person results', () => {
+    const response = workspace();
+    expect(
+      Value.Check(SpecificationWorkspaceResponseSchema, {
+        ...response,
+        sections: {
+          ...response.sections,
+          tasks: {
+            state: 'available',
+            data: {
+              ...response.sections.tasks.data,
+              recentResults: { items: [agentResult, personResult], hasMore: true },
+            },
+          },
+        },
+      }),
+    ).toBe(true);
+
+    const { recentResults: _absent, ...without } = response.sections.tasks.data;
+    expect(
+      Value.Check(SpecificationWorkspaceResponseSchema, {
+        ...response,
+        sections: { ...response.sections, tasks: { state: 'available', data: without } },
+      }),
+    ).toBe(false);
+  });
+
+  it('is bounded to 10 items, closed, and always names the target', () => {
+    const check = (value: unknown) => Value.Check(RecentResultsSchema, value);
+    expect(check({ items: Array.from({ length: 10 }, () => agentResult), hasMore: true })).toBe(
+      true,
+    );
+    expect(check({ items: Array.from({ length: 11 }, () => agentResult), hasMore: true })).toBe(
+      false,
+    );
+    expect(check({ items: [{ ...agentResult, tone: 'success' }], hasMore: false })).toBe(false);
+    const { target: _target, ...untargeted } = agentResult;
+    expect(check({ items: [untargeted], hasMore: false })).toBe(false);
   });
 });

@@ -107,6 +107,25 @@ and contribute through narrow ports. Project mode never falls back to demo fixtu
   attempt's Session; a Session the caller may not view is not linked (and not said to wait). Turns
   are read per Task, in parallel (checkout-scoped claims, up to the project's concurrent agents);
   a person's attempt is not listed.
+- `recentResults` (`{ items, hasMore }`, at most **10** items) lists the newest completed results
+  of the Specification and every readable Task, composed by the Engine's record rule
+  (`recentResultsOf`) from the runs the same Engine reading already holds: no other store read, so
+  Last completed never disagrees with the rest of the section. An item is an attempt of a work
+  step that ended with a transition whose confirmation is absent, `confirmed` or `rejected`;
+  pending confirmations (a NOW row), wait-step attempts, `returned`, `abandoned` and
+  `taken-over` attempts and owner returns are not items. Order: `at` (the decision time when a
+  confirmation was decided, else the attempt's end) descending; ties: the Specification before
+  Tasks, then Task id ascending, then the run's `sequence` descending. Each item carries its
+  subject, step, attempt and sequence, the transition (id, label, recorded `result`; no tone),
+  its target (the step with its title or the end; for a rejection, the attempt's own step), the
+  decided confirmation, the actor (agent as recorded, or the person's actor id), the agent
+  attempt's Session and `hasFeedback`. While the pinned definition is missing or changed, titles
+  are step ids, the transition has no label and the target comes from the run's next record.
+  A Session the caller may not view is dropped from its item; the item stays.
+- The workspace makes **one** Engine reading per request whatever the Task count; the Overview's
+  10 s refresh therefore reads the Specification snapshot once for the workspace (plus once for
+  the Specification's workflow actions), and recent results add Runtime work but no snapshot
+  read. A Runtime test guards the one reading.
 - A busy lock or unreadable Task execution degrades only the Tasks section. Full Task reads,
   documents and revision/lease protocols live in their respective feature operations.
 

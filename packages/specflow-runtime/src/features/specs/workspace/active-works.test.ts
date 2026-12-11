@@ -34,6 +34,7 @@ const tasksSection = (
     attention,
     overview: { rows: [], compact: [] },
     activeWorks,
+    recentResults: { items: [], hasMore: false },
   },
 });
 

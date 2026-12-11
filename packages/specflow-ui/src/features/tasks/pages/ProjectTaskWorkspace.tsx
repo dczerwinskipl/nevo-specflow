@@ -149,7 +149,9 @@ function Workspace({
 
   return (
     <>
-      <AppWorkspace split="primary" labels={workspaceLabels}>
+      {/* Fills the width like the Overview: its Main + 320 px column reflow by container width, so
+          sizing to content would collapse them beside the history or the Workflow inspector. */}
+      <AppWorkspace split="primary" fit="available" labels={workspaceLabels}>
         <AppWorkspace.Primary
           back={back}
           header={

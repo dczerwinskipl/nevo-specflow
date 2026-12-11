@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import {
   isSessionNoteSource,
+  TASK_MAIN_DOCUMENT,
   TASK_STATUS_REASON_MAX_LENGTH,
   type AgentNoteRef,
 } from '@nevo/specflow-contracts/documents';
@@ -919,6 +920,45 @@ function renderRole(title: string, profile: ContextProfile): string[] {
 }
 
 /**
+ * The Task (#359): `task.md` is its scope and the agent reads it first; the summary is only its
+ * one-line label. `task.md` is named, never inlined (the brief carries references, not content):
+ * its path, revision and content state are those of the Task document at the path of the first Task
+ * context entry, where the Engine always puts the whole `task.md`.
+ */
+function renderTask(
+  task: NonNullable<StepContext['task']>,
+  agent: StepContext['agent'],
+  reads: ReturnType<typeof readsOf>,
+): string[] {
+  const main = agent?.taskContext?.entries[0];
+  const document =
+    main?.kind === 'task-document' && main.ref === TASK_MAIN_DOCUMENT.id && main.path !== undefined
+      ? agent?.documents.find((candidate) => candidate.path === main.path)
+      : undefined;
+  const where = document
+    ? `: \`${meaningfulLine(document.path, reads.stepContext)}\` (revision ${oneLine(document.revision)}, ${
+        document.templateOnly
+          ? 'initial content only: SpecFlow wrote it from the title and summary and nobody has written the scope yet'
+          : 'authored'
+      })`
+    : '';
+
+  return [
+    `Task: ${oneLine(task.title)} (type ${oneLine(task.type)})`,
+    `Scope: \`${TASK_MAIN_DOCUMENT.path}\` is this Task's scope, the source of truth for what to do and when it is done; read it first${where}. It is the first entry of the Task context.`,
+    ...(task.summary
+      ? [
+          `Summary: a one-line label of the Task, not its scope; where it and \`${TASK_MAIN_DOCUMENT.path}\` differ, \`${TASK_MAIN_DOCUMENT.path}\` applies.`,
+          untrusted('task.summary', task.summary, reads.stepContextJson),
+        ]
+      : []),
+    ...(task.typeInstructions
+      ? [untrusted('task.typeInstructions', task.typeInstructions, reads.stepContextJson)]
+      : []),
+  ];
+}
+
+/**
  * The rules. SpecFlow's own records (the Specification manifest, the run records under
  * `.execution/` and the Task records) are execution state the Engine writes and the attempt commit
  * takes (`isExecutionStatePath`, document commit policy), never the agent's declared work.
@@ -997,15 +1037,7 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
   }
 
   if (context.task) {
-    add('task', [
-      `Task: ${oneLine(context.task.title)} (type ${oneLine(context.task.type)})`,
-      ...(context.task.summary
-        ? [untrusted('task.summary', context.task.summary, reads.stepContextJson)]
-        : []),
-      ...(context.task.typeInstructions
-        ? [untrusted('task.typeInstructions', context.task.typeInstructions, reads.stepContextJson)]
-        : []),
-    ]);
+    add('task', renderTask(context.task, agent, reads));
   }
 
   if (context.dependencies?.length) {

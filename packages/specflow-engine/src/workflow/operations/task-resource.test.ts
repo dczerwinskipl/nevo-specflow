@@ -324,6 +324,34 @@ describe('creating and editing Tasks', () => {
     });
   });
 
+  it('names a refused entry by its position in the list sent, though task.md is read first (#359)', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    const created = await create(dependencies, 'web', {
+      context: [{ kind: 'path', path: 'packages/specflow-engine/src', required: false }],
+    });
+
+    await expect(
+      editTask(dependencies, {
+        specId: SPEC,
+        taskId: 'web',
+        expectedRevision: created.revision,
+        context: [
+          { kind: 'path', path: 'packages/specflow-engine/src', required: false },
+          { kind: 'specification-document', id: 'ux', required: true },
+          { kind: 'task-document', id: 'task', required: false },
+        ],
+        actor: owner,
+      }),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_TASK_CONTEXT_UNRESOLVED',
+      unresolved: [{ index: 1, key: 'specification-document:ux', reason: 'not-found' }],
+    });
+    // The stored list stays as written; only its reading puts task.md first.
+    expect(created.task.context).toEqual([
+      { kind: 'path', path: 'packages/specflow-engine/src', required: false },
+    ]);
+  });
+
   it('resolves context sections and refuses one that does not, naming the candidates', async () => {
     const dependencies = memoryDependencies(catalogue);
     // Anonymized from a dogfood breakdown: an architecture section and an API draft section.

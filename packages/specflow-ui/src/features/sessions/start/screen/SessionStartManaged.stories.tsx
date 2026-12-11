@@ -634,7 +634,7 @@ const longName =
 
 /**
  * English, with the longest statuses ("Incompatible version", "Check didn't finish") and a long
- * own name: every card keeps one line and 72 px, the name wraps nowhere it should not.
+ * own name: cards share the responsive header composition and equal heights; names stay readable.
  */
 export const ManagedLongNameAndStatusEn: Story = {
   decorators: [withLocale('en')],
@@ -661,12 +661,17 @@ export const ManagedLongNameAndStatusEn: Story = {
     await expect(canvas.getByText('Unavailable: Codex and Antigravity')).toBeVisible();
     await expect(canvas.getByRole('textbox', { name: /Session name/ })).toHaveValue(longName);
     await expect(canvas.queryByText(/without a message/)).toBeNull();
-    for (const card of within(canvas.getByRole('radiogroup', { name: 'Agent' })).getAllByRole(
-      'radio',
-    )) {
-      const label = card.closest('label');
-      await expect(Math.round(label?.getBoundingClientRect().height ?? 0)).toBe(72);
-    }
+    // Inline and stacked headers can differ in height; peers keep equal cards and touch targets.
+    await waitFor(
+      async () => {
+        const heights = within(canvas.getByRole('radiogroup', { name: 'Agent' }))
+          .getAllByRole('radio')
+          .map((card) => Math.round(card.closest('label')?.getBoundingClientRect().height ?? 0));
+        await expect(new Set(heights).size).toBe(1);
+        await expect(Math.min(...heights)).toBeGreaterThanOrEqual(44);
+      },
+      { timeout: 5000 },
+    );
 
     await expectNoHorizontalScroll();
   },

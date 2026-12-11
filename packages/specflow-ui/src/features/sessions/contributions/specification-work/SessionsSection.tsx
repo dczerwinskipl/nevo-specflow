@@ -72,9 +72,10 @@ function sessionStatus(session: SessionSummary, t: TFunction): SemanticSupportin
 }
 
 /**
- * Sessions on the Overview: the newest Sessions of the Specification by last activity, each the same row as in the Specification Sessions list (age, agent, Tasks and
- * its effective status). The shared section header holds the quiet "All sessions" link, so it never
- * outweighs the rows, and, when the start is offered, New session as its `+` add control.
+ * Sessions on the Overview: the newest Sessions of the Specification by last activity, each the
+ * same row as in the Specification Sessions list (age, agent, Tasks and its effective status). The
+ * shared section header holds the quiet "All sessions" link, so it never outweighs the rows, and,
+ * when the start is offered, New session as its `+` add control.
  */
 export function SessionsSection({
   sessions,

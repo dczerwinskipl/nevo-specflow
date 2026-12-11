@@ -847,8 +847,9 @@ were removed).
 The owner stopped scope expansion: the goal is only the UX of the Specification Overview and the
 Task Overview from dogfooding, within the boundary stated at the top.
 
-- **Removed:** the agent brief naming task.md as the scope, task.md forced first in a Task's
-  context and the "Always first" label change (former B5, U2); scope change protection and scope
+- **Removed:** the agent brief naming task.md as the scope and task.md forced first in a Task's
+  context (former B5, U2). The "Always first" label still goes: §6 replaces it with "Context paths
+  of this task, in order", a presentation change only. Also removed: scope change protection and scope
   readiness, including "accept initial content" and the New task scope field (former U6, U7, §6
   R2–R5). The [task-scope proposal](task-scope-proposal.md) and the
   [task-scope analysis](task-scope-analysis.md) stay as discovery records; the proposal is marked

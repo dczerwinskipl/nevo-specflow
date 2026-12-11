@@ -39,6 +39,10 @@ import { SPEC } from '../projections.stories-support';
 
 const sessionIdOf = (index: number) => `0193a5f2-6a1b-7c3d-8e4f-${String(index).padStart(12, '0')}`;
 
+/** When a Session was last active, for the Runtime's activity order. */
+const activityOf = (session: WorkspaceSession) =>
+  Date.parse(session.lastActivityAt ?? session.updatedAt ?? '') || 0;
+
 /** Activity `minutes` before the story renders (the list shows relative times). */
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
@@ -606,7 +610,10 @@ async function workspaceOf(scenario: Scenario): Promise<SpecificationWorkspaceRe
               ...sessions,
               data: {
                 ...sessions.data,
-                items: [...attemptSessions, ...sessions.data.items],
+                // The Runtime's order: the most recent activity first.
+                items: [...attemptSessions, ...sessions.data.items].sort(
+                  (a, b) => activityOf(b) - activityOf(a),
+                ),
                 // No Tasks yet (mock 17): nothing waits for the owner either.
                 attention: counts.noTasks ? [] : [...sessionAttention, ...sessions.data.attention],
               },

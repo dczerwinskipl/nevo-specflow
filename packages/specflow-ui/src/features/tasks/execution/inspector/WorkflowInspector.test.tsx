@@ -139,4 +139,20 @@ describe('the Workflow inspector', () => {
     expect(section('Path so far').textContent).toContain('could not be read');
     expect(section('All steps').textContent).toContain('Approved → ends the workflow');
   });
+
+  it('names a return to the step the run is at as starting it again', () => {
+    renderInspector({
+      taskId: TASK,
+      projection: taskWorkflowProjection('review-agent'),
+      steps: undefined,
+      history: undefined,
+      historyFailed: false,
+      stale: false,
+    });
+
+    const next = section('Can go next');
+    expect(next.textContent).toContain('starts Review again');
+    expect(next.textContent).not.toContain('back to Review');
+    expect(next.textContent).not.toContain('earlier step');
+  });
 });

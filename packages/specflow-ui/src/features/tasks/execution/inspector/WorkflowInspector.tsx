@@ -56,6 +56,9 @@ export function WorkflowInspector({
   const heldId = `${ids}-return-held`;
   const workflow = projection.workflow;
   const currentStepId = now?.kind === 'step' ? now.id : undefined;
+  const { position } = projection;
+  const runningStepId =
+    position.kind === 'active' || position.kind === 'waiting' ? position.step.id : undefined;
 
   const target = (to: InspectorTransitionTarget['to']) =>
     to.kind === 'step'
@@ -187,12 +190,24 @@ export function WorkflowInspector({
               <TransitionRow
                 key={`return-${candidate.step}`}
                 icon="undo"
-                title={t('workflowExecution.inspector.goesBack', {
-                  step: candidate.title || candidate.step,
-                })}
-                detail={t('workflowExecution.inspector.byYou', {
-                  label: candidate.label ?? t('workflowExecution.now.return'),
-                })}
+                // A return to the step the run is at starts it again: say so, never "back to"
+                // where it already is.
+                title={
+                  candidate.step === runningStepId
+                    ? t('workflowExecution.inspector.startsAgain', {
+                        step: candidate.title || candidate.step,
+                      })
+                    : t('workflowExecution.inspector.goesBack', {
+                        step: candidate.title || candidate.step,
+                      })
+                }
+                detail={
+                  candidate.step === runningStepId
+                    ? t('workflowExecution.inspector.restartDetail')
+                    : t('workflowExecution.inspector.byYou', {
+                        label: candidate.label ?? t('workflowExecution.now.return'),
+                      })
+                }
                 // One target: Return… on its row; several: one Return… under them (its dialog
                 // asks which).
                 action={returnTargets.length === 1 ? returnButton : undefined}

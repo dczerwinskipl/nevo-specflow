@@ -3806,7 +3806,9 @@
       "allSteps": "All steps",
       "waitStep": "waits for tasks",
       "stepsUnavailable": "The steps of this workflow could not be read.",
-      "unavailable": "The workflow could not be read."
+      "unavailable": "The workflow could not be read.",
+      "startsAgain": "starts {{step}} again",
+      "restartDetail": "A new attempt of the step it is at · when you choose it"
     }
   },
   "taskOverview": {

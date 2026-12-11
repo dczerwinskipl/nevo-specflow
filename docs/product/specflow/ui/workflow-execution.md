@@ -263,7 +263,8 @@ existing command. Four facts stay apart and the steps are never drawn as progres
   the result"), the wait step's own way on ("goes to Close", "Every task done or cancelled ·
   automatically · 4 tasks still open"), and each Return target ("back to Design", "· when you
   choose it") with **Return…**: on the row for one target, under the rows for several, opening the
-  Return dialog. When Return cannot be sent now it stays visible, disabled, with why under it: the
+  Return dialog. A return to the step the run is at restarts it and is named so ("starts Review
+  again", a new attempt of the step it is at), never "back to" where it already is. When Return cannot be sent now it stays visible, disabled, with why under it: the
   page could not be read again (stale), the agent's work is being committed, the agent is stopping,
   the agent's outcome is unknown, or a return is already requested.
 - **Path so far**: the executed history, oldest first; repeated steps with their attempt number,

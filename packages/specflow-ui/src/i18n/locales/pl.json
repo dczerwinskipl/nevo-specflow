@@ -3806,7 +3806,9 @@
       "allSteps": "Wszystkie kroki",
       "waitStep": "czeka na zadania",
       "stepsUnavailable": "Nie udało się odczytać kroków tego przepływu pracy.",
-      "unavailable": "Nie udało się odczytać przepływu pracy."
+      "unavailable": "Nie udało się odczytać przepływu pracy.",
+      "startsAgain": "zaczyna od nowa: {{step}}",
+      "restartDetail": "Nowa próba kroku, na którym jest · gdy to wybierzesz"
     }
   },
   "taskOverview": {

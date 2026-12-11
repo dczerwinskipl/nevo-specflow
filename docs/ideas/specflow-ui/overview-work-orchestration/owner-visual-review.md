@@ -171,3 +171,18 @@ Responsive priority: readability of content first, then compactness; actions sta
 while the layout looks natural, not at any cost. A never-started Task shows its type instead of a
 guessed first step (no contract extension for one label). No further scope; final renders of the
 production components follow the fixes.
+
+## Owner consistency corrections (2026-12-11)
+
+Principle: the same information has the same representation on every screen. Point corrections
+only, no further redesign. Next in its current form is accepted.
+
+1. Task screen NOW uses the same agent-work row as Specification NOW (spinner, "Agent working",
+   `provider · duration`, Open session primary, Stop agent in the operations menu).
+2. Tasks rows: a running Task and a Task ready to continue differ (icon and
+   `step · Agent working` vs `step · Ready to continue`), replacing the kind in that line.
+3. Next rows for fresh Tasks: no "· Ready to start"; the kind only.
+4. Depends on: the fixed-dependencies note moves to the edit affordance.
+5. Check the Task NOW step counter ("1 / 3" while Design is done).
+6. Task Last completed names the executor.
+7. One time format: the same moment never reads "5 min" in NOW and "6 minutes ago" in Sessions.

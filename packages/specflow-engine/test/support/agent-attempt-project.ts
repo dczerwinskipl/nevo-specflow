@@ -37,10 +37,7 @@ import {
   type WorkspaceExecutionIntent,
 } from '../../src/testing';
 import { readLedgerRecord } from '../../src/specs/durable';
-import {
-  SEED_BREAKDOWN_WORKFLOW,
-  SEED_DRAFTS_GATE,
-} from '../../src/workflow/operations/operations.test-support';
+import { withoutDraftsGate } from './definitions';
 import { setLocalAutoCommit } from './document-writes';
 import { commitStaged, createGitTestProject, git } from './git-project';
 
@@ -397,20 +394,6 @@ export async function ownerWritesOfHeldDocumentsRefused(spec: Spec, attemptId: s
   // Nothing was written, recorded or committed for the refused writes.
   expect({ dirty: dirty(), files: await files(), ledger: await ledger() }).toEqual(before);
   expect(git(root, 'rev-parse', 'HEAD')).toBe(head);
-}
-
-/**
- * The installed Breakdown without its drafts gate (#361): these cases finish the breakdown with a
- * Task list that creates its drafts, which that gate refuses. A case about the gate adds it back.
- */
-export async function withoutDraftsGate(project: string): Promise<void> {
-  const definition = join(project, '.nevo', 'definitions', SEED_BREAKDOWN_WORKFLOW);
-  const text = await readFile(definition, 'utf8');
-  if (!text.includes(SEED_DRAFTS_GATE)) {
-    throw new Error('The installed Breakdown does not declare the drafts gate.');
-  }
-
-  await writeFile(definition, text.replace(SEED_DRAFTS_GATE, ''));
 }
 
 /** A Specification archetype whose workflow has one step an agent may finish: it ends the run. */

@@ -19,6 +19,7 @@ import {
 import { manualCommit } from '../src/specs/documents/manual-commit';
 import { parseTaskIndex, parseTaskManifest } from '../src/tasks/resource/codec';
 import { validateTaskResources } from '../src/tasks/resource/validate';
+import { withoutDraftsGate } from './support/definitions';
 import { commitStaged, createGitTestProject, git } from './support/git-project';
 
 const roots: string[] = [];
@@ -69,6 +70,7 @@ it('holds back an index that carries another uncommitted Task registration, with
   roots.push(root);
   const engine = await bootstrapProjectHome(root);
   await installProjectDefinitions(engine);
+  await withoutDraftsGate(root);
   const spec = await createSpecificationForTesting(engine, {
     operationId: randomUUID(),
     title: 'Finish commit',

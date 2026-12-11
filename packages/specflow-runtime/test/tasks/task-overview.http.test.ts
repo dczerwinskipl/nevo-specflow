@@ -3,7 +3,7 @@
 // tools/dev/linux-test.sh.
 import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { mkdir, mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -64,6 +64,13 @@ async function project() {
   );
   const engine = await bootstrapProjectHome(root);
   await installDefinitionsForTesting(engine);
+  // The owner finishes the breakdown with a Task list that creates its drafts: without the
+  // Breakdown's drafts gate (#361), which refuses such a finish; it is not what this file tests.
+  const breakdown = join(root, '.nevo', 'definitions', 'workflow', 'specification-standard.yaml');
+  const text = await readFile(breakdown, 'utf8');
+  const gate = /^ {4}exitGates:\n {6}- id: draft-scopes\n(?: {8}.*\n)+/mu;
+  expect(text).toMatch(gate);
+  await writeFile(breakdown, text.replace(gate, ''));
 
   return { engine, root };
 }

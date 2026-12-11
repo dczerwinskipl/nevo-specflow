@@ -368,9 +368,10 @@ export function SpecificationWorkGroups({
 }
 
 /**
- * A Task that can start: its title, then one line `step · state` ("Design · Ready to start",
+ * A Task that can start: its title, then one line `step · state` ("Review · Ready to start",
  * "Implementation · Changes requested"), and Run with agent. A fresh Task's first step is not in the
- * Tasks list read: its type stands in its place.
+ * Tasks list read: its kind alone stands there ("Backend"); Next and the start mark already say it
+ * can start (owner, 2026-12-11).
  */
 function NextWorkRow({
   row,
@@ -393,7 +394,9 @@ function NextWorkRow({
     ? { text: t('workflowExecution.nowGrammar.creatingSession'), tone: 'info' as const }
     : label.kind === 'changes-requested'
       ? { text: t('workflowExecution.nowGrammar.changesRequested'), tone: 'attention' as const }
-      : t('workflowExecution.nowGrammar.readyToStart');
+      : label.kind === 'fresh'
+        ? undefined
+        : t('workflowExecution.nowGrammar.readyToStart');
 
   return (
     <NowRow

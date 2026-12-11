@@ -137,8 +137,8 @@ dashboard configuration). The Overview renders what the reads deliver.
     2026-12-11): a continuation "‹step› · Ready to start" (the step by its title from the
     Specification projection's Task types), or "‹step› · Changes requested" in the attention tone
     when the Task's newest result was a `fail` or a rejection (its feedback is the Task's history); a
-    fresh Task "‹type› · Ready to start" (the Engine's entry step of a Task not started is not in the
-    read). No attempt numbers, ids or descriptions. The count is every eligible Task; "View all ›"
+    fresh Task its kind alone, "Backend" (the Engine's entry step of a Task not started is not in
+    the read; Next and the start mark already say it can start). No attempt numbers, ids or descriptions. The count is every eligible Task; "View all ›"
     on the label line opens the Tasks page when more than 3 are eligible: filtered to Ready, or
     unfiltered when Next holds continuations (the Ready group does not list started Tasks). When the
     projection says an agent holds the checkout (`checkoutHold`, its agent working or its outcome unknown; the start command refuses as `checkout-busy`), every Run with

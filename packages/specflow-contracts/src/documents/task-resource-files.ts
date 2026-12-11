@@ -217,12 +217,14 @@ export function contextBudgetEntries(entries: readonly TaskContextEntry[]): numb
 
 /**
  * An explicit context list, stored or written: the budget, plus the whole `task.md` entry on top.
- * The schema bounds only the length; the budget itself is checked by the Engine
- * ({@link contextBudgetEntries}), which a schema cannot express.
+ * The schema bounds only the length; the Engine enforces the budget itself
+ * ({@link contextBudgetEntries}) on create, edit and every `task.yaml` read. It is not encoded here
+ * (`contains`/`maxContains`) because the Runtime's request validation (Fastify's default Ajv) is
+ * draft-07, which has no `maxContains`.
  */
 export const TaskContextListSchema = Type.Array(TaskContextEntrySchema, {
   maxItems: TASK_CONTEXT_LIST_MAX,
-  description: `At most ${String(TASK_CONTEXT_ENTRIES_MAX)} entries besides the whole-document task.md entry, which the effective context always holds and which may be listed on top of them.`,
+  description: `At most ${String(TASK_CONTEXT_ENTRIES_MAX)} entries besides the whole-document task.md entry, which the effective context always holds and which may be listed on top of them; the Engine enforces this budget.`,
 });
 
 export const TaskManifestFileSchema = closed({

@@ -393,6 +393,29 @@ describe('creating and editing Tasks', () => {
     });
   });
 
+  it('creates a Task with the full budget plus the whole task.md, and refuses one entry over it (#359)', async () => {
+    const dependencies = memoryDependencies(catalogue);
+    const others = Array.from({ length: TASK_CONTEXT_ENTRIES_MAX }, (_, index) => ({
+      kind: 'instructions' as const,
+      text: `Rule ${String(index)}.`,
+      required: true,
+    }));
+    const full = [{ kind: 'task-document' as const, id: 'task', required: true }, ...others];
+    const created = await create(dependencies, 'web', { context: full });
+    expect(created.task.context).toEqual(full);
+
+    await expect(
+      create(dependencies, 'api', {
+        context: [...others, { kind: 'instructions', text: 'One too many.', required: true }],
+      }),
+    ).rejects.toMatchObject({
+      code: 'WORKFLOW_INPUT_INVALID',
+      message: expect.stringContaining(
+        `51 entries besides the whole task.md; the budget is ${String(TASK_CONTEXT_ENTRIES_MAX)} entries`,
+      ) as string,
+    });
+  });
+
   it('resolves context sections and refuses one that does not, naming the candidates', async () => {
     const dependencies = memoryDependencies(catalogue);
     // Anonymized from a dogfood breakdown: an architecture section and an API draft section.

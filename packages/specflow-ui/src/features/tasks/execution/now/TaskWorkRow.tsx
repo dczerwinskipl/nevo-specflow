@@ -15,7 +15,11 @@ import {
 import type { ActiveWork, ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
 import { productIcons } from '../../../../shared/product-icons';
 import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
-import { formatRelativeTime, useNow } from '../../../../shared/operations/panel/relativeTime';
+import {
+  formatDuration,
+  formatRelativeTime,
+  useNow,
+} from '../../../../shared/operations/panel/relativeTime';
 import { personLabel } from '../presentation';
 import { useViewer } from '../useViewer';
 import { NowFacts, NowRow, nowToneText, runningMark, type NowMark } from './NowRows';
@@ -242,17 +246,10 @@ function useTimeText() {
   const { i18n } = useTranslation();
   const now = useNow();
 
-  return (work: ActiveWork) => {
-    const at = Date.parse(work.activityAt);
-    const minutes = Number.isNaN(at) ? 0 : Math.max(1, Math.floor((now - at) / 60_000));
-    const duration = new Intl.NumberFormat(i18n.language, {
-      style: 'unit',
-      unit: minutes < 60 ? 'minute' : 'hour',
-      unitDisplay: 'short',
-    }).format(minutes < 60 ? minutes : Math.round(minutes / 60));
-
-    return { duration, ago: formatRelativeTime(work.activityAt, now, i18n.language) ?? '' };
-  };
+  return (work: ActiveWork) => ({
+    duration: formatDuration(work.activityAt, now, i18n.language) ?? '',
+    ago: formatRelativeTime(work.activityAt, now, i18n.language) ?? '',
+  });
 }
 
 /** One Task's open attempt as a NOW row of the Specification: the Task opens; its state, its agent. */

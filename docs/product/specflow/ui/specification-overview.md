@@ -159,7 +159,8 @@ dashboard configuration). The Overview renders what the reads deliver.
   finished 12 minutes ago"); a running agent's names its tool instead of the state
   ("Implementation · Claude Code · 6 min": how long it runs, short; stopping too), never the model
   (the Session's detail). A moment (asked, finished, stopped, started) is the one relative-time
-  formatter of the Sessions list, so both never round apart. The row's content keeps 12rem: when
+  formatter of the Sessions list, and a running time ("6 min") uses its units and rounding, so a
+  start that reads "6 minutes ago" in Sessions never lasts "5 min" in NOW. The row's content keeps 12rem: when
   the title and that line would get less beside the commands, the commands move under it, so the
   title is never cut and the line stays one line where it fits.
 

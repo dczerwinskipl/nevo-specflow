@@ -7,7 +7,7 @@ import { useApplicationCollection } from '../../../../app/navigation/Application
 import { useRuntimeMode } from '../../../../app/useRuntimeMode';
 import { useRefreshFailed, useSpecificationWorkspace } from '../../../specs/read-model';
 import { NewTaskDialog } from '../../authoring/NewTaskDialog';
-import { useSpecificationActions } from '../../read-model';
+import { specificationActionsKey, useSpecificationActions } from '../../read-model';
 import { goToHeading } from '../goToHeading';
 import { AbandonSpecificationDialog } from './AbandonSpecificationDialog';
 import type { BlockerTask } from './BlockerGroups';
@@ -77,6 +77,7 @@ function ProjectSpecificationWorkflow({
   const projection = actions.data;
   const workspace = useSpecificationWorkspace(specId).data;
   const readStale = useRefreshFailed({
+    queryKey: specificationActionsKey(specId),
     isError: actions.isError,
     hasData: actions.data !== undefined,
     dataUpdatedAt: actions.dataUpdatedAt,

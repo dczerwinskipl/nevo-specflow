@@ -90,7 +90,13 @@ function SpecificationSurfaceConnected({
   const [refreshing, setRefreshing] = useState(false);
   const [ownFailedAt, setOwnFailedAt] = useState<number>();
   const refreshFailed = useRefreshFailed(
-    { isError, hasData: Boolean(data), dataUpdatedAt, errorUpdateCount },
+    {
+      queryKey: specificationKeys.detail(specId),
+      isError,
+      hasData: Boolean(data),
+      dataUpdatedAt,
+      errorUpdateCount,
+    },
     ownFailedAt,
   );
 

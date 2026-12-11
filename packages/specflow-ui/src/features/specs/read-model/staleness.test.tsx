@@ -1,5 +1,10 @@
 // @vitest-environment jsdom
-import { QueryClientProvider, useQuery } from '@tanstack/react-query';
+import {
+  defaultScheduler,
+  notifyManager,
+  QueryClientProvider,
+  useQuery,
+} from '@tanstack/react-query';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
@@ -9,6 +14,7 @@ import { useRefreshFailed } from './staleness';
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  notifyManager.setScheduler(defaultScheduler);
 });
 
 // T3 review M4: the Task page's projection is never polled, so a time rule made the first failed
@@ -30,6 +36,7 @@ it('stays fresh after one failed read of old data, is stale after two in a row, 
       return {
         read,
         stale: useRefreshFailed({
+          queryKey: ['staleness'],
           isError: read.isError,
           hasData: read.data !== undefined,
           dataUpdatedAt: read.dataUpdatedAt,
@@ -64,4 +71,60 @@ it('stays fresh after one failed read of old data, is stale after two in a row, 
   failing = true;
   await reread(3);
   expect(result.current.stale).toBe(false);
+});
+
+// T5 review B1: a good read and the next failure can reach React in one render (TanStack batches
+// observer notifications). The failure after the good read still counts as one, the next as two.
+it('counts a failure that reaches React in the same render as the good read before it', async () => {
+  let failing = false;
+  const client = createSpecFlowQueryClient();
+  const wrapper = ({ children }: { children: ReactNode }) => (
+    <QueryClientProvider client={client}>{children}</QueryClientProvider>
+  );
+  const { result } = renderHook(
+    () => {
+      const read = useQuery({
+        queryKey: ['staleness-batched'],
+        queryFn: () => (failing ? Promise.reject(new Error('down')) : Promise.resolve('read')),
+      });
+
+      return {
+        read,
+        stale: useRefreshFailed({
+          queryKey: ['staleness-batched'],
+          isError: read.isError,
+          hasData: read.data !== undefined,
+          dataUpdatedAt: read.dataUpdatedAt,
+          errorUpdateCount: read.errorUpdateCount,
+        }),
+      };
+    },
+    { wrapper },
+  );
+  await waitFor(() => expect(result.current.read.data).toBe('read'));
+  const reread = () => client.refetchQueries({ queryKey: ['staleness-batched'] });
+
+  failing = true;
+  await act(reread);
+  await waitFor(() => expect(result.current.read.errorUpdateCount).toBe(1));
+
+  // Hold the observer notifications: the good read and the next failure land together.
+  const held: (() => void)[] = [];
+  notifyManager.setScheduler((notify) => held.push(notify));
+  failing = false;
+  await reread();
+  failing = true;
+  await reread();
+  notifyManager.setScheduler(defaultScheduler);
+  act(() => {
+    held.splice(0).forEach((notify) => {
+      notify();
+    });
+  });
+  expect(result.current.read.errorUpdateCount).toBe(2);
+  expect(result.current.stale).toBe(false);
+
+  await act(reread);
+  await waitFor(() => expect(result.current.read.errorUpdateCount).toBe(3));
+  expect(result.current.stale).toBe(true);
 });

@@ -15,6 +15,7 @@ import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModule
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
 import { appI18n } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
+import { specificationKeys } from '../../specs/read-model/queries';
 import { installWorkspaceWidth } from '../../../test-support/workspaceWidth.test-support';
 import { fakeTaskAuthoringApi } from '../authoring/authoring.test-support';
 import { SPEC } from '../execution/projections.stories-support';
@@ -94,7 +95,10 @@ async function renderAt(
         retryAttemptCommit: vi.fn(),
         confirmResult: vi.fn(),
         takeOverAgentExecution: vi.fn(),
-        history: vi.fn(),
+        // An empty history: nothing completed yet (a read must never resolve to nothing).
+        history: vi.fn(() =>
+          Promise.resolve({ subject: { kind: 'specification' as const, specId: SPEC }, items: [] }),
+        ),
         rejectResult: vi.fn(),
         closePreview: vi.fn(),
         closeOccupancy: vi.fn(),
@@ -102,10 +106,9 @@ async function renderAt(
       },
     }),
   );
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={queryClient}>
       <UiModulesProvider modules={builtInUiModuleRegistry}>
         <RouterProvider router={router} />
       </UiModulesProvider>
@@ -115,7 +118,7 @@ async function renderAt(
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
-  return { router, start, projection, specificationActions };
+  return { router, start, projection, specificationActions, queryClient };
 }
 
 /** The NOW region: named by the wait step's title over the phase bar, else "Now". */
@@ -388,7 +391,7 @@ describe('Specification control center', () => {
           : read;
       };
 
-      await renderAt(`/specs/${SPEC}`, 'waiting', workspace);
+      const { queryClient } = await renderAt(`/specs/${SPEC}`, 'waiting', workspace);
       await screen.findByRole('region', { name: NOW_REGION });
       const tick = () =>
         act(async () => {
@@ -400,10 +403,14 @@ describe('Specification control center', () => {
       next = 'pending';
       await tick();
       expect(screen.queryByText('Refreshing…')).toBeNull();
+      // The released read lands before the next tick starts.
       await act(async () => {
         release();
         await Promise.resolve();
       });
+      await waitFor(() =>
+        expect(queryClient.getQueryState(specificationKeys.detail(SPEC))?.fetchStatus).toBe('idle'),
+      );
 
       // One failed tick (a blip, a 429) shows nothing; a second in a row says the data may be stale.
       next = 'fail';

@@ -1,4 +1,11 @@
-import { useState } from 'react';
+import {
+  hashKey,
+  useQueryClient,
+  type Query,
+  type QueryCache,
+  type QueryKey,
+} from '@tanstack/react-query';
+import { useCallback, useSyncExternalStore } from 'react';
 
 /**
  * How many reads in a row must fail after the last good one before a page says its data may be
@@ -32,6 +39,8 @@ export function refreshFailedOf(read: {
 
 /** The facts of a query read the stale rule needs (TanStack's own result fields). */
 export interface ReadFacts {
+  /** The query the facts come from: its failures count from its own last good read. */
+  readonly queryKey: QueryKey;
   readonly isError: boolean;
   readonly hasData: boolean;
   readonly dataUpdatedAt: number;
@@ -40,27 +49,60 @@ export interface ReadFacts {
 }
 
 /**
- * {@link refreshFailedOf} over a live query: counts the reads that failed since the last good one
- * (the query's failure count when it last read data is the baseline; a read failing when the page
- * mounts counts as one).
+ * The query's failure count when it last read data, per query instance. It is recorded when the
+ * query cache reports the good read, not when React renders it: a good read and the next failure
+ * can reach React in one render, and that failure must still count.
+ */
+const failuresAtLastGoodRead = new WeakMap<object, number>();
+
+function baselineOf(query: Query): number {
+  let baseline = failuresAtLastGoodRead.get(query);
+  if (baseline === undefined) {
+    // First seen here: a read failing right now counts as one.
+    baseline = query.state.errorUpdateCount - (query.state.status === 'error' ? 1 : 0);
+    failuresAtLastGoodRead.set(query, baseline);
+  }
+
+  return baseline;
+}
+
+function subscribeToGoodReads(cache: QueryCache, queryHash: string, onChange: () => void) {
+  return cache.subscribe((event) => {
+    if (
+      event.type === 'updated' &&
+      event.action.type === 'success' &&
+      event.query.queryHash === queryHash
+    ) {
+      failuresAtLastGoodRead.set(event.query, event.query.state.errorUpdateCount);
+      onChange();
+    }
+  });
+}
+
+/**
+ * {@link refreshFailedOf} over a live query: counts the reads that failed since the query's last
+ * good one (a read failing when the page first sees the query counts as one).
  */
 export function useRefreshFailed(read: ReadFacts, ownFailedAt?: number): boolean {
-  const [base, setBase] = useState(() => ({
-    at: read.dataUpdatedAt,
-    errors: read.errorUpdateCount - (read.isError ? 1 : 0),
-  }));
-  let current = base;
-  if (base.at !== read.dataUpdatedAt) {
-    // A good read landed: the failures count from here.
-    current = { at: read.dataUpdatedAt, errors: read.errorUpdateCount };
-    setBase(current);
-  }
+  const cache = useQueryClient().getQueryCache();
+  const queryHash = hashKey(read.queryKey);
+  const subscribe = useCallback(
+    (onChange: () => void) => subscribeToGoodReads(cache, queryHash, onChange),
+    [cache, queryHash],
+  );
+  const snapshot = () => {
+    const query = cache.get(queryHash);
+
+    return query ? baselineOf(query) : 0;
+  };
+
+  const baseline = useSyncExternalStore(subscribe, snapshot, snapshot);
 
   return refreshFailedOf({
     isError: read.isError,
     hasData: read.hasData,
     dataUpdatedAt: read.dataUpdatedAt,
-    consecutiveFailures: read.isError ? read.errorUpdateCount - current.errors : 0,
+    consecutiveFailures: read.isError ? Math.max(0, read.errorUpdateCount - baseline) : 0,
     ownFailedAt,
   });
 }

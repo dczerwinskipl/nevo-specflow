@@ -7,7 +7,7 @@ import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { createWorkspaceIntegrationApi } from '../../../../test-support/specs/workspace/api';
 import { STALE_AFTER_FAILURES, useRefreshFailed } from './staleness';
 import type { SpecificationApi } from './api';
-import { invalidateSpecificationWorkspace } from './queries';
+import { invalidateSpecificationWorkspace, specificationKeys } from './queries';
 import { useSpecificationWorkspace } from './useSpecificationWorkspace';
 
 afterEach(() => {
@@ -40,6 +40,7 @@ it('fails the re-reads of a loaded Workspace while the browser is offline, then 
       return {
         ...read,
         stale: useRefreshFailed({
+          queryKey: specificationKeys.detail('api-integration'),
           isError: read.isError,
           hasData: Boolean(read.data),
           dataUpdatedAt: read.dataUpdatedAt,

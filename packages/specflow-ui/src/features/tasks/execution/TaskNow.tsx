@@ -13,6 +13,7 @@ import { WorkflowNow } from './WorkflowNow';
 import type { FeedbackRef } from './feedback/feedbackRef';
 import { useRefreshFailed } from '../../specs/read-model';
 import { useTaskActions } from '../authoring/useTaskAuthoring';
+import { taskAuthoringKeys } from '../authoring/queries';
 import { useWorkflowHistory } from './agent/useWorkflowHistory';
 import { historyResultsOf } from './now/lastCompleted';
 import { NowLastCompleted } from './now/NowLastCompleted';
@@ -106,6 +107,7 @@ export function TaskNow({
   // (F6); one changes nothing.
   const read = useTaskActions(specId, taskId);
   const stale = useRefreshFailed({
+    queryKey: taskAuthoringKeys.taskActions(specId, taskId),
     isError: read.isError,
     hasData: read.data !== undefined,
     dataUpdatedAt: read.dataUpdatedAt,

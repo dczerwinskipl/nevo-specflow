@@ -2936,9 +2936,7 @@
       "handUnavailable": "Przekazanie agentowi nie jest teraz możliwe: {{why}}.",
       "personActs": "Ten krok wykonuje {{actor}}; możesz śledzić go tutaj.",
       "handoffCommittedAll": "Praca zatwierdzona",
-      "openSession": "Otwórz sesję",
       "sessionGone": "Sesja usunięta",
-      "agentWorking": "Pracuje od {{since}}",
       "activityAgentWorking": "Agent pracuje · {{step}}",
       "activityAgentStopping": "Zatrzymywanie agenta · {{step}}",
       "waitingForDependencies": "Czeka na zależności",
@@ -3342,22 +3340,11 @@
     },
     "agentAttempt": {
       "sessionFallback": "sesja agenta",
-      "stop": "Zatrzymaj agenta",
-      "stopping": "Zatrzymywanie…",
       "checkOutcome": "Sprawdź wynik",
       "continue": "Wznów agenta",
       "retryStart": "Spróbuj uruchomić ponownie",
       "line": {
-        "working": "Agent pracuje od {{since}}",
-        "stopping": "Zatrzymywanie agenta",
-        "unknown": "Wynik pracy agenta jest nieznany",
-        "sessionMissing": "Agent się nie uruchomił",
-        "stopped": "Agent zatrzymał się bez wyniku · {{at}}",
-        "refused": "Wynik agenta nie został przyjęty",
-        "applying": "Agent zaproponował wynik",
-        "returnRequested": "Zażądano powrotu · czekanie na zatrzymanie agenta",
-        "returnStopped": "Zażądano powrotu · agent się zatrzymał",
-        "waiting": "Agent pracuje od {{since}} · czeka na Ciebie"
+        "working": "Agent pracuje od {{since}}"
       },
       "stoppingNote": "Poproszono agenta o zatrzymanie. Krok {{step}} pozostaje zablokowany, dopóki SpecFlow nie zobaczy, że proces agenta się zakończył; wtedy można kontynuować lub wrócić.",
       "unknown": {

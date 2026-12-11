@@ -88,13 +88,22 @@ In reading order:
    min ago", "Ready to start", "Agent working" with the provider) and the main action on the right
    (the state keeps 12rem; when two actions would leave it less, they wrap under it); before the first start the header is the
    first step's title. Its Now has no Goal, no "Then" line and no "who acts" line. When an agent
-   holds the step, the quiet line is the **executor row** instead (`NowExecutor`, one piece for
-   every agent state): the provider's mark, the state of its work first in its tone (blue while it
-   works, yellow while it waits for you or stopped without a result, red when its outcome is
-   unknown), then the provider alone ("Claude Code"; never the raw model id), and **Open session**
-   as the text action. What acts on that attempt sits in the same group: **Stop agent** (or
-   **Stopping…**, **Stop again**; secondary, small), with no extra working note, so Stop reads as
-   stopping this agent's attempt in that Session (owner review, 2026-11-27). **Something
+   holds the step, the quiet line is the **agent-work row** instead (`NowExecutor`), the same row
+   as an open attempt on the Specification's NOW (`TaskWorkRow`, owner, 2026-12-11: the same
+   information has the same representation on every screen): the state's mark (the spinner while
+   it works), the state as the Specification's `activeWorks` names it, in its tone ("Agent
+   working", "Waiting for your answer", "Ready for your confirmation", "Interrupted, needs your
+   decision", "Stopping the agent", "The agent's outcome is unknown"), one line `tool · time`
+   ("Claude Code · 6 min", "Claude Code · asked 5 minutes ago"; never the model), and the commands
+   on the right, the attempt's whole action set (no second action row): working — **Open session**
+   (the primary), **Stop agent** in the row's ⋯ ("More for ‹task›"); waiting — **Answer the
+   question** (the Session), Stop agent (⋯); stopping — Open session; unknown — **Check outcome**,
+   Open session; ready for your confirmation — **Confirm**, **Reject**, the Session in the ⋯;
+   interrupted (stopped without a result, a refused result, a Session never started) —
+   **Resume agent** (or **Retry start**) and **Take over…**, the Session in the ⋯; a return that
+   waits — **Returning…** (disabled) or **Stop again**, then Open session. A result being applied
+   reads as the agent working, as on the Specification. The note under the block says what the
+   state means (why it stopped, what Confirm applies, why the return waits). **Something
    runs, the state line says so first**: while an agent works or is being stopped, or a person's
    attempt is in progress, the title leads with the in-progress status mark of every surface (the
    blue spinner of a Task "In progress" in a list or Depends on; a state mark, never an entity
@@ -174,8 +183,8 @@ In reading order:
 (Needs you / In progress / Next) are rows of one component: a state mark, the subject, one facts line
 "step · state · time", the agent's executor line and the row's commands beside it, each the existing
 operation. The subject's own step, on the Task page and on the Overview alike, is the Now block
-described here, not a row yet: its commands are the same operations, but its layout (executor group,
-note, action row) is the Now block's. Moving the Task page's Now to the row grammar is still open. At a ready step **Run with agent** is the
+described here; an agent's attempt in it is that same row (the agent-work row above), its state
+as the title because the step is the heading. At a ready step **Run with agent** is the
 main action when an agent may do the step, and **Start myself** (the manual start) stays beside it as
 the secondary: a missing default provider or model is chosen in the agent start dialog and never
 blocks the manual start. A held Task's **Resume task** is its Needs you row's command on the
@@ -707,34 +716,30 @@ The Now block reads the attempt again every few seconds while the agent works, i
 run, a return waits, its result is being applied, or Continue waits only for SpecFlow's first check
 of the provider after a restart.
 
-- **Working**: the title reads "Agent working · <step>" after the blue spinner; the executor row
-  names the agent and, under it, the attempt ("Attempt 2 · agent working since <time>", blue), with
-  **Open session** beside it and **Stop agent** (secondary, small, stop icon) under the state, then
-  "You don't need to do anything until it finishes.". Goal, "Done when" and the hand-off stay as for
-  a person's attempt; the viewer has no Finish step and the action row is empty. The ⋯ menu stays
-  when it holds an operation.
-  While the agent waits for you (a question or a permission), the title is the step without the
-  spinner, the state is yellow, Stop agent stays in the executor group and the action row holds
-  the way to answer in the Session.
-- **Stopping**: "Stopping the agent · <step>" with the spinner, "Attempt 2 · stopping the agent ·
-  <Session>", **Stopping…** (disabled, busy) in the executor group and an
+- **Working**: the agent-work row reads "Agent working" (blue, the spinner), "Claude Code ·
+  6 min", with **Open session** (the primary) and **Stop agent** in the row's ⋯. Goal, "Done when"
+  and the hand-off stay as for a person's attempt; the viewer has no Finish step and there is no
+  other action. The header's ⋯ menu stays when it holds an operation.
+  While the agent waits for you (a question or a permission), the row reads "Waiting for your
+  answer" (yellow, "asked … ago") with the way to answer in the Session as its primary and Stop
+  agent in its ⋯.
+- **Stopping**: the row reads "Stopping the agent" (neutral, the spinner) with Open session, and an
   info note with a spinning icon: the step stays locked until SpecFlow sees the agent's process has
   ended; then you can continue or return. It never says stopped before that proof. The ⋯ menu is
   gone and Return in the Workflow inspector waits, saying why.
 - **Return requested**: Return in the Workflow inspector during an agent attempt is a request. The Runtime stops the
-  agent and the step goes back only once its process is proven ended. Until then: "Attempt 2 ·
-  return requested · waiting for the agent to stop · <Session>", **Returning…** (disabled) and an
+  agent and the step goes back only once its process is proven ended. Until then the row reads
+  "Stopping the agent" with **Returning…** (disabled) and an
   info note: the step goes back to <target step> only once the agent's process has ended, so nothing
   it still writes is lost or mixed into the next attempt. The ⋯ menu is gone and the inspector's
   Return says a return is already requested. If stopping failed, an
   attention note says the agent may still be working and the return waits, with **Stop again** in
-  the executor group. Once
-  the agent has stopped, the line reads "return requested · the agent has stopped" and the note
-  says the return applies when you next act on this step (choose Return… in Workflow).
+  the row. Once the agent has stopped, the row reads "Interrupted, needs your decision" and the
+  note says the return applies when you next act on this step (choose Return… in Workflow).
   A refused return shows "The return to <target> was not applied: <reason> (<code>). The attempt
   stays as it is."
-- **Outcome unknown** (the agent's process may still run): "Attempt 2 · the agent's outcome is
-  unknown · <Session>", a danger note (alert): SpecFlow cannot tell whether the agent is still
+- **Outcome unknown** (the agent's process may still run): the row reads "The agent's outcome
+  is unknown" (red, "started … ago") with **Check outcome** and Open session, a danger note (alert): SpecFlow cannot tell whether the agent is still
   working; nothing can be saved in the checkout it works in until that is known (this
   specification's steps, documents and tasks, those of other specifications in the same checkout,
   and changes to the project's workflow definitions; specifications in their own worktrees go on);
@@ -761,13 +766,14 @@ Every other subject in the same checkout shows one note above its own content in
 
 ### After the agent stops
 
-- **Stopped without a result**: "Attempt 2 · the agent stopped without a result at <time> ·
-  <Session>"; an attention note "The agent stopped without proposing a result." with what Continue
+- **Stopped without a result**: the row reads "Interrupted, needs your decision" (yellow,
+  "stopped … ago"); an attention note "The agent stopped without proposing a result." with what Continue
   and Take over do; a quiet line "Kept so far: <documents as links> and N changed files. **See the
   attempt**", where a Task's documents are named with the Task's title ("Kept so far: Sign-in
   screen: task.md, screens.md; Audit log: task.md", since every Task has its own `task.md`; the
   titles come from the Specification's Tasks and the drafts the attempt produced, bare names only
-  when a title is not known). Actions **Continue** (main) and **Take over** (secondary); Return stays
+  when a title is not known). The row's **Resume agent** (main) and **Take over** (secondary), the
+  Session in its ⋯; Return stays
   in the Workflow inspector.
   **Continue** opens a small dialog "Continue <step>" whose description also names the session's
   work mode ("The agent works in the Auto mode.") when the provider lists it, with an optional
@@ -780,18 +786,21 @@ Every other subject in the same checkout shows one note above its own content in
   block as before and opens nothing. Closing the dialog while the Continue is sent, leaving the
   screen or switching to another subject opens nothing (the Continue itself still goes through).
   The Activity history lists each note under its attempt ("Your note for the agent: …").
-- **Did not start** (its Session could not be created): "Attempt 2 · the agent did not start"; an
+- **Did not start** (its Session could not be created): the row reads "Interrupted, needs your
+  decision"; an
   attention note says it has done nothing yet. The main action reads **Retry start** instead of
   Continue; a Retry start that went through opens the Session as Continue does, unless the owner left
   the screen or switched to another subject meanwhile.
-- **Result refused when it was applied**: "… the agent's result was not accepted"; a danger note
+- **Result refused when it was applied**: the row reads "Interrupted, needs your decision"; a
+  danger note
   (alert) "The agent proposed <result>, and SpecFlow did not accept it:" with one bullet per reason
   in plain words (a changed file the agent did not list; a file without a document type, "Give it a
   type or delete it"; a file SpecFlow wrote that was edited outside it; a Git repository inside the
   checkout; a condition not met; Tasks still open; otherwise the code), then what Continue and Take
   over do. Same actions.
-- **Being applied**: "Attempt 2 · the agent proposed a result"; an info note with a spinning icon
-  ("The agent proposed <result>. SpecFlow is applying it."); Continue is disabled.
+- **Being applied**: the row reads "Agent working" with Open session, as the Specification's row
+  says it; an info note with a spinning icon ("The agent proposed <result>. SpecFlow is applying
+  it."); Resume agent is not offered meanwhile.
 - **Continue refused, files changed since the agent stopped**: shown before the click: an attention
   note "The agent cannot continue: N files changed since it stopped." with the paths and "SpecFlow
   never counts someone else's edits as the agent's work. Undo these changes, or commit them
@@ -1138,7 +1147,8 @@ The attempt is finished and committed before the owner decides. The agent's Sess
 Confirm and Reject in its notice, with a preview of the result
 ([Continue from the agent's Session](#continue-from-the-agents-session)); this block keeps them.
 
-- "Waiting for your confirmation · the agent finished <time> · <Session>"; under the step's purpose
+- The agent-work row reads "Ready for your confirmation" (yellow, "Claude Code · finished … ago")
+  with **Confirm** (main) and **Reject**, the Session in its ⋯; under the step's purpose
   the agent's result in the Last hand-off component, labelled "The agent's result" (its result,
   the agent and the time on their own lines, what its commit holds, in the info tone, and View
   feedback, which opens the [Feedback view](#feedback) of that attempt), then an info note with what Confirm applies ("Confirming approves the 5 draft tasks
@@ -1147,7 +1157,7 @@ Confirm and Reject in its notice, with a preview of the result
   when it ends the run). When the owner wrote to the agent and it finished before getting some of
   it (`notDelivered`, ADR 0026 D23), an attention note lists those messages ("Not delivered to the
   agent before it finished:") with **Send back to the agent with Reject**, which opens Reject with
-  them as its feedback. Actions **Confirm** (main) and **Reject**.
+  them as its feedback.
 - **Confirm** applies the transition and its effects as the owner, an ordinary owner write. While the
   attempt commit is pending or has failed, **Confirm and Reject are both disabled** (a Reject would
   write the run into the agent's uncommitted work) and one note explains why for both in plain

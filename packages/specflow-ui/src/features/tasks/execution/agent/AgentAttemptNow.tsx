@@ -1,7 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Trans, useTranslation } from 'react-i18next';
 import { CircleStop } from 'lucide-react';
-import { Button, InlineNote, Typography, type StatusTone } from '@nevo/ui';
+import { Button, InlineNote, Typography } from '@nevo/ui';
+import type { ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
 import type {
   AgentAttemptView,
   AgentStepExecutionResult,
@@ -74,31 +75,6 @@ function waitingForOwnerOf(
   }
 
   return sessionStatus === 'attention' ? {} : undefined;
-}
-
-/** Opens the agent's Session where the owner answers it (only where a router exists). */
-function OpenSessionButton({
-  sessionId,
-  label,
-}: {
-  readonly sessionId: string;
-  readonly label: string;
-}) {
-  const openSession = useOpenSession();
-  // Navigation stays live on a stale page, but no command is the primary there.
-  const stale = useNowStale();
-  if (!openSession) {
-    return null;
-  }
-
-  return (
-    <Button
-      {...(stale ? { variant: 'secondary' as const } : {})}
-      onClick={() => openSession(sessionId)}
-    >
-      {label}
-    </Button>
-  );
 }
 
 /** What an agent's attempt (or its result waiting for the owner) adds to the Now block. */
@@ -351,7 +327,7 @@ function useAgentAttemptNowParts({
     }
   });
   // Confirm and Reject, the same in the agent's Session (its notice reuses this owner).
-  const confirmation = useResultConfirmation({ projection, commands });
+  const confirmation = useResultConfirmation({ projection, commands, size: 'sm' });
   /** When the owner opened the take-over dialog; `undefined` while it is closed. */
   const [takeOverOpenedAt, setTakeOverOpenedAt] = useState<number | undefined>();
   const setTakingOver = (open: boolean) => setTakeOverOpenedAt(open ? Date.now() : undefined);
@@ -372,38 +348,36 @@ function useAgentAttemptNowParts({
     };
   };
 
-  // Who works on the step and how its work stands: the shared executor row of the Now block.
-  const line = (
-    text: string,
+  // The Task, so the row's `⋯` is named after it ("More for ‹title›"), as on the Specification.
+  const subjectTitle = subject.taskId ? taskTitle(subject.taskId) : undefined;
+  // Who works on the step and how its work stands: the Specification NOW's agent-work row, its
+  // state named as the Specification's `activeWorks` names it (owner, 2026-12-11). The attempt's
+  // decisions are the row's commands, never a second action row.
+  const row = (
+    state: ActiveWorkState,
+    at: string,
     view: AgentAttemptView,
-    tone: StatusTone,
-    group: { readonly action?: ReactNode; readonly note?: ReactNode } = {},
+    options: Omit<
+      React.ComponentProps<typeof NowExecutor>,
+      'agent' | 'state' | 'at' | 'sessionId' | 'sessionGone' | 'subject' | 'primary'
+    > & { readonly primary?: boolean } = {},
   ) => (
     <NowExecutor
       agent={agentOf(view.provider, view.sessionId, view.model)}
-      state={text}
-      tone={tone}
+      state={state}
+      at={at}
       sessionId={view.sessionId}
       sessionGone={ownRefusal(view.continue) === 'session-gone'}
-      {...(group.action ? { action: group.action } : {})}
-      {...(group.note ? { note: group.note } : {})}
+      subject={subjectTitle}
+      {...options}
+      primary={options.primary ?? false}
     />
   );
-  // Stop acts on this agent's attempt in its Session: it sits in the executor group, never in the
-  // Now's action row (owner review, 2026-11-27).
-  const stopAction = (attemptId: string, label: string, pending = commands.stop.isPending) => (
-    <Button
-      variant="secondary"
-      size="sm"
-      leadingIcon={CircleStop}
-      onClick={() => commands.stop.mutate(attemptId)}
-      disabled={pending || stale}
-      {...staleReason}
-      aria-busy={pending}
-    >
-      {label}
-    </Button>
-  );
+  // Stop acts on this agent's attempt in its Session: the row's `⋯`, as on the Specification.
+  const stopOf = (attemptId: string) => ({
+    onPress: () => commands.stop.mutate(attemptId),
+    busy: commands.stop.isPending,
+  });
 
   if (position.kind === 'awaiting-confirmation' && confirmation) {
     const { attempt, proposal } = position;
@@ -416,6 +390,13 @@ function useAgentAttemptNowParts({
     const text = t('workflowExecution.confirmation.line', { at: finished });
     // A made commit is one line of the result; a running or failed one keeps its own note.
     const committedLine = commitLine(t, confirmationCommit);
+    const decisions = (
+      <>
+        {confirmation.confirm}
+        {confirmation.reject}
+      </>
+    );
+    const inRow = Boolean(sessionId && provider);
 
     return {
       executor:
@@ -425,9 +406,14 @@ function useAgentAttemptNowParts({
               ...agentOf(provider, sessionId),
               ...(attempt.actor.class === 'agent' ? agentOfActor(attempt.actor, titles) : {}),
             }}
-            state={text}
-            tone="attention"
+            state="awaiting-confirmation"
+            at={attempt.endedAt ?? attempt.startedAt}
             sessionId={sessionId}
+            // Confirm and Reject lead; the Session is the row's `⋯`.
+            sessionInMenu
+            actions={decisions}
+            primary={false}
+            subject={subjectTitle}
           />
         ) : (
           // No Session to name: the quiet position line, as for a person's attempt.
@@ -480,12 +466,8 @@ function useAgentAttemptNowParts({
           {failed ? <WorkflowRefusalAlert error={failed} /> : null}
         </div>
       ),
-      actions: (
-        <>
-          {confirmation.confirm}
-          {confirmation.reject}
-        </>
-      ),
+      // In the row when there is one; else the Now's action row.
+      actions: inRow ? false : decisions,
       dialogs: confirmation.dialog,
       keepsMenu: true,
       showHandoff: false,
@@ -551,18 +533,31 @@ function useAgentAttemptNowParts({
     const applies = returnRequest.appliesOn === 'next-action';
 
     return {
-      executor: line(
-        t(
-          applies
-            ? 'workflowExecution.agentAttempt.line.returnStopped'
-            : 'workflowExecution.agentAttempt.line.returnRequested',
-          { attempt },
-        ),
+      // Stopping for the return, as the Specification's row says it; once stopped, interrupted
+      // (the owner's next action applies the return). The note under the block says the return.
+      executor: row(
+        applies ? 'interrupted' : 'stopping',
+        applies ? (view.turn.endedAt ?? view.turn.boundAt) : view.turn.boundAt,
         view,
-        'neutral',
-        stopFailed
-          ? { action: stopAction(view.attemptId, t('workflowExecution.agentAttempt.stopAgain')) }
-          : {},
+        {
+          actions: stopFailed ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              leadingIcon={CircleStop}
+              onClick={() => commands.stop.mutate(view.attemptId)}
+              disabled={commands.stop.isPending || stale}
+              {...staleReason}
+              aria-busy={commands.stop.isPending}
+            >
+              {t('workflowExecution.agentAttempt.stopAgain')}
+            </Button>
+          ) : applies ? undefined : (
+            <Button variant="secondary" size="sm" disabled aria-busy>
+              {t('workflowExecution.agentAttempt.returning')}
+            </Button>
+          ),
+        },
       ),
       note: (
         <div className="grid gap-2">
@@ -583,14 +578,8 @@ function useAgentAttemptNowParts({
           {failed ? <WorkflowRefusalAlert error={failed} /> : null}
         </div>
       ),
-      // Stop again is in the executor group; the row offers nothing else while the return waits.
-      actions: stopFailed ? (
-        false
-      ) : applies ? undefined : (
-        <Button variant="secondary" disabled aria-busy>
-          {t('workflowExecution.agentAttempt.returning')}
-        </Button>
-      ),
+      // Stop again and Returning… are the row's; once the agent stopped the Now's actions return.
+      actions: stopFailed || !applies ? false : undefined,
       // Once the agent stopped, the owner's next action applies the return: Return in the Workflow
       // inspector, the ⋯ menu kept for the other operations.
       keepsMenu: applies,
@@ -605,16 +594,11 @@ function useAgentAttemptNowParts({
     const proposal = continuable.stage.stage === 'stopped' ? continuable.stage.proposal : undefined;
     const exit = position.exits.find((candidate) => candidate.id === proposal?.transition);
     const result = exit ? transitionLabel(exit) : proposal ? humanizeId(proposal.transition) : '';
-    const text = missing
-      ? t('workflowExecution.agentAttempt.line.sessionMissing', { attempt })
-      : proposal?.state === 'refused'
-        ? t('workflowExecution.agentAttempt.line.refused', { attempt })
-        : proposal?.state === 'pending'
-          ? t('workflowExecution.agentAttempt.line.applying', { attempt })
-          : t('workflowExecution.agentAttempt.line.stopped', {
-              attempt,
-              at: when(view.turn.endedAt ?? view.turn.boundAt, true),
-            });
+    // As the Specification's row names it: a result being applied is the agent still working;
+    // stopped, refused or never started is interrupted, its note under the block says which.
+    const applying = proposal?.state === 'pending';
+    const rowState: ActiveWorkState = applying ? 'working' : 'interrupted';
+    const rowAt = missing ? view.turn.boundAt : (view.turn.endedAt ?? view.turn.boundAt);
     const explanation = missing ? (
       <InlineNote tone="attention">
         <span className={STRONG}>{t('workflowExecution.agentAttempt.missing.title')}</span>{' '}
@@ -682,12 +666,61 @@ function useAgentAttemptNowParts({
       ) : null;
     const canTakeOver = view.takeOver.kind === 'available';
 
+    const resume = applying ? null : (
+      <Button
+        size="sm"
+        // Play: the agent resumes (as every agent start and resume).
+        leadingIcon="circle-play"
+        onClick={() => {
+          // A missing Turn is retried as it was; a Continue asks for an optional note first.
+          if (missing) {
+            commands.continueAttempt.mutate(sent);
+          } else {
+            commands.continueAttempt.reset();
+            setContinuingWithNote(true);
+          }
+        }}
+        // A shown refusal (the projection's or the one a Continue answered with) disables it.
+        {...(stale ? { variant: 'secondary' as const, ...staleReason } : {})}
+        disabled={shownRefusal !== undefined || continuing || stale}
+        aria-busy={continuing}
+      >
+        {continuing
+          ? t('workflowExecution.agent.submitting')
+          : missing
+            ? t('workflowExecution.agentAttempt.retryStart')
+            : t('workflowExecution.agentAttempt.continue')}
+      </Button>
+    );
+    const takeOver = canTakeOver ? (
+      <Button
+        size="sm"
+        variant="secondary"
+        onClick={() => setTakingOver(true)}
+        disabled={stale}
+        {...staleReason}
+      >
+        {t('workflowExecution.agentAttempt.takeOver')}
+      </Button>
+    ) : null;
+
     return {
-      executor: line(
-        text,
-        view,
-        missing ? 'danger' : proposal?.state === 'pending' ? 'info' : 'attention',
-      ),
+      // Resume agent (or Retry start) and Take over… lead the row; the Session is its `⋯`. While
+      // the result is applied, the row is the working agent's: Open session.
+      executor: row(rowState, rowAt, view, {
+        ...(resume || takeOver
+          ? {
+              actions: (
+                <>
+                  {resume}
+                  {takeOver}
+                </>
+              ),
+            }
+          : {}),
+        sessionInMenu: !applying,
+        primary: applying,
+      }),
       note: (
         <div className="grid gap-2">
           {explanation}
@@ -713,45 +746,7 @@ function useAgentAttemptNowParts({
           {failed && !answeredRefusal ? <WorkflowRefusalAlert error={failed} /> : null}
         </div>
       ),
-      actions: (
-        <>
-          <Button
-            // Play: the agent resumes (as every agent start and resume).
-            leadingIcon="circle-play"
-            onClick={() => {
-              // A missing Turn is retried as it was; a Continue asks for an optional note first.
-              if (missing) {
-                commands.continueAttempt.mutate(sent);
-              } else {
-                commands.continueAttempt.reset();
-                setContinuingWithNote(true);
-              }
-            }}
-            // A shown refusal (the projection's or the one a Continue answered with) disables it.
-            {...(stale ? { variant: 'secondary' as const, ...staleReason } : {})}
-            disabled={
-              shownRefusal !== undefined || continuing || proposal?.state === 'pending' || stale
-            }
-            aria-busy={continuing}
-          >
-            {continuing
-              ? t('workflowExecution.agent.submitting')
-              : missing
-                ? t('workflowExecution.agentAttempt.retryStart')
-                : t('workflowExecution.agentAttempt.continue')}
-          </Button>
-          {canTakeOver ? (
-            <Button
-              variant="secondary"
-              onClick={() => setTakingOver(true)}
-              disabled={stale}
-              {...staleReason}
-            >
-              {t('workflowExecution.agentAttempt.takeOver')}
-            </Button>
-          ) : null}
-        </>
-      ),
+      actions: false,
       dialogs: (
         <>
           <ContinueDialog
@@ -808,25 +803,16 @@ function useAgentAttemptNowParts({
       // A pending question or permission: the agent does nothing until the owner answers it, so
       // the note never says there is nothing to do (dogfood #189, N4).
       const waiting = waitingForOwnerOf(view, sessionFacts.status);
-      const stopButton = stopAction(
-        view.attemptId,
-        commands.stop.isPending
-          ? t('workflowExecution.agentAttempt.stopping')
-          : t('workflowExecution.agentAttempt.stop'),
-      );
       if (waiting && !failed) {
         const what = waiting.kind ?? 'input';
 
         return {
-          executor: line(
-            t('workflowExecution.agentAttempt.line.waiting', {
-              attempt,
-              since: when(view.turn.boundAt, true),
-            }),
-            view,
-            'attention',
-            { action: stopButton },
-          ),
+          // Answer the question opens the Session and leads; Stop agent is the row's `⋯`.
+          executor: row('waiting-for-owner', view.turn.boundAt, view, {
+            sessionLabel: t(`workflowExecution.agentAttempt.waiting.open.${what}`),
+            stop: stopOf(view.attemptId),
+            primary: !stale,
+          }),
           note: (
             <InlineNote tone="attention" role="status">
               <span className={STRONG}>
@@ -835,14 +821,7 @@ function useAgentAttemptNowParts({
               {t('workflowExecution.agentAttempt.waiting.body')}
             </InlineNote>
           ),
-          actions: (
-            <>
-              <OpenSessionButton
-                sessionId={view.sessionId}
-                label={t(`workflowExecution.agentAttempt.waiting.open.${what}`)}
-              />
-            </>
-          ),
+          actions: false,
           dialogs: null,
           keepsMenu: true,
           showHandoff: true,
@@ -850,18 +829,12 @@ function useAgentAttemptNowParts({
       }
 
       return {
-        executor: line(
-          t('workflowExecution.agentAttempt.line.working', {
-            attempt,
-            since: when(view.turn.boundAt, true),
-          }),
-          view,
-          // Blue is active (interaction-model.md "Visual conventions"), as the title's spinner.
-          'info',
-          { action: stopButton },
-        ),
+        // Open session leads (the owner's primary while the agent works); Stop agent is the `⋯`.
+        executor: row('working', view.turn.boundAt, view, {
+          stop: stopOf(view.attemptId),
+          primary: !stale,
+        }),
         note: failed ? <WorkflowRefusalAlert error={failed} /> : null,
-        // Stop is in the executor group; the row offers no other action while the agent works.
         actions: false,
         dialogs: null,
         keepsMenu: true,
@@ -872,14 +845,8 @@ function useAgentAttemptNowParts({
 
     case 'stopping':
       return {
-        executor: line(
-          t('workflowExecution.agentAttempt.line.stopping', { attempt }),
-          view,
-          'neutral',
-          {
-            action: stopAction(view.attemptId, t('workflowExecution.agentAttempt.stopping'), true),
-          },
-        ),
+        // As the Specification's row: Open session only while the stop is proven.
+        executor: row('stopping', view.turn.boundAt, view),
         note: (
           <InlineNote tone="info" icon="loader">
             {t('workflowExecution.agentAttempt.stoppingNote', { step: stepTitle })}
@@ -893,11 +860,29 @@ function useAgentAttemptNowParts({
       };
     case 'unknown':
       return {
-        executor: line(
-          t('workflowExecution.agentAttempt.line.unknown', { attempt }),
-          view,
-          'danger',
-        ),
+        // Check outcome and Open session, as the Specification's row; no primary while unknown.
+        executor: row('outcome-unknown', view.turn.boundAt, view, {
+          actions: (
+            <Button
+              size="sm"
+              variant="secondary"
+              leadingIcon="refresh"
+              onClick={() =>
+                commands.checkOutcome.mutate({
+                  sessionId: view.sessionId,
+                  turnId: view.turn.turnId,
+                })
+              }
+              disabled={commands.checkOutcome.isPending || stale}
+              {...staleReason}
+              aria-busy={commands.checkOutcome.isPending}
+            >
+              {commands.checkOutcome.isPending
+                ? t('workflowExecution.agent.checkingAgain')
+                : t('workflowExecution.agentAttempt.checkOutcome')}
+            </Button>
+          ),
+        }),
         note: (
           <div className="grid gap-2">
             <InlineNote tone="danger" role="alert">
@@ -907,23 +892,7 @@ function useAgentAttemptNowParts({
             {failed ? <WorkflowRefusalAlert error={failed} /> : null}
           </div>
         ),
-        actions: (
-          // No primary while an outcome is unknown (the primary rule): Check outcome is secondary.
-          <Button
-            variant="secondary"
-            leadingIcon="refresh"
-            onClick={() =>
-              commands.checkOutcome.mutate({ sessionId: view.sessionId, turnId: view.turn.turnId })
-            }
-            disabled={commands.checkOutcome.isPending || stale}
-            {...staleReason}
-            aria-busy={commands.checkOutcome.isPending}
-          >
-            {commands.checkOutcome.isPending
-              ? t('workflowExecution.agent.checkingAgain')
-              : t('workflowExecution.agentAttempt.checkOutcome')}
-          </Button>
-        ),
+        actions: false,
         dialogs: null,
         keepsMenu: false,
         showHandoff: true,

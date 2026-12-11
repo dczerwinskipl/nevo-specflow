@@ -150,32 +150,52 @@ function renderNow(
   };
 }
 
-/** The buttons in the executor group, beside the agent and its Session (Stop agent). */
-function executorActions(container: HTMLElement) {
-  const group = container.querySelector('[data-now-executor-action]');
-
-  return Array.from(group?.querySelectorAll('button') ?? []).map((button) => button.textContent);
-}
-
-/** The action row's buttons (the ⋯ menu is not part of it). */
+/**
+ * The buttons the owner sees for the attempt: the agent-work row's commands, then the Now's action
+ * row (the `⋯` menus are not part of it).
+ */
 function actions(container: HTMLElement) {
-  const row = container.querySelector('[data-slot="workflow-actions"]');
-
-  return Array.from(row?.querySelectorAll('button') ?? []).map((button) => button.textContent);
+  return Array.from(
+    container.querySelectorAll(
+      '[data-now-executor] [data-now-row-commands] button, [data-slot="workflow-actions"] button',
+    ),
+  )
+    .map((button) => button.textContent)
+    .filter(Boolean);
 }
+
+/** The agent-work row's `⋯` operations, opened (as on the Specification: Stop agent). */
+function rowMenu(container: HTMLElement) {
+  const trigger = container.querySelector(
+    '[data-now-executor] [data-now-row-commands] button[aria-label]',
+  );
+  if (!trigger) {
+    return [];
+  }
+
+  fireEvent.pointerDown(trigger, { button: 0, pointerType: 'mouse' });
+
+  return screen.queryAllByRole('menuitem').map((item) => item.textContent);
+}
+
+/** The agent-work row's state, as the Specification's NOW names it. */
+const rowState = (container: HTMLElement) =>
+  container.querySelector('[data-now-executor]')?.getAttribute('data-now-executor');
 
 describe('an agent working on a step', () => {
   it('stops the agent of the attempt the owner was shown', async () => {
     const stop = vi.fn(never);
     const { container } = renderNow('working', { stopAgentExecution: stop });
 
-    expect(screen.getByText(/Agent working since/)).toBeTruthy();
-    // Stop sits with the agent and its Session, not in the action row (owner, 2026-11-27).
-    expect(executorActions(container)).toEqual(['Stop agent']);
-    expect(actions(container)).toEqual([]);
+    // The Specification's agent-work row (owner, 2026-12-11): the state, Open session, and Stop
+    // agent in the row's ⋯.
+    expect(rowState(container)).toBe('working');
+    expect(screen.getByText('Agent working')).toBeTruthy();
+    expect(actions(container)).toEqual(['Open session']);
+    expect(rowMenu(container)).toEqual(['Stop agent']);
     expect(screen.queryByText("You don't need to do anything until it finishes.")).toBeNull();
     expect(container.querySelector('[data-now-active]')).not.toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Stop agent' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: 'Stop agent' }));
 
     await waitFor(() =>
       expect(stop).toHaveBeenCalledWith(
@@ -201,8 +221,9 @@ describe('an agent working on a step', () => {
 
     expect(screen.getByText(/The agent is waiting for you: it asks for permission/)).toBeTruthy();
     expect(screen.queryByText(/You don't need to do anything/)).toBeNull();
+    expect(rowState(container)).toBe('waiting-for-owner');
     expect(actions(container)).toEqual(['Answer the permission request']);
-    expect(executorActions(container)).toEqual(['Stop agent']);
+    expect(rowMenu(container)).toEqual(['Stop agent']);
     // The agent waits for the owner: nothing runs, so no in-progress mark.
     expect(container.querySelector('[data-now-active]')).toBeNull();
   });
@@ -211,10 +232,11 @@ describe('an agent working on a step', () => {
     const { container } = renderNow('stopping');
 
     expect(screen.getAllByText(/Stopping the agent/).length).toBeGreaterThan(0);
-    expect(executorActions(container)).toEqual(['Stopping…']);
-    expect(actions(container)).toEqual([]);
+    // As the Specification's row: Open session, no second Stop.
+    expect(rowState(container)).toBe('stopping');
+    expect(actions(container)).toEqual(['Open session']);
+    expect(rowMenu(container)).toEqual([]);
     expect(container.querySelector('[data-now-active]')).not.toBeNull();
-    expect(screen.getByRole('button', { name: 'Stopping…' }).hasAttribute('disabled')).toBe(true);
     expect(screen.queryByText(/stopped without/)).toBeNull();
   });
 
@@ -494,7 +516,8 @@ describe('a result that waits for the owner', () => {
     const confirmResult = vi.fn(() => Promise.resolve(settled as never));
     const { container } = renderNow('confirmation', { confirmResult });
 
-    expect(screen.getByText(/Waiting for your confirmation/)).toBeTruthy();
+    expect(rowState(container)).toBe('awaiting-confirmation');
+    expect(screen.getByText('Ready for your confirmation')).toBeTruthy();
     expect(screen.getByText('Tasks approved')).toBeTruthy();
     // The result's feedback is one View feedback away (the Feedback view), never previewed here.
     expect(screen.queryByText(/Five tasks cover the token exchange/)).toBeNull();
@@ -804,9 +827,9 @@ describe('a return that waits for the agent to stop', () => {
   it('says the step goes back only once the process has ended, and offers no action', () => {
     const { container } = renderNow('return-requested');
 
-    expect(screen.getByText(/Return requested · waiting for the agent to stop/)).toBeTruthy();
+    expect(rowState(container)).toBe('stopping');
     expect(screen.getByText(/only once its process has ended/)).toBeTruthy();
-    expect(actions(container)).toEqual(['Returning…']);
+    expect(actions(container)).toEqual(['Returning…', 'Open session']);
   });
 
   it('offers Stop again when the agent could not be stopped', async () => {
@@ -814,8 +837,7 @@ describe('a return that waits for the agent to stop', () => {
     const { container } = renderNow('return-stop-failed', { stopAgentExecution: stop });
 
     expect(screen.getByRole('alert').textContent).toContain('could not stop the agent');
-    expect(executorActions(container)).toEqual(['Stop again']);
-    expect(actions(container)).toEqual([]);
+    expect(actions(container)).toEqual(['Stop again', 'Open session']);
     fireEvent.click(screen.getByRole('button', { name: 'Stop again' }));
 
     await waitFor(() => expect(stop).toHaveBeenCalledOnce());
@@ -824,9 +846,10 @@ describe('a return that waits for the agent to stop', () => {
   it('keeps Return available in Workflow once the agent stopped, and offers no dead button', () => {
     const { container } = renderNow('return-next-action');
 
-    expect(screen.getByText(/the agent has stopped/)).toBeTruthy();
+    expect(rowState(container)).toBe('interrupted');
     expect(screen.getByText(/choose Return… in Workflow/)).toBeTruthy();
-    expect(actions(container)).toEqual([]);
+    // The agent stopped: its row offers its Session only.
+    expect(actions(container)).toEqual(['Open session']);
     // The inspector offers Return (spec §5.3); only a stop still waiting for proof holds it.
     expect(returnHeld(agentAttemptProjection('return-next-action'), false)).toBeUndefined();
     expect(returnHeld(agentAttemptProjection('return-requested'), false)).toBe('return-requested');
@@ -835,14 +858,14 @@ describe('a return that waits for the agent to stop', () => {
 
 describe('the Specification and the Task Now say an agent works the same way', () => {
   it.each([
-    ['working', ['Stop agent'], true],
-    ['stopping', ['Stopping…'], true],
-    ['return-stop-failed', ['Stop again'], false],
-  ] as const)('%s: one active mark and Stop beside the agent', (attempt, stop, active) => {
+    ['working', ['Open session'], ['Stop agent'], true],
+    ['stopping', ['Open session'], [], true],
+    ['return-stop-failed', ['Stop again', 'Open session'], [], false],
+  ] as const)('%s: one active mark and the same row', (attempt, buttons, menu, active) => {
     for (const specification of [false, true]) {
       const { container } = renderNow(attempt, {}, { specification });
-      expect(executorActions(container)).toEqual(stop);
-      expect(actions(container)).toEqual([]);
+      expect(actions(container)).toEqual(buttons);
+      expect(rowMenu(container)).toEqual(menu);
       expect(container.querySelector('[data-now-active]') !== null).toBe(active);
       cleanup();
     }
@@ -929,7 +952,7 @@ describe('taking over an agent that stopped', () => {
   it('is not offered while the agent works or its outcome is unknown', () => {
     const { container } = renderNow('unknown');
 
-    expect(actions(container)).toEqual(['Check outcome']);
+    expect(actions(container)).toEqual(['Check outcome', 'Open session']);
   });
 
   it('says the agent’s files stay uncommitted, then takes over the attempt it was shown', async () => {

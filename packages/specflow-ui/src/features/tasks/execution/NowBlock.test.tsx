@@ -614,15 +614,16 @@ describe('the shared Now composition', () => {
     const executor = document.querySelector<HTMLElement>('[data-now-executor]')!;
 
     // The tool names who works; the model is the Session's detail (owner, 2026-12-11).
-    expect(executor.querySelector('[data-agent-name]')?.textContent).toBe('Claude Code');
-    expect(executor.textContent).not.toContain('Opus 5.5');
-    // Blue is active: the state line and the title's in-progress mark.
-    expect(executor.querySelector('[data-now-executor-state="info"]')?.textContent).toMatch(
-      /^Working since /,
+    // The Specification NOW's agent-work row (owner, 2026-12-11): the state in the active tone,
+    // then `tool · time`.
+    expect(executor.querySelector('[data-now-row-state="info"]')?.textContent).toBe(
+      'Agent working',
     );
+    expect(executor.textContent).toMatch(/Claude Code · \d+ (min|hr|day)/);
+    expect(executor.textContent).not.toContain('Opus 5.5');
     expect(screen.getByText('Agent working · Break the solution down')).toBeTruthy();
     expect(document.querySelector('[data-now-active]')).not.toBeNull();
-    expect(within(executor).getByRole('link', { name: 'Open session' })).toBeTruthy();
+    expect(within(executor).getByRole('button', { name: 'Open session' })).toBeTruthy();
     // The executor replaces the quiet "started by" line: the agent is named once.
     expect(screen.queryByText(/started by/)).toBeNull();
   });

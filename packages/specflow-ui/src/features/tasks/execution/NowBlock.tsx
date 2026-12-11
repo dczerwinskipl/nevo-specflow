@@ -328,19 +328,17 @@ export function NowBlock({
       // An agent holds the step: the same executor row as its attempt's other states.
       if (!executor && position.attempt.actor.class === 'agent') {
         activity = 'agent-working';
-        const since = formatWhen(t, position.attempt.startedAt, i18n.language, {
-          timeOnlyToday: true,
-        });
         executor = (
           <NowExecutor
             agent={{
               ...agentOfActor(position.attempt.actor, titles),
               provider: position.attempt.actor.details.provider,
             }}
-            // No attempt number by default (owner, 2026-12-11): the Workflow panel has it.
-            state={t('workflowExecution.now.agentWorking', { since })}
-            tone="info"
+            // The agent-work row of the Specification's NOW (owner, 2026-12-11).
+            state="working"
+            at={position.attempt.startedAt}
             sessionId={position.attempt.actor.details.sessionId}
+            primary
           />
         );
       }

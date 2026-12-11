@@ -446,9 +446,9 @@ outcome is unknown, no button is primary and the disabled ones are secondary, ea
 sentence that says why (the page's stale notice, "Waits until ‹Task›'s outcome is known"). **A
 command never fails silently**: a refusal, or a state that moved on since the read, is said on the
 row or block that sent it, with where it can be done now. **Stop stays with the
-attempt**: Stop agent is a secondary, small button of the attempt's own row (its executor group on
-the subject's Now, its row on the Overview), never the page's action row, and it acts at once
-without a confirmation.
+attempt**: Stop agent is in the ⋯ of the attempt's own agent-work row (the same row on the
+subject's Now and on the Overview, owner 2026-12-11), never the page's action row, and it acts at
+once without a confirmation.
 
 **Page-level toggles.** A toggle that changes how the whole screen shows its content (Work
 history's **Show every operation**, a tool detail's **Wrap lines**) is an icon action in the
@@ -494,9 +494,8 @@ nested Show/Open in place.
 **One shared Now.** The Now block of a Specification and of a Task is one composition
 (`NowBlock`) of shared pieces: the state (the step, or an actionable readiness such as "Waiting for
 dependencies" with the lifecycle position as its quiet line, `ReadinessLine`), the progress
-(`StepProgress`, `TaskProgress`), the executor (`NowExecutor`: the agent's mark and name, the state
-of its work in its tone, Open session, and the action on that attempt with one short line under it:
-Stop agent) and the actions. While something runs (an agent works or is being stopped, a person's
+(`StepProgress`, `TaskProgress`), the agent-work row (`NowExecutor`, the Specification NOW's `TaskWorkRow`: the state's mark, the
+state in its tone, `tool · time`, and the attempt's commands with Stop agent in its ⋯) and the actions. While something runs (an agent works or is being stopped, a person's
 attempt is in progress) the state leads with the in-progress status mark of every surface, the
 blue spinner. There is no per-execution-kind component;
 actions and ownership come from the workflow projection.

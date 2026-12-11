@@ -2936,9 +2936,7 @@
       "handUnavailable": "Hand to agent cannot run now: {{why}}.",
       "personActs": "{{actor}} is doing this step; you can follow it here.",
       "handoffCommittedAll": "Work committed",
-      "openSession": "Open session",
       "sessionGone": "Session deleted",
-      "agentWorking": "Working since {{since}}",
       "activityAgentWorking": "Agent working · {{step}}",
       "activityAgentStopping": "Stopping the agent · {{step}}",
       "waitingForDependencies": "Waiting for dependencies",
@@ -3342,22 +3340,11 @@
     },
     "agentAttempt": {
       "sessionFallback": "the agent’s session",
-      "stop": "Stop agent",
-      "stopping": "Stopping…",
       "checkOutcome": "Check outcome",
       "continue": "Resume agent",
       "retryStart": "Retry start",
       "line": {
-        "working": "Agent working since {{since}}",
-        "stopping": "Stopping the agent",
-        "unknown": "The agent’s outcome is unknown",
-        "sessionMissing": "The agent did not start",
-        "stopped": "The agent stopped without a result · {{at}}",
-        "refused": "The agent’s result was not accepted",
-        "applying": "The agent proposed a result",
-        "returnRequested": "Return requested · waiting for the agent to stop",
-        "returnStopped": "Return requested · the agent has stopped",
-        "waiting": "Agent working since {{since}} · waiting for you"
+        "working": "Agent working since {{since}}"
       },
       "stoppingNote": "Asked the agent to stop. {{step}} stays locked until SpecFlow sees its process has ended; then you can continue or return.",
       "unknown": {

@@ -14,7 +14,7 @@ import {
 } from '@nevo/ui';
 import type { ActiveWork, ActiveWorkState } from '@nevo/specflow-contracts/specs/workspace';
 import { productIcons } from '../../../../shared/product-icons';
-import { agentNameParts } from '../../../../shared/agents/agentDisplayName';
+import { agentNameParts, type AgentNameSource } from '../../../../shared/agents/agentDisplayName';
 import {
   formatDuration,
   formatRelativeTime,
@@ -246,24 +246,37 @@ function useTimeText() {
   const { i18n } = useTranslation();
   const now = useNow();
 
-  return (work: ActiveWork) => ({
+  return (work: Pick<ActiveWork, 'activityAt'>) => ({
     duration: formatDuration(work.activityAt, now, i18n.language) ?? '',
     ago: formatRelativeTime(work.activityAt, now, i18n.language) ?? '',
   });
 }
 
-/** One Task's open attempt as a NOW row of the Specification: the Task opens; its state, its agent. */
+/** What an agent-work row reads: an `activeWorks` entry, or the Task's own attempt in its terms. */
+export type WorkRowSource = Pick<ActiveWork, 'state' | 'activityAt' | 'step' | 'taskTitle'> & {
+  readonly actor: ActiveWork['actor'] | (AgentNameSource & { readonly provider: string });
+};
+
+/**
+ * One Task's open attempt as a NOW row: the one agent-work row of both screens (owner, 2026-12-11).
+ * On the Specification the Task is the row's link and its line `step · state · time` (a running
+ * agent names its tool instead of the state). On the Task's own NOW (`own`, the step is the
+ * heading) the state leads in its tone and the line is `tool · time` ("Agent working", "Claude
+ * Code · 6 min"). The commands are the caller's.
+ */
 export function TaskWorkRow({
   work,
+  own = false,
   href,
   onOpenTask,
   commands,
   detail,
   notice,
 }: {
-  readonly work: ActiveWork;
-  readonly href: string;
-  readonly onOpenTask: () => void;
+  readonly work: WorkRowSource;
+  readonly own?: boolean;
+  readonly href?: string;
+  readonly onOpenTask?: () => void;
   readonly commands: ReactNode;
   /** One sentence under the facts (what an unknown outcome holds). */
   readonly detail?: ReactNode;
@@ -280,6 +293,7 @@ export function TaskWorkRow({
       : t('workflowExecution.now.activeWorks.personWorking', { actor: person });
   const time = t(`workflowExecution.now.activeWorks.time.${work.state}`, timeOf(work));
   const agent = 'actorId' in work.actor ? undefined : work.actor;
+  const tool = agent ? agentNameParts(agent).provider : undefined;
   // Agent working is what the In progress group already says: the provider names who works.
   const running = work.state === 'working';
 
@@ -287,21 +301,22 @@ export function TaskWorkRow({
     <NowRow
       data={work.state}
       mark={look.mark}
-      title={work.taskTitle}
-      open={{ href, onOpen: onOpenTask }}
+      title={own ? state : work.taskTitle}
+      {...(own ? { titleTone: look.tone } : {})}
+      {...(!own && href && onOpenTask ? { open: { href, onOpen: onOpenTask } } : {})}
       facts={
         <NowFacts
-          parts={[
-            work.step.title,
-            // One line (owner, 2026-12-11): a running attempt names its tool (never the model, the
-            // Session's detail), any other state names itself.
-            running
-              ? agent
-                ? agentNameParts(agent).provider
-                : undefined
-              : { text: state, tone: look.tone },
-            time,
-          ]}
+          parts={
+            own
+              ? [tool, time]
+              : [
+                  work.step.title,
+                  // One line (owner, 2026-12-11): a running attempt names its tool (never the
+                  // model, the Session's detail), any other state names itself.
+                  running ? tool : { text: state, tone: look.tone },
+                  time,
+                ]
+          }
         />
       }
       detail={detail}

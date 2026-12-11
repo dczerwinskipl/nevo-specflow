@@ -57,10 +57,19 @@ describe('Session row facts', () => {
     );
     expect(text(several)).toEqual(['3 zadania', 'Opus 4.1', '5 minut temu']);
     expect(several[0]).toMatchObject({ accessibleText: 'Powiązana z 3 zadaniami' });
-    // A Task's own screen implies the Task: the agent and the age, in the same order.
+    // A Task's own screen implies the Task: a Session of just this Task gives the agent and the age.
     expect(
-      text(sessionRowFacts({ lastActivityAt, agent: claude, taskCount: 3 }, pl, now, 'pl')),
+      text(sessionRowFacts({ lastActivityAt, agent: claude, taskCount: 1 }, pl, now, 'pl')),
     ).toEqual(['Opus 4.1', '5 minut temu']);
+    // One linked to several Tasks still says how many there, with its accessible text.
+    const ownSeveral = sessionRowFacts(
+      { lastActivityAt, agent: claude, taskCount: 3 },
+      pl,
+      now,
+      'pl',
+    );
+    expect(text(ownSeveral)).toEqual(['3 zadania', 'Opus 4.1', '5 minut temu']);
+    expect(ownSeveral[0]).toMatchObject({ accessibleText: 'Powiązana z 3 zadaniami' });
     expect(sessionRowFacts({ agent: undefined, kind: 'Doraźna' }, pl, now, 'pl')).toEqual([
       'Doraźna',
     ]);

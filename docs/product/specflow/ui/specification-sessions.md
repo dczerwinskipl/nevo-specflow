@@ -110,7 +110,9 @@ muted. Status is always text; colour and icon only repeat it.
   Sessions section's row fields: the newest four by last activity, **All sessions** and **New session** in its header.
 - The **Sessions** section of the [Task screen](workflow-execution.md#full-task-specsspecidtaskstaskid)
   renders this list's row from the list read filtered to the Task (`taskId`, `order=activity`, ten
-  rows). The Task is implied there: no kind fact (the agent, then the age, as in every list), and an agent step Session is named by its step
+  rows). The Task is implied there: no kind fact for a Session of just this Task (the agent, then the
+  age, as in every list), while one linked to several Tasks still says **3 tasks** (read as
+  **Associated with 3 tasks**), and an agent step Session is named by its step
   and attempt ("Implementation · attempt 2") unless the owner gave it a title. **All sessions** only when the read has
   more, opening this list with the Task filter; **New session** creates the Session with the Task
   (`taskIds`), and the start form says so before Start ("The session is created for the task

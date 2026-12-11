@@ -161,7 +161,7 @@ export function ChoiceTile({
             <span
               id={titleId}
               className={cn(
-                'min-w-0 truncate text-title-md',
+                'min-w-0 max-w-full truncate text-title-md',
                 unavailable ? 'text-content-secondary' : 'text-content-primary',
               )}
             >

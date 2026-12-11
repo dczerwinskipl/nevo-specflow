@@ -27,7 +27,7 @@ import {
   FinishTasksOpenNote,
   stillOpenAfterFinish,
 } from './FinishTasksOpen';
-import { GateList, type GateAction } from './GateList';
+import { GateList, type GateAction, type GateTaskLink } from './GateList';
 import { transitionLabel } from './presentation';
 import { workflowRefusalOf } from './refusal';
 import { WorkflowRefusalAlert } from './WorkflowRefusalAlert';
@@ -67,6 +67,8 @@ export interface FinishStepDialogProps {
   readonly artifactOptions: readonly ArtifactOption[];
   readonly gateActionFor?: (gate: GateStatus) => GateAction | undefined;
   readonly gateDocument?: (gate: GateStatus) => string | undefined;
+  /** Opens a draft Task an unmet `drafts` gate names (the draft is kept, as for a gate action). */
+  readonly gateTask?: GateTaskLink;
   /** The step produces Tasks: its own earlier drafts are listed; Tasks made by hand stay. */
   readonly producesTasks: boolean;
   readonly pending: boolean;
@@ -98,6 +100,7 @@ export function FinishStepDialog({
   artifactOptions,
   gateActionFor,
   gateDocument,
+  gateTask,
   producesTasks,
   pending,
   error,
@@ -254,6 +257,7 @@ export function FinishStepDialog({
                   })}
                   actionFor={gateActionFor}
                   {...(gateDocument ? { documentFor: gateDocument } : {})}
+                  {...(gateTask ? { taskLink: gateTask } : {})}
                 />
                 {gatesUnmet ? (
                   <Typography as="p" variant="body-sm" className="text-content-secondary">

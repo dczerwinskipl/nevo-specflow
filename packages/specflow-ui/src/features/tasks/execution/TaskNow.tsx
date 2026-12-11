@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next';
 import { Button } from '@nevo/ui';
 import type { TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
 import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
-import { useTaskDocumentOperations } from '../authoring/documents/useTaskDocumentOperations';
+import { useTaskDocumentOperations } from '../authoring/useTaskDocumentOperations';
 import { RefusalAlert } from '../authoring/RefusalAlert';
 import type { GateAction } from './GateList';
 import { goToHeading } from './goToHeading';

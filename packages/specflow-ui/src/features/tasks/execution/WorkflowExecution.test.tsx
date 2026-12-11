@@ -16,6 +16,7 @@ import type { WorkflowExecutionApi } from './api';
 import {
   SPEC,
   TASK,
+  breakdownWithDraftsGate,
   closeBlockers,
   dominik,
   specificationWorkflowProjection,
@@ -24,6 +25,7 @@ import {
 } from './projections.stories-support';
 import { AbandonSpecificationDialog } from './specification/AbandonSpecificationDialog';
 import { CloseSpecificationDialog } from './specification/CloseSpecificationDialog';
+import { draftsGateFix } from './presentation';
 import { WorkflowNow } from './WorkflowNow';
 
 afterEach(cleanup);
@@ -1117,6 +1119,130 @@ describe('manual workflow execution', () => {
         .getAllByRole('button')
         .map((button) => button.textContent),
     ).toEqual(['Create note', 'Finish step']);
+  });
+
+  describe("the breakdown's drafts gate", () => {
+    const i18n = createSpecFlowI18n('en');
+    const renderDrafts = (failing: number) => {
+      const onOpen = vi.fn();
+      const onNewTask = vi.fn();
+      renderWith(
+        <WorkflowNow
+          subject={{ specId: SPEC }}
+          projection={breakdownWithDraftsGate(failing)}
+          headingId="now"
+          links={{ tasks: vi.fn() }}
+          artifactOptions={[]}
+          // As the Specification's Now builds it: the fix opens the first failing draft.
+          gateAction={(gate) => {
+            const fix = draftsGateFix(i18n.t, gate);
+
+            return fix
+              ? {
+                  ...fix,
+                  onSelect: () => {
+                    onOpen(fix.taskId);
+                  },
+                }
+              : undefined;
+          }}
+          gateTask={{ href: (taskId) => `/tasks/${taskId}`, onOpen }}
+          specification={{ specId: SPEC, onNewTask }}
+        />,
+      );
+
+      return { onOpen, onNewTask };
+    };
+
+    // The DS Button's variant, from its recipe's fill.
+    const variantOf = (button: HTMLElement) =>
+      button.classList.contains('bg-action-primary')
+        ? 'primary'
+        : button.classList.contains('bg-action-secondary')
+          ? 'secondary'
+          : 'ghost';
+
+    const actionRow = () =>
+      within(document.querySelector<HTMLElement>('[data-slot="workflow-actions"]')!)
+        .getAllByRole('button')
+        .map((button) => [button.textContent, variantOf(button)]);
+
+    it('makes opening the first failing Task the main action; New task is never the primary', () => {
+      const { onOpen } = renderDrafts(2);
+
+      expect(actionRow()).toEqual([
+        ['Open Calibrate and document the cutoff', 'primary'],
+        ['Finish step', 'secondary'],
+        ['New task', 'ghost'],
+      ]);
+      expect(
+        screen.getByText(
+          'To finish, write the scope of each listed task or use its initial content as scope.',
+        ),
+      ).toBeTruthy();
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Open Calibrate and document the cutoff' }),
+      );
+      expect(onOpen).toHaveBeenCalledWith('cutoff-calibration');
+    });
+
+    it('lists the failing Tasks as links under the condition in Done when', () => {
+      const { onOpen } = renderDrafts(2);
+
+      const drafts = document.querySelector<HTMLElement>('[data-gate-drafts]')!;
+      expect(drafts.closest('li')?.textContent).toContain(
+        'not yet · 2 tasks have initial content only:',
+      );
+      const links = within(drafts).getAllByRole('link');
+      expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+        ['Calibrate and document the cutoff', '/tasks/cutoff-calibration'],
+        ['Drop vector-only hits below minSimilarity', '/tasks/fusion-cutoff'],
+      ]);
+      fireEvent.click(links[1]!);
+      expect(onOpen).toHaveBeenCalledWith('fusion-cutoff');
+    });
+
+    it('shows the first three and "Show N more" for the rest', () => {
+      renderDrafts(5);
+
+      const drafts = document.querySelector<HTMLElement>('[data-gate-drafts]')!;
+      expect(within(drafts).getAllByRole('link')).toHaveLength(3);
+      const more = within(drafts).getByRole('button', { name: 'Show 2 more' });
+      expect(more.getAttribute('aria-expanded')).toBe('false');
+      fireEvent.click(more);
+      expect(within(drafts).getAllByRole('link')).toHaveLength(5);
+      expect(within(drafts).getByRole('button', { name: 'Show less' })).toBeTruthy();
+    });
+
+    it('shows a fourth Task rather than "Show 1 more"', () => {
+      renderDrafts(4);
+
+      const drafts = document.querySelector<HTMLElement>('[data-gate-drafts]')!;
+      expect(within(drafts).getAllByRole('link')).toHaveLength(4);
+      expect(within(drafts).queryByRole('button')).toBeNull();
+    });
+
+    it('lists the same links in the Finish dialog; one closes the dialog and keeps the draft', () => {
+      const { onOpen } = renderDrafts(2);
+
+      fireEvent.click(screen.getByRole('button', { name: 'Finish step' }));
+      const dialog = screen.getByRole('dialog');
+      const link = within(dialog).getByRole('link', {
+        name: 'Drop vector-only hits below minSimilarity',
+      });
+      // The links are the fix: no other action repeats them in the list.
+      expect(within(dialog).queryByRole('button', { name: /^Open / })).toBeNull();
+      fireEvent.click(link);
+      expect(onOpen).toHaveBeenCalledWith('fusion-cutoff');
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('lets Finish step lead again once every draft has its scope', () => {
+      renderDrafts(0);
+
+      expect(actionRow()[0]).toEqual(['Finish step', 'primary']);
+      expect(document.querySelector('[data-gate-drafts]')).toBeNull();
+    });
   });
 
   it('lets a breakdown complete once its own open drafts are unticked (resolvableByFinish)', async () => {

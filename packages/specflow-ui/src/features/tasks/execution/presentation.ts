@@ -326,6 +326,31 @@ export function documentGateFix(
 }
 
 /**
+ * The fix of an unmet `drafts` gate: "Open <the first failing draft Task>" (the gate lists them in
+ * Task id order), where its Task scope row offers Edit and Use as scope; when every failing draft
+ * holds only its initial content, what to do there to finish. Undefined for any other gate. Built
+ * from the gate's facts only, never from a step id.
+ */
+export function draftsGateFix(
+  t: TFunction,
+  gate: GateStatus,
+): { readonly taskId: string; readonly label: string; readonly hint?: string } | undefined {
+  const drafts = gate.status === 'unsatisfied' && gate.scope.kind === 'drafts' ? gate.drafts : [];
+  const first = drafts?.[0];
+  if (!drafts || !first) {
+    return undefined;
+  }
+
+  return {
+    taskId: first.taskId,
+    label: t('workflowExecution.now.openTask', { title: first.title || first.taskId }),
+    ...(drafts.every((draft) => draft.reason === 'content-baseline')
+      ? { hint: t('workflowExecution.now.draftsScopeToFinish', { count: drafts.length }) }
+      : {}),
+  };
+}
+
+/**
  * Where the run is among the declared steps: "Step 2 of 7 · next: Design the solution", or
  * "Step 7 of 7" at the last one. None before the first start (Now says "First step · …") and once
  * the run ended.

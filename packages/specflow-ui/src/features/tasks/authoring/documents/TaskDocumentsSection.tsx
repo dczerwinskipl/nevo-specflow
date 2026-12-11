@@ -14,10 +14,11 @@ import {
   treeRowActionClassName,
 } from '@nevo/ui';
 import { TreeDocumentRow, TreeLevel } from '../../../../shared/document-tree';
-import { documentRelations, documentStateLabel, useDocumentStateRow } from '../../../documents';
+import { documentStateLabel, useDocumentStateRow } from '../../../documents';
 import { SectionAddButton } from '../../../../shared/workspace-section';
 import { OPEN_UP_TO, SupportSection } from '../SupportSection';
-import { useTaskActions, useTaskDocumentTree } from '../useTaskAuthoring';
+import { useTaskDocumentTree } from '../useTaskAuthoring';
+import { useTaskDocumentRelations } from '../taskDocumentRelations';
 import { TaskDocumentDialog, type TaskDocumentDialogRequest } from './TaskDocumentDialog';
 import { productIcons } from '../../../../shared/product-icons';
 
@@ -40,7 +41,8 @@ const fileName = (path: string) => path.split('/').at(-1) ?? path;
  * document row (glyph, file name, trailing state) as in Context and the Overview. The trailing
  * state is the shared document state label: the content state ("Initial content only") and how the
  * Task's workflow uses the document now ("Needed to finish this step"; its active step is on
- * screen, in Now). A missing file says so instead. A row opens its
+ * screen, in Now) or, for a draft's task.md, the Specification's breakdown ("needed to finish Break
+ * the solution down"). A missing file says so instead. A row opens its
  * document in the Secondary editor; `+` creates one; the row `⋯` renames or deletes it
  * (never `task.md`, which the Documents owner protects).
  */
@@ -52,11 +54,11 @@ export function TaskDocumentsSection({
 }: TaskDocumentsSectionProps) {
   const { t } = useTranslation();
   const tree = useTaskDocumentTree(specId, taskId);
-  const relations = documentRelations(useTaskActions(specId, taskId).data?.documentRelations, {
-    kind: 'task',
+  const relationOf = useTaskDocumentRelations(
     specId,
     taskId,
-  });
+    (tree.data?.documents ?? []).some((document) => document.contentState === 'baseline'),
+  );
   const stateRow = useDocumentStateRow();
   const [request, setRequest] = useState<TaskDocumentDialogRequest>();
   const documents = [...(tree.data?.documents ?? [])].sort(
@@ -127,9 +129,10 @@ export function TaskDocumentsSection({
               const name = fileName(document.path);
               const registered = document.classification === 'registered';
               const kind = role(document.required);
+              const related = relationOf(document.id);
               const state = stateRow(
-                documentStateLabel(document.contentState, relations.get(document.id), {
-                  stepOnScreen: true,
+                documentStateLabel(document.contentState, related?.relation, {
+                  stepOnScreen: related?.stepOnScreen ?? true,
                 }),
               );
 

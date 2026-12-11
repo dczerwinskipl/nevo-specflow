@@ -2440,9 +2440,11 @@
       "titleRequired": "Enter a title.",
       "typeRequired": "Choose a task type.",
       "summaryLabel": "Summary",
-      "summaryDescription": "One or two sentences for the task list. The task document (task.md) holds the detail.",
+      "summaryDescription": "One or two sentences for the task list. Write the detail in Task scope.",
       "dependsOnLegend": "Depends on (optional)",
-      "create": "Create draft"
+      "create": "Create draft",
+      "scopeLabel": "Task scope (optional)",
+      "scopeDescription": "Markdown, saved as the task document (task.md). Leave it empty to start from the title and summary; you can write it later."
     },
     "page": {
       "draft": "Draft",
@@ -2685,7 +2687,13 @@
       "label": "Task scope",
       "edit": "Edit task scope",
       "show": "Show task scope",
-      "hide": "Hide task scope"
+      "hide": "Hide task scope",
+      "useAsScope": "Use as scope",
+      "useAsScopeHint": "Keep the initial content as this task's scope, without changing it.",
+      "using": "Saving…",
+      "neededToFinish": "Initial content only · needed for {{step}}",
+      "neededToStart": "Initial content only · needed to start {{step}}",
+      "useUnavailable": "Use as scope is not available now: {{reason}}"
     }
   },
   "workflowExecution": {
@@ -2965,7 +2973,12 @@
           "outcome-unknown": "started {{ago}}",
           "owner-working": "started {{ago}}"
         }
-      }
+      },
+      "openTask": "Open {{title}}",
+      "draftsScopeToFinish_one": "To finish, write the scope of the listed task or use its initial content as scope.",
+      "draftsScopeToFinish_other": "To finish, write the scope of each listed task or use its initial content as scope.",
+      "draftsScopeToFinish_few": "To finish, write the scope of each listed task or use its initial content as scope.",
+      "draftsScopeToFinish_many": "To finish, write the scope of each listed task or use its initial content as scope."
     },
     "blocker": {
       "dependencies_one": "Waiting for {{count}} dependency",
@@ -3009,7 +3022,24 @@
       "hasSections": "{{subject}} has the {{sections}} sections",
       "metHidden": " (met)",
       "unmetHidden": " (not met)",
-      "createDocument": "Create {{type}} document"
+      "createDocument": "Create {{type}} document",
+      "draftsSubject": "Each draft task's {{type}} document",
+      "draftsHaveDocument": "Each draft task has a {{type}} document",
+      "isWritten": "{{subject}} is written",
+      "initialContentOnly": "not yet · initial content only",
+      "draftsInitialContent_one": "not yet · {{count}} task has initial content only:",
+      "draftsInitialContent_other": "not yet · {{count}} tasks have initial content only:",
+      "draftsNotMet_one": "not yet · {{count}} task does not meet it:",
+      "draftsNotMet_other": "not yet · {{count}} tasks do not meet it:",
+      "draftsShowMore_one": "Show {{count}} more",
+      "draftsShowMore_other": "Show {{count}} more",
+      "draftsShowLess": "Show less",
+      "draftsInitialContent_few": "not yet · {{count}} tasks have initial content only:",
+      "draftsInitialContent_many": "not yet · {{count}} tasks have initial content only:",
+      "draftsNotMet_few": "not yet · {{count}} tasks do not meet it:",
+      "draftsNotMet_many": "not yet · {{count}} tasks do not meet it:",
+      "draftsShowMore_few": "Show {{count}} more",
+      "draftsShowMore_many": "Show {{count}} more"
     },
     "finish": {
       "blocked": {

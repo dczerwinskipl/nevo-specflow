@@ -26,8 +26,11 @@ import {
   taskHistory,
   taskDocumentApi,
   taskResponse,
+  taskScopeApis,
   workspaceResponse,
+  TASK_SCOPE_FIXTURES,
   type AuthoringScenario,
+  type TaskScopeFixture,
 } from './ProjectTaskAuthoring.stories-support';
 
 /** The Task's Sessions the list read answers (`GET /api/sessions?taskId=`). */
@@ -40,8 +43,8 @@ interface FixtureProps {
   readonly sessions?: TaskSessions;
   /** Agent notes about the Task (the Task screen's Notes); none hides the section. */
   readonly notes?: boolean;
-  /** `task.md` still holds only its initial content. */
-  readonly baselineScope?: boolean;
+  /** How `task.md` stands: written, or its initial content only and the Use as scope states. */
+  readonly scope?: TaskScopeFixture;
   /** A long title, summary and Session titles. */
   readonly longNames?: boolean;
 }
@@ -128,14 +131,15 @@ export function TaskAuthoringFixture({
   locale = 'en',
   sessions = 'some',
   notes = false,
-  baselineScope = false,
+  scope = 'prepared',
   longNames = false,
 }: FixtureProps) {
   const setup = useMemo(() => {
     const query = createSpecFlowQueryClient();
     query.setDefaultOptions({ queries: { retry: false }, mutations: { retry: false } });
     const defaults = createSpecFlowAppServices();
-    const authoring = authoringApi(scenario);
+    const scoped = taskScopeApis(authoringApi(scenario), taskDocumentApi, scope);
+    const authoring = scoped.authoring;
     const task = taskResponse(scenario);
     const services = createSpecFlowAppServices({
       authStore: createAuthStore(defaults.authApi, {
@@ -174,23 +178,8 @@ export function TaskAuthoringFixture({
         getHistory: (_spec, _task, token) =>
           Promise.resolve({ token, items: [], nextCursor: null, coverage: 'complete' }),
       },
-      taskAuthoringApi: {
-        ...authoring,
-        documentTree: (...args: Parameters<typeof authoring.documentTree>) =>
-          authoring.documentTree(...args).then((tree) =>
-            baselineScope
-              ? {
-                  ...tree,
-                  documents: tree.documents.map((document) =>
-                    document.id === 'task'
-                      ? { ...document, contentState: 'baseline' as const }
-                      : document,
-                  ),
-                }
-              : tree,
-          ),
-      },
-      documentApi: taskDocumentApi,
+      taskAuthoringApi: authoring,
+      documentApi: scoped.documents,
       // The Workflow inspector's path so far: the started Task's Design, then its Implementation.
       workflowExecutionApi: {
         ...defaults.workflowExecutionApi,
@@ -208,7 +197,7 @@ export function TaskAuthoringFixture({
     const router = createSpecFlowRouter(createMemoryHistory({ initialEntries: [path] }), services);
 
     return { query, router };
-  }, [screen, scenario, sessions, notes, baselineScope, longNames]);
+  }, [screen, scenario, sessions, notes, scope, longNames]);
 
   return (
     <QueryClientProvider client={setup.query}>
@@ -242,6 +231,7 @@ const meta = {
     },
     locale: { control: 'inline-radio', options: ['en', 'pl'] },
     sessions: { control: 'inline-radio', options: ['some', 'more', 'none', 'unreadable'] },
+    scope: { control: 'select', options: TASK_SCOPE_FIXTURES },
   },
 } satisfies Meta<typeof TaskAuthoringFixture>;
 export default meta;
@@ -341,17 +331,75 @@ export const OrdinaryDayContinuation: Story = {
 export const TaskScreenSessionsUnreadable: Story = {
   args: { scenario: 'started', sessions: 'unreadable' },
 };
-/** `task.md` still holds its initial content: "Initial content only", no disclosure. */
+/**
+ * `task.md` still holds only its initial content and no gate needs it (a quick manual Task): "Initial
+ * content only", neutral; Use as scope is offered all the same, and the disclosure shows the text it
+ * would accept (#361).
+ */
 export const TaskScreenBaselineScope: Story = {
-  args: { scenario: 'started', baselineScope: true },
+  tags: ['contract'],
+  args: { scenario: 'started', scope: 'initial' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole('button', { name: 'Edit task scope' }, { timeout: 10000 });
     const scope = within(canvasElement.querySelector<HTMLElement>('[data-task-scope]')!);
-    await expect(scope.getByText('Initial content only')).toBeVisible();
-    await expect(scope.queryByRole('button', { name: 'Show task scope' })).toBeNull();
-    await expect(scope.getByRole('button', { name: 'Edit task scope' })).toBeVisible();
+    await expect(await scope.findByText('Initial content only')).toBeVisible();
+    await expect(scope.getByRole('button', { name: 'Use as scope' })).toBeVisible();
+    scope.getByRole('button', { name: 'Show task scope' }).click();
+    await expect(await scope.findByText(/identity provider redirected them away/)).toBeVisible();
   },
+};
+/**
+ * The breakdown's drafts gate needs this draft's `task.md`: the state names that step in the
+ * attention tone. Use as scope accepts the initial content as it is; the row then reads like any
+ * prepared scope, with no trace (#361).
+ */
+export const TaskScreenScopeNeeded: Story = {
+  tags: ['contract'],
+  args: { scenario: 'draft-problems', scope: 'needed' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole('button', { name: 'Edit task scope' }, { timeout: 10000 });
+    const scope = within(canvasElement.querySelector<HTMLElement>('[data-task-scope]')!);
+    await expect(
+      await scope.findByText('Initial content only · needed for Break the solution down'),
+    ).toBeVisible();
+    scope.getByRole('button', { name: 'Use as scope' }).click();
+    await expect(await scope.findByText('task.md', {}, { timeout: 10000 })).toBeVisible();
+    await expect(scope.queryByRole('button', { name: 'Use as scope' })).toBeNull();
+  },
+};
+/** Presses Use as scope on the Task scope row (fixture setup, no assertion). */
+async function pressUseAsScope({ canvasElement }: { readonly canvasElement: HTMLElement }) {
+  const button = await within(canvasElement).findByRole(
+    'button',
+    { name: 'Use as scope' },
+    { timeout: 10000 },
+  );
+  button.click();
+}
+
+/** Use as scope pressed: "Saving…", disabled, until the answer (it never comes here). */
+export const TaskScreenScopeAccepting: Story = {
+  tags: ['capture'],
+  args: { scenario: 'draft-problems', scope: 'accept-pending' },
+  play: pressUseAsScope,
+};
+/** Refused after the press (another change won): said in place; Use as scope stays for a retry. */
+export const TaskScreenScopeRefused: Story = {
+  tags: ['capture'],
+  args: { scenario: 'draft-problems', scope: 'accept-refused' },
+  play: pressUseAsScope,
+};
+/** An agent's uncommitted work holds `task.md`: why Use as scope is not available, before any press. */
+export const TaskScreenScopeAgentHeld: Story = {
+  tags: ['capture'],
+  args: { scenario: 'draft-problems', scope: 'agent-held' },
+};
+/** An archived Specification: the existing read-only note, no pencil, no Use as scope. */
+export const TaskScreenScopeArchived: Story = {
+  tags: ['capture'],
+  args: { scenario: 'draft-problems', scope: 'archived' },
 };
 export const TaskScreenLongNames: Story = {
   args: { scenario: 'started', notes: true, sessions: 'more', longNames: true },

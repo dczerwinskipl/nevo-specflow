@@ -74,11 +74,16 @@ export function ProjectTaskWorkspace(props: ProjectTaskWorkspaceProps) {
       taskId={props.task.id}
       writable={writable}
       // Exit gates and process artifacts read the Task's documents: a save can change what the
-      // projection allows, and the document tree (revisions).
+      // projection allows, and the document tree (revisions). The Specification's projection too:
+      // its breakdown's drafts gate reads each draft's task.md (the Overview's "Done when").
       onSaved={() =>
-        void queryClient.invalidateQueries({
-          queryKey: taskAuthoringKeys.all(props.specId),
-        })
+        void Promise.all([
+          queryClient.invalidateQueries({ queryKey: taskAuthoringKeys.all(props.specId) }),
+          queryClient.invalidateQueries({
+            queryKey: taskAuthoringKeys.specificationActions(props.specId),
+            exact: true,
+          }),
+        ])
       }
     >
       <Workspace {...props} />

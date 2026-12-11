@@ -76,4 +76,68 @@ describe('gateLine', () => {
       'its file is missing',
     );
   });
+
+  it('says initial content only for a non-baseline gate whose document is still at it', () => {
+    const line = gateLine(
+      {
+        ...derived('behaviour', []),
+        content: 'non-baseline',
+        status: 'unsatisfied',
+        reason: 'content-baseline',
+      },
+      'behaviour.md',
+    );
+
+    expect(text(line.label)).toBe('behaviour.md is written');
+    expect(text(line.detail!)).toBe('not yet · initial content only');
+    expect(line.open).toBe(true);
+  });
+
+  describe('a drafts gate', () => {
+    const drafts = (reasons: ('content-baseline' | 'sections-missing')[]) =>
+      reasons.map((reason, index) => ({
+        taskId: `t-${index + 1}`,
+        title: `Task ${index + 1}`,
+        reason,
+      }));
+    const gate = (failing: ReturnType<typeof drafts>) => ({
+      ...derived('task', []),
+      content: 'non-baseline' as const,
+      scope: { kind: 'drafts' as const, specId: 'sso' },
+      status: 'unsatisfied' as const,
+      reason: failing[0]?.reason ?? ('content-baseline' as const),
+      drafts: failing,
+    });
+
+    it('says what each draft needs, never one file name, and counts the drafts that fail it', () => {
+      const line = gateLine(gate(drafts(['content-baseline', 'content-baseline'])), 'task.md');
+
+      expect(text(line.label)).toBe("Each draft task's Task document is written");
+      expect(line.namesDocument).toBe(false);
+      expect(text(line.detail!)).toBe('not yet · 2 tasks have initial content only:');
+      expect(text(gateLine(gate(drafts(['content-baseline']))).detail!)).toBe(
+        'not yet · 1 task has initial content only:',
+      );
+    });
+
+    it('counts drafts failing for another reason without calling them initial content', () => {
+      const line = gateLine(gate(drafts(['content-baseline', 'sections-missing'])));
+
+      expect(text(line.detail!)).toBe('not yet · 2 tasks do not meet it:');
+    });
+
+    it('keeps a declared label and says the count in Polish', () => {
+      const pl = createSpecFlowI18n('pl');
+      const line = gateLine({
+        ...gate(drafts(['content-baseline', 'content-baseline', 'content-baseline'])),
+        label: 'Each draft has its scope',
+        labelDeclared: true,
+      });
+
+      expect(line.label).toBe('Each draft has its scope');
+      expect(translateMessage(pl.t, line.detail!, 'pl')).toBe(
+        'jeszcze nie · 3 zadania mają tylko treść początkową:',
+      );
+    });
+  });
 });

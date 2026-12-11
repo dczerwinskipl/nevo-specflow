@@ -1,9 +1,10 @@
+import { useState, type MouseEvent } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Icon } from '@nevo/ui';
+import { Icon, Link } from '@nevo/ui';
 import type { GateStatus } from '@nevo/specflow-contracts/workflow';
 import { useMessage } from '../../../i18n/message';
 import { gateLine } from '../../documents';
-import { TextAction } from '../../../shared/actions';
+import { DisclosureToggle, TextAction } from '../../../shared/actions';
 
 /** The action that resolves an unmet gate, when the page offers one (Create findings document). */
 export interface GateAction {
@@ -11,6 +12,76 @@ export interface GateAction {
   readonly onSelect: () => void;
   /** What to do to finish, when this is the main action ("Add the Acceptance section to …"). */
   readonly hint?: string;
+}
+
+/** Opens a Task from a gate's list of draft Tasks (its Task screen). */
+export interface GateTaskLink {
+  readonly href: (taskId: string) => string;
+  readonly onOpen: (taskId: string) => void;
+}
+
+type GateDraft = NonNullable<GateStatus['drafts']>[number];
+
+/** Draft Tasks a `drafts` gate names before "Show N more". */
+export const GATE_DRAFTS_SHOWN = 3;
+
+/**
+ * The draft Tasks an unmet `drafts` gate waits for, under its line: each a link to its Task screen
+ * (there the Task scope row says why and offers Edit and Use as scope), the first
+ * {@link GATE_DRAFTS_SHOWN} and "Show N more" for the rest. Without `link` the titles are text.
+ */
+function GateDrafts({
+  drafts,
+  link,
+}: {
+  readonly drafts: readonly GateDraft[];
+  readonly link: GateTaskLink | undefined;
+}) {
+  const { t } = useTranslation();
+  const [expanded, setExpanded] = useState(false);
+  // "Show 1 more" would take the place of the one it hides: a fourth Task is shown instead.
+  const collapsible = drafts.length > GATE_DRAFTS_SHOWN + 1;
+  const shown = collapsible && !expanded ? drafts.slice(0, GATE_DRAFTS_SHOWN) : drafts;
+
+  return (
+    <span className="block" data-gate-drafts="">
+      {shown.map((draft, index) => {
+        const title = draft.title || draft.taskId;
+
+        return (
+          <span key={draft.taskId}>
+            {index > 0 ? ', ' : null}
+            {link ? (
+              <Link
+                href={link.href(draft.taskId)}
+                className="font-medium"
+                onClick={(event: MouseEvent) => {
+                  event.preventDefault();
+                  link.onOpen(draft.taskId);
+                }}
+              >
+                {title}
+              </Link>
+            ) : (
+              <span className="font-medium text-content-primary">{title}</span>
+            )}
+          </span>
+        );
+      })}
+      {collapsible ? (
+        // On its own line, so the toggle is not read as one more Task in the list.
+        <span className="mt-1 block">
+          <DisclosureToggle expanded={expanded} onClick={() => setExpanded(!expanded)}>
+            {expanded
+              ? t('workflowExecution.gate.draftsShowLess')
+              : t('workflowExecution.gate.draftsShowMore', {
+                  count: drafts.length - GATE_DRAFTS_SHOWN,
+                })}
+          </DisclosureToggle>
+        </span>
+      ) : null}
+    </span>
+  );
 }
 
 /**
@@ -23,12 +94,15 @@ export interface GateAction {
  * Finish step, a start): an unmet gate takes the attention tone. `checklist` is Now's "Done when":
  * the step is still being worked on, so an open item (no document yet, sections still to write) is
  * neutral. A gate that cannot be met as things are (its file is missing or unreadable) says why.
+ * An unmet `drafts` gate lists the draft Tasks that fail it under its line ({@link GateDrafts});
+ * they are its fix, so no other action is repeated there.
  */
 export function GateList({
   gates,
   label,
   actionFor,
   documentFor,
+  taskLink,
   variant = 'blocking',
 }: {
   readonly gates: readonly GateStatus[];
@@ -36,6 +110,8 @@ export function GateList({
   readonly actionFor?: (gate: GateStatus) => GateAction | undefined;
   /** The file name of the gate's document (`behaviour.md`), when the page knows it. */
   readonly documentFor?: (gate: GateStatus) => string | undefined;
+  /** Opens a draft Task an unmet `drafts` gate names. */
+  readonly taskLink?: GateTaskLink;
   readonly variant?: 'blocking' | 'checklist';
 }) {
   const { t } = useTranslation();
@@ -57,7 +133,8 @@ export function GateList({
           : line.detail
             ? text(line.detail)
             : undefined;
-        const action = met ? undefined : actionFor?.(gate);
+        const drafts = met || gate.scope.kind !== 'drafts' ? [] : (gate.drafts ?? []);
+        const action = met || drafts.length > 0 ? undefined : actionFor?.(gate);
 
         return (
           <li
@@ -96,6 +173,7 @@ export function GateList({
                   </TextAction>
                 </>
               ) : null}
+              {drafts.length > 0 ? <GateDrafts drafts={drafts} link={taskLink} /> : null}
             </span>
           </li>
         );

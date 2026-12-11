@@ -115,3 +115,41 @@ Corrections to apply during implementation (no Engine or Runtime changes):
 
 Then: representative renders of the final implementation, remove the temporary mocks, keep the
 decision documentation; no merge before the final review. A supplementary owner message may follow.
+
+## Owner supplement: visual simplification (2026-12-11, binding, overrides earlier corrections)
+
+Principle: do not show information just because the data model has it. Every extra line in NOW
+needs an operational reason. The Workflow panel serves understanding the process, not displaying
+the full execution model. Reference images (structure and density, not exact CSS):
+`screenshots/owner-references/`.
+
+1. **Workflow panel** (`inspector-spec-simple.jpg`, `inspector-task-return.jpg`): keep the stepper,
+   much lighter by default. Done and future steps: state icon + name only (chevron to expand);
+   results, dates, actors, attempts, goals and transition details on expand. The current step on
+   a soft background with what is needed to understand the situation (state, goal, wait-step
+   progress "5 of 12 tasks completed" + "Continues when all tasks are done or cancelled.",
+   attempt n, on a return the reason and View feedback, "Earlier attempts n" collapsed,
+   "Return to an earlier step…"). A future step reached again may say e.g. "Changes requested in
+   previous attempt". No duplicated execution history inside the stepper. Keep Execution history
+   and Definition details. No new contracts or backend data.
+2. **NOW and Next** (`now-next-available.jpg`, `now-next-blocked.jpg`): a Task row = title, ONE
+   metadata line, action. E.g. `Implementation · Changes requested`, `Design · Ready to start`,
+   in progress `Implementation · Claude Code · 6 min`. No attempt numbers, effort, ids or extra
+   descriptions by default. Max three Next suggestions; "View all ›". Progress summary
+   "5 of 12 tasks done · 1 running · 4 ready". Last completed: title, `step · result · age`,
+   "View result ›", keeping direct access to the run's session.
+3. **Start availability:** when current execution blocks starting other Tasks, Next's Run with
+   agent stays visible but disabled, with ONE shared short reason above the list ("Start available
+   after the current execution finishes."). Based on the real command availability, not on an
+   In progress status; no new concurrency rules.
+4. **Action placement:** preferred content left, action right; actions below the content only as
+   a fallback when width is insufficient (long names, several actions) — not automatically on all
+   phones. Keep touch targets; no compactness by shrinking buttons.
+5. **Task NOW** (smaller): step name + "n / m" + Workflow, state + primary action, Last completed
+   one line + Session. Less important operations may go to `⋯`, but the manual alternative must
+   stay available.
+6. **Tasks:** shared components with the Tasks page; never repeat the group state; fewer ids and
+   metadata on the Overview.
+7. Visual correction only: no Engine, Runtime, permission or workflow-semantics changes. Use
+   existing Nevo UI components. Show representative renders, especially an ordinary day on a phone,
+   Next available and blocked, a simple and an iterative Workflow panel.

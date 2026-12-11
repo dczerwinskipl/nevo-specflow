@@ -91,7 +91,7 @@ it('holds back an index that carries another uncommitted Task registration, with
     ]
       .filter(Boolean)
       .sort();
-  git(root, 'add', '--', directory);
+  git(root, 'add', '--', directory, '.nevo/definitions');
   commitStaged(root, 'commit authored specification');
   const step = async (input: Parameters<typeof finishStep>[1]['input'] = {}) => {
     const started = await startSpecificationExecution(await openWorkflow(engine), {

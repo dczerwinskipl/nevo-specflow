@@ -7084,7 +7084,7 @@
         "changing its rows, Current/Archive collections, Show more paging, states or freshness",
         "changing a Session row shared with Continue session (provider mark, agent fact, status)"
       ],
-      "summary": "The implemented Sessions list of one Specification: rows of its associated Sessions from the paged Session list read, the shared Session row (provider mark, age, agent, Task count, effective readiness status), Current/Archive collections, explicit Show more paging that tolerates short and empty pages, states, New session gating and refresh-on-action freshness.",
+      "summary": "The implemented Sessions list of one Specification: rows of its associated Sessions from the paged Session list read, the shared Session row (provider mark, kind, agent, age, effective readiness status), Current/Archive collections, explicit Show more paging that tolerates short and empty pages, states, New session gating and refresh-on-action freshness.",
       "related": [
         "product.specflow.ui.full-session",
         "product.specflow.ui.specification-overview",

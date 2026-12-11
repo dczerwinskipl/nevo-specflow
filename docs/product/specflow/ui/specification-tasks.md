@@ -33,34 +33,36 @@ configured order, with the groups the configuration collapses (by default only D
 section count is the progress text and the header offers **New task** when the Specification
 projection allows it. No checkboxes and no bulk actions (plan 06 F12 is deferred).
 
-It follows the [Specifications list](specs-overview.md) collection pattern: the `task` preset of
-`CollectionColumns` (`minmax(0,40rem) minmax(15rem,22rem)`, `gap-x-6`), with a **Task | Status**
-column header from 48rem of list width, group headers (dot, name, count) across both tracks, and
-bounded tracks at any width while the row's hover and focus span the whole row. The filter by id
-or title (local state) and the filter chip (blocking or group) are as wide as the title track. Below 48rem the
-header is hidden and every row stacks: title, "id · Type", status, supporting line.
+Each group sits under the light group header (owner, 2026-12-11): a disclosure chevron, the
+Runtime's name as a small title and the count, no band and no tone dot (the Specifications list
+keeps its band). The rows are one column, the row's hover and focus spanning the whole row; the
+filter by id or title (local state) and the filter chip (blocking or group) are as wide as the
+collection's title track.
 
-A row is the **Task row** (`TaskRow`, reused by the Overview Tasks section):
+A row is the **Task row** (`TaskRow`, reused by the Overview Tasks section): the status mark
+([below](#task-status-presentation)), the title (`h3`, the link to the Full Task stretched over the
+row), then one line "id · Type · step" (the id in mono, on this page only; the step the run stands
+on or starts next, by its title from the Specification projection's Task types; none before the
+first start, whose entry step the list does not name), and a chevron. The group says the state, so
+the row never repeats it; under the line, at most two lines of support (pretty wrapping):
 
-- **Task cell:** the title (`h3`, the link to the Full Task stretched over the row), then the id in
-  mono and the Task Type ("`oidc-callback` · Implementation"). The title track is wide enough that
-  an id does not break at Wide.
-- **Status cell:** the status mark and label ([below](#task-status-presentation); "Waiting for
-  T-02", "Draft · needs approval"), then at most two lines of support (pretty wrapping):
-  - the **Requires attention overlay** when the Engine reports one for the Task, in the attention
-    tone with `triangle-alert`. It is added under the status, never in its place. A Task on hold
-    keeps its reason under the overlay (one line each, the full text in their tooltip), except an
-    escalated one, whose overlay already quotes it. The row's item is the read's own `attention` field (the Task's own item, or
-    the Specification's `task-escalated` naming it, resolved by the Runtime), or the `tasks-stuck`
-    its `blocksSpecification` reflects; the row renders it and never derives attention. A broken
-    Task gets no overlay line: its status already says it ("Cannot start · files broken"). The
-    reason is worded from the item: a held Task that keeps the step from finishing "<step> cannot
-    finish while this task is on hold" (it names the finish; its dependents only when it holds up
-    no finish), one that holds up others "holds up T-02, T-03 (+N)", an escalated one "escalated
-    to the specification: <feedback>", a Task the `tasks-stuck` names "<specification> cannot
-    continue until it moves"; other reasons keep the Engine's message;
-  - without an overlay, the hold reason of a Task on hold, verbatim (`holdReason` of the read; the label
-    already says "On hold"), or the dependencies of a Task that has not run ("after T-02").
+- the status label only where it says more than the group's name ("Waiting for ‹title›", "Draft ·
+  needs approval", "Cannot start · files broken");
+- the **Requires attention overlay** when the Engine reports one for the Task, in the attention
+  tone with `triangle-alert`. A Task on hold
+  keeps its reason under the overlay (one line each, the full text in their tooltip), except an
+  escalated one, whose overlay already quotes it. The row's item is the read's own `attention` field (the Task's own item, or
+  the Specification's `task-escalated` naming it, resolved by the Runtime), or the `tasks-stuck`
+  its `blocksSpecification` reflects; the row renders it and never derives attention. A broken
+  Task gets no overlay line: its status already says it ("Cannot start · files broken"). The
+  reason is worded from the item: a held Task that keeps the step from finishing "<step> cannot
+  finish while this task is on hold" (it names the finish; its dependents only when it holds up
+  no finish), one that holds up others "holds up T-02, T-03 (+N)", an escalated one "escalated
+  to the specification: <feedback>", a Task the `tasks-stuck` names "<specification> cannot
+  continue until it moves"; other reasons keep the Engine's message;
+- without an overlay, the hold reason of a Task on hold, verbatim (`holdReason` of the read; the
+  group already says "On hold"), or the dependencies of a draft, held or blocked Task ("after
+  ‹title›"; a ready Task's dependencies are done and not repeated).
 
 The page's search is router-owned and validated; absence is the default:
 

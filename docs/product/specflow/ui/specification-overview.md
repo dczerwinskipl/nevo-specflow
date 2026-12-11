@@ -106,10 +106,14 @@ dashboard configuration). The Overview renders what the reads deliver.
   before the wait step (Preparation), one wide segment for the wait step (Execution), one short
   segment per step after it (Finish); done steps green, the current one blue, steps to come the empty
   track, by declared position (definition position, not progress); Preparation, Execution and Finish
-  under it, the current phase highlighted. Widths are emphasis only. The bar is one image named by
+  under it, each label centred under its own segments (Finish at the end). Widths are emphasis only. The bar is one image named by
   the step's position and the current phase ("Step 6 of 7: Implement · Execution"). At the wait step the Task
-  progress then leads with the done count as a large number ("**6** of 16 tasks done", then "1 in
-  progress · 4 ready to start" before the rest of the line). Without phase facts (no current step,
+  progress follows under a divider (owner, 2026-12-11): "5 of 12 tasks done" left and "1 running ·
+  4 ready" right, then one bar over the full width of Now, the same grid as the phase bar: done
+  (green), running now (blue: an agent's or a person's attempt that runs), started but not running
+  (the lighter blue: waiting for the owner, ready to continue), the rest the track, then cancelled
+  and ended (muted). "Ready" counts every Task Next may start, continuations included; no
+  "continues by itself" line follows it. Without phase facts (no current step,
   or not exactly one wait step) Now keeps the "Now" heading, the step track and the Task progress as
   above; a terminal run has no phase bar.
 
@@ -129,12 +133,17 @@ dashboard configuration). The Overview renders what the reads deliver.
     "(k need you)" when hidden rows need the owner) expands the group in place.
   - **Next** (at most 3): Tasks whose next step can start (`facts.startable`, pinned workflow
     unchanged), composed from the Tasks list read in the Tasks page's order, continuations (a ready
-    step of a started Task) before fresh starts. A continuation names its step from the Task's newest
-    recent result ("Ready for review") when that result handed it to the step now ready; a `fail`
-    result or a rejection reads "Changes requested", with **View feedback** when the result has
-    feedback; a continuation without such a result (older than the newest 10, or an owner's return
-    moved it since) reads "Ready for the next step", without a mark and without View feedback. A fresh Task reads "Ready to start". The count is every eligible Task; "All ready tasks
-    ›" on the label line opens the Tasks page filtered to Ready when more than 3 are eligible.
+    step of a started Task) before fresh starts. Every row is the title and one line (owner,
+    2026-12-11): a continuation "‹step› · Ready to start" (the step by its title from the
+    Specification projection's Task types), or "‹step› · Changes requested" in the attention tone
+    when the Task's newest result was a `fail` or a rejection (its feedback is the Task's history); a
+    fresh Task "‹type› · Ready to start" (the Engine's entry step of a Task not started is not in the
+    read). No attempt numbers, ids or descriptions. The count is every eligible Task; "View all ›"
+    on the label line opens the Tasks page when more than 3 are eligible: filtered to Ready, or
+    unfiltered when Next holds continuations (the Ready group does not list started Tasks). When the
+    projection says an agent holds the checkout (`checkoutHold: agent-working`), every Run with
+    agent stays visible but disabled, and one line above the rows says why: "Start available after
+    the current execution finishes." No other concurrency rule is derived.
 
   An open attempt's state words and marks: working is the in-progress spinner in the active (info)
   tone ("Agent working · 6 min"); stopping keeps the motion in the neutral tone; waiting for your
@@ -146,9 +155,14 @@ dashboard configuration). The Overview renders what the reads deliver.
   #252) is In progress, the person mark in the active tone without motion, "You're working on it"
   ("Ann is working on it" for someone else), never counted as needing you.
 
+  The one line of an open attempt is "step · state · time" ("Review · Ready for your confirmation ·
+  finished 12 minutes ago"); a running agent's names its tool instead of the state
+  ("Implementation · Claude Code · 6 minutes ago"), never the model (the Session's detail). Every
+  time is the one relative-time formatter of the Sessions list, so both never round apart.
+
   **Row commands** are the existing operations, by the attempt's state: working — Open session, Stop
-  agent (direct, as today); stopping — Open session; waiting for your answer — Answer the question
-  (the Session), Stop agent; ready for your confirmation — Review result (the Task, where Confirm and
+  agent (in the row's ⋯ menu); stopping — Open session; waiting for your answer — Answer the question
+  (the Session), Stop agent (⋯); ready for your confirmation — Review result (the Task, where Confirm and
   Reject are); interrupted — Resume agent and Take over… (the Task opened at its Now, where their
   dialogs and availability are); unknown outcome — Check outcome (asks the agent's Session again),
   Open session; a person's own attempt — Finish ‹step›… (the Task opened at its Now). A Next row
@@ -173,10 +187,10 @@ dashboard configuration). The Overview renders what the reads deliver.
   page's primary) and the Tasks' open attempts follow its lines as Needs you and In progress.
 
   **Last completed** closes Now: the newest completed result of the Specification or one of its
-  Tasks (the workspace's `recentResults`), its outcome ("Ready for review"; a rejection reads
-  "Rejected by ‹person›", a `fail` result in the attention tone) and "subject · step · actor ·
-  time"; **Open session** and **View feedback** only when they exist (View feedback opens the one
-  Feedback view in place, a Task's read from that Task's history). "N earlier results" on the label line expands the
+  Tasks (the workspace's `recentResults`): the Task's title (a link to the Task), then "step ·
+  result · age" (a rejection reads "Rejected by ‹person›", a `fail` result in the attention tone);
+  **View result ›** (its feedback, the one Feedback view in place, a Task's read from that Task's
+  history) and **Session ›** (the run's Session) at the right, each only when it exists. "N earlier results" on the label line expands the
   others in place. A result that waits for confirmation is never one of them. It replaces the Last
   hand-off on the Overview.
 
@@ -203,8 +217,7 @@ dashboard configuration). The Overview renders what the reads deliver.
   the Specification's workspace (about 15 readers, among them the Specification pages, the Sessions
   navigation and the navigation identity) or its workflow actions now sees a failed re-read offline
   instead of a paused one, and shows whatever it shows when the Runtime is down. The workflow
-  history read keeps waiting for the connection. Then the quiet line "Continues by itself when
-  every task is done or cancelled". The step progress, the Task progress and the Last hand-off's
+  history read keeps waiting for the connection. The step progress, the Task progress and the Last hand-off's
   wording ([workflow execution](workflow-execution.md)) are shared with the
   [Specifications list](specs-overview.md), which shows them compact: a row says what this Now says,
   and a row that requires attention leads with the first attention item Now shows in Needs you, in
@@ -281,15 +294,13 @@ dashboard configuration). The Overview renders what the reads deliver.
 - **Tasks** — the full list in the Runtime's configured grouping, read with the Tasks page's own
   read (`GET /api/specs/:specId/tasks`, the read Now's Next comes from; it is read again when the
   polled workspace's Task groups, statuses, attention marks or open attempts change, never polled
-  on its own). Every non-empty group shows under the one group header of every grouped list (the
-  Tasks page's and the Specifications list's: a filled band with a disclosure chevron, the status
-  dot of the Tasks page's tone, the Runtime's name and the count) with all its Tasks as the Tasks
-  page's own **Task row** ([Tasks page](specification-tasks.md#tasks-page)), on the same tracks
-  without a column header; the rows switch with the Tasks page's one 48rem container query. A group
+  on its own). Every non-empty group shows under the Tasks page's light group header (a disclosure
+  chevron, the Runtime's name as a small title and the count; no band, no dot) with all its Tasks as
+  the Tasks page's own **Task row** ([Tasks page](specification-tasks.md#tasks-page)). A group
   starts collapsed when the grouping says so (the default grouping collapses only Done); the user's
   toggle of a group is remembered for the visit, so coming back to the Overview keeps it. A row shows
-  its title and Task Type, and a status line only where it says more than the group's name; the
-  Task's key is left to the Tasks page. A held Task that requires attention shows the overlay and its
+  its state mark, its title, "‹type› · ‹step›" ("UI · Design") and a chevron, and a status line only
+  where it says more than the group's name; the Task's key is left to the Tasks page. A held Task that requires attention shows the overlay and its
   hold reason, one line each; waiting, "after …" and "holds up …" name Tasks by title (the Runtime's
   `taskTitles`). The header's count is the exact total; **All tasks** opens the page; **New task** is
   the header's `+` add control when the projection allows creating a Task. Before the list's first

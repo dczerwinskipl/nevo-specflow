@@ -50,8 +50,9 @@ Specification Overview and the Tasks page are described in
 2. **Titles, not ids.** Steps, workflows, transitions and returns are shown by their title. The step id
    and the workflow revision are detail: only in the [Workflow inspector](#workflow-inspector)'s
    header ("Version 1 · rev-std-1 · step implement"), the history meta and, for the revision, the
-   Specification's Details; for a Specification and a Task alike. An attempt number is shown only
-   from the second attempt on ("Attempt 2 · …").
+   Specification's Details; for a Specification and a Task alike. The Now lines name no attempt
+   number; it stays in the history and in an agent step Session's name ("Implementation · attempt
+   2").
 3. **Only allowed actions are shown.** A disallowed action is omitted. When nothing is allowed and the
    reason is not evident, one sentence says why. Exception: **Put on hold** during an active attempt
    stays visible, disabled, with its reason ("finish or return the current step first").
@@ -79,29 +80,36 @@ In reading order:
    hold while Now shows it.
 2. **Position**: the step title, or Not started / Completed / Abandoned; on the Overview the step
    track and its label (see [Specification Overview](specification-overview.md#sections-and-order));
-   and one quiet line ("In progress since 11:18 · started by you", "Attempt 2 · …" only from the
-   second attempt on; or the first step, "First step · Design" before a Task's first start; or how
-   it continues; "Starting…" while a start is recorded). When an agent holds the step, the quiet
-   line is the **executor row** instead (`NowExecutor`, one piece for every agent state): the
-   provider's mark, the agent ("Claude Code · Opus 5.5"), the state of its work under it in its tone
-   (blue while it works, yellow while it waits for you or stopped without a result, red when its
-   outcome is unknown) and **Open session** as the text action. What acts on that attempt sits in
-   the same group, under its state: **Stop agent** (or **Stopping…**, **Stop again**; secondary,
-   small) and at most one short line ("You don't need to do anything until it finishes."), so Stop
-   reads as stopping this agent's attempt in that Session (owner review, 2026-11-27). **Something
+   and one quiet line ("In progress since 11:18 · started by you"; or the first step, "First step · Design" before a Task's first start; or how
+   it continues; "Starting…" while a start is recorded). **The Task screen is compact** (owner
+   visual review, 2026-12-11): its header is the step title with "n / m" (the step's place among
+   the Task type's steps, from the Specification projection's Task types) and **Workflow** as a
+   text action; under it one state row, the state on the left ("You're working on it · started 5
+   min ago", "Ready to start", "Agent working" with the provider) and the main action on the right
+   (it wraps under the state only on a narrow screen); before the first start the header is the
+   first step's title. Its Now has no Goal, no "Then" line and no "who acts" line. When an agent
+   holds the step, the quiet line is the **executor row** instead (`NowExecutor`, one piece for
+   every agent state): the provider's mark, the state of its work first in its tone (blue while it
+   works, yellow while it waits for you or stopped without a result, red when its outcome is
+   unknown), then the provider alone ("Claude Code"; never the raw model id), and **Open session**
+   as the text action. What acts on that attempt sits in the same group: **Stop agent** (or
+   **Stopping…**, **Stop again**; secondary, small), with no extra working note, so Stop reads as
+   stopping this agent's attempt in that Session (owner review, 2026-11-27). **Something
    runs, the state line says so first**: while an agent works or is being stopped, or a person's
    attempt is in progress, the title leads with the in-progress status mark of every surface (the
    blue spinner of a Task "In progress" in a list or Depends on; a state mark, never an entity
    icon): "Agent working · Review", "Stopping the agent · Review", or the step for a person's
-   attempt. An agent waiting for you, a stopped or interrupted attempt and a result waiting for
+   attempt. The compact Task Now, whose heading is the step, says it on the state row instead: the
+   mark before "You're working on it", or the agent's state in the info tone. An agent waiting for
+   you, a stopped or interrupted attempt and a result waiting for
    confirmation have no spinner: nothing runs. **Actionable readiness leads**
    (owner, 2026-11-26): a Task its dependencies hold reads **Waiting for dependencies** (clock,
-   attention tone) as its title, "Not started · First step · Implement" as the quiet line, and
+   attention tone) as its state, "Not started" as the quiet line (the compact heading names the
+   first step), and
    closes the state with "2 dependencies remaining · View dependencies ›". The domain state is
    unchanged; only the order and weight of its presentation.
-3. **What the step is for.** The Specification shows the step's purpose. A Task shows it as
-   **Goal**; without a purpose, the first paragraph of the step's instructions (three lines, **Show
-   more**); with neither, nothing. Before a Task's first start it is the first step's Goal.
+3. **What the step is for.** The Specification shows the step's purpose. The compact Task Now
+   does not repeat it: the step's instructions are in the Workflow panel.
 4. **Done when**: the active step's exit gates, met or not, as one checklist (the same list for the
    Specification and the Task). It is read from the step's results (`position.exits`), so it shows
    whoever runs the attempt, an agent included, when the viewer has no Finish step. A met gate is a
@@ -113,21 +121,20 @@ In reading order:
    are named only when the label does not name exactly those ("not yet · Risks section missing").
    The Finish dialog uses the same words in the attention tone. Only a gate that cannot be met as
    things are says why (its file is missing or cannot be read). Results that need different gates get one list each ("Done with Approved
-   when"); a result that waits for open Tasks is left out (see Open Tasks). A Task adds where the work
-   goes, "Then: Review", when every result leads to the same step (the Specification's step track
-   names the next step already). A step with no document gates (the shipped workflows declare none)
-   has no "Done when" at all, never an empty heading: a Task shows only the "Then" line, the
-   Specification nothing; no document carries a relation label then, only its content state.
+   when"); a result that waits for open Tasks is left out (see Open Tasks). Where the work goes next
+   is the Workflow panel's, not a "Then" line. A step with no document gates (the shipped workflows
+   declare none) has no "Done when" at all, never an empty heading; no document carries a relation
+   label then, only its content state.
 5. **Blocking reasons**, one line each with a link to where it is fixed (a missing required
    context entry · See Context; dependencies that can never finish). Dependencies still to finish
    are the readiness lead above, not a second line. An awaited process artifact is
    one neutral line.
 6. **Last completed** (both screens, one component, after the actions): under a divider, the
-   label "Last completed", then the newest completed result: its outcome as the title ("Ready for
-   review"; a rejection reads "Rejected by ‹person›", never as done; a `fail` result in the
-   attention tone) and one facts line "step · actor · time" (on the Overview "subject · step · actor
-   · time"), with **Open session** when the attempt has a Session the viewer may open and **View
-   feedback** only when the result has feedback. "N earlier results" on the label line expands the
+   label "Last completed", then the newest completed result: the step as the title on the Task
+   screen (the subject on the Overview), one facts line "result · age" (on the Overview "step ·
+   result · age"; a rejection reads "Rejected by ‹person›", never as done; a `fail` result in the
+   attention tone), then **View result ›** only when the result has feedback and **Session** when
+   the attempt has a Session the viewer may open. "N earlier results" on the label line expands the
    others in place. The Task screen reads its own workflow history and applies the record rule the
    workspace's `recentResults` applies (an attempt of a work step that ended with a transition,
    confirmed, rejected or needing no confirmation; a result that waits for the owner's confirmation
@@ -539,7 +546,8 @@ AI.
 
 Every screen names an agent the same way, **"Claude Code · Opus 5.5"**: the tool (the provider:
 Claude Code, Codex, ...), then the model (owner, 2026-11-26). One formatter (`agentDisplayName`)
-serves the Now block (its position line, Last hand-off and the result waiting for the owner), the
+serves the Now block (Last hand-off and the result waiting for the owner; the executor row names
+the provider alone, its model is in the Session), the
 Activity history and the Task history, the Run with agent dialog, and the attempt's commit message
 says it the same way ("by agent Claude Code · Opus 5.5"). Each part comes from one source order:
 **what the attempt or its Session actually ran first, the catalogue after it, the id last.**

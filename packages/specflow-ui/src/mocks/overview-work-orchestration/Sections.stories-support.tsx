@@ -135,7 +135,7 @@ export function MockSessionsSection({
                 compactFacts={sessionRowFacts(
                   {
                     ...(session.agentStep ? { attempt: session.agentStep.attempt } : {}),
-                    updatedAt: session.updatedAt,
+                    lastActivityAt: session.lastActivityAt,
                     agent,
                     taskCount: session.taskIds.length,
                   },

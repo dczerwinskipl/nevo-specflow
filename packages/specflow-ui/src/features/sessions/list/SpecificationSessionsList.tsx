@@ -198,7 +198,7 @@ export function SpecificationSessionsList({
                   compactFacts={sessionRowFacts(
                     {
                       ...(item.agentStep ? { attempt: item.agentStep.attempt } : {}),
-                      updatedAt: item.updatedAt,
+                      lastActivityAt: item.lastActivityAt,
                       agent: agentOf(item),
                       taskCount:
                         item.association.kind === 'specification'

@@ -53,13 +53,14 @@ export function sessionAgentFact(agent: SessionRowAgent, t: TFunction): CompactF
 }
 
 /**
- * A Session row's inline facts, in order and each omitted when absent: the relative update, the
+ * A Session row's inline facts, in order and each omitted when absent: the relative last activity, the
  * agent, the associated Task count (only above zero). An agent step Session reads "Attempt 1 ·
  * Opus 5.5 · 10 hours ago": its step and Task are the title line already.
  */
 export function sessionRowFacts(
   row: {
-    readonly updatedAt?: string;
+    /** The Session's last meaningful activity (`lastActivityAt`), the order its lists use. */
+    readonly lastActivityAt?: string;
     readonly agent: SessionRowAgent | undefined;
     readonly taskCount: number;
     /** The agent step attempt the Session was made for (`agentStep.attempt`). */
@@ -69,7 +70,7 @@ export function sessionRowFacts(
   now: number,
   locale: string,
 ): InlineFacts {
-  const age = row.updatedAt ? formatRelativeTime(row.updatedAt, now, locale) : undefined;
+  const age = row.lastActivityAt ? formatRelativeTime(row.lastActivityAt, now, locale) : undefined;
   if (row.attempt !== undefined) {
     const rest: CompactFacts = row.agent
       ? age

@@ -51,7 +51,7 @@ const currentRows: SessionListItem[] = [
     modelTitle: 'Opus 4.1',
     readiness: 'requiresAttention',
     taskCount: 3,
-    updatedAt: minutesAgo(5),
+    lastActivityAt: minutesAgo(5),
   }),
   row('b', {
     ...codex,
@@ -59,7 +59,7 @@ const currentRows: SessionListItem[] = [
     modelId: 'gpt-5.2-codex',
     modelTitle: 'GPT-5.2-Codex',
     readiness: 'busy',
-    updatedAt: minutesAgo(12),
+    lastActivityAt: minutesAgo(12),
   }),
   row('c', {
     ...claude,
@@ -67,14 +67,14 @@ const currentRows: SessionListItem[] = [
     modelId: 'claude-sonnet-4-5',
     modelTitle: 'Sonnet 4.5',
     readiness: 'authenticationRequired',
-    updatedAt: minutesAgo(120),
+    lastActivityAt: minutesAgo(120),
   }),
   row('d', {
     ...antigravity,
     title: 'Raport z testów e2e',
     modelId: 'gemini-3-pro',
     modelTitle: 'Gemini 3 Pro',
-    updatedAt: minutesAgo(60 * 30),
+    lastActivityAt: minutesAgo(60 * 30),
   }),
 ];
 
@@ -336,9 +336,14 @@ export const AgeLeadsEveryRow: Story = {
       current: [
         {
           items: [
-            row('p', { ...claude, modelTitle: 'Opus 4.1', taskCount: 3, updatedAt: minutesAgo(1) }),
-            row('q', { ...codex, modelId: 'gpt-5.1', updatedAt: minutesAgo(60 * 12) }),
-            row('r', { ...antigravity, readiness: 'busy', updatedAt: minutesAgo(60 * 12) }),
+            row('p', {
+              ...claude,
+              modelTitle: 'Opus 4.1',
+              taskCount: 3,
+              lastActivityAt: minutesAgo(1),
+            }),
+            row('q', { ...codex, modelId: 'gpt-5.1', lastActivityAt: minutesAgo(60 * 12) }),
+            row('r', { ...antigravity, readiness: 'busy', lastActivityAt: minutesAgo(60 * 12) }),
           ],
         },
       ],
@@ -378,13 +383,17 @@ export const UnlistedProvider: Story = {
       current: [
         {
           items: [
-            row('u', { providerId: 'retired-cli', modelId: 'model-x', updatedAt: minutesAgo(3) }),
-            row('v', { providerId: 'retired-cli', updatedAt: minutesAgo(4) }),
+            row('u', {
+              providerId: 'retired-cli',
+              modelId: 'model-x',
+              lastActivityAt: minutesAgo(3),
+            }),
+            row('v', { providerId: 'retired-cli', lastActivityAt: minutesAgo(4) }),
             row('w', {
               ...claude,
               modelTitle:
                 'A very long model title that the provider names without any abbreviation',
-              updatedAt: minutesAgo(5),
+              lastActivityAt: minutesAgo(5),
             }),
           ],
         },
@@ -708,7 +717,7 @@ export const WrappedFactsAt390: Story = {
               modelTitle: 'Opus 4.1 with an extended context window preview',
               readiness: 'requiresAttention',
               taskCount: 12,
-              updatedAt: minutesAgo(60 * 24 * 21),
+              lastActivityAt: minutesAgo(60 * 24 * 21),
             }),
           ],
         },

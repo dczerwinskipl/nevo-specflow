@@ -50,12 +50,12 @@ rename, archive, unarchive or telemetry does not move a Session, so an unarchive
 its place. The title opens `/sessions/:sessionId`. Rows show no ids; mode, effort and cost are not shown
 (cost is per-Session telemetry no row fetches; mode and effort stay in the Session's Context).
 
-| Slot    | Content                                                                                                                                                                 |
-| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| leading | The provider mark (`SessionProviderIcon`, Codex, Claude, Antigravity; any other provider gets the `chat` glyph). Decorative, so every row has a mark                    |
-| primary | The Session title, else **Untitled session** (also used by the navigator preview and Continue session)                                                                  |
-| facts   | In this order, each omitted when absent: relative `updatedAt`; the agent fact; the associated Task count (**1 task**, **3 tasks**), only when the association has Tasks |
-| status  | The Session status below; nothing for a ready Session. No archived label under **Archive**                                                                              |
+| Slot    | Content                                                                                                                                                                                                                 |
+| ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| leading | The provider mark (`SessionProviderIcon`, Codex, Claude, Antigravity; any other provider gets the `chat` glyph). Decorative, so every row has a mark                                                                    |
+| primary | The Session title, else **Untitled session** (also used by the navigator preview and Continue session)                                                                                                                  |
+| facts   | In this order, each omitted when absent: relative last activity (`lastActivityAt`, the order the rows follow); the agent fact; the associated Task count (**1 task**, **3 tasks**), only when the association has Tasks |
+| status  | The Session status below; nothing for a ready Session. No archived label under **Archive**                                                                                                                              |
 
 - **Agent step Sessions.** A Session the Runtime reports with `agentStep` (an agent step
   execution) is named by its step, with the Task's title for a Task's step ("Review the

@@ -239,8 +239,16 @@ export function registerSessionListRoute(
             ? origins.get(listed.specId)?.get(row.sessionId)
             : undefined;
 
+        // The activity time is the scanned key, so a page reads in the order its times say.
         return summary
-          ? [{ ...summary, association: listed, ...(agentStep ? { agentStep } : {}) }]
+          ? [
+              {
+                ...summary,
+                lastActivityAt: row.activityAt,
+                association: listed,
+                ...(agentStep ? { agentStep } : {}),
+              },
+            ]
           : [];
       });
 

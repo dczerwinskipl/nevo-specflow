@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { DatabaseSync } from 'node:sqlite';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SessionListFilter, SessionListOrder } from '@nevo/specflow-contracts/sessions';
 import { openSessionStore, type SessionStore } from './store';
 import type {
@@ -11,6 +11,7 @@ import type {
   SessionIdentity,
   SessionListPosition,
   SessionListScan,
+  StartAdmission,
   StoredListSummary,
   StoredAssociation,
 } from './protocol';
@@ -373,6 +374,43 @@ describe('Session association store', () => {
     });
     await startTurn(standalone);
     expect(activityOf(associated)).toEqual([future, future]);
+  });
+
+  it('does not move activity when telemetry is published', async () => {
+    await open();
+    const sessionId = await create(spec('S1'));
+    const admitted = await store!.call<StartAdmission>({
+      op: 'start',
+      actor: 'user',
+      sessionId,
+      input: { requestId: randomUUID(), message: 'usage' },
+    });
+    const before = await store!.call<{ eventSeq: number }>({ op: 'telemetry', sessionId });
+    // The usage fact is Turn activity now; its telemetry is published after a short window.
+    await store!.call({
+      op: 'fact',
+      sessionId,
+      turnId: admitted.turnId,
+      invocationId: admitted.invocationId,
+      driverSeq: 1,
+      fact: {
+        kind: 'usage',
+        sampleId: 'native',
+        basis: 'turn-total',
+        counters: { inputTokens: 1, outputTokens: 1 },
+      },
+    });
+    const old = '2000-01-01T00:00:00.000Z';
+    setActivity(sessionId, old);
+    await vi.waitFor(async () => {
+      const replay = await store!.call<{ events: { kind: string }[] }>({
+        op: 'events',
+        sessionId,
+        after: before.eventSeq,
+      });
+      expect(replay.events.some((event) => event.kind === 'telemetry')).toBe(true);
+    });
+    expect(activityOf(sessionId)).toEqual([old, old]);
   });
 
   it('lists by activity with creation order breaking ties, per filter and across pages', async () => {

@@ -1,6 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import { WorkflowExecutionFixture } from '../ProjectWorkflowExecution.stories-support';
+import {
+  WorkflowExecutionFixture,
+  findNowBlock,
+} from '../ProjectWorkflowExecution.stories-support';
 import { stoppedAttemptGit } from './agentAttempt.stories-support';
 import { settleViewport } from '../../../../test-support/viewportSettle.stories-support';
 
@@ -24,7 +27,7 @@ type Story = StoryObj<typeof meta>;
 const wait = { timeout: 10000 };
 
 async function findNow(canvasElement: HTMLElement) {
-  return within(canvasElement).findByRole('region', { name: 'Now' }, wait);
+  return findNowBlock(canvasElement);
 }
 
 /** The labels of the action row's buttons, in order. */
@@ -43,22 +46,22 @@ function executorActionsOf(now: HTMLElement) {
 
 /**
  * Running: the state line leads with the in-progress mark ("Agent working · Review"), the executor
- * group holds the agent, its state, Open session and Stop agent, one short line under it; the
- * action row is empty (owner review, 2026-11-27).
+ * group holds its state, the provider, Open session and Stop agent; the action row is empty (owner
+ * review, 2026-11-27; no working note since the visual round, 2026-12-11).
  */
 export const Running: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
-    await expect(await within(now).findByText(/agent working since/, {}, wait)).toBeVisible();
-    await expect(now.querySelector('[data-now-active] svg')).not.toBeNull();
+    await expect(await within(now).findByText(/agent working since/i, {}, wait)).toBeVisible();
+    // The compact Task NOW: the executor's state in the info tone says something runs.
+    await expect(now.querySelector('[data-now-executor-state="info"]')).not.toBeNull();
     await expect(
       await within(now).findByRole('link', { name: 'Open session' }, wait),
     ).toBeVisible();
     await expect(executorActionsOf(now)).toEqual(['Stop agent']);
     await expect(actionsOf(now)).toEqual([]);
-    await expect(
-      within(now).getByText("You don't need to do anything until it finishes."),
-    ).toBeVisible();
+    // The compact Task NOW adds no working note: Stop beside the state says it all.
+    await expect(within(now).queryByText(/You don't need to do anything/)).toBeNull();
   },
 };
 
@@ -82,7 +85,7 @@ export const TaskFeedback: Story = {
   args: { scenario: 'attempt-working' },
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
-    await userEvent.click(await within(now).findByRole('button', { name: 'View feedback' }, wait));
+    await userEvent.click(await within(now).findByRole('button', { name: 'View result' }, wait));
     const view = await feedbackView();
     await expect(within(view).getByRole('heading', { name: 'Review' })).toBeVisible();
     await expect(view.querySelector('[data-feedback-markdown]')?.textContent).toBeTruthy();
@@ -109,7 +112,7 @@ export const ConfirmationFeedback: Story = {
 export const WaitingForOwner: Story = {
   args: { scenario: 'attempt-waiting-for-owner' },
   play: async ({ canvasElement }) => {
-    const now = await within(canvasElement).findByRole('region', { name: 'Now' });
+    const now = await findNow(canvasElement);
     await expect(
       await within(now).findByText(/The agent is waiting for you: it asked a question/),
     ).toBeVisible();
@@ -125,10 +128,12 @@ export const Stopping: Story = {
   args: { scenario: 'attempt-stopping' },
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
-    await expect(await within(now).findByText(/stopping the agent/, {}, wait)).toBeVisible();
+    await expect(await within(now).findByText(/stopping the agent/i, {}, wait)).toBeVisible();
     await expect(within(now).getByText(/stays locked until SpecFlow sees/)).toBeVisible();
     await expect(executorActionsOf(now)).toEqual(['Stopping…']);
-    await expect(now.querySelector('[data-now-active]')).not.toBeNull();
+    await expect(now.querySelector('[data-now-executor-state]')).toHaveTextContent(
+      /Stopping the agent/,
+    );
     const stopping = within(now).getByRole('button', { name: 'Stopping…' });
     await expect(stopping).toBeDisabled();
     await expect(stopping).toHaveAttribute('aria-busy', 'true');
@@ -142,7 +147,7 @@ export const ReturnRequested: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
-      await within(now).findByText(/return requested · waiting for the agent to stop/, {}, wait),
+      await within(now).findByText(/return requested · waiting for the agent to stop/i, {}, wait),
     ).toBeVisible();
     await expect(within(now).getByText(/only once its process has ended/)).toBeVisible();
     await expect(actionsOf(now)).toEqual(['Returning…']);
@@ -203,7 +208,9 @@ export const SessionMissing: Story = {
   args: { scenario: 'attempt-session-missing' },
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
-    await expect(await within(now).findByText(/the agent did not start/, {}, wait)).toBeVisible();
+    await expect(
+      await within(now).findByText(/^the agent did not start$/i, {}, wait),
+    ).toBeVisible();
     await expect(actionsOf(now)).toEqual(['Retry start', 'Take over']);
   },
 };
@@ -214,7 +221,7 @@ export const EndedWithoutResult: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
-      await within(now).findByText(/stopped without a result ·/, {}, wait),
+      await within(now).findByText(/stopped without a result ·/i, {}, wait),
     ).toBeVisible();
     await expect(
       within(now).getByText('The agent stopped without proposing a result.'),
@@ -262,7 +269,7 @@ export const SessionGone: Story = {
   play: async ({ canvasElement }) => {
     const now = await findNow(canvasElement);
     await expect(
-      await within(now).findByText(/its session no longer exists/, {}, wait),
+      await within(now).findByText(/its session no longer exists/i, {}, wait),
     ).toBeVisible();
     await expect(within(now).getByRole('button', { name: 'Resume agent' })).toBeDisabled();
   },

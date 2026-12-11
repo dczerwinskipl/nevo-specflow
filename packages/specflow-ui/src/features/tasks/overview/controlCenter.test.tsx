@@ -341,9 +341,9 @@ describe('Specification control center', () => {
 
       await renderAt(`/specs/${SPEC}`, 'waiting', workspace);
       await waitFor(() => expect(row()?.dataset.nowRow).toBe('working'));
-      // The row opens its Task; the agent's attempt can be stopped from it.
+      // The row opens its Task; the agent's attempt can be stopped from its ⋯ operations.
       expect(within(row()!).getByRole('link').getAttribute('href')).toContain('/tasks/T-02');
-      expect(within(row()!).getByRole('button', { name: 'Stop agent' })).toBeTruthy();
+      expect(within(row()!).getByRole('button', { name: 'Workflow operations' })).toBeTruthy();
 
       // Take over: still active, now the owner's own work, which needs no one.
       server = 'owner';
@@ -352,7 +352,7 @@ describe('Specification control center', () => {
       const owned = within(row()!).getByRole('link');
       expect(owned).toHaveProperty(
         'textContent',
-        expect.stringMatching(/Implementation · attempt 2 · You’re working on it · started /),
+        expect.stringMatching(/Implementation · You’re working on it · /),
       );
       expect(owned.getAttribute('href')).not.toMatch(/\/sessions\//);
       expect(owned.getAttribute('aria-label') ?? owned.textContent).not.toMatch(/Claude/);

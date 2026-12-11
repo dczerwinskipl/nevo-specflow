@@ -1,6 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import { WorkflowExecutionFixture } from '../ProjectWorkflowExecution.stories-support';
+import {
+  WorkflowExecutionFixture,
+  findNowBlock,
+} from '../ProjectWorkflowExecution.stories-support';
 
 /*
  * Hand to agent on the routed Full Task page: the owner holds their own rework attempt of
@@ -20,7 +23,7 @@ type Story = StoryObj<typeof meta>;
 const wait = { timeout: 10000 };
 
 async function openDialog(canvasElement: HTMLElement) {
-  const now = await within(canvasElement).findByRole('region', { name: 'Now' }, wait);
+  const now = await findNowBlock(canvasElement);
   await userEvent.click(await within(now).findByRole('button', { name: 'Hand to agent' }, wait));
   const dialog = await within(document.body).findByRole('dialog', {}, wait);
   await waitFor(() => expect(within(dialog).queryByText(/Checking whether/)).toBeNull(), wait);
@@ -31,7 +34,7 @@ async function openDialog(canvasElement: HTMLElement) {
 /** Finish step stays the main action; Hand to agent is the one secondary. */
 export const Entry: Story = {
   play: async ({ canvasElement }) => {
-    const now = await within(canvasElement).findByRole('region', { name: 'Now' }, wait);
+    const now = await findNowBlock(canvasElement);
     const actions = await within(now).findAllByRole(
       'button',
       { name: /^(Finish step|Hand to agent)$/ },
@@ -41,7 +44,8 @@ export const Entry: Story = {
       'Finish step',
       'Hand to agent',
     ]);
-    await expect(within(now).getByText(/or hand it to the agent/)).toBeVisible();
+    // The compact Task NOW has no "who acts" line: the two actions say it.
+    await expect(within(now).queryByText(/or hand it to the agent/)).toBeNull();
   },
 };
 

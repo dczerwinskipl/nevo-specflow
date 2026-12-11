@@ -1,6 +1,9 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import { WorkflowExecutionFixture } from '../ProjectWorkflowExecution.stories-support';
+import {
+  WorkflowExecutionFixture,
+  findNowBlock,
+} from '../ProjectWorkflowExecution.stories-support';
 
 /*
  * Run with agent on the routed Full Task page: the Now block's second action and its start dialog,
@@ -21,7 +24,7 @@ const wait = { timeout: 10000 };
 
 /** Opens the dialog from the Now block and waits for the Runtime's check to settle. */
 async function openDialog(canvasElement: HTMLElement) {
-  const now = await within(canvasElement).findByRole('region', { name: 'Now' }, wait);
+  const now = await findNowBlock(canvasElement);
   await userEvent.click(await within(now).findByRole('button', { name: 'Run with agent' }, wait));
   const dialog = await within(document.body).findByRole('dialog', {}, wait);
   await waitFor(() => expect(within(dialog).queryByText(/Checking whether/)).toBeNull(), wait);
@@ -44,7 +47,7 @@ async function expectFooter(dialog: HTMLElement, primaryEnabled: boolean) {
 /** Entry: Run with agent leads a ready step; Start step follows as the secondary. */
 export const Entry: Story = {
   play: async ({ canvasElement }) => {
-    const now = await within(canvasElement).findByRole('region', { name: 'Now' }, wait);
+    const now = await findNowBlock(canvasElement);
     const actions = await within(now).findAllByRole(
       'button',
       { name: /Start Implementation|Run with agent/ },

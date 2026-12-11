@@ -72,6 +72,8 @@ export interface WorkflowNowProps {
   readonly phase?: NowBlockProps['phase'];
   /** Last completed (B1), in place of the latest hand-off. */
   readonly lastCompleted?: ReactNode;
+  /** The Task's compact NOW: the step heading with its place ("2 / 3"); see {@link NowBlockProps}. */
+  readonly stepHeading?: NowBlockProps['stepHeading'];
   /**
    * The Specification Overview's own parts: Start workflow, New task beside Finish step at a step
    * that produces Tasks, the wait step's Task progress, and a Requires attention "return" that
@@ -137,6 +139,7 @@ export function WorkflowNow({
   specification,
   phase,
   lastCompleted,
+  stepHeading,
 }: WorkflowNowProps) {
   const { t } = useTranslation();
   // A stale page changes nothing and has no primary; navigation stays live (F6).
@@ -533,7 +536,7 @@ export function WorkflowNow({
   // The named Workflow entry (inspection and Return): a quiet link beside the step title of the
   // phase heading, a ghost button beside "Now" (the accepted mock's two headings).
   const workflowEntry = onOpenWorkflow ? (
-    phase ? (
+    phase || stepHeading ? (
       <TextAction
         chevron="navigate"
         className="text-body-sm"
@@ -597,17 +600,20 @@ export function WorkflowNow({
       ? position.attempt.actor
       : undefined;
   const actorName = personActor ? personLabel(t, personActor.details.actorId, viewer) : undefined;
+  // The compact Task NOW says who works in its state line (owner, 2026-12-11).
   const whoActs = !personActor
     ? undefined
-    : actorName !== t('workflowExecution.actor.you')
-      ? t('workflowExecution.now.personActs', { actor: actorName })
-      : position.kind === 'active' && position.attempt.takenOverFrom
-        ? t(
-            hand
-              ? 'workflowExecution.now.youActTakenOverCanHand'
-              : 'workflowExecution.now.youActTakenOver',
-          )
-        : t(hand ? 'workflowExecution.now.youActCanHand' : 'workflowExecution.now.youAct');
+    : stepHeading
+      ? undefined
+      : actorName !== t('workflowExecution.actor.you')
+        ? t('workflowExecution.now.personActs', { actor: actorName })
+        : position.kind === 'active' && position.attempt.takenOverFrom
+          ? t(
+              hand
+                ? 'workflowExecution.now.youActTakenOverCanHand'
+                : 'workflowExecution.now.youActTakenOver',
+            )
+          : t(hand ? 'workflowExecution.now.youActCanHand' : 'workflowExecution.now.youAct');
   // Hand to agent cannot run now: the line says why, before the click (its dialog says the rest).
   const handBlocked =
     whoActs !== undefined &&
@@ -737,6 +743,7 @@ export function WorkflowNow({
         {...(hold ? { hold } : {})}
         {...(phase ? { phase } : {})}
         {...(lastCompleted ? { lastCompleted } : {})}
+        {...(stepHeading ? { stepHeading } : {})}
         {...(specification
           ? {
               waitingContent: specification.waitingContent,

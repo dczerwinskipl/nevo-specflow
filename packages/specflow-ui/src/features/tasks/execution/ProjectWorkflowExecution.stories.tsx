@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import { WorkflowExecutionFixture } from './ProjectWorkflowExecution.stories-support';
+import { WorkflowExecutionFixture, findNowBlock } from './ProjectWorkflowExecution.stories-support';
 
 const meta = {
   title: 'SpecFlow/Screens/Manual workflow execution',
@@ -61,10 +61,11 @@ export const TaskOnHold: Story = { tags: ['capture'], args: { scenario: 'on-hold
 export const TaskWaitingForDependencies: Story = {
   args: { scenario: 'dependencies' },
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const now = await canvas.findByRole('region', { name: 'Now' }, { timeout: 10000 });
+    const now = await findNowBlock(canvasElement);
     await expect(await within(now).findByText('Waiting for dependencies')).toBeVisible();
-    await expect(within(now).getByText('Not started · First step · Design')).toBeVisible();
+    // The compact heading names the first step; the quiet line says it has not started.
+    await expect(within(now).getByRole('heading', { name: 'Design' })).toBeVisible();
+    await expect(within(now).getByText('Not started')).toBeVisible();
     await expect(within(now).getByText('2 dependencies remaining')).toBeVisible();
     await expect(within(now).getByRole('button', { name: 'View dependencies' })).toBeVisible();
     await expect(within(now).queryByText(/Waiting for 2 dependencies/)).toBeNull();
@@ -100,15 +101,17 @@ export const TaskRework: Story = {
   },
 };
 /**
- * A step without document gates (the shipped workflows): no "Done when" at all, only where the work
- * goes; no document carries a relation ("needed to …").
+ * A step without document gates (the shipped workflows): no "Done when" at all and no "Then"
+ * line; no document carries a relation ("needed to …").
  */
 export const TaskWithoutGates: Story = {
   args: { scenario: 'rework' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const now = await canvas.findByRole('region', { name: 'Now' }, { timeout: 10000 });
-    await expect(await within(now).findByText('Then: Review')).toBeVisible();
+    const now = await findNowBlock(canvasElement);
+    await expect(await within(now).findByRole('button', { name: 'Finish step' })).toBeVisible();
+    // Where the work goes next is the Workflow panel's: the compact Task NOW has no "Then" line.
+    await expect(within(now).queryByText(/^Then:/)).toBeNull();
     await expect(now.querySelector('[data-now-done-when]')).toBeNull();
     await expect(within(now).queryByText(/Done (with .+ )?when/)).toBeNull();
     await expect(canvas.queryByText(/needed to (finish|start)/i)).toBeNull();

@@ -1,4 +1,5 @@
 import { useMemo } from 'react';
+import { waitFor } from 'storybook/test';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router';
 import { HttpClientError } from '@nevo/http-client';
@@ -453,6 +454,24 @@ function specificationScenario(scenario: WorkflowStoryScenario): SpecificationWo
       : specScenarios.includes(scenario)
         ? (scenario as SpecificationWorkflowScenario)
         : 'waiting';
+}
+
+/**
+ * The screen's Now block once it renders. A Task's compact NOW is named by its step
+ * ("Implementation"), a Specification's by "Now" or its phase, so plays find it by its slot.
+ */
+export function findNowBlock(canvasElement: HTMLElement): Promise<HTMLElement> {
+  return waitFor(
+    () => {
+      const now = canvasElement.querySelector<HTMLElement>('[data-workflow-now]');
+      if (!now) {
+        throw new Error('The Now block has not rendered yet');
+      }
+
+      return now;
+    },
+    { timeout: 10000 },
+  );
 }
 
 export function refusal(code: string, data: Record<string, unknown> = {}) {

@@ -597,7 +597,9 @@ describe('the shared Now composition', () => {
     renderNow(<NowBlock projection={held} headingId="now" links={{}} />);
     const executor = document.querySelector<HTMLElement>('[data-now-executor]')!;
 
-    expect(within(executor).getByRole('img', { name: 'Claude Code · Opus 5.5' })).toBeTruthy();
+    // The tool names who works; the model is the Session's detail (owner, 2026-12-11).
+    expect(executor.querySelector('[data-agent-name]')?.textContent).toBe('Claude Code');
+    expect(executor.textContent).not.toContain('Opus 5.5');
     // Blue is active: the state line and the title's in-progress mark.
     expect(executor.querySelector('[data-now-executor-state="info"]')?.textContent).toMatch(
       /^Working since /,

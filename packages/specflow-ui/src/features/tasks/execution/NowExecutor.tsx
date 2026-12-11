@@ -2,8 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Typography, cn, hitAreaBlockClassName, type StatusTone } from '@nevo/ui';
 import { SessionProviderIcon } from '../../sessions';
-import { AgentName } from '../../../shared/agents/AgentName';
-import type { AgentNameSource } from '../../../shared/agents/agentDisplayName';
+import { agentNameParts, type AgentNameSource } from '../../../shared/agents/agentDisplayName';
 import { SessionLink } from './agent/AgentSession';
 
 /** The status tone of the executor's state line (interaction-model.md "Visual conventions"). */
@@ -17,9 +16,9 @@ const stateToneClassName: Record<StatusTone, string> = {
 
 /**
  * Who works on the step now, one shared piece of the Now block of a Specification and of a Task
- * (interaction-model.md "Visual conventions", Now composition): the provider's mark, the agent as
- * every screen names it ("Claude Code · Opus 5.5"), the state of its work in its status tone under
- * it, and "Open session" as the text action to its Session. The same row for every state of an
+ * (interaction-model.md "Visual conventions", Now composition): the provider's mark, the state of
+ * its work in its status tone, the tool under it ("Claude Code"; the model is the Session's), and
+ * "Open session" as the text action to its Session. The same row for every state of an
  * agent's attempt (working, waiting for the owner, stopped, interrupted, unknown): only the state
  * line and its tone change, never the composition.
  *
@@ -56,14 +55,23 @@ export function NowExecutor({
         <SessionProviderIcon providerId={agent.provider} />
       </span>
       <div className="grid min-w-0 flex-1 gap-0.5">
-        <AgentName agent={agent} className="text-body-md font-medium text-content-primary" />
+        {/* The state leads; the tool names who works (owner, 2026-12-11): the model and its
+            effort are the Session's details, never a raw model id here. */}
         <Typography
           as="p"
-          variant="body-sm"
-          className={cn('[overflow-wrap:anywhere]', stateToneClassName[tone])}
+          variant="body-md"
+          className={cn('font-medium [overflow-wrap:anywhere]', stateToneClassName[tone])}
           data-now-executor-state={tone}
         >
           {state}
+        </Typography>
+        <Typography
+          as="p"
+          variant="body-sm"
+          className="text-content-secondary [overflow-wrap:anywhere]"
+          data-agent-name=""
+        >
+          {agentNameParts(agent).provider}
         </Typography>
         {action ? (
           <div className="mt-1.5 flex flex-wrap items-center gap-2" data-now-executor-action="">

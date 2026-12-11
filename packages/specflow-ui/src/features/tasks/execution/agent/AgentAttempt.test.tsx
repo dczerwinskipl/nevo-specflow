@@ -169,11 +169,11 @@ describe('an agent working on a step', () => {
     const stop = vi.fn(never);
     const { container } = renderNow('working', { stopAgentExecution: stop });
 
-    expect(screen.getByText(/agent working since/)).toBeTruthy();
+    expect(screen.getByText(/Agent working since/)).toBeTruthy();
     // Stop sits with the agent and its Session, not in the action row (owner, 2026-11-27).
     expect(executorActions(container)).toEqual(['Stop agent']);
     expect(actions(container)).toEqual([]);
-    expect(screen.getByText("You don't need to do anything until it finishes.")).toBeTruthy();
+    expect(screen.queryByText("You don't need to do anything until it finishes.")).toBeNull();
     expect(container.querySelector('[data-now-active]')).not.toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Stop agent' }));
 
@@ -210,7 +210,7 @@ describe('an agent working on a step', () => {
   it('says it is stopping, and never says stopped, until the process is proven ended', () => {
     const { container } = renderNow('stopping');
 
-    expect(screen.getByText(/stopping the agent/)).toBeTruthy();
+    expect(screen.getAllByText(/Stopping the agent/).length).toBeGreaterThan(0);
     expect(executorActions(container)).toEqual(['Stopping…']);
     expect(actions(container)).toEqual([]);
     expect(container.querySelector('[data-now-active]')).not.toBeNull();
@@ -804,7 +804,7 @@ describe('a return that waits for the agent to stop', () => {
   it('says the step goes back only once the process has ended, and offers no action', () => {
     const { container } = renderNow('return-requested');
 
-    expect(screen.getByText(/return requested · waiting for the agent to stop/)).toBeTruthy();
+    expect(screen.getByText(/Return requested · waiting for the agent to stop/)).toBeTruthy();
     expect(screen.getByText(/only once its process has ended/)).toBeTruthy();
     expect(actions(container)).toEqual(['Returning…']);
   });

@@ -12,6 +12,7 @@ import {
   doneWhen,
   formatWhen,
   openTasksText,
+  personLabel,
   stepTrack,
   transitionLabel,
   type DoneWhen,
@@ -21,6 +22,7 @@ import { StepProgress } from './progress/StepProgress';
 import { handoffView } from './progress/handoffView';
 import { StartBlockerLines, type NowLinks } from './StartBlockerLines';
 import { useViewer } from './useViewer';
+import { formatRelativeTime, useNow } from '../../../shared/operations/panel/relativeTime';
 import { WorkspaceSection } from '../../../shared/workspace-section';
 import { productIcons } from '../../../shared/product-icons';
 import { useAgentTitles } from './agent/modelTitles';
@@ -181,6 +183,32 @@ export interface NowBlockProps {
    * and says so ("Agent working · Review"). A person's own attempt is marked the same way.
    */
   readonly activity?: 'agent-working' | 'agent-stopping' | undefined;
+  /**
+   * The Task's compact NOW (owner, 2026-12-11): the step is the heading with its place among the
+   * work steps ("2 / 3") beside it, the state line and the actions share one row (content left,
+   * actions right, under it only when the row is too narrow), and "Then" is left to the Workflow.
+   */
+  readonly stepHeading?: { readonly count?: string };
+}
+
+/** The step a position stands on or starts next, by its title (none once the run ended). */
+function stepTitleOf(position: WorkflowActionProjection['position']): string | undefined {
+  switch (position.kind) {
+    case 'active':
+    case 'awaiting-confirmation':
+    case 'waiting':
+      return position.step.title || position.step.id;
+    case 'ready':
+      return position.next.step.title || position.next.step.id;
+    case 'not-started':
+      return position.preview.firstStepTitle;
+    case 'blocked':
+      return position.next
+        ? position.next.step.title || position.next.step.id
+        : position.preview?.firstStepTitle;
+    case 'terminal':
+      return undefined;
+  }
 }
 
 /**
@@ -211,17 +239,24 @@ export function NowBlock({
   handoffCommit,
   specId,
   activity: givenActivity,
+  stepHeading,
 }: NowBlockProps) {
   const { t, i18n } = useTranslation();
   const viewer = useViewer();
+  const now = useNow();
   // Agents as every screen names them: their Session's titles, else the catalogue's.
   const titles = useAgentTitles(specId);
   const { position, handoff } = projection;
   const when = (at: string) => formatWhen(t, at, i18n.language);
   // A Specification's Now places the step among the workflow's steps (Tasks have no outline).
   const track = stepTrack(t, projection);
+  // The compact Task NOW names the step in its heading; "Then" is the Workflow's.
+  const headingStep = stepHeading ? stepTitleOf(position) : undefined;
+  const compact = headingStep !== undefined;
   // Without a track, "Done when" names the step the work goes to.
-  const done = doneWhen(projection, { withThen: track === undefined });
+  const done = doneWhen(projection, { withThen: track === undefined && !compact });
+  // The heading already names the step: the body's title line is said only when it is not the step.
+  let currentIsStep = false;
 
   let current: ReactNode;
   let facts: string | undefined;
@@ -245,20 +280,43 @@ export function NowBlock({
     case 'not-started':
       current = t('workflowExecution.now.notStarted');
       // The first step is named in words, with or without a track: the track's label line says
-      // "7 steps" and keeps the full position for its tooltip only.
-      facts = t('workflowExecution.now.firstStep', { title: position.preview.firstStepTitle });
+      // "7 steps" and keeps the full position for its tooltip only. The compact heading names it.
+      if (compact) {
+        current = position.preview.firstStepTitle;
+        facts = hold ? t('workflowExecution.now.notStarted') : t('workflowExecution.now.ready');
+        currentIsStep = true;
+      } else {
+        facts = t('workflowExecution.now.firstStep', { title: position.preview.firstStepTitle });
+      }
+
       break;
     case 'ready':
       current = <StepTitle step={position.next.step} />;
       facts = t('workflowExecution.now.ready');
+      currentIsStep = true;
       break;
     case 'active':
       current = <StepTitle step={position.step} />;
-      facts = attemptLine(t, {
-        number: position.attempt.number,
-        since: formatWhen(t, position.attempt.startedAt, i18n.language, { timeOnlyToday: true }),
-        actor: actorLabel(t, position.attempt.actor, viewer, titles),
-      });
+      currentIsStep = true;
+      if (compact && position.attempt.actor.class === 'human') {
+        // Who works on it and since when, without the attempt (owner, 2026-12-11).
+        const actor = personLabel(t, position.attempt.actor.details.actorId, viewer);
+        facts = [
+          actor === t('workflowExecution.actor.you')
+            ? t('workflowExecution.now.activeWorks.state.owner-working')
+            : t('workflowExecution.now.activeWorks.personWorking', { actor }),
+          t('workflowExecution.now.activeWorks.time.owner-working', {
+            ago: formatRelativeTime(position.attempt.startedAt, now, i18n.language) ?? '',
+          }),
+        ].join(' · ');
+      } else {
+        facts = attemptLine(t, {
+          number: position.attempt.number,
+          since: formatWhen(t, position.attempt.startedAt, i18n.language, { timeOnlyToday: true }),
+          actor: actorLabel(t, position.attempt.actor, viewer, titles),
+        });
+      }
+
       if (position.attempt.takenOverFrom) {
         facts += ` · ${t('workflowExecution.now.takenOverFrom')}`;
       }
@@ -279,14 +337,8 @@ export function NowBlock({
               ...agentOfActor(position.attempt.actor, titles),
               provider: position.attempt.actor.details.provider,
             }}
-            state={
-              position.attempt.number > 1
-                ? t('workflowExecution.now.agentWorkingAttempt', {
-                    attempt: position.attempt.number,
-                    since,
-                  })
-                : t('workflowExecution.now.agentWorking', { since })
-            }
+            // No attempt number by default (owner, 2026-12-11): the Workflow panel has it.
+            state={t('workflowExecution.now.agentWorking', { since })}
             tone="info"
             sessionId={position.attempt.actor.details.sessionId}
           />
@@ -297,12 +349,14 @@ export function NowBlock({
     case 'awaiting-confirmation':
       // The agent's result waits for the owner: the line names who finished it and when.
       current = <StepTitle step={position.step} />;
+      currentIsStep = true;
       facts = t('workflowExecution.confirmation.line', {
         at: when(position.attempt.endedAt ?? position.attempt.startedAt),
       });
       break;
     case 'waiting':
       current = <StepTitle step={position.step} />;
+      currentIsStep = true;
       if (projection.attention?.reason === 'wait-transition-missing') {
         supporting = (
           <InlineNote tone="attention">
@@ -332,7 +386,8 @@ export function NowBlock({
         break;
       }
 
-      facts = t('workflowExecution.now.waitingNote');
+      // The Overview's Task progress says what the step waits for; no "continues by itself".
+      facts = waitingContent !== undefined ? undefined : t('workflowExecution.now.waitingNote');
       supporting =
         waitingContent !== undefined ? (
           renderWaiting(undefined)
@@ -367,11 +422,13 @@ export function NowBlock({
     case 'blocked':
       if (position.preview) {
         current = t('workflowExecution.now.notStarted');
-        facts = track
-          ? undefined
-          : t('workflowExecution.now.firstStep', { title: position.preview.firstStepTitle });
+        facts =
+          track || compact
+            ? undefined
+            : t('workflowExecution.now.firstStep', { title: position.preview.firstStepTitle });
       } else if (position.next) {
         current = <StepTitle step={position.next.step} />;
+        currentIsStep = true;
         facts = t('workflowExecution.now.cannotStart');
       } else {
         current = t('workflowExecution.now.cannotStartTitle');
@@ -427,7 +484,10 @@ export function NowBlock({
       break;
   }
 
-  if (activity && position.kind === 'active') {
+  // A heading that names the step (the phase heading, the compact Task NOW) is not repeated by the
+  // body's title line: the state line under it says how the step stands (owner, 2026-12-11).
+  const headed = compact || phase !== undefined;
+  if (activity && position.kind === 'active' && !headed) {
     const stepTitle = position.step.title || position.step.id;
     current = (
       <>
@@ -454,6 +514,16 @@ export function NowBlock({
 
   // On hold, the hold leads with its reason; where the workflow stands is the quiet line under it.
   let quiet: ReactNode = executor ? undefined : facts;
+  let showCurrent = !(headed && currentIsStep);
+  if (headed && activity === 'person-working' && quiet) {
+    quiet = (
+      <>
+        <ActiveMark />
+        {quiet}
+      </>
+    );
+  }
+
   let titleTone =
     position.kind === 'terminal' && position.outcome === 'completed'
       ? 'text-status-success'
@@ -472,9 +542,11 @@ export function NowBlock({
       </>
     );
     titleTone = 'text-status-attention';
+    showCurrent = true;
   }
 
   if (hold) {
+    showCurrent = true;
     quiet = (
       <>
         {current}
@@ -500,12 +572,30 @@ export function NowBlock({
   const quietLine = (
     <Typography
       as="p"
-      variant="body-sm"
-      className="text-content-muted [overflow-wrap:anywhere] empty:hidden"
+      variant={compact ? 'body-md' : 'body-sm'}
+      className={cn(
+        compact ? 'text-content-secondary' : 'text-content-muted',
+        '[overflow-wrap:anywhere] empty:hidden',
+      )}
+      data-now-state-line=""
     >
       {quiet}
     </Typography>
   );
+  const titleLine = showCurrent ? (
+    <Typography as="p" variant="title-sm" className={cn(titleTone, '[overflow-wrap:anywhere]')}>
+      {current}
+    </Typography>
+  ) : null;
+  const actionRow =
+    actions && !actionsInRow ? (
+      <div
+        className={cn('flex flex-wrap gap-2', compact && 'ml-auto justify-end')}
+        data-slot="workflow-actions"
+      >
+        {actions}
+      </div>
+    ) : null;
   // The Overview's wait step leads with its Task progress; "continues by itself" follows it.
   const quietAfterWaiting = position.kind === 'waiting' && waitingShown;
   const lastHandoff =
@@ -517,58 +607,60 @@ export function NowBlock({
     // Below a 40rem page the block is a flush band across the body padding, not a card in the sheet.
     <AccentBlock aria-labelledby={headingId} role="region" bleed="narrow" data-workflow-now="">
       <div className="grid gap-3">
-        {/* The shared section title, with Now's own icon like every other section. */}
-        {/* The shared section title, with Now's own icon; with phases the step is the title. */}
+        {/* The shared section title, with Now's own icon; with phases or the compact Task NOW
+            the step is the title. */}
         <WorkspaceSection.Header
           id={headingId}
-          title={phase ? phase.title : t('workflowExecution.now.heading')}
-          {...(phase ? {} : { icon: productIcons.now })}
+          title={phase ? phase.title : (headingStep ?? t('workflowExecution.now.heading'))}
+          {...(phase || compact ? {} : { icon: productIcons.now })}
+          {...(compact && stepHeading?.count ? { count: stepHeading.count } : {})}
           headingTag="h2"
           actions={menu}
         />
         {status}
-        {/* A polite live region: a refresh after an action announces the new position. */}
-        <div className={cn('grid', track || phase ? 'gap-2' : 'gap-0.5')} aria-live="polite">
-          {phase ? (
-            <>
-              {phase.content}
-              {/* The heading names the step; an ordinary step still says what happens on it. */}
-              {position.kind === 'waiting' ? null : (
-                <Typography
-                  as="p"
-                  variant="title-sm"
-                  className={cn(titleTone, '[overflow-wrap:anywhere]')}
-                >
-                  {current}
-                </Typography>
-              )}
-            </>
-          ) : track ? (
-            // The step and where it sits among the steps, on one line, the track under it.
-            <StepProgress title={current} track={track} titleClassName={titleTone} />
-          ) : (
-            <Typography
-              as="p"
-              variant="title-sm"
-              className={cn(titleTone, '[overflow-wrap:anywhere]')}
-            >
-              {current}
-            </Typography>
-          )}
-          {titleNote}
-          {hold?.reason ? (
-            <Typography
-              as="p"
-              variant="body-md"
-              className="text-content-primary [overflow-wrap:anywhere]"
-              data-now-hold-reason=""
-            >
-              {hold.reason}
-            </Typography>
-          ) : null}
-          {quietAfterWaiting ? null : quietLine}
+        {/* The compact NOW: the state (or who works on it) left, the actions right (owner, 2026-12-11). */}
+        <div
+          className={cn(compact && 'flex flex-wrap items-center gap-x-4 gap-y-2')}
+          data-now-state-row={compact ? '' : undefined}
+        >
+          {/* A polite live region: a refresh after an action announces the new position. */}
+          <div
+            className={cn(
+              'grid',
+              track || phase ? 'gap-2' : 'gap-0.5',
+              compact && 'min-w-0 flex-1',
+            )}
+            aria-live="polite"
+          >
+            {phase ? (
+              <>
+                {phase.content}
+                {/* The heading names the step; the wait step's progress says the rest. */}
+                {position.kind === 'waiting' ? null : titleLine}
+              </>
+            ) : track ? (
+              // The step and where it sits among the steps, on one line, the track under it.
+              <StepProgress title={current} track={track} titleClassName={titleTone} />
+            ) : (
+              titleLine
+            )}
+            {titleNote}
+            {hold?.reason ? (
+              <Typography
+                as="p"
+                variant="body-md"
+                className="text-content-primary [overflow-wrap:anywhere]"
+                data-now-hold-reason=""
+              >
+                {hold.reason}
+              </Typography>
+            ) : null}
+            {quietAfterWaiting ? null : quietLine}
+            {compact ? executor : null}
+          </div>
+          {compact ? actionRow : null}
         </div>
-        {executor}
+        {compact ? null : executor}
         {summary}
         {readiness}
         {done ? (
@@ -623,11 +715,7 @@ export function NowBlock({
           />
         ) : null}
         {note}
-        {actions && !actionsInRow ? (
-          <div className="flex flex-wrap gap-2" data-slot="workflow-actions">
-            {actions}
-          </div>
-        ) : null}
+        {compact ? null : actionRow}
         {lastCompleted}
       </div>
     </AccentBlock>

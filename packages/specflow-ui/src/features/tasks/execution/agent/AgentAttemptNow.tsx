@@ -858,10 +858,7 @@ function useAgentAttemptNowParts({
           view,
           // Blue is active (interaction-model.md "Visual conventions"), as the title's spinner.
           'info',
-          {
-            action: stopButton,
-            ...(failed ? {} : { note: t('workflowExecution.agentAttempt.workingNote') }),
-          },
+          { action: stopButton },
         ),
         note: failed ? <WorkflowRefusalAlert error={failed} /> : null,
         // Stop is in the executor group; the row offers no other action while the agent works.

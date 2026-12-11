@@ -1,14 +1,13 @@
-import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Typography } from '@nevo/ui';
+import { Button } from '@nevo/ui';
 import type { TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
 import type { GateStatus, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { useTaskDocumentOperations } from '../authoring/documents/useTaskDocumentOperations';
 import { RefusalAlert } from '../authoring/RefusalAlert';
 import type { GateAction } from './GateList';
 import { goToHeading } from './goToHeading';
-import { DisclosureToggle } from '../../../shared/actions';
-import { documentGateFix, stepGoal } from './presentation';
+import { documentGateFix } from './presentation';
+import { taskStepPositionOf, useTaskStepTitles } from '../read-model';
 import { WorkflowNow } from './WorkflowNow';
 import type { FeedbackRef } from './feedback/feedbackRef';
 import { useRefreshFailed } from '../../specs/read-model';
@@ -47,45 +46,28 @@ export interface TaskNowProps {
   readonly onOpenFeedback?: (ref: FeedbackRef) => void;
 }
 
-/**
- * What the step is for: its purpose, else the first paragraph of its instructions (three lines,
- * Show more for the rest).
- */
-function TaskGoal({ goal }: { goal: { readonly text: string; readonly more?: string } }) {
-  const { t } = useTranslation();
-  const [expanded, setExpanded] = useState(false);
-  const fromInstructions = goal.more !== undefined;
-
-  return (
-    <div className="grid gap-1" data-now-goal="">
-      <Typography as="p" variant="label-sm" className="text-content-secondary">
-        {t('workflowExecution.now.goal')}
-      </Typography>
-      <Typography
-        as="p"
-        variant="body-md"
-        className={
-          fromInstructions
-            ? expanded
-              ? 'whitespace-pre-line text-content-primary [overflow-wrap:anywhere]'
-              : 'line-clamp-3 text-content-primary [overflow-wrap:anywhere]'
-            : 'text-content-primary [overflow-wrap:anywhere]'
-        }
-      >
-        {expanded && goal.more ? goal.more : goal.text}
-      </Typography>
-      {fromInstructions ? (
-        <DisclosureToggle expanded={expanded} onClick={() => setExpanded((open) => !open)}>
-          {expanded ? t('workflowExecution.now.showLess') : t('workflowExecution.now.showMore')}
-        </DisclosureToggle>
-      ) : null}
-    </div>
-  );
+/** The step id a position stands on or starts next (none once the run ended). */
+function stepIdOf(position: WorkflowActionProjection['position']): string | undefined {
+  switch (position.kind) {
+    case 'active':
+    case 'awaiting-confirmation':
+    case 'waiting':
+      return position.step.id;
+    case 'ready':
+      return position.next.step.id;
+    case 'not-started':
+      return position.preview.firstStep;
+    case 'blocked':
+      return position.next?.step.id ?? position.preview?.firstStep;
+    case 'terminal':
+      return undefined;
+  }
 }
 
 /**
- * The Now block of a Task: its step, Goal and "Done when", the latest hand-off and one main action
- * (Approve or Resume while the Task is a draft or on hold). An unmet exit gate whose document
+ * The Now block of a Task, compact (owner, 2026-12-11): the step as its heading with "n / m" and
+ * Workflow, the state with the one main action (Approve or Resume while the Task is a draft or on
+ * hold), unmet exit gates, then Last completed. The step's instructions are the Workflow's. An unmet exit gate whose document
  * exists makes opening it the main action, with Finish step beside it; a missing Task document of
  * an exit gate is created from the gate and opened in the Secondary editor, and the finish draft
  * is kept meanwhile. Return to an earlier step is in the Workflow inspector.
@@ -129,7 +111,10 @@ export function TaskNow({
           : undefined,
       )
     : [];
-  const goal = stepGoal(projection.position);
+  // The step's place among its Task type's work steps, from the Specification read.
+  const { taskTypes } = useTaskStepTitles(specId);
+  const stepId = stepIdOf(position);
+  const place = stepId ? taskStepPositionOf(taskTypes, resource.type, stepId) : undefined;
   const documentPath = (documentId: string) =>
     resource.documents.find((document) => document.id === documentId)?.path;
 
@@ -213,7 +198,7 @@ export function TaskNow({
               ? documentPath(gate.documentId)
               : undefined
           }
-          {...(goal ? { summary: <TaskGoal key={goal.text} goal={goal} /> } : {})}
+          stepHeading={place ? { count: `${place.position} / ${place.total}` } : {}}
           {...(resource.status === 'on-hold'
             ? {
                 hold: resource.statusChange?.reason ? { reason: resource.statusChange.reason } : {},

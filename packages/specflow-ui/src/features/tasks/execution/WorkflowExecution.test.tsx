@@ -18,7 +18,7 @@ import {
   TASK,
   BREAKDOWN_DRAFTS,
   breakdownWithDraftsGate,
-  draftsGate,
+  lastDraftFails,
   testPlanDraftsGate,
   closeBlockers,
   dominik,
@@ -1302,13 +1302,7 @@ describe('manual workflow execution', () => {
         const finish = vi.fn(() => never());
         const [a, b, c] = BREAKDOWN_DRAFTS;
         // Only C fails the gate; A and B have their scope.
-        const onlyC = (failing: number): GateStatus => {
-          const gate = draftsGate(failing);
-
-          return { ...gate, drafts: gate.drafts!.filter((entry) => entry.taskId === c.taskId) };
-        };
-
-        const dialog = finishWith(breakdownWithDraftsGate(3, 3, onlyC), finish);
+        const dialog = finishWith(breakdownWithDraftsGate(3, 3, lastDraftFails), finish);
         const links = () =>
           within(gateItem(dialog))
             .queryAllByRole('link')

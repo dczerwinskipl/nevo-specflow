@@ -5,6 +5,7 @@ import type {
   WorkspaceSession,
 } from '@nevo/specflow-contracts/specs/workspace';
 import type {
+  GateStatus,
   WorkflowActionProjection,
   WorkflowActor,
   WorkflowOutline,
@@ -499,6 +500,8 @@ export function earlyDraftsGateProjection(
   failing: number,
   /** The drafts the breakdown owns: the finish lists them (the drafts on the Overview). */
   owned: number,
+  /** The gate: the Task scope gate by default; another document type, or other failing drafts. */
+  gate: GateStatus = draftsGate(failing),
 ): WorkflowActionProjection {
   const base = earlyProjection('tasks-created');
   const finish = base.actions.finish;
@@ -506,7 +509,7 @@ export function earlyDraftsGateProjection(
     return base;
   }
 
-  const gates = [draftsGate(failing)];
+  const gates = [gate];
 
   return {
     ...base,

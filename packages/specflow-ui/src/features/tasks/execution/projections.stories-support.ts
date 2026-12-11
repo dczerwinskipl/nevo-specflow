@@ -821,6 +821,16 @@ export function draftsGate(failing: number): GateStatus {
 }
 
 /**
+ * The Task scope gate of `drafts` drafts where only the last one still holds its initial content:
+ * the others have their scope (the Finish dialog's "untick the failing draft" case).
+ */
+export function lastDraftFails(drafts: number): GateStatus {
+  const gate = draftsGate(drafts);
+
+  return { ...gate, reason: 'content-baseline', drafts: gate.drafts!.slice(drafts - 1) };
+}
+
+/**
  * A drafts gate on a document type other than the Task scope, as the Engine reports it for
  * `{ id: test-plan, type: document, documentType: test-plan, scope: drafts, content: non-baseline,
  * requiredSections: [Verification] }` (no declared label): each draft needs its own Test plan

@@ -5795,7 +5795,7 @@
       "read_when": [
         "checking how the implemented UI of issue 361 looks against the accepted mock"
       ],
-      "summary": "Screenshots of the production UI for issue 361: the Task scope field in New task, Use as scope on the Task scope row in each state, and the breakdown's drafts gate listing the Tasks to fix.",
+      "summary": "Screenshots of the production UI for issue 361: the Task scope field in New task, Use as scope on the Task scope row in each state, and the breakdown's drafts gate listing the Tasks to fix (also in the Finish dialog with a failing draft unticked, and on another document type).",
       "related": [],
       "scope": "specflow",
       "areas": [

@@ -1,6 +1,11 @@
 import { useMemo } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, screen, userEvent, within } from 'storybook/test';
+import {
+  draftsGate as scopeDraftsGate,
+  lastDraftFails,
+  testPlanDraftsGate,
+} from '../execution/projections.stories-support';
 import { RoutedSpecificationApp, type ControlCenterPage } from './ControlCenterApp.stories-support';
 import { settleViewport } from '../../../test-support/viewportSettle.stories-support';
 import {
@@ -26,7 +31,15 @@ function EarlyOverviewApp({
    * The breakdown's drafts gate (#361), at `tasks-created`: how many drafts the breakdown created
    * and how many of them still hold only their initial content.
    */
-  readonly draftsGate?: { readonly drafts: number; readonly failing: number };
+  readonly draftsGate?: {
+    readonly drafts: number;
+    readonly failing: number;
+    /**
+     * `test-plan`: the gate asks each draft for a Test plan document (another document type);
+     * `last-fails`: only the last draft fails the Task scope gate (the others have their scope).
+     */
+    readonly gate?: 'test-plan' | 'last-fails';
+  };
   readonly locale?: 'en' | 'pl';
 }) {
   const source = useMemo(
@@ -34,7 +47,16 @@ function EarlyOverviewApp({
       draftsGate
         ? {
             workspace: () => earlyWorkspace('tasks-created', draftsGate.drafts),
-            projection: () => earlyDraftsGateProjection(draftsGate.failing, draftsGate.drafts),
+            projection: () =>
+              earlyDraftsGateProjection(
+                draftsGate.failing,
+                draftsGate.drafts,
+                draftsGate.gate === 'test-plan'
+                  ? testPlanDraftsGate(draftsGate.failing)
+                  : draftsGate.gate === 'last-fails'
+                    ? lastDraftFails(draftsGate.drafts)
+                    : scopeDraftsGate(draftsGate.failing),
+              ),
             taskList: () => earlyTaskList('tasks-created', draftsGate.drafts),
             documents: earlyDocumentApi,
             catalogue: earlyCatalogue,
@@ -491,6 +513,31 @@ export const DraftsGateMet: Story = {
       ['New task', 'secondary'],
     ]);
     await expect(canvasElement.querySelector('[data-gate-drafts]')).toBeNull();
+  },
+};
+
+/**
+ * A drafts gate on another document type (#361 review): each draft needs a Test plan document with
+ * a Verification section, past its initial content. "Open task" opens the first failing draft.
+ */
+export const DraftsGateTestPlan: Story = {
+  tags: ['capture'],
+  args: { scenario: 'tasks-created', draftsGate: { drafts: 3, failing: 2, gate: 'test-plan' } },
+};
+
+/**
+ * Three drafts, only the last at its initial content; the owner unticks it in the Finish dialog:
+ * the finish cancels it, so the gate is met and Finish step is available (#361 review).
+ */
+export const DraftsGateFinishUnticked: Story = {
+  tags: ['capture'],
+  args: { scenario: 'tasks-created', draftsGate: { drafts: 3, failing: 1, gate: 'last-fails' } },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(
+      await within(canvasElement).findByRole('button', { name: 'Finish step' }, { timeout: 10000 }),
+    );
+    const dialog = within(await screen.findByRole('dialog'));
+    await userEvent.click(dialog.getByRole('checkbox', { name: /^nonsense-queries · / }));
   },
 };
 

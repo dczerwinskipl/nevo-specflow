@@ -1,0 +1,17 @@
+[
+  {
+    "stage": "after",
+    "viewport": [
+      844,
+      390
+    ],
+    "cancel": {
+      "x": 433.65625,
+      "y": 317,
+      "width": 69.671875,
+      "height": 36
+    },
+    "menuEscapeFocus": "pass",
+    "dialogStillOpen": true
+  }
+]

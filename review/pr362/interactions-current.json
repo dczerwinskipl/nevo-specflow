@@ -1,0 +1,28 @@
+[
+  {
+    "host": "create",
+    "menus": "open/escape/focus passed"
+  },
+  {
+    "host": "session",
+    "menus": "open/escape/focus passed"
+  },
+  {
+    "host": "run",
+    "menus": "open/escape/focus passed"
+  },
+  {
+    "viewport": [
+      1440,
+      900
+    ],
+    "video": "real New Session provider/model/effort choices, Escape focus and footer reachability; no paid launch"
+  },
+  {
+    "viewport": [
+      844,
+      390
+    ],
+    "video": "real New Session provider/model/effort choices, Escape focus and footer reachability; no paid launch"
+  }
+]

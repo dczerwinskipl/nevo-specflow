@@ -1,0 +1,140 @@
+[
+  {
+    "stage": "before",
+    "host": "create",
+    "id": "specflow-screens-create-choice--agent-form-limits",
+    "theme": "dark",
+    "file": "before-create-1440x900-dark.png",
+    "viewport": [
+      1440,
+      900
+    ],
+    "overflow": false,
+    "dialogs": []
+  },
+  {
+    "stage": "before",
+    "host": "create",
+    "id": "specflow-screens-create-choice--agent-form-limits",
+    "theme": "dark",
+    "file": "before-create-844x390-dark.png",
+    "viewport": [
+      844,
+      390
+    ],
+    "overflow": false,
+    "dialogs": []
+  },
+  {
+    "stage": "before",
+    "host": "create",
+    "id": "specflow-screens-create-choice--agent-form-limits",
+    "theme": "dark",
+    "file": "before-create-390x844-dark.png",
+    "viewport": [
+      390,
+      844
+    ],
+    "overflow": false,
+    "dialogs": []
+  },
+  {
+    "stage": "before",
+    "host": "session",
+    "id": "specflow-screens-session-start--limits-near-and-at-limit",
+    "theme": "light",
+    "file": "before-session-1440x900-light.png",
+    "viewport": [
+      1440,
+      900
+    ],
+    "overflow": false,
+    "dialogs": []
+  },
+  {
+    "stage": "before",
+    "host": "session",
+    "id": "specflow-screens-session-start--limits-near-and-at-limit",
+    "theme": "light",
+    "file": "before-session-844x390-light.png",
+    "viewport": [
+      844,
+      390
+    ],
+    "overflow": false,
+    "dialogs": []
+  },
+  {
+    "stage": "before",
+    "host": "session",
+    "id": "specflow-screens-session-start--limits-near-and-at-limit",
+    "theme": "light",
+    "file": "before-session-390x844-light.png",
+    "viewport": [
+      390,
+      844
+    ],
+    "overflow": false,
+    "dialogs": []
+  },
+  {
+    "stage": "before",
+    "host": "run",
+    "id": "specflow-screens-run-with-agent--new-session",
+    "theme": "dark",
+    "file": "before-run-1440x900-dark.png",
+    "viewport": [
+      1440,
+      900
+    ],
+    "overflow": false,
+    "dialogs": [
+      {
+        "x": 464,
+        "y": 134.5,
+        "width": 512,
+        "height": 631
+      }
+    ]
+  },
+  {
+    "stage": "before",
+    "host": "run",
+    "id": "specflow-screens-run-with-agent--new-session",
+    "theme": "dark",
+    "file": "before-run-844x390-dark.png",
+    "viewport": [
+      844,
+      390
+    ],
+    "overflow": false,
+    "dialogs": [
+      {
+        "x": 166,
+        "y": 16,
+        "width": 512,
+        "height": 358
+      }
+    ]
+  },
+  {
+    "stage": "before",
+    "host": "run",
+    "id": "specflow-screens-run-with-agent--new-session",
+    "theme": "dark",
+    "file": "before-run-390x844-dark.png",
+    "viewport": [
+      390,
+      844
+    ],
+    "overflow": false,
+    "dialogs": [
+      {
+        "x": 16,
+        "y": 60.5,
+        "width": 358,
+        "height": 723
+      }
+    ]
+  }
+]

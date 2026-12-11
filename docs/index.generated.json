@@ -5494,6 +5494,38 @@
       ]
     },
     {
+      "id": "ideas.specflow-ui.overview-work-orchestration.task-plan",
+      "type": "engineering",
+      "title": "Specification and Task Overview redesign — task plan",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/task-plan.md",
+      "read_when": [
+        "implementing or reviewing a task of the Overview redesign",
+        "checking the order, dependencies or verification of the Overview redesign tasks"
+      ],
+      "summary": "Decomposition of the reduced Overview implementation specification (28ad31909) into seven review units inside one PR: read additions, Session activity order, the NOW grammar, shared section headers and hit areas, screen composition, inspector and navigation, and the closing docs, stories, screenshots and mock removal. Each task names its goal, files, contracts, acceptance, targeted tests, docs, dependencies, profile, size and risks.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration",
+        "ideas.specflow-ui.overview-work-orchestration.implementation-spec",
+        "ideas.specflow-ui.overview-work-orchestration.design",
+        "ideas.specflow-ui.overview-work-orchestration.review",
+        "ideas.specflow-ui.overview-work-orchestration.spec-review"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "tasks",
+        "sessions",
+        "task-plan",
+        "implementation"
+      ]
+    },
+    {
       "id": "ideas.specflow-ui.overview-work-orchestration.task-scope",
       "type": "engineering",
       "title": "Task scope authority — summary vs task.md analysis",

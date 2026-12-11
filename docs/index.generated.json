@@ -5400,12 +5400,13 @@
         "changing the workspace read, workflow results, outline or Session activity order for the Overview",
         "changing how task.md is treated as a Task's scope (brief, context, agent scope, breakdown finish)"
       ],
-      "summary": "Bounded, decision-complete implementation specification of the accepted Overview redesign (design v4): verified contract gaps G1–G9 with the backend read contracts they need, observable UI acceptance per region and state, the task.md scope rules (O5), Session activity ordering, the authoritative docs to update, review units and the owner questions still open.",
+      "summary": "Bounded, decision-complete implementation specification of the accepted Overview redesign (design v4): verified contract gaps G1–G9 with the backend read contracts they need, a refresh budget, observable UI acceptance per region and state for both subjects, the task.md scope rules (O5), Session activity ordering, the authoritative docs to update, review units and the owner questions still open. Revised after the independent spec review.",
       "related": [
         "ideas.specflow-ui.overview-work-orchestration",
         "ideas.specflow-ui.overview-work-orchestration.design",
         "ideas.specflow-ui.overview-work-orchestration.review",
         "ideas.specflow-ui.overview-work-orchestration.task-scope",
+        "ideas.specflow-ui.overview-work-orchestration.spec-review",
         "product.specflow.ui.specification-overview",
         "product.specflow.ui.workflow-execution",
         "product.specflow.ui.interaction-model"
@@ -5456,6 +5457,40 @@
         "review",
         "tasks",
         "sessions"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.spec-review",
+      "type": "engineering",
+      "title": "Specification and Task Overview redesign — independent review of the implementation specification",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/spec-review.md",
+      "read_when": [
+        "revising the Overview redesign implementation specification",
+        "planning tasks from the Overview redesign implementation specification"
+      ],
+      "summary": "Independent review of the Overview redesign implementation specification against the owner decisions, the accepted design, the UX review handoff, the task-scope analysis and the code. Verdict: changes-required (six material findings, all fixable in the spec without the owner), and the six owner questions are still open. Includes corrections to Q1–Q6.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration.implementation-spec",
+        "ideas.specflow-ui.overview-work-orchestration",
+        "ideas.specflow-ui.overview-work-orchestration.design",
+        "ideas.specflow-ui.overview-work-orchestration.review",
+        "ideas.specflow-ui.overview-work-orchestration.task-scope"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow",
+        "ai"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "tasks",
+        "sessions",
+        "task-md",
+        "specification",
+        "review"
       ]
     },
     {

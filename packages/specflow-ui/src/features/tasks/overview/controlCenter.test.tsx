@@ -4,9 +4,10 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { RouterProvider, createMemoryHistory } from '@tanstack/react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthSessionResponse } from '@nevo/specflow-contracts/authentication';
-import type {
-  ActiveWork,
-  SpecificationWorkspaceResponse,
+import {
+  ACTIVE_WORK_STATES,
+  type ActiveWork,
+  type SpecificationWorkspaceResponse,
 } from '@nevo/specflow-contracts/specs/workspace';
 import { createAuthStore } from '../../../auth/store';
 import { createSpecFlowRouter } from '../../../app/router';
@@ -14,6 +15,7 @@ import { builtInUiModuleRegistry } from '../../../app/ui-modules/builtInUiModule
 import { UiModulesProvider } from '../../../app/ui-modules/UiModulesProvider';
 import { appI18n } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
+import { specificationKeys } from '../../specs/read-model/queries';
 import { installWorkspaceWidth } from '../../../test-support/workspaceWidth.test-support';
 import { fakeTaskAuthoringApi } from '../authoring/authoring.test-support';
 import { SPEC } from '../execution/projections.stories-support';
@@ -93,7 +95,10 @@ async function renderAt(
         retryAttemptCommit: vi.fn(),
         confirmResult: vi.fn(),
         takeOverAgentExecution: vi.fn(),
-        history: vi.fn(),
+        // An empty history: nothing completed yet (a read must never resolve to nothing).
+        history: vi.fn(() =>
+          Promise.resolve({ subject: { kind: 'specification' as const, specId: SPEC }, items: [] }),
+        ),
         rejectResult: vi.fn(),
         closePreview: vi.fn(),
         closeOccupancy: vi.fn(),
@@ -101,10 +106,9 @@ async function renderAt(
       },
     }),
   );
+  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   render(
-    <QueryClientProvider
-      client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}
-    >
+    <QueryClientProvider client={queryClient}>
       <UiModulesProvider modules={builtInUiModuleRegistry}>
         <RouterProvider router={router} />
       </UiModulesProvider>
@@ -114,13 +118,21 @@ async function renderAt(
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
-  return { router, start, projection, specificationActions };
+  return { router, start, projection, specificationActions, queryClient };
 }
+
+/** The NOW region: named by the wait step's title over the phase bar, else "Now". */
+const NOW_REGION = /^(Now|Waiting for tasks)$/;
+/** A Task's open attempt as a NOW row (its `activeWorks` state). */
+const activeRow = () =>
+  document.querySelector<HTMLElement>(
+    ACTIVE_WORK_STATES.map((state) => `[data-now-row="${state}"]`).join(', '),
+  );
 
 describe('Specification control center', () => {
   it('explains why it is stuck in Now and opens the blocking Tasks from Review tasks', async () => {
     const { router } = await renderAt(`/specs/${SPEC}`, 'stuck');
-    const now = await screen.findByRole('region', { name: 'Now' });
+    const now = await screen.findByRole('region', { name: NOW_REGION });
 
     await waitFor(() =>
       expect(now.querySelector('[data-now-stuck]')?.textContent).toBe(
@@ -154,68 +166,34 @@ describe('Specification control center', () => {
     expect(router.state.location.search).not.toHaveProperty('blocking');
   });
 
-  it('refreshes Requires attention and the Tasks summary after a Task command', async () => {
-    let started = false;
-    const workspace = async () => {
-      const response = await controlCenterWorkspace('waiting');
-      if (!started || response.sections.tasks.state !== 'available') {
-        return response;
-      }
+  it("places each attention item by its kind: an owner's start is its Task's Next row", async () => {
+    await renderAt(`/specs/${SPEC}`, 'waiting');
+    const now = await screen.findByRole('region', { name: NOW_REGION });
+    // The step's purpose belongs to the Workflow panel, never to Now.
+    expect(within(now).queryByText(/Wait until every Task is finished/)).toBeNull();
 
-      // After the start the Runtime no longer reports T-02's attention item.
-      const tasks = response.sections.tasks.data;
+    // `owner-action` (T-02): the Next row offers the start; no second row repeats it.
+    const next = await screen.findByRole('group', { name: 'Next' });
+    const t02 = await waitFor(() => {
+      const row = within(next)
+        .getByRole('link', { name: /Token exchange endpoint and session cookie/ })
+        .closest('li');
+      expect(row).not.toBeNull();
 
-      return {
-        ...response,
-        sections: {
-          ...response.sections,
-          tasks: {
-            state: 'available' as const,
-            data: {
-              ...tasks,
-              attention: tasks.attention.filter((item) => item.targetId !== 'T-02'),
-              overview: {
-                ...tasks.overview,
-                rows: tasks.overview.rows.map((row) =>
-                  row.groupId === 'in-progress'
-                    ? {
-                        ...row,
-                        tasks: controlCenterTaskList('waiting')
-                          .groups.flatMap((group) => group.tasks)
-                          .filter((task) => task.id === 'T-02')
-                          .map(({ attention: _started, ...task }) => task),
-                      }
-                    : row,
-                ),
-              },
-            },
-          },
-        },
-      };
-    };
-
-    const start = vi.fn(() => {
-      started = true;
-
-      return Promise.resolve({}) as never;
+      return row!;
     });
-    await renderAt(`/specs/${SPEC}`, 'waiting', workspace, start);
-    // The Overview flows mount once the Runtime mode is known (project): Now shows it. A click
-    // before that opens the Task instead (the fallback), which is not this test's subject.
-    await screen.findByRole('region', { name: 'Now' });
-
-    fireEvent.click(await screen.findByRole('button', { name: 'Start Implementation' }));
-    await waitFor(() => expect(start).toHaveBeenCalledWith({ specId: SPEC, taskId: 'T-02' }, {}));
-    await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Start Implementation' })).toBeNull(),
-    );
-    // The Overview's row shows the refreshed preview: no attention overlay any more.
-    const row = document.querySelector<HTMLElement>(
-      '[data-summary-group="in-progress"] [data-row-task="T-02"]',
-    );
-    // Under its group's heading the row names neither its state nor its key.
-    expect(row?.textContent).toBe('Token exchange endpoint and session cookieBackend');
-    expect(row?.dataset.taskAttention).toBeUndefined();
+    expect(within(t02).getByRole('button', { name: 'Run with agent' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Start Implementation' })).toBeNull();
+    // `context-unresolved` (T-07) blocks every way forward: its own Needs you row, its action.
+    const needsYou = screen.getByRole('group', { name: 'Needs you' });
+    expect(within(needsYou).getByRole('button', { name: 'Edit context' })).toBeTruthy();
+    // Requires attention is gone from the Overview.
+    expect(document.querySelector('[data-requires-attention]')).toBeNull();
+    // The Tasks list marks only the item that needs a person: T-02's start is its Next row.
+    await waitFor(() => expect(document.querySelector('[data-row-task="T-02"]')).not.toBeNull());
+    expect(
+      document.querySelector('[data-row-task="T-02"]')?.hasAttribute('data-task-attention'),
+    ).toBe(false);
   });
 
   it('follows an attempt changed on another device while the Overview stays open', async () => {
@@ -275,11 +253,11 @@ describe('Specification control center', () => {
         };
       };
 
-      // Requires attention's reason of an interrupted attempt (`attempt-interrupted`).
-      const STOPPED = /continue it, take it over or return the step/;
+      // An interrupted attempt's row offers its decisions (one row: no second attention row).
+      const resume = () => screen.queryByRole('button', { name: 'Resume agent' });
       const { specificationActions } = await renderAt(`/specs/${SPEC}`, 'waiting', workspace);
-      await screen.findByRole('region', { name: 'Now' });
-      expect(screen.queryByRole('region', { name: 'Active in Tasks' })).toBeNull();
+      await screen.findByRole('region', { name: NOW_REGION });
+      expect(activeRow()).toBeNull();
       const reads = specificationActions.mock.calls.length;
       const tick = () =>
         act(async () => {
@@ -289,37 +267,29 @@ describe('Specification control center', () => {
       // Run with agent on another device, then the agent stops without a result there.
       server = 'interrupted';
       await tick();
-      const active = await screen.findByRole('region', { name: 'Active in Tasks' });
-      expect(
-        active.querySelector('[data-now-active-work]')?.getAttribute('data-now-active-work'),
-      ).toBe('interrupted');
-      expect(await screen.findByText(STOPPED)).toBeTruthy();
+      await waitFor(() => expect(activeRow()?.dataset.nowRow).toBe('interrupted'));
+      expect(resume()).toBeTruthy();
+      expect(screen.queryByText(/continue it, take it over or return the step/)).toBeNull();
       // The Specification's own Now is read again too (a step change shows without a reload).
       expect(specificationActions.mock.calls.length).toBeGreaterThan(reads);
 
       // Continue on another device: nothing here works by itself, and the page still follows it.
       server = 'working';
       await tick();
-      await waitFor(() =>
-        expect(
-          document.querySelector('[data-now-active-work]')?.getAttribute('data-now-active-work'),
-        ).toBe('working'),
-      );
-      expect(screen.queryByText(STOPPED)).toBeNull();
+      await waitFor(() => expect(activeRow()?.dataset.nowRow).toBe('working'));
+      expect(resume()).toBeNull();
 
       // Finished there: the list is gone.
       server = 'nothing';
       await tick();
-      await waitFor(() =>
-        expect(screen.queryByRole('region', { name: 'Active in Tasks' })).toBeNull(),
-      );
+      await waitFor(() => expect(activeRow()).toBeNull());
     } finally {
       vi.useRealTimers();
     }
   });
 
   it("keeps a Task taken over from the agent active, as the owner's work, until it is finished", async () => {
-    // #252: after Take over the owner's attempt dropped out of Active in Tasks.
+    // #252: after Take over the owner's attempt dropped out of the Tasks' open attempts.
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     try {
       type Server = 'agent' | 'owner' | 'person' | 'finished';
@@ -370,33 +340,30 @@ describe('Specification control center', () => {
         };
       };
 
-      const row = () => document.querySelector<HTMLElement>('[data-now-active-work]');
+      const row = activeRow;
       const tick = () =>
         act(async () => {
           await vi.advanceTimersByTimeAsync(OVERVIEW_REFRESH_MS);
         });
 
       await renderAt(`/specs/${SPEC}`, 'waiting', workspace);
-      const active = await screen.findByRole('region', { name: 'Active in Tasks' });
-      expect(row()?.dataset.nowActiveWork).toBe('working');
-      expect(within(active).getByRole('link').getAttribute('href')).toMatch(/^\/sessions\//);
+      await waitFor(() => expect(row()?.dataset.nowRow).toBe('working'));
+      // The row opens its Task; the agent's attempt can be stopped from its ⋯ operations.
+      expect(within(row()!).getByRole('link').getAttribute('href')).toContain('/tasks/T-02');
+      expect(within(row()!).getByRole('button', { name: /^More for / })).toBeTruthy();
 
       // Take over: still active, now the owner's own work, which needs no one.
       server = 'owner';
       await tick();
-      await waitFor(() => expect(row()?.dataset.nowActiveWork).toBe('owner-working'));
-      const owned = within(screen.getByRole('region', { name: 'Active in Tasks' })).getByRole(
-        'link',
-      );
+      await waitFor(() => expect(row()?.dataset.nowRow).toBe('owner-working'));
+      const owned = within(row()!).getByRole('link');
       expect(owned).toHaveProperty(
         'textContent',
-        expect.stringMatching(/Implementation · attempt 2 · You’re working on it · started /),
+        expect.stringMatching(/Implementation · You’re working on it · /),
       );
       expect(owned.getAttribute('href')).not.toMatch(/\/sessions\//);
       expect(owned.getAttribute('aria-label') ?? owned.textContent).not.toMatch(/Claude/);
-      expect(row()?.querySelector('[data-now-active-work-state]')?.className).toMatch(
-        /text-status-info/,
-      );
+      expect(row()?.querySelector('[data-now-row-state]')?.className).toMatch(/text-status-info/);
       expect(screen.queryByText(/need you|needs you/)).toBeNull();
 
       server = 'person';
@@ -406,9 +373,7 @@ describe('Specification control center', () => {
       // The owner finished the step: nothing is active any more.
       server = 'finished';
       await tick();
-      await waitFor(() =>
-        expect(screen.queryByRole('region', { name: 'Active in Tasks' })).toBeNull(),
-      );
+      await waitFor(() => expect(row()).toBeNull());
     } finally {
       vi.useRealTimers();
     }
@@ -433,67 +398,58 @@ describe('Specification control center', () => {
           : read;
       };
 
-      await renderAt(`/specs/${SPEC}`, 'waiting', workspace);
-      await screen.findByRole('region', { name: 'Now' });
+      const { queryClient } = await renderAt(`/specs/${SPEC}`, 'waiting', workspace);
+      await screen.findByRole('region', { name: NOW_REGION });
       const tick = () =>
         act(async () => {
           await vi.advanceTimersByTimeAsync(OVERVIEW_REFRESH_MS);
         });
-      const stale = () => screen.queryByText('Showing previously loaded data');
+      const stale = () => screen.queryByText(/^Shown as read /);
 
       // A background re-read in flight is not the owner's Refresh: nothing says "Refreshing".
       next = 'pending';
       await tick();
       expect(screen.queryByText('Refreshing…')).toBeNull();
+      // The released read lands before the next tick starts.
       await act(async () => {
         release();
         await Promise.resolve();
       });
+      await waitFor(() =>
+        expect(queryClient.getQueryState(specificationKeys.detail(SPEC))?.fetchStatus).toBe('idle'),
+      );
 
       // One failed tick (a blip, a 429) shows nothing; a second in a row says the data may be stale.
       next = 'fail';
+      // NOW's state-changing commands follow it: live after one failure, disabled once stale.
+      const run = () =>
+        within(screen.getByRole('group', { name: 'Next' })).getByRole<HTMLButtonElement>('button', {
+          name: 'Run with agent',
+        });
       await tick();
       expect(stale()).toBeNull();
+      expect(run().disabled).toBe(false);
       await tick();
-      expect(await screen.findByText('Showing previously loaded data')).toBeTruthy();
+      expect(await screen.findByText(/^Shown as read /)).toBeTruthy();
+      // The notice says why the commands are off, and each disabled one points at it.
+      expect(screen.getByText(/Commands are off until the page is read again/)).toBeTruthy();
+      await waitFor(() => expect(run().disabled).toBe(true));
+      expect(
+        document.getElementById(run().getAttribute('aria-describedby') ?? '')?.textContent,
+      ).toMatch(/Commands are off/);
+      // Navigation stays live.
+      expect(
+        screen.getAllByRole('link', { name: /Token exchange endpoint/ }).length,
+      ).toBeGreaterThan(0);
 
       // The next good read clears it.
       next = 'ok';
       await tick();
       await waitFor(() => expect(stale()).toBeNull());
+      await waitFor(() => expect(run().disabled).toBe(false));
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it('sends one start for repeated clicks on a Requires attention action while it runs', async () => {
-    let finish = () => undefined as void;
-    const start = vi.fn(
-      () =>
-        new Promise<never>((resolve) => {
-          finish = () => resolve(undefined as never);
-        }) as never,
-    );
-    await renderAt(`/specs/${SPEC}`, 'waiting', undefined, start);
-    await screen.findByRole('region', { name: 'Now' });
-    const action = await screen.findByRole('button', { name: 'Start Implementation' });
-
-    fireEvent.click(action);
-    fireEvent.click(action);
-    await waitFor(() => expect(start).toHaveBeenCalledTimes(1));
-    // The clicked button is busy while its command runs.
-    await waitFor(() => expect(action.getAttribute('aria-busy')).toBe('true'));
-    expect((action as HTMLButtonElement).disabled).toBe(true);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    expect(start).toHaveBeenCalledTimes(1);
-    // Settled and re-read: the action is free again.
-    await act(async () => {
-      finish();
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
-    await waitFor(() => expect(action.getAttribute('aria-busy')).toBeNull());
   });
 
   it('honours the group filter in the URL and clears it', async () => {
@@ -535,7 +491,7 @@ describe('Specification control center', () => {
       });
 
       // The page has its Tasks and has read the projection before New task is judged absent.
-      expect(await screen.findByText('T-01')).toBeTruthy();
+      expect(await screen.findByRole('button', { name: 'Expand Done section' })).toBeTruthy();
       await waitFor(() =>
         expect(specificationActions).toHaveBeenCalledWith(SPEC, expect.anything()),
       );

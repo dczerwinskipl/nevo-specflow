@@ -5,6 +5,7 @@ import {
   type SessionInfo,
   type SessionListFilter,
   type SessionListItem,
+  type SessionListOrder,
 } from '@nevo/specflow-contracts/sessions';
 import type { SQLInputValue } from 'node:sqlite';
 import type { StoreDatabase } from './database';
@@ -27,6 +28,14 @@ export interface SessionListRow extends SessionIdentity {
   readiness: SessionInfo['readiness'];
   archivedAt?: string;
   updatedAt: string;
+  /** The last meaningful activity (`activity_at`), the `activity` order's key. */
+  activityAt: string;
+}
+/** Where a keyset list continues: strictly after this row in the list's order. */
+export interface SessionListPosition {
+  createdSeq: number;
+  /** Required with the `activity` order. */
+  activityAt?: string;
 }
 export interface SessionListScan {
   rows: SessionListRow[];
@@ -98,30 +107,45 @@ export function createSessionCatalogue({ get, all, projectId, associations }: De
       ).map(identity);
     },
     /**
-     * Scans at most `scanBudget` index rows in `created_seq` descending order after `after`. The
-     * caller authorizes each row; a filter only selects.
+     * Scans at most `scanBudget` index rows after `after`, newest first: by `created_seq`, or with
+     * the `activity` order by `activity_at` and then `created_seq`. Activity never decreases, so a
+     * row already scanned can only move above `after`, never below it. The caller authorizes each
+     * row; a filter only selects.
      */
     list(
       filter: SessionListFilter,
-      after: number | undefined,
+      order: SessionListOrder,
+      after: SessionListPosition | undefined,
       scanBudget: number,
     ): SessionListScan {
       if (
         !Value.Check(SessionListFilterSchema, filter) ||
+        (order !== 'created' && order !== 'activity') ||
         !Number.isInteger(scanBudget) ||
         scanBudget < 1 ||
         scanBudget > SessionListLimits.scanBudget ||
-        (after !== undefined && (!Number.isSafeInteger(after) || after < 1))
+        (after !== undefined &&
+          (!Number.isSafeInteger(after.createdSeq) ||
+            after.createdSeq < 1 ||
+            (order === 'activity' && (typeof after.activityAt !== 'string' || !after.activityAt))))
       ) {
         fail('SESSION_INPUT_INVALID', 'Invalid Session list request.');
       }
 
       const where: string[] = ['s.project=?'];
       const args: SQLInputValue[] = [projectId];
-      const order = 'specId' in filter ? 'a.created_seq' : 's.created_seq';
+      // A Specification filter scans the association copies, each with its own index.
+      const table = 'specId' in filter ? 'a' : 's';
+      const sequence = `${table}.created_seq`;
+      const activity = `${table}.activity_at`;
       if (after !== undefined) {
-        where.push(`${order}<?`);
-        args.push(after);
+        if (order === 'activity') {
+          where.push(`(${activity},${sequence})<(?,?)`);
+          args.push(after.activityAt!, after.createdSeq);
+        } else {
+          where.push(`${sequence}<?`);
+          args.push(after.createdSeq);
+        }
       }
 
       if (filter.archived === 'exclude') {
@@ -145,8 +169,10 @@ export function createSessionCatalogue({ get, all, projectId, associations }: De
         where.push('a.session IS NULL');
       }
 
+      const orderBy =
+        order === 'activity' ? `${activity} DESC,${sequence} DESC` : `${sequence} DESC`;
       const scanned = all(
-        `SELECT s.id,s.project,a.spec,${order} AS created_seq,s.readiness,s.archived_at,s.updated_at FROM ${from} WHERE ${where.join(' AND ')} ORDER BY ${order} DESC LIMIT ?`,
+        `SELECT s.id,s.project,a.spec,${sequence} AS created_seq,${activity} AS activity_at,s.readiness,s.archived_at,s.updated_at FROM ${from} WHERE ${where.join(' AND ')} ORDER BY ${orderBy} LIMIT ?`,
         ...args,
         scanBudget + 1,
       );
@@ -163,6 +189,7 @@ export function createSessionCatalogue({ get, all, projectId, associations }: De
           readiness: row.readiness as SessionInfo['readiness'],
           ...(row.archived_at !== null ? { archivedAt: String(row.archived_at) } : {}),
           updatedAt: String(row.updated_at),
+          activityAt: String(row.activity_at),
         })),
         hasMore: scanned.length > scanBudget,
       };
@@ -177,7 +204,7 @@ export function createSessionCatalogue({ get, all, projectId, associations }: De
       const order = new Map(sessionIds.map((id, index) => [id, index]));
 
       return all(
-        `SELECT id,data FROM sessions WHERE id IN (${placeholders(sessionIds)})`,
+        `SELECT id,data,activity_at FROM sessions WHERE id IN (${placeholders(sessionIds)})`,
         ...sessionIds,
       )
         .sort((a, b) => order.get(String(a.id))! - order.get(String(b.id))!)
@@ -199,6 +226,7 @@ export function createSessionCatalogue({ get, all, projectId, associations }: De
             ...(session.archivedAt ? { archivedAt: session.archivedAt } : {}),
             createdAt: session.createdAt,
             updatedAt: session.updatedAt,
+            lastActivityAt: String(row.activity_at),
           };
         });
     },

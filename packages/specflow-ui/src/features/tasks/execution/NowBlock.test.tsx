@@ -3,7 +3,7 @@ import { QueryClientProvider, QueryObserver } from '@tanstack/react-query';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type { WorkflowActionProjection, WorkflowOutline } from '@nevo/specflow-contracts/workflow';
 import { createSpecFlowQueryClient } from '../../../app/queryClient';
 import { LocalizationProvider, createSpecFlowI18n } from '../../../i18n';
 import { createSpecFlowAppServices } from '../../../services';
@@ -17,6 +17,9 @@ import { NowBlock } from './NowBlock';
 import { WorkflowNow } from './WorkflowNow';
 import type { NowLinks } from './StartBlockerLines';
 import type { FeedbackRef } from './feedback/feedbackRef';
+
+/** The outline's declared steps, which these cases do not read. */
+const NO_STEPS: WorkflowOutline['steps'] = [];
 
 afterEach(() => {
   cleanup();
@@ -63,6 +66,7 @@ function renderNow(ui: ReactNode, start: WorkflowExecutionApi['start'] = vi.fn(n
 
 const outline = (position: number, title: string) => ({
   stepCount: 7,
+  steps: NO_STEPS,
   current: { step: 'breakdown', title, position },
   next: { step: 'review', title: 'Review the breakdown', position: position + 1 },
 });
@@ -233,7 +237,7 @@ describe('the Specification Now block', () => {
     const region = screen.getByRole('region', { name: 'Now' });
     expect(within(region).getByText(/^In progress since .+ · started by /)).toBeTruthy();
     expect(region.textContent).not.toMatch(/Attempt|rev 1/);
-    // The step id is in the ⋯ note only.
+    // The step id is in the Workflow inspector only.
     expect(within(region).queryByText(/^breakdown$/)).toBeNull();
     expect(region.querySelector('.font-mono')).toBeNull();
   });
@@ -283,6 +287,22 @@ describe('the Specification Now block', () => {
     expect(screen.getByText(/or hand it back to the agent in a new attempt\./)).toBeTruthy();
     expect(screen.getByText(/Hand to agent cannot run now: No agent is chosen for/)).toBeTruthy();
     handView.unmount();
+
+    // The compact Now (the Task's heading names the step) has no who-acts line, but still says why
+    // Hand to agent cannot run, before the click.
+    const compactView = renderNow(
+      <WorkflowNow
+        subject={{ specId: SPEC }}
+        projection={handable}
+        headingId="now"
+        links={{}}
+        artifactOptions={[]}
+        stepHeading={{ count: '2 / 3' }}
+      />,
+    );
+    expect(screen.queryByText(/or hand it back to the agent/)).toBeNull();
+    expect(screen.getByText(/^Hand to agent cannot run now: No agent is chosen for/)).toBeTruthy();
+    compactView.unmount();
 
     renderNow(<OverviewNow projection={breakdown(2)} />);
     expect(screen.getByText('dominik is doing this step; you can follow it here.')).toBeTruthy();
@@ -593,14 +613,17 @@ describe('the shared Now composition', () => {
     renderNow(<NowBlock projection={held} headingId="now" links={{}} />);
     const executor = document.querySelector<HTMLElement>('[data-now-executor]')!;
 
-    expect(within(executor).getByRole('img', { name: 'Claude Code · Opus 5.5' })).toBeTruthy();
-    // Blue is active: the state line and the title's in-progress mark.
-    expect(executor.querySelector('[data-now-executor-state="info"]')?.textContent).toMatch(
-      /^Working since /,
+    // The tool names who works; the model is the Session's detail (owner, 2026-12-11).
+    // The Specification NOW's agent-work row (owner, 2026-12-11): the state in the active tone,
+    // then `tool · time`.
+    expect(executor.querySelector('[data-now-row-state="info"]')?.textContent).toBe(
+      'Agent working',
     );
+    expect(executor.textContent).toMatch(/Claude Code · \d+ (min|hr|day)/);
+    expect(executor.textContent).not.toContain('Opus 5.5');
     expect(screen.getByText('Agent working · Break the solution down')).toBeTruthy();
     expect(document.querySelector('[data-now-active]')).not.toBeNull();
-    expect(within(executor).getByRole('link', { name: 'Open session' })).toBeTruthy();
+    expect(within(executor).getByRole('button', { name: 'Open session' })).toBeTruthy();
     // The executor replaces the quiet "started by" line: the agent is named once.
     expect(screen.queryByText(/started by/)).toBeNull();
   });

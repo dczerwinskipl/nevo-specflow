@@ -24,6 +24,8 @@ export interface UseSpecificationWorkspaceResult {
   readonly dataUpdatedAt: number;
   /** When the last failed read settled (0 before one). */
   readonly errorUpdatedAt: number;
+  /** Every failed read so far (the stale rule counts those since the last good one). */
+  readonly errorUpdateCount: number;
   /** Reads again; resolves with whether that read failed. */
   readonly refetch: () => Promise<{ readonly isError: boolean }>;
 }
@@ -68,6 +70,7 @@ export function useSpecificationWorkspace(
     isDomainNotFound,
     dataUpdatedAt: query.dataUpdatedAt,
     errorUpdatedAt: query.errorUpdatedAt,
+    errorUpdateCount: query.errorUpdateCount,
     refetch: query.refetch,
   };
 }

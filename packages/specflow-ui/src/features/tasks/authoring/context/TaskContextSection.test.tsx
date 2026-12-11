@@ -331,8 +331,9 @@ describe('TaskContextSection', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Show all 4 entries in order' }));
     expect(rows()).toEqual([
-      expect.stringMatching(/^task\.md.*Always first$/),
-      expect.stringMatching(/^ux\.md.*Required$/),
+      // A required entry is the ordinary case: no label (owner, 2026-12-11).
+      expect.not.stringMatching(/Required/),
+      expect.not.stringMatching(/Required/),
       expect.stringMatching(/^findings/),
       expect.stringMatching(/^old-flow\.md/),
     ]);

@@ -36,6 +36,9 @@ export const createOperationRoute = createRoute({
 export const newSessionRoute = createRoute({
   getParentRoute: () => specificationRoute,
   path: 'sessions/new',
+  // From a Task's Sessions (`taskId`): the new Session is created with that Task (`taskIds`).
+  validateSearch: (search: Record<string, unknown>): { taskId?: string } =>
+    typeof search.taskId === 'string' && search.taskId.length > 0 ? { taskId: search.taskId } : {},
   component: NewSession,
 });
 function NewSpecification() {
@@ -122,12 +125,13 @@ function CreatingSpecification() {
 function NewSession() {
   const { specId } = newSessionRoute.useParams();
   const navigate = newSessionRoute.useNavigate();
-  const { collection } = newSessionRoute.useSearch();
+  const { collection, taskId } = newSessionRoute.useSearch();
 
   return (
     <NewSessionRouteView
       specId={specId}
       collection={collection}
+      {...(taskId ? { taskId } : {})}
       // The start screen is replaced by the Session (history replace): Back does not return to an
       // empty start state.
       onOpenSession={(sessionId) =>

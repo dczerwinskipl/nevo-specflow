@@ -9,7 +9,7 @@ export const OVERVIEW_REFRESH_MS = 10_000;
 
 /**
  * Keeps an open Specification Overview current without a reload: every 10 s while the page is
- * visible it reads again the workspace (Now's Task progress, Active in Tasks, Requires attention)
+ * visible it reads again the workspace (NOW's Task progress, its work groups and their attention rows)
  * and the Specification's workflow projection and history (its Now), and its agent notes. It always runs, not only
  * while an agent works: an attempt is started, continued, taken over or finished by the owner on
  * another device or page, and an agent finishes or moves the step by itself, so no state of this

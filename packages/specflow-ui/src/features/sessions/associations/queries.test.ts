@@ -11,6 +11,7 @@ const load = (sessionId: string, nextCursor?: string): SessionListLoad => ({
       readiness: 'ready',
       createdAt: '2026-11-08T10:00:00Z',
       updatedAt: '2026-11-08T10:00:00Z',
+      lastActivityAt: '2026-11-08T10:00:00Z',
       association: { kind: 'specification', specId: 'spec', taskIds: [] },
     },
   ],

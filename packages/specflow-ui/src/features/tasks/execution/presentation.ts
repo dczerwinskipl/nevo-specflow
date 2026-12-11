@@ -227,47 +227,6 @@ export function openTasksText(t: TFunction, tasks: readonly OpenTask[]): string 
     .join(', ');
 }
 
-/** The step the position is about: the current step, else the one that starts next. */
-function positionStep(position: WorkflowActionProjection['position']) {
-  return position.kind === 'active' ||
-    position.kind === 'waiting' ||
-    position.kind === 'awaiting-confirmation'
-    ? position.step
-    : position.kind === 'terminal'
-      ? undefined
-      : position.next?.step;
-}
-
-/** What the step at the position does: the current step's purpose, else the next one's. */
-export function stepPurpose(position: WorkflowActionProjection['position']): string | undefined {
-  const step = positionStep(position);
-
-  // An empty purpose says nothing.
-  return step?.purpose === '' ? undefined : step?.purpose;
-}
-
-/**
- * A Task Now's Goal: the step's purpose; without one, the first paragraph of its instructions
- * (`more` is the full text when there is more to read). None when the step says neither.
- */
-export function stepGoal(
-  position: WorkflowActionProjection['position'],
-): { readonly text: string; readonly more?: string } | undefined {
-  const purpose = stepPurpose(position);
-  if (purpose !== undefined) {
-    return { text: purpose };
-  }
-
-  const instructions = positionStep(position)?.instructions?.trim();
-  if (!instructions) {
-    return undefined;
-  }
-
-  const first = instructions.split(/\n\s*\n/)[0]!.trim();
-
-  return first === instructions ? { text: first } : { text: first, more: instructions };
-}
-
 /** One "Done when" list: the gates a result needs, named by the result when results differ. */
 export interface DoneWhenGroup {
   /** The result these gates are for, when another result needs other gates. */

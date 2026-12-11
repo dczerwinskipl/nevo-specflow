@@ -53,7 +53,8 @@ display order (`sections`; a project may configure `specs.overview.current.secti
 
 1. **Requires attention** (`requires-attention`) — progress waits on a person: an attention item of
    the workflow (the Overview's Requires attention: a step to start, Tasks to decide, a blocker) or
-   an attention signal on the Specification, a Task or a Session;
+   an attention signal on the Specification, a Task or a Session. Agent launch settings (a missing
+   model or provider) are not attention here: the agent start dialog asks for them (owner, Q2);
 2. **In progress** (`in-progress`) — the run is at a step (an attempt works on it, it waits between
    attempts, or it waits for its Tasks), or a Session executes, without higher attention;
 3. **Not started** (`not-started`) — the workflow run has not started;
@@ -92,7 +93,9 @@ no trailing arrow and no row actions menu.
   compact list form (`StepProgress`, the hand-off wording of `LastHandoff`) and its words, one
   source for both screens. The compact form has the Now's grammar in body text (owner review,
   2026-11-27): the step title with its position ("Step 6 of 7") on the track's own label line, the
-  DS segmented **step track** (compact) across the full width of the cell under it, then one line:
+  DS segmented **step track** (compact) across the full width of the cell under it, its steps
+  coloured as the Overview's phase bar (owner, 2026-12-11): the steps declared before the current
+  one done (green), the current one blue, the rest the empty track; then one line:
   - at a step: who or what the step waits for, as Now says it: the running attempt ("Attempt 1 ·
     agent working since 11:18", "In progress since 11:18 · started by you"), between attempts
     **Ready to start**, the hand-off the next attempt must act on (**Changes requested**,
@@ -104,8 +107,15 @@ no trailing arrow and no row actions menu.
     tasks done"); **Abandoned** (muted archive icon) with when it was abandoned, and no track and no
     Task progress.
 
-  **Requires attention** leads with what to do, from the item the Overview's Requires attention
-  lists first (the same record, `attention.first`): its intervention ("Resolve 2 blocking tasks"),
+  **Requires attention** leads with what to do, from its lead item (the same record as the
+  Overview's, `attention.first`): the first item the Overview shows as Needs you, by the one shared
+  placement rule (`attentionPlacementOf` in `@nevo/specflow-contracts`), else the first item in
+  the Overview's order; so the row never leads with something the Overview folds into a Next row or
+  the agent start dialog while a Needs you item exists. The row's sort and attention count are
+  unchanged (every item still counts). Like the Overview, an interrupted or unknown agent attempt
+  leads before the other items. The Overview orders its Task attempt rows (a result awaiting
+  confirmation, an attempt's question) by recent activity, which the list does not have, so the
+  lead may differ among those. The lead says its intervention ("Resolve 2 blocking tasks"),
   else its action in the Overview's words ("Start Review the breakdown"; on a Task with the Task's
   title, "Resume · API"), else its reason; warning icon, attention tone. The step track stays under
   it, and its line says how many more items there are ("1 more item requires attention"). The
@@ -122,13 +132,19 @@ no trailing arrow and no row actions menu.
   Specification**, with why (`unreadable.reason`: its files are not valid, could not be read, the
   project was busy, or something unexpected the Runtime logged); the other rows are unaffected.
 
-- **Tasks**: the Overview's Task progress, compact (`TaskProgress`), in the same grammar as the
-  workflow: "N of M tasks done" with what else matters about the Tasks on the right of the same
-  label line ("3 ready to start · 1 on hold", the Now's side text), the Now's Task bar across the
-  full width under it (one segment per Task by state, done first; a stacked bar above 24 Tasks; in
-  progress and ready are coloured while the workflow waits for its Tasks, the list's only read of
-  them, otherwise those Tasks sit in the track); **No tasks yet** (muted) when the Specification has
-  no Tasks, an explicit unknown/invalid text, and nothing for an abandoned run.
+- **Tasks**: the Overview's Task progress, compact, in the same grammar as the workflow. While the
+  workflow waits for its Tasks it is the Now's (`NowTaskProgress`, owner, 2026-12-11): "N of M
+  tasks done" with "1 running · 2 ready" on the right of the same label line and the Now's Task bar
+  under it: done (green), running now (blue: an agent's Turn working or stopping, a person working
+  on the attempt), started but not running (the lighter blue: an interrupted attempt, a result to
+  confirm, a Session that waits for input, a continuation), the rest the track. The running count is
+  the Runtime's (`workflow.tasks.running`, counted from the same reading of the open attempts as the
+  row's attempt attention, with no other read); without it no started Task is said to run. "Ready"
+  is the Runtime's Ready to start group (the Now's also counts continuations). Away from the wait
+  step: `TaskProgress` compact, "N of M tasks done" with its cancelled, ended or on hold Tasks on
+  the right ("1 on hold") and the bar (a stacked bar above 24 Tasks);
+  **No tasks yet** (muted) when the Specification has no Tasks, an explicit unknown/invalid text,
+  and nothing for an abandoned run.
 
 Both bars have the compact height and the same alignment, and their empty part is the
 `progress-track` token of the DS `Progress`, shared with the Overview's Now. **Narrow rows read as

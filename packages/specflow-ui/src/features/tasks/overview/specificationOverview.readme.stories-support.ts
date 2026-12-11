@@ -24,7 +24,7 @@ import {
  * Task is `t-04`, a UI Task, and Claude Sonnet 5 runs its attempt 2.
  *
  * - `rework`: Review asked for changes; the next Implementation attempt waits to start.
- * - `agent`: Claude runs that attempt; the Overview lists it under Active in Tasks.
+ * - `agent`: Claude runs that attempt; the Overview's NOW lists it In progress.
  */
 export type ReadmeOverviewStage = 'rework' | 'agent';
 
@@ -101,6 +101,7 @@ function attemptSession(work: ActiveWork): WorkspaceSession {
     modelId: 'claude-sonnet',
     modelTitle: 'Sonnet 5',
     updatedAt: work.activityAt,
+    lastActivityAt: work.activityAt,
     agentStep: {
       stepId: work.step.id,
       stepTitle: work.step.title,

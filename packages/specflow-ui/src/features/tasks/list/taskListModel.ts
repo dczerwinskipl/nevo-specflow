@@ -1,4 +1,8 @@
-import type { TaskListEntry, TaskListResponse } from '@nevo/specflow-contracts/specs/workspace';
+import type {
+  TaskListEntry,
+  TaskListResponse,
+  TaskListRow,
+} from '@nevo/specflow-contracts/specs/workspace';
 import type { TaskProgressData } from '../../specs/read-model';
 import type { TaskAttentionFacts, TaskLifecycle } from '../read-model';
 
@@ -8,6 +12,11 @@ export interface TaskListRowView {
   /** Absent for a broken Task whose manifest cannot be read. */
   readonly title?: string;
   readonly typeTitle?: string;
+  /** The Task type id and the step its run stands on or starts next (none before its first start). */
+  readonly typeId?: string;
+  readonly stepId?: string;
+  /** Where its run stands (`facts.position.state`): `ready` after a step is a Task to continue. */
+  readonly runState?: TaskListRow['facts']['position']['state'];
   readonly dependsOn?: readonly string[];
   /** The status line's id (`draft`, `waiting`, …) and lifecycle. */
   readonly statusId: string;
@@ -76,6 +85,9 @@ export function taskRowViewOf(task: TaskListEntry): TaskListRowView {
   return {
     ...common,
     typeTitle: task.type.title,
+    typeId: task.type.id,
+    ...('step' in task.facts.position ? { stepId: task.facts.position.step } : {}),
+    runState: task.facts.position.state,
     dependsOn: task.dependsOn,
     ...(task.holdReason !== undefined ? { holdReason: task.holdReason } : {}),
     ...(task.facts.dependencyWait && task.facts.dependencyWait.waitingFor.length > 0

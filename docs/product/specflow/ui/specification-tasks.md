@@ -21,8 +21,9 @@ related:
 # Specification Tasks page and Task row presentation
 
 Runtime owns grouping and filtering facts; this document owns how the Tasks page and shared rows
-present them. The Overview's compact summary remains in
-[Specification Overview](specification-overview.md#sections-and-order).
+present them. The Overview's Tasks section reuses this page's read, group header and Task row for
+the full grouped list ([Specification Overview](specification-overview.md#sections-and-order)).
+Group collapse toggles keep their visual size and reach the 44 px touch target by their hit area.
 
 ## Tasks page
 
@@ -32,34 +33,46 @@ configured order, with the groups the configuration collapses (by default only D
 section count is the progress text and the header offers **New task** when the Specification
 projection allows it. No checkboxes and no bulk actions (plan 06 F12 is deferred).
 
-It follows the [Specifications list](specs-overview.md) collection pattern: the `task` preset of
-`CollectionColumns` (`minmax(0,40rem) minmax(15rem,22rem)`, `gap-x-6`), with a **Task | Status**
-column header from 48rem of list width, group headers (dot, name, count) across both tracks, and
-bounded tracks at any width while the row's hover and focus span the whole row. The filter by id
-or title (local state) and the filter chip (blocking or group) are as wide as the title track. Below 48rem the
-header is hidden and every row stacks: title, "id · Type", status, supporting line.
+Each group sits under the shared group header of every grouped list, the same as on the
+Specifications list (owner, 2026-12-11): a band with the disclosure chevron, the group's tone, the
+Runtime's name and the count. The rows are one column, the row's hover and focus spanning the whole row; the
+filter by id or title (local state) and the filter chip (blocking or group) are as wide as the
+collection's title track.
 
-A row is the **Task row** (`TaskRow`, reused by the Overview Tasks section):
+A row is the **Task row** (`TaskRow`, reused by the Overview Tasks section): the status mark
+([below](#task-status-presentation)), the title (`h3`, the link to the Full Task stretched over the
+row), then one line "id · Type · step" (the id in mono, on this page only; the step the run stands
+on or starts next, by its title from the Specification projection's Task types; none before the
+first start, whose entry step the list does not name), and a chevron. An In progress Task says
+where its started work is in place of its kind (owner, 2026-12-11), in the same line: with an open
+attempt (the workspace's `activeWorks`) "step · ‹the attempt's state›" with that state's NOW mark
+("Implementation · Agent working" with the spinner; "Review · Ready for your confirmation" with the
+review mark in the attention tone); with none and its next step ready (`facts.position` `ready`)
+"Review · Ready to continue" with the start mark of Next (the state alone when the step's title is
+not known). The group says the state, so
+the row never repeats it; under the line, at most two lines of support (pretty wrapping):
 
-- **Task cell:** the title (`h3`, the link to the Full Task stretched over the row), then the id in
-  mono and the Task Type ("`oidc-callback` · Implementation"). The title track is wide enough that
-  an id does not break at Wide.
-- **Status cell:** the status mark and label ([below](#task-status-presentation); "Waiting for
-  T-02", "Draft · needs approval"), then at most two lines of support (pretty wrapping):
-  - the **Requires attention overlay** when the Engine reports one for the Task, in the attention
-    tone with `triangle-alert`. It is added under the status, never in its place. A Task on hold
-    keeps its reason under the overlay (one line each, the full text in their tooltip), except an
-    escalated one, whose overlay already quotes it. The row's item is the read's own `attention` field (the Task's own item, or
-    the Specification's `task-escalated` naming it, resolved by the Runtime), or the `tasks-stuck`
-    its `blocksSpecification` reflects; the row renders it and never derives attention. A broken
-    Task gets no overlay line: its status already says it ("Cannot start · files broken"). The
-    reason is worded from the item: a held Task that keeps the step from finishing "<step> cannot
-    finish while this task is on hold" (it names the finish; its dependents only when it holds up
-    no finish), one that holds up others "holds up T-02, T-03 (+N)", an escalated one "escalated
-    to the specification: <feedback>", a Task the `tasks-stuck` names "<specification> cannot
-    continue until it moves"; other reasons keep the Engine's message;
-  - without an overlay, the hold reason of a Task on hold, verbatim (`holdReason` of the read; the label
-    already says "On hold"), or the dependencies of a Task that has not run ("after T-02").
+- the status label only where it says more than the group's name ("Waiting for ‹title›", "Cannot
+  start · files broken"; never "Draft · needs approval" under Needs approval);
+- the **Requires attention overlay** when the Engine reports one for the Task, in the attention
+  tone with `triangle-alert`. A Task on hold
+  keeps its reason under the overlay (one line each, the full text in their tooltip), except an
+  escalated one, whose overlay already quotes it. The row's item is the read's own `attention` field (the Task's own item, or
+  the Specification's `task-escalated` naming it, resolved by the Runtime), or the `tasks-stuck`
+  its `blocksSpecification` reflects; the row renders it and never derives attention. Only an
+  item that needs a person gets the overlay (`attentionPlacementOf` is `needs-you`): a ready step
+  its Next row offers (`owner-action`, `human-step`) and an agent launch setting the start dialog
+  resolves (`model-missing` and the other launch blockers) add none, the row's status ("Ready to
+  continue") is enough. A broken
+  Task gets no overlay line: its status already says it ("Cannot start · files broken"). The
+  reason is worded from the item: a held Task that keeps the step from finishing "<step> cannot
+  finish while this task is on hold" (it names the finish; its dependents only when it holds up
+  no finish), one that holds up others "holds up T-02, T-03 (+N)", an escalated one "escalated
+  to the specification: <feedback>", a Task the `tasks-stuck` names "<specification> cannot
+  continue until it moves"; other reasons keep the Engine's message;
+- without an overlay, the hold reason of a Task on hold, verbatim (`holdReason` of the read; the
+  group already says "On hold"), or the dependencies of a draft, held or blocked Task ("after
+  ‹title›"; a ready Task's dependencies are done and not repeated).
 
 The page's search is router-owned and validated; absence is the default:
 
@@ -67,7 +80,7 @@ The page's search is router-owned and validated; absence is the default:
   their groups, resolved by the Runtime when read, never from ids in the URL. A filter bar shows
   "Blocking specification · 2 tasks" (or "Nothing blocks the specification now") with a clear
   button, and the count reads "2 of 7 shown". Review tasks pushes the entry; clearing replaces it.
-- `group=<id>` (the Overview's "Show N more tasks: <group>", and an opened compact group's rows) lists only that group's
+- `group=<id>` lists only that group's
   Tasks, resolved by the Runtime when read (`GET /api/specs/:specId/tasks?group=<id>`), as rows
   without a group header (also a group the configuration collapses); focus stays where the page
   puts it. A filter chip names the group ("Waiting") with a clear button, and the section count
@@ -104,17 +117,17 @@ state ([ADR 0025](../../../architecture/decisions/0025-demo-runs-the-engine-in-m
 Every Task surface (Tasks page rows, Overview Task rows, Close blocker items, the Full Task status
 line, Depends on rows) presents a status by its presented id, one mark and tone each:
 
-| Status (label, presented id)           | Mark                                                    | Tone               |
-| -------------------------------------- | ------------------------------------------------------- | ------------------ |
-| Draft                                  | `edit`                                                  | neutral            |
-| Ready to start (`ready`)               | info `StatusIndicator` dot                              | neutral            |
-| Waiting                                | `clock`                                                 | neutral            |
-| In progress                            | spinning `loader` (static under reduced motion)         | info               |
-| On hold                                | `circle-pause`                                          | neutral            |
-| Cannot start (`blocked`)               | none, its slot kept (until a Blocked state is designed) | neutral            |
-| Done (`completed`)                     | `circle-check`                                          | success            |
-| Cancelled, Abandoned                   | `close`, muted label                                    | neutral            |
-| Cannot start · files broken (`broken`) | `circle-alert`                                          | danger (label too) |
+| Status (label, presented id)           | Mark                                            | Tone               |
+| -------------------------------------- | ----------------------------------------------- | ------------------ |
+| Draft                                  | `edit`                                          | neutral            |
+| Ready to start (`ready`)               | info `StatusIndicator` dot                      | neutral            |
+| Waiting                                | `clock`                                         | neutral            |
+| In progress                            | spinning `loader` (static under reduced motion) | info               |
+| On hold                                | `circle-pause`                                  | neutral            |
+| Cannot start (`blocked`)               | `ban`                                           | neutral            |
+| Done (`completed`)                     | `circle-check`                                  | success            |
+| Cancelled, Abandoned                   | `close`, muted label                            | neutral            |
+| Cannot start · files broken (`broken`) | `circle-alert`                                  | danger (label too) |
 
 One name per state: a status label matches the default grouping's group name ("Ready to start",
 "Cannot start", "Done").

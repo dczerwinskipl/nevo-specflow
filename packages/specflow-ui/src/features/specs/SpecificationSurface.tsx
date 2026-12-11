@@ -23,7 +23,7 @@ import { unreadableCauseOf, unreadableCopy } from '../../shared/unreadable/unrea
 import type { SpecificationWorkspaceData } from './read-model/model';
 import { SpecificationWorkspace } from './workspace/SpecificationWorkspace';
 import { useSpecificationWorkspace } from './read-model/useSpecificationWorkspace';
-import { refreshFailedOf } from './read-model/staleness';
+import { useRefreshFailed } from './read-model/staleness';
 import type { TaskSection, TasksPageTarget } from './workspace/WorkspaceContext';
 
 export interface SpecificationSurfaceProps {
@@ -83,12 +83,22 @@ function SpecificationSurfaceConnected({
     refetch,
     fetchStatus,
     dataUpdatedAt,
-    errorUpdatedAt,
+    errorUpdateCount,
   } = useSpecificationWorkspace(specId);
   // Only a Refresh the owner asked for says "Refreshing"; the Overview's background re-reads
   // (every 10 s) land quietly.
   const [refreshing, setRefreshing] = useState(false);
   const [ownFailedAt, setOwnFailedAt] = useState<number>();
+  const refreshFailed = useRefreshFailed(
+    {
+      queryKey: specificationKeys.detail(specId),
+      isError,
+      hasData: Boolean(data),
+      dataUpdatedAt,
+      errorUpdateCount,
+    },
+    ownFailedAt,
+  );
 
   if (isError && (!data || errorStatus === 401 || errorStatus === 403 || errorStatus === 404)) {
     const failed = unreadableCopy(unreadableCauseOf(error));
@@ -210,13 +220,8 @@ function SpecificationSurfaceConnected({
       onOpenTasks={onOpenTasks}
       onOpenSession={onOpenSession}
       onNewSession={onNewSession}
-      refreshFailed={refreshFailedOf({
-        isError,
-        hasData: Boolean(data),
-        dataUpdatedAt,
-        errorUpdatedAt,
-        ownFailedAt,
-      })}
+      refreshFailed={refreshFailed}
+      readAt={dataUpdatedAt}
       refreshing={refreshing}
     />
   );

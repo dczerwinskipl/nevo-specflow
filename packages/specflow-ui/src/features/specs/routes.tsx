@@ -258,6 +258,8 @@ function SpecsRouteScreen() {
 const TASK_SECTION_HEADINGS: Readonly<Record<TaskSection, string>> = {
   context: 'task-context-heading',
   dependencies: 'task-dependencies-heading',
+  // The Task's NOW heading (TASK_NOW_HEADING): where an Overview row's step command is.
+  now: 'task-workflow-heading',
 };
 
 function SpecificationRouteScreen() {
@@ -277,6 +279,11 @@ function SpecificationRouteScreen() {
           params: { specId, taskId },
           search: { collection },
           ...(section ? { hash: TASK_SECTION_HEADINGS[section] } : {}),
+          // The Task's Back steps back to this Overview visit (spec §5.7).
+          state: {
+            specflowTaskReturnTo: 'overview',
+            specflowTaskReturnIndex: router.state.location.state.__TSR_index,
+          },
         });
       }}
       onOpenTasks={(target) =>

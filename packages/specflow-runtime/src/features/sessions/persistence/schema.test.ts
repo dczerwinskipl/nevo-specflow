@@ -129,7 +129,15 @@ describe('Session schema v3', () => {
         updated_at: '2026-11-03T00:00:00.000Z',
       },
     ]);
-    expect(inspect((db) => db.prepare('PRAGMA user_version').get())).toEqual({ user_version: 4 });
+    expect(inspect((db) => db.prepare('PRAGMA user_version').get())).toEqual({ user_version: 5 });
+    // v5 starts each Session's activity at its last update.
+    expect(
+      inspect((db) => db.prepare('SELECT id,activity_at FROM sessions ORDER BY created_seq').all()),
+    ).toEqual([
+      { id: ids[1], activity_at: '2026-11-02T00:00:00.000Z' },
+      { id: ids[0], activity_at: '2026-11-03T00:00:00.000Z' },
+      { id: ids[2], activity_at: '2026-11-03T00:00:00.000Z' },
+    ]);
     // v4 backfills the provider column the account-limits fan-out looks up.
     expect(inspect((db) => db.prepare('SELECT DISTINCT provider FROM sessions').all())).toEqual([
       { provider: 'mock' },
@@ -145,7 +153,12 @@ describe('Session schema v3', () => {
       ]),
     ).toEqual([
       { n: 0 },
-      [{ name: 'sessions_archived' }, { name: 'sessions_created' }, { name: 'sessions_provider' }],
+      [
+        { name: 'sessions_activity' },
+        { name: 'sessions_archived' },
+        { name: 'sessions_created' },
+        { name: 'sessions_provider' },
+      ],
     ]);
 
     // Existing Sessions are standalone; a new Session continues the creation counter.
@@ -215,16 +228,70 @@ describe('Session schema v3', () => {
     ]);
   });
 
+  it('upgrades a v4 store with associations, copying the activity into the association', async () => {
+    directory = await mkdtemp(join(tmpdir(), 'nevo-session-schema-'));
+    store = await openSessionStore({ directory, projectId: 'project' });
+    const { sessionId } = await store.call<{ sessionId: string }>({
+      op: 'create',
+      actor: 'user',
+      input: {
+        requestId: '20000000-0000-4000-8000-000000000004',
+        providerId: 'mock',
+        mode: 'read-only',
+      },
+      association: { specId: 'S1', taskIds: [], origin: 'user' },
+    });
+    await store.close();
+    store = undefined;
+    // Back to the v4 shape: no activity columns or indexes.
+    inspect((db) =>
+      db.exec(`
+        DROP INDEX sessions_activity;
+        DROP INDEX session_associations_activity;
+        ALTER TABLE sessions DROP COLUMN activity_at;
+        ALTER TABLE session_associations DROP COLUMN activity_at;
+        UPDATE sessions SET updated_at='2026-11-05T00:00:00.000Z';
+        PRAGMA user_version=4;
+      `),
+    );
+
+    store = await openSessionStore({ directory, projectId: 'project' });
+    expect(
+      inspect((db) => [
+        db.prepare('SELECT activity_at FROM sessions WHERE id=?').get(sessionId),
+        db.prepare('SELECT activity_at FROM session_associations WHERE session=?').get(sessionId),
+        db
+          .prepare(
+            "SELECT name FROM sqlite_master WHERE type='index' AND name LIKE '%activity' ORDER BY name",
+          )
+          .all(),
+      ]),
+    ).toEqual([
+      { activity_at: '2026-11-05T00:00:00.000Z' },
+      { activity_at: '2026-11-05T00:00:00.000Z' },
+      [{ name: 'session_associations_activity' }, { name: 'sessions_activity' }],
+    ]);
+    const scan = await store.call<SessionListScan>({
+      op: 'list',
+      filter: { specId: 'S1', archived: 'exclude' },
+      order: 'activity',
+      scanBudget: 10,
+    });
+    expect(scan.rows).toEqual([
+      expect.objectContaining({ sessionId, activityAt: '2026-11-05T00:00:00.000Z' }),
+    ]);
+  });
+
   it('refuses a newer schema version without changing it', async () => {
     directory = await mkdtemp(join(tmpdir(), 'nevo-session-schema-'));
     const db = new DatabaseSync(join(directory, 'sessions.sqlite'));
-    db.exec('CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL); PRAGMA user_version=5');
+    db.exec('CREATE TABLE meta(key TEXT PRIMARY KEY,value TEXT NOT NULL); PRAGMA user_version=6');
     db.close();
     await expect(openSessionStore({ directory, projectId: 'project' })).rejects.toMatchObject({
       code: 'SESSION_STORE_UNAVAILABLE',
     });
     expect(inspect((check) => check.prepare('PRAGMA user_version').get())).toEqual({
-      user_version: 5,
+      user_version: 6,
     });
   });
 });

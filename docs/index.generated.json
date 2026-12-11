@@ -5329,6 +5329,401 @@
       ]
     },
     {
+      "id": "ideas.specflow-ui.overview-work-orchestration",
+      "type": "engineering",
+      "title": "Specification and Task Overview — Work orchestration and context recovery",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration.md",
+      "read_when": [
+        "designing Specification or Task Overview",
+        "redesigning NOW, workflow navigation or related resource previews"
+      ],
+      "summary": "Owner dogfooding evidence and a selected main-plus-secondary design direction for mobile-first work orchestration, context recovery and task focus.",
+      "related": [
+        "ideas.specflow-ui",
+        "product.specflow.ui.specification-overview",
+        "product.specflow.ui.specification-sessions"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "mobile",
+        "dogfooding",
+        "information-architecture",
+        "sessions",
+        "tasks"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.current-screens",
+      "type": "engineering",
+      "title": "Specification and Task Overview — current implemented screens (owner visual review)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/screenshots/current/README.md",
+      "read_when": [
+        "reviewing the look of the implemented Overview redesign in PR 357"
+      ],
+      "summary": "Screenshots of the screens as implemented on the PR 357 branch after T1–T6 (Storybook, demo data), for the owner's visual review. The Workflow panel and the Task screen's NOW are shown as built but are not accepted and are being redesigned.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration",
+        "ideas.specflow-ui.overview-work-orchestration.design"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "mobile",
+        "screenshots",
+        "tasks",
+        "sessions"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.design",
+      "type": "engineering",
+      "title": "Specification and Task Overview — work orchestration design (mock v4)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/design.md",
+      "read_when": [
+        "implementing the redesigned Specification or Task Overview",
+        "reviewing the Overview work-orchestration Storybook mock"
+      ],
+      "summary": "Design of the redesigned Specification Overview and Task Overview as rendered in the Storybook mock (v4): one NOW grammar, the owner decisions of 2026-12-10, the open O4/O5 variants, contract gaps and the doc impacts to apply during implementation.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration",
+        "product.specflow.ui.specification-overview"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "mobile",
+        "storybook-mock",
+        "design",
+        "tasks",
+        "sessions"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.final-screens",
+      "type": "engineering",
+      "title": "Specification and Task Overview — final screens of PR 357 (before / after)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/screenshots/final/README.md",
+      "read_when": [
+        "checking what PR 357 changed on the Specification Overview, the Task screen and the Workflow panel"
+      ],
+      "summary": "Before (main at the merge base) / after (the production components of PR 357, after the visual round) screenshots of the Specification Overview, the Task screen, the Workflow panel, the Return dialog, the Tasks page and the Task-filtered Sessions page.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration.owner-visual-review",
+        "ideas.specflow-ui.overview-work-orchestration.visual-round-screens"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "tasks",
+        "sessions",
+        "workflow-panel",
+        "screenshots"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.implementation-spec",
+      "type": "engineering",
+      "title": "Specification and Task Overview redesign — implementation specification",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/implementation-spec.md",
+      "read_when": [
+        "planning or implementing the redesigned Specification or Task Overview",
+        "changing the workspace read, the workflow outline or Session activity order for the Overview"
+      ],
+      "summary": "Bounded, decision-complete implementation specification of the accepted Overview redesign (design v4): verified contract gaps G1–G9 with the backend read contracts they need, a refresh budget, observable UI acceptance per region and state for both subjects, the attention classification, Session activity ordering as an independent unit, the authoritative docs to update and the review units. Reduced on 2026-12-11 to the Overview UX: read contracts and existing commands only; no change to workflow, permission, task.md or task creation rules.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration",
+        "ideas.specflow-ui.overview-work-orchestration.design",
+        "ideas.specflow-ui.overview-work-orchestration.review",
+        "ideas.specflow-ui.overview-work-orchestration.task-scope",
+        "ideas.specflow-ui.overview-work-orchestration.spec-review",
+        "ideas.specflow-ui.overview-work-orchestration.task-scope-proposal",
+        "product.specflow.ui.specification-overview",
+        "product.specflow.ui.workflow-execution",
+        "product.specflow.ui.interaction-model"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow",
+        "ai"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "tasks",
+        "sessions",
+        "task-md",
+        "brief",
+        "specification",
+        "implementation"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.owner-visual-review",
+      "type": "engineering",
+      "title": "Specification and Task Overview — owner visual review of the implemented screens (2026-12-11)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/owner-visual-review.md",
+      "read_when": [
+        "revising the look of the Overview redesign in PR 357"
+      ],
+      "summary": "Owner's visual review of the 28 current screenshots of PR 357: changes required. The Main + Secondary layout, Sessions before Tasks, dark mode and the routes after a finished session are good. Tasks, NOW, progress bars, Sessions, the Task screen's side sections and the Workflow panel need a visual pass, and the fixtures must show an ordinary working day.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration.current-screens",
+        "ideas.specflow-ui.overview-work-orchestration.design"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "tasks",
+        "sessions",
+        "workflow-panel",
+        "review"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.review",
+      "type": "engineering",
+      "title": "Specification and Task Overview — work orchestration mock, independent UX review",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/review.md",
+      "read_when": [
+        "deciding the open O4 and O5 questions of the Overview redesign",
+        "implementing the redesigned Specification or Task Overview"
+      ],
+      "summary": "Independent UX review of the Overview work-orchestration Storybook mock across four design rounds. The v4 verdict is owner-decision-required: O4 (progress D vs B) and O5 (task scope authority) remain open. The review also lists the minor items to hand over to implementation.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration.design",
+        "ideas.specflow-ui.overview-work-orchestration.task-scope",
+        "ideas.specflow-ui.overview-work-orchestration"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "mobile",
+        "storybook-mock",
+        "review",
+        "tasks",
+        "sessions"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.spec-review",
+      "type": "engineering",
+      "title": "Specification and Task Overview redesign — independent review of the implementation specification",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/spec-review.md",
+      "read_when": [
+        "revising the Overview redesign implementation specification",
+        "planning tasks from the Overview redesign implementation specification"
+      ],
+      "summary": "Independent review of the Overview redesign implementation specification against the owner decisions, the accepted design, the UX review handoff, the task-scope analysis and the code. Verdict: changes-required (six material findings, all fixable in the spec without the owner), and the six owner questions are still open. Includes corrections to Q1–Q6.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration.implementation-spec",
+        "ideas.specflow-ui.overview-work-orchestration",
+        "ideas.specflow-ui.overview-work-orchestration.design",
+        "ideas.specflow-ui.overview-work-orchestration.review",
+        "ideas.specflow-ui.overview-work-orchestration.task-scope"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow",
+        "ai"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "tasks",
+        "sessions",
+        "task-md",
+        "specification",
+        "review"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.task-plan",
+      "type": "engineering",
+      "title": "Specification and Task Overview redesign — task plan",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/task-plan.md",
+      "read_when": [
+        "implementing or reviewing a task of the Overview redesign",
+        "checking the order, dependencies or verification of the Overview redesign tasks"
+      ],
+      "summary": "Decomposition of the reduced Overview implementation specification (28ad31909) into seven review units inside one PR: read additions, Session activity order, the NOW grammar, shared section headers and hit areas, screen composition, inspector and navigation, and the closing docs, stories, screenshots and mock removal. Each task names its goal, files, contracts, acceptance, targeted tests, docs, dependencies, profile, size and risks.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration",
+        "ideas.specflow-ui.overview-work-orchestration.implementation-spec",
+        "ideas.specflow-ui.overview-work-orchestration.design",
+        "ideas.specflow-ui.overview-work-orchestration.review",
+        "ideas.specflow-ui.overview-work-orchestration.spec-review"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "tasks",
+        "sessions",
+        "task-plan",
+        "implementation"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.task-scope",
+      "type": "engineering",
+      "title": "Task scope authority — summary vs task.md analysis",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/task-scope-analysis.md",
+      "read_when": [
+        "deciding whether task.md or the task summary holds a Task's scope"
+      ],
+      "summary": "Facts on how the agent brief, initial task.md generation and editing paths treat the task summary and task.md, with risks and owner questions.",
+      "related": [],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow",
+        "ai"
+      ],
+      "tags": [
+        "tasks",
+        "task-md",
+        "brief",
+        "overview"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.task-scope-proposal",
+      "type": "engineering",
+      "title": "Task scope protection and acceptance — solution proposal",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/task-scope-proposal.md",
+      "read_when": [
+        "deciding whether an agent may change a Task's scope (task.md) and how a workflow grants it",
+        "deciding how a workflow requires a Task's scope to be prepared, and how initial content is accepted",
+        "planning the task-scope units of the Overview redesign after the owner accepted this proposal"
+      ],
+      "summary": "Not pursued now, moved to issues (2026-12-11); kept as a discovery record. Proposal for owner acceptance, before any Engine change: two separate mechanisms for the Task scope. (1) Scope change is a permission, declared explicitly per workflow step, enforced at the agent write admission, never inferred from archetype or profile names. (2) Scope readiness is a workflow condition, declared as a document gate with a new content condition, plus an explicit \"accept initial content as scope\" operation. Current facts, options, recommendation, contract changes, what stays unchanged, tests and owner questions.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration",
+        "ideas.specflow-ui.overview-work-orchestration.implementation-spec",
+        "ideas.specflow-ui.overview-work-orchestration.task-scope",
+        "architecture.workflow.workflow-tasks",
+        "architecture.runtime.agent-step-execution"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "workflow",
+        "ai"
+      ],
+      "tags": [
+        "task-md",
+        "scope",
+        "agent-scope",
+        "gates",
+        "workflow-definition",
+        "permissions",
+        "breakdown"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.visual-round-design",
+      "type": "engineering",
+      "title": "Specification and Task Overview — visual round mock handover (Workflow panel stepper)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/visual-round-design.md",
+      "read_when": [
+        "deciding or implementing the visual round after the owner's visual review of PR 357"
+      ],
+      "summary": "Handover of the visual-round mock answering the owner's visual review: Workflow panel as a vertical stepper, shared NOW pattern, Tasks rows with real state, progress bars, Sessions filter, lighter Task screen. Independently reviewed (pass); one owner decision: side column A/B.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration.owner-visual-review",
+        "ideas.specflow-ui.overview-work-orchestration.visual-round-screens"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "tasks",
+        "sessions",
+        "workflow-panel",
+        "storybook-mock"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.visual-round-screens",
+      "type": "engineering",
+      "title": "Specification and Task Overview — visual round before/after screens (owner acceptance)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/screenshots/visual-round/README.md",
+      "read_when": [
+        "accepting the visual round of the Overview redesign in PR 357"
+      ],
+      "summary": "Before (current production) / after (reviewed mock) whole-screen screenshots answering the owner's visual review, plus the Workflow panel stepper states. One decision: side column A or B.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration.visual-round-design",
+        "ideas.specflow-ui.overview-work-orchestration.owner-visual-review"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "tasks",
+        "sessions",
+        "workflow-panel",
+        "screenshots"
+      ]
+    },
+    {
       "id": "ideas.specflow-ui.storybook-rework",
       "type": "engineering",
       "title": "Storybook rework — open follow-ups",
@@ -6677,10 +7072,10 @@
         "changing the Specification Overview at /specs/:specId, its sections or their order",
         "changing the one/two-column arrangement, its threshold or focus behaviour",
         "changing Activity history placement or its open/closed default",
-        "changing the Overview Tasks summary and its links to the full Task inventory",
+        "changing the Overview Tasks section (the full grouped list) and its links to the Tasks page",
         "changing what the Overview shows on a project Runtime (Now, Requires attention, Activity events, description)"
       ],
-      "summary": "Specification Overview as the control center of one Specification: summary, Now, Requires attention, the Tasks summary of the configured grouping, Sessions and Documents; the measured two-column arrangement from 1408 px of content width with 16 px hysteresis, focus restore across a crossing, Activity history as an on-demand Secondary and the preparation block. The separate Task inventory contract owns full-page filters and shared row status presentation.",
+      "summary": "Specification Overview as the control center of one Specification: summary, Now, Sessions and the full grouped Task list in Main; Documents, Documentation, Agent notes, Repository and Details in Secondary; Main + Secondary from 1040 px of content width (320 px Secondary, 16 px hysteresis), focus kept across a crossing, Activity history as an on-demand Secondary and the preparation block. The separate Task inventory contract owns full-page filters and shared row status presentation.",
       "related": [
         "product.specflow.ui.shell-geometry",
         "product.specflow.ui.interaction-model",
@@ -6717,7 +7112,7 @@
         "changing its rows, Current/Archive collections, Show more paging, states or freshness",
         "changing a Session row shared with Continue session (provider mark, agent fact, status)"
       ],
-      "summary": "The implemented Sessions list of one Specification: rows of its associated Sessions from the paged Session list read, the shared Session row (provider mark, age, agent, Task count, effective readiness status), Current/Archive collections, explicit Show more paging that tolerates short and empty pages, states, New session gating and refresh-on-action freshness.",
+      "summary": "The implemented Sessions list of one Specification: rows of its associated Sessions from the paged Session list read, the shared Session row (provider mark, kind, agent, age, effective readiness status), Current/Archive collections, explicit Show more paging that tolerates short and empty pages, states, New session gating and refresh-on-action freshness.",
       "related": [
         "product.specflow.ui.full-session",
         "product.specflow.ui.specification-overview",

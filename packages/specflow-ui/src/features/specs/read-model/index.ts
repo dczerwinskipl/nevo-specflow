@@ -8,6 +8,7 @@ export { invalidateSpecificationWorkspace, specificationKeys, specsOverviewKeys 
 export { mapAttentionItem } from './mapWorkspaceResponse';
 export { sessionActivityLabel } from './status-labels';
 export { useSpecificationWorkspace } from './useSpecificationWorkspace';
+export { useRefreshFailed } from './staleness';
 export type { UseSpecificationWorkspaceResult } from './useSpecificationWorkspace';
 export type {
   ActivityEvent,

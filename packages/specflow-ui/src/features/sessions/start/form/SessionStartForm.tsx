@@ -38,6 +38,7 @@ export function SessionStartForm({
   status,
   pending,
   notice,
+  forTask,
   configurationUnavailable = false,
   refreshing = false,
   onRefresh,
@@ -54,6 +55,8 @@ export function SessionStartForm({
   pending?: SessionStartPending;
   /** Replaces the generic failure alert (a source's own, with its remedies). */
   notice?: ReactNode;
+  /** The title of the Task the Session is created for: said before Start, not after. */
+  forTask?: string;
   configurationUnavailable?: boolean;
   /** The catalogue is being read again. */
   refreshing?: boolean;
@@ -152,6 +155,11 @@ export function SessionStartForm({
             <SessionNameField choice={name} locked={locked} onChange={onNameChange} />
           </>
         )}
+        {forTask !== undefined && !noAgent ? (
+          <Typography as="p" variant="body-sm" className="text-content-secondary">
+            {t('sessionStart.form.forTask', { title: forTask })}
+          </Typography>
+        ) : null}
         {configurationUnavailable && onRefresh && <ConfigurationNotice onRefresh={onRefresh} />}
         {notice ??
           (status === 'failed' && (

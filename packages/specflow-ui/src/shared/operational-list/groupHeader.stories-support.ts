@@ -1,9 +1,9 @@
 import { expect, waitFor } from 'storybook/test';
 
 /**
- * Every group header of a grouped list is the shared filled band with a disclosure: a background
- * that sets it apart from its rows, and a collapse control that collapses the group and opens it
- * again. Returns after the group is open again.
+ * Every group header of a grouped list is the shared header with a disclosure: a collapse control
+ * that collapses the group and opens it again, on a background that sets it apart from its rows
+ * (the same band on every list). Returns after the group is open again.
  */
 export async function expectGroupHeaderBand(header: HTMLElement) {
   await expect(getComputedStyle(header).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');

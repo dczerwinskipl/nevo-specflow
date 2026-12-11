@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { BackLink, LocationLink } from './LocationLink';
 import {
   Breadcrumbs,
@@ -116,11 +116,21 @@ function LocalizedWorkspaceHeader({ labels, ...props }: WorkspaceHeaderProps) {
   );
 }
 
+/**
+ * A screen's parent in its trail when the visit decides it (a Task opened from the Overview or the
+ * Tasks page, spec §5.7): the crumb names that screen and moves as the screen's own Back does.
+ */
+export interface LocationParent {
+  readonly id: 'overview' | 'tasks';
+  readonly onNavigate: () => void;
+}
+
 export function ApplicationLocationIdentity(props: {
   title: string;
   view: ApplicationView;
   specId?: string;
   detailLabel?: string;
+  parent?: LocationParent;
 }) {
   const router = useRouter({ warn: false });
 
@@ -136,16 +146,25 @@ function RoutedIdentity({
   view,
   specId,
   detailLabel,
+  parent: visitParent,
 }: {
   title: string;
   view: ApplicationView;
   specId?: string;
   detailLabel?: string;
+  parent?: LocationParent;
 }) {
   const { t } = useTranslation();
   const { supportsSplit } = useWorkspaceCapabilities();
-  const { collection, identity, specificationKey, contextNotice, parent } =
-    useApplicationLocationModel(specId, view);
+  const model = useApplicationLocationModel(specId, view);
+  const { collection, identity, specificationKey, contextNotice } = model;
+  const parent = visitParent
+    ? {
+        label: t(backParentTitleKey[visitParent.id]),
+        to: specificationParentTarget(visitParent.id, specId ?? '', collection).to,
+        onNavigate: visitParent.onNavigate,
+      }
+    : model.parent;
   const icon = viewIcons[view];
   // A Task or note page is named by its type; its key or title stays the trail item's tooltip.
   const typeKey = typeNamedViews[view];
@@ -219,7 +238,24 @@ function RoutedIdentity({
             ? [
                 <BreadcrumbItem key="parent" current={false}>
                   {parent.to && specId ? (
-                    <LocationLink to={parent.to} params={{ specId }} search={{ collection }}>
+                    <LocationLink
+                      to={parent.to}
+                      params={{ specId }}
+                      search={{ collection }}
+                      {...('onNavigate' in parent
+                        ? {
+                            // The same move as the screen's Back (a step back to that visit).
+                            onClick: (event: MouseEvent) => {
+                              if (event.metaKey || event.ctrlKey || event.shiftKey) {
+                                return;
+                              }
+
+                              event.preventDefault();
+                              parent.onNavigate();
+                            },
+                          }
+                        : {})}
+                    >
                       {parent.label}
                     </LocationLink>
                   ) : (

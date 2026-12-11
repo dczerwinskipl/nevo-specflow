@@ -34,11 +34,14 @@ const loadingSource: SessionStartSource = {
  */
 export function NewSessionScreen({
   specId,
+  taskId,
   collection = 'current',
   onOpenSession,
   onOpenSpecification,
 }: {
   specId: string;
+  /** Started from a Task's Sessions: the Session is created with that Task (project Runtime). */
+  taskId?: string;
   /** The Specification's collection the start was opened from. */
   collection?: 'current' | 'archive';
   onOpenSession: (sessionId: string) => void;
@@ -76,6 +79,7 @@ export function NewSessionScreen({
           <ProjectNewSession
             key={specId}
             specId={specId}
+            {...(taskId ? { taskId } : {})}
             collection={collection}
             onOpenSession={onOpenSession}
             onOpenSpecification={onOpenSpecification}
@@ -156,6 +160,7 @@ function usePinnedSpecification(
 
 function ProjectNewSession(props: {
   specId: string;
+  taskId?: string;
   collection: 'current' | 'archive';
   onOpenSession: (sessionId: string) => void;
   onOpenSpecification: (specification: ContextSpecification) => void;
@@ -172,24 +177,38 @@ function ProjectNewSession(props: {
 function ProjectStartScreen({
   owner,
   specId,
+  taskId,
   collection,
   onOpenSession,
   onOpenSpecification,
 }: {
   owner: string;
   specId: string;
+  taskId?: string;
   collection: 'current' | 'archive';
   onOpenSession: (sessionId: string) => void;
   onOpenSpecification: (specification: ContextSpecification) => void;
 }) {
   const services = useAppServices();
   const fact = usePinnedSpecification(specId, collection);
-  const specification = useMemo(() => ({ specId, fact }), [specId, fact]);
-  const source = useManagedStartSource(
+  const specification = useMemo(
+    () => ({ specId, fact, ...(taskId ? { taskIds: [taskId] } : {}) }),
+    [specId, fact, taskId],
+  );
+  const managed = useManagedStartSource(
     owner,
     services.managedSessionsApi,
     services.sessionAssociationsApi,
     specification,
+  );
+  // Started from a Task's Sessions: the form says which Task the Session is created for.
+  const taskTitle = useSpecificationWorkspace(specId)
+    .data?.taskGroups.flatMap((group) => group.tasks)
+    .find((task) => task.id === taskId)?.title;
+  const forTaskTitle = taskId === undefined ? undefined : (taskTitle ?? taskId);
+  const source = useMemo(
+    () => (forTaskTitle === undefined ? managed : { ...managed, forTask: { title: forTaskTitle } }),
+    [managed, forTaskTitle],
   );
 
   return (

@@ -55,9 +55,8 @@ const PRESENTATION: Record<TaskStatusId, TaskStatePresentation> = {
   },
   // Not attention by itself: the Engine's attention item adds the overlay when it holds up work.
   'on-hold': { icon: 'circle-pause', tone: 'neutral' },
-  // Today's presentation until a Blocked state is designed: no mark (its slot stays reserved, so
-  // the label lines up with marked rows), neutral.
-  blocked: { tone: 'neutral' },
+  // Cannot start: a neutral "not possible now" mark; the Engine's overlay says why.
+  blocked: { icon: 'ban', tone: 'neutral' },
   completed: { icon: 'circle-check', tone: 'success', iconClassName: 'text-status-success' },
   cancelled: {
     icon: 'close',
@@ -80,6 +79,9 @@ const PRESENTATION: Record<TaskStatusId, TaskStatePresentation> = {
   },
 };
 
+/** A status the surface does not have: no mark, its slot kept so the label lines up. */
+const UNMARKED: TaskStatePresentation = { tone: 'neutral' };
+
 const isTaskStatusId = (value: string): value is TaskStatusId =>
   Object.prototype.hasOwnProperty.call(PRESENTATION, value);
 
@@ -97,7 +99,7 @@ export function getTaskStatePresentation(statusId: string): TaskStatePresentatio
     throw new Error(`Unknown Task status id "${statusId}": add it to the status presentation.`);
   }
 
-  return PRESENTATION.blocked;
+  return UNMARKED;
 }
 
 /**
@@ -109,8 +111,7 @@ export function taskStatusSupporting(
   statusId: string | undefined,
   text: string,
 ): SemanticSupporting {
-  const presentation =
-    statusId === undefined ? PRESENTATION.blocked : getTaskStatePresentation(statusId);
+  const presentation = statusId === undefined ? UNMARKED : getTaskStatePresentation(statusId);
 
   return {
     text,

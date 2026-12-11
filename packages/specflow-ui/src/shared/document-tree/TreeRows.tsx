@@ -50,7 +50,20 @@ export interface TreeRowState {
    * name giving way. For a long label that must keep all of its words, such as a step title.
    */
   readonly wrap?: boolean;
+  /**
+   * In a narrow row (below `@md` row width) the label sits on its own line under the name, aligned
+   * with it, so the name keeps the row's width instead of giving way to the label. For a list whose
+   * name is its identity and whose label is long, such as a Task's context paths in a side column.
+   */
+  readonly stack?: boolean;
 }
+
+/** The row item's classes that let a stacking label take its own line in a narrow row. */
+const stackingItemClassName = '@max-md/tree-row:flex-wrap @max-md/tree-row:gap-y-0';
+
+/** A stacking label in a narrow row: its own line, under the name, every word kept. */
+const stackedLabelClassName =
+  '@max-md/tree-row:h-auto @max-md/tree-row:basis-full @max-md/tree-row:whitespace-normal @max-md/tree-row:pl-tree-leaf-offset';
 
 /** What every row takes beyond its own content: focus wiring, the edit entry and the actions. */
 interface TreeRowSlots {
@@ -91,6 +104,7 @@ function StateLabel({ state }: { state: TreeRowState }) {
     <span
       className={cn(
         state.wrap ? onOwnLine(stateLabelClassName[tone]) : stateLabelClassName[tone],
+        state.stack && stackedLabelClassName,
         'gap-1',
       )}
     >
@@ -296,6 +310,7 @@ export function TreeDocumentRow({
                     className={cn(
                       flat || inChevronColumn ? treeItemClassName : treeLeafItemClassName,
                       wrapping && 'flex-wrap',
+                      state?.stack && stackingItemClassName,
                     )}
                     ref={buttonRef}
                     aria-current={current ? 'true' : undefined}
@@ -310,6 +325,7 @@ export function TreeDocumentRow({
                       treeStaticItemClassName,
                       !flat && 'ml-tree-leaf-offset',
                       wrapping && 'flex-wrap',
+                      state?.stack && stackingItemClassName,
                     )}
                   >
                     {content}

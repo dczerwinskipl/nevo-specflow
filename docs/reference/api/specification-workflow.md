@@ -40,6 +40,12 @@ The action projection reports what the caller can do, with current blockers and 
 requirements. Clients must not infer available actions from raw Task state or the workflow
 definition. Commands recheck authorization and the current workflow position.
 
+The Specification projection's `outline` carries `stepCount`, `current`, `next`, `tasksStep` and
+`steps`: every declared step in declared order as `{step, title, kind, position}`, where `kind` is
+`work` or `wait` and `position` is 1-based in declared order. It has no phase: grouping the steps
+(for example around the one wait step) is the client's presentation. The Task projection has no
+outline.
+
 Every route is an **owner** action. An agent attempt is started, continued, stopped and taken over
 by the owner through the `agent-execution` routes (`features/agent-execution/step-execution/endpoint.ts`),
 but the agent's own writes and its finish proposal never use HTTP: they go through the Runtime's

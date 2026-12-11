@@ -14,9 +14,10 @@ export interface SessionListLoad {
 }
 
 /**
- * One load of the Specification Sessions list (specification-sessions.md "Paging"): a page may
- * hold fewer rows than asked, or none, while a cursor remains, so the load follows `nextCursor`
- * until at least one row arrives or the cursor ends, at most {@link maxRequestsPerLoad} requests.
+ * One load of the Specification Sessions list (specification-sessions.md "Order" and "Paging"),
+ * most recent activity first: a page may hold fewer rows than asked, or none, while a cursor
+ * remains, so the load follows `nextCursor` until at least one row arrives or the cursor ends, at
+ * most {@link maxRequestsPerLoad} requests.
  */
 export async function loadSessions(
   api: Pick<SessionAssociationsApi, 'list'>,
@@ -24,13 +25,24 @@ export async function loadSessions(
   collection: SessionCollection,
   cursor: string | undefined,
   signal?: AbortSignal,
+  /** Only the Sessions of this Task (the Sessions page's Task filter). */
+  taskId?: string,
 ): Promise<SessionListLoad> {
   const archived = collection === 'archive' ? 'only' : 'exclude';
   const items: SessionListItem[] = [];
   let next = cursor;
   let requests = 0;
   do {
-    const page = await api.list({ specId, archived, ...(next ? { cursor: next } : {}) }, signal);
+    const page = await api.list(
+      {
+        specId,
+        ...(taskId ? { taskId } : {}),
+        archived,
+        order: 'activity',
+        ...(next ? { cursor: next } : {}),
+      },
+      signal,
+    );
     requests += 1;
     items.push(...page.items);
     next = page.nextCursor;

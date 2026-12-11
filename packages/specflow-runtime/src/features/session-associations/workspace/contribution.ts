@@ -8,6 +8,7 @@ import {
   SessionError,
   canStartSession,
   listedSession,
+  type SessionListPosition,
   type SessionListRow,
   type SessionListScan,
   type SessionCoordinator,
@@ -33,6 +34,7 @@ interface WorkspaceSessionItem {
   effort?: string;
   providerModeTitle?: string;
   updatedAt: string;
+  lastActivityAt: string;
   agentStep?: AgentStepOrigin;
 }
 export type StartSessionReason = 'sessions_disabled' | 'forbidden' | 'no_provider';
@@ -79,7 +81,8 @@ export function sessionAttentionOf(
  * Every non-archived Session of the Specification that waits for the person's input, also those
  * beyond the section's rows: the index is scanned page by page, pre-filtered by its stored
  * readiness (an effective `requiresAttention` is always the stored one), then each candidate's
- * effective readiness is read from its summary, like a row's. In index order (newest first).
+ * effective readiness is read from its summary, like a row's. In the section's order (most recent
+ * activity first).
  */
 async function waitingSessions(
   coordinator: SessionCoordinator,
@@ -87,11 +90,12 @@ async function waitingSessions(
   titleOf: SessionTitleOf,
 ): Promise<{ readonly row: SessionListRow; readonly title?: string }[]> {
   const candidates: SessionListRow[] = [];
-  let after: number | undefined;
+  let after: SessionListPosition | undefined;
   for (;;) {
     const page = await coordinator.store.call<SessionListScan>({
       op: 'list',
       filter: { specId, archived: 'exclude' },
+      order: 'activity',
       ...(after !== undefined ? { after } : {}),
       scanBudget: SessionListLimits.scanBudget,
     });
@@ -101,7 +105,7 @@ async function waitingSessions(
       break;
     }
 
-    after = last.createdSeq;
+    after = { createdSeq: last.createdSeq, activityAt: last.activityAt };
   }
 
   const waiting = new Map<string, string | undefined>();
@@ -129,9 +133,66 @@ async function waitingSessions(
   });
 }
 
+interface SessionStart {
+  sessionId: string;
+  title?: string;
+  createdAt: string;
+}
+
+/**
+ * The "Session started" events of the activity history: the 100 newest non-archived Sessions by
+ * creation, whatever their activity. When the section holds every Session (`all`), they are its
+ * rows; otherwise a second scan in creation order reads them, decoding only the Sessions the
+ * section did not (`read`).
+ */
+async function sessionStartsOf(
+  coordinator: SessionCoordinator,
+  specId: string,
+  all: readonly SessionListRow[] | undefined,
+  read: ReadonlyMap<string, { readonly title?: string; readonly createdAt: string }>,
+  titleOf: SessionTitleOf,
+): Promise<SessionStart[]> {
+  const created = all
+    ? [...all].sort((a, b) => b.createdSeq - a.createdSeq)
+    : (
+        await coordinator.store.call<SessionListScan>({
+          op: 'list',
+          filter: { specId, archived: 'exclude' },
+          order: 'created',
+          scanBudget: WORKSPACE_SESSION_LIMIT,
+        })
+      ).rows;
+  const missing = created.filter((row) => !read.has(row.sessionId)).map((row) => row.sessionId);
+  const known = new Map(read);
+  if (missing.length) {
+    for (const summary of await coordinator.store.call<StoredListSummary[]>({
+      op: 'summaries',
+      sessionIds: missing,
+    })) {
+      const title = titleOf(summary.sessionId, summary.title);
+      known.set(summary.sessionId, { ...(title ? { title } : {}), createdAt: summary.createdAt });
+    }
+  }
+
+  // A Session deleted between the scan and the decode is simply absent.
+  return created.flatMap((row) => {
+    const start = known.get(row.sessionId);
+
+    return start
+      ? [
+          {
+            sessionId: row.sessionId,
+            ...(start.title ? { title: start.title } : {}),
+            createdAt: start.createdAt,
+          },
+        ]
+      : [];
+  });
+}
+
 /** The Sessions of a Specification that wait for the owner's input, as Requires attention lists them. */
 export interface SpecificationSessionInput {
-  /** The `session-input` items, in index order (newest first), as the workspace section has them. */
+  /** The `session-input` items, most recent activity first, as the workspace section has them. */
   readonly attention: ReturnType<typeof sessionAttentionOf>;
   /** The store-derived identity of each Session they name (its scope decides who may see it). */
   readonly identities: readonly SessionScopeIdentity[];
@@ -214,9 +275,10 @@ export function recommendSessions(
 }
 
 /**
- * Project mode: the workspace `sessions` section from the association registry (non-archived,
- * newest first, at most 100 rows), the ranked recommendation and the caller's `startSession`
- * action. Reason precedence: `sessions_disabled`, then `forbidden`, then `no_provider`.
+ * Project mode: the workspace `sessions` section from the association registry (non-archived, most
+ * recent activity first, at most 100 rows), the ranked recommendation and the caller's
+ * `startSession` action. Reason precedence: `sessions_disabled`, then `forbidden`, then
+ * `no_provider`.
  */
 export function createWorkspaceSessionContribution(options: {
   sessions: SessionsRuntime;
@@ -272,6 +334,7 @@ export function createWorkspaceSessionContribution(options: {
       const scan = await coordinator.store.call<SessionListScan>({
         op: 'list',
         filter: { specId, archived: 'exclude' },
+        order: 'activity',
         scanBudget: WORKSPACE_SESSION_LIMIT + 1,
       });
       const scanned = scan.rows.slice(0, WORKSPACE_SESSION_LIMIT);
@@ -307,6 +370,8 @@ export function createWorkspaceSessionContribution(options: {
           ...(summary.effort ? { effort: summary.effort } : {}),
           ...(summary.providerModeTitle ? { providerModeTitle: summary.providerModeTitle } : {}),
           updatedAt: summary.updatedAt,
+          // The scanned key, so the rows read in the order their times say.
+          lastActivityAt: row.activityAt,
           ...(origins.has(row.sessionId) ? { agentStep: origins.get(row.sessionId)! } : {}),
         };
       });
@@ -319,6 +384,18 @@ export function createWorkspaceSessionContribution(options: {
               : [],
           );
       const shown = new Set(rows.map((row) => row.sessionId));
+      const sessionStarts = await sessionStartsOf(
+        coordinator,
+        specId,
+        more ? undefined : rows,
+        new Map(
+          rows.map((row, index) => [
+            row.sessionId,
+            { title: items[index]!.title, createdAt: byId.get(row.sessionId)!.createdAt },
+          ]),
+        ),
+        titleOf,
+      );
 
       return {
         section: {
@@ -348,17 +425,8 @@ export function createWorkspaceSessionContribution(options: {
           sessionId: row.sessionId,
           ...(row.specId !== undefined ? { specId: row.specId } : {}),
         })),
-        // The "Session started" events of the activity history: bounded by the same 100 rows.
-        sessionStarts: rows.map((row, index) => {
-          const summary = byId.get(row.sessionId)!;
-          const title = items[index]!.title;
-
-          return {
-            sessionId: row.sessionId,
-            ...(title ? { title } : {}),
-            createdAt: summary.createdAt,
-          };
-        }),
+        // The "Session started" events of the activity history: the 100 newest by creation.
+        sessionStarts,
         recommendedSessionIds: recommendSessions(
           rows.map((row, index) => ({
             id: row.sessionId,

@@ -1,4 +1,4 @@
-import { Button, EmptyState, InformationList } from '@nevo/ui';
+import { EmptyState, InformationList } from '@nevo/ui';
 import { useTranslation } from 'react-i18next';
 import type { TFunction } from 'i18next';
 import { sessionActivityLabel, type SessionSummary } from '../../../specs/read-model';
@@ -16,7 +16,7 @@ import {
 import { productIcons } from '../../../../shared/product-icons';
 
 export interface SessionsSectionProps {
-  /** The Sessions to show, the recommended one first. */
+  /** The Sessions to show, the latest activity first. */
   readonly sessions: readonly SessionSummary[];
   readonly onOpenSession: (sessionId: string) => void;
   readonly onOpenSessionsView: () => void;
@@ -72,12 +72,20 @@ function sessionStatus(session: SessionSummary, t: TFunction): SemanticSupportin
 }
 
 /**
- * Sessions on the Overview: the recommended Session first, then other Sessions of the
- * Specification, each the same row as in the Specification Sessions list (age, agent, Tasks and
- * its effective status). "All sessions" is a quiet header action, so it never outweighs the rows.
- * When the start is offered, New session is always visible as the Tasks section's quiet add action
- * (a ghost "+" button): under the rows, or beside the empty text without Sessions.
+ * Sessions on the Overview: the newest Sessions of the Specification by last activity, each the
+ * same row as in the Specification Sessions list (age, agent, Tasks and its effective status). The
+ * shared section header holds the quiet "All sessions" link, so it never outweighs the rows, and,
+ * when the start is offered, New session as its `+` add control.
  */
+/** Newest activity first; a Session without one keeps its place after those with one. */
+function byActivity(sessions: readonly SessionSummary[]): readonly SessionSummary[] {
+  return [...sessions].sort((a, b) =>
+    a.lastActivityAt === undefined || b.lastActivityAt === undefined
+      ? Number(a.lastActivityAt === undefined) - Number(b.lastActivityAt === undefined)
+      : Date.parse(b.lastActivityAt) - Date.parse(a.lastActivityAt),
+  );
+}
+
 export function SessionsSection({
   sessions,
   onOpenSession,
@@ -88,66 +96,60 @@ export function SessionsSection({
 }: SessionsSectionProps) {
   const { t, i18n } = useTranslation();
   const now = useNow();
-  // The same quiet add action as the Tasks section's New task.
-  const newSession = canStartSession ? (
-    <Button variant="ghost" size="sm" leadingIcon="plus" onClick={() => onStartSession()}>
-      {t('sessions.list.newSession')}
-    </Button>
-  ) : null;
+  // The shared section header: All sessions and, when the start is offered, New session as `+`.
+  // No count: the section is bounded (the workspace reads at most 100 Sessions).
+  const header = (
+    <WorkspaceSection.Header
+      id="resume-heading"
+      headingTag="h2"
+      title={t('specification.sessionsHeading')}
+      icon={productIcons.session.collection}
+      viewAll={{ label: t('specification.allSessionsLink'), onPress: onOpenSessionsView }}
+      {...(canStartSession
+        ? { add: { label: t('sessions.list.newSession'), onPress: onStartSession } }
+        : {})}
+    />
+  );
   if (sessions.length === 0) {
     return (
       <WorkspaceSection aria-labelledby="resume-heading">
-        <WorkspaceSection.Header
-          id="resume-heading"
-          headingTag="h2"
-          title={t('specification.sessionsHeading')}
-          icon={productIcons.session.collection}
-        />
-        <EmptyState
-          variant="inline"
-          title={
-            <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
-              <span>{t('sessions.list.emptySpecification')}</span>
-              {newSession}
-            </span>
-          }
-        />
+        {header}
+        <EmptyState variant="inline" title={t('sessions.list.emptySpecification')} />
       </WorkspaceSection>
     );
   }
 
   return (
     <WorkspaceSection aria-labelledby="resume-heading">
-      <WorkspaceSection.Header
-        id="resume-heading"
-        headingTag="h2"
-        title={t('specification.sessionsHeading')}
-        icon={productIcons.session.collection}
-        actions={
-          <Button variant="ghost" size="sm" onClick={onOpenSessionsView}>
-            {t('specification.allSessionsLink')}
-          </Button>
-        }
-      />
+      {header}
 
       <InformationList>
-        {sessions.map((session) => (
+        {byActivity(sessions).map((session) => (
           <OperationalRow
             key={session.id}
             titleAs="span"
             leading={<SessionProviderIcon providerId={session.providerId} />}
-            // An agent step Session by its step (and Task); a title the owner gave it wins.
-            primary={sessionTitleOf(session.title, session.agentStep) ?? session.title}
+            // An agent step Session by its step (and Task); a title the owner gave it wins. Two
+            // lines at most: a long name never pushes the rows apart.
+            primary={
+              <span className="line-clamp-2 [overflow-wrap:anywhere]">
+                {sessionTitleOf(session.title, session.agentStep) ?? session.title}
+              </span>
+            }
             onPrimaryClick={canOpenSession ? () => onOpenSession(session.id) : undefined}
             dataAttributes={{ 'data-focus-key': `session:${session.id}` }}
             // The same row as the Session's row in the Specification Sessions list.
             factsLayout="inline"
             compactFacts={sessionRowFacts(
               {
-                ...(session.agentStep ? { attempt: session.agentStep.attempt } : {}),
-                ...(session.updatedAt ? { updatedAt: session.updatedAt } : {}),
+                ...(session.lastActivityAt ? { lastActivityAt: session.lastActivityAt } : {}),
                 agent: agentOf(session),
                 taskCount: session.taskCount ?? 0,
+                // Every Session here is the Specification's: on one of its Tasks, or on itself.
+                kind:
+                  (session.taskCount ?? 0) > 0 || session.agentStep?.taskId !== undefined
+                    ? t('sessions.list.kind.task')
+                    : t('sessions.list.kind.specification'),
               },
               t,
               now,
@@ -157,7 +159,6 @@ export function SessionsSection({
           />
         ))}
       </InformationList>
-      {newSession ? <div className="px-2">{newSession}</div> : null}
     </WorkspaceSection>
   );
 }

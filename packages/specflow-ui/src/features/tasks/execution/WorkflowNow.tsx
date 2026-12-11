@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineNote, Typography } from '@nevo/ui';
+import { TextAction } from '../../../shared/actions';
+import { productIcons } from '../../../shared/product-icons';
 import { writeOutcomeUnknown } from '../../../shared/http/apiErrorCode';
 import { subscribeTaskAttention } from '../overview/attentionRequests';
 import { NowOperationsMenu } from './NowOperationsMenu';
@@ -15,7 +17,8 @@ import {
 } from './FinishStepDialog';
 import { closableInFinishDialog } from './FinishTasksOpen';
 import type { GateAction } from './GateList';
-import { NowBlock } from './NowBlock';
+import { NowBlock, type NowBlockProps } from './NowBlock';
+import { useNowStale, useStaleReason } from './now/nowStale';
 import { AgentStartDialog } from './agent/AgentStartDialog';
 import { agentUnavailableWhy, blockerKeyOf } from './agent/agentBlockerKey';
 import { useAgentAttemptNow } from './agent/AgentAttemptNow';
@@ -56,12 +59,21 @@ export interface WorkflowNowProps {
   readonly gateAction?: (gate: GateStatus) => GateAction | undefined;
   /** The file name of a gate's document (`findings.md`). */
   readonly gateDocument?: (gate: GateStatus) => string | undefined;
-  /** Under the position: the step's purpose (Specification) or Goal (Task). */
+  /** Under the position: a terminal Specification's Tasks. */
   readonly summary?: ReactNode;
   /** The subject is on hold (a Task): Now leads with it and its reason. */
   readonly hold?: { readonly reason?: string };
-  /** Opens the subject's workflow history from the ⋯ menu. */
-  readonly onOpenHistory?: () => void;
+  /**
+   * Opens the subject's Workflow inspector: the header's named "Workflow" entry (spec §5.3). Return,
+   * the step id and the workflow revision are there, not in the ⋯ menu.
+   */
+  readonly onOpenWorkflow?: () => void;
+  /** The phase bar heading (Specification, O4 = D). */
+  readonly phase?: NowBlockProps['phase'];
+  /** Last completed (B1), in place of the latest hand-off. */
+  readonly lastCompleted?: ReactNode;
+  /** The Task's compact NOW: the step heading with its place ("2 / 3"); see {@link NowBlockProps}. */
+  readonly stepHeading?: NowBlockProps['stepHeading'];
   /**
    * The Specification Overview's own parts: Start workflow, New task beside Finish step at a step
    * that produces Tasks, the wait step's Task progress, and a Requires attention "return" that
@@ -71,12 +83,17 @@ export interface WorkflowNowProps {
     readonly specId: string;
     /** Opens New task; offered beside Finish step at a step that produces Tasks. */
     readonly onNewTask?: () => void;
-    readonly waitingContent?: ReactNode;
+    readonly waitingContent?: NowBlockProps['waitingContent'];
+    /** A Task's agent outcome is unknown (its title): every agent start waits for it (SD5). */
+    readonly agentHeldBy?: string;
     /** The Tasks' active works, when the Now is not at its wait step (there they follow the progress). */
     readonly activeWorks?: ReactNode;
     readonly titleNote?: ReactNode;
   };
 }
+
+/** The note that says why Run with agent waits (an unknown outcome elsewhere in the checkout). */
+const AGENT_HELD_ID = 'now-agent-held';
 
 /** A new draft; the only result of a step is chosen already (there is nothing to choose). */
 const emptyDraft = (
@@ -97,12 +114,13 @@ function previewOf(position: WorkflowActionProjection['position']): PinPreview |
 }
 
 /**
- * The Now block with its workflow actions: Start (a Task's first start confirms its binding), Finish
- * step and Return to an earlier step, each from the projection. Only the main action is a button
- * (an unmet gate's fix when every result needs it, with Finish step beside it); Return, an
- * unavailable Finish step, Workflow history and the step id and revision are in the ⋯ menu. The
+ * The Now block with its workflow actions: Start (a Task's first start confirms its binding) and
+ * Finish step, each from the projection. Only the main action is a button (an unmet gate's fix when
+ * every result needs it, with Finish step beside it); an unavailable Finish step and Hand to agent
+ * beside another secondary are in the ⋯ menu. "Workflow" beside it opens the inspector, where Return,
+ * the step id and the revision are (spec §5.3); the Workflow history is the page header's. The
  * finish draft lives here, so a gate action can close the Finish dialog and the owner can come back
- * to it unchanged.
+ * to it unchanged. Return also opens here from a NOW attention row ("return to an earlier step").
  */
 export function WorkflowNow({
   subject,
@@ -116,11 +134,18 @@ export function WorkflowNow({
   gateAction,
   gateDocument,
   summary,
-  onOpenHistory,
+  onOpenWorkflow,
   hold,
   specification,
+  phase,
+  lastCompleted,
+  stepHeading,
 }: WorkflowNowProps) {
   const { t } = useTranslation();
+  // A stale page changes nothing and has no primary; navigation stays live (F6).
+  const stale = useNowStale();
+  const staleReason = useStaleReason();
+  const demote = stale ? { variant: 'secondary' as const, ...staleReason } : {};
   const viewer = useViewer();
   const commands = useWorkflowCommands(subject);
   const { actions, position } = projection;
@@ -180,7 +205,8 @@ export function WorkflowNow({
     commands.finish.isPending ||
     commands.returnTo.isPending ||
     commands.reevaluateWait.isPending ||
-    projection.attemptCommit !== undefined;
+    projection.attemptCommit !== undefined ||
+    stale;
   const waitAttempt = subject.taskId === undefined ? projection.attention?.waitAttempt : undefined;
   // The read may already show a journaled transition whose publication still needs retrying.
   const submittedWait = commands.reevaluateWait.variables;
@@ -289,11 +315,6 @@ export function WorkflowNow({
       : undefined;
   };
 
-  const openReturn = () => {
-    commands.returnTo.reset();
-    setDialog('return');
-  };
-
   const startLabel =
     specification && position.kind === 'not-started'
       ? t('workflowExecution.now.startWorkflow')
@@ -327,6 +348,9 @@ export function WorkflowNow({
       : undefined;
   const starting = commands.start.isPending;
   const showStart = actions.start !== undefined && startLabel !== undefined;
+  // An agent that can do the step now leads; the manual start stays beside it (spec §5.4).
+  const heldBy = specification?.agentHeldBy;
+  const agentLeads = next?.agent?.kind === 'available' && heldBy === undefined;
   const showFinish = finish !== undefined && !finishBlocked;
   // The actions around the main one, from projection facts (never a step id).
   const plan = nowActionPlan(
@@ -392,6 +416,7 @@ export function WorkflowNow({
     (waitAttempt ? (
       <Button
         key="reevaluate-wait"
+        {...demote}
         onClick={() => endWait(waitAttempt.step, waitAttempt.attempt)}
         disabled={busy}
       >
@@ -407,14 +432,12 @@ export function WorkflowNow({
     (showStart ? (
       // The busy pattern: the pending label until the new position is read, never a stale one.
       <>
-        <Button key="start" onClick={startNow} disabled={busy} aria-busy={starting}>
-          {starting ? t('workflowExecution.now.starting') : startLabel}
-        </Button>
-        {/* The one secondary: only when the step's executors include an agent. */}
-        {next && offersAgent(next.agent) ? (
+        {/* An available agent makes Run with agent the main action and the manual start its
+            secondary (T3); an agent that cannot run now stays offered as the secondary. */}
+        {next && agentLeads ? (
           <Button
             key="run-with-agent"
-            variant="secondary"
+            {...demote}
             leadingIcon="circle-play"
             onClick={() => setDialog('agent')}
             disabled={busy}
@@ -422,17 +445,50 @@ export function WorkflowNow({
             {t('workflowExecution.now.runWithAgent')}
           </Button>
         ) : null}
+        <Button
+          key="start"
+          // No primary while an agent's outcome is unknown (the page's one-primary rule).
+          {...(agentLeads || heldBy !== undefined ? { variant: 'secondary' as const } : demote)}
+          onClick={startNow}
+          disabled={busy}
+          aria-busy={starting}
+        >
+          {starting ? t('workflowExecution.now.starting') : startLabel}
+        </Button>
+        {/* The one secondary: only when the step's executors include an agent. */}
+        {next && !agentLeads && offersAgent(next.agent) ? (
+          <Button
+            key="run-with-agent"
+            variant="secondary"
+            leadingIcon="circle-play"
+            onClick={() => setDialog('agent')}
+            disabled={busy || heldBy !== undefined}
+            {...(heldBy !== undefined ? { 'aria-describedby': AGENT_HELD_ID } : {})}
+          >
+            {t('workflowExecution.now.runWithAgent')}
+          </Button>
+        ) : null}
+        {next && heldBy !== undefined && offersAgent(next.agent) ? (
+          <Typography
+            as="span"
+            variant="body-sm"
+            id={AGENT_HELD_ID}
+            className="text-status-attention"
+          >
+            {t('workflowExecution.nowGrammar.waitsForOutcome', { subject: heldBy })}
+          </Typography>
+        ) : null}
       </>
     ) : showFinish ? (
       <>
-        <Button key="finish" onClick={openFinish} disabled={busy}>
+        <Button key="finish" {...demote} onClick={openFinish} disabled={busy}>
           {t('workflowExecution.now.finish')}
         </Button>
         {secondaryButton ?? handButton}
       </>
     ) : mainGateAction ? (
       <>
-        <Button key="gate" onClick={mainGateAction.onSelect}>
+        <Button key="gate" {...demote} onClick={mainGateAction.onSelect}>
           {mainGateAction.label}
         </Button>
         {secondaryButton ?? handButton}
@@ -440,33 +496,11 @@ export function WorkflowNow({
       </>
     ) : plan.newTask === 'primary' && onNewTask ? (
       // No main workflow action (Finish step is unavailable): New task is the only action.
-      <Button key="new-task" leadingIcon="plus" onClick={onNewTask}>
+      <Button key="new-task" {...demote} leadingIcon="plus" onClick={onNewTask}>
         {t('workflowExecution.now.newTask')}
       </Button>
     ) : undefined);
 
-  const returnTargets = actions.return?.targets ?? [];
-  // A return to the step the run is at starts it again: say so, not "Return to" where it is.
-  const returnLabel = () => {
-    const only = returnTargets.length === 1 ? returnTargets[0] : undefined;
-    if (!only) {
-      return t('workflowExecution.now.return');
-    }
-
-    const current =
-      position.kind === 'active' || position.kind === 'waiting' ? position.step.id : undefined;
-
-    return only.step === current
-      ? t('workflowExecution.now.restart', { step: only.title })
-      : t('workflowExecution.now.returnTo', { step: only.title });
-  };
-
-  const technicalStep =
-    position.kind === 'active' || position.kind === 'waiting'
-      ? position.step.id
-      : position.kind === 'ready'
-        ? position.next.step.id
-        : undefined;
   const menu = (
     <NowOperationsMenu
       operations={[
@@ -476,16 +510,6 @@ export function WorkflowNow({
                 id: 'hand-to-agent',
                 label: t('workflowExecution.now.handToAgent'),
                 onSelect: () => setDialog('hand'),
-                disabled: busy,
-              },
-            ]
-          : []),
-        ...(actions.return
-          ? [
-              {
-                id: 'return',
-                label: returnLabel(),
-                onSelect: openReturn,
                 disabled: busy,
               },
             ]
@@ -501,29 +525,47 @@ export function WorkflowNow({
             ]
           : []),
       ]}
-      {...(onOpenHistory ? { onOpenHistory } : {})}
       note={[
         ...(gateBlocksFinish && !finishIsSecondary
           ? [t('workflowExecution.now.finishAfterGate')]
           : []),
         ...(tasksBlockFinish ? [t('workflowExecution.now.finishAfterTasks')] : []),
-        ...(projection.workflow
-          ? [
-              t(
-                technicalStep
-                  ? 'workflowExecution.now.technicalStep'
-                  : 'workflowExecution.now.technical',
-                {
-                  step: technicalStep,
-                  title: projection.workflow.title,
-                  version: projection.workflow.version,
-                },
-              ),
-            ]
-          : []),
       ]}
     />
   );
+  // The named Workflow entry (inspection and Return): a quiet link beside the step title of the
+  // phase heading, a ghost button beside "Now" (the accepted mock's two headings).
+  const workflowEntry = onOpenWorkflow ? (
+    phase || stepHeading ? (
+      <TextAction
+        chevron="navigate"
+        className="text-body-sm"
+        onClick={onOpenWorkflow}
+        data-now-workflow-entry=""
+      >
+        {t('workflowExecution.inspector.open')}
+      </TextAction>
+    ) : (
+      <Button
+        variant="ghost"
+        size="sm"
+        leadingIcon={productIcons.workflowStep}
+        onClick={onOpenWorkflow}
+        data-now-workflow-entry=""
+      >
+        {t('workflowExecution.inspector.open')}
+      </Button>
+    )
+  ) : undefined;
+  const headerActions =
+    agentNow?.keepsMenu === false ? (
+      workflowEntry
+    ) : (
+      <>
+        {workflowEntry}
+        {menu}
+      </>
+    );
 
   // The Overview's Return also opens from Requires attention (a "return to an earlier step" item).
   const canReturn = actions.return !== undefined;
@@ -558,20 +600,24 @@ export function WorkflowNow({
       ? position.attempt.actor
       : undefined;
   const actorName = personActor ? personLabel(t, personActor.details.actorId, viewer) : undefined;
+  // The compact Task NOW says who works in its state line (owner, 2026-12-11).
   const whoActs = !personActor
     ? undefined
-    : actorName !== t('workflowExecution.actor.you')
-      ? t('workflowExecution.now.personActs', { actor: actorName })
-      : position.kind === 'active' && position.attempt.takenOverFrom
-        ? t(
-            hand
-              ? 'workflowExecution.now.youActTakenOverCanHand'
-              : 'workflowExecution.now.youActTakenOver',
-          )
-        : t(hand ? 'workflowExecution.now.youActCanHand' : 'workflowExecution.now.youAct');
-  // Hand to agent cannot run now: the line says why, before the click (its dialog says the rest).
+    : stepHeading
+      ? undefined
+      : actorName !== t('workflowExecution.actor.you')
+        ? t('workflowExecution.now.personActs', { actor: actorName })
+        : position.kind === 'active' && position.attempt.takenOverFrom
+          ? t(
+              hand
+                ? 'workflowExecution.now.youActTakenOverCanHand'
+                : 'workflowExecution.now.youActTakenOver',
+            )
+          : t(hand ? 'workflowExecution.now.youActCanHand' : 'workflowExecution.now.youAct');
+  // Hand to agent cannot run now: one line says why, before the click (its dialog says the rest),
+  // also on the compact Task NOW, which has no who-acts line.
   const handBlocked =
-    whoActs !== undefined &&
+    personActor !== undefined &&
     actorName === t('workflowExecution.actor.you') &&
     hand?.agent.kind === 'unavailable'
       ? t('workflowExecution.now.handUnavailable', {
@@ -618,10 +664,9 @@ export function WorkflowNow({
           {t('workflowExecution.now.firstStepNotStartedNext')}
         </InlineNote>
       ) : null}
-      {whoActs ? (
+      {whoActs || handBlocked ? (
         <Typography as="p" variant="body-sm" className="text-content-secondary" data-now-who="">
-          {whoActs}
-          {handBlocked ? ` ${handBlocked}` : null}
+          {[whoActs, handBlocked].filter(Boolean).join(' ')}
         </Typography>
       ) : null}
       {checkoutHold ? (
@@ -685,8 +730,9 @@ export function WorkflowNow({
           )
         }
         starting={starting}
-        // The agent's attempt names its own state; a stop that waits for proof locks the menu.
-        menu={agentNow?.keepsMenu === false ? undefined : menu}
+        // The agent's attempt names its own state; a stop that waits for proof locks the menu (the
+        // inspector stays reachable and says why Return waits).
+        menu={headerActions}
         summary={summary}
         {...(agentNow?.executor ? { executor: agentNow.executor } : {})}
         {...(agentNow?.activity ? { activity: agentNow.activity } : {})}
@@ -695,6 +741,9 @@ export function WorkflowNow({
         showHandoff={agentNow?.showHandoff !== false}
         {...(agentNow?.handoffCommit ? { handoffCommit: agentNow.handoffCommit } : {})}
         {...(hold ? { hold } : {})}
+        {...(phase ? { phase } : {})}
+        {...(lastCompleted ? { lastCompleted } : {})}
+        {...(stepHeading ? { stepHeading } : {})}
         {...(specification
           ? {
               waitingContent: specification.waitingContent,

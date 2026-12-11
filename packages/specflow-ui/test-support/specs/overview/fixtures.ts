@@ -18,7 +18,13 @@ const step = (position: number, title: string) => ({ title, position, count: 7 }
 
 /** A Specification whose run waits for its Tasks (step 6 of 7), with the Overview's Task counts. */
 export function waitingForTasks(
-  tasks: Partial<{ open: number; total: number; inProgress: number; readyToStart: number }> = {},
+  tasks: Partial<{
+    open: number;
+    total: number;
+    inProgress: number;
+    readyToStart: number;
+    running: number;
+  }> = {},
 ): CurrentSpecWorkflow {
   return {
     kind: 'step',
@@ -190,7 +196,13 @@ export function createSpecsFixture(collection: SpecsCollection = 'current'): Spe
     items: [
       createSpecItem({
         key: 'UI-1234',
-        workflow: waitingForTasks({ open: 4, total: 9, inProgress: 2, readyToStart: 0 }),
+        workflow: waitingForTasks({
+          open: 4,
+          total: 9,
+          inProgress: 2,
+          readyToStart: 0,
+          running: 1,
+        }),
         classification: { section: 'requires-attention', reason: 'input' },
         pullRequests: [{ number: 27, url: 'https://example.test/pull/27' }],
         tags: ['Auth'],
@@ -252,7 +264,13 @@ export function createSpecsFixture(collection: SpecsCollection = 'current'): Spe
       }),
       createSpecItem({
         id: 'review',
-        workflow: waitingForTasks({ open: 4, total: 10, inProgress: 3, readyToStart: 0 }),
+        workflow: waitingForTasks({
+          open: 4,
+          total: 10,
+          inProgress: 3,
+          readyToStart: 0,
+          running: 3,
+        }),
         classification: { section: 'requires-attention', reason: 'review', count: 3 },
         key: 'CORE-1236',
         title: 'Review evidence and verification handover',

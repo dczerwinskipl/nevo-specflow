@@ -67,10 +67,10 @@ function trackOf(t: TFunction, workflow: CurrentSpecWorkflow): StepTrack | undef
 
 /**
  * Who or what the step waits for, in the Now's words: the running attempt ("In progress since
- * 11:18 · started by you", "Attempt 1 · agent working since 11:18"), a hand-off the next attempt must
+ * 11:18 · started by you", "Agent working since 11:18"), a hand-off the next attempt must
  * act on ("Changes requested"), "Ready to start", or, for the wait step when no Task can start,
  * "Waiting for 7 of 12 tasks" (Tasks that can start are the row's Task progress, {@link
- * readyToStartOf}).
+ * taskWorkOf}).
  */
 function stepDetail(
   t: TFunction,
@@ -185,20 +185,22 @@ export function situationOf(
 }
 
 /**
- * Tasks the owner can start now, while the workflow waits for its Tasks: the list row shows them
- * with its Task progress, as the Now does ("0 of 11 tasks done · 3 ready to start").
+ * The Tasks' work while the workflow waits for its Tasks, as the Now's Task bar counts it
+ * (`NowTaskProgress`): the Tasks whose work runs now, those started but not running (an interrupted
+ * attempt, a result to confirm, a continuation) and those that can start. Without the Runtime's
+ * running count (its attempts were not read) no started Task is said to run.
  */
-export function readyToStartOf(workflow: CurrentSpecWorkflow | undefined): number | undefined {
-  return workflow?.kind === 'step' && workflow.state === 'waiting' && workflow.tasks
-    ? workflow.tasks.readyToStart || undefined
-    : undefined;
-}
+export function taskWorkOf(
+  workflow: CurrentSpecWorkflow | undefined,
+): { readonly running: number; readonly started: number; readonly ready: number } | undefined {
+  if (workflow?.kind !== 'step' || workflow.state !== 'waiting' || !workflow.tasks) {
+    return undefined;
+  }
 
-/** Tasks being worked on while the workflow waits for its Tasks: the blue part of the row's Task bar. */
-export function inProgressOf(workflow: CurrentSpecWorkflow | undefined): number | undefined {
-  return workflow?.kind === 'step' && workflow.state === 'waiting' && workflow.tasks
-    ? workflow.tasks.inProgress || undefined
-    : undefined;
+  const { inProgress, readyToStart } = workflow.tasks;
+  const running = Math.min(workflow.tasks.running ?? 0, inProgress);
+
+  return { running, started: inProgress - running, ready: readyToStart };
 }
 
 const TONES = {

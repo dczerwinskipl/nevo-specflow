@@ -4,6 +4,7 @@ import {
   createFixtureAgentNotesApi,
   mixedNoteEntries,
 } from '../../notes/page/noteEntries.stories-support';
+import type { SessionListPage } from '@nevo/specflow-contracts/sessions';
 import { ControlCenterApp } from './ControlCenterApp.stories-support';
 
 const meta = {
@@ -48,10 +49,11 @@ async function feedbackView() {
 }
 
 /**
- * Waiting for tasks: Now with the step and Task progress, the Last hand-off (an approved breakdown:
- * the step, the agent and when one line each, what it committed, View feedback), Requires
- * attention, the Tasks summary, Sessions. View feedback opens the one Feedback view directly: no
- * preview, no second step through the Activity history.
+ * Waiting for tasks, read without recent results: Now with the step and Task progress, its
+ * attention items as Needs you rows and the Last hand-off (an approved breakdown: the step, the
+ * agent and when one line each, what it committed, View feedback), then Sessions and Tasks. View
+ * feedback opens the one Feedback view directly: no preview, no second step through the Activity
+ * history.
  */
 export const Default: Story = {
   play: async ({ canvasElement }) => {
@@ -90,6 +92,7 @@ async function checkTerminalGroups(canvasElement: HTMLElement) {
     return section;
   }, wait);
   const header = summary.querySelector<HTMLElement>('[data-spec-section-header]')!;
+  // The shared group header with its band, as on the Specifications list (owner, 2026-12-11).
   await expect(getComputedStyle(header).backgroundColor).not.toBe('rgba(0, 0, 0, 0)');
   const toggle = within(header).getByRole('button', { name: 'Expand Done section' });
   await expect(toggle).toHaveAttribute('aria-expanded', 'false');
@@ -163,4 +166,118 @@ export const WithAgentNotes: Story = {
     await expect(within(section).getAllByRole('listitem')).toHaveLength(3);
     await expect(within(section).queryByRole('button', { name: 'Show details' })).toBeNull();
   },
+};
+
+/** The Session list reads the Task filter story sent, in order. */
+const sessionQueries: (string | undefined)[] = [];
+
+type ListedSession = SessionListPage['items'][number];
+
+const listed = (
+  sessionId: string,
+  title: string,
+  at: string,
+  { taskIds = [], ...fields }: Partial<ListedSession> & { readonly taskIds?: string[] } = {},
+): ListedSession => ({
+  sessionId,
+  title,
+  providerId: 'claude',
+  providerTitle: 'Claude',
+  modelId: 'claude-opus-5-5',
+  modelTitle: 'Opus 5.5',
+  readiness: 'ready',
+  createdAt: at,
+  updatedAt: at,
+  lastActivityAt: at,
+  association: { kind: 'specification', specId: 'sso', taskIds },
+  ...fields,
+});
+
+/**
+ * The Specification's Sessions as its Overview lists them (the `waiting` fixture), newest first:
+ * T-02's implementation and the review that asked for changes belong to the Task; the question
+ * about the security scenarios, the breakdown review and the draft do not.
+ */
+const SPECIFICATION_SESSIONS: readonly ListedSession[] = [
+  listed(
+    '0193a5f2-6a1b-7c3d-8e4f-000000000094',
+    'Token exchange endpoint and session cookie · Review',
+    '2026-11-14T12:30:00.000Z',
+    {
+      taskIds: ['T-02'],
+      agentStep: {
+        stepId: 'review',
+        stepTitle: 'Review',
+        attempt: 1,
+        taskId: 'T-02',
+        taskTitle: 'Token exchange endpoint and session cookie',
+      },
+    },
+  ),
+  listed('session-review', 'Review security scenarios', '2026-11-14T09:40:00.000Z', {
+    readiness: 'requiresAttention',
+  }),
+  listed('session-impl', 'Implement token exchange', '2026-11-14T09:00:00.000Z', {
+    providerId: 'codex',
+    providerTitle: 'Codex',
+    modelId: 'gpt-5.5-codex',
+    modelTitle: 'GPT-5.5 Codex',
+    taskIds: ['T-02'],
+  }),
+  listed(
+    'session-review-breakdown',
+    'Review the breakdown · attempt 1',
+    '2026-11-14T01:12:00.000Z',
+    { agentStep: { stepId: 'review-breakdown', stepTitle: 'Review the breakdown', attempt: 1 } },
+  ),
+  listed('session-spec', 'Specification draft', '2026-11-13T15:00:00.000Z'),
+];
+
+/**
+ * The Sessions page from a Task's "All sessions" (spec §5.5): filtered to the Task by a removable
+ * "Task: <title>" chip kept in the URL (`taskId`), listing only the Task's Sessions; removing it
+ * lists every Session of the Specification again.
+ */
+export const SessionsFilteredByTask: Story = {
+  args: {
+    path: '/specs/sso/sessions?taskId=T-02',
+    sessions: ({ taskId }) => {
+      sessionQueries.push(taskId);
+
+      return Promise.resolve({
+        items: SPECIFICATION_SESSIONS.filter(
+          (session) =>
+            !taskId ||
+            (session.association.kind === 'specification' &&
+              session.association.taskIds.includes(taskId)),
+        ),
+      });
+    },
+  },
+  beforeEach: () => {
+    sessionQueries.length = 0;
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const chip = await canvas.findByText(
+      'Task: Token exchange endpoint and session cookie',
+      {},
+      wait,
+    );
+    await expect(chip).toBeVisible();
+    await expect(await canvas.findByText('Implement token exchange', {}, wait)).toBeVisible();
+    await expect(canvas.queryByText('Review the breakdown')).toBeNull();
+    await expect(sessionQueries[0]).toBe('T-02');
+
+    await userEvent.click(canvas.getByRole('button', { name: 'Show all sessions' }));
+    // An agent step's Session is named by its step (its attempt apart).
+    await expect(await canvas.findByText('Review the breakdown', {}, wait)).toBeVisible();
+    await expect(canvas.queryByText(/^Task: /)).toBeNull();
+    await expect(sessionQueries.at(-1)).toBeUndefined();
+  },
+};
+/** The Task-filtered Sessions page as it opens, for captures (the story above also clears it). */
+export const SessionsFilteredByTaskOpen: Story = {
+  tags: ['capture'],
+  args: SessionsFilteredByTask.args,
 };

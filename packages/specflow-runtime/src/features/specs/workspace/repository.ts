@@ -2,7 +2,11 @@ import type {
   AgentUnavailableCause,
   AgentUnavailableReason,
 } from '@nevo/specflow-contracts/workflow';
-import type { ActiveWork, WorkspaceAttention } from '@nevo/specflow-contracts/specs/workspace';
+import type {
+  ActiveWork,
+  RecentResults,
+  WorkspaceAttention,
+} from '@nevo/specflow-contracts/specs/workspace';
 import type { TaskOverview } from '@nevo/specflow-contracts/tasks';
 import type { RequestAuthorization } from '../../auth';
 import type { SessionScopeIdentity } from '../../sessions';
@@ -42,6 +46,8 @@ export interface WorkspaceSessionRecord {
   readonly modelTitle?: string;
   readonly effort?: string;
   readonly updatedAt: string;
+  /** The last meaningful activity; the section is ordered by it. */
+  readonly lastActivityAt: string;
 }
 export interface WorkspaceAttentionRecord {
   readonly id: string;
@@ -108,6 +114,8 @@ export interface WorkspaceReadModel {
       readonly overview: TaskOverview;
       /** The Tasks' active works (see the contract); ordered by the workspace composition. */
       readonly activeWorks: ActiveWork[];
+      /** The newest completed results (see the contract), from the same reading. */
+      readonly recentResults: RecentResults;
     }>;
     readonly documents: SourceSection<{
       readonly items: {

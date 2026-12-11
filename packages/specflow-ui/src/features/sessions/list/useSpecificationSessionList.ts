@@ -49,13 +49,15 @@ export function useSpecificationSessionList(
   specId: string,
   collection: SessionCollection,
   disabled = false,
+  /** Only the Sessions of this Task (the Sessions page's Task filter). */
+  taskId?: string,
 ): SpecificationSessionListState {
   const { sessionAssociationsApi } = useAppServices();
   const query = useInfiniteQuery({
     enabled: !disabled,
-    queryKey: sessionAssociationKeys.list(specId, collection),
+    queryKey: sessionAssociationKeys.list(specId, collection, taskId),
     queryFn: ({ pageParam, signal }) =>
-      loadSessions(sessionAssociationsApi, specId, collection, pageParam, signal),
+      loadSessions(sessionAssociationsApi, specId, collection, pageParam, signal, taskId),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (last: SessionListLoad) => last.nextCursor,
   });

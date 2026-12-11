@@ -483,9 +483,9 @@ export const CurrentContract: Story = {
     await expect(
       canvasElement.querySelector('[data-spec-id="packaging"] [data-task-progress-side]')
         ?.textContent,
-    ).toBe('2 ready to start');
+    ).toBe('2 ready');
     await expect(situationOf(canvasElement, 'providers')).toMatch(
-      /^Break the solution down \| Step 4 of 7 \| Attempt 1 · agent working since /,
+      /^Break the solution down \| Step 4 of 7 \| Agent working since /,
     );
     await expect(situationOf(canvasElement, 'localization')).toBe(
       'Not started | 7 steps | First step · Gather requirements',
@@ -795,7 +795,8 @@ const workflowPhasesState: SpecsOverviewState = {
       phase(
         'running',
         'Audit trail',
-        waitingForTasks({ open: 3, total: 4, readyToStart: 0, inProgress: 2 }),
+        // Two Tasks started: an agent works on one, the other's attempt was interrupted.
+        waitingForTasks({ open: 3, total: 4, readyToStart: 0, inProgress: 2, running: 1 }),
         'in-progress',
         { completed: 1, total: 4 },
       ),
@@ -871,14 +872,14 @@ export const WorkflowPhases: Story = {
     // The waiting step's Tasks that can start stand with its Task progress, not its workflow.
     await expect(
       canvasElement.querySelector('[data-spec-id="waiting"] [data-spec-progress]')?.textContent,
-    ).toBe('0 of 12 tasks done5 ready to start');
+    ).toBe('0 of 12 tasks done5 ready');
     for (const [specId, situation] of [
       ['stuck', 'Resolve 2 blocking tasks | Step 6 of 7 | 1 more item requires attention'],
       ['confirm', 'Start Review the breakdown | Step 5 of 7'],
       ['waiting', 'Waiting for Tasks | Step 6 of 7'],
       ['running', 'Waiting for Tasks | Step 6 of 7 | Waiting for 3 of 4 tasks'],
       ['remaining', 'Waiting for Tasks | Step 6 of 7 | Waiting for 2 of 4 tasks'],
-      ['agent', /^Break the solution down \| Step 4 of 7 \| Attempt 1 · agent working since /],
+      ['agent', /^Break the solution down \| Step 4 of 7 \| Agent working since /],
       ['owner', /^Design the solution \| Step 3 of 7 \| In progress since .+ · started by /],
       ['changes', 'Break the solution down | Step 4 of 7 | Changes requested'],
       ['next', 'Review the breakdown | Step 5 of 7 | Ready to start'],
@@ -925,7 +926,7 @@ const densityRows = [
   ],
   [
     'Docs search relevance cutoff for vector-only results',
-    waitingForTasks({ open: 3, total: 4, readyToStart: 0, inProgress: 2 }),
+    waitingForTasks({ open: 3, total: 4, readyToStart: 0, inProgress: 2, running: 2 }),
     { completed: 1, total: 4 },
   ],
   ['Provider replay', workflowFixtures.agentWorking, { completed: 0, total: 0 }],

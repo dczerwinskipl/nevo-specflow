@@ -81,8 +81,8 @@ const GROUPS: Readonly<
   'cannot-start': { name: 'Cannot start', summary: 'row', collapsed: false },
   waiting: { name: 'Waiting', summary: 'row', collapsed: false },
   'on-hold': { name: 'On hold', summary: 'row', collapsed: false },
-  done: { name: 'Done', summary: 'compact', collapsed: false },
-  cancelled: { name: 'Cancelled', summary: 'compact', collapsed: true },
+  done: { name: 'Done', summary: 'compact', collapsed: true },
+  cancelled: { name: 'Cancelled', summary: 'compact', collapsed: false },
 };
 
 const t = (task: FixtureTask) => task;
@@ -315,7 +315,8 @@ function facts(task: FixtureTask, attention?: WorkflowAttentionItem): TaskFacts 
         : task.group === 'in-progress'
           ? { state: 'ready', step: 'implement' }
           : { state: 'not-started' },
-    startable: task.group === 'ready',
+    // A ready continuation (in progress, its next step ready) can start as a fresh Task can.
+    startable: task.group === 'ready' || task.group === 'in-progress',
     startBlockers: [],
     ...(task.waitingFor
       ? { dependencyWait: { waitingFor: [...task.waitingFor], unsatisfiable: [] } }
@@ -375,6 +376,7 @@ const sessions = {
     providerId: 'codex',
     providerTitle: 'Codex',
     updatedAt: '2026-11-14T09:00:00Z',
+    lastActivityAt: '2026-11-14T09:00:00Z',
   },
   draft: {
     id: 'session-spec',
@@ -384,6 +386,7 @@ const sessions = {
     providerId: 'claude',
     providerTitle: 'Claude',
     updatedAt: '2026-11-13T15:00:00Z',
+    lastActivityAt: '2026-11-13T15:00:00Z',
   },
   review: {
     id: 'session-review',
@@ -393,6 +396,7 @@ const sessions = {
     providerId: 'claude',
     providerTitle: 'Claude',
     updatedAt: '2026-11-14T09:40:00Z',
+    lastActivityAt: '2026-11-14T09:40:00Z',
   },
   // The agent's Session of the breakdown review: named by its step, the attempt in its facts.
   reviewBreakdown: {
@@ -406,6 +410,7 @@ const sessions = {
     modelId: 'claude-opus-5-5',
     modelTitle: 'Opus 5.5',
     updatedAt: '2026-11-14T01:12:00Z',
+    lastActivityAt: '2026-11-14T01:12:00Z',
   },
 } as const satisfies Record<string, WorkspaceSession>;
 
@@ -500,6 +505,7 @@ export async function controlCenterWorkspace(
         state: 'available',
         data: {
           activeWorks: [],
+          recentResults: { items: [], hasMore: false },
           groups: groups.map((group) => ({
             id: group.id,
             name: group.name,
@@ -621,7 +627,7 @@ const workStep = (id: string, title: string) => ({
   id,
   title,
   kind: 'work' as const,
-  purpose: '',
+  purpose: `Do the ${title.toLowerCase()} work and record its result for the next step.`,
   executors: ['agent' as const, 'human' as const],
 });
 
@@ -631,20 +637,25 @@ const claude = {
   details: { provider: 'claude', model: 'Opus 5.5', archetype: 'reviewer' },
 };
 
-/** The Specification workflow's seven steps, as the outline names them. */
-const outlineStep = (position: number) =>
-  [
-    { step: 'requirements', title: 'Requirements' },
-    { step: 'specification', title: 'Specification' },
-    { step: 'solution', title: 'Solution' },
-    { step: 'breakdown', title: 'Break the solution down' },
-    { step: 'review-breakdown', title: 'Review the breakdown' },
-    { step: 'wait-for-tasks', title: 'Waiting for tasks' },
-    { step: 'close', title: 'Close' },
-  ].map((entry, index) => ({ ...entry, position: index + 1 }))[position - 1]!;
+/** The Specification workflow's seven steps, as the outline names them (one wait step). */
+const OUTLINE_STEPS = [
+  { step: 'requirements', title: 'Requirements' },
+  { step: 'specification', title: 'Specification' },
+  { step: 'solution', title: 'Solution' },
+  { step: 'breakdown', title: 'Break the solution down' },
+  { step: 'review-breakdown', title: 'Review the breakdown' },
+  { step: 'wait-for-tasks', title: 'Waiting for tasks' },
+  { step: 'close', title: 'Close' },
+].map((entry, index) => ({ ...entry, position: index + 1 }));
+
+const outlineStep = (position: number) => OUTLINE_STEPS[position - 1]!;
 
 const outlineAt = (position: number) => ({
   stepCount: 7,
+  steps: OUTLINE_STEPS.map((entry) => ({
+    ...entry,
+    kind: entry.step === 'wait-for-tasks' ? ('wait' as const) : ('work' as const),
+  })),
   current: outlineStep(position),
   ...(position < 7 ? { next: outlineStep(position + 1) } : {}),
 });
@@ -841,7 +852,13 @@ function controlCenterFixture(scenario: ControlCenterScenario): FixtureProjectio
         },
         position: {
           kind: 'waiting',
-          step: { id: 'wait-for-tasks', title: 'Waiting for tasks', kind: 'wait', purpose: '' },
+          step: {
+            id: 'wait-for-tasks',
+            title: 'Waiting for tasks',
+            kind: 'wait',
+            purpose:
+              'Wait until every Task is finished. An escalated Task returns to the design step for fixes within the approved model.',
+          },
           blockingTasks: stuck
             ? { count: 2, ids: ['T-04', 'T-05'] }
             : { count: 5, ids: ['T-02', 'T-03', 'T-04', 'T-05', 'T-07'] },
@@ -860,7 +877,11 @@ function controlCenterFixture(scenario: ControlCenterScenario): FixtureProjectio
             : {}),
         },
         actions: {
-          return: { targets: [{ step: 'breakdown', title: 'Breakdown', feedback: 'optional' }] },
+          return: {
+            targets: [
+              { step: 'breakdown', title: 'Break the solution down', feedback: 'optional' },
+            ],
+          },
         },
         specification: running(),
       };
@@ -874,13 +895,45 @@ function controlCenterFixture(scenario: ControlCenterScenario): FixtureProjectio
  * and the commit id).
  */
 export function controlCenterHistory(scenario: ControlCenterScenario) {
-  const handoff = controlCenterProjection(scenario).handoff;
+  const projection = controlCenterProjection(scenario);
+  const handoff = projection.handoff;
   const from = handoff?.kind === 'transition' ? handoff.from : undefined;
+  // The steps before the hand-off, oldest first (sequence 1 on), and the step the run waits at.
+  const done = (sequence: number) => {
+    const step = outlineStep(sequence);
+
+    return {
+      kind: 'attempt' as const,
+      sequence,
+      step: step.step,
+      stepTitle: step.title,
+      attempt: 1,
+      startedAt: `2026-11-1${String(sequence)}T09:00:00Z`,
+      endedAt: `2026-11-1${String(sequence)}T15:00:00Z`,
+      actor: claude,
+    };
+  };
+
+  const waiting = projection.position.kind === 'waiting' ? projection.position.step : undefined;
+  const path = from?.step === 'review-breakdown' ? [1, 2, 3, 4].map(done) : [];
+  const now = waiting
+    ? [
+        {
+          kind: 'attempt' as const,
+          sequence: 6,
+          step: waiting.id,
+          stepTitle: waiting.title,
+          attempt: 1,
+          startedAt: '2026-11-14T00:45:00Z',
+        },
+      ]
+    : [];
 
   return {
     subject: { kind: 'specification' as const, specId: SPEC },
     items: from
       ? [
+          ...now,
           {
             kind: 'attempt' as const,
             sequence: 5,
@@ -927,6 +980,7 @@ export function controlCenterHistory(scenario: ControlCenterScenario) {
               },
             },
           },
+          ...path.reverse(),
         ]
       : [],
   };

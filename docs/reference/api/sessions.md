@@ -32,7 +32,14 @@ can optionally be associated with a Specification.
 ## Session list
 
 `GET /api/sessions` returns an authorized, bounded list, with signed cursors and optional
-scope filters. Use `POST /api/sessions` to create a standalone Session and
+scope filters. `order=created` (the default) lists newest created first; `order=activity` lists by
+each item's `lastActivityAt`, most recent first, ties newest created first. `lastActivityAt` moves
+on a Turn, a conversation entry, an interaction and a tool work item, never on rename, archive,
+unarchive or telemetry, and never decreases. Both orders page by keyset with a cursor bound to the
+filter and the order (a cursor of another order or filter: `400 SESSION_CURSOR_INVALID`). Paging by
+activity follows a moving key: a Session that becomes active while a client pages moves above the
+first page, is not repeated on later pages, and shows when the list is read again from its first
+page. Use `POST /api/sessions` to create a standalone Session and
 `POST /api/specs/{specId}/sessions` to create one associated with a Specification.
 
 See [Session association and list rules](../../architecture/ai/session-association-and-list.md)

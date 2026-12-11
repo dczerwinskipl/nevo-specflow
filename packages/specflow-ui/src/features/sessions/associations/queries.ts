@@ -11,8 +11,11 @@ export const sessionAssociationKeys = {
   read: (sessionId: string) => [...sessionAssociationKeys.all, 'read', sessionId] as const,
   /** Every page set of one Specification's Sessions list (both collections). */
   lists: (specId: string) => [...sessionAssociationKeys.all, 'list', specId] as const,
-  list: (specId: string, collection: 'current' | 'archive') =>
-    [...sessionAssociationKeys.lists(specId), collection] as const,
+  list: (specId: string, collection: 'current' | 'archive', taskId?: string) =>
+    [...sessionAssociationKeys.lists(specId), collection, ...(taskId ? [taskId] : [])] as const,
+  /** The Task screen's Sessions of one Task (its first page). */
+  task: (specId: string, taskId: string) =>
+    [...sessionAssociationKeys.lists(specId), 'task', taskId] as const,
 };
 
 /**

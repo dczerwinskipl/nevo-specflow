@@ -5640,6 +5640,62 @@
       ]
     },
     {
+      "id": "ideas.specflow-ui.overview-work-orchestration.visual-round-design",
+      "type": "engineering",
+      "title": "Specification and Task Overview — visual round mock handover (Workflow panel stepper)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/visual-round-design.md",
+      "read_when": [
+        "deciding or implementing the visual round after the owner's visual review of PR 357"
+      ],
+      "summary": "Handover of the visual-round mock answering the owner's visual review: Workflow panel as a vertical stepper, shared NOW pattern, Tasks rows with real state, progress bars, Sessions filter, lighter Task screen. Independently reviewed (pass); one owner decision: side column A/B.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration.owner-visual-review",
+        "ideas.specflow-ui.overview-work-orchestration.visual-round-screens"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "tasks",
+        "sessions",
+        "workflow-panel",
+        "storybook-mock"
+      ]
+    },
+    {
+      "id": "ideas.specflow-ui.overview-work-orchestration.visual-round-screens",
+      "type": "engineering",
+      "title": "Specification and Task Overview — visual round before/after screens (owner acceptance)",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/overview-work-orchestration/screenshots/visual-round/README.md",
+      "read_when": [
+        "accepting the visual round of the Overview redesign in PR 357"
+      ],
+      "summary": "Before (current production) / after (reviewed mock) whole-screen screenshots answering the owner's visual review, plus the Workflow panel stepper states. One decision: side column A or B.",
+      "related": [
+        "ideas.specflow-ui.overview-work-orchestration.visual-round-design",
+        "ideas.specflow-ui.overview-work-orchestration.owner-visual-review"
+      ],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "overview",
+        "now",
+        "tasks",
+        "sessions",
+        "workflow-panel",
+        "screenshots"
+      ]
+    },
+    {
       "id": "ideas.specflow-ui.storybook-rework",
       "type": "engineering",
       "title": "Storybook rework — open follow-ups",

@@ -19,9 +19,9 @@ related:
 
 # Workflow panel + overview visual pass — mock handover (round 2)
 
-Branch `mock/workflow-panel`, mock only: `packages/specflow-ui/src/mocks/workflow-panel/`. No
-production code or production stories changed. Storybook: **SpecFlow / Screens / Workflow panel
-(mock)**.
+Branch `mock/workflow-panel`, mock only (Storybook: **SpecFlow / Screens / Workflow panel
+(mock)**). No production code or production stories changed. The mock was removed in PR #357 after
+implementation; its rendered screens are in [screenshots/visual-round](screenshots/visual-round/README.md).
 
 **Round 2 (after the independent review `review.md`):** every screen now runs inside the
 **production application**: the real shell (logo, global navigation with the Sessions list,

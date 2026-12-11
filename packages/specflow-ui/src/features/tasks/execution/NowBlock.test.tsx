@@ -288,6 +288,22 @@ describe('the Specification Now block', () => {
     expect(screen.getByText(/Hand to agent cannot run now: No agent is chosen for/)).toBeTruthy();
     handView.unmount();
 
+    // The compact Now (the Task's heading names the step) has no who-acts line, but still says why
+    // Hand to agent cannot run, before the click.
+    const compactView = renderNow(
+      <WorkflowNow
+        subject={{ specId: SPEC }}
+        projection={handable}
+        headingId="now"
+        links={{}}
+        artifactOptions={[]}
+        stepHeading={{ count: '2 / 3' }}
+      />,
+    );
+    expect(screen.queryByText(/or hand it back to the agent/)).toBeNull();
+    expect(screen.getByText(/^Hand to agent cannot run now: No agent is chosen for/)).toBeTruthy();
+    compactView.unmount();
+
     renderNow(<OverviewNow projection={breakdown(2)} />);
     expect(screen.getByText('dominik is doing this step; you can follow it here.')).toBeTruthy();
   });

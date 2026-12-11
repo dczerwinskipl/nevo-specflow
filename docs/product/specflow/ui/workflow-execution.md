@@ -86,7 +86,7 @@ In reading order:
    the Task type's steps, from the Specification projection's Task types) and **Workflow** as a
    text action; under it one state row, the state on the left ("You're working on it · started 5
    min ago", "Ready to start", "Agent working" with the provider) and the main action on the right
-   (it wraps under the state only on a narrow screen); before the first start the header is the
+   (the state keeps 12rem; when two actions would leave it less, they wrap under it); before the first start the header is the
    first step's title. Its Now has no Goal, no "Then" line and no "who acts" line. When an agent
    holds the step, the quiet line is the **executor row** instead (`NowExecutor`, one piece for
    every agent state): the provider's mark, the state of its work first in its tone (blue while it
@@ -1202,9 +1202,11 @@ history, and Back returns to the history. It is not a route.
   agentowi", the one secondary, `bot` icon). When the row already has another secondary (an unmet
   gate's fix beside Finish step), Hand to agent is in the ⋯ menu instead: never three buttons. A step
   the agent does not do never offers it.
-- The who-acts line says it: "You are doing this step: do the work and finish it, or hand it to the
-  agent to go on." (after Take over: "… do the rest yourself and finish it, or hand it back to the
-  agent in a new attempt.").
+- On the Specification's Now the who-acts line says it: "You are doing this step: do the work and
+  finish it, or hand it to the agent to go on." (after Take over: "… do the rest yourself and finish
+  it, or hand it back to the agent in a new attempt."). The compact Task Now has no who-acts line:
+  its two actions say it. When the agent cannot run now, both say why before the click, in one line
+  ("Hand to agent cannot run now: No agent is chosen for …").
 - It opens the Run with agent dialog with its own words: "Hand to agent: <step>", "Your attempt N of
   this step ends here, and the agent goes on with the step in a new attempt: …", the primary **Hand
   to agent** ("Handing over…"). Everything else is Run with agent's: the check when it opens, the

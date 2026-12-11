@@ -614,9 +614,10 @@ export function WorkflowNow({
                 : 'workflowExecution.now.youActTakenOver',
             )
           : t(hand ? 'workflowExecution.now.youActCanHand' : 'workflowExecution.now.youAct');
-  // Hand to agent cannot run now: the line says why, before the click (its dialog says the rest).
+  // Hand to agent cannot run now: one line says why, before the click (its dialog says the rest),
+  // also on the compact Task NOW, which has no who-acts line.
   const handBlocked =
-    whoActs !== undefined &&
+    personActor !== undefined &&
     actorName === t('workflowExecution.actor.you') &&
     hand?.agent.kind === 'unavailable'
       ? t('workflowExecution.now.handUnavailable', {
@@ -663,10 +664,9 @@ export function WorkflowNow({
           {t('workflowExecution.now.firstStepNotStartedNext')}
         </InlineNote>
       ) : null}
-      {whoActs ? (
+      {whoActs || handBlocked ? (
         <Typography as="p" variant="body-sm" className="text-content-secondary" data-now-who="">
-          {whoActs}
-          {handBlocked ? ` ${handBlocked}` : null}
+          {[whoActs, handBlocked].filter(Boolean).join(' ')}
         </Typography>
       ) : null}
       {checkoutHold ? (

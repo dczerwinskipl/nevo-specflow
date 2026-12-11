@@ -64,7 +64,8 @@ details only.
 A Task screen's **Notes** section (Secondary, after Context) lists the notes whose target is that
 Task, from the same notes read: at most three on this row, open ones first, with the count, "Raised
 while working on this task" and **All notes**. Its rows leave out what the note is about (the
-screen is that Task's). Hidden while the Task has no note.
+screen is that Task's). In one column it collapses like the Task's Documents and Context. Hidden
+while the Task has no note.
 
 ## Statuses
 

@@ -1,15 +1,14 @@
 import { useMemo } from 'react';
 import { useNavigate } from '@tanstack/react-router';
 import { useTranslation } from 'react-i18next';
-import { InformationList, Typography, TooltipProvider } from '@nevo/ui';
+import { Button, InformationList, Typography, TooltipProvider } from '@nevo/ui';
 import { useApplicationCollection } from '../../../../app/navigation/ApplicationLocation';
 import { productIcons } from '../../../../shared/product-icons';
-import { WorkspaceSection } from '../../../../shared/workspace-section';
 import { NoteRow } from '../../page/NoteRow';
 import { previewNotes } from '../../page/noteEntries';
 import { useNoteText } from '../../page/useNoteText';
 import { useAgentNotes } from '../../read-model';
-import type { TaskWorkSectionContext } from '../../../tasks';
+import { OPEN_UP_TO, SupportSection, type TaskWorkSectionContext } from '../../../tasks';
 
 /**
  * The Task screen's Notes (spec §5.5): the agent notes about this Task (the Specification's notes
@@ -44,30 +43,40 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
 
   const open = own.some((entry) => entry.state.status === 'open');
 
+  const shown = previewNotes(own);
+
   return (
-    <WorkspaceSection aria-labelledby="task-notes-heading" data-task-notes="">
-      <WorkspaceSection.Header
-        id="task-notes-heading"
-        headingTag="h2"
-        title={t('agentNotes.task.title')}
-        icon={productIcons.note.collection}
-        count={own.length}
-        viewAll={{
-          label: t('agentNotes.preview.all'),
-          onPress: () =>
+    // A supporting section like Documents and Context: in one column it collapses like them.
+    <SupportSection
+      id="task-notes-heading"
+      title={t('agentNotes.task.title')}
+      icon={productIcons.note.collection}
+      taskId={taskId}
+      count={own.length}
+      items={shown.length}
+      openUpTo={OPEN_UP_TO.entries}
+      actions={
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() =>
             void navigate({
               to: '/specs/$specId/notes',
               params: { specId },
               search: { collection, ...(open ? {} : { status: 'all' as const }) },
-            }),
-        }}
-      />
+            })
+          }
+        >
+          {t('agentNotes.preview.all')}
+        </Button>
+      }
+    >
       <Typography as="p" variant="body-sm" className="text-content-muted">
         {t('agentNotes.task.raisedHere')}
       </Typography>
       <TooltipProvider delayDuration={300}>
         <InformationList aria-labelledby="task-notes-heading">
-          {previewNotes(own).map((entry) => (
+          {shown.map((entry) => (
             <NoteRow
               key={entry.note.id}
               entry={entry}
@@ -89,6 +98,6 @@ export function TaskNotesSection({ specId, taskId, workspace }: TaskWorkSectionC
           ))}
         </InformationList>
       </TooltipProvider>
-    </WorkspaceSection>
+    </SupportSection>
   );
 }

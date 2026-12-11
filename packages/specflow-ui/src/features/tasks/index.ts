@@ -40,3 +40,4 @@ export {
   type TaskWorkSectionContext,
   type TaskWorkSectionContribution,
 } from './extensions/taskWorkSections';
+export { OPEN_UP_TO, SupportSection } from './authoring/SupportSection';

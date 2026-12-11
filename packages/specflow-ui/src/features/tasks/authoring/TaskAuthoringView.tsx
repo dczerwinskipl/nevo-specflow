@@ -304,11 +304,9 @@ export function TaskAuthoringView({
         onLoadLatest={onReload}
         started={resource.position.state !== 'not-started'}
       />
-      {/* A section that renders nothing (a Task without notes) leaves no band. */}
+      {/* Each brings its own band; one that renders nothing (a Task without notes) leaves none. */}
       {contributed.map(({ id, Component }) => (
-        <div key={id} className={cn(workspaceSectionDivider, 'empty:hidden')}>
-          <Component specId={specId} taskId={task.id} workspace={workspace} />
-        </div>
+        <Component key={id} specId={specId} taskId={task.id} workspace={workspace} />
       ))}
       {/* The Specification's checkout, where the Task's work is uncommitted (B2). */}
       <div className={cn(workspaceSectionDivider, 'empty:hidden')}>

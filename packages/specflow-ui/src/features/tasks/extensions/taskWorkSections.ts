@@ -11,7 +11,9 @@ export interface TaskWorkSectionContext {
 
 /**
  * A section another feature adds to the Task screen's Secondary, after Context and before the
- * Repository (spec §5.5: the Task's agent notes). It may render nothing, and then leaves no band.
+ * Repository (spec §5.5: the Task's agent notes). It renders as a supporting section of the Task
+ * (`SupportSection`: its own band, collapsible in one column like Documents and Context) or
+ * nothing, and then leaves no band.
  * A feature that depends on the Task screen's own parts contributes here instead of being imported
  * by it, so the features form no import cycle.
  */

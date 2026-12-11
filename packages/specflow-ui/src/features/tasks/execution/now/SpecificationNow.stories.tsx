@@ -9,6 +9,7 @@ import type {
   WorkspaceSession,
 } from '@nevo/specflow-contracts/specs/workspace';
 import type { TaskListResponse } from '@nevo/specflow-contracts/tasks';
+import type { AppLocale } from '../../../../i18n';
 import {
   RoutedSpecificationApp,
   type ControlCenterSource,
@@ -442,7 +443,13 @@ async function workspaceOf(scenario: Scenario): Promise<SpecificationWorkspaceRe
   };
 }
 
-function SpecificationNowScreen({ scenario }: { readonly scenario: Scenario }) {
+function SpecificationNowScreen({
+  scenario,
+  locale = 'en',
+}: {
+  readonly scenario: Scenario;
+  readonly locale?: AppLocale;
+}) {
   const source = useMemo<ControlCenterSource>(() => {
     const counts = facts(scenario);
     let reads = 0;
@@ -464,7 +471,7 @@ function SpecificationNowScreen({ scenario }: { readonly scenario: Scenario }) {
     };
   }, [scenario]);
 
-  return <RoutedSpecificationApp source={source} page="overview" />;
+  return <RoutedSpecificationApp source={source} page="overview" locale={locale} />;
 }
 
 const meta = {
@@ -473,7 +480,10 @@ const meta = {
   tags: ['!autodocs'],
   parameters: { layout: 'fullscreen' },
   args: { scenario: 'parallel' },
-  argTypes: { scenario: { control: 'select', options: Object.keys(SCENARIOS) } },
+  argTypes: {
+    scenario: { control: 'select', options: Object.keys(SCENARIOS) },
+    locale: { control: 'inline-radio', options: ['en', 'pl'] },
+  },
 } satisfies Meta<typeof SpecificationNowScreen>;
 export default meta;
 type Story = StoryObj<typeof meta>;
@@ -593,7 +603,11 @@ export const Stale: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await findGroup(canvasElement, 'Needs you');
-    await userEvent.click(await canvas.findByRole('button', { name: 'Refresh' }, wait));
+    // Refresh lives in the header's menu, which renders in a portal.
+    await userEvent.click(canvas.getByRole('button', { name: 'More actions' }));
+    await userEvent.click(
+      await within(document.body).findByRole('menuitem', { name: 'Refresh' }, wait),
+    );
     await canvas.findByText('Showing previously loaded data', undefined, wait);
     await waitFor(() =>
       expect(canvas.getAllByRole('button', { name: 'Stop agent' })[0]).toBeDisabled(),
@@ -603,3 +617,5 @@ export const Stale: Story = {
 };
 /** No Tasks yet at the wait step: no groups, no empty states. */
 export const NoTasks = capture('noTasks');
+/** The same groups in Polish (plural forms, long words). */
+export const Polish: Story = { tags: ['capture'], args: { scenario: 'parallel', locale: 'pl' } };

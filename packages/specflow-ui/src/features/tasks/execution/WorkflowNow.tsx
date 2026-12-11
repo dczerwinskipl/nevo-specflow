@@ -16,7 +16,7 @@ import {
 import { closableInFinishDialog } from './FinishTasksOpen';
 import type { GateAction } from './GateList';
 import { NowBlock, type NowBlockProps } from './NowBlock';
-import { useNowStale } from './now/nowStale';
+import { useNowStale, useStaleReason } from './now/nowStale';
 import { AgentStartDialog } from './agent/AgentStartDialog';
 import { agentUnavailableWhy, blockerKeyOf } from './agent/agentBlockerKey';
 import { useAgentAttemptNow } from './agent/AgentAttemptNow';
@@ -77,11 +77,16 @@ export interface WorkflowNowProps {
     /** Opens New task; offered beside Finish step at a step that produces Tasks. */
     readonly onNewTask?: () => void;
     readonly waitingContent?: NowBlockProps['waitingContent'];
+    /** A Task's agent outcome is unknown (its title): every agent start waits for it (SD5). */
+    readonly agentHeldBy?: string;
     /** The Tasks' active works, when the Now is not at its wait step (there they follow the progress). */
     readonly activeWorks?: ReactNode;
     readonly titleNote?: ReactNode;
   };
 }
+
+/** The note that says why Run with agent waits (an unknown outcome elsewhere in the checkout). */
+const AGENT_HELD_ID = 'now-agent-held';
 
 /** A new draft; the only result of a step is chosen already (there is nothing to choose). */
 const emptyDraft = (
@@ -130,7 +135,8 @@ export function WorkflowNow({
   const { t } = useTranslation();
   // A stale page changes nothing and has no primary; navigation stays live (F6).
   const stale = useNowStale();
-  const demote = stale ? { variant: 'secondary' as const } : {};
+  const staleReason = useStaleReason();
+  const demote = stale ? { variant: 'secondary' as const, ...staleReason } : {};
   const viewer = useViewer();
   const commands = useWorkflowCommands(subject);
   const { actions, position } = projection;
@@ -339,7 +345,8 @@ export function WorkflowNow({
   const starting = commands.start.isPending;
   const showStart = actions.start !== undefined && startLabel !== undefined;
   // An agent that can do the step now leads; the manual start stays beside it (spec §5.4).
-  const agentLeads = next?.agent?.kind === 'available';
+  const heldBy = specification?.agentHeldBy;
+  const agentLeads = next?.agent?.kind === 'available' && heldBy === undefined;
   const showFinish = finish !== undefined && !finishBlocked;
   // The actions around the main one, from projection facts (never a step id).
   const plan = nowActionPlan(
@@ -436,7 +443,8 @@ export function WorkflowNow({
         ) : null}
         <Button
           key="start"
-          {...(agentLeads ? { variant: 'secondary' as const } : demote)}
+          // No primary while an agent's outcome is unknown (the page's one-primary rule).
+          {...(agentLeads || heldBy !== undefined ? { variant: 'secondary' as const } : demote)}
           onClick={startNow}
           disabled={busy}
           aria-busy={starting}
@@ -450,10 +458,21 @@ export function WorkflowNow({
             variant="secondary"
             leadingIcon="circle-play"
             onClick={() => setDialog('agent')}
-            disabled={busy}
+            disabled={busy || heldBy !== undefined}
+            {...(heldBy !== undefined ? { 'aria-describedby': AGENT_HELD_ID } : {})}
           >
             {t('workflowExecution.now.runWithAgent')}
           </Button>
+        ) : null}
+        {next && heldBy !== undefined && offersAgent(next.agent) ? (
+          <Typography
+            as="span"
+            variant="body-sm"
+            id={AGENT_HELD_ID}
+            className="text-status-attention"
+          >
+            {t('workflowExecution.nowGrammar.waitsForOutcome', { subject: heldBy })}
+          </Typography>
         ) : null}
       </>
     ) : showFinish ? (

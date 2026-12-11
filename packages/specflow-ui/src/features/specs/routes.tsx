@@ -258,6 +258,8 @@ function SpecsRouteScreen() {
 const TASK_SECTION_HEADINGS: Readonly<Record<TaskSection, string>> = {
   context: 'task-context-heading',
   dependencies: 'task-dependencies-heading',
+  // The Task's NOW heading (TASK_NOW_HEADING): where an Overview row's step command is.
+  now: 'task-workflow-heading',
 };
 
 function SpecificationRouteScreen() {

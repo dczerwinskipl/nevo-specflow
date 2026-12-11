@@ -19,6 +19,7 @@ import { TaskNow, type LifecyclePrimary } from '../execution/TaskNow';
 import type { FeedbackRef } from '../execution/feedback/feedbackRef';
 import { CopyableIdentifier } from '../../../shared/clipboard/CopyableIdentifier';
 import { productIcons } from '../../../shared/product-icons';
+import { NOW_STALE_REASON_ID } from '../execution/now/nowStale';
 
 export interface TaskAuthoringViewProps {
   readonly specId: string;
@@ -177,6 +178,7 @@ export function TaskAuthoringView({
         ) : null}
         {projectionFailed ? (
           <Alert
+            id={NOW_STALE_REASON_ID}
             className="mt-3"
             tone="attention"
             title={t('taskAuthoring.page.loadFailed')}

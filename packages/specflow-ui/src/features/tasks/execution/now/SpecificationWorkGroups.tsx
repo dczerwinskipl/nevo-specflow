@@ -7,6 +7,8 @@ import { productIcons } from '../../../../shared/product-icons';
 import { CommitPanel } from '../../../git';
 import { useCheckoutGitState } from '../../../git/read-model';
 import { useOpenSession } from '../agent/useOpenSession';
+import { openTasksText } from '../presentation';
+import { workflowRefusalKey, workflowRefusalOf } from '../refusal';
 import {
   AttentionWorkRow,
   needsYouAttention,
@@ -29,7 +31,7 @@ import {
   taskWorkCommands,
   type RowCommand,
 } from './TaskWorkRow';
-import { useTaskRowCommands } from './useTaskRowCommands';
+import { RowMovedOn, useTaskRowCommands } from './useTaskRowCommands';
 
 export interface SpecificationWorkGroupsProps {
   readonly specId: string;
@@ -45,7 +47,8 @@ export interface SpecificationWorkGroupsProps {
   /** The Specification step's own block (an ordinary step) holds the page's primary. */
   readonly ownPrimary?: boolean;
   readonly fullTaskHref: (taskId: string) => string;
-  readonly onOpenTask: (taskId: string) => void;
+  /** Opens the Task; `now` lands on its NOW, where the step's own commands and dialogs are. */
+  readonly onOpenTask: (taskId: string, section?: 'now') => void;
   /** The Tasks page filtered to the Tasks that can start ("All ready tasks"). */
   readonly onOpenReadyTasks?: () => void;
   /** Opens a Task item's feedback (the Task page, where its feedback is). */
@@ -90,7 +93,7 @@ export function SpecificationWorkGroups({
 
   const workCommands = (work: ActiveWork) =>
     taskWorkCommands(work, t, {
-      openTask: () => onOpenTask(work.taskId),
+      openTask: () => onOpenTask(work.taskId, 'now'),
       ...(work.sessionId && openSession ? { openSession: () => openSession(work.sessionId!) } : {}),
       stop: () => rows.stop.mutate(work.taskId),
       stopping: rows.stop.isPending && rows.stop.variables === work.taskId,
@@ -112,6 +115,19 @@ export function SpecificationWorkGroups({
             },
           ]
         : [];
+
+    if (row.humanOnly) {
+      // Only a person may do its next step: the manual start is on the Task, at its NOW.
+      return [
+        {
+          id: 'open',
+          label: t('workflowExecution.nowGrammar.startOnTask'),
+          onPress: () => onOpenTask(row.taskId, 'now'),
+          act: false,
+        },
+        ...feedback,
+      ];
+    }
 
     return [
       {
@@ -179,6 +195,14 @@ export function SpecificationWorkGroups({
     commands.length > 0 ? (
       <RowCommands commands={commands} primary={primary === key} stale={stale} />
     ) : undefined;
+  const failureNote = (taskId: string) => {
+    const error = rows.failureOf(taskId);
+
+    return error === undefined ? undefined : (
+      <RowFailureNote error={error} onOpenTask={() => onOpenTask(taskId, 'now')} />
+    );
+  };
+
   const workRow = ({ key, work, commands }: (typeof inProgress)[number]) => (
     <TaskWorkRow
       key={key}
@@ -186,6 +210,13 @@ export function SpecificationWorkGroups({
       href={fullTaskHref(work.taskId)}
       onOpenTask={() => onOpenTask(work.taskId)}
       commands={commandsOf(key, commands)}
+      // What an unknown outcome holds and what Check outcome does (explain before action).
+      detail={
+        work.state === 'outcome-unknown'
+          ? t('workflowExecution.nowGrammar.unknownDetail')
+          : undefined
+      }
+      notice={failureNote(work.taskId)}
     />
   );
 
@@ -294,6 +325,7 @@ export function SpecificationWorkGroups({
               href={fullTaskHref(row.taskId)}
               onOpenTask={() => onOpenTask(row.taskId)}
               commands={commandsOf(key, commands)}
+              notice={failureNote(row.taskId)}
             />
           ))}
         </NowGroup>
@@ -317,6 +349,7 @@ function NextWorkRow({
   href,
   onOpenTask,
   commands,
+  notice,
 }: {
   readonly row: NextRow;
   readonly starting: boolean;
@@ -325,6 +358,7 @@ function NextWorkRow({
   readonly href: string;
   readonly onOpenTask: () => void;
   readonly commands: ReactNode;
+  readonly notice?: ReactNode;
 }) {
   const { t } = useTranslation();
   const label = row.label;
@@ -365,6 +399,43 @@ function NextWorkRow({
         />
       }
       commands={commands}
+      notice={notice}
     />
+  );
+}
+
+/**
+ * Why a row's command did not happen: the operation's typed refusal, or that the Task moved on since
+ * the row was read (the page reads again meanwhile); the Task is where it can be done now.
+ */
+function RowFailureNote({
+  error,
+  onOpenTask,
+}: {
+  readonly error: unknown;
+  readonly onOpenTask: () => void;
+}) {
+  const { t } = useTranslation();
+  const refusal = workflowRefusalOf(error);
+  const text =
+    error instanceof RowMovedOn
+      ? t('workflowExecution.nowGrammar.movedOn')
+      : t(workflowRefusalKey(refusal), { tasks: openTasksText(t, refusal.openTasks) });
+
+  return (
+    <InlineNote tone="danger" icon="circle-alert" role="alert">
+      <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span>{text}</span>
+        <Link
+          href="#"
+          onClick={(event) => {
+            event.preventDefault();
+            onOpenTask();
+          }}
+        >
+          {t('workflowExecution.nowGrammar.openTask')}
+        </Link>
+      </span>
+    </InlineNote>
   );
 }

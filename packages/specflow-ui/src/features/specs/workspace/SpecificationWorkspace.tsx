@@ -36,12 +36,14 @@ import {
 import { useActivityHistoryPanel } from './useActivityHistoryPanel';
 import { EnsureSpecificationState } from '../SpecificationStateProvider';
 import {
+  NOW_STALE_REASON_ID,
   SpecificationWorkflowProvider,
   useSpecificationExitActions,
   feedbackStack,
   type FeedbackRef,
 } from '../../tasks';
 import { productIcons } from '../../../shared/product-icons';
+import { formatRelativeTime, useNow } from '../../../shared/operations/panel/relativeTime';
 
 function fullTaskHref(specId: string, taskId: string, collection: 'current' | 'archive'): string {
   const search = collection === 'archive' ? '?collection=archive' : '';
@@ -79,6 +81,8 @@ export interface SpecificationWorkspaceProps {
   /** Opens the Specification's New Session (`/specs/$specId/sessions/new`). */
   readonly onNewSession?: () => void;
   readonly refreshFailed?: boolean;
+  /** When the data shown was read (the stale notice says it). */
+  readonly readAt?: number;
   readonly refreshing?: boolean;
 }
 
@@ -110,6 +114,7 @@ function SpecificationWorkspaceInner({
   onOpenSession,
   onNewSession,
   refreshFailed,
+  readAt,
   refreshing = false,
 }: SpecificationWorkspaceProps) {
   const { t } = useTranslation();
@@ -146,9 +151,12 @@ function SpecificationWorkspaceInner({
   }, [secondaryNavigation, specId, recordOpen]);
 
   const handleOpenFeedback = useCallback(
-    (ref: FeedbackRef) => {
+    (ref: FeedbackRef, taskId?: string) => {
       // The one Feedback view: Back (or Close) returns to where the reader came from.
-      recordOpen(secondaryNavigation.open(feedbackStack, { specId, ref }), false);
+      recordOpen(
+        secondaryNavigation.open(feedbackStack, { specId, ...(taskId ? { taskId } : {}), ref }),
+        false,
+      );
     },
     [secondaryNavigation, specId, recordOpen],
   );
@@ -320,25 +328,11 @@ function SpecificationWorkspaceInner({
               <AppWorkspaceBody scroll="area" contentClassName="py-6">
                 <AppContentContainer align="start" size="full" className="grid gap-6">
                   {refreshFailed ? (
-                    <Alert
-                      tone="attention"
-                      role="status"
-                      title={t('specification.staleDataTitle')}
-                      className="max-w-content-standard"
-                    >
-                      {t('specification.staleDataDescription')}
-                      {onRefresh ? (
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          className="mt-2"
-                          disabled={refreshing}
-                          onClick={() => void onRefresh()}
-                        >
-                          {t('workflowExecution.now.readRetry')}
-                        </Button>
-                      ) : null}
-                    </Alert>
+                    <StaleNotice
+                      readAt={readAt}
+                      refreshing={refreshing}
+                      {...(onRefresh ? { onRefresh } : {})}
+                    />
                   ) : null}
 
                   {/* Specification Overview contributions. Primary destinations belong to Router. */}
@@ -376,5 +370,53 @@ function SpecificationWorkspaceInner({
         </AppWorkspace>
       </WorkspaceProvider>
     </SpecificationSecondaryDataContext.Provider>
+  );
+}
+
+/**
+ * The one page notice of a stale Overview (spec §5.6): when the page was read, why it may be out of
+ * date, and that NOW's state-changing commands are off until it is read again (the reason every
+ * disabled command carries); Retry reads it again.
+ */
+function StaleNotice({
+  readAt,
+  refreshing,
+  onRefresh,
+}: {
+  readonly readAt: number | undefined;
+  readonly refreshing: boolean;
+  readonly onRefresh?: () => void | Promise<void>;
+}) {
+  const { t, i18n } = useTranslation();
+  const now = useNow();
+  const ago =
+    readAt !== undefined && readAt > 0
+      ? formatRelativeTime(new Date(readAt).toISOString(), now, i18n.language)
+      : undefined;
+
+  return (
+    <Alert
+      tone="attention"
+      role="status"
+      title={ago ? t('specification.staleReadTitle', { ago }) : t('specification.staleDataTitle')}
+      className="max-w-content-standard"
+      data-stale-notice=""
+    >
+      <span id={NOW_STALE_REASON_ID}>
+        {t('specification.staleReadBody')} {t('specification.staleCommandsOff')}
+      </span>
+      {onRefresh ? (
+        <Button
+          variant="secondary"
+          size="sm"
+          className="mt-2"
+          leadingIcon="refresh"
+          disabled={refreshing}
+          onClick={() => void onRefresh()}
+        >
+          {t('workflowExecution.now.readRetry')}
+        </Button>
+      ) : null}
+    </Alert>
   );
 }

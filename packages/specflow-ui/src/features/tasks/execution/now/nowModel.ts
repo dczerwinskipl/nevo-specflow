@@ -33,7 +33,8 @@ export function activeWorkGroup(work: Pick<ActiveWork, 'needsOwner'>): NowGroupI
  * - `continuation` with `changesRequested`: its newest result was a `fail` result or a rejection
  *   ("Changes requested", View feedback when the result has feedback);
  * - `continuation` alone: no recent result names it (older than the newest results the workspace
- *   holds), so it reads "Ready for the next step", without a mark and without View feedback.
+ *   holds), or its newest result handed it to another step than the one now ready (an owner's
+ *   return since), so it reads "Ready for the next step", without a mark and without View feedback.
  */
 export type NextLabel =
   | { readonly kind: 'fresh' }
@@ -49,6 +50,8 @@ export interface NextRow {
   /** The ready step of a continuation (its id), as the Tasks list's position names it. */
   readonly stepId?: string;
   readonly label: NextLabel;
+  /** Only a person may do its next step (the step has no agent executor, `human-step`). */
+  readonly humanOnly: boolean;
 }
 
 export interface NextWork {
@@ -68,9 +71,23 @@ export function requestsChanges(result: RecentResult): boolean {
   return result.confirmation?.state === 'rejected' || isFailResult(result.transition.result);
 }
 
-function labelOf(taskId: string, recent: readonly RecentResult[]): NextLabel {
+/** The step a result handed the work to (a rejected result: its own step, where the run went back). */
+function handedTo(result: RecentResult): string | undefined {
+  if (result.confirmation?.state === 'rejected') {
+    return result.step.id;
+  }
+
+  return result.target.kind === 'step' ? result.target.step.id : undefined;
+}
+
+/**
+ * A continuation's label from its newest result, only when that result handed the work to the step
+ * that is ready now (`stepId`); otherwise (an owner's return since, or no result) it reads "Ready
+ * for the next step".
+ */
+function labelOf(taskId: string, stepId: string, recent: readonly RecentResult[]): NextLabel {
   const newest = newestResultOf(taskId, recent);
-  if (!newest) {
+  if (!newest || handedTo(newest) !== stepId) {
     return { kind: 'next-step' };
   }
 
@@ -102,13 +119,15 @@ export function nextWorkOf(
       }
 
       const { position } = task.facts;
+      const humanOnly = task.facts.attention?.reason === 'human-step';
       if (position.state === 'ready') {
         continuations.push({
           taskId: task.id,
           title: task.title,
           typeTitle: task.type.title,
           stepId: position.step,
-          label: labelOf(task.id, recent),
+          label: labelOf(task.id, position.step, recent),
+          humanOnly,
         });
       } else if (position.state === 'not-started') {
         fresh.push({
@@ -116,6 +135,7 @@ export function nextWorkOf(
           title: task.title,
           typeTitle: task.type.title,
           label: { kind: 'fresh' },
+          humanOnly,
         });
       }
     }

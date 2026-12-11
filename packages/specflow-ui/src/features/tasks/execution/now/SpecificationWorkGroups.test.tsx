@@ -17,13 +17,16 @@ const commands = vi.hoisted(() => ({
   checkOutcome: vi.fn(),
   openAgent: vi.fn(),
   starting: new Set<string>(),
+  failures: new Map<string, unknown>(),
 }));
 vi.mock('./useTaskRowCommands', () => ({
+  RowMovedOn: class RowMovedOn extends Error {},
   useTaskRowCommands: () => ({
     stop: { mutate: commands.stop, isPending: false },
     checkOutcome: { mutate: commands.checkOutcome, isPending: false },
     openAgent: { mutate: commands.openAgent, isPending: false },
     starting: (taskId: string) => commands.starting.has(taskId),
+    failureOf: (taskId: string) => commands.failures.get(taskId),
     dialogs: null,
   }),
 }));
@@ -36,6 +39,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   commands.starting.clear();
+  commands.failures.clear();
   git.state = undefined;
 });
 
@@ -69,6 +73,7 @@ const fresh = (taskId: string): NextWork['rows'][number] => ({
   title: `Task ${taskId}`,
   typeTitle: 'Backend',
   label: { kind: 'fresh' },
+  humanOnly: false,
 });
 
 const entry = (item: Partial<AttentionItem> & { readonly id: string }, onClick = vi.fn()) =>
@@ -85,6 +90,7 @@ function renderGroups(
     readonly attention?: readonly AttentionEntry[];
     readonly next?: NextWork | 'failed';
     readonly ownRow?: ReactNode;
+    readonly onOpenTask?: (taskId: string, section?: 'now') => void;
   },
   stale = false,
 ) {
@@ -99,7 +105,7 @@ function renderGroups(
           readAt={0}
           {...(props.ownRow ? { ownRow: props.ownRow } : {})}
           fullTaskHref={(taskId) => `/specs/spec-1/tasks/${taskId}`}
-          onOpenTask={vi.fn()}
+          onOpenTask={props.onOpenTask ?? vi.fn()}
           onOpenReadyTasks={vi.fn()}
         />
       </NowStaleProvider>
@@ -242,6 +248,58 @@ describe('SpecificationWorkGroups', () => {
 
     expect(screen.getByText(/2 uncommitted files/)).toBeTruthy();
     expect(filled().map((button) => button.textContent)).toEqual(['Commit changes…']);
+  });
+
+  // T3 review M2: a command that did not happen says why on its row (never silently).
+  it("says on the row why a command did not happen, with the Task's link", async () => {
+    const { RowMovedOn } = await import('./useTaskRowCommands');
+    const onOpenTask = vi.fn();
+    commands.failures.set('T-3', new RowMovedOn());
+    renderGroups({ next: { rows: [fresh('T-3')], count: 1 }, onOpenTask });
+    const row = screen.getByRole('link', { name: /Task T-3/ }).closest('li')!;
+
+    expect(within(row).getByRole('alert').textContent).toContain('This task moved on');
+    fireEvent.click(within(row).getByRole('link', { name: 'Open task' }));
+    expect(onOpenTask).toHaveBeenCalledWith('T-3', 'now');
+  });
+
+  // T3 review M7: the commands decided on the Task open it at its NOW.
+  it('opens the Task at its NOW for Resume agent, Take over… and Finish', () => {
+    const onOpenTask = vi.fn();
+    renderGroups({
+      activeWorks: [work('T-3', 'interrupted'), work('T-6', 'owner-working')],
+      onOpenTask,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Take over…' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Finish Implement…' }));
+
+    expect(onOpenTask.mock.calls).toEqual([
+      ['T-3', 'now'],
+      ['T-6', 'now'],
+    ]);
+  });
+
+  // T3 review M5: a step only a person may do offers the Task's manual start, never the agent.
+  it('offers a human-only Next row the start on its Task, not Run with agent', () => {
+    const onOpenTask = vi.fn();
+    renderGroups({
+      next: { rows: [{ ...fresh('T-3'), humanOnly: true }], count: 1 },
+      onOpenTask,
+    });
+    const next = group('Next')!;
+
+    expect(within(next).queryByRole('button', { name: 'Run with agent' })).toBeNull();
+    fireEvent.click(within(next).getByRole('button', { name: 'Start on the task…' }));
+    expect(onOpenTask).toHaveBeenCalledWith('T-3', 'now');
+  });
+
+  // T3 review M8: what an unknown outcome holds and what Check outcome does, on its row.
+  it('explains an unknown outcome on its row', () => {
+    renderGroups({ activeWorks: [work('T-1', 'outcome-unknown')] });
+    const row = screen.getByRole('link', { name: /Task T-1/ }).closest('li')!;
+
+    expect(row.textContent).toContain('Nothing can be saved in this checkout');
+    expect(row.textContent).toContain('Check outcome asks');
   });
 
   it('says that Next could not be read instead of showing none', () => {

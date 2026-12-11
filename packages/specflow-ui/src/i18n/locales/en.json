@@ -208,7 +208,10 @@
     "sessionsHeading": "Sessions",
     "requiresAttentionHeading": "Requires attention",
     "attentionShowMore_few": "Show {{count}} more",
-    "attentionShowMore_many": "Show {{count}} more"
+    "attentionShowMore_many": "Show {{count}} more",
+    "staleReadTitle": "Shown as read {{ago}}",
+    "staleReadBody": "The Runtime did not answer the last refresh, so everything on this page may have changed since.",
+    "staleCommandsOff": "Commands are off until the page is read again."
   },
   "playground": {
     "title": "UI Playground",
@@ -3745,7 +3748,11 @@
       "ofTasksDone_other": "of {{count}} tasks done",
       "attentionUnreadable": "Some items that may need you could not be read.",
       "nextUnreadable": "The ready tasks could not be read.",
-      "allSettled": "All tasks settled"
+      "allSettled": "All tasks settled",
+      "movedOn": "This task moved on since this page was read, so that cannot be done from here any more.",
+      "openTask": "Open task",
+      "startOnTask": "Start on the task…",
+      "unknownDetail": "Nothing can be saved in this checkout until its outcome is known. Check outcome asks the machine running SpecFlow again."
     }
   },
   "taskOverview": {

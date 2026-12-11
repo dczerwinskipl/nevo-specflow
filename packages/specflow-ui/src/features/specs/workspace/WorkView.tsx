@@ -170,7 +170,7 @@ export function WorkView({ specId, data, stale = false }: WorkViewProps) {
         stale={stale}
         onOpenReadyTasks={() => runtime.openTasks({ group: 'ready' })}
         fullTaskHref={runtime.fullTaskHref}
-        onOpenTask={(taskId) => runtime.openTask(taskId)}
+        onOpenTask={(taskId, section) => runtime.openTask(taskId, section)}
         onOpenDocument={(documentId) => runtime.openDoc(documentId)}
         onOpenHistory={runtime.openHistory}
         onOpenFeedback={runtime.openFeedback}

@@ -5,6 +5,13 @@ import { RECORD_RULE_HISTORY, RECORD_RULE_KEPT } from './lastCompleted.test-supp
 const task = { taskId: 'task-1', taskTitle: 'Outbox' };
 
 describe('historyResultsOf', () => {
+  // The copied fixture must keep the Engine's expected order: this list is `RECORD_RULE_KEPT` of
+  // packages/specflow-engine/src/workflow/agent/history/recent-results.test-support.ts, verbatim.
+  // When the Engine's list changes, this assertion fails until the copy is brought in step.
+  it("keeps the Engine fixture's expected order, word for word", () => {
+    expect(RECORD_RULE_KEPT).toEqual(['review#2', 'implement#3', 'review#1', 'implement#1']);
+  });
+
   it('keeps the results of the Engine record rule, in its order', () => {
     const results = historyResultsOf(RECORD_RULE_HISTORY, task);
 

@@ -98,7 +98,15 @@ describe('nextWorkOf', () => {
     );
 
     expect(next).toEqual({
-      rows: [{ taskId: 'd', title: 'Task d', typeTitle: 'Backend', label: { kind: 'fresh' } }],
+      rows: [
+        {
+          taskId: 'd',
+          title: 'Task d',
+          typeTitle: 'Backend',
+          label: { kind: 'fresh' },
+          humanOnly: false,
+        },
+      ],
       count: 1,
     });
   });
@@ -108,7 +116,12 @@ describe('nextWorkOf', () => {
       list([row('a', ready('review')), row('b', ready('implement')), row('c', ready('x'))]),
       [
         result('a'),
-        result('b', { transition: { id: 'changes', result: 'fail' }, hasFeedback: true }),
+        result('b', {
+          step: { id: 'review', title: 'Review' },
+          transition: { id: 'changes', result: 'fail' },
+          target: { kind: 'step', step: { id: 'implement', title: 'Implement' } },
+          hasFeedback: true,
+        }),
         result('a', { target: { kind: 'step', step: { id: 'old', title: 'Old' } } }),
       ],
     );
@@ -119,6 +132,35 @@ describe('nextWorkOf', () => {
       'next-step',
     ]);
     expect(next.rows[0]?.label).toEqual({ kind: 'continuation', step: 'Review' });
+  });
+
+  // T3 review m1: an owner's return after the result moved the Task to another step.
+  it('reads "Ready for the next step" when the newest result handed it to another step', () => {
+    const next = nextWorkOf(list([row('a', ready('implement'))]), [result('a')]);
+
+    expect(next.rows[0]?.label).toEqual({ kind: 'next-step' });
+  });
+
+  // T3 review M5: a step without an agent executor is a person's; Next offers no agent for it.
+  it('marks a Task whose next step only a person may do', () => {
+    const human = {
+      ...row('a', fresh),
+      facts: {
+        ...row('a', fresh).facts,
+        attention: {
+          subject: { kind: 'task', specId: 'spec-1', taskId: 'a' },
+          actor: 'owner',
+          reason: 'human-step',
+          step: 'design',
+        },
+      },
+    };
+
+    expect(
+      nextWorkOf(list([human as ReturnType<typeof row>, row('b', fresh)]), []).rows.map(
+        (entry) => entry.humanOnly,
+      ),
+    ).toEqual([true, false]);
   });
 
   it('reads a rejection as changes requested', () => {

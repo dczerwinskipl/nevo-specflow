@@ -208,7 +208,10 @@
     "attentionSession": "Sesja",
     "answerSessionAction": "Odpowiedz",
     "sessionsHeading": "Sesje",
-    "requiresAttentionHeading": "Wymaga uwagi"
+    "requiresAttentionHeading": "Wymaga uwagi",
+    "staleReadTitle": "Stan z odczytu {{ago}}",
+    "staleReadBody": "Runtime nie odpowiedział na ostatnie odświeżenie, więc wszystko na tej stronie mogło się od tego czasu zmienić.",
+    "staleCommandsOff": "Polecenia są wyłączone, dopóki strona nie zostanie odczytana ponownie."
   },
   "playground": {
     "title": "UI Playground",
@@ -3745,7 +3748,11 @@
       "ofTasksDone_other": "z {{count}} zadania ukończonych",
       "attentionUnreadable": "Nie udało się odczytać części spraw, które mogą na ciebie czekać.",
       "nextUnreadable": "Nie udało się odczytać gotowych zadań.",
-      "allSettled": "Wszystkie zadania rozliczone"
+      "allSettled": "Wszystkie zadania zakończone",
+      "movedOn": "To zadanie zmieniło się od odczytu tej strony, więc nie da się już tego zrobić stąd.",
+      "openTask": "Otwórz zadanie",
+      "startOnTask": "Rozpocznij w zadaniu…",
+      "unknownDetail": "Dopóki wynik nie jest znany, w tym checkoucie nic nie może zostać zapisane. „Sprawdź wynik” ponownie pyta komputer, na którym działa SpecFlow."
     }
   },
   "taskOverview": {

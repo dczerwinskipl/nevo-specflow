@@ -5,7 +5,7 @@ import type { WorkspaceHeaderAction } from '@nevo/ui';
 import type { WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
 import { useApplicationCollection } from '../../../../app/navigation/ApplicationLocation';
 import { useRuntimeMode } from '../../../../app/useRuntimeMode';
-import { refreshFailedOf, useSpecificationWorkspace } from '../../../specs/read-model';
+import { useRefreshFailed, useSpecificationWorkspace } from '../../../specs/read-model';
 import { NewTaskDialog } from '../../authoring/NewTaskDialog';
 import { useSpecificationActions } from '../../read-model';
 import { goToHeading } from '../goToHeading';
@@ -76,6 +76,12 @@ function ProjectSpecificationWorkflow({
   const actions = useSpecificationActions(specId);
   const projection = actions.data;
   const workspace = useSpecificationWorkspace(specId).data;
+  const readStale = useRefreshFailed({
+    isError: actions.isError,
+    hasData: actions.data !== undefined,
+    dataUpdatedAt: actions.dataUpdatedAt,
+    errorUpdateCount: actions.errorUpdateCount,
+  });
   // The Overview follows the Specification's agents and attempts without a reload.
   useSpecificationOverviewRefresh(specId);
   const [dialog, setDialog] = useState<WorkflowDialog>();
@@ -107,13 +113,7 @@ function ProjectSpecificationWorkflow({
         specId,
         projection,
         readFailed: actions.isError,
-        readStale: refreshFailedOf({
-          isError: actions.isError,
-          hasData: actions.data !== undefined,
-          dataUpdatedAt: actions.dataUpdatedAt,
-          errorUpdatedAt: actions.errorUpdatedAt,
-          ownFailedAt: undefined,
-        }),
+        readStale,
         retryRead: () => void actions.refetch(),
         retrying: actions.isFetching,
         openExit: setDialog,

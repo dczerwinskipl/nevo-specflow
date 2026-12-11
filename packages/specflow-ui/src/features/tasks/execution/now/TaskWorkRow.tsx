@@ -11,6 +11,7 @@ import { SessionProviderIcon } from '../../../sessions';
 import { personLabel } from '../presentation';
 import { useViewer } from '../useViewer';
 import { NowFacts, NowRow, nowToneText, runningMark, type NowMark } from './NowRows';
+import { NOW_STALE_REASON_ID } from './nowStale';
 
 /**
  * Each state's mark and tone, as the Specification's NOW has always shown open attempts
@@ -86,6 +87,8 @@ export function RowCommands({
       {...(command.icon ? { leadingIcon: command.icon } : {})}
       disabled={!available(command) || command.busy === true}
       aria-busy={command.busy === true ? true : undefined}
+      // A command the stale page disabled points at the notice that says why.
+      aria-describedby={command.act && stale ? NOW_STALE_REASON_ID : undefined}
       onClick={command.onPress}
     >
       {command.label}
@@ -200,11 +203,16 @@ export function TaskWorkRow({
   href,
   onOpenTask,
   commands,
+  detail,
+  notice,
 }: {
   readonly work: ActiveWork;
   readonly href: string;
   readonly onOpenTask: () => void;
   readonly commands: ReactNode;
+  /** One sentence under the facts (what an unknown outcome holds). */
+  readonly detail?: ReactNode;
+  readonly notice?: ReactNode;
 }) {
   const { t } = useTranslation();
   const viewer = useViewer();
@@ -245,6 +253,8 @@ export function TaskWorkRow({
             ),
           }
         : {})}
+      detail={detail}
+      notice={notice}
       commands={commands}
     />
   );

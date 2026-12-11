@@ -394,7 +394,7 @@ describe('Specification control center', () => {
         act(async () => {
           await vi.advanceTimersByTimeAsync(OVERVIEW_REFRESH_MS);
         });
-      const stale = () => screen.queryByText('Showing previously loaded data');
+      const stale = () => screen.queryByText(/^Shown as read /);
 
       // A background re-read in flight is not the owner's Refresh: nothing says "Refreshing".
       next = 'pending';
@@ -417,8 +417,13 @@ describe('Specification control center', () => {
       expect(stale()).toBeNull();
       expect(run().disabled).toBe(false);
       await tick();
-      expect(await screen.findByText('Showing previously loaded data')).toBeTruthy();
+      expect(await screen.findByText(/^Shown as read /)).toBeTruthy();
+      // The notice says why the commands are off, and each disabled one points at it.
+      expect(screen.getByText(/Commands are off until the page is read again/)).toBeTruthy();
       await waitFor(() => expect(run().disabled).toBe(true));
+      expect(
+        document.getElementById(run().getAttribute('aria-describedby') ?? '')?.textContent,
+      ).toMatch(/Commands are off/);
       // Navigation stays live.
       expect(
         screen.getAllByRole('link', { name: /Token exchange endpoint/ }).length,

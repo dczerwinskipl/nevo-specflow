@@ -17,7 +17,7 @@ import { documentGateFix, stepPurpose } from '../presentation';
 import type { AttentionEntry } from '../now/AttentionWorkRow';
 import { NowLastCompleted } from '../now/NowLastCompleted';
 import { nextWorkOf, taskListDigestOf } from '../now/nowModel';
-import { NowStaleProvider } from '../now/nowStale';
+import { NOW_STALE_REASON_ID, NowStaleProvider } from '../now/nowStale';
 import { PhaseBar } from '../now/PhaseBar';
 import { phaseBarOf } from '../now/phases';
 import { SpecificationWorkGroups } from '../now/SpecificationWorkGroups';
@@ -53,13 +53,14 @@ export interface SpecificationNowProps {
   /** The workspace could not be refreshed (F6). */
   readonly stale?: boolean;
   readonly fullTaskHref: (taskId: string) => string;
-  readonly onOpenTask: (taskId: string) => void;
+  /** Opens the Task; `now` lands on its NOW (the step's own commands and dialogs). */
+  readonly onOpenTask: (taskId: string, section?: 'now') => void;
   /** The Tasks page filtered to the Tasks that can start. */
   readonly onOpenReadyTasks?: () => void;
   readonly onOpenDocument: (documentId: string) => void;
   readonly onOpenHistory: () => void;
-  /** Opens the Activity history at an attempt, its feedback open. */
-  readonly onOpenFeedback: (ref: FeedbackRef) => void;
+  /** Opens the shared Feedback view at an attempt: the Specification's, or a Task's (`taskId`). */
+  readonly onOpenFeedback: (ref: FeedbackRef, taskId?: string) => void;
 }
 
 /**
@@ -85,6 +86,8 @@ export function SpecificationNow(props: SpecificationNowProps) {
         <Alert
           tone="attention"
           role={projection ? 'status' : 'alert'}
+          // The reason of the disabled commands, unless the page's own stale notice says it.
+          {...(props.stale === true ? {} : { id: NOW_STALE_REASON_ID })}
           title={t(
             projection ? 'workflowExecution.now.readStale' : 'workflowExecution.now.readFailed',
           )}
@@ -172,11 +175,14 @@ function SpecificationNowBlock({
       {task.title ?? task.taskId}
     </Link>
   );
+  // The result's feedback in the one Feedback view, a Task's read from that Task's history.
   const openFeedback = (item: RecentResult) =>
-    item.subject.kind === 'task'
-      ? // A Task's feedback is on its page (no Overview route opens it).
-        onOpenTask(item.subject.taskId)
-      : onOpenFeedback({ step: item.step.id, attempt: item.attempt });
+    onOpenFeedback(
+      { step: item.step.id, attempt: item.attempt },
+      item.subject.kind === 'task' ? item.subject.taskId : undefined,
+    );
+  // An unknown outcome holds every agent start in the checkout, the step's own too (SD5).
+  const heldBy = activeWorks.find((work) => work.state === 'outcome-unknown')?.taskTitle;
 
   const waitingContent = (ownRow: ReactNode | undefined) => (
     <>
@@ -281,7 +287,7 @@ function SpecificationNowBlock({
       links={{
         tasks: () => workflow.openTasks(),
         attempt: onOpenHistory,
-        feedback: onOpenFeedback,
+        feedback: (ref) => onOpenFeedback(ref),
       }}
       primaryAction={
         terminal && projection.specification?.exit ? (
@@ -318,6 +324,7 @@ function SpecificationNowBlock({
         specId,
         ...(workflow.openNewTask ? { onNewTask: workflow.openNewTask } : {}),
         waitingContent,
+        ...(heldBy !== undefined ? { agentHeldBy: heldBy } : {}),
         ...(otherWork ? { activeWorks: otherWork } : {}),
         ...(abandonment
           ? {

@@ -2,7 +2,7 @@ import { createContext, useContext, type ReactNode } from 'react';
 import type { FeedbackRef } from '../../tasks';
 
 /** A Full Task section an action lands on (its heading takes focus). */
-export type TaskSection = 'context' | 'dependencies';
+export type TaskSection = 'context' | 'dependencies' | 'now';
 
 /**
  * Where the Tasks page opens: only the Tasks blocking the Specification (`?blocking=specification`,
@@ -25,8 +25,8 @@ export interface WorkspaceRuntime {
   readonly openRepository: () => void;
   readonly openChanges: (source?: 'base' | 'uncommitted' | 'mr') => void;
   readonly openHistory: () => void;
-  /** Opens a hand-off's feedback in the shared Feedback view ("View feedback"). */
-  readonly openFeedback: (ref: FeedbackRef) => void;
+  /** Opens a hand-off's feedback in the shared Feedback view ("View feedback"); a Task's with `taskId`. */
+  readonly openFeedback: (ref: FeedbackRef, taskId?: string) => void;
   /** Opens the Specification's New Session; its entry points are gated by `startSession`. */
   readonly openNewSession: () => void;
   readonly refresh: () => void | Promise<void>;

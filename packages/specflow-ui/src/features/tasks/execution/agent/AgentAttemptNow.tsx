@@ -37,7 +37,7 @@ import { ContinueDialog } from './ContinueDialog';
 import { ContinueRefused } from './ContinueRefused';
 import { useOpenSession } from './useOpenSession';
 import { useStartedSessionIntent } from './startedSessionIntent';
-import { useNowStale } from '../now/nowStale';
+import { useNowStale, useStaleReason } from '../now/nowStale';
 import {
   useConfirmationAttemptCommit,
   useFinishedAttemptCommit,
@@ -279,6 +279,7 @@ function useAgentAttemptNowParts({
   const { position, agentAttempt: view, actions } = projection;
   // A stale page changes nothing: Stop, Continue, Take over and Check outcome wait for a read (F6).
   const stale = useNowStale();
+  const staleReason = useStaleReason();
   const attemptCommit = useFinishedAttemptCommit(subject, projection);
   const confirmationCommit = useConfirmationAttemptCommit(subject, projection);
   // A Continue or Retry start that went through opens the Session the agent now works in. Closing
@@ -397,6 +398,7 @@ function useAgentAttemptNowParts({
       leadingIcon={CircleStop}
       onClick={() => commands.stop.mutate(attemptId)}
       disabled={pending || stale}
+      {...staleReason}
       aria-busy={pending}
     >
       {label}
@@ -725,7 +727,7 @@ function useAgentAttemptNowParts({
               }
             }}
             // A shown refusal (the projection's or the one a Continue answered with) disables it.
-            {...(stale ? { variant: 'secondary' as const } : {})}
+            {...(stale ? { variant: 'secondary' as const, ...staleReason } : {})}
             disabled={
               shownRefusal !== undefined || continuing || proposal?.state === 'pending' || stale
             }
@@ -738,7 +740,12 @@ function useAgentAttemptNowParts({
                 : t('workflowExecution.agentAttempt.continue')}
           </Button>
           {canTakeOver ? (
-            <Button variant="secondary" onClick={() => setTakingOver(true)} disabled={stale}>
+            <Button
+              variant="secondary"
+              onClick={() => setTakingOver(true)}
+              disabled={stale}
+              {...staleReason}
+            >
               {t('workflowExecution.agentAttempt.takeOver')}
             </Button>
           ) : null}
@@ -911,6 +918,7 @@ function useAgentAttemptNowParts({
               commands.checkOutcome.mutate({ sessionId: view.sessionId, turnId: view.turn.turnId })
             }
             disabled={commands.checkOutcome.isPending || stale}
+            {...staleReason}
             aria-busy={commands.checkOutcome.isPending}
           >
             {commands.checkOutcome.isPending

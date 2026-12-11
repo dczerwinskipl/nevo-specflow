@@ -113,6 +113,7 @@ export function NowRow({
   executor,
   detail,
   commands,
+  notice,
   open,
   data,
 }: {
@@ -123,6 +124,8 @@ export function NowRow({
   readonly executor?: ReactNode;
   readonly detail?: ReactNode;
   readonly commands?: ReactNode;
+  /** Under the row, full width: what happened to a command just used (a refusal, a moved-on state). */
+  readonly notice?: ReactNode;
   readonly open?: { readonly href: string; readonly onOpen: () => void };
   /** `data-now-row` value (the row's state or kind, for tests and stories). */
   readonly data?: string;
@@ -179,6 +182,11 @@ export function NowRow({
         >
           {commands}
         </span>
+      ) : null}
+      {notice ? (
+        <div className="ml-8 min-w-0 basis-full" data-now-row-notice="">
+          {notice}
+        </div>
       ) : null}
     </li>
   );

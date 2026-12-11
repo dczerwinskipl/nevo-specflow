@@ -8,6 +8,23 @@ import type { AgentStartOutcome } from '../agent/useAgentStart';
 import type { StartedSessionIntent } from '../agent/startedSessionIntent';
 import { useOpenSession } from '../agent/useOpenSession';
 
+/**
+ * The Task's state moved on since the row was read: the command no longer applies (no attempt to
+ * stop, no Turn to check, no step to start). The row says so and the page reads again.
+ */
+export class RowMovedOn extends Error {
+  constructor() {
+    super('The task moved on since the row was read.');
+    this.name = 'RowMovedOn';
+  }
+}
+
+/** What happened to the last command a row sent, until the row sends another. */
+export interface RowFailure {
+  readonly taskId: string;
+  readonly error: unknown;
+}
+
 interface AgentDialog {
   readonly taskId: string;
   readonly step: { readonly id: string; readonly title: string };
@@ -33,6 +50,17 @@ export function useTaskRowCommands(specId: string) {
   const [dialog, setDialog] = useState<AgentDialog>();
   const [starting, setStarting] = useState<ReadonlyMap<string, number>>(new Map());
   const [settledAt, setSettledAt] = useState<ReadonlyMap<string, number>>(new Map());
+  const [failure, setFailure] = useState<RowFailure>();
+  // Every command says what happened when it fails (a typed refusal, or that the Task moved on), and
+  // the page reads again; sending another clears it (explain before action, spec §5.6).
+  const reporting = {
+    onMutate: (taskId: string) => {
+      setFailure((current) => (current?.taskId === taskId ? undefined : current));
+    },
+    onError: (error: unknown, taskId: string) => {
+      setFailure({ taskId, error });
+    },
+  };
 
   const projectionOf = (taskId: string) =>
     queryClient.fetchQuery({
@@ -45,22 +73,28 @@ export function useTaskRowCommands(specId: string) {
   const stop = useMutation({
     mutationFn: async (taskId: string) => {
       const attemptId = (await projectionOf(taskId)).agentAttempt?.attemptId;
-      if (attemptId) {
-        await workflowExecutionApi.stopAgentExecution(
-          { specId, taskId },
-          { requestId: newId(), attemptId },
-        );
+      if (!attemptId) {
+        throw new RowMovedOn();
       }
+
+      await workflowExecutionApi.stopAgentExecution(
+        { specId, taskId },
+        { requestId: newId(), attemptId },
+      );
     },
+    ...reporting,
     onSettled: refresh,
   });
   const checkOutcome = useMutation({
     mutationFn: async (taskId: string) => {
       const view = (await projectionOf(taskId)).agentAttempt;
-      if (view?.turn) {
-        await managedSessionsApi.reconcile(view.sessionId, view.turn.turnId, newId());
+      if (!view?.turn) {
+        throw new RowMovedOn();
       }
+
+      await managedSessionsApi.reconcile(view.sessionId, view.turn.turnId, newId());
     },
+    ...reporting,
     onSettled: refresh,
   });
   const openAgent = useMutation({
@@ -69,7 +103,7 @@ export function useTaskRowCommands(specId: string) {
       const next =
         position.kind === 'ready' || position.kind === 'not-started' ? position.next : undefined;
       if (!next) {
-        return;
+        throw new RowMovedOn();
       }
 
       setDialog({
@@ -78,6 +112,11 @@ export function useTaskRowCommands(specId: string) {
         ...(next.agent.launch?.archetype ? { archetype: next.agent.launch.archetype } : {}),
         intent: startIntent(taskId),
       });
+    },
+    ...reporting,
+    onError: (error: unknown, taskId: string) => {
+      reporting.onError(error, taskId);
+      void refresh();
     },
   });
 
@@ -149,5 +188,7 @@ export function useTaskRowCommands(specId: string) {
     starting: (taskId: string, readAt: number) =>
       starting.has(taskId) || (settledAt.get(taskId) ?? -1) >= readAt,
     dialogs,
+    /** The failure of the last command the Task's row sent, if it failed. */
+    failureOf: (taskId: string) => (failure?.taskId === taskId ? failure.error : undefined),
   };
 }

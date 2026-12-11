@@ -11,7 +11,7 @@ import { DisclosureToggle } from '../../../shared/actions';
 import { documentGateFix, stepGoal } from './presentation';
 import { WorkflowNow } from './WorkflowNow';
 import type { FeedbackRef } from './feedback/feedbackRef';
-import { refreshFailedOf } from '../../specs/read-model';
+import { useRefreshFailed } from '../../specs/read-model';
 import { useTaskActions } from '../authoring/useTaskAuthoring';
 import { useWorkflowHistory } from './agent/useWorkflowHistory';
 import { historyResultsOf } from './now/lastCompleted';
@@ -102,14 +102,14 @@ export function TaskNow({
 }: TaskNowProps) {
   const { t } = useTranslation();
   const documents = useTaskDocumentOperations(specId, taskId);
-  // The Task's projection read (the page's own query): reads that kept failing make NOW stale (F6).
+  // The Task's projection read (the page's own query): two failed reads in a row make NOW stale
+  // (F6); one changes nothing.
   const read = useTaskActions(specId, taskId);
-  const stale = refreshFailedOf({
+  const stale = useRefreshFailed({
     isError: read.isError,
     hasData: read.data !== undefined,
     dataUpdatedAt: read.dataUpdatedAt,
-    errorUpdatedAt: read.errorUpdatedAt,
-    ownFailedAt: undefined,
+    errorUpdateCount: read.errorUpdateCount,
   });
   // Last completed (B1): the Task's history under the record rule the workspace applies; a result
   // that waits for the owner is the step's own row, never a completed one.

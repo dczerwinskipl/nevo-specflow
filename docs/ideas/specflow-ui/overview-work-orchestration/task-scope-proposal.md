@@ -11,7 +11,8 @@ read_when:
   - deciding how a workflow requires a Task's scope to be prepared, and how initial content is accepted
   - planning the task-scope units of the Overview redesign after the owner accepted this proposal
 summary: >
-  Proposal for owner acceptance, before any Engine change: two separate mechanisms for the Task
+  Not pursued now, moved to issues (2026-12-11); kept as a discovery record. Proposal for owner
+  acceptance, before any Engine change: two separate mechanisms for the Task
   scope. (1) Scope change is a permission, declared explicitly per workflow step, enforced at the
   agent write admission, never inferred from archetype or profile names. (2) Scope readiness is a
   workflow condition, declared as a document gate with a new content condition, plus an explicit
@@ -26,6 +27,10 @@ related:
 ---
 
 # Task scope protection and acceptance — solution proposal
+
+> **Status: not pursued now — moved to issues (2026-12-11).** The owner limited the Overview
+> redesign to read contracts and existing commands. This proposal is kept as a discovery record and
+> prior analysis for the follow-up issues; it is not a decision.
 
 Profile: `nevo-agents:spec-writer`. Verified at `66bf41956`. This is a proposal for the owner's
 acceptance. Nothing here is decided until the owner answers §7. The Overview redesign does not

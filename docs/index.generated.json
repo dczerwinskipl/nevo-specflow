@@ -5397,10 +5397,9 @@
       "file": "docs/ideas/specflow-ui/overview-work-orchestration/implementation-spec.md",
       "read_when": [
         "planning or implementing the redesigned Specification or Task Overview",
-        "changing the workspace read, workflow results, outline or Session activity order for the Overview",
-        "changing how task.md is treated as a Task's scope (presentation, context, brief)"
+        "changing the workspace read, the workflow outline or Session activity order for the Overview"
       ],
-      "summary": "Bounded, decision-complete implementation specification of the accepted Overview redesign (design v4): verified contract gaps G1–G9 with the backend read contracts they need, a refresh budget, observable UI acceptance per region and state for both subjects, the attention classification, the decided task.md scope rules (O5), Session activity ordering, the authoritative docs to update and the review units. Revised after the independent review and the owner's answers (2026-12-11); task scope protection and acceptance wait for the separate proposal.",
+      "summary": "Bounded, decision-complete implementation specification of the accepted Overview redesign (design v4): verified contract gaps G1–G9 with the backend read contracts they need, a refresh budget, observable UI acceptance per region and state for both subjects, the attention classification, Session activity ordering as an independent unit, the authoritative docs to update and the review units. Reduced on 2026-12-11 to the Overview UX: read contracts and existing commands only; no change to workflow, permission, task.md or task creation rules.",
       "related": [
         "ideas.specflow-ui.overview-work-orchestration",
         "ideas.specflow-ui.overview-work-orchestration.design",
@@ -5529,7 +5528,7 @@
         "deciding how a workflow requires a Task's scope to be prepared, and how initial content is accepted",
         "planning the task-scope units of the Overview redesign after the owner accepted this proposal"
       ],
-      "summary": "Proposal for owner acceptance, before any Engine change: two separate mechanisms for the Task scope. (1) Scope change is a permission, declared explicitly per workflow step, enforced at the agent write admission, never inferred from archetype or profile names. (2) Scope readiness is a workflow condition, declared as a document gate with a new content condition, plus an explicit \"accept initial content as scope\" operation. Current facts, options, recommendation, contract changes, what stays unchanged, tests and owner questions.",
+      "summary": "Not pursued now, moved to issues (2026-12-11); kept as a discovery record. Proposal for owner acceptance, before any Engine change: two separate mechanisms for the Task scope. (1) Scope change is a permission, declared explicitly per workflow step, enforced at the agent write admission, never inferred from archetype or profile names. (2) Scope readiness is a workflow condition, declared as a document gate with a new content condition, plus an explicit \"accept initial content as scope\" operation. Current facts, options, recommendation, contract changes, what stays unchanged, tests and owner questions.",
       "related": [
         "ideas.specflow-ui.overview-work-orchestration",
         "ideas.specflow-ui.overview-work-orchestration.implementation-spec",

@@ -8,15 +8,14 @@ areas: [ui, workflow, ai]
 tags: [overview, now, tasks, sessions, task-md, brief, specification, implementation]
 read_when:
   - planning or implementing the redesigned Specification or Task Overview
-  - changing the workspace read, workflow results, outline or Session activity order for the Overview
-  - changing how task.md is treated as a Task's scope (presentation, context, brief)
+  - changing the workspace read, the workflow outline or Session activity order for the Overview
 summary: >
   Bounded, decision-complete implementation specification of the accepted Overview redesign (design
   v4): verified contract gaps G1–G9 with the backend read contracts they need, a refresh budget,
   observable UI acceptance per region and state for both subjects, the attention classification,
-  the decided task.md scope rules (O5), Session activity ordering, the authoritative docs to update
-  and the review units. Revised after the independent review and the owner's answers (2026-12-11);
-  task scope protection and acceptance wait for the separate proposal.
+  Session activity ordering as an independent unit, the authoritative docs to update and the review
+  units. Reduced on 2026-12-11 to the Overview UX: read contracts and existing commands only; no
+  change to workflow, permission, task.md or task creation rules.
 related:
   - ideas.specflow-ui.overview-work-orchestration
   - ideas.specflow-ui.overview-work-orchestration.design
@@ -43,12 +42,14 @@ The design is accepted ([design.md](design.md), owner decisions O1–O6 in
 This document does not redesign it. Where the design is silent and evidence decides, this spec
 decides and says so. The owner's decisions are in §11.
 
-**Readiness: ready for decomposition, except U6 and U7.** Q1–Q6 are decided. Task scope protection
-(Q3) and scope readiness (Q4) need new workflow-definition semantics, so they are a separate
-[solution proposal](task-scope-proposal.md) for the owner's acceptance. Their units (§9 U6, U7) are
-**pending owner acceptance of the proposal**, independently verifiable, and **off the critical path**:
-every other unit, including the Task scope row, NOW, navigation and Sessions, is planned and built
-without them.
+**Readiness: ready for decomposition.** Everything in this document is decided.
+
+**Architectural boundary (owner, binding, 2026-12-11).** This spec may change **read contracts and
+data projections** and may **expose existing commands in new places** (for example starting a Task
+from NOW). It does **not** change workflow execution rules, agent permissions, task.md editing rules,
+scope-completeness validation, breakdown finish conditions or task creation rules. The task-scope
+topics that would need such changes are moved to separate issues (see "Scope reduction
+2026-12-11").
 
 ## 1. Goal and boundary
 
@@ -64,16 +65,16 @@ In scope (one PR, per the owner's one-PR-per-feature rule; §9 gives review unit
 - One NOW grammar (`TaskNow`, `NowBlock`, Specification Now) for both subjects: progress (O4 = D
   phase bar), work groups Needs you / In progress / Next (at most 3), Last completed, primary rule,
   pending, stale.
-- Backend reads that the grammar needs (§4): recent results, next work with command availability,
-  outline phases and the workflow definition, within a stated refresh budget.
+- The two read additions the grammar strictly needs (§4): recent results across the Specification
+  and its Tasks, and the outline's step kinds; everything else composes existing reads, within a
+  stated refresh budget.
 - The Requires attention section's items reclassified into Needs you rows or the place they belong
   (§5.4a, Q2).
-- Session activity order on the Overview, the Task screen and the full Sessions page (B4, Q5), and
-  the Task-filtered Sessions page behind the Task's "All sessions" (Q6).
-- Task scope (O5), decided part: task.md shown as the scope, the context guarantee and the brief
-  (§6 R1–R3).
-- Task scope protection and readiness (Q3, Q4): **only after the owner accepts the
-  [proposal](task-scope-proposal.md)** (§6 R4, R5; units U6, U7).
+- The Task-filtered Sessions page behind the Task's "All sessions" (Q6, existing list filter).
+- Direct access to task.md: the Task scope row expands the existing task.md and edits it through the
+  existing document editing (§6).
+- Session activity order on the Overview, the Task screen and the full Sessions page (B4, Q5), as an
+  **independent unit** off the critical path.
 - Navigation: Task Back to its origin, routes from a finished Task Session to the Specification and
   the Task.
 - The authoritative docs (§8).
@@ -81,7 +82,9 @@ In scope (one PR, per the owner's one-PR-per-feature rule; §9 gives review unit
 Out of scope (idea §8, unchanged): Git diff/Push/Revert/Discard per attempt; the document review
 workspace; provider recommendation by quota; cross-Task or cross-Specification Session reuse;
 parallel writes; automation; batching; an unread inbox; a multi-Specification dashboard; extra
-launch instructions. Also out: missing actions G2a–G2d (answering a question from the Overview,
+launch instructions. Also out (moved to issues, see "Scope reduction 2026-12-11"): the agent
+brief and context treatment of task.md, a task scope edit permission for executing agents, and task
+scope readiness before breakdown completes. Also out: missing actions G2a–G2d (answering a question from the Overview,
 provider-neutral resume #218, deciding an unknown outcome, bulk Stop). The Overview does not render
 them as buttons. It navigates to where the action exists today.
 
@@ -105,7 +108,7 @@ them as buttons. It navigates to where the action exists today.
 | Touch targets by hit area, never the visual                    | `design-system.implementation.react.component-guidelines` |
 | Q1 = A: Tasks page order, continuations first                  | owner, 2026-12-11 (§11)                                   |
 | Q2 = A: no Requires attention section; classified items        | owner, 2026-12-11 (§11, §5.4a)                            |
-| Q3, Q4: protection and readiness per the proposal              | owner, 2026-12-11; pending proposal acceptance            |
+| Q3, Q4: moved to issues, out of this spec                      | owner, 2026-12-11 (scope reduction)                       |
 | Q5 = B: activity order on sections and the full Sessions page  | owner, 2026-12-11 (§11, B4)                               |
 | Q6 = A + D: "All sessions" only on overflow, Task-filtered     | owner, 2026-12-11 (§11)                                   |
 
@@ -122,12 +125,16 @@ owner):
   4000-character limit stays (task-scope analysis Q4, Q5).
 - **SD3. task.md stays the first Documents row** of the Task (states, editor tab). The Task scope row
   is the reading view (task-scope analysis Q7; the mock keeps it).
-- **SD5. Unavailable agent on a Specification row.** The row shows no Run with agent button.
-  Shared causes show once in NOW, never per row: checkout causes as the checkout blocker note
-  (design §5), and the agent limit, provider not ready and Sessions disabled with today's
-  `AgentBlocker` wording, as one note. Only row-specific holds show per row ("Waits until ‹Task›'s
-  outcome is known"). Missing provider or model is not a cause: the option stays available and the
-  dialog resolves it.
+- **SD5. Agent availability on a Task's Next row (Specification Overview).** No per-row
+  availability read is added. The row offers Run with agent, which opens the existing
+  `AgentStartDialog`; the dialog reads that Task's projection and the existing
+  `GET .../agent-execution/check` when it opens and explains any refusal (agent limit, provider not
+  ready, Sessions disabled, a step no agent may do) before submit, as it does on the Task page today.
+  Two shared causes are known on the Overview without a new read and show once in NOW, never per row:
+  the checkout blocker (`git.waits.runWithAgent`) and an unknown outcome (`activeWorks`
+  `outcome-unknown`): then every Next row's Run with agent is disabled with "Waits until ‹subject›'s
+  outcome is known" and there is no primary. Missing provider or model is not a cause: the dialog
+  resolves it.
 - **SD6. Phase-bar segment state is declared position** relative to the current step, the same
   semantics as today's "Step N of M" outline (definition position, not progress). On a branching
   workflow a skipped step can show as done (§12, R5).
@@ -138,24 +145,24 @@ Status: **exists**, **partial** or **missing**, at `c80e734dc`. Paths are repo-r
 
 ### 3.1 Contract gaps G1–G9
 
-| Gap                                    | Status                                | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Consequence                                                                                                                                              |
-| -------------------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| G1 Last completed across spec + Tasks  | **partial**                           | Per-subject `GET .../workflow/history` (`specflow-engine/src/workflow/agent/history/workflow.ts`, max 200). The workspace `tasks` contribution already holds one Engine reading with every run (`readExecution` `tasks: 'all'`, `operations/execution-read.ts:153-187`; `features/tasks/workspace/engine-contribution.ts:131-201`). The attempt record has step, actor (agent `details.sessionId` / person `actorId`), outcome, `endedAt`, confirmation (`packages/workflow/src/execution/run.ts:42-125`). | Missing only as a composed list. It is composed from the reading the workspace already holds, with no extra read: B1.                                    |
-| G2 Work rows with commands             | **partial**                           | `activeWorks` (state, needsOwner, actor, activityAt, sessionId) from the same reading (`tasks/workspace/active-works.ts`). The reading has every Task's `ActionProjection`. Runtime agent facts are judged per subject (`agent-execution/step-execution/operation.ts:502-565`, `availability.ts:132`). No `nextWork` list. No per-row command availability.                                                                                                                                                | Missing: next work (ordered, capped, counted) and row command availability: B2.                                                                          |
-| G2a–d                                  | **missing, out of scope**             | No Overview answer, no provider-neutral resume (#218), no unknown-outcome decision, no bulk Stop.                                                                                                                                                                                                                                                                                                                                                                                                          | Navigation only, as today (§1).                                                                                                                          |
-| G3 Workflow definition with step kinds | **partial**                           | Spec projection `outline` = stepCount/current/next/tasksStep only (`specflow-contracts/src/workflow/projection.ts:1293-1314`). `WorkflowStep.kind` exists for the next step only. The Task read carries its definition's steps and transitions without `kind` (`specflow-contracts/src/tasks/task-read.ts:231-237`). No Specification definition read. A wait step has exactly one `tasks-finished` transition (`definitions/workflow-rules.ts:64-92`).                                                    | Phases need outline steps with kind (B3a). The inspector needs one definition shape for both subjects (B3b). Visited path: existing `/workflow/history`. |
-| G4 Checkout blocker for agent starts   | **exists**                            | `GET /api/specs/:specId/git` → `waits.runWithAgent` and `files[]` with kind (`specflow-contracts/src/documents/checkout-git.ts:66-92`), used by `RepositoryBlock` `blockerLine`.                                                                                                                                                                                                                                                                                                                           | Frontend only: the NOW blocker shows when `waits.runWithAgent` is true. "Commit changes…" opens the real Commit panel.                                   |
-| G5 Ad hoc Session → Task association   | **partial; not needed**               | Creation-time association exists: `POST /api/specs/:specId/sessions` accepts `taskIds` (`specflow-contracts/src/sessions/associations.ts:32-34`). Attaching an existing Session later: missing.                                                                                                                                                                                                                                                                                                            | New Session from the Task screen passes `taskIds: [taskId]`. Attaching later stays out of scope.                                                         |
-| G6 Meaningful activity order           | **missing** (incidental field exists) | `updated_at` moves on every non-telemetry change (`sessions/persistence/worker.ts:201-208`), including rename/archive/unarchive (`session-management.ts:104-113`). The list orders by `a.created_seq` under a `specId` filter, served by `session_associations_spec(spec, created_seq)` (`catalogue.ts:121-150`, `schema.ts:76`). The workspace scan also produces the Activity history's "Session started" events from the same 100 rows (`session-associations/workspace/contribution.ts:271-360`).      | B4 (sections and the full Sessions page; §7). The Activity history keeps created order.                                                                  |
-| G7 Task scope authority                | **missing** (direction decided)       | Brief inlines summary, never names task.md (`agent-execution/brief/render.ts:999-1008`). An explicit context is used as is (`task-policy.ts:45-52`). A Task-subject attempt holds `documents.save` / `documents.classify` on its own Task (`agent/scope/scope.ts:101-109`). A direct file edit is refused only by the finish-time attribution (`agent/boundary/attribution.ts:320-385`, called from `agent/boundary/index.ts:206,241`).                                                                    | §6 R1–R3 (decided, B5). Protection and readiness: [proposal](task-scope-proposal.md), U6, U7.                                                            |
-| G8 Launch progress stages              | **exists (client)**                   | `tasks/execution/agent/agentStartProgress.ts` (checking → recording → opening-session → starting-agent), `startedSessionIntent`.                                                                                                                                                                                                                                                                                                                                                                           | Frontend only (F5): the row follows the in-flight start, not the dialog.                                                                                 |
-| G9 Checkout hold per row               | **partial**                           | `checkoutHold` on one subject's projection. `activeWorks` `outcome-unknown`. Runtime `busy` facts with `holder-outcome-unknown` (`availability.ts:15-75`).                                                                                                                                                                                                                                                                                                                                                 | Part of B2: row availability carries the hold, so the UI never guesses which rows an unknown outcome blocks.                                             |
+| Gap                                    | Status                                | Evidence                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | Consequence                                                                                                                                                                                                                                           |
+| -------------------------------------- | ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| G1 Last completed across spec + Tasks  | **partial**                           | Per-subject `GET .../workflow/history` (`specflow-engine/src/workflow/agent/history/workflow.ts`, max 200). The workspace `tasks` contribution already holds one Engine reading with every run (`readExecution` `tasks: 'all'`, `operations/execution-read.ts:153-187`; `features/tasks/workspace/engine-contribution.ts:131-201`). The attempt record has step, actor (agent `details.sessionId` / person `actorId`), outcome, `endedAt`, confirmation (`packages/workflow/src/execution/run.ts:42-125`). | Missing only as a composed list. Composed from the reading the workspace already holds, no extra read: B1. The Task screen uses its existing `/workflow/history`.                                                                                     |
+| G2 Work rows with commands             | **partial**                           | `activeWorks` (state, needsOwner, actor, activityAt, sessionId) from the same reading (`tasks/workspace/active-works.ts`). The reading has every Task's `ActionProjection`. Runtime agent facts are judged per subject (`agent-execution/step-execution/operation.ts:502-565`, `availability.ts:132`). No `nextWork` list. No per-row command availability.                                                                                                                                                | Next is composed in the UI from the Tasks list read the Overview already makes (row `facts`: `position`, `startable`, `definitionChanged`, in Tasks page order) and B1. Row commands follow `activeWorks` states. No backend change (§4 "Not added"). |
+| G2a–d                                  | **missing, out of scope**             | No Overview answer, no provider-neutral resume (#218), no unknown-outcome decision, no bulk Stop.                                                                                                                                                                                                                                                                                                                                                                                                          | Navigation only, as today (§1).                                                                                                                                                                                                                       |
+| G3 Workflow definition with step kinds | **partial**                           | Spec projection `outline` = stepCount/current/next/tasksStep only (`specflow-contracts/src/workflow/projection.ts:1293-1314`). `WorkflowStep.kind` exists for the next step only. The Task read carries its definition's steps and transitions without `kind` (`specflow-contracts/src/tasks/task-read.ts:231-237`). No Specification definition read. A wait step has exactly one `tasks-finished` transition (`definitions/workflow-rules.ts:64-92`).                                                    | Phases need outline steps with kind (B3). The Specification inspector lists `outline.steps`; the Task inspector keeps the Task read's definition section. Visited path: existing `/workflow/history`.                                                 |
+| G4 Checkout blocker for agent starts   | **exists**                            | `GET /api/specs/:specId/git` → `waits.runWithAgent` and `files[]` with kind (`specflow-contracts/src/documents/checkout-git.ts:66-92`), used by `RepositoryBlock` `blockerLine`.                                                                                                                                                                                                                                                                                                                           | Frontend only: the NOW blocker shows when `waits.runWithAgent` is true. "Commit changes…" opens the real Commit panel.                                                                                                                                |
+| G5 Ad hoc Session → Task association   | **partial; not needed**               | Creation-time association exists: `POST /api/specs/:specId/sessions` accepts `taskIds` (`specflow-contracts/src/sessions/associations.ts:32-34`). Attaching an existing Session later: missing.                                                                                                                                                                                                                                                                                                            | New Session from the Task screen passes `taskIds: [taskId]`. Attaching later stays out of scope.                                                                                                                                                      |
+| G6 Meaningful activity order           | **missing** (incidental field exists) | `updated_at` moves on every non-telemetry change (`sessions/persistence/worker.ts:201-208`), including rename/archive/unarchive (`session-management.ts:104-113`). The list orders by `a.created_seq` under a `specId` filter, served by `session_associations_spec(spec, created_seq)` (`catalogue.ts:121-150`, `schema.ts:76`). The workspace scan also produces the Activity history's "Session started" events from the same 100 rows (`session-associations/workspace/contribution.ts:271-360`).      | B4 (sections and the full Sessions page; §7). The Activity history keeps created order.                                                                                                                                                               |
+| G7 Task scope authority                | **missing** (direction decided)       | Brief inlines summary, never names task.md (`agent-execution/brief/render.ts:999-1008`). An explicit context is used as is (`task-policy.ts:45-52`). A Task-subject attempt holds `documents.save` / `documents.classify` on its own Task (`agent/scope/scope.ts:101-109`). A direct file edit is refused only by the finish-time attribution (`agent/boundary/attribution.ts:320-385`, called from `agent/boundary/index.ts:206,241`).                                                                    | Out of scope (moved to issues). This spec only shows task.md (§6).                                                                                                                                                                                    |
+| G8 Launch progress stages              | **exists (client)**                   | `tasks/execution/agent/agentStartProgress.ts` (checking → recording → opening-session → starting-agent), `startedSessionIntent`.                                                                                                                                                                                                                                                                                                                                                                           | Frontend only (F5): the row follows the in-flight start, not the dialog.                                                                                                                                                                              |
+| G9 Checkout hold per row               | **partial**                           | `checkoutHold` on one subject's projection. `activeWorks` `outcome-unknown`. Runtime `busy` facts with `holder-outcome-unknown` (`availability.ts:15-75`).                                                                                                                                                                                                                                                                                                                                                 | Not added: an unknown outcome holds the whole checkout for agent starts, so NOW disables every agent start while any `activeWorks` row is `outcome-unknown`; the operation re-judges.                                                                 |
 
 ### 3.2 Frontend items F1–F8 and implementation notes
 
 | Item                                                     | Status                                                                                                                                                                                                                                                                                         |
 | -------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| F1 NOW grouping, O6 order and cap, primary rule          | Missing in production; consumes B2. Order and cap come from the Runtime; the grouping, merge order (§5.4) and primary rule are one presentation function.                                                                                                                                      |
+| F1 NOW grouping, O6 order and cap, primary rule          | Missing in production. Composed from existing reads and B1 (§4 "Not added"); the grouping, Next order and cap, merge order (§5.4) and primary rule are one presentation function.                                                                                                              |
 | F2 Task Sessions via `GET /api/sessions?specId=&taskId=` | Endpoint exists (`sessions/http/list.ts:36-70`), unused by any Task screen. With activity order: B4. The Sessions page has no Task filter yet (Q6).                                                                                                                                            |
 | F3 Workflow inspector / Activity history as a screen     | Missing (inspector). Secondary push stack exists (`AppWorkspace`, interaction-model "Narrow").                                                                                                                                                                                                 |
 | F4 One row / Last completed component                    | Missing. `NowExecutor`'s content moves into the row (design §10). The same row function serves Task rows, Task step rows and Specification step rows (§5.3).                                                                                                                                   |
@@ -176,6 +183,17 @@ Status: **exists**, **partial** or **missing**, at `c80e734dc`. Paths are repo-r
 
 ## 4. Backend contract changes
 
+Only read contracts and projections change (boundary above). Each change states whether it is
+**strictly necessary** to render the accepted mock and why. B2 and B5 of the earlier revision are
+removed (see "Not added" at the end of this section); the numbering of B1, B3 and B4 is kept so that
+earlier review notes still match.
+
+| Change                          | Strictly necessary for the mock? | Why                                                                                                                                                                                             |
+| ------------------------------- | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| B1 `recentResults` in workspace | **Yes**                          | Last completed spans the Specification and all its Tasks. No existing read gives that without one history read per Task; the workspace already holds every run in one reading.                  |
+| B3 `outline.steps` with `kind`  | **Yes**                          | The phase bar (O4 = D) needs every step's kind and position, and the Specification inspector lists the steps. No Specification read carries them (`outline` has only `stepCount`/current/next). |
+| B4 Session `activity_at` order  | **No** (owner decision Q5)       | The mock renders with today's order. Kept as an independent unit (U5) because the owner decided it; nothing else waits for it.                                                                  |
+
 Exact schemas belong in the reference docs and the contract code (§8). This section fixes the
 semantics, the owner, the bounds and the acceptance. All new reads are **read-only and lock-free**,
 add **no Engine snapshot read** to the Overview refresh beyond the budget in §4.6, do **no per-Task
@@ -189,10 +207,9 @@ logic in memory).
   at most 10 items, composed by the Engine function from the reading the `tasks` section already
   holds (the Specification's run and every readable Task's run). No extra read. NOW and Last
   completed therefore come from one reading and never disagree.
-- **Task screen:** `GET /api/specs/:specId/tasks/:taskId/workflow/results?limit=<n>` (default 10, at
-  most 20), the same function filtered to that Task. `spec.view`. `Cache-Control: no-store`. Errors:
-  the typed `WorkflowError` codes of the existing workflow routes. It costs one snapshot read and
-  replaces nothing the Task screen polls today (§4.6).
+- **Task screen: no new route.** The Task's Last completed comes from the existing
+  `GET .../tasks/:taskId/workflow/history`, with the same record rule below applied by one UI
+  presentation function. Shared test fixtures keep the two applications of the rule identical.
 - **Which records count:** an attempt of a **work** step that ended with outcome `transition`,
   whose confirmation is absent, `confirmed` or `rejected`. Excluded:
   - pending confirmation (it is a NOW row);
@@ -213,99 +230,31 @@ logic in memory).
   - actor: agent (provider, model and their titles, effort) or person (`actorId`);
   - `sessionId` for an agent attempt;
   - `hasFeedback` (the outcome's feedback, or a rejection's).
-- **Commit (optional):** the item MAY carry the attempt commit (short sha) when the journal is read
-  for the returned items only. If that bound cannot be kept cheaply, omit the field.
 - **Authorization:** Session references follow `authorizeSessionReferences`
   (`specs/workspace/authorize-projection.ts`), extended to `recentResults`. An unreadable Session is
   omitted from the item; the item stays, without a Session link.
 - **Acceptance:**
   - Engine unit tests over a memory store: Specification and Tasks interleaved; manual completion
     (person actor, no session); confirmed and rejected results ordered by decision time; pending
-    excluded; equal timestamps resolved deterministically; Task filter; limit and `hasMore`;
-    definition changed.
+    excluded; equal timestamps resolved deterministically; limit and `hasMore`; definition changed.
   - Runtime tests: the workspace field is filled from the existing reading (no additional store
-    read, §4.6 guard); the Task route's 403/404 and Session redaction.
+    read, §4.6 guard); Session redaction.
+  - UI test: the Task screen's rule over a history response matches the Engine fixtures.
 
-### B2. Next work and row command availability (G2, G9)
+### B3. Workflow outline step kinds (G3)
 
-- **Owner:** Runtime tasks workspace contribution (`features/tasks/workspace/engine-contribution.ts`)
-  composing the existing single Engine reading. Agent judgement reuses `withRuntimeReasons`
-  (`agent-execution/step-execution/availability.ts`). The decision point for availability stays the
-  Engine projection plus that one Runtime judgement. Nothing is re-derived in the UI.
-- **`sections.tasks.data.nextWork`** (new): `{ items, total, continuations }`.
-  - Eligible: a readable, approved Task with `facts.startable` (position `ready`, or `not-started`
-    with no start blocker), not definition-changed.
-  - `kind: continuation` when the Task's run exists and is `ready` at a step. `kind: fresh` when not
-    started. `reason` for a continuation: `changes-requested` when the Task projection's hand-off is
-    a `fail` result or a return (this covers a rejected result), else `next-step`. Both Task workflow
-    transitions to the next step are `continuation: auto`, so continuations mainly appear when the
-    automatic start was refused or the owner works manually.
-  - Order (Q1 = A): continuations first, then fresh, each in the **Tasks page's order** for its
-    group, by reusing that comparator (`presentation/importance.ts` `byImportance`, then id). No
-    new prioritisation and no new data.
-  - `items` holds at most 3. `total` counts every eligible Task. `continuations` counts the eligible
-    continuations.
-  - Each item: task id and title; step id and title; `kind`, `reason`; `since` (the hand-off time
-    for a continuation, absent for fresh); `human` (the step accepts a person); `agent`: available
-    (with `providerRequired` / `modelRequired`) or unavailable with the existing `reason` / `cause` /
-    `detail` / `holder`. The Runtime reasons are applied, except that the baseline stays unchecked
-    and no Session reuse options are included: the dialog and `GET .../agent-execution/check` judge
-    those, as today.
-- **`activeWorks[].commands`** (new):
-  - **Shape:** availability per command the row may show (design §5): `finish` (owner-working),
-    `stop` (working, waiting-for-owner), `resume` (Continue) and `takeOver` (interrupted). Each is
-    `{ available: true }` or `{ available: false, reason }`, with the existing projection reason
-    codes (for example `checkout-busy` with `holder-outcome-unknown`, `attempt-commit`,
-    `attempt-outcome-unknown`).
-  - **Sources:** `finish` from the Task's `actions.finish` in the reading plus the Runtime hold.
-    `resume` and `takeOver` from the same Runtime judgement the Task projection's `agentAttempt`
-    uses.
-  - **Bound:** the judgement is bounded by the number of open attempts, which the read already
-    visits for their Turn state.
-- **On-hold rows** come from the existing attention items `on-hold-blocking` / `task-escalated`
-  with their existing `action` / `secondaryAction` (`resume-task`, `cancel-task`). No new field. A
-  hold that blocks nothing is not attention. It stays visible in the Tasks list and in the progress
-  line ("N on hold"), not in NOW.
-- **Specification's own attempt** is not an `activeWorks` row. Its states come from the
-  Specification projection (§5.3, M3), which the Overview already reads.
-- **Shared facts and bounds:** sessions-enabled, the busy writer, agent slots and provider readiness
-  are read once per request, memoized per provider. At most 3 next items. No Engine read per Task.
-- **Writes are unchanged:** a row command opens the same dialog or calls the same operation as the
-  Task page. The dialog reads that one Task's projection when it opens (one read per user action)
-  and sends the expected step and attempt. A stale availability is refused by the Engine or Runtime
-  with its existing typed error, which the dialog shows.
-- **Authorization:** the workspace is `spec.view`. Commands for a caller without `spec.manage`
-  behave as today's NOW does. No new permission mechanism.
-- **Acceptance:**
-  - Runtime unit tests on `workspaceTasksOf`: continuations before fresh; cap 3 with `total`;
-    unknown outcome on one Task makes every other row's agent start and `finish` unavailable with
-    the hold reason; provider not ready; agent limit; provider/model required stays available;
-    definition-changed excluded; the ordering comparator is the Tasks page's (Q1 = A).
-  - The §4.6 guard: one Engine reading per workspace request, whatever the Task count (#333).
-
-### B3. Workflow outline phases and definition read (G3)
-
-- **B3a, outline steps (Engine, `operations/outline.ts`; projection `outline`).**
-  - `WorkflowOutline` gains `steps`: every declared step, in declared order, with id, title, `kind`
-    (`work` | `wait`), `position` and `phase` (`preparation` | `execution` | `finish`).
-  - The execution phase is the wait step. Steps declared before it are Preparation, after it Finish.
-  - `phase` is present only when the definition declares exactly one wait step. Otherwise it is
-    absent and the UI falls back (O4). Never derived from names or indexes.
-  - Specification projection only. The Task projection keeps no outline (intentional today).
-  - Acceptance: Engine tests (one wait, none, two), and a contract test.
-- **B3b, one definition shape for both inspectors.**
-  - `GET /api/specs/:specId/workflow/definition` and `.../tasks/:taskId/workflow/definition`
-    (Runtime route subject loop, `routes.ts`). `spec.view`. Read on demand when the inspector opens,
-    never polled.
-  - Returns the pinned definition, or the one a first start would pin: workflow id, title, version,
-    revision, description; steps in declared order with id, title, kind, purpose, executors; per step
-    the transitions (id, label, result, target step and title or terminal outcome, `on` for a wait
-    transition, automatic continuation); the declared returns.
-  - Definition changed or missing: the existing typed refusal.
-  - Both inspectors use this route. The Task screen stops using `sections.work.definition` for the
-    inspector; the Task read keeps that section for its other consumers, unchanged. The visited path
-    is the existing `/workflow/history`, attempts in sequence order.
-  - Acceptance: route tests for both subjects; contract test.
+- **Engine** (`operations/outline.ts`; Specification projection `outline`). `WorkflowOutline` gains
+  `steps`: every declared step in declared order, with id, title, `kind` (`work` | `wait`) and
+  `position`. That is all: no `phase` field and no new route.
+- **UI derivation (presentation):** when exactly one step has `kind: wait`, steps before it are
+  Preparation, the wait step is Execution, steps after it are Finish. Otherwise the O4 fallback.
+  Never derived from names.
+- **Inspector:** the Specification inspector lists `outline.steps`; the current step's purpose, its
+  available transitions and Return come from the existing projection (`position`, `actions`), and the
+  path so far from the existing `/workflow/history`. The Task inspector uses the Task read's existing
+  definition section. No `/workflow/definition` route.
+- The Task projection keeps no outline (intentional today).
+- **Acceptance:** Engine tests (one wait step, none, two), a contract test.
 
 ### B4. Session activity order (G6, Q5 = B; §7)
 
@@ -359,35 +308,47 @@ nothing else depends on it.
     not repeated and is first on a fresh first page; a cursor of the other order is refused; Task and
     archived filters; authorization within the budget.
 
-### B5. Task scope for agents, decided part (G7; §6 R2, R3)
+### Not added (composed from existing reads instead)
 
-- **Owner:** Engine (context rule), Runtime (brief), canonical instructions.
-- **Contract points:**
-  1. Effective context always starts with the Task's main document (§6 R2).
-  2. Brief `task` section names task.md as the scope (§6 R3).
-- Protection (former contract points 2–4) and readiness are not here: they wait for the
-  [proposal](task-scope-proposal.md) (§6 R4, R5).
-- **Acceptance:** in §6.
+- **Next work (former B2 `nextWork`).** Composed in the UI from the Tasks list read the Overview
+  already makes for its Tasks section (`GET /api/specs/:specId/tasks`): eligible rows have
+  `facts.startable` and not `facts.definitionChanged`; `facts.position.state: ready` is a
+  continuation, `not-started` is fresh; continuations first, then fresh, each in the list's order,
+  which is the Tasks page's order (Q1 = A by construction). At most 3; the count is the number of
+  eligible rows. "Changes requested · since …" comes from that Task's newest B1 item when it is a
+  `fail` result or a rejection. Run with agent opens the existing dialog (SD5).
+- **Row command availability (former `activeWorks[].commands`).** Commands follow the existing
+  `activeWorks` state (design §5): `working` → Stop; `owner-working` → Finish ‹step›…;
+  `interrupted` → Resume agent and Take over…; `outcome-unknown` → Check outcome; plus the
+  unknown-outcome rule of SD5. The operations and dialogs re-judge and show their existing typed
+  refusal if the state moved on.
+- **Task results route, definition route (former B1 Task route, B3b).** Existing history and Task
+  read are enough (B1, B3).
+- **Task scope for agents (former B5).** Out of scope (moved to an issue).
 
 ### 4.6 Refresh budget
 
 Every read the two screens make, and when. "Snapshot" = an Engine `store.read` of the Specification.
 
-| Screen   | Read                                                       | When                                                                                                                           | Snapshots   |
-| -------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ | ----------- |
-| Overview | workspace (`tasks` incl. `nextWork`, `recentResults`, ...) | 10 s while visible (unchanged), focus, after a write                                                                           | 1           |
-| Overview | Specification workflow actions (projection, `outline`)     | 10 s while visible (unchanged), focus, after a write                                                                           | 1           |
-| Overview | Tasks list `GET /api/specs/:specId/tasks` (full list)      | **not polled**: on mount, on focus, and whenever the workspace `tasks.groups` change (task id → group, status, attention mark) | 1 when read |
-| Overview | git state                                                  | 20 s (unchanged), focus                                                                                                        | 0           |
-| Overview | definition                                                 | only when the inspector opens                                                                                                  | 1 when read |
-| Task     | Task read, Task workflow actions                           | as today                                                                                                                       | as today    |
-| Task     | Task results `.../workflow/results`                        | on mount, focus, and when the Task projection's position or hand-off changes                                                   | 1 when read |
-| Task     | Task Sessions `?taskId&order=activity&limit=10` (B4)       | on mount, focus, after creating a Session; not polled                                                                          | 0           |
+| Screen   | Read                                                               | When                                                                                                                           | Snapshots   |
+| -------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ | ----------- |
+| Overview | workspace (`tasks` incl. `recentResults`, ...)                     | 10 s while visible (unchanged), focus, after a write                                                                           | 1           |
+| Overview | Specification workflow actions (projection, `outline`)             | 10 s while visible (unchanged), focus, after a write                                                                           | 1           |
+| Overview | Tasks list `GET /api/specs/:specId/tasks` (Tasks, Next)            | **not polled**: on mount, on focus, and whenever the workspace `tasks.groups` change (task id → group, status, attention mark) | 1 when read |
+| Overview | git state                                                          | 20 s (unchanged), focus                                                                                                        | 0           |
+| Task     | Task read, Task workflow actions                                   | as today                                                                                                                       | as today    |
+| Task     | Task history `.../workflow/history` (existing route)               | on mount, focus, and when the Task projection's position or hand-off changes                                                   | 1 when read |
+| Task     | Task Sessions `?specId&taskId&limit=10` (`order=activity` with U5) | on mount, focus, after creating a Session; not polled                                                                          | 0           |
 
 Per 10 s Overview refresh: **2 snapshot reads, unchanged from today**. A Runtime test guards the
-workspace at one Engine reading regardless of Task count. The Overview Tasks section MAY render from
-the workspace `groups` instead of the Tasks list read if the implementation proves the rows identical
-(same projection); then the extra read disappears.
+workspace at one Engine reading regardless of Task count. The inspector adds no read (B3).
+
+**Consistency.** NOW's Next rows and the Tasks section come from the same Tasks list read, so they
+never disagree. A Task becoming startable, starting or finishing changes its group or status line in
+the polled workspace `tasks.groups`, which triggers the Tasks list refetch in the same refresh. A
+command started from a row is always re-judged by its operation, so a briefly stale row can only
+lead to the existing typed refusal, never to a wrong write. The workspace `groups` carry no row
+`facts`, so they cannot replace the Tasks list read.
 
 ## 5. UI behavior (observable acceptance)
 
@@ -427,7 +388,7 @@ unchanged (`design-system.implementation.theming`).
     up while open, `aria-expanded`). It expands in place to task.md rendered as markdown with a
     small "task.md" caption.
   - Baseline task.md (the existing `contentState: baseline`) shows "Initial content only" with the
-    edit action. "Use as scope" is added only by U7, after the proposal is accepted.
+    edit action. Nothing else: no new action, permission or validation.
   - The row depends on no Engine change: it reads task.md and its content state as the Task read
     already returns them.
   - The pencil opens the existing Secondary editor. A refusal (busy agent Turn, archived) is
@@ -442,7 +403,7 @@ unchanged (`design-system.implementation.theming`).
   - The ⋯ menu's items move: Return goes to the inspector; Workflow history to the page header's
     history action; step id and revision to Details (Specification) and the inspector header.
 - **Progress, Specification only (O4 = D):**
-  - Shown when `outline.current` and `outline.steps[].phase` are present.
+  - Shown when `outline.current` is present and `outline.steps` has exactly one `wait` step (B3).
   - Preparation steps are short segments: done ones green, the current one blue. Execution is one
     wide segment. Finish steps are short segments with the empty track until current.
   - Labels Preparation / Execution / Finish. Widths are emphasis only.
@@ -456,8 +417,9 @@ unchanged (`design-system.implementation.theming`).
 - **Groups:** Needs you, In progress, Next, in that order. An empty group never renders.
 - **Row sources, one row function** for every subject:
   - **Specification at the wait step:** Task rows from `activeWorks`, the attention items (§5.4)
-    and `nextWork`. The title opens Task Overview. "All ready tasks ›" on the Next label line links
-    the Tasks page filtered to Ready when `total > items.length`. The Next count is `nextWork.total`.
+    and the Next rows composed from the Tasks list (§4 "Not added"). The title opens Task Overview.
+    "All ready tasks ›" on the Next label line links the Tasks page filtered to Ready when more than
+    3 rows are eligible. The Next count is the number of eligible rows.
   - **Specification at an ordinary step, and at acceptance:** the Specification's own step rows from
     the Specification projection (`position`, `agentAttempt`, `actions.start/finish/confirm/reject`,
     `attemptCommit`, `checkoutHold`), with the **same row function and commands as the Task screen's
@@ -485,18 +447,18 @@ step" = the Specification's own attempt on an ordinary step or acceptance.
 
 | State (idea §5)                        | Facts source (Task rows / Task screen)                                   | Facts source (Spec step)                                              | Group / content                                                                                                                                                                                                                         |
 | -------------------------------------- | ------------------------------------------------------------------------ | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Draft / not started / ready            | Task projection `position` / `next`; `nextWork`                          | Spec projection `position` `not-started` / `ready`, `next`            | Next. Run with agent primary when `agent` is available, Start myself secondary (Task screen, Spec step). Draft Task: lifecycle Approve as today.                                                                                        |
+| Draft / not started / ready            | Task projection `position` / `next`; Tasks list `facts` (Next rows)      | Spec projection `position` `not-started` / `ready`, `next`            | Next. Run with agent primary when `agent` is available, Start myself secondary (Task screen, Spec step). Draft Task: lifecycle Approve as today.                                                                                        |
 | Missing default, manual available      | `agent.kind: available` with `providerRequired` / `modelRequired`        | same on the Spec projection                                           | Run with agent enabled. The `AgentStartDialog` asks for the choice. No warning on the Overview.                                                                                                                                         |
 | Creating session / starting            | client start operation (G8)                                              | same                                                                  | The row shows "Creating session…" and a disabled "Starting…" from start until the operation settles and the next read shows the attempt. Closing the dialog keeps it. No second launch.                                                 |
 | Agent working / stopping               | `activeWorks` `working` / `stopping`; Task `agentAttempt`                | `agentAttempt` turn state                                             | In progress, with executor line and "since". Open session and Stop agent (direct, no confirmation, as today). Stopping: Open session only.                                                                                              |
 | Owner working                          | `activeWorks` `owner-working`; Task `actions.finish`                     | `position` active with a person; `actions.finish`                     | In progress, "You're working on it". Finish ‹step›… (`FinishStepDialog`). Not Needs you.                                                                                                                                                |
 | Waiting for answer                     | `activeWorks` `waiting-for-owner`                                        | `agentAttempt` owner wait                                             | Needs you. The question. Answer the question (Nav → Session), Stop agent.                                                                                                                                                               |
 | Confirmation required                  | `activeWorks` `awaiting-confirmation`; Task `actions.confirm` / `reject` | `actions.confirm` / `reject`; `agentAttempt` proposal                 | Needs you. The proposed result and its next transition (step or end, from the existing `agentAttempt` proposal facts). Task screen and Spec step: Confirm, Reject…. Spec Task row: Review result (Nav → Task).                          |
-| Changes requested                      | `nextWork` continuation `changes-requested`                              | Spec `position` ready after a `fail` hand-off or return               | Next, ahead of fresh starts. "Changes requested" with View feedback. Run with agent.                                                                                                                                                    |
-| Interrupted / failed                   | `activeWorks` `interrupted`; `commands.resume` / `takeOver`              | `agentAttempt` interrupted; `continue` option; take-over availability | Needs you. Its known cause (the existing `agentAttempt` facts: turn ended without a result, Session missing, quota, refusal) and Resume agent (Continue), Take over… (`TakeOverDialog`), each only while available.                     |
-| Unknown outcome                        | `activeWorks` `outcome-unknown`; B2 holds                                | `agentAttempt` unknown; `checkoutHold`                                | Needs you. Check outcome (`managedSessionsApi.reconcile`), Open session. **No primary on the page.** Other rows show "Waits until ‹subject›'s outcome is known" from their unavailable availability.                                    |
+| Changes requested                      | Tasks list `facts.position` ready + newest B1 item `fail` / rejected     | Spec `position` ready after a `fail` hand-off or return               | Next, ahead of fresh starts. "Changes requested" with View feedback. Run with agent.                                                                                                                                                    |
+| Interrupted / failed                   | `activeWorks` `interrupted`; Task `agentAttempt` (Task screen)           | `agentAttempt` interrupted; `continue` option; take-over availability | Needs you. Its known cause (the existing `agentAttempt` facts: turn ended without a result, Session missing, quota, refusal) and Resume agent (Continue), Take over… (`TakeOverDialog`), each only while available.                     |
+| Unknown outcome                        | `activeWorks` `outcome-unknown`                                          | `agentAttempt` unknown; `checkoutHold`                                | Needs you. Check outcome (`managedSessionsApi.reconcile`), Open session. **No primary on the page.** Every agent start shows "Waits until ‹subject›'s outcome is known" (SD5).                                                          |
 | Attempt commit pending / failed        | Task `attemptCommit`                                                     | `attemptCommit`                                                       | Today's commit-pending note and Retry commit with the operation's error; writes unavailable meanwhile.                                                                                                                                  |
-| Task execution                         | wait position; `nextWork`; `activeWorks`; `taskOverview.stuck`           | —                                                                     | Zero eligible: no Next. Nothing runnable and nothing in progress: say what is awaited (the stuck Tasks or the dependency wait) and what unlocks it. All settled: today's quiet line, and Re-evaluate wait when `attention.waitAttempt`. |
+| Task execution                         | wait position; Next rows; `activeWorks`; `taskOverview.stuck`            | —                                                                     | Zero eligible: no Next. Nothing runnable and nothing in progress: say what is awaited (the stuck Tasks or the dependency wait) and what unlocks it. All settled: today's quiet line, and Re-evaluate wait when `attention.waitAttempt`. |
 | Gate / Git blocker                     | `git.waits`; step gates (`nowActionPlan`)                                | same                                                                  | Checkout blocker note with Commit changes…. Unmet gate: today's "Open ‹document›" main action.                                                                                                                                          |
 | On hold / escalated                    | attention `on-hold-blocking` / `task-escalated`                          | —                                                                     | Needs you. The reason (hold reason), Resume task, Cancel task….                                                                                                                                                                         |
 | Terminal / abandoned                   | Task `position.kind: terminal`                                           | `position.kind: terminal`; `specification.exit`                       | Outcome; Close specification as today; no work groups; Last completed stays.                                                                                                                                                            |
@@ -511,7 +473,8 @@ step" = the Specification's own attempt on an ordinary step or acceptance.
 - **In progress:** the Specification step's own row first, then the remaining `activeWorks` rows in
   their existing order. **Bounded as today:** 4 rows, then "Show N more" (with "(k need you)" when
   relevant) expands in place.
-- **Next:** at most 3, the `nextWork` order (Task rows), or the one Specification step row.
+- **Next:** at most 3, in the order of §4 "Not added" (Task rows), or the one Specification step
+  row.
 
 **Primary rule** (both screens, one function over the ordered rows):
 
@@ -532,20 +495,20 @@ item blocks every way forward for its subject until a person acts (agent and man
 Anything that an available command already resolves is shown with that command, not as an extra
 row. A configuration item that blocks only the agent launch is shown where the launch happens.
 
-| Item kind (workspace `attention`)                                          | Where it goes                                                                                                                                                                | Why                                                                          |
-| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `awaiting-confirmation`                                                    | Needs you (Confirm, Reject…; Spec Task row: Review result) — the §5.4 state row, one row per subject                                                                         | Only the owner decides it.                                                   |
-| `attempt-interrupted`, `attempt-outcome-unknown`                           | Needs you, the §5.4 state rows (no second row for the same attempt)                                                                                                          | Nothing proceeds until a person acts.                                        |
-| `session-input` (attempt or ad hoc Session)                                | Needs you: the question, Answer the question (Nav → Session). An attempt's is the §5.4 "Waiting for answer" row                                                              | A Session waits for a person.                                                |
-| `on-hold-blocking`, `task-escalated`, `tasks-stuck`                        | Needs you: the reason, Resume task / Cancel task… / review the named Tasks (Nav → Tasks page filtered to them)                                                               | Progress waits for a decision.                                               |
-| `task-broken`, `definition-changed`                                        | Needs you: the reason; Confirm definition where the existing flow exists, otherwise Open task                                                                                | The Task cannot proceed at all.                                              |
-| `context-unresolved`, `dependency-unsatisfiable`, `entry-gate-unsatisfied` | Needs you: the reason; Edit context, Edit dependencies, Open ‹document› (existing mappings in `attentionEntries.ts`)                                                         | Start blockers that need a person (Engine definition), for agent and manual. |
-| `type-not-allowed`, `definition-missing`                                   | Needs you: the reason, Open task (no button where no UI flow exists, as today)                                                                                               | No one can start the Task until its type or the project's workflows change.  |
-| `wait-ready-to-settle`                                                     | Needs you: "All tasks settled", Re-evaluate wait (the §5.4 Task execution row)                                                                                               | The run advances only when a person settles it.                              |
-| `wait-transition-missing`                                                  | Needs you: the reason; Workflow › (Return in the inspector when `actions.return` allows it)                                                                                  | The run is stuck by its definition.                                          |
-| `owner-action`, `human-step`                                               | **Not a row.** The step is ready: it is the Next row (Spec step) or a `nextWork` item (Task), with Run with agent or Start myself                                            | The Next row already offers the command; a second row would duplicate it.    |
-| `provider-not-chosen`, `model-missing`, `session-unavailable`              | **Not a row.** The Next row keeps Run with agent available; the `AgentStartDialog` asks for the provider, model or Session                                                   | A missing default is not a blocker of manual start (owner, Q2).              |
-| `archetype-missing`                                                        | **Not a row** when the step accepts a person: the Next row's Run with agent is unavailable with this reason and Start myself remains. Needs you when the step is agent-only. | It blocks only the agent launch unless no person may do the step.            |
+| Item kind (workspace `attention`)                                          | Where it goes                                                                                                                                                      | Why                                                                               |
+| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------- |
+| `awaiting-confirmation`                                                    | Needs you (Confirm, Reject…; Spec Task row: Review result) — the §5.4 state row, one row per subject                                                               | Only the owner decides it.                                                        |
+| `attempt-interrupted`, `attempt-outcome-unknown`                           | Needs you, the §5.4 state rows (no second row for the same attempt)                                                                                                | Nothing proceeds until a person acts.                                             |
+| `session-input` (attempt or ad hoc Session)                                | Needs you: the question, Answer the question (Nav → Session). An attempt's is the §5.4 "Waiting for answer" row                                                    | A Session waits for a person.                                                     |
+| `on-hold-blocking`, `task-escalated`, `tasks-stuck`                        | Needs you: the reason, Resume task / Cancel task… / review the named Tasks (Nav → Tasks page filtered to them)                                                     | Progress waits for a decision.                                                    |
+| `task-broken`, `definition-changed`                                        | Needs you: the reason; Confirm definition where the existing flow exists, otherwise Open task                                                                      | The Task cannot proceed at all.                                                   |
+| `context-unresolved`, `dependency-unsatisfiable`, `entry-gate-unsatisfied` | Needs you: the reason; Edit context, Edit dependencies, Open ‹document› (existing mappings in `attentionEntries.ts`)                                               | Start blockers that need a person (Engine definition), for agent and manual.      |
+| `type-not-allowed`, `definition-missing`                                   | Needs you: the reason, Open task (no button where no UI flow exists, as today)                                                                                     | No one can start the Task until its type or the project's workflows change.       |
+| `wait-ready-to-settle`                                                     | Needs you: "All tasks settled", Re-evaluate wait (the §5.4 Task execution row)                                                                                     | The run advances only when a person settles it.                                   |
+| `wait-transition-missing`                                                  | Needs you: the reason; Workflow › (Return in the inspector when `actions.return` allows it)                                                                        | The run is stuck by its definition.                                               |
+| `owner-action`, `human-step`                                               | **Not a row.** The step is ready: it is the Next row (Spec step) or an eligible Task's Next row, with Run with agent or Start myself                               | The Next row already offers the command; a second row would duplicate it.         |
+| `provider-not-chosen`, `model-missing`, `session-unavailable`              | **Not a row.** The Next row keeps Run with agent available; the `AgentStartDialog` asks for the provider, model or Session                                         | A missing default is not a blocker of manual start (owner, Q2).                   |
+| `archetype-missing`                                                        | **Not a row.** The start dialog explains it when Run with agent opens; the Task keeps its attention mark in the Tasks list; Start myself stays on the Task screen. | A configuration problem of the agent launch; it belongs where the launch happens. |
 
 - Every kind keeps its existing action mapping (`attentionEntries.ts`). Actions with no UI flow
   (project settings, configure archetype) show their reason with no button, as today.
@@ -645,62 +608,25 @@ failures, one story per attention item kind of §5.4a (a Needs you row, or the N
 into), the forbidden and unreadable `tasks` and `sessions` sections, and the Sessions page with the
 Task filter.
 
-## 6. Task scope (O5)
+## 6. Task scope (O5): direct access to task.md only
 
-R1 needs no Engine change. R2 and R3 are the owner's O5 consequences (idea, owner decisions) and form
-unit U2. R4 and R5 wait for the owner's acceptance of the [proposal](task-scope-proposal.md) (units
-U6, U7). No Overview unit depends on R2–R5.
+Presentation only. No Engine, permission, validation or creation change.
 
-**R1. Presentation.** The Task screen shows the summary (SD2) and the Task scope row (§5.2). The
-production "Always first" label stays; R2 makes it true for every Task (until U2 lands it is true
-for default contexts, as today).
-
-**R2. Context guarantee.** The effective context of every Task starts with its main document
-(`task.md`, the `task` document, `TASK_MAIN_DOCUMENT`), required.
-
-- An explicit list without it gets it prepended. A list naming it elsewhere has it moved first,
-  `required: true`.
-- One Engine function (`task-policy.ts` `effectiveContextOf`) is the only decision point. Task
-  create and edit store explicit lists normalized by the same function. Lists stored before are
-  normalized on read.
-- Context issue indexes refer to the effective list, as today.
-- The context editor shows task.md first and cannot remove or move it.
-- Acceptance: Engine tests (missing, elsewhere, default, `required: false` input), and a UI test for
-  the label and the locked entry.
-
-**R3. Brief.** The `task` section of a Task step's brief (`agent-execution/brief/render.ts`):
-
-- names task.md as **the Task's scope**, with its path, revision and content state, read first;
-- keeps the summary as a one-line label;
-- says so when task.md holds only its initial content;
-- says where results and execution notes go (another Task document, or an agent note). Whether
-  task.md is read-only or editable in this step is added by U6 (proposal).
-
-The breakdown brief's finish help and the canonical task-planner instruction
-(`.nevo/agents/instructions/task-decomposition.md`) say: summary = one line; scope, acceptance
-criteria and out of scope go in task.md, through `tasks create --content-file` or
-`specs documents save --task`. Regenerate the provider skills (do not edit them).
-
-Acceptance: brief render tests for the default and explicit context, and for baseline task.md. A
-snapshot of the section text.
-
-**R4. Scope change protection (Q3) — pending owner acceptance of the proposal.** Specified in
-[task-scope-proposal.md](task-scope-proposal.md) §3 (Mechanism A): an explicit per-step permission
-in the workflow definition, enforced at the agent write admission, never derived from archetype or
-profile names. Facts verified there: the broker save is the only path by which a Task's own agent
-changes task.md without the owner's explicit act; direct edits are refused at the agent's finish,
-block later agent starts and can only be committed by the owner. The earlier "changed outside
-SpecFlow" flag and Take over refusal are dropped (not needed, §2.3 of the proposal). Unit U6.
-
-**R5. Scope readiness (Q4) — pending owner acceptance of the proposal.** Specified in the proposal
-§4 (Mechanism B): a workflow gate condition (`content: authored`, gate scope `drafts`) and an
-explicit "accept initial content as scope" operation, separate from R4. The earlier hard-coded
-breakdown finish refusal is dropped. The New task dialog's optional "Task scope" field (sent as the
-existing `document` input) belongs to U7 with the rest of R5. Unit U7.
+- The Task screen shows the summary (SD2) and the **Task scope row** (§5.2): it expands the existing
+  task.md in place, rendered as markdown, and its pencil opens the **existing** document editor in
+  the Secondary, with the existing refusals (busy agent Turn, archived) explained in place.
+- "Initial content only" is shown from the existing `contentState: baseline` of the Task read.
+- task.md stays the first Documents row (SD3). The production "Always first" context label is
+  unchanged.
+- The agent brief, the Task context rule, agent write permissions, task.md editing rules, breakdown
+  finish conditions and Task creation inputs are unchanged. Those topics are in separate issues
+  (see "Scope reduction 2026-12-11").
+- Acceptance: UI tests for the row (collapsed, expanded, baseline, editor opens, refusal shown).
 
 ## 7. Session activity ordering (S5, Q5 = B)
 
-**Specified as B4, its own unit (U5).**
+**Specified as B4: an independent unit (U5), off the critical path.** Not strictly necessary for the
+mock (the sections render in today's order); kept because the owner decided it (Q5 = B).
 
 - "Meaningful activity" is defined by the writes that move `activity_at`, all through `emit` with
   the kinds `conversation`, `turn`, `interaction` and `work`:
@@ -725,21 +651,18 @@ Normative docs change with the behaviour, in the same PR. The ideas stay as the 
 | --------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `product.specflow.ui.specification-overview`                    | 1040/320 px rule replacing 1408; region order; NOW grammar for both subjects, groups, order and bounds, Next cap; Last completed; phase bar and fallback; stale (threshold unchanged); full Task list and its refresh; header pattern; Requires attention removed and the attention classification (§5.4a); Activity history unchanged. |
 | `product.specflow.ui.specs-overview`                            | Sort and count unchanged; the row leads with the first item the Overview shows as Needs you (§5.4a).                                                                                                                                                                                                                                    |
-| `product.specflow.ui.workflow-execution`                        | Task page: identity with the Task scope row; shared row grammar; manual start secondary (O1); "Resume task" on a row; Main + Secondary; Task Sessions and Notes; ⋯ items moved; inspector.                                                                                                                                              |
+| `product.specflow.ui.workflow-execution`                        | Task page: identity with the Task scope row (existing task.md, existing editor); shared row grammar; manual start secondary (O1); "Resume task" on a row; Main + Secondary; Task Sessions and Notes; ⋯ items moved; inspector (read-only view, existing operations).                                                                    |
 | `product.specflow.ui.interaction-model`                         | Task Back to its origin, breadcrumb names the same parent; Stop stays with the attempt; a disabled primary is never filled; inspector as a stacked screen on Narrow.                                                                                                                                                                    |
-| `product.specflow.ui.specification-sessions`                    | Ordering by last activity on the sections and the full page, behaviour while paging (B4); Task Sessions section (fixes the "Task screen's Sessions section lists Engine attempts" drift); New session placement (fixes the overflow-menu drift); "All sessions" on overflow and the Task filter (Q6).                                   |
+| `product.specflow.ui.specification-sessions`                    | Task Sessions section (fixes the "Task screen's Sessions section lists Engine attempts" drift); New session placement (fixes the overflow-menu drift); "All sessions" on overflow and the Task filter (Q6). With U5: ordering by last activity and the paging behaviour (B4).                                                           |
 | `product.specflow.ui.specification-tasks`                       | The Overview reuses the Tasks page rows and groups.                                                                                                                                                                                                                                                                                     |
 | `product.specflow.ui.full-session`                              | Finished Task Session routes to the Specification and the Task.                                                                                                                                                                                                                                                                         |
 | `product.specflow.ui.specification-notes`                       | Task screen Notes section.                                                                                                                                                                                                                                                                                                              |
-| `reference.api.specification-workspace`                         | `tasks.nextWork`, `tasks.recentResults`, `activeWorks[].commands`, `sessions` order, `lastActivityAt`, `sessionStarts` order.                                                                                                                                                                                                           |
-| `reference.api.specification-workflow`                          | Task `/workflow/results`, `/workflow/definition` for both subjects, `outline.steps`.                                                                                                                                                                                                                                                    |
-| `reference.api.sessions`                                        | `lastActivityAt`; `order=activity` with keyset paging, the cursor rule and the paging behaviour (B4).                                                                                                                                                                                                                                   |
-| `architecture.runtime.specification-workspace-composition`      | Next work, recent results and command availability from one reading; the refresh budget.                                                                                                                                                                                                                                                |
-| `architecture.workflow.action-projections`                      | Outline phases.                                                                                                                                                                                                                                                                                                                         |
-| `architecture.workflow.workflow-tasks`                          | task.md is the scope; context guarantee (R2). Protection and readiness only with U6/U7 (proposal §5).                                                                                                                                                                                                                                   |
-| `architecture.runtime.agent-step-execution`                     | Brief `task` section (R3). The scope permission only with U6 (proposal §5).                                                                                                                                                                                                                                                             |
-| `architecture.ai.session-association-and-list`                  | Activity order semantics; the association copy of `activity_at`.                                                                                                                                                                                                                                                                        |
-| ADR (with U6/U7 only)                                           | Per the proposal §5: "task scope: declared permission and readiness condition". Not written unless the proposal is accepted. ADR 0024 itself is not rewritten.                                                                                                                                                                          |
+| `reference.api.specification-workspace`                         | `tasks.recentResults`. With U5: `sessions` order, `lastActivityAt`, `sessionStarts` order.                                                                                                                                                                                                                                              |
+| `reference.api.specification-workflow`                          | `outline.steps` with `kind`.                                                                                                                                                                                                                                                                                                            |
+| `reference.api.sessions`                                        | With U5: `lastActivityAt`; `order=activity` with keyset paging, the cursor rule and the paging behaviour (B4).                                                                                                                                                                                                                          |
+| `architecture.runtime.specification-workspace-composition`      | Recent results from the one reading; the Overview composes Next from the Tasks list; the refresh budget.                                                                                                                                                                                                                                |
+| `architecture.workflow.action-projections`                      | Outline steps with kind; phases are a UI presentation.                                                                                                                                                                                                                                                                                  |
+| `architecture.ai.session-association-and-list`                  | With U5: activity order semantics; the association copy of `activity_at`.                                                                                                                                                                                                                                                               |
 | Component docs of `Button` / `TextAction`, if they list recipes | Hit-area recipe applied. `design-system.implementation.react.component-guidelines` already holds the rule and does not change.                                                                                                                                                                                                          |
 | `docs/reference/api/openapi.generated.json`                     | Regenerated.                                                                                                                                                                                                                                                                                                                            |
 | Ideas (`design.md`, this spec)                                  | Mark as implemented; drop mock code references once the mock is removed.                                                                                                                                                                                                                                                                |
@@ -751,51 +674,43 @@ the same PR once production stories reproduce its scenarios and the owner approv
 
 The owner prefers one PR per feature. These are review and task-planning units, not separate PRs.
 
-**Critical path of the Overview redesign:** U1 → U3 → U4 → U8. Nothing on it depends on U2, U5,
-U6 or U7. In particular the Task scope row, NOW, navigation and the Sessions sections are built on
-today's data (task.md and its content state, today's Session order) and gain U2/U5 behaviour without
-UI rework.
+**Critical path:** U1 → U3 → U4 → U6. U5 is independent and off the critical path: the Overview and
+the Task screen ship with today's Session order if U5 lands later, with no UI rework.
 
-1. **U1 Backend reads:** B1, B2, B3 and the §4.6 guard, with contracts, routes, demo parity and
-   reference docs. No UI dependency.
-2. **U2 Task scope for agents (decided):** B5, §6 R2 (context guarantee) and R3 (brief, the
-   instruction text, regenerated skills). Independent: no Overview dependency and none on it.
-3. **U3 NOW grammar:** F1, F4, F5, F6, F8, phase bar, row order and bounds, primary rule, Last
-   completed, Specification-step rows, the attention classification (§5.4a) and the Specifications
-   list lead item. Depends on U1.
-4. **U4 Composition:** layout, sections and headers (moved to `shared/`), Task screen with the Task
-   scope row, inspector (F3), F7, hit-area recipe, navigation, Task "All sessions" and the Sessions
-   page Task filter (Q6). Depends on U1 (definition read) and U3.
-5. **U5 Session activity order (Q5 = B):** B4 and §7 (store, catalogue, list route with paging,
-   workspace section, Sessions page order). Independent of U1–U4: the sections switch to activity
-   order when it lands, with no UI rework.
-6. **U6 Scope change protection (Q3) — pending owner acceptance of the
-   [proposal](task-scope-proposal.md):** Mechanism A, its brief wording, docs and tests. Independently
-   verifiable. **Not planned** until the owner accepts the proposal; the PR can merge without it if
-   the owner so decides.
-7. **U7 Scope readiness and acceptance (Q4) — pending owner acceptance of the proposal:**
-   Mechanism B, "accept initial content" (with "Use as scope" on the Task scope row), the New task
-   "Task scope" field, the workflow file change (if P3 = yes), docs and tests. Independent of U6
-   except that the agent's accept follows U6's admission when both land.
-8. **U8 Docs, stories and screenshots:** product docs, production stories (§5.8) replacing the mock,
-   before/after screenshots in the PR body, mock removal. U2, U5, U6 and U7 each update their own
-   docs.
+1. **U1 Read additions:** B1 (`recentResults`) and B3 (`outline.steps` with kind), the §4.6 guard,
+   contracts, demo parity, reference docs. No UI dependency.
+2. **U3 NOW grammar:** F1 (Next composed from the Tasks list, row commands from `activeWorks`), F4,
+   F5, F6, F8, phase bar, row order and bounds, primary rule, Last completed (workspace on the
+   Overview, existing history on the Task screen), Specification-step rows, the attention
+   classification (§5.4a) and the Specifications list lead item. Depends on U1.
+3. **U4 Composition:** layout, sections and headers (moved to `shared/`), Task screen with the Task
+   scope row (§6), Task Sessions and Notes, inspector (F3, read-only view with existing operations),
+   F7, hit-area recipe, navigation (Task Back to origin, finished-Session routes), Task "All
+   sessions" and the Sessions page Task filter (Q6). Depends on U1 (outline steps) and U3.
+4. **U5 Session activity order (independent):** B4 and §7 (store, catalogue, list route with paging,
+   workspace section, Sessions page order), with its own docs.
+5. **U6 Docs, stories and screenshots:** product docs, production stories (§5.8) replacing the mock,
+   before/after screenshots in the PR body, mock removal.
+
+(The earlier units for the agent brief and context, scope protection and scope readiness are
+removed; see "Scope reduction 2026-12-11".)
 
 ## 10. Verification
 
 Follow `engineering.shared.testing` (Linux-first) and the test budget: mocked services, small
 fixtures, no new e2e.
 
-- **Engine and Runtime:** unit tests as named in B1–B5 and §6; U6/U7 tests per the proposal §8.
-  Real-Git files only where a change touches checkout behaviour, on Linux
-  (`tools/dev/linux-test.sh`) or CI.
+- **Engine and Runtime:** unit tests as named in B1, B3 and B4. No checkout behaviour changes, so no
+  new real-Git tests; Linux-first (`tools/dev/linux-test.sh`) or CI.
 - **Contracts:** contract tests for every new schema field. Regenerate OpenAPI.
 - **Refresh budget:** the one-reading guard for the workspace (§4.6).
 - **UI:**
   - component tests for the row order, the In progress bound, the primary rule (including passing
     on from an unavailable candidate), group rendering (no empty group), stale only after two
-    failures, the pending row, the Task scope row, the attention classification (§5.4a), the Task
-    "All sessions" rule and filter, and the Back origin;
+    failures, the pending row, the Next composition (eligibility, continuations first, list order,
+    cap and count, "Changes requested" from B1), commands from `activeWorks` states and the
+    unknown-outcome rule, the Task scope row, the attention classification (§5.4a), the Task "All
+    sessions" rule and filter, and the Back origin;
   - production Storybook stories per §5.8;
   - the 1039/1040/1041 sweep with panels open, and 320/375/768/1500/1920;
   - EN/PL, light/dark;
@@ -807,67 +722,55 @@ fixtures, no new e2e.
 
 ## 11. Owner decisions (2026-12-11)
 
-The questions of the previous revision are answered. Recorded in the idea's owner decisions.
+Recorded in the idea's owner decisions.
 
-- **Q1 = A.** Next suggestions use the Tasks page's existing order (reused comparator);
-  continuations of started Tasks come before fresh starts. No new prioritisation mechanism. → B2.
-- **Q2 = A.** The Overview has no Requires attention section. Needs you gets only what genuinely
-  needs a person; configuration and diagnostic items stay where they belong; a missing default model
-  is not a blocker of manual start; permission and read-failure distinctions and the Specifications
-  list order are kept. → §5.4a.
-- **Q3 = A, with reservations.** By default a Task's executing or reviewing agent does not change its
-  scope; only explicit configuration may allow it; never by heading names; results keep working;
-  every finish, confirm and commit path is covered. Permissions never derive from archetype or
-  profile names (owner rule). → proposal Mechanism A, U6, pending acceptance.
-- **Q4 = A, modified.** Scope is prepared at breakdown; New task lets the user give scope; simple
-  Tasks may explicitly accept initial content as scope; no global block without checking manual
-  creation and existing workflows. Scope readiness is a mechanism separate from scope change (owner
-  rule). → proposal Mechanism B, U7, pending acceptance.
-- **Q5 = B.** Sessions are ordered by last meaningful activity on the Overview and on the full
-  Sessions page, with paging, authorization and archiving defined; the Activity history keeps its
-  chronology; its own unit. → B4, §7, U5.
-- **Q6 = A + D.** "All sessions" on the Task screen shows only when there are more Sessions than
-  the preview and opens the Sessions page filtered to that Task. → §5.5, U4.
-
-The task-scope proposal's own questions (P1–P5) are in
-[task-scope-proposal.md](task-scope-proposal.md) §7. They gate U6 and U7 only.
+- **Q1 = A.** Next uses the Tasks page's existing order; continuations of started Tasks before
+  fresh starts; no new prioritisation. → composed from the Tasks list (§4 "Not added").
+- **Q2 = A.** No Requires attention section; Needs you only for what genuinely needs a person;
+  configuration and diagnostic items where they belong; a missing default model does not block
+  manual start; permission and read-failure distinctions and the Specifications list order kept.
+  → §5.4a (presentation of the existing attention data).
+- **Q3, Q4.** Not pursued in this spec. Moved to issues by the scope reduction (below).
+- **Q5 = B.** Activity order on the Overview and the full Sessions page, the Activity history keeps
+  its chronology. → B4, §7, independent unit U5.
+- **Q6 = A + D.** "All sessions" on the Task screen only on overflow, opening the Sessions page
+  filtered to the Task. → §5.5, U4.
+- **Boundary (binding).** Read contracts, projections and existing commands in new places only; no
+  change to workflow execution rules, agent permissions, task.md editing rules, scope-completeness
+  validation, breakdown finish conditions or Task creation rules.
 
 ## 12. Risks
 
-- **R1. Workspace read cost.** Next work, recent results and command availability add Runtime work
-  to every 10 s Overview refresh, without adding a snapshot read (§4.6). Mitigation: shared facts
-  once per request, at most 3 next items, availability only for open attempts, the one-reading
-  guard (#333).
-- **R2. Full Task list on the Overview.** It is not polled; it refetches on focus and when the
-  workspace `tasks.groups` (task id → group, status, attention mark) change, so a group change
-  triggers a refetch in the same refresh that updates NOW (§4.6). If the workspace `groups` rows
-  prove identical to the full list rows, render from them instead.
-- **R3. Context guarantee changes existing digests.** nevo-1 Tasks with explicit lists gain task.md.
-  Their next Turn gets the context-changed brief. Intended.
+- **R1. Workspace read cost.** Recent results add Runtime work to every 10 s Overview refresh,
+  without a snapshot read (§4.6). Mitigation: composed from the reading already held; the
+  one-reading guard (#333).
+- **R2. Next depends on the unpolled Tasks list.** It refetches on focus and when the workspace
+  `tasks.groups` change, in the same refresh that updates NOW (§4.6 consistency). A briefly stale
+  row only leads to an existing typed refusal.
+- **R3. Run with agent on a Next row without per-row availability** (SD5). A refusal the Overview
+  cannot know (agent limit, provider not ready, a step no agent may do) is shown by the existing
+  dialog before submit, not on the row. Accepted to avoid a new read; revisit only if dogfooding
+  shows it.
 - **R4. Attention classification hides a needed decision.** A kind folded into a Next row (§5.4a) is
-  only visible if that row is visible: Next is capped at 3. Mitigation: those kinds are ready steps
-  whose Task also carries the attention mark in the Tasks list, and "All ready tasks ›" links the
-  rest. Every kind has a story and a test (§5.8).
+  only visible if that row is visible: Next is capped at 3. Mitigation: the Task keeps its attention
+  mark in the Tasks list, "All ready tasks ›" links the rest, and every kind has a story and a test.
 - **R5. Phase-bar "done" on branching workflows** (SD6) can show a skipped preparation step green.
   The repository's Specification workflow is linear up to the wait step.
 - **R6. Hit areas.** Applying the hit-area recipe to `Button size="sm"` and `TextAction` can make the
   touch hit areas of neighbouring compact controls overlap. Visual sizes do not change. Check at 375
   with touch emulation.
-- **R7. Scope size of one PR.** U1–U8 is large. The critical path is U1, U3, U4, U8; U2, U5, U6 and
-  U7 are independent and verifiable alone. Do not add polish rounds on nits (closing-stage rule).
-- **R8. Paging by a moving key** (B4): a Session that becomes active while paging leaves the later
-  pages and shows on the next first-page refresh. Accepted behaviour, stated in the reference docs.
-- **R9. Proposal not accepted in time.** U6 and U7 then stay out of the PR; nothing else changes.
-  Until then a Task's agent can still save its task.md through the broker (today's behaviour).
+- **R7. One rule in two places.** Last completed's record rule runs in the Engine (workspace) and in
+  the UI (Task history). Shared fixtures keep them equal.
+- **R8. Paging by a moving key** (B4, U5): a Session that becomes active while paging leaves the
+  later pages and shows on the next first-page refresh. Accepted behaviour, stated in the reference
+  docs.
 
 ## 13. Handoff
 
-- **Decided:** §2, §4 (B1–B5, refresh budget), §5 (including §5.4a), §6 R1–R3, §7, §8, §9 U1–U5
-  and U8.
-- **Pending owner acceptance:** [task-scope-proposal.md](task-scope-proposal.md) (P1–P5), gating
-  U6 and U7 only. Owner: the repository owner. Unblock: accept the proposal, with an answer per
-  question.
-- **Plan now:** U1, U2, U3, U4, U5 and U8. Do not plan U6 or U7 before acceptance.
+- **Decided:** everything in this document. No open owner questions.
+- **Plan now:** U1, U3, U4, U6 (critical path) and U5 (independent).
+- **Not in this spec:** the three task-scope topics, tracked as separate issues (see "Scope reduction
+  2026-12-11"). Do not plan them from this document.
 - **Next profile:** `nevo-agents:task-planner`, with this document, [design.md](design.md),
   [review.md](review.md), [spec-review.md](spec-review.md) and the idea's owner decisions as
   entrypoints. UI tasks: `nevo-agents:implementer-ui`. Engine/Runtime tasks:
@@ -916,6 +819,9 @@ Review: [spec-review.md](spec-review.md) (changes-required).
 
 ## Changes after owner decisions (2026-12-11)
 
+Partly superseded the same day by "Scope reduction 2026-12-11" below (the proposal units and B2
+were removed).
+
 - **Q1:** B2 orders by the reused Tasks page comparator, continuations first.
 - **Q2:** Requires attention removed; new §5.4a classifies every attention kind (Needs you, folded
   into the Next row, or the launch dialog), keeps permission and read-failure states, and aligns the
@@ -931,3 +837,23 @@ Review: [spec-review.md](spec-review.md) (changes-required).
 - **Q6:** "All sessions" only on overflow (`nextCursor`), opening the Task-filtered Sessions page.
 - §9 units renumbered with the critical path stated; §8, §10, §12, §13 updated; §11 records the
   decisions.
+
+## Scope reduction 2026-12-11
+
+The owner stopped scope expansion: the goal is only the UX of the Specification Overview and the
+Task Overview from dogfooding, within the boundary stated at the top.
+
+- **Removed:** the agent brief naming task.md as the scope, task.md forced first in a Task's
+  context and the "Always first" label change (former B5, U2); scope change protection and scope
+  readiness, including "accept initial content" and the New task scope field (former U6, U7, §6
+  R2–R5). The [task-scope proposal](task-scope-proposal.md) and the
+  [task-scope analysis](task-scope-analysis.md) stay as discovery records; the proposal is marked
+  "not pursued now — moved to issues".
+- **Simplified to existing reads:** Next work (former B2 `nextWork`) and row command availability
+  (former `activeWorks[].commands`) are composed in the UI from the Tasks list read, `activeWorks`
+  and B1; the Task results route is replaced by the existing history route; the definition route
+  (former B3b) is replaced by `outline.steps` and the Task read's definition section; B3 lost its
+  `phase` field (UI presentation).
+- **Kept:** B1 `recentResults` and B3 `outline.steps` (strictly necessary, §4), and B4 Session
+  activity order as the independent unit U5 (owner decision Q5).
+- §1, §2 (SD5), §3, §4, §4.6, §5, §6, §8–§13 updated accordingly.

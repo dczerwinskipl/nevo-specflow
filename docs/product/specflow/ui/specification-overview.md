@@ -246,7 +246,13 @@ dashboard configuration). The Overview renders what the reads deliver.
   result of the active step needs an unmet exit gate that names a document, opening it (**Open
   behaviour.md**) is the main action, a line above the actions says what is missing ("Add the
   Acceptance section to behaviour.md to finish.") and **Finish step** stays beside it as the
-  secondary action (its dialog shows what is still unmet). Beside the main action there is **at most
+  secondary action (its dialog shows what is still unmet). An unmet gate on the drafts of a step
+  that produces Tasks (the breakdown's "each draft has its scope") lists the failing drafts under its
+  line in Done when as links (the first three, then "Show N more"), and opening the first of them is
+  the main action; New task then stays the quiet button. Use as scope and a save of `task.md` mark
+  the Specification's projection stale, so it is read again as soon as the Overview shows (besides
+  the Overview's own refresh): a draft prepared on its Task screen has left the list on the way
+  back, without a reload. Beside the main action there is **at most
   one contextual secondary action**, chosen from projection facts, never from step ids: **New task**
   at an active step that produces Tasks while a Task may be created (`specification.createTask`;
   it opens the New task dialog), else **Open <document>** for an unmet exit gate that is not the

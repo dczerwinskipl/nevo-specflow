@@ -5787,6 +5787,31 @@
       ]
     },
     {
+      "id": "ideas.specflow-ui.task-scope-readiness.final-screenshots",
+      "type": "engineering",
+      "title": "Task scope readiness (#361) — final screenshots",
+      "status": "draft",
+      "file": "docs/ideas/specflow-ui/task-scope-readiness/screenshots/final/README.md",
+      "read_when": [
+        "checking how the implemented UI of issue 361 looks against the accepted mock"
+      ],
+      "summary": "Screenshots of the production UI for issue 361: the Task scope field in New task, Use as scope on the Task scope row in each state, and the breakdown's drafts gate listing the Tasks to fix.",
+      "related": [],
+      "scope": "specflow",
+      "areas": [
+        "ui",
+        "workflow"
+      ],
+      "tags": [
+        "task-md",
+        "scope",
+        "breakdown",
+        "gates",
+        "new-task",
+        "screenshots"
+      ]
+    },
+    {
       "id": "ideas.agent-access-policy",
       "type": "product",
       "title": "Agent access policy separate from the provider mode",

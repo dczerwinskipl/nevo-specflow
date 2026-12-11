@@ -3,12 +3,16 @@ import type {
   SpecificationWorkspaceResponse,
 } from '@nevo/specflow-contracts/specs/workspace';
 import type { TaskDocumentTree, TaskResourceFacts } from '@nevo/specflow-contracts/tasks';
-import type { TaskAuthoring, WorkflowActionProjection } from '@nevo/specflow-contracts/workflow';
+import type {
+  TaskAuthoring,
+  WorkflowActionProjection,
+  WorkflowHistory,
+} from '@nevo/specflow-contracts/workflow';
 import { documentContentFixture } from '../../../../test-support/documents/fixtures';
 import { createWorkspaceIntegrationApi } from '../../../../test-support/specs/workspace/api';
 import { createTaskDetailFixture } from '../detail/taskDetail.test-support';
 import type { TaskAuthoringApi } from '../authoring/api';
-import { withExits } from '../execution/projections.stories-support';
+import { buildWorkflow, dominik, withExits } from '../execution/projections.stories-support';
 import type { DocumentApi } from '../../documents/api';
 
 /*
@@ -133,8 +137,9 @@ function authoring(scenario: AuthoringScenario): TaskAuthoring {
 export function taskProjection(scenario: AuthoringScenario): WorkflowActionProjection {
   const started = scenario === 'started';
 
-  return withExits({
+  const projection = withExits({
     subject: { kind: 'task', specId: SPEC, taskId: TASK },
+    ...(started ? { workflow: buildWorkflow } : {}),
     position: started
       ? {
           kind: 'active',
@@ -156,7 +161,10 @@ export function taskProjection(scenario: AuthoringScenario): WorkflowActionProje
             { kind: 'context-awaited', entries: [{ index: 6, kind: 'specification-document' }] },
           ],
         },
-    actions: {},
+    // The started Task may go back to its Design (the inspector's Return).
+    actions: started
+      ? { return: { targets: [{ step: 'design', title: 'Design', feedback: 'required' }] } }
+      : {},
     task: {
       approve: started ? { kind: 'unavailable', reason: 'status' } : allowed,
       hold: started ? { kind: 'unavailable', reason: 'active-attempt' } : allowed,
@@ -169,10 +177,148 @@ export function taskProjection(scenario: AuthoringScenario): WorkflowActionProje
     },
     taskAuthoring: authoring(scenario),
   });
+
+  // Where the started step's one result leads, as the definition below says (a person works on
+  // it, so the Now block offers no Finish here).
+  return projection.position.kind === 'active'
+    ? {
+        ...projection,
+        position: {
+          ...projection.position,
+          exits: [
+            {
+              id: 'ready-for-review',
+              label: 'Ready for review',
+              target: { kind: 'step', step: 'review' },
+              targetTitle: 'Review',
+              feedback: 'optional',
+            },
+          ],
+        },
+      }
+    : projection;
 }
 
-export function taskResponse(scenario: AuthoringScenario): SpecificationTaskResponse {
+type TaskWork = Extract<
+  NonNullable<SpecificationTaskResponse['snapshot']>['sections']['work'],
+  { state: 'available' }
+>['data'];
+
+/**
+ * The definition the story projections run ("Build and review", as `buildWorkflow`): Design,
+ * Implementation and Review, each with where its results lead. The step the projection is at is
+ * named as the projection names it, so the inspector's steps and its "Where it is now" agree.
+ */
+export function buildDefinition(
+  base: TaskWork,
+  projection?: WorkflowActionProjection,
+): TaskWork['definition'] {
+  const at =
+    projection &&
+    (projection.position.kind === 'active' ||
+      projection.position.kind === 'awaiting-confirmation' ||
+      projection.position.kind === 'waiting')
+      ? projection.position.step
+      : undefined;
+  const define = (id: string, title: string, purpose: string) => ({
+    id,
+    title: at?.id === id ? at.title || title : title,
+    executors: ['agent' as const, 'human' as const],
+    purpose,
+    expectedWork: { summary: purpose },
+    hints: [],
+  });
+  const design = define('design', 'Design', 'Agree the screens and the flow.');
+  const implement = define('implement', 'Implementation', 'Build it.');
+  const review = define('review', 'Review', 'Review the change.');
+  const to = (step: typeof design) => ({ kind: 'step' as const, step });
+
+  return {
+    ...base.definition,
+    id: buildWorkflow.workflowId,
+    title: buildWorkflow.title,
+    revision: buildWorkflow.revision,
+    steps: [
+      {
+        step: design,
+        transitions: [
+          {
+            id: 'approved',
+            label: 'Design approved',
+            feedbackRequired: false,
+            target: to(implement),
+          },
+        ],
+      },
+      {
+        step: implement,
+        transitions: [
+          {
+            id: 'ready-for-review',
+            label: 'Ready for review',
+            feedbackRequired: false,
+            target: to(review),
+          },
+        ],
+      },
+      {
+        step: review,
+        transitions: [
+          {
+            id: 'approved',
+            label: 'Approved',
+            feedbackRequired: false,
+            target: { kind: 'terminal' as const, status: 'done', outcome: 'success' as const },
+          },
+          {
+            id: 'changes',
+            label: 'Changes requested',
+            feedbackRequired: true,
+            target: to(implement),
+          },
+        ],
+      },
+    ],
+  };
+}
+
+/** The started Task's history: its Design, then the Implementation it is at. */
+export function startedTaskHistory(): WorkflowHistory {
+  return {
+    subject: { kind: 'task', specId: SPEC, taskId: TASK },
+    items: [
+      {
+        kind: 'attempt',
+        sequence: 2,
+        step: 'implement',
+        stepTitle: 'Implementation',
+        attempt: 1,
+        startedAt: '2026-11-12T09:00:00Z',
+        actor: dominik,
+      },
+      {
+        kind: 'attempt',
+        sequence: 1,
+        step: 'design',
+        stepTitle: 'Design',
+        attempt: 1,
+        startedAt: '2026-11-11T14:00:00Z',
+        endedAt: '2026-11-12T08:40:00Z',
+        actor: dominik,
+        outcome: { kind: 'transition', transition: 'approved', artifacts: [] },
+        transitionLabel: 'Design approved',
+        transitionTarget: { kind: 'step', step: 'implement', stepTitle: 'Implementation' },
+      },
+    ],
+  };
+}
+
+export function taskResponse(
+  scenario: AuthoringScenario,
+  projection?: WorkflowActionProjection,
+): SpecificationTaskResponse {
   const base = createTaskDetailFixture('not-started').response;
+  const work = base.snapshot?.sections.work;
 
   return {
     ...base,
@@ -188,6 +334,24 @@ export function taskResponse(scenario: AuthoringScenario): SpecificationTaskResp
             ...base.snapshot,
             specification: { id: SPEC, title: 'Single sign-on' },
             taskType: { id: 'ui', label: 'UI' },
+            sections: {
+              ...base.snapshot.sections,
+              ...(work?.state === 'available'
+                ? {
+                    work: {
+                      ...work,
+                      data: {
+                        ...work.data,
+                        definition: buildDefinition(
+                          work.data,
+                          projection ??
+                            (scenario === 'started' ? taskProjection(scenario) : undefined),
+                        ),
+                      },
+                    },
+                  }
+                : {}),
+            },
             summary:
               'Return users to the project, document and scroll position they had open before the identity provider redirected them away.',
           },

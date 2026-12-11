@@ -261,6 +261,12 @@ export const WorkflowInspector: Story = {
     await expect(within(where).getByText('Waiting for tasks')).toBeVisible();
     const next = canvas.getByRole('region', { name: 'Can go next' });
     await expect(within(next).getByText('goes to Close')).toBeVisible();
+    await expect(within(next).getByText('back to Break the solution down')).toBeVisible();
+    // The path ends where the run is: the wait step, marked now.
+    const path = canvas.getByRole('region', { name: 'Path so far' });
+    await expect(path).toHaveTextContent(
+      /Break the solution down.*Review the breakdown.*Waiting for tasks.*now/,
+    );
     const steps = canvas.getByRole('region', { name: /^All steps/ });
     await expect(within(steps).getByText('Waiting for tasks')).toHaveAttribute(
       'aria-current',

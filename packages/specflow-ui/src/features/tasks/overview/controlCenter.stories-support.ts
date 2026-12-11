@@ -871,7 +871,11 @@ function controlCenterFixture(scenario: ControlCenterScenario): FixtureProjectio
             : {}),
         },
         actions: {
-          return: { targets: [{ step: 'breakdown', title: 'Breakdown', feedback: 'optional' }] },
+          return: {
+            targets: [
+              { step: 'breakdown', title: 'Break the solution down', feedback: 'optional' },
+            ],
+          },
         },
         specification: running(),
       };
@@ -885,13 +889,45 @@ function controlCenterFixture(scenario: ControlCenterScenario): FixtureProjectio
  * and the commit id).
  */
 export function controlCenterHistory(scenario: ControlCenterScenario) {
-  const handoff = controlCenterProjection(scenario).handoff;
+  const projection = controlCenterProjection(scenario);
+  const handoff = projection.handoff;
   const from = handoff?.kind === 'transition' ? handoff.from : undefined;
+  // The steps before the hand-off, oldest first (sequence 1 on), and the step the run waits at.
+  const done = (sequence: number) => {
+    const step = outlineStep(sequence);
+
+    return {
+      kind: 'attempt' as const,
+      sequence,
+      step: step.step,
+      stepTitle: step.title,
+      attempt: 1,
+      startedAt: `2026-11-1${String(sequence)}T09:00:00Z`,
+      endedAt: `2026-11-1${String(sequence)}T15:00:00Z`,
+      actor: claude,
+    };
+  };
+
+  const waiting = projection.position.kind === 'waiting' ? projection.position.step : undefined;
+  const path = from?.step === 'review-breakdown' ? [1, 2, 3, 4].map(done) : [];
+  const now = waiting
+    ? [
+        {
+          kind: 'attempt' as const,
+          sequence: 6,
+          step: waiting.id,
+          stepTitle: waiting.title,
+          attempt: 1,
+          startedAt: '2026-11-14T00:45:00Z',
+        },
+      ]
+    : [];
 
   return {
     subject: { kind: 'specification' as const, specId: SPEC },
     items: from
       ? [
+          ...now,
           {
             kind: 'attempt' as const,
             sequence: 5,
@@ -938,6 +974,7 @@ export function controlCenterHistory(scenario: ControlCenterScenario) {
               },
             },
           },
+          ...path.reverse(),
         ]
       : [],
   };

@@ -22,6 +22,7 @@ import {
   SPEC,
   TASK,
   authoringApi,
+  startedTaskHistory,
   taskDocumentApi,
   taskResponse,
   workspaceResponse,
@@ -157,6 +158,14 @@ export function TaskAuthoringFixture({
           ),
       },
       documentApi: taskDocumentApi,
+      // The Workflow inspector's path so far: the started Task's Design, then its Implementation.
+      workflowExecutionApi: {
+        ...defaults.workflowExecutionApi,
+        history: () =>
+          scenario === 'started'
+            ? Promise.resolve(startedTaskHistory())
+            : Promise.resolve({ subject: { kind: 'task', specId: SPEC, taskId: TASK }, items: [] }),
+      },
       sessionAssociationsApi: {
         ...defaults.sessionAssociationsApi,
         list: () => sessionPage(sessions, longNames),
@@ -302,9 +311,15 @@ export const TaskScreenWorkflow: Story = {
       { timeout: 10000 },
     );
     entry.click();
+    const where = await canvas.findByRole('region', { name: 'Where it is now' }, { timeout: 5000 });
+    await expect(where).toHaveTextContent('Step 2 of 3');
+    const next = canvas.getByRole('region', { name: 'Can go next' });
+    await expect(next).toHaveTextContent('goes to Review');
+    await expect(next).toHaveTextContent('back to Design');
+    const path = canvas.getByRole('region', { name: 'Path so far' });
+    await waitFor(() => expect(path).toHaveTextContent(/Design.*Implementation.*now/));
     await expect(
-      await canvas.findByRole('region', { name: 'Where it is now' }, { timeout: 5000 }),
-    ).toBeVisible();
-    await expect(canvas.getByRole('region', { name: /^All steps/ })).toBeVisible();
+      within(canvas.getByRole('region', { name: /^All steps/ })).getByText('Implementation'),
+    ).toHaveAttribute('aria-current', 'step');
   },
 };

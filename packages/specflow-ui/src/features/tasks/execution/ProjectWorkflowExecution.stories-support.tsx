@@ -577,8 +577,41 @@ function handoffHistory(projection: WorkflowActionProjection): WorkflowHistory {
             },
           ]
         : [];
+  // Then the attempt the run is at (repeats of its step before it), so the path ends where it is.
+  const { position } = projection;
+  const at =
+    position.kind === 'active' || position.kind === 'awaiting-confirmation' ? position : undefined;
+  const earlier: WorkflowHistory['items'] = at
+    ? Array.from({ length: at.attempt.number - 1 }, (_, index) => ({
+        kind: 'attempt' as const,
+        sequence: 0,
+        step: at.step.id,
+        stepTitle: at.step.title,
+        attempt: index + 1,
+        startedAt: '2026-11-12T09:00:00Z',
+        endedAt: '2026-11-12T12:00:00Z',
+      }))
+    : [];
+  const current: WorkflowHistory['items'] = at
+    ? [
+        {
+          kind: 'attempt',
+          sequence: 0,
+          step: at.step.id,
+          stepTitle: at.step.title,
+          attempt: at.attempt.number,
+          startedAt: at.attempt.startedAt,
+          ...(at.attempt.actor ? { actor: at.attempt.actor } : {}),
+        },
+      ]
+    : [];
+  // Oldest first in sequence; the read answers newest first.
+  const ordered = [...earlier, ...items, ...current].map((item, index) => ({
+    ...item,
+    sequence: index + 1,
+  }));
 
-  return { subject, items };
+  return { subject, items: ordered.reverse() };
 }
 
 /** The projection reads no Git: a dirty checkout shows only in the check and the refused start. */
@@ -746,7 +779,8 @@ function services(
             ? groupTaskList(scenario, specId, query.group)
             : never(),
       getTask: () => {
-        const response = taskResponse('started');
+        // The definition the projection runs, so the inspector's steps agree with its position.
+        const response = taskResponse('started', taskProjection());
 
         return Promise.resolve({
           ...response,

@@ -18,11 +18,14 @@ import { deriveAgentScope, type AgentWriteScope } from './scope';
 /**
  * The write scope of a Turn of the agent attempt `attemptId`, derived from what the Engine recorded
  * for it (its journal and the step's definition), never from the request that dispatches the Turn:
- * the attempt's subject and position, and Task drafts only when its step declares `produces: tasks`.
+ * the attempt's subject and position, Task drafts only when its step declares `produces: tasks`, and
+ * a Task subject's `task.md` only when its step declares `taskScope: edit`.
  * `undefined` when no attempt has this id.
  */
 export async function agentAttemptScope(
-  dependencies: Pick<AgentAttemptDependencies, 'journal' | 'workflow'>,
+  dependencies: Pick<AgentAttemptDependencies, 'journal'> & {
+    readonly workflow: Pick<WorkflowDependencies, 'catalogue' | 'store'>;
+  },
   attemptId: string,
 ): Promise<{ readonly scope: AgentWriteScope; readonly journal: AgentAttemptJournal } | undefined> {
   const journal = await dependencies.journal.read(attemptId);
@@ -42,6 +45,7 @@ export async function agentAttemptScope(
     step: journal.step,
     attempt: journal.attempt,
     producesTasks: step?.kind === 'work' && step.annotations.produces === 'tasks',
+    taskScopeEditable: step?.kind === 'work' && step.annotations.taskScope === 'edit',
   });
 
   return { scope, journal };

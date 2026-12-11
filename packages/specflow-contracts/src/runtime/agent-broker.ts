@@ -309,6 +309,11 @@ export const AgentBrokerScopeSchema = Type.Object(
         Type.Literal('notes.retarget'),
       ]),
     ),
+    /**
+     * A Task subject's attempt only: whether it may change the Task's scope (`task.md`), as its step
+     * declares (`taskScope: edit`). `read-only`: saving `task.md` is refused.
+     */
+    taskScope: Type.Optional(Type.Union([Type.Literal('read-only'), Type.Literal('editable')])),
   },
   { additionalProperties: false },
 );

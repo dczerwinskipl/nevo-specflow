@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { admitAgentOperation, deriveAgentScope } from './scope';
+import { admitAgentOperation, deriveAgentScope, taskScopeReadOnlyMessage } from './scope';
 
 const scope = deriveAgentScope({ kind: 'ad-hoc', specId: 'S1' });
 
@@ -53,7 +53,9 @@ describe('agent write scope', () => {
     expect(decision.admitted === false && decision.message).toMatch(message);
   });
 
-  const attempt = (overrides: { taskId?: string; producesTasks?: boolean } = {}) =>
+  const attempt = (
+    overrides: { taskId?: string; producesTasks?: boolean; taskScopeEditable?: boolean } = {},
+  ) =>
     deriveAgentScope({
       kind: 'attempt',
       specId: 'S1',
@@ -61,6 +63,7 @@ describe('agent write scope', () => {
       step: 'breakdown',
       attempt: 2,
       producesTasks: overrides.producesTasks ?? false,
+      taskScopeEditable: overrides.taskScopeEditable ?? false,
       ...(overrides.taskId !== undefined ? { taskId: overrides.taskId } : {}),
     });
 
@@ -188,5 +191,58 @@ describe('agent write scope', () => {
     expect(
       admitAgentOperation(attempt(), { operation: 'documents.save', specId: 'S1', taskId: 'api' }),
     ).toMatchObject({ admitted: false, reason: 'task-not-in-scope' });
+  });
+
+  it("makes a Task subject's task.md read-only unless its step declares taskScope: edit", () => {
+    expect(attempt({ taskId: 'T1' }).taskScope).toBe('read-only');
+    expect(attempt({ taskId: 'T1', taskScopeEditable: true }).taskScope).toBe('editable');
+    // Only a Task subject has a Task scope: a Specification attempt and an ad hoc Turn have none.
+    expect(attempt().taskScope).toBeUndefined();
+    expect(attempt({ producesTasks: true }).taskScope).toBeUndefined();
+    expect(scope.taskScope).toBeUndefined();
+  });
+
+  it('refuses a save of the read-only task.md with an actionable reason, and admits every other write', () => {
+    const readOnly = attempt({ taskId: 'T1' });
+    const decision = admitAgentOperation(readOnly, {
+      operation: 'documents.save',
+      specId: 'S1',
+      taskId: 'T1',
+      documentId: 'task',
+    });
+    expect(decision).toMatchObject({ admitted: false, reason: 'task-scope-read-only' });
+    expect(decision.admitted === false && decision.message).toBe(taskScopeReadOnlyMessage('T1'));
+    expect(taskScopeReadOnlyMessage('T1')).toMatch(/read-only in this step/);
+    expect(taskScopeReadOnlyMessage('T1')).toMatch(/notes add/);
+    expect(taskScopeReadOnlyMessage('T1')).toMatch(/ask the owner/);
+
+    // Other documents of the Task, new documents, notes and the finish stay admitted.
+    for (const target of [
+      { operation: 'documents.save', specId: 'S1', taskId: 'T1', documentId: 'review' },
+      { operation: 'documents.create', specId: 'S1', taskId: 'T1' },
+      { operation: 'notes.add', specId: 'S1' },
+      { operation: 'workflow.finish', specId: 'S1', taskId: 'T1' },
+    ]) {
+      expect(admitAgentOperation(readOnly, target)).toMatchObject({ admitted: true });
+    }
+
+    // The step declares taskScope: edit.
+    expect(
+      admitAgentOperation(attempt({ taskId: 'T1', taskScopeEditable: true }), {
+        operation: 'documents.save',
+        specId: 'S1',
+        taskId: 'T1',
+        documentId: 'task',
+      }),
+    ).toMatchObject({ admitted: true, operation: 'documents.save' });
+    // A producing step's draft task.md is admitted by shape (the Engine judges the draft).
+    expect(
+      admitAgentOperation(attempt({ producesTasks: true }), {
+        operation: 'documents.save',
+        specId: 'S1',
+        taskId: 'api',
+        documentId: 'task',
+      }),
+    ).toEqual({ admitted: true, operation: 'documents.save', draftTask: 'api' });
   });
 });

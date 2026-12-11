@@ -214,6 +214,19 @@ and no attention.
   a create or an edit names a refused entry by its position in the list it sent
   (`atListedPositions`).
 
+#### Who changes the scope
+
+The scope is the whole `task.md` (document id `task`), never a heading in it. The owner changes it
+at any time. A Task's own agent attempt changes it only when its step declares `taskScope: edit`
+(issue 360); without it `task.md` is read-only for the attempt and its results go to other Task
+documents, new Task documents and agent notes, which stay writable. The Engine's Task document write
+refuses the save itself (`DOCUMENT_PROTECTED`, cause `task-scope-read-only`), the broker earlier with
+the same message, and the brief says which applies
+([agent step execution](../runtime/agent-step-execution.md#scope)). A `produces: tasks` step keeps
+writing its own drafts' `task.md`: that right comes from `produces: tasks`, not from `taskScope`. The
+repository's Task workflows (`task-standard`, `task-ui`) declare no `taskScope`, so their implement
+and review attempts read the scope and never change it.
+
 #### Context admission
 
 - The entry gate of every Task step is its own context: a required context entry that does not resolve refuses the start (`WORKFLOW_TASK_CONTEXT_UNRESOLVED`).

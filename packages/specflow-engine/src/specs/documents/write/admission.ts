@@ -20,6 +20,7 @@ import {
   type GitAdmission,
   type GitPreflightOptions,
 } from './git-preflight';
+import { assertTaskScopeWritable } from './task-scope';
 import { findManifestBaseline, assertManifestNotDirty } from './manifest-dirty';
 import { nodeDocumentFileOps } from './file-effects';
 import { assertPlanFitsWindows, type WindowsPathBoundOptions } from './path-bound';
@@ -70,7 +71,7 @@ export interface AdmittedDocumentChange extends ContainerSnapshot, PlanResult {
  * claim). Authorization is the Runtime's. In order: the Specification is resolved and read once,
  * `archive/` is refused, the request is planned against that read (input, limits, content rules,
  * path rules, collisions, protection of `overview`, every `expectedRevision`), the Windows path bound
- * holds, `SPEC_MANIFEST_DIRTY` is judged for a registry-changing plan, and with Git enabled the commit
+ * holds, a Task attempt changes its Task's `task.md` only when its step allows it (`./task-scope.ts`), `SPEC_MANIFEST_DIRTY` is judged for a registry-changing plan, and with Git enabled the commit
  * port's preflight passes (cached for 2 s while the stat signatures hold).
  *
  * Git processes: none with Git disabled; none on a cache hit; a miss costs the preflight (five, six
@@ -122,6 +123,8 @@ export async function admitDocumentChange(
     ...(catalogueRevision !== undefined ? { currentCatalogueRevision: catalogueRevision } : {}),
   });
   assertPlanFitsWindows(loaded.workspaceRoot, result.plan, options.windows);
+  // A Task attempt's step decides whether it may change the Task's scope (`task.md`).
+  await assertTaskScopeWritable(engine, target, result.plan, options.ownedExecution);
   // The file system, not the platform, decides whether a removed path is another planned path (a
   // case-only rename on a volume that ignores case): refused before any journal or file exists.
   const specDir = join(loaded.workspaceRoot, ...result.plan.directory.split('/'));

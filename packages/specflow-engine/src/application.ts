@@ -15,6 +15,13 @@ import {
   type WorkspaceRegistry,
 } from './project/workspace/registry/registry';
 
+/** An agent attempt's Task subject and whether its step lets it change the Task's `task.md`. */
+export interface AgentTaskScope {
+  readonly specId: string;
+  readonly taskId: string;
+  readonly editable: boolean;
+}
+
 /** Offline application boundary shared by product CLI and Runtime. */
 export interface SpecFlowEngine {
   readonly context: ResolvedProjectHome;
@@ -37,6 +44,13 @@ export interface SpecFlowEngine {
    */
   readonly attemptCommitHolds?: (workspaceId: string) => Promise<AttemptCommitHolds>;
   /**
+   * The Task subject of the agent attempt whose Turn is the execution `executionId` and whether its
+   * step lets it change that Task's scope (`task.md`, `taskScope: edit`); `undefined` for any other
+   * execution. The Task document write asks it to refuse a read-only scope. Absent where no
+   * workflow is composed (then no agent attempt exists).
+   */
+  readonly agentTaskScope?: (executionId: string) => Promise<AgentTaskScope | undefined>;
+  /**
    * Whether an agent can work in a checkout Close would remove, from the host process (the Runtime
    * or the CLI) through `withCheckoutQuiescence`. Absent, Close does not remove a checkout.
    */
@@ -55,6 +69,9 @@ export interface EnginePorts {
   readonly attemptCommitHolds?: (
     engine: SpecFlowEngine,
   ) => (workspaceId: string) => Promise<AttemptCommitHolds>;
+  readonly agentTaskScope?: (
+    engine: SpecFlowEngine,
+  ) => (executionId: string) => Promise<AgentTaskScope | undefined>;
 }
 
 /**
@@ -89,6 +106,11 @@ export async function openEngineBoundary(
       ? {
           attemptCommitHolds: (workspaceId: string) =>
             ports.attemptCommitHolds!(engine)(workspaceId),
+        }
+      : {}),
+    ...(ports.agentTaskScope
+      ? {
+          agentTaskScope: (executionId: string) => ports.agentTaskScope!(engine)(executionId),
         }
       : {}),
     async readRegistry() {

@@ -121,6 +121,8 @@ function parseStep(file: WorkflowDefinitionFile['steps'][number]): WorkflowStep 
       interaction: file.interaction ?? 'autonomous',
       ...(file.produces !== undefined ? { produces: file.produces } : {}),
       ...(file.sessionGroup !== undefined ? { sessionGroup: file.sessionGroup } : {}),
+      // Omitted when absent: a workflow that does not declare it keeps its revision.
+      ...(file.taskScope !== undefined ? { taskScope: file.taskScope } : {}),
       // Omitted when empty: a workflow without gates keeps its revision.
       ...(entryGates.length > 0 ? { entryGates } : {}),
       ...(exitGates.length > 0 ? { exitGates } : {}),

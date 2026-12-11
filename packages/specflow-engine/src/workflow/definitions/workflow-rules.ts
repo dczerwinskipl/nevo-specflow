@@ -128,6 +128,15 @@ function stepIssues(
     issues.push(invalid(`${at}/produces`, 'Only a Specification workflow produces Tasks.'));
   }
 
+  if (step.annotations.taskScope !== undefined && subject !== 'task') {
+    issues.push(
+      invalid(
+        `${at}/taskScope`,
+        "Only a step of a Task workflow can let its agent change the Task's scope (task.md). Remove `taskScope`.",
+      ),
+    );
+  }
+
   issues.push(...gateIssues(step, at));
 
   return issues;

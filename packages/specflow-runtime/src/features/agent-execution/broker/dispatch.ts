@@ -244,6 +244,9 @@ export function createBrokerDispatcher(options: {
                 }
               : {}),
             operations: ['scope.describe', ...binding.scope.operations],
+            ...(binding.scope.taskScope !== undefined
+              ? { taskScope: binding.scope.taskScope }
+              : {}),
           },
         },
       };
@@ -258,6 +261,7 @@ export function createBrokerDispatcher(options: {
       !operation.name.startsWith('notes.')
         ? { taskId: operation.taskId }
         : {}),
+      ...('documentId' in operation ? { documentId: operation.documentId } : {}),
     });
     if (!decision.admitted) {
       return refusal('AGENT_SCOPE_REFUSED', decision.message, {

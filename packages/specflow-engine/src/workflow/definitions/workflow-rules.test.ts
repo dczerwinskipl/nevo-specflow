@@ -241,6 +241,15 @@ describe('checkWorkflow', () => {
       '/steps/0/produces',
     ],
     [
+      "a Specification workflow step that lets its agent change a Task's scope",
+      () =>
+        specificationWith([
+          { ...implement, annotations: { ...implement.annotations, taskScope: 'edit' } },
+          review,
+        ]),
+      '/steps/0/taskScope',
+    ],
+    [
       'a Task workflow that waits for Tasks',
       () =>
         withSteps([
@@ -318,6 +327,26 @@ describe('checkWorkflow', () => {
     ],
   ])('rejects %s', (_name, build, location) => {
     expect(checkWorkflow(build()).map((issue) => issue.location)).toContain(location);
+  });
+
+  it("parses a Task step's taskScope: edit, accepts it, and omits it when absent (the revision stays)", () => {
+    const file = workflowFile();
+    file.steps[0] = { ...file.steps[0]!, taskScope: 'edit' } as (typeof file.steps)[0];
+    expect(Value.Check(WorkflowDefinitionFileSchema, file)).toBe(true);
+    const parsed = parseWorkflowFile(file);
+
+    expect(parsed.steps[0]!.kind === 'work' && parsed.steps[0]!.annotations.taskScope).toBe('edit');
+    expect(checkWorkflow(parsed)).toEqual([]);
+    // Absent, not `read`: a workflow that does not declare it keeps its revision.
+    expect(Object.keys(implement.annotations)).not.toContain('taskScope');
+    expect(JSON.stringify(parseWorkflowFile(workflowFile()))).not.toContain('taskScope');
+    // Only `edit` exists: read-only is the default, never declared.
+    expect(
+      Value.Check(WorkflowDefinitionFileSchema, {
+        ...file,
+        steps: [{ ...file.steps[0], taskScope: 'read' }, file.steps[1]],
+      }),
+    ).toBe(false);
   });
 
   it('accepts an escalation with feedback to a step of a Task workflow', () => {

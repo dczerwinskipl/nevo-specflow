@@ -281,6 +281,7 @@ describe('agent brief', () => {
       step: 'review',
       attempt: 1,
       producesTasks: true,
+      taskScopeEditable: false,
     });
     const context = {
       ...base,
@@ -338,6 +339,7 @@ describe('agent brief', () => {
         step: 'breakdown',
         attempt: 1,
         producesTasks: true,
+        taskScopeEditable: false,
       }),
     });
 
@@ -354,6 +356,7 @@ describe('agent brief', () => {
       step: 'draft',
       attempt: 1,
       producesTasks: false,
+      taskScopeEditable: false,
     });
     const context = {
       ...base,
@@ -750,6 +753,7 @@ describe('agent brief: sections that apply to the Turn', () => {
       step: 'implement',
       attempt,
       producesTasks: false,
+      taskScopeEditable: false,
     });
   const changesRequested = {
     kind: 'transition',
@@ -820,6 +824,33 @@ describe('agent brief: sections that apply to the Turn', () => {
     );
   });
 
+  it('says in the task section whether the step may change task.md, as its step declares', () => {
+    const taskSection = (taskScopeEditable: boolean) =>
+      composeAgentBrief({
+        context: taskContext(2, changesRequested),
+        scope: deriveAgentScope({
+          kind: 'attempt',
+          specId: 'spec-1',
+          taskId: 'txn-spi',
+          attemptId: '00000000-0000-4000-8000-000000000002',
+          step: 'implement',
+          attempt: 2,
+          producesTasks: false,
+          taskScopeEditable,
+        }),
+      })
+        .find((section) => section.id === 'task')!
+        .lines.join('\n');
+
+    expect(taskSection(false)).toContain(
+      'In this step `task.md` is read-only: do not save or edit it. Put your results in another document of the Task (`specs documents add`, `specs documents save`) or in an agent note (`notes add`); if the scope itself must change, ask the owner.',
+    );
+    expect(taskSection(true)).toContain(
+      'In this step you may change `task.md` (the step allows it): save it with `specs documents save` and the revision you read.',
+    );
+    expect(taskSection(true)).not.toContain('read-only');
+  });
+
   it('keeps the document types, template ids and archetype requirements for a Specification step', () => {
     const context = {
       ...base,
@@ -847,6 +878,7 @@ describe('agent brief: sections that apply to the Turn', () => {
         step: 'draft',
         attempt: 1,
         producesTasks: false,
+        taskScopeEditable: false,
       }),
     });
 
@@ -1138,6 +1170,7 @@ describe('agent brief: prior work', () => {
       step: 'implement',
       attempt,
       producesTasks: false,
+      taskScopeEditable: false,
     });
   const section = (input: BriefInput, id: string) =>
     composeAgentBrief(input)

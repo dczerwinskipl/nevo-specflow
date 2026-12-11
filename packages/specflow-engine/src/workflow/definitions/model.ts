@@ -64,6 +64,12 @@ export interface SpecFlowAnnotations extends core.HostAnnotations {
      */
     readonly sessionGroup?: string;
     /**
+     * Task workflows only. `edit`: an agent attempt of the step may change its Task's scope (the
+     * main document `task.md`). Absent: `task.md` is read-only for the step's agent attempts, and
+     * the definition keeps the revision it had before the annotation existed.
+     */
+    readonly taskScope?: 'edit';
+    /**
      * Absent when the step declares none, so a workflow without gates keeps the revision it had
      * before gates existed (its pinned runs stay valid).
      */

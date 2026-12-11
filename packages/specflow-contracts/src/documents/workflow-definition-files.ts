@@ -185,6 +185,12 @@ export const WorkflowWorkStepFileSchema = Type.Object(
      * a new Session. Only on a step an agent may do (checked by the Engine).
      */
     sessionGroup: Type.Optional(localId()),
+    /**
+     * `edit`: an agent attempt of this step may change its Task's scope, the main document
+     * `task.md`. Absent: `task.md` is read-only for the step's agent attempts (the owner's writes
+     * are unchanged). Only on a step of a Task workflow (checked by the Engine).
+     */
+    taskScope: Type.Optional(Type.Literal('edit')),
     /** Must hold before the step starts; a refused start writes nothing. */
     entryGates: Type.Optional(Type.Array(WorkflowEntryGateFileSchema, { maxItems: 16 })),
     /**

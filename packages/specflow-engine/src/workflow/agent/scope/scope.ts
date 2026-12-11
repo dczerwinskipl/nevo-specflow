@@ -1,6 +1,6 @@
 /**
  * The write scope of an agent Turn (D11 point 6): derived from the trusted binding of the Turn,
- * never configured and never taken from a request. The Runtime broker only enforces it; the rules
+ * never taken from a request. The Runtime broker only enforces it; the rules
  * of what a binding may do live here.
  *
  * Two bindings exist:
@@ -15,12 +15,20 @@
  *   attempt (`notes.add`, ADR 0031: a non-blocking observation about the Specification or one of its
  *   Tasks, which grants no other write) with their lifecycle (`notes.resolve|reject|reopen|retarget`,
  *   ADR 0032; a Task subject only the notes about its Task). A Task subject writes its Task's documents, never the
- *   Specification's own.
+ *   Specification's own, and its Task's scope (the main document `task.md`) only when the step
+ *   declares `taskScope: edit`: otherwise `task.md` is read-only for the attempt.
+ *
+ * The scope is derived, never requested: the binding carries facts the Engine read from the pinned
+ * step definition (`produces: tasks`, `taskScope: edit`), never a name of an archetype or a profile.
+ * The Engine's Task document write refuses a read-only `task.md` itself (`taskScopeRefusal`); this
+ * scope lets the broker refuse it early and `scope.describe` tell the agent.
  *
  * Which Task is a draft of the step (owned by it, still a draft) is the Engine's state, not the
  * binding's: the scope admits a draft's documents by shape (`draftTask` on the decision), and the
  * Engine's write judges the Task itself (`assertAgentDraftTask`).
  */
+
+import { TASK_MAIN_DOCUMENT } from '@nevo/specflow-contracts/documents';
 
 /** Every write an agent may be granted. A scope admits a subset. */
 export const AGENT_WRITE_OPERATIONS = [
@@ -69,6 +77,8 @@ export type AgentScopeBinding =
       readonly attempt: number;
       /** The step declares `produces: tasks`: the attempt may draft Tasks. */
       readonly producesTasks: boolean;
+      /** The step declares `taskScope: edit`: a Task subject may change its `task.md`. */
+      readonly taskScopeEditable: boolean;
     };
 
 export interface AgentWriteScope {
@@ -90,6 +100,11 @@ export interface AgentWriteScope {
    * its Task drafts (`taskId`), for example to rework a draft of an earlier attempt after a review.
    */
   readonly draftTasks?: true;
+  /**
+   * A Task subject's attempt only: whether it may change the Task's scope (`task.md`), as its step
+   * declares (`taskScope: edit`: `editable`; absent: `read-only`).
+   */
+  readonly taskScope?: 'read-only' | 'editable';
 }
 
 /** The scope of a binding. Pure: the same binding always yields the same scope. */
@@ -117,6 +132,9 @@ export function deriveAgentScope(binding: AgentScopeBinding): AgentWriteScope {
     attempt: { attemptId: binding.attemptId, step: binding.step, attempt: binding.attempt },
     operations,
     ...(binding.producesTasks && binding.taskId === undefined ? { draftTasks: true as const } : {}),
+    ...(binding.taskId !== undefined
+      ? { taskScope: binding.taskScopeEditable ? ('editable' as const) : ('read-only' as const) }
+      : {}),
   };
 }
 
@@ -130,10 +148,20 @@ export interface AgentOperationTarget {
    * finishes; it must be the scope's Task subject. A Task draft's own id is not named here.
    */
   readonly taskId?: string;
+  /** The document a document write names by id (`documents.save`, `documents.classify`). */
+  readonly documentId?: string;
 }
 
 export type AgentScopeRefusalReason =
-  'operation-not-in-scope' | 'other-specification' | 'task-not-in-scope';
+  'operation-not-in-scope' | 'other-specification' | 'task-not-in-scope' | 'task-scope-read-only';
+
+/**
+ * Why a read-only Task scope refuses a write, in words an agent can act on. The broker's early
+ * refusal and the Engine's write say the same.
+ */
+export function taskScopeReadOnlyMessage(taskId: string): string {
+  return `task.md is the scope of Task ${taskId} and is read-only in this step. Put your results in another document of the Task (\`specs documents add\` or \`specs documents save\`) or in an agent note (\`notes add\`); if the scope itself must change, ask the owner to change it.`;
+}
 
 export type AgentScopeDecision =
   | {
@@ -205,6 +233,22 @@ export function admitAgentOperation(
         target.taskId === undefined
           ? `This Turn works on ${subjectOf(scope)}; name it in the command.`
           : `This Turn works on ${subjectOf(scope)}, not on the documents or the step of Task ${target.taskId}. Ask the owner to start the Task's step.`,
+    };
+  }
+
+  // The Task's scope document is read-only unless the step declares `taskScope: edit`. The
+  // Engine's Task document write refuses it too (it resolves the document itself); this is the early,
+  // explained refusal.
+  if (
+    scope.taskScope === 'read-only' &&
+    target.taskId === scope.taskId &&
+    target.documentId === TASK_MAIN_DOCUMENT.id &&
+    (DOCUMENT_OPERATIONS as readonly string[]).includes(target.operation)
+  ) {
+    return {
+      admitted: false,
+      reason: 'task-scope-read-only',
+      message: taskScopeReadOnlyMessage(scope.taskId!),
     };
   }
 

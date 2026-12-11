@@ -21,6 +21,7 @@ const scope = deriveAgentScope({
   step: 'draft',
   attempt: 2,
   producesTasks: false,
+  taskScopeEditable: false,
 });
 const context = {
   workflow: { id: 'w', version: 1 },

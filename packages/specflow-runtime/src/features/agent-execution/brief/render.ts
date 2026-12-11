@@ -929,6 +929,7 @@ function renderTask(
   task: NonNullable<StepContext['task']>,
   agent: StepContext['agent'],
   reads: ReturnType<typeof readsOf>,
+  scope: AgentWriteScope,
 ): string[] {
   const main = agent?.taskContext?.entries[0];
   const document =
@@ -946,6 +947,7 @@ function renderTask(
   return [
     `Task: ${oneLine(task.title)} (type ${oneLine(task.type)})`,
     `Scope: \`${TASK_MAIN_DOCUMENT.path}\` is this Task's scope, the source of truth for what to do and when it is done; read it first${where}. It is the first entry of the Task context.`,
+    ...taskScopeRule(scope),
     ...(task.summary
       ? [
           `Summary: a one-line label of the Task, not its scope; where it and \`${TASK_MAIN_DOCUMENT.path}\` differ, \`${TASK_MAIN_DOCUMENT.path}\` applies.`,
@@ -956,6 +958,25 @@ function renderTask(
       ? [untrusted('task.typeInstructions', task.typeInstructions, reads.stepContextJson)]
       : []),
   ];
+}
+
+/**
+ * Whether this step may change the Task's scope, as its step declares (`taskScope: edit`); the
+ * broker and the Engine refuse a save of a read-only `task.md`.
+ */
+function taskScopeRule(scope: AgentWriteScope): string[] {
+  switch (scope.taskScope) {
+    case 'read-only':
+      return [
+        `In this step \`${TASK_MAIN_DOCUMENT.path}\` is read-only: do not save or edit it. Put your results in another document of the Task (\`specs documents add\`, \`specs documents save\`) or in an agent note (\`notes add\`); if the scope itself must change, ask the owner.`,
+      ];
+    case 'editable':
+      return [
+        `In this step you may change \`${TASK_MAIN_DOCUMENT.path}\` (the step allows it): save it with \`specs documents save\` and the revision you read.`,
+      ];
+    case undefined:
+      return [];
+  }
 }
 
 /**
@@ -1037,7 +1058,7 @@ export function composeAgentBrief(input: BriefInput): readonly BriefSection[] {
   }
 
   if (context.task) {
-    add('task', renderTask(context.task, agent, reads));
+    add('task', renderTask(context.task, agent, reads, scope));
   }
 
   if (context.dependencies?.length) {

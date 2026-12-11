@@ -16,7 +16,7 @@ function shown(art, x, y, width, { outline = false } = {}) {
 }
 
 /** A 1920 × 1080 statement slide: one statement with its clause number, the logo small. */
-export function statementSlide(kit) {
+export function statementSlide(kit, { thumbnail = false } = {}) {
   const { logo, hex } = kit;
   const m = 96;
   const textX = 400;
@@ -26,10 +26,10 @@ export function statementSlide(kit) {
     width: 1920,
     height: 1080,
     html: `<div class="abs" style="inset:0;background:var(--night)"></div>
-${logo('horizontal-colour-on-dark', { height: 40, className: 'abs', style: `left:${m}px;top:${m}px` })}
-${clause('03', { x: textX, top: 372, size: t.size, colour: hex('azure'), weight: 300, gap: 0.2 })}
+${thumbnail ? '' : logo('horizontal-colour-on-dark', { height: 60, className: 'abs', style: `left:${m}px;top:${m}px` })}
+${clause('03', { x: textX, top: 372, size: t.size, colour: hex('azure'), weight: 400, gap: 0.2 })}
 <h1 class="abs" style="left:${textX - 8}px;top:360px;width:${1920 - textX - m}px;font-size:${t.size}px;line-height:${t.lineHeight}px;font-weight:${t.weight};letter-spacing:${t.tracking};color:var(--snow)">The workflow lives in <span style="color:var(--azure)">your repository.</span></h1>
-<p class="abs" style="left:${textX}px;top:712px;width:1100px;font-size:32px;line-height:44px;color:var(--fog)">Definitions, rules and state stay in Git, next to the code they govern.</p>`,
+${thumbnail ? '' : `<p class="abs" style="left:${textX}px;top:712px;width:1200px;font-size:34px;line-height:46px;color:var(--fog)">Definitions, rules and state stay in Git, next to the code they govern.</p>`}`,
   };
 }
 
@@ -44,9 +44,9 @@ export function workflowSlide(kit) {
     width: 1920,
     height: 1080,
     html: `<div class="abs" style="inset:0;background:var(--paper)"></div>
-${clause('04', { x: textX, top: m + 182, size: 64, colour: hex('nevo-blue'), weight: 300, gap: 0.3 })}
+${clause('04', { x: textX, top: m + 182, size: 64, colour: hex('nevo-blue'), weight: 400, gap: 0.3 })}
 <h1 class="abs" style="left:${textX - 3}px;top:${m + 176}px;width:1200px;font-size:64px;line-height:72px;font-weight:700;letter-spacing:-.02em;color:var(--ink)">Where a Specification stands</h1>
-<p class="abs" style="left:${textX}px;top:${m + 272}px;width:1300px;font-size:28px;line-height:40px;color:var(--slate)">Each step is defined in the repository. The engine records which one is current.</p>
+<p class="abs" style="left:${textX}px;top:${m + 272}px;width:1400px;font-size:34px;line-height:46px;color:var(--slate)">Each step is defined in the repository. The engine records which one is current.</p>
 ${stateRail({
   steps,
   current: 5,
@@ -54,10 +54,11 @@ ${stateRail({
   y: 640,
   width: 1920 - textX - m - 150,
   node: 22,
-  label: 24,
-  labelWidth: 170,
+  label: 34,
+  labelWidth: 330,
   numbered: true,
-  bleed: 1920,
+  bleedEnd: 1920,
+  stagger: true,
   colours: {
     line: hex('line-strong-light'),
     done: hex('ink'),
@@ -67,15 +68,19 @@ ${stateRail({
     muted: hex('text-secondary-light'),
   },
 })}
-${logo('horizontal-colour-on-light-accessible', { height: 36, className: 'abs', style: `left:${m}px;bottom:${m}px` })}`,
+${logo('horizontal-colour-on-light-accessible', { height: 60, className: 'abs', style: `left:${m}px;bottom:${m}px` })}`,
   };
 }
 
-/** A 1200 × 675 announcement for social feeds. */
-export function announcementCard(kit, { icon: iconName, label, title, line }) {
-  const { logo, icon, hex } = kit;
+/**
+ * A 1200 × 675 announcement for social feeds. The state rail shows where the feature lives in
+ * the real Task workflow and leaves the card at its left edge.
+ */
+export function announcementCard(kit, { icon: iconName, label, title, line, workflow, current }) {
+  const { logo, icon, hex, context } = kit;
   const fieldWidth = 420;
   const m = 60;
+  const railY = 548;
 
   return {
     width: 1200,
@@ -83,9 +88,27 @@ export function announcementCard(kit, { icon: iconName, label, title, line }) {
     html: `<div class="abs" style="inset:0;background:var(--paper)"></div>
 <div class="abs" style="right:0;top:0;bottom:0;width:${fieldWidth}px;background:var(--blue);display:flex;align-items:center;justify-content:center">${icon(iconName, { size: 200, colour: hex('paper'), stroke: 1.5 })}</div>
 ${logo('horizontal-colour-on-light-accessible', { height: 30, className: 'abs', style: `left:${m}px;top:${m}px` })}
-<p class="abs" style="left:${m}px;top:262px;font-size:18px;line-height:24px;font-weight:600;color:var(--blue)">${h(label)}</p>
-<h1 class="abs" style="left:${m - 4}px;top:298px;width:${1200 - fieldWidth - 2 * m}px;font-size:76px;line-height:80px;font-weight:700;letter-spacing:-.03em;color:var(--ink)">${h(title)}</h1>
-<p class="abs" style="left:${m}px;bottom:${m}px;width:${1200 - fieldWidth - 2 * m - 20}px;font-size:20px;line-height:29px;color:var(--slate)">${h(line)}</p>`,
+<p class="abs" style="left:${m}px;top:196px;font-size:18px;line-height:24px;font-weight:600;color:var(--blue)">${h(label)}</p>
+<h1 class="abs" style="left:${m - 4}px;top:232px;width:${1200 - fieldWidth - 2 * m}px;font-size:76px;line-height:80px;font-weight:700;letter-spacing:-.03em;color:var(--ink)">${h(title)}</h1>
+<p class="abs" style="left:${m}px;top:412px;width:${1200 - fieldWidth - 2 * m - 20}px;font-size:20px;line-height:29px;color:var(--slate)">${h(line)}</p>
+${stateRail({
+  steps: workflowSteps(context, workflow),
+  current,
+  x: m + 9,
+  y: railY,
+  width: 1200 - fieldWidth - 2 * m - 120,
+  node: 14,
+  label: 17,
+  bleedStart: m + 9,
+  colours: {
+    line: hex('line-strong-light'),
+    done: hex('ink'),
+    current: hex('nevo-blue'),
+    ground: hex('paper'),
+    text: hex('ink'),
+    muted: hex('text-secondary-light'),
+  },
+})}`,
   };
 }
 
@@ -101,7 +124,7 @@ export function announcementSquare(kit, { icon: iconName, label, title }) {
 <div class="abs" style="left:${m}px;top:${m + 10}px">${icon(iconName, { size: 168, colour: hex('paper'), stroke: 1.5 })}</div>
 <p class="abs" style="left:${m + 6}px;top:540px;font-size:28px;line-height:36px;font-weight:600;color:var(--paper)">${h(label)}</p>
 <h1 class="abs" style="left:${m}px;top:590px;width:${1080 - 2 * m}px;font-size:120px;line-height:120px;font-weight:700;letter-spacing:-.03em;color:var(--paper)">${h(title)}</h1>
-${logo('horizontal-mono-white', { height: 40, className: 'abs', style: `left:${m + 6}px;bottom:${m}px` })}`,
+${logo('horizontal-mono-white', { height: 48, className: 'abs', style: `left:${m + 6}px;bottom:${m}px` })}`,
   };
 }
 
@@ -138,6 +161,8 @@ export function applicationsSocialPage(kit, { number, page: pageNo }) {
     label: 'New in Nevo SpecFlow',
     title: 'Agents can leave notes',
     line: 'An agent records an issue outside its Task, or an idea, as a note instead of stopping its work.',
+    workflow: 'task',
+    current: 0,
   };
   const card = announcementCard(kit, feature);
   const square = announcementSquare(kit, feature);
@@ -152,7 +177,7 @@ ${folio({ number, title: 'Applications' })}
 <p class="abs lead" style="left:${col(7)}px;top:116px;width:${span(6)}px;font-size:17px;line-height:26px">The news is the headline. One colour field and one icon give the image its weight; the logo stays small.</p>
 ${shown(card, col(1), top, cardWidth, { outline: true })}
 ${shown(square, col(1) + cardWidth + 24, top, height)}
-<p class="abs small" style="left:${col(1)}px;top:${top + height + 14}px">Social card, 1200 × 675, light ground with a Nevo Blue field.</p>
+<p class="abs small" style="left:${col(1)}px;top:${top + height + 14}px">Social card, 1200 × 675: a Nevo Blue field and the Task workflow on the state rail.</p>
 <p class="abs small" style="left:${col(1) + cardWidth + 24}px;top:${top + height + 14}px">Square, 1080 × 1080, Nevo Blue ground.</p>
 ${pageNumber(pageNo)}
 </section>`;

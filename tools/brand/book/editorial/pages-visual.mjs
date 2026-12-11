@@ -11,7 +11,7 @@ const figureTop = 312;
 
 /** A real slide from the Applications chapter, shown small. */
 function compositionFigure(kit, width) {
-  const art = statementSlide(kit);
+  const art = statementSlide(kit, { thumbnail: true });
   const scale = width / art.width;
 
   return `<div class="abs" style="left:0;top:0;width:${width}px;height:${art.height * scale}px;overflow:hidden"><div style="position:relative;width:${art.width}px;height:${art.height}px;transform:scale(${scale.toFixed(5)});transform-origin:0 0">${art.html}</div></div>`;
@@ -137,7 +137,7 @@ ${folio({ number, title: 'Visual language' })}
 <p class="abs lead" style="left:${col(7)}px;top:144px;width:${span(6)}px">Neither uses the mark. Both come from what Nevo SpecFlow does: it numbers its Specifications, and it records where each one stands.</p>
 
 <div class="abs" style="left:${left}px;top:${demoTop - 24}px;width:${width}px;height:1px;background:var(--ink)"></div>
-${clause('2.1', { x: textX, top: demoTop + 30, size: 56, colour: hex('nevo-blue'), weight: 300, gap: 0.3 })}
+${clause('2.1', { x: textX, top: demoTop + 30, size: 56, colour: hex('nevo-blue'), weight: 400, gap: 0.3 })}
 <p class="abs" style="left:${textX - 3}px;top:${demoTop + 22}px;width:${width - (textX - left)}px;font-size:56px;line-height:64px;font-weight:700;letter-spacing:-.02em">The owner decides.</p>
 <p class="abs body" style="left:${textX}px;top:${demoTop + 168}px;width:${width - (textX - left) - 40}px">Agents propose options with a recommendation and implement approved work.</p>
 
@@ -166,15 +166,19 @@ ${stateRail({
 ${describe(left, 'A  ·  Clause number', [
   [
     'What',
-    'A section number hung in the margin beside a headline, light weight, in the accent colour.',
+    'A section number in Inter 400 and the accent colour, hung in the margin beside a headline.',
   ],
   ['Why', 'Every Specification is a numbered document; the page reads like one.'],
-  ['Shown on', 'cover C and the statement and workflow slides.'],
+  ['Shown on', 'the statement and workflow slides.'],
 ])}
 ${describe(right, 'B  ·  State rail', [
   ['What', 'One line with a node per real step: passed, current with a ring, next outlined.'],
   ['Why', 'Recording where each Specification stands is what the engine does.'],
-  ['Shown on', 'cover C (as contents) and the workflow slide.'],
+  [
+    'Rules',
+    'Leaves the frame at one edge, sits on a fixed baseline, rings the current step in the accent colour, and shows only real workflow steps.',
+  ],
+  ['Shown on', 'cover C, the workflow slide and the social card.'],
 ])}
 ${pageNumber(pageNo)}
 </section>`;

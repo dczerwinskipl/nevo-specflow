@@ -1,5 +1,5 @@
 // Three cover directions for the editorial book. Each uses the approved logo files intact.
-import { clause, stateRail } from './devices.mjs';
+import { stateRail, workflowSteps } from './devices.mjs';
 import { col, h, page, span } from './kit.mjs';
 
 const chapters = [
@@ -52,24 +52,24 @@ ${logo('horizontal-colour-on-light-accessible', { height: 36, className: 'abs', 
 }
 
 /**
- * (c) Expressive: a full Nevo Blue page carrying the two candidate devices. The title hangs its
- * clause number in the margin; the chapters run along a state rail that leaves both page edges.
+ * (c) Expressive: a full Nevo Blue page carrying the state rail. The rail shows the real
+ * Specification workflow with its current step ringed, and leaves the page at the right edge.
  * The only logo is the approved monochrome white lockup, the variant made for Nevo Blue.
  */
 export function coverExpressive(kit) {
-  const { brand, logo, hex } = kit;
+  const { brand, logo, hex, context } = kit;
   const white = hex('paper');
-  const textX = col(3);
+  const x = col(1) + 7;
   const rail = stateRail({
-    steps: chapters,
-    current: 0,
-    x: textX,
-    y: 612,
-    width: page.width - page.margin - 112 - textX,
+    steps: workflowSteps(context, 'specification'),
+    current: 2,
+    x,
+    y: 640,
+    width: page.width - page.margin - 120 - x,
     node: 14,
     label: 14,
     numbered: true,
-    bleed: page.width,
+    bleedEnd: page.width,
     colours: {
       line: white,
       done: white,
@@ -83,9 +83,8 @@ export function coverExpressive(kit) {
   return `<section class="pg" style="background:var(--blue);color:var(--paper)">
 ${logo('horizontal-mono-white', { height: 32, className: 'abs', style: `left:${col(1)}px;top:64px` })}
 <p class="abs num" style="right:${page.margin}px;top:72px;font-size:15px;line-height:20px;font-weight:500">Edition ${h(year(brand))}</p>
-${clause('00', { x: textX, top: 236, size: 120, colour: white, weight: 300, gap: 0.22 })}
-<h1 class="abs" style="left:${textX - 5}px;top:224px;width:${span(9)}px;font-size:120px;line-height:116px;font-weight:600;letter-spacing:-.045em">Brand<br>guidelines</h1>
+<h1 class="abs" style="left:${col(1) - 5}px;top:224px;width:${span(9)}px;font-size:120px;line-height:116px;font-weight:600;letter-spacing:-.045em">Brand<br>guidelines</h1>
 ${rail}
-<p class="abs" style="left:${textX}px;bottom:64px;width:${span(6)}px;font-size:20px;line-height:28px;font-weight:500;letter-spacing:-.01em">${h(brand.identity.tagline.value)}</p>
+<p class="abs" style="left:${col(1)}px;bottom:64px;width:${span(6)}px;font-size:20px;line-height:28px;font-weight:500;letter-spacing:-.01em">${h(brand.identity.tagline.value)}</p>
 </section>`;
 }
